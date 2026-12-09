@@ -11,7 +11,8 @@ import java.util.stream.Collectors;
 
 /**
  * A campaign's list that the GM saves whole, in its new order (stats, skills, states, gear): each entry with an id is
- * the stored one of that id, changed; one without is new; the stored ones left out go.
+ * the stored one of that id, changed; one without is new; the stored ones left out go. Or only put in a new order
+ * (maps, objects, floors), the list naming each stored one once.
  */
 final class OrderedLists {
 
@@ -61,5 +62,19 @@ final class OrderedLists {
         Set<UUID> removed = new HashSet<>(existing.keySet());
         removed.removeAll(kept);
         return new Merged<>(saved, removed);
+    }
+
+    /**
+     * The stored entries in the order {@code ids} lists them, which names each of them once (null as none); a list that
+     * names others, or leaves one out (made or deleted meanwhile), is refused with {@code outOfDate} (e.g. "The map
+     * list is out of date").
+     */
+    static <E> List<E> inListedOrder(List<UUID> ids, List<E> stored, Function<E, UUID> idOf, String outOfDate) {
+        List<UUID> listed = ids == null ? List.of() : ids;
+        Map<UUID, E> byId = stored.stream().collect(Collectors.toMap(idOf, Function.identity()));
+        if (listed.size() != byId.size() || !byId.keySet().equals(new HashSet<>(listed))) {
+            throw Errors.badRequest(outOfDate);
+        }
+        return listed.stream().map(byId::get).toList();
     }
 }

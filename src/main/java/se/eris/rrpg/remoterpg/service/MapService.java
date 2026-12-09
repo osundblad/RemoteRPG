@@ -31,11 +31,9 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 
@@ -108,15 +106,11 @@ public class MapService {
      */
     public List<BoardEvent> reorderMaps(ParticipantPrincipal actor, UUID sessionId, ReorderMapsCommand cmd) {
         Authorization.requireGm(actor, sessionId);
-        List<GameMap> all = maps.findBySessionIdOrderBySortOrder(sessionId);
-        List<UUID> leftFirst = cmd == null || cmd.mapIds() == null ? List.of() : cmd.mapIds();
-        Map<UUID, GameMap> byId = all.stream().collect(Collectors.toMap(GameMap::getId, m -> m));
-        if (leftFirst.size() != all.size() || !byId.keySet().equals(new HashSet<>(leftFirst))) {
-            throw Errors.badRequest("The map list is out of date");
-        }
+        List<GameMap> leftFirst = OrderedLists.inListedOrder(cmd == null ? null : cmd.mapIds(),
+                maps.findBySessionIdOrderBySortOrder(sessionId), GameMap::getId, "The map list is out of date");
         List<BoardEvent> events = new ArrayList<>();
         for (int i = 0; i < leftFirst.size(); i++) {
-            GameMap map = byId.get(leftFirst.get(i));
+            GameMap map = leftFirst.get(i);
             if (map.getSortOrder() != i) {
                 map.setSortOrder(i);
                 events.add(BoardEvent.mapUpdated(MapDto.from(map)));
