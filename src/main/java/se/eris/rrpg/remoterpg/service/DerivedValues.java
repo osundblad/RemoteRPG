@@ -129,7 +129,7 @@ public final class DerivedValues {
             return List.of();
         }
         VariableContext variables = variables(stats, fields, sheet);
-        DiceExpression.TableRoller roller = roller(memoized(tables), output);
+        DiceExpression.TableRoller roller = roller(Suppliers.memoized(tables), output);
         List<CharacterSheetDto.Value> values = new ArrayList<>(derived.size());
         for (DerivedValue d : derived) {
             try {
@@ -217,20 +217,6 @@ public final class DerivedValues {
                             return DiceExpression.evaluate(expression, NO_DICE, scope, this);
                         });
                 return parts.of(result);
-            }
-        };
-    }
-
-    private static <T> Supplier<T> memoized(Supplier<T> supplier) {
-        return new Supplier<>() {
-            private T value;
-
-            @Override
-            public T get() {
-                if (value == null) {
-                    value = supplier.get();
-                }
-                return value;
             }
         };
     }
