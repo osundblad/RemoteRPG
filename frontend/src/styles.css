@@ -414,6 +414,16 @@ fieldset {
   box-shadow: var(--shadow-popover);
 }
 
+/* A notice over the board, in a .floating box: a line of words with the buttons that answer it (a player joining,
+   whose turn it is, a state that ended). The component places it. */
+.board-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  white-space: nowrap;
+}
+
 /* The clear layer under a menu or popup that closes it when pressed outside it. */
 .menu-backdrop {
   position: fixed;
