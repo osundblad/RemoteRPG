@@ -81,7 +81,7 @@ export interface HpRow {
               />
             </li>
           }
-          <li class="hp-columns">
+          <li class="caps-label hp-columns">
             <span class="spacer-col">
               @if (!hasTotalRow() && locationRowsHaveAp()) {
                 <ng-container *ngTemplateOutlet="healAllButton" />

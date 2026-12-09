@@ -380,7 +380,7 @@ const GEAR_SECTIONS = [
             </li>
           }
           @if (columns && locations.length) {
-            <li class="hp-columns" aria-hidden="true">
+            <li class="caps-label hp-columns" aria-hidden="true">
               <span class="spacer-col"></span>
               <span class="hp-col">HP</span>
               @if (locationArmor()) {

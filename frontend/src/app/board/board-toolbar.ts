@@ -226,7 +226,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                   />
                 </label>
                 <div class="clear-row" role="group" aria-label="Clear drawings">
-                  <span class="clear-label">Clear drawings</span>
+                  <span class="hint clear-label">Clear drawings</span>
                   <button
                     type="button"
                     class="small"
@@ -313,7 +313,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                   <app-icon [name]="noteButton.icon" [size]="16" /> Add note
                 </button>
                 @if (tool() === noteButton.tool) {
-                  <p class="tool-caption" role="status">
+                  <p class="hint tool-caption" role="status">
                     <strong>{{ noteButton.label }}:</strong> {{ noteButton.hint }}
                   </p>
                 }
@@ -425,13 +425,6 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
         display: flex;
         align-items: center;
         justify-content: center;
-      }
-
-      .tool-caption,
-      .clear-label {
-        margin: 0;
-        font-size: var(--text-sm);
-        color: var(--muted);
       }
 
       .clear-row,

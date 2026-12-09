@@ -38,10 +38,6 @@ export const HP_LIST_STYLES = `
   }
   .hp li.hp-columns {
     margin: 0.2rem 0 -0.1rem;
-    color: var(--muted);
-    font-size: var(--text-xs);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
   }
   .hp-columns .spacer-col {
     flex: 1;

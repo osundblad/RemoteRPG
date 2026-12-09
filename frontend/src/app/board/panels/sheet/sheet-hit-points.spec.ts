@@ -90,7 +90,7 @@ describe('SheetHitPoints', () => {
 
       const group = root.querySelector('[role="radiogroup"]')!;
       expect(group.getAttribute('aria-label')).toBe('Hit roll');
-      expect(group.closest('li')?.nextElementSibling?.className).toBe('hp-columns');
+      expect(group.closest('li')?.nextElementSibling?.className).toBe('caps-label hp-columns');
       expect(group.closest('li')?.previousElementSibling?.querySelector('.name')?.textContent).toBe(
         'Total HP',
       );

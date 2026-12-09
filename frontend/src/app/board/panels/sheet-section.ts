@@ -39,7 +39,7 @@ export function rememberFolded(key: string, name: string, folded: boolean): void
            with aria-expanded, so the line is no second one. -->
       <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
       <div class="section-head" (click)="headClicked($event)">
-        <span class="heading">
+        <span class="caps-label heading">
           <ng-content select="[sectionHeading]">{{ heading() }}</ng-content>
         </span>
         <button
@@ -80,12 +80,6 @@ export function rememberFolded(key: string, name: string, folded: boolean): void
       gap: var(--space-xs);
       user-select: none;
       cursor: pointer;
-    }
-    .heading {
-      color: var(--muted);
-      font-size: var(--text-xs);
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
     }
     .fold {
       display: inline-flex;

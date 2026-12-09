@@ -76,7 +76,7 @@ export interface NoteEdit {
           </label>
           @if (playerText().trim()) {
             <div class="preview">
-              <span class="preview-label">Player preview</span>
+              <span class="caps-label preview-label">Player preview</span>
               <div class="md" [innerHTML]="playerText() | markdown"></div>
             </div>
           }
@@ -129,10 +129,6 @@ export interface NoteEdit {
     }
     .preview-label {
       display: block;
-      font-size: var(--text-xs);
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--muted);
       margin-bottom: var(--space-xs);
     }
     .delete {

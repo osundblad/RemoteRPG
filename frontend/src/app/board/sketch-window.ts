@@ -31,18 +31,6 @@ import { FloatingWindow } from '../ui/floating-window';
     .window {
       max-width: 85vw;
     }
-    /* A link that saves the file, looking like the buttons beside it. */
-    a.button {
-      color: inherit;
-      text-decoration: none;
-      background: var(--field);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: var(--space-sm) var(--space-md);
-    }
-    a.button:hover {
-      border-color: var(--accent);
-    }
     .picture {
       display: block;
       max-width: 85vw;
