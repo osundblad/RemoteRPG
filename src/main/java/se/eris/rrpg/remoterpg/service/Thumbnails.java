@@ -5,16 +5,12 @@ import org.springframework.stereotype.Component;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReadParam;
-import javax.imageio.ImageReader;
 import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
-import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.ImageOutputStream;
-import javax.imageio.stream.MemoryCacheImageInputStream;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Iterator;
@@ -246,32 +242,21 @@ public class Thumbnails {
      * {@link #MAX_DECODED_PIXELS}.
      */
     static BufferedImage read(byte[] data, int size) throws IOException {
-        // In memory: the default stream copies the picture to a temporary file first
-        try (ImageInputStream in = new MemoryCacheImageInputStream(new ByteArrayInputStream(data))) {
-            Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
-            if (!readers.hasNext()) {
+        return ImageReaders.read(data, reader -> {
+            int width = reader.getWidth(0);
+            int height = reader.getHeight(0);
+            if ((long) width * height > MAX_SOURCE_PIXELS) {
                 return null;
             }
-            ImageReader reader = readers.next();
-            try {
-                reader.setInput(in, true, true);
-                int width = reader.getWidth(0);
-                int height = reader.getHeight(0);
-                if ((long) width * height > MAX_SOURCE_PIXELS) {
-                    return null;
-                }
-                int shorter = Math.min(width, height);
-                int step = Math.max(1, shorter / (size * 2));
-                if (decodedPixels(width, height, step) > MAX_DECODED_PIXELS) {
-                    return null;
-                }
-                ImageReadParam param = reader.getDefaultReadParam();
-                param.setSourceSubsampling(step, step, 0, 0);
-                return reader.read(0, param);
-            } finally {
-                reader.dispose();
+            int shorter = Math.min(width, height);
+            int step = Math.max(1, shorter / (size * 2));
+            if (decodedPixels(width, height, step) > MAX_DECODED_PIXELS) {
+                return null;
             }
-        }
+            ImageReadParam param = reader.getDefaultReadParam();
+            param.setSourceSubsampling(step, step, 0, 0);
+            return reader.read(0, param);
+        });
     }
 
     /** The pixels of an image of this size read with every {@code step}th pixel in each direction. */
