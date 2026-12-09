@@ -13,7 +13,12 @@ import {
 import { random } from './noise';
 import { GENERATORS } from './objects-archive';
 import { TABLES } from './tables';
-import { pathPoints, placedPoints, recordingContext } from '../../testing/recording-context';
+import {
+  firstDifference,
+  pathPoints,
+  placedPoints,
+  recordingContext,
+} from '../../testing/recording-context';
 import { useStatuePartImages } from '../../testing/statue-part-images';
 import { STATUE_PARTS } from './statue-parts';
 
@@ -26,11 +31,14 @@ beforeAll(() => {
 const MAX_COMBINATIONS = 250;
 
 /**
- * Generators whose objects take long to draw: drawn from a lighter design than their defaults, and with a smaller
- * spread of combinations. EZ-Tree's trees have thousands of leaves, each a few curves.
+ * Generators whose objects take long to draw: drawn with a smaller spread of combinations, and from a lighter design
+ * than their defaults where there is one. EZ-Tree's trees have thousands of leaves, each a few curves; Limestone
+ * stairs are textured pixel by pixel, a few hundred milliseconds a flight with coverage, so that a fifth of 250
+ * combinations took most of the stairs' time (each option is still drawn on its own as well).
  */
-const HEAVY: Partial<Record<string, { defaults: Settings; combinations: number }>> = {
+const HEAVY: Partial<Record<string, { defaults?: Settings; combinations: number }>> = {
   ezTree: { defaults: { leafCount: 2 }, combinations: 30 },
+  stairs: { combinations: 60 },
 };
 
 /**
@@ -159,7 +167,11 @@ describe.each([...GENERATORS, TABLES].map((g) => [g.label, g] as const))(
         for (const part of parts) {
           const first = draw(generator, settings, 11, part);
           expect(first.calls.length).toBeGreaterThan(0);
-          expect(draw(generator, settings, 11, part).calls).toEqual(first.calls);
+          // Compared call by call rather than with toEqual, which took most of this test's time over millions of calls;
+          // a difference shows the first call that differs.
+          const again = draw(generator, settings, 11, part).calls;
+          const at = firstDifference(first.calls, again);
+          expect(at === -1 ? null : { at, first: first.calls[at], again: again[at] }).toBeNull();
           const w = first.spec.width * PX_PER_SQUARE;
           const h = first.spec.height * PX_PER_SQUARE;
           // Checked as one list, which is far quicker than an expectation per point.
