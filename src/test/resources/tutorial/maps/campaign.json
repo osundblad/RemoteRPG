@@ -1,0 +1,1707 @@
+{
+  "formatVersion": 1,
+  "exportedAt": "2026-12-09T11:46:02.392267503Z",
+  "name": "Guide maps",
+  "playersMoveAnyPc": true,
+  "playersAddTokens": true,
+  "playersDraw": true,
+  "doorThickness": 16,
+  "createdAt": "2026-12-08T18:23:05.036477Z",
+  "images": [
+    {
+      "id": "44dfa1c9-7d22-4359-91fb-76277c4135cf",
+      "name": "Flagstones",
+      "folder": "Floors",
+      "type": "BACKGROUND",
+      "contentType": "image/webp",
+      "file": "images/44dfa1c9-7d22-4359-91fb-76277c4135cf.webp",
+      "createdAt": "2026-12-09T09:25:39.179963Z",
+      "floor": true,
+      "builtin": "flagstones@1"
+    },
+    {
+      "id": "c0157a84-6b10-42ce-894b-9a34e30be0c4",
+      "name": "Rock",
+      "folder": "Floors",
+      "type": "BACKGROUND",
+      "contentType": "image/webp",
+      "file": "images/c0157a84-6b10-42ce-894b-9a34e30be0c4.webp",
+      "createdAt": "2026-12-09T11:19:35.564137Z",
+      "floor": true,
+      "builtin": "rock@1"
+    }
+  ],
+  "maps": [
+    {
+      "id": "88a9eca9-6c92-4dbb-9d02-025d57eb4d63",
+      "name": "Dyson hatching",
+      "mapImageId": null,
+      "worldWidth": 630,
+      "worldHeight": 700,
+      "originX": 1120,
+      "originY": 420,
+      "showGrid": true,
+      "imageScale": 1,
+      "imageOffsetX": 0,
+      "imageOffsetY": 0,
+      "gridOpacity": 0.5,
+      "gridColor": "#ffffff",
+      "fogEnabled": true,
+      "autoRecalculateFog": true,
+      "revealed": true,
+      "sortOrder": 0,
+      "createdAt": "2026-12-08T18:23:05.037010Z",
+      "tokens": [
+        {
+          "type": "PC",
+          "label": "Aron",
+          "description": "",
+          "x": 1401,
+          "y": 642,
+          "color": "#3b82f6",
+          "imageId": null,
+          "visionRadius": 6,
+          "createdAt": "2026-12-08T18:26:49.181012Z",
+          "revealed": true,
+          "characterId": "0aa26ab6-f65e-4648-b3a9-3e692c91fb2a",
+          "rotation": 0,
+          "acted": false,
+          "states": [],
+          "darkSight": 0,
+          "light": null,
+          "id": "0aa26ab6-f65e-4648-b3a9-3e692c91fb2a"
+        }
+      ],
+      "walls": [
+        {
+          "id": "670bae12-6dda-4baf-a167-15f4363acecc",
+          "x1": 1295,
+          "y1": 490,
+          "x2": 1645,
+          "y2": 490,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-09T09:22:17.179485Z",
+          "objectId": null,
+          "thickness": "THIN",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "fa2b1ba8-4e06-4932-ad58-0c25918a2839",
+          "x1": 1645,
+          "y1": 490,
+          "x2": 1645,
+          "y2": 770,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-09T09:22:17.180585Z",
+          "objectId": null,
+          "thickness": "THIN",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "3919b966-fdf6-4f09-b93b-607e3c5ede5b",
+          "x1": 1505,
+          "y1": 1050,
+          "x2": 1505,
+          "y2": 840,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-09T09:23:41.819585Z",
+          "objectId": null,
+          "thickness": "THIN",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "7fec0cb4-fe24-44ae-8fdd-a18ee8a3a5af",
+          "x1": 1505,
+          "y1": 840,
+          "x2": 1505,
+          "y2": 770,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-09T09:23:43.362261Z",
+          "objectId": null,
+          "thickness": "THIN",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "bc394138-2732-4640-a34f-4213700b3541",
+          "x1": 1435,
+          "y1": 770,
+          "x2": 1435,
+          "y2": 1050,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-09T09:24:09.761722Z",
+          "objectId": null,
+          "thickness": "THIN",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "c4c2212b-9bd2-40a3-bd7f-3b52db066e06",
+          "x1": 1645,
+          "y1": 770,
+          "x2": 1505,
+          "y2": 770,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-09T09:24:16.441155Z",
+          "objectId": null,
+          "thickness": "THIN",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "d386c415-9b6d-47af-86fb-a1e9b4a86f48",
+          "x1": 1435,
+          "y1": 770,
+          "x2": 1295,
+          "y2": 770,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-09T09:24:16.441180Z",
+          "objectId": null,
+          "thickness": "THIN",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "e8c149fe-b13f-4084-aa05-8ea1c7675d79",
+          "x1": 1295,
+          "y1": 630,
+          "x2": 1295,
+          "y2": 700,
+          "kind": "SECRET_DOOR",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-09T09:24:24.668455Z",
+          "objectId": null,
+          "thickness": "THIN",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "44f1c4ac-87aa-483a-b86a-0a9053550550",
+          "x1": 1295,
+          "y1": 770,
+          "x2": 1295,
+          "y2": 700,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-09T09:24:24.671629Z",
+          "objectId": null,
+          "thickness": "THIN",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "a168002c-4d28-4b4e-8c41-33113a189919",
+          "x1": 1295,
+          "y1": 630,
+          "x2": 1295,
+          "y2": 490,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-09T09:24:24.671663Z",
+          "objectId": null,
+          "thickness": "THIN",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "2a63de6d-f4ff-4cd3-b758-f2442bfe26de",
+          "x1": 1435,
+          "y1": 1050,
+          "x2": 1505,
+          "y2": 1050,
+          "kind": "DOOR",
+          "doorOpen": true,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-09T09:25:04.094096Z",
+          "objectId": null,
+          "thickness": "THIN",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "31deadc7-97d5-4b8d-a5cd-3c1c4c7d9f67",
+          "x1": 1295,
+          "y1": 630,
+          "x2": 1190,
+          "y2": 630,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#000000",
+          "createdAt": "2026-12-09T11:19:23.863546Z",
+          "objectId": null,
+          "thickness": "THIN",
+          "cap": "ROUND"
+        },
+        {
+          "id": "1400a462-c914-414e-b33d-7a89c29eb189",
+          "x1": 1190,
+          "y1": 630,
+          "x2": 1190,
+          "y2": 700,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#000000",
+          "createdAt": "2026-12-09T11:19:25.355414Z",
+          "objectId": null,
+          "thickness": "THIN",
+          "cap": "ROUND"
+        },
+        {
+          "id": "c195a87c-8263-40e5-aef4-0ab7e8c187a9",
+          "x1": 1190,
+          "y1": 700,
+          "x2": 1295,
+          "y2": 700,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#000000",
+          "createdAt": "2026-12-09T11:19:26.364708Z",
+          "objectId": null,
+          "thickness": "THIN",
+          "cap": "ROUND"
+        },
+        {
+          "id": "b936daee-1def-4893-9db5-87067266df50",
+          "x1": 1435,
+          "y1": 770,
+          "x2": 1505,
+          "y2": 770,
+          "kind": "DOOR",
+          "doorOpen": true,
+          "revealed": false,
+          "color": "#000000",
+          "createdAt": "2026-12-09T11:42:11.414810Z",
+          "objectId": null,
+          "thickness": "THIN",
+          "cap": "ROUND"
+        }
+      ],
+      "strokes": [],
+      "notes": [],
+      "fog": null,
+      "objects": [],
+      "backgroundColor": "#000000",
+      "defaultVisionRadius": 6,
+      "turnsEnabled": false,
+      "turn": 1,
+      "statesEnabled": false,
+      "stateTurnsGmOnly": true,
+      "pcArea": null,
+      "npcArea": null,
+      "objectArea": null,
+      "dark": false,
+      "ambientLight": "#1c1e2c",
+      "bakedLighting": false,
+      "ambientSight": 25,
+      "floors": [
+        {
+          "name": "Flagstones",
+          "points": [
+            1295,
+            490,
+            1645,
+            490,
+            1645,
+            770,
+            1505,
+            770,
+            1505,
+            1050,
+            1435,
+            1050,
+            1435,
+            770,
+            1295,
+            770
+          ],
+          "imageId": "44dfa1c9-7d22-4359-91fb-76277c4135cf",
+          "tileSquares": 16,
+          "rotation": 0,
+          "offsetX": 0,
+          "offsetY": 0,
+          "softEdge": 0,
+          "opacity": 1,
+          "createdAt": "2026-12-09T11:01:05.774829Z"
+        },
+        {
+          "name": "Rock",
+          "points": [
+            1295,
+            630,
+            1295,
+            700,
+            1190,
+            700,
+            1190,
+            630
+          ],
+          "imageId": "c0157a84-6b10-42ce-894b-9a34e30be0c4",
+          "tileSquares": 16,
+          "rotation": 0,
+          "offsetX": 0,
+          "offsetY": 0,
+          "softEdge": 0,
+          "opacity": 1,
+          "createdAt": "2026-12-09T11:19:35.587564Z"
+        }
+      ],
+      "combat": null,
+      "hatching": true,
+      "hatchingColor": "#797575",
+      "backgroundDesign": null
+    }
+  ],
+  "states": [
+    {
+      "name": "Stunned",
+      "icon": "stunned",
+      "hasDuration": true,
+      "mayAct": false,
+      "countsAt": "NEW_ROUND"
+    },
+    {
+      "name": "Prone",
+      "icon": "prone",
+      "hasDuration": true,
+      "mayAct": true,
+      "countsAt": "NEW_ROUND"
+    },
+    {
+      "name": "Blind",
+      "icon": "blind",
+      "hasDuration": true,
+      "mayAct": true,
+      "countsAt": "NEW_ROUND"
+    },
+    {
+      "name": "Paralyzed",
+      "icon": "paralyzed",
+      "hasDuration": true,
+      "mayAct": false,
+      "countsAt": "NEW_ROUND"
+    },
+    {
+      "name": "Disarmed",
+      "icon": "disarmed",
+      "hasDuration": true,
+      "mayAct": true,
+      "countsAt": "NEW_ROUND"
+    },
+    {
+      "name": "Off balance",
+      "icon": "off-balance",
+      "hasDuration": true,
+      "mayAct": true,
+      "countsAt": "NEW_ROUND"
+    },
+    {
+      "name": "Dead",
+      "icon": "dead",
+      "hasDuration": false,
+      "mayAct": false,
+      "countsAt": "NEW_ROUND"
+    }
+  ],
+  "hitPoints": {
+    "enabled": true,
+    "totalHpUsed": true,
+    "hitLocationsUsed": false,
+    "die": null,
+    "locations": null,
+    "locationsReduceTotal": false,
+    "totalBox": null,
+    "armorEnabled": false,
+    "tables": [],
+    "hitRollsInLog": true
+  },
+  "stats": [
+    {
+      "name": "Strength",
+      "abbreviation": "STR"
+    },
+    {
+      "name": "Dexterity",
+      "abbreviation": "DEX"
+    },
+    {
+      "name": "Constitution",
+      "abbreviation": "CON"
+    },
+    {
+      "name": "Intelligence",
+      "abbreviation": "INT"
+    },
+    {
+      "name": "Wisdom",
+      "abbreviation": "WIS"
+    },
+    {
+      "name": "Charisma",
+      "abbreviation": "CHA"
+    }
+  ],
+  "sheets": [
+    {
+      "characterId": "0aa26ab6-f65e-4648-b3a9-3e692c91fb2a",
+      "stats": {
+        "STR": 9,
+        "DEX": 11,
+        "CON": 13,
+        "INT": 12,
+        "WIS": 11,
+        "CHA": 18
+      },
+      "skills": {},
+      "totalMax": null,
+      "totalCurrent": null,
+      "locations": [],
+      "experience": {},
+      "heldExperience": {},
+      "statModifiers": {
+        "STR": 15,
+        "DEX": 3,
+        "CON": 2
+      },
+      "totalAp": null,
+      "gear": [],
+      "table": null,
+      "weapons": [
+        {
+          "name": "Rapier",
+          "on": true,
+          "ap": null,
+          "locationAp": null,
+          "locations": null,
+          "stats": {},
+          "skills": {},
+          "damage": "1d8{DEX mod} piercing",
+          "durability": null,
+          "durabilityCurrent": null,
+          "skill": null,
+          "type": "melee"
+        }
+      ],
+      "fields": {
+        "ac": "10",
+        "level": "3",
+        "race": "Human",
+        "speed": "4"
+      }
+    }
+  ],
+  "skills": [
+    {
+      "name": "Acrobatics",
+      "group": false
+    },
+    {
+      "name": "Animal Handling",
+      "group": false
+    },
+    {
+      "name": "Arcana",
+      "group": false
+    },
+    {
+      "name": "Athletics",
+      "group": false
+    },
+    {
+      "name": "Deception",
+      "group": false
+    },
+    {
+      "name": "History",
+      "group": false
+    },
+    {
+      "name": "Insight",
+      "group": false
+    },
+    {
+      "name": "Intimidation",
+      "group": false
+    },
+    {
+      "name": "Investigation",
+      "group": false
+    },
+    {
+      "name": "Medicine",
+      "group": false
+    },
+    {
+      "name": "Nature",
+      "group": false
+    },
+    {
+      "name": "Perception",
+      "group": false
+    },
+    {
+      "name": "Performance",
+      "group": false
+    },
+    {
+      "name": "Persuasion",
+      "group": false
+    },
+    {
+      "name": "Religion",
+      "group": false
+    },
+    {
+      "name": "Sleight of Hand",
+      "group": false
+    },
+    {
+      "name": "Stealth",
+      "group": false
+    },
+    {
+      "name": "Survival",
+      "group": false
+    },
+    {
+      "name": "Saving Throws",
+      "group": true
+    },
+    {
+      "name": "Strength",
+      "group": false
+    },
+    {
+      "name": "Dexterity",
+      "group": false
+    },
+    {
+      "name": "Constitution",
+      "group": false
+    },
+    {
+      "name": "Intelligence",
+      "group": false
+    },
+    {
+      "name": "Wisdom",
+      "group": false
+    },
+    {
+      "name": "Charisma",
+      "group": false
+    }
+  ],
+  "trackExperience": false,
+  "statModifierStyle": "CHEVRON",
+  "gear": [],
+  "weapons": [
+    {
+      "name": "Club",
+      "on": null,
+      "ap": null,
+      "locationAp": null,
+      "locations": null,
+      "stats": {},
+      "skills": {},
+      "damage": "1d4{STR mod} bludgeoning",
+      "durability": null,
+      "durabilityCurrent": null,
+      "skill": null,
+      "type": "melee"
+    },
+    {
+      "name": "Dagger",
+      "on": null,
+      "ap": null,
+      "locationAp": null,
+      "locations": null,
+      "stats": {},
+      "skills": {},
+      "damage": "1d4{DEX mod} piercing",
+      "durability": null,
+      "durabilityCurrent": null,
+      "skill": null,
+      "type": "melee"
+    },
+    {
+      "name": "Handaxe",
+      "on": null,
+      "ap": null,
+      "locationAp": null,
+      "locations": null,
+      "stats": {},
+      "skills": {},
+      "damage": "1d6{STR mod} slashing",
+      "durability": null,
+      "durabilityCurrent": null,
+      "skill": null,
+      "type": "melee"
+    },
+    {
+      "name": "Javelin",
+      "on": null,
+      "ap": null,
+      "locationAp": null,
+      "locations": null,
+      "stats": {},
+      "skills": {},
+      "damage": "1d6{STR mod} piercing",
+      "durability": null,
+      "durabilityCurrent": null,
+      "skill": null,
+      "type": "thrown"
+    },
+    {
+      "name": "Mace",
+      "on": null,
+      "ap": null,
+      "locationAp": null,
+      "locations": null,
+      "stats": {},
+      "skills": {},
+      "damage": "1d6{STR mod} bludgeoning",
+      "durability": null,
+      "durabilityCurrent": null,
+      "skill": null,
+      "type": "melee"
+    },
+    {
+      "name": "Quarterstaff",
+      "on": null,
+      "ap": null,
+      "locationAp": null,
+      "locations": null,
+      "stats": {},
+      "skills": {},
+      "damage": "1d6{STR mod} bludgeoning",
+      "durability": null,
+      "durabilityCurrent": null,
+      "skill": null,
+      "type": "melee"
+    },
+    {
+      "name": "Spear",
+      "on": null,
+      "ap": null,
+      "locationAp": null,
+      "locations": null,
+      "stats": {},
+      "skills": {},
+      "damage": "1d6{STR mod} piercing",
+      "durability": null,
+      "durabilityCurrent": null,
+      "skill": null,
+      "type": "melee"
+    },
+    {
+      "name": "Battleaxe",
+      "on": null,
+      "ap": null,
+      "locationAp": null,
+      "locations": null,
+      "stats": {},
+      "skills": {},
+      "damage": "1d8{STR mod} slashing",
+      "durability": null,
+      "durabilityCurrent": null,
+      "skill": null,
+      "type": "melee"
+    },
+    {
+      "name": "Longsword",
+      "on": null,
+      "ap": null,
+      "locationAp": null,
+      "locations": null,
+      "stats": {},
+      "skills": {},
+      "damage": "1d8{STR mod} slashing",
+      "durability": null,
+      "durabilityCurrent": null,
+      "skill": null,
+      "type": "melee"
+    },
+    {
+      "name": "Rapier",
+      "on": null,
+      "ap": null,
+      "locationAp": null,
+      "locations": null,
+      "stats": {},
+      "skills": {},
+      "damage": "1d8{DEX mod} piercing",
+      "durability": null,
+      "durabilityCurrent": null,
+      "skill": null,
+      "type": "melee"
+    },
+    {
+      "name": "Shortsword",
+      "on": null,
+      "ap": null,
+      "locationAp": null,
+      "locations": null,
+      "stats": {},
+      "skills": {},
+      "damage": "1d6{DEX mod} piercing",
+      "durability": null,
+      "durabilityCurrent": null,
+      "skill": null,
+      "type": "melee"
+    },
+    {
+      "name": "Warhammer",
+      "on": null,
+      "ap": null,
+      "locationAp": null,
+      "locations": null,
+      "stats": {},
+      "skills": {},
+      "damage": "1d8{STR mod} bludgeoning",
+      "durability": null,
+      "durabilityCurrent": null,
+      "skill": null,
+      "type": "melee"
+    },
+    {
+      "name": "Greataxe",
+      "on": null,
+      "ap": null,
+      "locationAp": null,
+      "locations": null,
+      "stats": {},
+      "skills": {},
+      "damage": "1d12{STR mod} slashing",
+      "durability": null,
+      "durabilityCurrent": null,
+      "skill": null,
+      "type": "melee"
+    },
+    {
+      "name": "Greatsword",
+      "on": null,
+      "ap": null,
+      "locationAp": null,
+      "locations": null,
+      "stats": {},
+      "skills": {},
+      "damage": "2d6{STR mod} slashing",
+      "durability": null,
+      "durabilityCurrent": null,
+      "skill": null,
+      "type": "melee"
+    },
+    {
+      "name": "Light crossbow",
+      "on": null,
+      "ap": null,
+      "locationAp": null,
+      "locations": null,
+      "stats": {},
+      "skills": {},
+      "damage": "1d8{DEX mod} piercing",
+      "durability": null,
+      "durabilityCurrent": null,
+      "skill": null,
+      "type": "ranged"
+    },
+    {
+      "name": "Shortbow",
+      "on": null,
+      "ap": null,
+      "locationAp": null,
+      "locations": null,
+      "stats": {},
+      "skills": {},
+      "damage": "1d6{DEX mod} piercing",
+      "durability": null,
+      "durabilityCurrent": null,
+      "skill": null,
+      "type": "ranged"
+    },
+    {
+      "name": "Longbow",
+      "on": null,
+      "ap": null,
+      "locationAp": null,
+      "locations": null,
+      "stats": {},
+      "skills": {},
+      "damage": "1d8{DEX mod} piercing",
+      "durability": null,
+      "durabilityCurrent": null,
+      "skill": null,
+      "type": "ranged"
+    }
+  ],
+  "derivedValues": [
+    {
+      "name": "STR mod",
+      "section": "none",
+      "formula": "($STR >= 10 ? '+' : '') + floor(($STR - 10) / 2)"
+    },
+    {
+      "name": "DEX mod",
+      "section": "none",
+      "formula": "($DEX >= 10 ? '+' : '') + floor(($DEX - 10) / 2)"
+    },
+    {
+      "name": "CON mod",
+      "section": "none",
+      "formula": "($CON >= 10 ? '+' : '') + floor(($CON - 10) / 2)"
+    },
+    {
+      "name": "INT mod",
+      "section": "none",
+      "formula": "($INT >= 10 ? '+' : '') + floor(($INT - 10) / 2)"
+    },
+    {
+      "name": "WIS mod",
+      "section": "none",
+      "formula": "($WIS >= 10 ? '+' : '') + floor(($WIS - 10) / 2)"
+    },
+    {
+      "name": "CHA mod",
+      "section": "none",
+      "formula": "($CHA >= 10 ? '+' : '') + floor(($CHA - 10) / 2)"
+    },
+    {
+      "name": "Initiative",
+      "section": "none",
+      "formula": "($DEX >= 10 ? '+' : '') + floor(($DEX - 10) / 2)"
+    },
+    {
+      "name": "Proficiency bonus",
+      "section": "none",
+      "formula": "'+' + (floor((($level ?? 1) - 1) / 4) + 2)"
+    },
+    {
+      "name": "Spell attack bonus",
+      "section": "none",
+      "formula": "($spellcasting ?? '') == '' ? '' : '+' + (floor((($level ?? 1) - 1) / 4) + 2 + floor((($spellcasting == 'INT' ? $INT : $spellcasting == 'WIS' ? $WIS : $CHA) - 10) / 2))"
+    },
+    {
+      "name": "Spell save DC",
+      "section": "none",
+      "formula": "($spellcasting ?? '') == '' ? '' : 8 + floor((($level ?? 1) - 1) / 4) + 2 + floor((($spellcasting == 'INT' ? $INT : $spellcasting == 'WIS' ? $WIS : $CHA) - 10) / 2)"
+    }
+  ],
+  "sheetLayout": {
+    "id": "f65",
+    "kind": "box",
+    "orientation": "column",
+    "children": [
+      {
+        "id": "f4",
+        "kind": "box",
+        "orientation": "row",
+        "children": [
+          {
+            "id": "f1",
+            "kind": "part",
+            "minWidth": 100,
+            "part": "field:race",
+            "valueAlign": "left"
+          },
+          {
+            "id": "f2",
+            "kind": "part",
+            "minWidth": 100,
+            "part": "field:class",
+            "valueAlign": "left"
+          },
+          {
+            "id": "f3",
+            "kind": "part",
+            "minWidth": 100,
+            "part": "field:level",
+            "valueAlign": "left"
+          }
+        ],
+        "name": "Name line",
+        "frame": "line"
+      },
+      {
+        "id": "f23",
+        "kind": "box",
+        "orientation": "row",
+        "children": [
+          {
+            "id": "f7",
+            "kind": "box",
+            "orientation": "column",
+            "children": [
+              {
+                "id": "f5",
+                "kind": "part",
+                "part": "stat:STR",
+                "modifierStyle": "DELTA"
+              },
+              {
+                "id": "f6",
+                "kind": "part",
+                "part": "value:STR mod",
+                "label": "Modifier",
+                "valueAlign": "below"
+              }
+            ],
+            "name": "Strength",
+            "frame": "line",
+            "align": "center"
+          },
+          {
+            "id": "f10",
+            "kind": "box",
+            "orientation": "column",
+            "children": [
+              {
+                "id": "f8",
+                "kind": "part",
+                "part": "stat:DEX"
+              },
+              {
+                "id": "f9",
+                "kind": "part",
+                "part": "value:DEX mod",
+                "label": "Modifier",
+                "valueAlign": "below"
+              }
+            ],
+            "name": "Dexterity",
+            "frame": "line",
+            "align": "center"
+          },
+          {
+            "id": "f13",
+            "kind": "box",
+            "orientation": "column",
+            "children": [
+              {
+                "id": "f11",
+                "kind": "part",
+                "part": "stat:CON",
+                "look": "compact",
+                "modifierStyle": "STRUCK"
+              },
+              {
+                "id": "f12",
+                "kind": "part",
+                "part": "value:CON mod",
+                "label": "Modifier",
+                "valueAlign": "below"
+              }
+            ],
+            "name": "Constitution",
+            "frame": "line",
+            "align": "center"
+          },
+          {
+            "id": "f16",
+            "kind": "box",
+            "orientation": "column",
+            "children": [
+              {
+                "id": "f14",
+                "kind": "part",
+                "part": "stat:INT"
+              },
+              {
+                "id": "f15",
+                "kind": "part",
+                "part": "value:INT mod",
+                "label": "Modifier",
+                "valueAlign": "below"
+              }
+            ],
+            "name": "Intelligence",
+            "frame": "line",
+            "align": "center"
+          },
+          {
+            "id": "f19",
+            "kind": "box",
+            "orientation": "column",
+            "children": [
+              {
+                "id": "f17",
+                "kind": "part",
+                "part": "stat:WIS"
+              },
+              {
+                "id": "f18",
+                "kind": "part",
+                "part": "value:WIS mod",
+                "label": "Modifier",
+                "valueAlign": "below"
+              }
+            ],
+            "name": "Wisdom",
+            "frame": "line",
+            "align": "center"
+          },
+          {
+            "id": "f22",
+            "kind": "box",
+            "orientation": "column",
+            "children": [
+              {
+                "id": "f20",
+                "kind": "part",
+                "part": "stat:CHA"
+              },
+              {
+                "id": "f21",
+                "kind": "part",
+                "part": "value:CHA mod",
+                "label": "Modifier",
+                "valueAlign": "below"
+              }
+            ],
+            "name": "Charisma",
+            "frame": "line",
+            "align": "center"
+          }
+        ],
+        "name": "Abilities",
+        "frame": "filled",
+        "wrap": false
+      },
+      {
+        "id": "f46",
+        "kind": "box",
+        "orientation": "row",
+        "children": [
+          {
+            "id": "f38",
+            "kind": "box",
+            "orientation": "column",
+            "children": [
+              {
+                "id": "f24",
+                "kind": "part",
+                "part": "hp"
+              },
+              {
+                "id": "f28",
+                "kind": "box",
+                "orientation": "row",
+                "children": [
+                  {
+                    "id": "f25",
+                    "kind": "part",
+                    "part": "field:ac",
+                    "label": "AC",
+                    "valueAlign": "below"
+                  },
+                  {
+                    "id": "f26",
+                    "kind": "part",
+                    "part": "value:Initiative",
+                    "valueAlign": "below"
+                  },
+                  {
+                    "id": "f27",
+                    "kind": "part",
+                    "part": "field:speed",
+                    "valueAlign": "below"
+                  }
+                ],
+                "name": "AC, initiative, speed",
+                "frame": "line"
+              },
+              {
+                "id": "f29",
+                "kind": "part",
+                "part": "value:Proficiency bonus"
+              },
+              {
+                "id": "f30",
+                "kind": "part",
+                "part": "skills:Saving Throws"
+              },
+              {
+                "id": "f37",
+                "kind": "box",
+                "orientation": "row",
+                "children": [
+                  {
+                    "id": "f33",
+                    "kind": "box",
+                    "orientation": "column",
+                    "children": [
+                      {
+                        "id": "f31",
+                        "kind": "part",
+                        "part": "field:hit_dice",
+                        "label": "Max"
+                      },
+                      {
+                        "id": "f32",
+                        "kind": "part",
+                        "part": "field:hit_dice_left",
+                        "label": "Current"
+                      }
+                    ],
+                    "title": "Hit Dice",
+                    "frame": "line"
+                  },
+                  {
+                    "id": "f36",
+                    "kind": "box",
+                    "orientation": "column",
+                    "children": [
+                      {
+                        "id": "f34",
+                        "kind": "part",
+                        "part": "field:death_passed",
+                        "label": "Passed"
+                      },
+                      {
+                        "id": "f35",
+                        "kind": "part",
+                        "part": "field:death_failed",
+                        "label": "Failed"
+                      }
+                    ],
+                    "title": "Death Saves",
+                    "frame": "line"
+                  }
+                ],
+                "name": "Hit dice and death saves"
+              }
+            ],
+            "name": "Left",
+            "frame": "filled"
+          },
+          {
+            "id": "f43",
+            "kind": "box",
+            "weight": 2,
+            "orientation": "column",
+            "children": [
+              {
+                "id": "f39",
+                "kind": "text",
+                "text": "Weapon Attacks",
+                "style": "heading"
+              },
+              {
+                "id": "f40",
+                "kind": "part",
+                "part": "weapons",
+                "hideTitle": true
+              },
+              {
+                "id": "f41",
+                "kind": "text",
+                "text": "Abilities",
+                "style": "heading"
+              },
+              {
+                "id": "f42",
+                "kind": "part",
+                "part": "description",
+                "hideTitle": true
+              }
+            ],
+            "name": "Middle"
+          },
+          {
+            "id": "f45",
+            "kind": "box",
+            "orientation": "column",
+            "children": [
+              {
+                "id": "f44",
+                "kind": "part",
+                "part": "skills"
+              }
+            ],
+            "name": "Right",
+            "frame": "line"
+          }
+        ]
+      },
+      {
+        "id": "f62",
+        "kind": "box",
+        "orientation": "row",
+        "children": [
+          {
+            "id": "f55",
+            "kind": "box",
+            "orientation": "column",
+            "children": [
+              {
+                "id": "f50",
+                "kind": "box",
+                "orientation": "row",
+                "children": [
+                  {
+                    "id": "f47",
+                    "kind": "part",
+                    "part": "field:spellcasting",
+                    "label": "Ability",
+                    "valueAlign": "below"
+                  },
+                  {
+                    "id": "f48",
+                    "kind": "part",
+                    "part": "value:Spell attack bonus",
+                    "label": "Attack bonus",
+                    "valueAlign": "below"
+                  },
+                  {
+                    "id": "f49",
+                    "kind": "part",
+                    "part": "value:Spell save DC",
+                    "label": "Save DC",
+                    "valueAlign": "below"
+                  }
+                ]
+              },
+              {
+                "id": "f53",
+                "kind": "box",
+                "orientation": "row",
+                "children": [
+                  {
+                    "id": "f51",
+                    "kind": "part",
+                    "part": "field:spell_slots",
+                    "label": "Max slots",
+                    "valueAlign": "below"
+                  },
+                  {
+                    "id": "f52",
+                    "kind": "part",
+                    "part": "field:spell_slots_used",
+                    "label": "Slots used",
+                    "valueAlign": "below"
+                  }
+                ]
+              },
+              {
+                "id": "f54",
+                "kind": "text",
+                "text": "Spells: attack spells go under Weapon Attacks (damage: attack / save, damage / effect), the rest under Abilities.",
+                "style": "note"
+              }
+            ],
+            "title": "Spells",
+            "frame": "line"
+          },
+          {
+            "id": "f61",
+            "kind": "box",
+            "weight": 2,
+            "orientation": "column",
+            "children": [
+              {
+                "id": "f56",
+                "kind": "part",
+                "part": "gear",
+                "hideTitle": true
+              },
+              {
+                "id": "f60",
+                "kind": "box",
+                "orientation": "column",
+                "children": [
+                  {
+                    "id": "f57",
+                    "kind": "part",
+                    "part": "field:gold"
+                  },
+                  {
+                    "id": "f58",
+                    "kind": "part",
+                    "part": "field:silver"
+                  },
+                  {
+                    "id": "f59",
+                    "kind": "part",
+                    "part": "field:copper"
+                  }
+                ],
+                "title": "Coins",
+                "frame": "line"
+              }
+            ],
+            "title": "Inventory",
+            "frame": "line"
+          }
+        ]
+      },
+      {
+        "id": "f63",
+        "kind": "part",
+        "part": "fields"
+      },
+      {
+        "id": "f64",
+        "kind": "part",
+        "part": "stats"
+      }
+    ]
+  },
+  "sheetPanelLayout": {
+    "id": "f25",
+    "kind": "box",
+    "orientation": "column",
+    "children": [
+      {
+        "id": "f19",
+        "kind": "box",
+        "orientation": "column",
+        "children": [
+          {
+            "id": "f3",
+            "kind": "box",
+            "orientation": "row",
+            "children": [
+              {
+                "id": "f1",
+                "kind": "part",
+                "minWidth": 100,
+                "part": "stat:STR"
+              },
+              {
+                "id": "f2",
+                "kind": "part",
+                "minWidth": 100,
+                "part": "value:STR mod",
+                "label": "Mod",
+                "valueAlign": "below"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "id": "f6",
+            "kind": "box",
+            "orientation": "row",
+            "children": [
+              {
+                "id": "f4",
+                "kind": "part",
+                "minWidth": 100,
+                "part": "stat:DEX"
+              },
+              {
+                "id": "f5",
+                "kind": "part",
+                "minWidth": 100,
+                "part": "value:DEX mod",
+                "label": "Mod",
+                "valueAlign": "below"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "id": "f9",
+            "kind": "box",
+            "orientation": "row",
+            "children": [
+              {
+                "id": "f7",
+                "kind": "part",
+                "minWidth": 100,
+                "part": "stat:CON"
+              },
+              {
+                "id": "f8",
+                "kind": "part",
+                "minWidth": 100,
+                "part": "value:CON mod",
+                "label": "Mod",
+                "valueAlign": "below"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "id": "f12",
+            "kind": "box",
+            "orientation": "row",
+            "children": [
+              {
+                "id": "f10",
+                "kind": "part",
+                "minWidth": 100,
+                "part": "stat:INT"
+              },
+              {
+                "id": "f11",
+                "kind": "part",
+                "minWidth": 100,
+                "part": "value:INT mod",
+                "label": "Mod",
+                "valueAlign": "below"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "id": "f15",
+            "kind": "box",
+            "orientation": "row",
+            "children": [
+              {
+                "id": "f13",
+                "kind": "part",
+                "minWidth": 100,
+                "part": "stat:WIS"
+              },
+              {
+                "id": "f14",
+                "kind": "part",
+                "minWidth": 100,
+                "part": "value:WIS mod",
+                "label": "Mod",
+                "valueAlign": "below"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "id": "f18",
+            "kind": "box",
+            "orientation": "row",
+            "children": [
+              {
+                "id": "f16",
+                "kind": "part",
+                "minWidth": 100,
+                "part": "stat:CHA"
+              },
+              {
+                "id": "f17",
+                "kind": "part",
+                "minWidth": 100,
+                "part": "value:CHA mod",
+                "label": "Mod",
+                "valueAlign": "below"
+              }
+            ],
+            "align": "center"
+          }
+        ],
+        "gap": "small"
+      },
+      {
+        "id": "f23",
+        "kind": "box",
+        "orientation": "row",
+        "children": [
+          {
+            "id": "f20",
+            "kind": "part",
+            "part": "hp:total"
+          },
+          {
+            "id": "f21",
+            "kind": "part",
+            "width": {
+              "mode": "content"
+            },
+            "part": "field:ac",
+            "label": "AC",
+            "valueAlign": "below"
+          },
+          {
+            "id": "f22",
+            "kind": "part",
+            "width": {
+              "mode": "content"
+            },
+            "part": "value:Initiative",
+            "valueAlign": "below"
+          }
+        ]
+      },
+      {
+        "id": "f24",
+        "kind": "part",
+        "part": "weapons"
+      }
+    ]
+  },
+  "fields": [
+    {
+      "key": "race",
+      "label": "Race",
+      "choices": [],
+      "type": "TEXT"
+    },
+    {
+      "key": "class",
+      "label": "Class",
+      "choices": [],
+      "type": "TEXT"
+    },
+    {
+      "key": "level",
+      "label": "Level",
+      "choices": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16",
+        "17",
+        "18",
+        "19",
+        "20"
+      ],
+      "type": "NUMBER"
+    },
+    {
+      "key": "ac",
+      "label": "Armor Class",
+      "choices": [],
+      "type": "NUMBER"
+    },
+    {
+      "key": "speed",
+      "label": "Speed",
+      "choices": [],
+      "type": "TEXT"
+    },
+    {
+      "key": "hit_dice",
+      "label": "Hit Dice",
+      "choices": [],
+      "type": "TEXT"
+    },
+    {
+      "key": "hit_dice_left",
+      "label": "Hit Dice Left",
+      "choices": [],
+      "type": "NUMBER"
+    },
+    {
+      "key": "death_passed",
+      "label": "Death Saves Passed",
+      "choices": [
+        "0",
+        "1",
+        "2",
+        "3"
+      ],
+      "type": "NUMBER"
+    },
+    {
+      "key": "death_failed",
+      "label": "Death Saves Failed",
+      "choices": [
+        "0",
+        "1",
+        "2",
+        "3"
+      ],
+      "type": "NUMBER"
+    },
+    {
+      "key": "spellcasting",
+      "label": "Spellcasting Ability",
+      "choices": [
+        "INT",
+        "WIS",
+        "CHA"
+      ],
+      "type": "TEXT"
+    },
+    {
+      "key": "spell_slots",
+      "label": "Max Spell Slots",
+      "choices": [],
+      "type": "TEXT"
+    },
+    {
+      "key": "spell_slots_used",
+      "label": "Spell Slots Used",
+      "choices": [],
+      "type": "TEXT"
+    },
+    {
+      "key": "gold",
+      "label": "Gold",
+      "choices": [],
+      "type": "NUMBER"
+    },
+    {
+      "key": "silver",
+      "label": "Silver",
+      "choices": [],
+      "type": "NUMBER"
+    },
+    {
+      "key": "copper",
+      "label": "Copper",
+      "choices": [],
+      "type": "NUMBER"
+    }
+  ],
+  "initiative": {
+    "value": "ROLL",
+    "formula": "d20 + floor(($DEX - 10) / 2)",
+    "withoutSheet": "d20",
+    "when": "ONCE",
+    "order": "HIGHEST_FIRST",
+    "ties": [
+      "$DEX"
+    ],
+    "lastTie": "AS_PLACED",
+    "npcsAlike": "BY_NAME",
+    "playersRoll": true,
+    "npcValuesGmOnly": true,
+    "surprise": "SKIP_FIRST_TURN",
+    "surprisedFormula": null,
+    "roundStartsItself": false,
+    "deck": "ONE_TO_TEN",
+    "shuffle": "EVERY_ROUND",
+    "cardsDrawn": "1",
+    "turns": "1",
+    "swap": false,
+    "keepCard": false
+  },
+  "mediumWallThickness": 18,
+  "thickWallThickness": 30,
+  "campaignImageId": null
+}

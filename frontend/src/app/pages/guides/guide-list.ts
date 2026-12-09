@@ -1,5 +1,6 @@
 // The step-by-step guides at the root of the source (guides/), built into the guides' own chunk.
 import drawing from '../../../../../guides/drawing.md' with { loader: 'text' };
+import dysonHatching from '../../../../../guides/dyson-hatching.md' with { loader: 'text' };
 import firstGame from '../../../../../guides/first-game.md' with { loader: 'text' };
 import startAGame from '../../../../../guides/start-a-game.md' with { loader: 'text' };
 import { LinkResolver } from '../markdown-guide';
@@ -15,7 +16,7 @@ export interface GuideEntry {
   title: string;
   /** The guide to follow before this one, or null for one to start with. */
   parent: string | null;
-  /** Its place in the suggested order ("Step 2 of 17"), or null for one outside it (the players'). */
+  /** Its place in the suggested order ("Step 2 of 18"), or null for one outside it (the players'). */
   order: number | null;
   track: GuideTrack;
   /** Its text, or null while it is still to come. */
@@ -47,8 +48,9 @@ export const GUIDES: readonly GuideEntry[] = [
   guide('light-and-darkness', 'Light and darkness', 'walls-and-fog', 13),
   guide('several-maps', 'Several maps', 'first-game', 14),
   guide('player-view', 'See what the players see', 'walls-and-fog', 15),
-  guide('people-and-roles', 'Co-GMs, players and guests', 'start-a-game', 16),
-  guide('campaign-files', 'Save and share a campaign', 'start-a-game', 17),
+  guide('dyson-hatching', 'Dyson hatching', 'walls-and-fog', 16, dysonHatching),
+  guide('people-and-roles', 'Co-GMs, players and guests', 'start-a-game', 17),
+  guide('campaign-files', 'Save and share a campaign', 'start-a-game', 18),
   { ...guide('join-and-play', 'Join a game and play', null, null), track: 'player' },
 ];
 
@@ -96,7 +98,7 @@ export function nextOf(id: string): GuideEntry | undefined {
   return index >= 0 ? written[index + 1] : undefined;
 }
 
-/** "Step 2 of 17": the guide's place in the suggested order, or null for one outside it. */
+/** "Step 2 of 18": the guide's place in the suggested order, or null for one outside it. */
 export function stepOf(id: string): string | null {
   const order = guideById(id)?.order;
   const steps = GUIDES.filter((g) => g.order !== null).length;

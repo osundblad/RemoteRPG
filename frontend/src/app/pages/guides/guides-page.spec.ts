@@ -25,8 +25,8 @@ describe('GuidesPage', () => {
     const second = roots[0].querySelectorAll(':scope > ul > li');
     expect([...second].map(cardText)).toEqual([
       '2 Tokens and a background ★ You can play now',
-      '16 Co-GMs, players and guests to come',
-      '17 Save and share a campaign to come',
+      '17 Co-GMs, players and guests to come',
+      '18 Save and share a campaign to come',
     ]);
     const characters = [...tree.querySelectorAll('li')].find((li) =>
       cardText(li).includes('Characters'),
@@ -35,7 +35,7 @@ describe('GuidesPage', () => {
       '9 Hit points to come',
       '10 Initiative and fights to come',
     ]);
-    expect(tree.querySelectorAll('li').length).toBe(17);
+    expect(tree.querySelectorAll('li').length).toBe(18);
   });
 
   it('links the written guides, and marks the others as to come, unlinked', () => {
@@ -48,6 +48,7 @@ describe('GuidesPage', () => {
       ['Start a game and invite your players', '#/guide/start-a-game'],
       ['Tokens and a background', '#/guide/first-game'],
       ['Draw on the map', '#/guide/drawing'],
+      ['Dyson hatching', '#/guide/dyson-hatching'],
     ]);
     const planned = root.querySelectorAll('.tree .card.soon');
     expect(planned.length).toBe(15);
