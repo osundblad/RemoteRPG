@@ -1732,7 +1732,8 @@ stores nothing on the server. Its settings and the set being made are remembered
     to five times as thick and its **Line color** (black, as on a light floor; white or grey shows on a dark one);
     **Walls** brings thin map walls along the sides of the flight (round a spiral, and all the way round its pillar),
     open where it is entered and left, which block the view as a room's walls do, and going up and down one across the
-    steps where the way up meets the way down; **Shadow at the low end** darkens the steps towards the bottom of the
+    steps where the way up meets the way down, all in its **Wall color** (black, as the wall tool draws, unless chosen);
+    **Shadow at the low end** darkens the steps towards the bottom of the
     flight; a **Tag** (up to four characters, empty for none) is written in a pale box, to match the flight with its
     other end on another map, where **Tag position** says: at the **top** (the usual, at the end of the flight), in the
     **middle** (on the arrow's shaft) or at the **bottom** (where it starts); the arrows make room for it. Going up and

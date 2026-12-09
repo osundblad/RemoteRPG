@@ -29,6 +29,8 @@ import {
   TagPlace,
   tagBox,
   tagOf,
+  WALL_COLOR,
+  wallColorOf,
 } from './stairs';
 
 const of = (more: Settings): Settings => ({ ...STAIRS.defaults, ...more });
@@ -91,6 +93,7 @@ describe('the Stairs generator', () => {
       'inkLine',
       'inkColor',
       'walls',
+      'wallColor',
       'shadow',
       'tag',
       'tagAt',
@@ -611,13 +614,38 @@ describe('the Stairs generator', () => {
     it('brings thin map walls along its sides, from its middle, its ends open', () => {
       const walls = STAIRS.walls!(of({ walls: true }), 1);
       expect(walls.every((w) => w.kind === 'WALL' && !w.open && w.thickness === 'THIN')).toBe(true);
-      // Drawn in the map's own look: the picture shows no walls of its own.
-      expect(walls.every((w) => w.color === undefined)).toBe(true);
+      // In the Wall color, black unless chosen: the picture shows no walls of its own.
+      expect(walls.every((w) => w.color === WALL_COLOR)).toBe(true);
       const sides = walls.map((w) => [w.x1, w.x2, Math.min(w.y1, w.y2), Math.max(w.y1, w.y2)]);
       expect(sides.sort()).toEqual([
         [-0.5, -0.5, -1, 1],
         [0.5, 0.5, -1, 1],
       ]);
+    });
+
+    it('draws its walls in the Wall color, black unless chosen, offered once it has walls', () => {
+      const field = STAIRS.fields.find((f) => f.key === 'wallColor')!;
+      expect(field.type).toBe('color');
+      expect(STAIRS.defaults['wallColor']).toBe(WALL_COLOR);
+      expect(WALL_COLOR).toBe('#000000');
+      expect([false, true].map((walls) => field.showIf!(of({ walls })))).toEqual([false, true]);
+
+      const colors = (more: Settings) =>
+        new Set(STAIRS.walls!(of({ walls: true, ...more }), 1).map((w) => w.color));
+      expect(colors({ wallColor: '#8b8680' })).toEqual(new Set(['#8b8680']));
+      // Every wall, the spiral's pillar and the one where the ways up and down meet too.
+      expect(colors({ shape: 'spiral', going: 'upDown', wallColor: '#C19A49' })).toEqual(
+        new Set(['#c19a49']),
+      );
+      // Missing, as in a flight made before there was a Wall color, or not a color: black.
+      const before = of({});
+      delete before['wallColor'];
+      expect(wallColorOf(before)).toBe(WALL_COLOR);
+      expect(wallColorOf(of({ wallColor: 'red' }))).toBe(WALL_COLOR);
+      // The picture does not change with it.
+      expect(draw(of({ walls: true, wallColor: '#8b8680' })).calls).toEqual(
+        draw(of({ walls: true })).calls,
+      );
     });
 
     it('brings walls round a spiral and its pillar, as far from its middle as its edge and pillar', () => {

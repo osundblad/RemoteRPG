@@ -92,6 +92,15 @@ export function lineColorOf(settings: Settings): string {
   return material.ink && /^#[0-9a-f]{6}$/i.test(chosen) ? chosen : material.line;
 }
 
+/** The walls' color on the map unless another is chosen: black, the first the wall tool offers. */
+export const WALL_COLOR = '#000000';
+
+/** The color of the flight's map walls: the Wall color setting, black when it is missing or not a color. */
+export function wallColorOf(settings: Settings): string {
+  const chosen = text(settings, 'wallColor');
+  return /^#[0-9a-f]{6}$/i.test(chosen) ? chosen.toLowerCase() : WALL_COLOR;
+}
+
 /** The color the map object has where its picture is not shown: the steps', or the lines' for transparent ink. */
 const objectColor = (settings: Settings) => materialOf(settings).color ?? lineColorOf(settings);
 
@@ -389,6 +398,14 @@ export const STAIRS: ObjectGenerator = {
       type: 'checkbox',
     },
     {
+      key: 'wallColor',
+      label: 'Wall color',
+      title:
+        'The color the walls are drawn in on the map: black unless chosen, as the wall tool draws',
+      type: 'color',
+      showIf: (settings) => flag(settings, 'walls'),
+    },
+    {
       key: 'shadow',
       label: 'Shadow at the low end',
       title: 'The steps darken towards the bottom of the flight',
@@ -460,6 +477,7 @@ export const STAIRS: ObjectGenerator = {
     openFrom: 165,
     openTo: 195,
     walls: false,
+    wallColor: WALL_COLOR,
     material: 'stone',
     inkLine: 1,
     inkColor: INK,
@@ -572,6 +590,7 @@ export const STAIRS: ObjectGenerator = {
       return [];
     }
     const plan = planOf(settings);
+    const color = wallColorOf(settings);
     // Going up and down, a wall across the flight where the way up meets the way down, its top over the other's foot.
     const parting =
       wayOf(settings) === 'upDown' ? plan.treads[upDownSplit(plan.treads.length)]?.front : null;
@@ -585,6 +604,7 @@ export const STAIRS: ObjectGenerator = {
       y2: y(b.y),
       kind: 'WALL',
       open: false,
+      color,
       thickness: 'THIN',
     }));
   },
