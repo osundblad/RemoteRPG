@@ -11,6 +11,8 @@ import {
   stepCount,
   stepHeight,
   TAG_LENGTH,
+  INK,
+  lineColorOf,
   THICKEST_INK,
   lineWidthOf,
   TagPlace,
@@ -69,6 +71,7 @@ describe('the Stairs generator', () => {
       'width',
       'material',
       'inkLine',
+      'inkColor',
       'shadow',
       'tag',
       'tagAt',
@@ -199,6 +202,24 @@ describe('the Stairs generator', () => {
     expect(heights(4).every((h) => Math.abs(h - thinnest * 4) < 1e-9)).toBe(true);
   });
 
+  it.each(
+    Object.keys(STAIR_MATERIALS).flatMap((material) =>
+      [1, 3, 5].map((inkLine) => [material, inkLine]),
+    ),
+  )(
+    'draws its outline no thicker than the lines between the steps (%s, Line thickness %d)',
+    (material, inkLine) => {
+      const settings = of({ material, inkLine, width: 2 });
+      const calls = draw(settings).calls;
+      const outline = calls.findIndex((c) => c.name === 'strokeRect');
+      const widths = calls
+        .slice(0, outline)
+        .filter((c) => c.name === 'set lineWidth')
+        .map((c) => c.args[0]);
+      expect(widths[widths.length - 1]).toBe(lineWidthOf(settings, 2 * PX_PER_SQUARE));
+    },
+  );
+
   it.each(['ink', 'inkClear'])(
     'keeps its thickest ink lines within its canvas (%s)',
     (material) => {
@@ -211,6 +232,30 @@ describe('the Stairs generator', () => {
       }
     },
   );
+
+  it('draws the ink lines in the Line color, black unless chosen', () => {
+    const field = STAIRS.fields.find((f) => f.key === 'inkColor')!;
+    expect(field.type).toBe('color');
+    expect(STAIRS.defaults['inkColor']).toBe(INK);
+    expect(
+      ['stone', 'wood', 'ink', 'inkClear'].map((material) => field.showIf!(of({ material }))),
+    ).toEqual([false, false, true, true]);
+    expect(lineColorOf(of({ material: 'inkClear', inkColor: '#ffffff' }))).toBe('#ffffff');
+    expect(lineColorOf(of({ material: 'ink' }))).toBe(INK);
+    // Not a color, or not ink: the material's own.
+    expect(lineColorOf(of({ material: 'inkClear', inkColor: 'white' }))).toBe(INK);
+    expect(lineColorOf(of({ material: 'stone', inkColor: '#ffffff' }))).toBe(
+      STAIR_MATERIALS['stone'].line,
+    );
+    // The lines between the steps and the outline; the arrow keeps its own colors.
+    const calls = draw(of({ material: 'inkClear', shadow: false, inkColor: '#e0e0e0' })).calls;
+    expect(new Set(fillsBefore(calls, 'fillRect'))).toEqual(new Set(['#e0e0e0']));
+    const stroke = calls.filter((c) => c.name === 'set strokeStyle').map((c) => c.args[0]);
+    expect(stroke[0]).toBe('#e0e0e0');
+    expect(fillsBefore(calls, 'fill')[0]).toBe(arrowColors('down').fill);
+    // A transparent flight is that color on the map where its picture is not shown.
+    expect(STAIRS.spec(of({ material: 'inkClear', inkColor: '#e0e0e0' })).color).toBe('#e0e0e0');
+  });
 
   it('draws no tag without one', () => {
     expect(draw(of({})).calls.some((c) => c.name === 'fillText')).toBe(false);

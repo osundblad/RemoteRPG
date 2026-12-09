@@ -1694,11 +1694,11 @@ stores nothing on the server. Its settings and the set being made are remembered
     top (turn the object on the map to run it another way); **Length** (along the flight) and **Width** (across it) are
     its size in squares, the steps three a square. **Material** is stone, wood, ink (pale steps and black lines, the old
     map symbol) or transparent ink (only the lines and the arrow, the floor showing through), the ink's **Line
-    thickness** from thin up to five times as thick; **Shadow at the low end** darkens the steps towards the bottom of
-    the flight; a **Tag** (up to four characters, empty for none) is written in a pale box, to match the flight with its
-    other end on another map, where **Tag position** says: at the **top** (the usual, above the arrow's head), in the
-    **middle** (on its shaft) or at the **bottom** (below its tail); the arrow makes room for it. Named "Stairs down" or
-    "Stairs up", with the tag.
+    thickness** from thin up to five times as thick and its **Line color** (black, as on a light floor; white or grey
+    shows on a dark one); **Shadow at the low end** darkens the steps towards the bottom of the flight; a **Tag** (up to
+    four characters, empty for none) is written in a pale box, to match the flight with its other end on another map,
+    where **Tag position** says: at the **top** (the usual, above the arrow's head), in the **middle** (on its shaft) or
+    at the **bottom** (below its tail); the arrow makes room for it. Named "Stairs down" or "Stairs up", with the tag.
   - **Effects:** darkness (the board's own [darkness](#the-objects-panel), with how far the PCs see into it), fog,
     smoke, poison gas or fire.
   - **Misc:** what lies about in store rooms, cellars and camps, its **Kind** on top: **Barrels**, one to six together,
