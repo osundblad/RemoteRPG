@@ -41,6 +41,7 @@ import { SectionDock } from './section-dock';
 import { SectionStrip, StripSection } from './section-strip';
 import { SelectedTokenPanel } from './selected-token-panel';
 import { TokenList } from './token-list';
+import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
 
 /**
  * The right-hand column: one section at a time, picked with the icons on its right edge; which sections there are
@@ -223,89 +224,51 @@ import { TokenList } from './token-list';
       />
     </ng-template>
   `,
-  styles: `
-    :host {
-      display: flex;
-      flex-shrink: 0;
-      min-height: 0;
-      background: var(--panel);
-    }
-    /*
-     * The section lies over the board instead of narrowing it, so the map stays where it is as the panel opens,
-     * closes or is resized.
-     */
-    :host {
-      position: relative;
-    }
-    .column {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      right: 100%;
-      z-index: var(--z-flyout);
-      display: flex;
-      flex-direction: column;
-      width: var(--side-panel-width, 260px);
-      max-width: calc(100vw - 7rem);
-      min-height: 0;
-      background: var(--panel);
-      /* Cast to the left only, over the board it lies on. */
-      box-shadow: -6px 0 18px #0009;
-    }
-    .content {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-sm);
-      flex: 1 1 auto;
-      min-height: 0;
-      padding: var(--space-md);
-      overflow-y: auto;
-    }
-    /*
+  styles: [
+    FLYOUT_PANEL_STYLES,
+    `
+      .column {
+        right: 100%;
+        width: var(--side-panel-width, 260px);
+        /* Cast to the left only, over the board it lies on. */
+        box-shadow: -6px 0 18px #0009;
+      }
+      /*
      * Pinned Dice: as tall as its rolls and controls, up to a modest share of the column under the section shown (then
      * its log scrolls), so the section above keeps the room that the rolls do not use; all of it when no section is
      * shown.
      */
-    .dock {
-      flex: 0 0 auto;
-      max-height: clamp(14rem, 35%, 20rem);
-      border-top: 1px solid var(--border);
-    }
-    /* Folded under a form being filled in: as tall as the dice field and buttons. */
-    .dock.folded {
-      max-height: none;
-    }
-    /* Alone in the column: the page's resize handle beside it is no div. */
-    .dock:only-of-type {
-      flex: 1 1 auto;
-      max-height: none;
-      border-top: none;
-    }
-    .head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-sm);
-    }
-    .title {
-      margin: 0;
-      font-size: var(--text-md);
-    }
-    .tokens {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-sm);
-    }
-    .tokens.fill {
-      min-height: 0;
-    }
-    .sheet-button {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-xs);
-      align-self: flex-start;
-    }
-  `,
+      .dock {
+        max-height: clamp(14rem, 35%, 20rem);
+        border-top: 1px solid var(--border);
+      }
+      /* Folded under a form being filled in: as tall as the dice field and buttons. */
+      .dock.folded {
+        max-height: none;
+      }
+      .dock:only-of-type {
+        max-height: none;
+        border-top: none;
+      }
+      .head {
+        gap: var(--space-sm);
+      }
+      .tokens {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-sm);
+      }
+      .tokens.fill {
+        min-height: 0;
+      }
+      .sheet-button {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-xs);
+        align-self: flex-start;
+      }
+    `,
+  ],
   host: {
     '[class.collapsed]': '!dock.open()',
   },
