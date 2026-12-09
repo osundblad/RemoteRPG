@@ -1,7 +1,8 @@
 // The tutorial campaign's generator (see README.md), run by generate.sh with the app at the address given:
 //   node generate.mjs <address> pictures [name...]   takes the help's pictures (all, or those named)
-//   node generate.mjs <address> serve                 opens the campaign to change in the app, then saves it here
-//   node generate.mjs - tidy <folder>                 saves a campaign (a download unzipped, or edited) here, tidied
+//   node generate.mjs <address> serve [maps]          opens the campaign to change in the app, then saves it here
+//   node generate.mjs - tidy <folder> [maps]          saves a campaign (a download unzipped, or edited) here, tidied
+// With maps, serve and tidy work on the guides' map campaign (maps/) instead of The Sunken Keep.
 // Run from frontend/, whose packages have Playwright.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -22,8 +23,15 @@ import { fileURLToPath } from 'node:url';
 const { chromium, request } = createRequire(`${process.cwd()}/package.json`)('playwright');
 
 const here = dirname(fileURLToPath(import.meta.url));
-/** The campaign, as a campaign download unzipped: campaign.json and images/. */
-const campaignDir = join(here, 'campaign');
+/**
+ * The campaigns, each as a campaign download unzipped (campaign.json and images/): The Sunken Keep, which the Start
+ * here pictures come from, and Guide maps, a map for each step-by-step guide on what the board does whatever the game
+ * system (walls, floors, hatching...), so a guide's pictures can be taken again from its own map. Kept apart so the
+ * Start here pictures show no tabs of those maps.
+ */
+const CAMPAIGNS = { keep: join(here, 'campaign'), maps: join(here, 'maps') };
+/** The campaign folder a command names (maps), The Sunken Keep's when it names none. */
+const campaignDirOf = (name) => (name === 'maps' ? CAMPAIGNS.maps : CAMPAIGNS.keep);
 const helpDir = join(here, '../../../../frontend/public/help');
 const work = join(here, '../../../../target/tutorial');
 const [base, command = 'pictures', ...names] = process.argv.slice(2);
@@ -46,7 +54,7 @@ const SLIM_WIDTH = 352;
 // The campaign on the server
 
 /** The campaign folder as a campaign download (a zip), to import. */
-function campaignZip() {
+function campaignZip(campaignDir) {
   const zip = join(mkdtempSync(join(tmpdir(), 'tutorial-')), 'campaign.zip');
   execFileSync('zip', ['-qr', zip, '.'], { cwd: campaignDir });
   return readFileSync(zip);
@@ -63,7 +71,7 @@ async function csrf(api) {
  * Puts the campaign on the server, as a new campaign of the caller's (imported, or made anew while there is none
  * here yet), and returns what the server says of it: its id, its invitation code and its GM's rejoin key.
  */
-async function putCampaign(api) {
+async function putCampaign(api, campaignDir = CAMPAIGNS.keep) {
   const headers = await csrf(api);
   if (!existsSync(join(campaignDir, 'campaign.json'))) {
     const made = await api.post('/api/sessions', { headers, data: { sessionName: CAMPAIGN, displayName: GM } });
@@ -71,7 +79,7 @@ async function putCampaign(api) {
   }
   const imported = await api.post('/api/admin/sessions/import', {
     headers,
-    multipart: { file: { name: 'campaign.zip', mimeType: 'application/zip', buffer: campaignZip() } },
+    multipart: { file: { name: 'campaign.zip', mimeType: 'application/zip', buffer: campaignZip(campaignDir) } },
   });
   return ok(imported, 'importing the campaign');
 }
@@ -84,7 +92,7 @@ async function ok(response, what) {
 }
 
 /** Saves the campaign on the server over the campaign folder, as its download unzipped. */
-async function saveCampaign(api, sessionId) {
+async function saveCampaign(api, sessionId, campaignDir) {
   const download = await api.get(`/api/admin/sessions/${sessionId}/export`);
   if (!download.ok()) {
     throw new Error(`downloading the campaign: ${download.status()}`);
@@ -93,7 +101,7 @@ async function saveCampaign(api, sessionId) {
   const zip = join(temp, 'campaign.zip');
   writeFileSync(zip, await download.body());
   execFileSync('unzip', ['-q', zip, '-d', join(temp, 'campaign')]);
-  tidy(join(temp, 'campaign'));
+  tidy(join(temp, 'campaign'), campaignDir);
 }
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
@@ -105,7 +113,7 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
  * maps by their place, a map's PCs/NPCs by type and name, its other parts by what they are), every reference with it,
  * and the campaign keeps its dates; the JSON is laid out the same way every time.
  */
-function tidy(folder) {
+function tidy(folder, campaignDir) {
   const fresh = JSON.parse(readFileSync(join(folder, 'campaign.json'), 'utf8'));
   const oldFile = join(campaignDir, 'campaign.json');
   const old = existsSync(oldFile) ? JSON.parse(readFileSync(oldFile, 'utf8')) : null;
@@ -318,6 +326,157 @@ async function takePictures(browser) {
     await settle(player);
     await player.mouse.move(700, 880);
     await picture('player-board', (path) => player.screenshot({ path, ...SHOT }));
+
+    await dysonPictures(browser, gm.context());
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The Dyson hatching guide's pictures
+
+/** The Dyson hatching map's board (maps/campaign.json): the rooms, a square of margin round them for the hatching. */
+const DYSON_BOARD = { x: 1120, y: 420, width: 630, height: 700 };
+/** The secret door, in the middle: it leads from the big room west into a small one. */
+const DYSON_SECRET_DOOR = { x: 1295, y: 665 };
+
+/**
+ * The part of the board's canvas that the side panels, lying over its sides, leave in sight: what Fit view fits the
+ * board in, and where clicks reach the board (as e2e/board.spec.ts finds it).
+ */
+async function visibleBoard(page) {
+  const box = await page.locator('.canvas canvas').boundingBox();
+  const cover = await page.locator('.body').evaluate((body) => {
+    const style = getComputedStyle(body);
+    const px = (name) => parseFloat(style.getPropertyValue(name)) || 0;
+    return { left: px('--cover-left'), right: px('--cover-right') };
+  });
+  const width = box.width - cover.left - cover.right;
+  return width < 120 ? box : { x: box.x + cover.left, y: box.y, width, height: box.height };
+}
+
+/**
+ * Fits the Dyson hatching map's board, which is just its rooms, in the part of the canvas in sight (Fit view: centred,
+ * at 95% of what fits, see view-maths.ts fittedView), with Move in hand, and gives the function from a point on the
+ * board to where it is on the screen. Done anew for each picture, as the panels and the player view change the view.
+ */
+async function frameRooms(page) {
+  await show(page, 'Play');
+  // Move in hand: with another tool (a wall's, left by the Walls section) a click would draw rather than open a door.
+  await page.getByRole('button', { name: 'Move', exact: true }).click();
+  await page.getByRole('button', { name: 'Fit view' }).click();
+  // The hatching is drawn a part at a time after a change of view.
+  await page.waitForTimeout(1500);
+  const area = await visibleBoard(page);
+  const scale = Math.min(area.width / DYSON_BOARD.width, area.height / DYSON_BOARD.height) * 0.95;
+  const middle = { x: area.x + area.width / 2, y: area.y + area.height / 2 };
+  return (p) => ({
+    x: middle.x + (p.x - DYSON_BOARD.x - DYSON_BOARD.width / 2) * scale,
+    y: middle.y + (p.y - DYSON_BOARD.y - DYSON_BOARD.height / 2) * scale,
+  });
+}
+
+/** The rooms of the Dyson hatching map, framed, as a picture. */
+async function roomsPicture(page, name) {
+  if (!wanted(name)) return;
+  const at = await frameRooms(page);
+  await settle(page);
+  const from = at(DYSON_BOARD);
+  const to = at({ x: DYSON_BOARD.x + DYSON_BOARD.width, y: DYSON_BOARD.y + DYSON_BOARD.height });
+  await picture(name, (path) =>
+    page.screenshot({ path, clip: { x: from.x, y: from.y, width: to.x - from.x, height: to.y - from.y }, ...SHOT }),
+  );
+}
+
+const DYSON_PICTURES = ['dyson-plain', 'dyson-setup', 'dyson-gm', 'dyson-player-hidden', 'dyson-player-found'];
+
+/** Ticks or unticks the map's Dyson hatching and its fog of war, in the Map section. */
+async function hatchingAndFog(page, on) {
+  await show(page, 'Map');
+  for (const box of [page.locator('input[name=hatching]'), page.getByRole('checkbox', { name: 'Fog of war' })]) {
+    await box.setChecked(on);
+  }
+  await page.waitForTimeout(800);
+}
+
+/**
+ * The Dyson hatching guide's pictures, from its map in Guide maps (maps/), as its GM: the rooms as walls, doors
+ * and floors alone, what the hatching needs (thin walls, floors, the option), the GM's board, and the board as the
+ * players see it before and after they find the secret door: a player's own (Alice's, with the PC), as the GM's
+ * Player view adds its Preview PC, whose sight shows more.
+ */
+async function dysonPictures(browser, gmContext) {
+  if (!DYSON_PICTURES.some(wanted)) return;
+  const maps = await putCampaign(gmContext.request, CAMPAIGNS.maps);
+  const gm = await gmContext.newPage();
+  await gm.goto(gmLink(maps));
+  await gm.getByRole('button', { name: /Rejoin as Game Master|Join game/ }).click();
+  await connected(gm);
+  await gm.getByRole('tab', { name: /Dyson hatching/ }).click();
+  await gm.waitForTimeout(800);
+  // The map comes without fog (its board was fitted to the rooms): what the PC sees, worked out anew with Update FoW,
+  // which is there while Auto update is off.
+  const auto = gm.getByRole('checkbox', { name: 'Auto Update FoW' });
+  await show(gm, 'Map');
+  await auto.setChecked(false);
+  await show(gm, 'Play');
+  await gm.getByRole('button', { name: 'Update FoW' }).click();
+  await gm.waitForTimeout(800);
+  await show(gm, 'Map');
+  await auto.setChecked(true);
+
+  // The rooms alone: walls, doors and floors, without the hatching or the fog.
+  if (wanted('dyson-plain')) {
+    await hatchingAndFog(gm, false);
+    await show(gm, 'PCs/NPCs');
+    await roomsPicture(gm, 'dyson-plain');
+    await hatchingAndFog(gm, true);
+  }
+
+  // What it needs: the walls' tools with Thin picked, the floored rooms, and the option ticked under Map.
+  if (wanted('dyson-setup')) {
+    await show(gm, 'PCs/NPCs');
+    await frameRooms(gm);
+    // Thin picked under the wall tools, as the hatching needs.
+    await show(gm, 'Walls');
+    await show(gm, 'Map');
+    await gm.locator('fieldset').filter({ hasText: 'Dyson hatching' }).scrollIntoViewIfNeeded();
+    await settle(gm);
+    await picture('dyson-setup', (path) => gm.screenshot({ path, ...SHOT }));
+  }
+
+  // The GM's board: the secret door marked, the small room behind it floored and hatched round.
+  await show(gm, 'PCs/NPCs');
+  await roomsPicture(gm, 'dyson-gm');
+
+  if (!wanted('dyson-player-hidden') && !wanted('dyson-player-found')) return;
+  // A player joins with the invitation code, and the GM gives them Aron.
+  const player = await (await context(browser)).newPage();
+  // Typed once the front page has settled: typed while it starts, the fields come out empty.
+  await player.goto('/');
+  await player.waitForLoadState('networkidle');
+  const joinForm = player.locator('form.join');
+  await joinForm.getByLabel('Invitation code').fill(maps.joinCode);
+  await joinForm.getByLabel('Your name').fill(PLAYER);
+  await joinForm.getByRole('button', { name: /Join game/ }).click();
+  await connected(player);
+  await show(gm, 'PCs/NPCs');
+  await gm.getByRole('button', { name: 'Select Aron', exact: true }).click();
+  await gm.locator('app-selected-token-panel').getByRole('button', { name: 'Edit Aron' }).click();
+  await gm.getByLabel('Controlled by').selectOption({ label: PLAYER });
+  await player.getByText('You have no PC on this map yet').waitFor({ state: 'detached' });
+
+  // The player's board: the secret door a plain wall, the small room rock, the hatching running on along the wall.
+  await roomsPicture(player, 'dyson-player-hidden');
+
+  // The GM reveals the secret door (a click with Move) and opens it (another): the PC sees into the room.
+  if (wanted('dyson-player-found')) {
+    const at = await frameRooms(gm);
+    const door = at(DYSON_SECRET_DOOR);
+    await gm.mouse.click(door.x, door.y);
+    await gm.waitForTimeout(800);
+    await gm.mouse.click(door.x, door.y);
+    await gm.waitForTimeout(1500);
+    await roomsPicture(player, 'dyson-player-found');
   }
 }
 
@@ -326,7 +485,8 @@ async function takePictures(browser) {
 
 async function serve() {
   const api = await request.newContext({ baseURL: base });
-  const campaign = await putCampaign(api);
+  const campaignDir = campaignDirOf(names[0]);
+  const campaign = await putCampaign(api, campaignDir);
   const save = join(work, 'save');
   rmSync(save, { force: true });
   console.log(`
@@ -336,7 +496,7 @@ The tutorial campaign "${campaign.sessionName}" is on the server. Open it as its
 
 and players join with ${base}/#/join/${campaign.joinCode} (they get no PCs: the campaign keeps nobody's).
 Change it on the board, then press Enter here (or create target/tutorial/save) to save it back to
-src/test/resources/tutorial/campaign. Ctrl-C leaves the folder as it was.`);
+${campaignDir}. Ctrl-C leaves the folder as it was.`);
   await new Promise((resolve) => {
     process.stdin.once('data', resolve);
     const poll = setInterval(() => existsSync(save) && (clearInterval(poll), resolve()), 500);
@@ -350,8 +510,8 @@ src/test/resources/tutorial/campaign. Ctrl-C leaves the folder as it was.`);
     }),
     'entering the campaign as its GM',
   );
-  await saveCampaign(api, campaign.sessionId);
-  console.log('Saved: see git diff src/test/resources/tutorial/campaign');
+  await saveCampaign(api, campaign.sessionId, campaignDir);
+  console.log(`Saved: see git diff ${campaignDir}`);
   await api.dispose();
   process.exit(0);
 }
@@ -361,7 +521,7 @@ if (command === 'pictures') {
 } else if (command === 'serve') {
   await serve();
 } else if (command === 'tidy') {
-  tidy(names[0]);
+  tidy(names[0], campaignDirOf(names[1]));
 } else {
   console.error(`Unknown command ${command}: pictures [name...], serve or tidy <folder>`);
   process.exit(1);

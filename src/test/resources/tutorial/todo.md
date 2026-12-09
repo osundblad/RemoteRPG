@@ -108,6 +108,8 @@ The guides (`guides/*.md`, shown at `#/guide`; the list, their order and the gui
 pictures. Each guide still to write gets its pictures from this campaign, in `frontend/public/guide/` (`"mock"` until
 taken).
 - [x] **Start a game and invite your players**, and **Tokens and a background** (the help's pictures).
+- [x] **Dyson hatching** (2026-12-09), from its own map in **Guide maps** (`maps/`): five pictures in
+  `frontend/public/help/dyson-*.jpg`. Guides on what the board does whatever the game system add their maps there.
 - [ ] **Draw on the map**, **Put objects on the map**, **Walls, doors and fog of war**: the next ones in the order.
 - [ ] The rest of the map, one at a time, each checked against USAGE.md for what it needs first.
 

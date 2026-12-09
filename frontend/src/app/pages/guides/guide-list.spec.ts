@@ -73,12 +73,23 @@ describe('the list of guides', () => {
 
   it('puts Hit points and Initiative under Characters, and the players in a map of their own', () => {
     expect(childrenOf('characters').map((g) => g.id)).toEqual(['hit-points', 'initiative']);
+    // Dyson hatching after Player view, which it uses to show the players' side.
+    expect(childrenOf('walls-and-fog').map((g) => g.id)).toEqual([
+      'light-and-darkness',
+      'player-view',
+      'dyson-hatching',
+    ]);
     expect(childrenOf(null).map((g) => g.id)).toEqual(['start-a-game']);
     expect(childrenOf(null, 'player').map((g) => g.id)).toEqual(['join-and-play']);
   });
 
-  it('has the first three written, the second one where a game can be played', () => {
-    expect(written.map((g) => g.id)).toEqual(['start-a-game', 'first-game', 'drawing']);
+  it('has the first three and Dyson hatching written, the second one where a game can be played', () => {
+    expect(written.map((g) => g.id)).toEqual([
+      'start-a-game',
+      'first-game',
+      'drawing',
+      'dyson-hatching',
+    ]);
     expect(guideById('first-game')?.milestone).toBe('You can play now');
   });
 
@@ -88,12 +99,15 @@ describe('the list of guides', () => {
     expect(previousOf('first-game')?.id).toBe('start-a-game');
     expect(nextOf('first-game')?.id).toBe('drawing');
     expect(previousOf('drawing')?.id).toBe('first-game');
-    expect(nextOf('drawing')).toBeUndefined();
+    // The guides between are still to come: Draw on the map leads on to Dyson hatching.
+    expect(nextOf('drawing')?.id).toBe('dyson-hatching');
+    expect(previousOf('dyson-hatching')?.id).toBe('drawing');
+    expect(nextOf('dyson-hatching')).toBeUndefined();
     expect(nextOf('no-such-guide')).toBeUndefined();
   });
 
   it('says where a guide is in the order, and nothing for one outside it', () => {
-    expect(stepOf('first-game')).toBe('Step 2 of 17');
+    expect(stepOf('first-game')).toBe('Step 2 of 18');
     expect(stepOf('join-and-play')).toBeNull();
     expect(stepOf('no-such-guide')).toBeNull();
   });

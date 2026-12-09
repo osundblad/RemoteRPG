@@ -4,6 +4,10 @@
 USAGE.md). The pictures are taken from the app itself, so when the app changes they can be taken again, and the
 campaign can be improved in the app. What is still to do is in [todo.md](todo.md).
 
+- `maps/`: **Guide maps**, a second campaign in the same form: a map for each step-by-step guide on what the board
+  does whatever the game system (the first: **Dyson hatching**, for `guides/dyson-hatching.md`). Its own campaign so
+  the Start here pictures show no tabs of its maps; its rules are never shown. A new guide of that kind adds its map
+  here and its pictures to `generate.mjs`.
 - `campaign/`: the campaign as **Download campaign** makes it, unzipped. `campaign.json` holds its maps, tokens,
   walls, floors, rules and so on; `images/` holds its pictures. Kept unzipped so a change to it is a diff you can
   read.
@@ -28,6 +32,9 @@ The generator plays a Game Master (Gwen) and a player (Alice) in two browsers:
 - **Gwen:** shows the form for a new PC with Alice under **Controlled by**, gives Lina to Alice, and opens
   **People**.
 - **Alice:** selects Lina and rolls a d20.
+- **Gwen:** imports Guide maps and opens **Dyson hatching** (its board fitted to the rooms, so **Fit view** frames
+  them): the rooms without the hatching or the fog, then with them, her screen with the wall tools and the option,
+  and her board. **Alice** joins it and gets Aron: her board before and after Gwen reveals and opens the secret door.
 
 Pictures are taken at twice the screen's size (the help shows them at half) and saved as JPEG; the same steps give
 the same picture, so `git diff` shows which ones changed. When something goes wrong, what each page showed is in
@@ -36,7 +43,8 @@ the same picture, so `git diff` shows which ones changed. When something goes wr
 ## Changing the campaign
 
 ```sh
-src/test/resources/tutorial/generate.sh serve
+src/test/resources/tutorial/generate.sh serve        # The Sunken Keep
+src/test/resources/tutorial/generate.sh serve maps   # Guide maps
 ```
 
 It puts the campaign on the server and prints the GM's link (and the players' invite link). Open it, change the
