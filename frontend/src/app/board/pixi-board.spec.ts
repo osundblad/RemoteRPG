@@ -18,6 +18,7 @@ import type { NoteLayer } from './pixi/note-layer';
 import type { ObjectLayer } from './pixi/object-layer';
 import type { TokenLayer } from './pixi/token-layer';
 import { PixiBoard, Tool } from './pixi-board';
+import { hideExpectedErrors, JSDOM_PICTURE_ERRORS } from '../../testing/expected-errors';
 
 /** A pointer event as Pixi hands it to the board: the main button at a point on the canvas, unless told otherwise. */
 function pointer(
@@ -72,6 +73,9 @@ function noteContainer(board: PixiBoard, id: string): Container {
 }
 
 const orc = token({ id: 'orc', label: 'Orc', x: 140, y: 210 });
+
+// jsdom loads no pictures: the board logs that it could not, as it should, which is kept out of the output.
+hideExpectedErrors(JSDOM_PICTURE_ERRORS);
 
 describe('PixiBoard', () => {
   beforeAll(() => {

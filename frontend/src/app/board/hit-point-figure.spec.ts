@@ -283,6 +283,7 @@ describe('HitPointFigure', () => {
 
     it('lights up and lands each result as the Dice log does, also the same number again', async () => {
       dieShows(14);
+      const warnings = vi.spyOn(console, 'warn');
       const { root, settle } = await create(withRoll({ hitRollsInLog: false }));
       const roll = root.querySelector('.roll') as HTMLButtonElement;
       expect(roll.querySelector('.lit')).toBeNull();
@@ -302,6 +303,8 @@ describe('HitPointFigure', () => {
       expect(roll.querySelector('.lit')).not.toBe(lit);
       expect(roll.querySelector('.landed')).not.toBe(landed);
       expect(roll.querySelector('.landed')?.textContent?.trim()).toBe('14');
+      // Made anew on purpose, without Angular's warning (NG0956) about a block tracked as itself made anew.
+      expect(warnings).not.toHaveBeenCalled();
     });
 
     it('lights up the location hit as it does the button, again on each result', async () => {
@@ -594,5 +597,43 @@ describe('HitPointFigure', () => {
     expect(close.querySelector('app-icon')).not.toBeNull();
     close.click();
     expect(closed).toHaveBeenCalledTimes(3);
+  });
+
+  describe('measuring itself', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+
+    it('is placed without being told of size changes where it cannot be (jsdom), with no error', async () => {
+      vi.stubGlobal('ResizeObserver', undefined);
+      const errors = vi.spyOn(console, 'error');
+
+      const { root } = await create();
+
+      expect(root.querySelector('.card')).not.toBeNull();
+      expect(errors).not.toHaveBeenCalled();
+    });
+
+    it('is told of its card changing size until it is closed', async () => {
+      const observed: Element[] = [];
+      const disconnect = vi.fn();
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          observe(element: Element) {
+            observed.push(element);
+          }
+          disconnect = disconnect;
+        },
+      );
+
+      const { fixture, root } = await create();
+      expect(observed).toEqual([root.querySelector('.card')]);
+      expect(disconnect).not.toHaveBeenCalled();
+
+      fixture.destroy();
+      expect(disconnect).toHaveBeenCalledTimes(1);
+    });
   });
 });

@@ -5,6 +5,7 @@ import { Token } from '../../core/models';
 import { FogMask } from '../fog-mask';
 import type { Viewer } from './board-context';
 import { TokenEvents, TokenLayer } from './token-layer';
+import { hideExpectedErrors, JSDOM_PICTURE_ERRORS } from '../../../testing/expected-errors';
 
 /** A token layer on a board where the screen shows the board at its natural size from its top left corner. */
 function layer(viewer: Partial<Viewer> = {}) {
@@ -34,6 +35,9 @@ const alice = token({
   x: 70,
   y: 70,
 });
+
+// jsdom loads no pictures: the board logs that it could not, as it should, which is kept out of the output.
+hideExpectedErrors(JSDOM_PICTURE_ERRORS);
 
 describe('TokenLayer', () => {
   afterEach(() => vi.restoreAllMocks());
