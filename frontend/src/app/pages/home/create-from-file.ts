@@ -2,6 +2,7 @@ import { Component, inject, input } from '@angular/core';
 import { CampaignImport } from '../../core/campaign-import';
 import { FileButton } from '../../ui/file-button';
 import { Icon } from '../../ui/icon';
+import { FadingText } from '../../ui/fading-text';
 
 /**
  * The Game Master tools' other way to start a game, under Create game: a new campaign from a file, either a campaign
@@ -11,7 +12,7 @@ import { Icon } from '../../ui/icon';
 @Component({
   selector: 'app-create-from-file',
   providers: [CampaignImport],
-  imports: [FileButton, Icon],
+  imports: [FadingText, FileButton, Icon],
   template: `
     <button
       type="button"
@@ -30,13 +31,7 @@ import { Icon } from '../../ui/icon';
       A campaign file from Download campaign, or a Universal VTT map (.dd2vtt, .df2vtt, .uvtt).
     </p>
     @if (importer.error(); as message) {
-      <p
-        class="problem"
-        role="alert"
-        [class.fading-away]="importer.problem.fading()"
-        (mouseenter)="importer.problem.hold()"
-        (mouseleave)="importer.problem.release()"
-      >
+      <p class="problem" role="alert" [appFadingText]="importer.problem">
         {{ message }}
       </p>
     }
