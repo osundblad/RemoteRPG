@@ -18,6 +18,7 @@ import {
   numberSetting,
   ObjectGenerator,
   randomized,
+  SelectOption,
   Settings,
   SettingValue,
   SliderField,
@@ -42,6 +43,7 @@ import {
   wallsOf,
 } from '../objects/objects-archive';
 import { Icon } from '../ui/icon';
+import { Menu, MenuItem } from '../ui/menu';
 import { ObjectGeneratorAbout } from './object-generator-about';
 import { LockToggle } from '../ui/lock-toggle';
 import { PageHeader } from '../ui/page-header';
@@ -101,6 +103,8 @@ function load(): Partial<Saved> {
     PanelResizer,
     ObjectGeneratorAbout,
     LockToggle,
+    Menu,
+    MenuItem,
   ],
   template: `
     <main class="page">
@@ -193,19 +197,46 @@ function load(): Partial<Saved> {
               <ng-template #control let-field>
                 @switch (field.type) {
                   @case ('select') {
-                    <label [title]="field.title ?? ''">
-                      {{ field.label }}
-                      <select [name]="field.key" (change)="set(field, valueOf($event))">
-                        @for (option of options(field); track option.value) {
-                          <option
-                            [value]="option.value"
-                            [selected]="option.value === settings()[field.key]"
-                          >
-                            {{ option.label }}
-                          </option>
-                        }
-                      </select>
-                    </label>
+                    @if (pictured(field)) {
+                      <div class="icon-select" [title]="field.title ?? ''">
+                        <span>{{ field.label }}</span>
+                        <app-menu
+                          [label]="chosen(field)?.label ?? ''"
+                          [icon]="chosen(field)?.icon ?? null"
+                          [title]="field.label + ': ' + (chosen(field)?.label ?? '')"
+                          align="start"
+                        >
+                          @for (option of options(field); track option.value) {
+                            <button
+                              appMenuItem
+                              [attr.aria-current]="
+                                option.value === settings()[field.key] ? 'true' : null
+                              "
+                              (click)="set(field, option.value)"
+                            >
+                              @if (option.icon) {
+                                <app-icon [name]="option.icon" [size]="28" />
+                              }
+                              {{ option.label }}
+                            </button>
+                          }
+                        </app-menu>
+                      </div>
+                    } @else {
+                      <label [title]="field.title ?? ''">
+                        {{ field.label }}
+                        <select [name]="field.key" (change)="set(field, valueOf($event))">
+                          @for (option of options(field); track option.value) {
+                            <option
+                              [value]="option.value"
+                              [selected]="option.value === settings()[field.key]"
+                            >
+                              {{ option.label }}
+                            </option>
+                          }
+                        </select>
+                      </label>
+                    }
                   }
                   @case ('number') {
                     <label [title]="field.title ?? ''">
@@ -629,6 +660,25 @@ function load(): Partial<Saved> {
         flex-direction: row;
         align-items: center;
         gap: var(--space-xs);
+      }
+      /* A choice with pictures: its name above a menu button as wide as a select, the pictures in the list. */
+      .icon-select {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2xs);
+        font-size: var(--text-sm);
+      }
+      /* The menu's own button is not this page's element. */
+      .icon-select app-menu,
+      .icon-select ::ng-deep .menu-trigger {
+        width: 100%;
+      }
+      .icon-select ::ng-deep .menu-chevron {
+        margin-left: auto;
+      }
+      .icon-select [role='menuitem'][aria-current='true'] {
+        background: var(--tint);
+        font-weight: 600;
       }
       /* A setting with its lock beside it. */
       .lockable {
@@ -1176,8 +1226,23 @@ export class ObjectGeneratorPage {
     return parts.join(', ');
   }
 
-  protected options(field: Field) {
-    return field.type === 'select' ? field.options : [];
+  /** The choices offered now: those whose condition holds for the settings. */
+  protected options(field: Field): readonly SelectOption[] {
+    const settings = this.settings();
+    return field.type === 'select'
+      ? field.options.filter((option) => !option.showIf || option.showIf(settings))
+      : [];
+  }
+
+  /** Whether the field's choices have pictures, so it is chosen from a menu showing them. */
+  protected pictured(field: Field): boolean {
+    return field.type === 'select' && field.options.some((option) => option.icon);
+  }
+
+  /** The choice made, among those offered; the first offered when none is. */
+  protected chosen(field: Field): SelectOption | undefined {
+    const offered = this.options(field);
+    return offered.find((option) => option.value === this.settings()[field.key]) ?? offered[0];
   }
 
   /** Where a slider stands: its setting within its ends. */

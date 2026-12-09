@@ -3,6 +3,7 @@
  * buildings, stairs, effects): the settings it offers, the map object those settings describe, and how its picture is
  * drawn.
  */
+import type { IconName } from '../ui/icons';
 import type { WallCap, WallThickness } from '../core/models';
 
 /** Pictures are drawn at twice the board's 70 pixels per square, so they stay sharp when zoomed in. */
@@ -33,10 +34,22 @@ interface FieldBase {
   abovePicture?: boolean;
 }
 
+/**
+ * A choice of a {@link SelectField}: {@code about} says what it is for, shown while it is the one chosen, under the
+ * picture; {@code icon} pictures it (a field whose choices have icons is chosen from a menu showing them); it is
+ * offered only while {@code showIf} holds, if given.
+ */
+export interface SelectOption {
+  value: string;
+  label: string;
+  about?: string;
+  icon?: IconName;
+  showIf?: (settings: Settings) => boolean;
+}
+
 export interface SelectField extends FieldBase {
   type: 'select';
-  /** The choices; {@code about} says what a choice is for, shown while it is the one chosen, under the picture. */
-  options: readonly { value: string; label: string; about?: string }[];
+  options: readonly SelectOption[];
 }
 
 export interface NumberField extends FieldBase {

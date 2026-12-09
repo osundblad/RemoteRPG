@@ -844,6 +844,38 @@ describe('ObjectGeneratorPage', () => {
     });
   });
 
+  it('picks a stair shape from a menu of pictures, offering up and down only for the spirals', () => {
+    const { fixture, el, click, control } = render();
+    click('Stairs');
+    const trigger = el.querySelector('.icon-select .menu-trigger') as HTMLButtonElement;
+    expect(trigger.textContent?.trim()).toBe('Straight');
+    const items = () => [...el.querySelectorAll<HTMLButtonElement>('.icon-select [role=menuitem]')];
+    expect(items().map((b) => b.textContent?.trim())).toEqual([
+      'Straight',
+      'Quarter turn',
+      'L-turn',
+      'Spiral, whole turn',
+      'Spiral, three quarters',
+    ]);
+    // Each with its picture, the one chosen marked.
+    expect(items().every((b) => b.querySelector('svg'))).toBe(true);
+    expect(items()[0].getAttribute('aria-current')).toBe('true');
+    const ways = () =>
+      [...(control<HTMLSelectElement>('going')?.options ?? [])].map((o) => o.value);
+    expect(ways()).toEqual(['down', 'up']);
+    expect(control('hand')).toBeNull();
+
+    items()[3].click();
+    fixture.detectChanges();
+    expect(trigger.textContent?.trim()).toBe('Spiral, whole turn');
+    expect(items()[3].getAttribute('aria-current')).toBe('true');
+    expect(ways()).toEqual(['down', 'up', 'upDown']);
+    expect(control('hand')).not.toBeNull();
+    expect(control('diameter')).not.toBeNull();
+    expect(control('pillar')).not.toBeNull();
+    expect(control('length')).toBeNull();
+  });
+
   it('makes odds and ends on the Misc tab, each kind with its settings', () => {
     const { click, control, change, rows } = render();
     click('Misc');
