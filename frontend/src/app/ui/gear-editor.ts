@@ -119,7 +119,11 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
         </button>
       </div>
     }
-    <ul class="gear" [class.compact]="compact()" [attr.aria-label]="weapons() ? 'Weapons' : 'Gear'">
+    <ul
+      class="plain-list gear"
+      [class.compact]="compact()"
+      [attr.aria-label]="weapons() ? 'Weapons' : 'Gear'"
+    >
       @for (g of gear(); track $index; let i = $index) {
         @if (shown(g)) {
           <li [class.open]="compact() && isOpen(i)">
@@ -215,7 +219,7 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
                   </label>
                 </div>
               }
-              <ul class="changes">
+              <ul class="plain-list changes">
                 @if (armor()) {
                   @for (a of g.armor; track $index; let j = $index) {
                     <li>
@@ -436,12 +440,6 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
     </div>
   `,
   styles: `
-    .gear,
-    .changes {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-    }
     .gear {
       display: flex;
       flex-direction: column;

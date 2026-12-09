@@ -444,7 +444,7 @@ function load(): Partial<Saved> {
               {{ canAddToMap() ? 'add to the map or' : '' }} download together as one zip file.
             </p>
           } @else {
-            <ul>
+            <ul class="plain-list">
               @for (item of items(); track item.id) {
                 <li>
                   <button
@@ -776,9 +776,7 @@ function load(): Partial<Saved> {
         margin: var(--space-md) 0;
       }
       ul {
-        list-style: none;
         margin: 0 0 var(--space-md);
-        padding: 0;
       }
       li {
         display: flex;

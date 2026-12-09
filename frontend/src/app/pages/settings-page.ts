@@ -178,7 +178,7 @@ const ERASE_COLORS: readonly {
 
         @if (tab() === 'shortcuts') {
           <section>
-            <ul class="rows">
+            <ul class="plain-list rows">
               @for (action of visibleActions(); track action.id) {
                 <li>
                   <span>{{ action.label }}</span>
@@ -405,9 +405,6 @@ const ERASE_COLORS: readonly {
         margin-top: 1.25rem;
       }
       .rows {
-        list-style: none;
-        margin: 0;
-        padding: 0;
         display: flex;
         flex-direction: column;
         gap: var(--space-sm);

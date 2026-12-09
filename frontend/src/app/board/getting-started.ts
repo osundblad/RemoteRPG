@@ -88,7 +88,7 @@ export function mapIsEmpty(map: MapState): boolean {
         </button>
       </div>
       <div class="content">
-        <ol>
+        <ol class="plain-list">
           <li>
             <span class="step" aria-hidden="true">1</span>
             <div>
@@ -247,9 +247,6 @@ export function mapIsEmpty(map: MapState): boolean {
       display: flex;
       flex-direction: column;
       gap: var(--space-md);
-      margin: 0;
-      padding: 0;
-      list-style: none;
     }
     li {
       display: flex;

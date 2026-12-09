@@ -433,7 +433,7 @@ function alignments(orientation: 'row' | 'column'): readonly SegmentOption<strin
                 text="Drag a stat, or move it with Alt and the arrow keys; those placed on their own leave the list."
               />
             </p>
-            <ul class="order" aria-label="Order of the stats">
+            <ul class="plain-list order" aria-label="Order of the stats">
               @for (stat of stats(); track stat; let i = $index) {
                 <li
                   [appReorderRow]="statsReorder"
@@ -598,9 +598,6 @@ function alignments(orientation: 'row' | 'column'): readonly SegmentOption<strin
       margin: 0;
     }
     .order {
-      list-style: none;
-      margin: 0;
-      padding: 0;
       display: flex;
       flex-direction: column;
       gap: var(--space-2xs);

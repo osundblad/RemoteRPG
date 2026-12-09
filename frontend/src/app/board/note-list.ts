@@ -13,7 +13,7 @@ const NOTE_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: 
   selector: 'app-note-list',
   imports: [Icon],
   template: `
-    <ul class="note-list" aria-label="Notes on this map">
+    <ul class="plain-list note-list" aria-label="Notes on this map">
       @for (note of sortedNotes(); track note.id) {
         <li
           tabindex="0"
@@ -62,9 +62,7 @@ const NOTE_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: 
   `,
   styles: `
     .note-list {
-      list-style: none;
       margin: 0.4rem 0 0;
-      padding: 0;
       display: flex;
       flex-direction: column;
       gap: var(--space-2xs);

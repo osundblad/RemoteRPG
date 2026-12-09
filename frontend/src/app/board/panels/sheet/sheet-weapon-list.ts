@@ -24,7 +24,7 @@ export interface WeaponRow<Skill = unknown> {
   selector: 'app-sheet-weapon-list',
   imports: [Icon, NgTemplateOutlet, Stepper],
   template: `
-    <ul class="gear-list weapon-list">
+    <ul class="plain-list gear-list weapon-list">
       @for (w of rows(); track w.gear.id) {
         @let g = w.gear;
         @let open = unfolded().has(g.id!);

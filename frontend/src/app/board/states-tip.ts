@@ -45,7 +45,7 @@ export interface TipAnchor {
         <app-description-view class="description" [text]="description()!" />
       }
       @if (weapons().length) {
-        <ul class="weapons">
+        <ul class="plain-list weapons">
           @for (w of weapons(); track $index) {
             <li [class.broken]="w.durability !== null && w.durability <= 0">
               <app-icon [name]="weaponIcon(w.type)" [size]="14" />
@@ -58,7 +58,7 @@ export interface TipAnchor {
         </ul>
       }
       @if (states().length) {
-        <ul class="state-list" [class.after]="weapons().length">
+        <ul class="plain-list state-list" [class.after]="weapons().length">
           @for (s of states(); track s.id) {
             <li>
               <app-icon [name]="s.icon" [size]="14" />
@@ -71,7 +71,7 @@ export interface TipAnchor {
         </ul>
       }
       @if (wounds().length) {
-        <ul class="wounds" [class.after]="states().length || weapons().length">
+        <ul class="plain-list wounds" [class.after]="states().length || weapons().length">
           @for (w of wounds(); track w.name) {
             <li [class.down]="w.down">
               <app-icon [name]="woundIcon(w)" [size]="14" />
@@ -120,9 +120,6 @@ export interface TipAnchor {
       margin-top: 0.3rem;
     }
     ul {
-      list-style: none;
-      margin: 0;
-      padding: 0;
       display: flex;
       flex-direction: column;
       gap: var(--space-xs);

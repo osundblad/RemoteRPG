@@ -36,11 +36,11 @@ function mapOf(track: GuideTrack): GuideNode[] {
         <a href="#/help">help</a> has the details of everything.
       </p>
       <h2>For Game Masters</h2>
-      <ul class="tree" aria-label="Guides for Game Masters">
+      <ul class="plain-list tree" aria-label="Guides for Game Masters">
         <ng-container *ngTemplateOutlet="branch; context: { $implicit: gm }" />
       </ul>
       <h2>For players</h2>
-      <ul class="tree" aria-label="Guides for players">
+      <ul class="plain-list tree" aria-label="Guides for players">
         <ng-container *ngTemplateOutlet="branch; context: { $implicit: players }" />
       </ul>
       <app-support-nav end />
@@ -64,7 +64,7 @@ function mapOf(track: GuideTrack): GuideNode[] {
             }
           </span>
           @if (node.children.length) {
-            <ul>
+            <ul class="plain-list">
               <ng-container *ngTemplateOutlet="branch; context: { $implicit: node.children }" />
             </ul>
           }
@@ -82,12 +82,6 @@ function mapOf(track: GuideTrack): GuideNode[] {
     }
     h2 {
       margin-top: 2rem;
-    }
-    .tree,
-    .tree ul {
-      list-style: none;
-      margin: 0;
-      padding: 0;
     }
     .tree ul {
       padding-left: 1.25rem;

@@ -191,7 +191,7 @@ export function searched(groups: readonly PaletteGroup[], query: string): Palett
           {{ group.heading }}
           <span class="count">{{ group.items.length }}</span>
         </summary>
-        <ul>
+        <ul class="plain-list">
           @for (item of group.items; track item.key) {
             <li>
               <button
@@ -272,9 +272,6 @@ export function searched(groups: readonly PaletteGroup[], query: string): Palett
       font-size: var(--text-sm);
     }
     ul {
-      list-style: none;
-      margin: 0;
-      padding: 0;
       display: flex;
       flex-wrap: wrap;
       gap: var(--space-2xs);

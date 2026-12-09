@@ -28,7 +28,7 @@ export interface EnterGame {
     </div>
     <p class="lead">Games you have previously joined.</p>
     @if (logins().length) {
-      <ul>
+      <ul class="plain-list">
         @for (login of logins(); track login.participantId) {
           <li class="game">
             @if (login.imageId) {
@@ -106,9 +106,7 @@ export interface EnterGame {
       margin-top: var(--space-sm);
     }
     ul {
-      list-style: none;
       margin: var(--space-sm) 0 0;
-      padding: 0;
       display: flex;
       flex-direction: column;
       gap: var(--space-md);

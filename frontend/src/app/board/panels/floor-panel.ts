@@ -192,7 +192,7 @@ const FIELDS: readonly LookField[] = [
 
     @if (floors.topFirst(); as list) {
       @if (list.length) {
-        <ul class="floors" aria-label="Floors on this map">
+        <ul class="plain-list floors" aria-label="Floors on this map">
           @for (floor of list; track floor.id; let i = $index) {
             <li
               [class.selected]="floor.id === floors.selectedId()"
@@ -331,9 +331,6 @@ const FIELDS: readonly LookField[] = [
       font-size: var(--text-sm);
     }
     .floors {
-      list-style: none;
-      margin: 0;
-      padding: 0;
       display: flex;
       flex-direction: column;
       gap: var(--space-2xs);

@@ -62,7 +62,7 @@ export interface HpRow {
   template: `
     <ul
       #list
-      class="hp"
+      class="plain-list hp"
       aria-label="Hit points"
       [class.bars]="look() === 'bars'"
       [class.compact]="look() === 'compact'"

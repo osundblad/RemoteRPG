@@ -209,7 +209,7 @@ function draft(): BackgroundDesign {
               None yet: draw roads, rivers, lakes, areas and fences with the tools over the picture.
             </p>
           } @else {
-            <ul class="features" aria-label="Features, the topmost first">
+            <ul class="plain-list features" aria-label="Features, the topmost first">
               @for (f of listed(); track f.id) {
                 <li [class.chosen]="f.id === selected()">
                   <button
@@ -624,9 +624,6 @@ function draft(): BackgroundDesign {
       min-width: 0;
     }
     .features {
-      list-style: none;
-      margin: 0;
-      padding: 0;
       display: flex;
       flex-direction: column;
       gap: 2px;

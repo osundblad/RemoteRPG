@@ -260,7 +260,7 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
           </div>
         </div>
       }
-      <ul class="locations">
+      <ul class="plain-list locations">
         @for (location of draft().locations; track $index; let i = $index) {
           <li
             class="row"
@@ -446,9 +446,7 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
       flex-shrink: 0;
     }
     .locations {
-      list-style: none;
       margin: 0 0 var(--space-sm);
-      padding: 0;
       display: flex;
       flex-direction: column;
       gap: var(--space-sm);

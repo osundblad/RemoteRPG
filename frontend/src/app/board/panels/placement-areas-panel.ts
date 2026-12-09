@@ -23,7 +23,7 @@ import { PLACEMENT_KINDS, PLACEMENT_NAMES, PlacementKind } from '../placement-ar
           Drag an area on the board to move it, or a corner to resize it. Changes are saved as you
           go.
         </p>
-        <ul class="areas">
+        <ul class="plain-list areas">
           @for (area of areas(); track area.kind) {
             <li>
               <span>{{ area.name }}</span>
@@ -53,9 +53,6 @@ import { PLACEMENT_KINDS, PLACEMENT_NAMES, PlacementKind } from '../placement-ar
       display: flex;
       flex-direction: column;
       gap: var(--space-xs);
-      margin: 0;
-      padding: 0;
-      list-style: none;
     }
     .areas li {
       display: flex;

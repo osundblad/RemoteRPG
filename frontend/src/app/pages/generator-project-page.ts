@@ -104,7 +104,7 @@ const NOTICE_MS = 2500;
           </button>
         </div>
         <h2>Tables</h2>
-        <ul>
+        <ul class="plain-list">
           @for (t of tables(); track t.name) {
             <li>
               <button
@@ -146,7 +146,7 @@ const NOTICE_MS = 2500;
         }
 
         <h2 class="forms-heading">Forms</h2>
-        <ul aria-label="Forms">
+        <ul class="plain-list" aria-label="Forms">
           @for (f of forms(); track f.name) {
             <li>
               <button
@@ -420,9 +420,6 @@ const NOTICE_MS = 2500;
         align-items: stretch;
       }
       .tables ul {
-        list-style: none;
-        margin: 0;
-        padding: 0;
         display: flex;
         flex-direction: column;
         gap: var(--space-xs);

@@ -46,7 +46,7 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
         <span [class]="piece.mark ?? ''" [attr.title]="markTitle(piece)">{{ piece.text }}</span>
       }
     </ng-template>
-    <ol #log class="log" aria-label="Rolls" aria-live="polite" (scroll)="onLogScroll()">
+    <ol #log class="plain-list log" aria-label="Rolls" aria-live="polite" (scroll)="onLogScroll()">
       @for (roll of rolls(); track roll.id) {
         <li
           class="roll"
@@ -81,7 +81,7 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
           </div>
           @if (roll.pcs?.length) {
             <ul
-              class="lines pc-grid"
+              class="plain-list lines pc-grid"
               aria-label="One roll per PC"
               [style.--results]="roll.pcs![0].results.length"
             >
@@ -105,7 +105,7 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
               }
             </ul>
           } @else if (roll.results.length > 1) {
-            <ul class="lines" aria-label="Separate rolls">
+            <ul class="plain-list lines" aria-label="Separate rolls">
               @for (result of roll.results; track $index) {
                 <li class="result">
                   <span class="dice"
@@ -218,9 +218,7 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
     .log {
       flex: 1;
       min-height: 8rem;
-      margin: 0;
       padding: 0 var(--space-md) 0 0;
-      list-style: none;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
@@ -308,8 +306,6 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
     }
     .lines {
       margin: var(--space-2xs) 0 0;
-      padding: 0;
-      list-style: none;
     }
     .lines .total {
       font-size: var(--text-md);

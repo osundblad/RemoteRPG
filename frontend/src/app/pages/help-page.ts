@@ -34,7 +34,7 @@ export const WIDE_HELP = '(min-width: 1000px)';
       <nav #nav id="contents" class="contents" aria-label="Contents">
         <details [open]="wide() || contentsOpen()" (toggle)="toggled($event)">
           <summary>Contents</summary>
-          <ul>
+          <ul class="plain-list">
             @for (entry of guide.outline; track entry.id) {
               <li [class.sub]="entry.level === 3">
                 <a
@@ -69,9 +69,7 @@ export const WIDE_HELP = '(min-width: 1000px)';
         min-width: 0;
       }
       .contents ul {
-        list-style: none;
         margin: var(--space-sm) 0 0;
-        padding: 0;
       }
       .contents li {
         padding: 0.15rem 0;

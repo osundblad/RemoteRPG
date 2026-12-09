@@ -95,7 +95,7 @@ import { RetryingPicture } from '../ui/retrying-picture';
       @if (matches().length === 0) {
         <p class="hint">No matching images.</p>
       } @else {
-        <ul class="images">
+        <ul class="plain-list images">
           @for (image of matches(); track image.id) {
             <li>
               <button
@@ -165,9 +165,6 @@ import { RetryingPicture } from '../ui/retrying-picture';
       outline-offset: 2px;
     }
     ul.images {
-      list-style: none;
-      margin: 0;
-      padding: 0;
       display: flex;
       flex-direction: column;
       gap: var(--space-xs);

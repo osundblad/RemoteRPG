@@ -138,7 +138,7 @@ function placeOf(tables: readonly HitLocationTable[], original: HitLocationTable
           A PC or NPC uses the first table unless its sheet picks another. Sheet and campaign
           settings files name the table.
         </p>
-        <ul class="tables">
+        <ul class="plain-list tables">
           @for (t of draft().tables; track $index; let i = $index) {
             <li
               class="row"
@@ -250,9 +250,7 @@ function placeOf(tables: readonly HitLocationTable[], original: HitLocationTable
       margin: var(--space-sm) 0 var(--space-xs);
     }
     .tables {
-      list-style: none;
       margin: 0 0 var(--space-sm);
-      padding: 0;
       display: flex;
       flex-direction: column;
       gap: var(--space-sm);

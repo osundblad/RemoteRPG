@@ -900,12 +900,9 @@ describe('TokenList', () => {
       root.querySelector('[role=listitem]')!.dispatchEvent(new MouseEvent('mouseenter'));
       fixture.detectChanges();
       const tip = root.querySelector('app-states-tip [role=tooltip]')!;
-      expect([...tip.children].map((c) => c.className.split(' ')[0])).toEqual([
-        'label',
-        'owner',
-        'weapons',
-        'wounds',
-      ]);
+      expect(
+        [...tip.children].map((c) => c.className.replace('plain-list ', '').split(' ')[0]),
+      ).toEqual(['label', 'owner', 'weapons', 'wounds']);
       expect(
         [...tip.querySelectorAll('.weapons li')].map((li) => [
           li.querySelector('.name')?.textContent?.trim(),

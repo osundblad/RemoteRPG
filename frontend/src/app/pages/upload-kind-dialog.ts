@@ -24,7 +24,7 @@ import { Modal, ModalActions } from '../ui/modal';
             : ''
         }}:
       </p>
-      <ul>
+      <ul class="plain-list">
         @for (file of files(); track file.file) {
           <li>
             <fieldset>
@@ -64,9 +64,7 @@ import { Modal, ModalActions } from '../ui/modal';
       color: var(--muted);
     }
     ul {
-      list-style: none;
       margin: 0 0 var(--space-lg);
-      padding: 0;
       display: flex;
       flex-direction: column;
       gap: var(--space-md);

@@ -441,6 +441,14 @@ table.data-table th {
   font-weight: 600;
 }
 
+/* A list (ul, ol) without bullets or numbers, and without the indent and margins a text list has; its rows are laid
+   out by the component (a column with a gap, say). */
+.plain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
 /* A name that may be long, cut short with an ellipsis on one line; give the full name in a title. */
 .ellipsis {
   min-width: 0;

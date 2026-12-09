@@ -57,7 +57,7 @@ export function nodeLabel(node: SheetLayoutNode, layout: SheetLayout): string {
   selector: 'app-designer-outline',
   imports: [Icon, NgTemplateOutlet],
   template: `
-    <ul class="tree" role="tree" aria-label="Components of the sheet">
+    <ul class="plain-list tree" role="tree" aria-label="Components of the sheet">
       <ng-container *ngTemplateOutlet="item; context: { $implicit: layout(), level: 1 }" />
     </ul>
     <ng-template #item let-node let-level="level">
@@ -109,7 +109,11 @@ export function nodeLabel(node: SheetLayoutNode, layout: SheetLayout): string {
           }
         </button>
         @if (foldable(node) && !folded().has(node.id)) {
-          <ul role="group" [style.--guide.rem]="0.25 + (level - 1) * indent + 0.45">
+          <ul
+            class="plain-list"
+            role="group"
+            [style.--guide.rem]="0.25 + (level - 1) * indent + 0.45"
+          >
             @for (child of node.children; track child.id) {
               <ng-container
                 *ngTemplateOutlet="item; context: { $implicit: child, level: level + 1 }"
@@ -121,11 +125,6 @@ export function nodeLabel(node: SheetLayoutNode, layout: SheetLayout): string {
     </ng-template>
   `,
   styles: `
-    ul {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-    }
     .row {
       display: flex;
       align-items: center;

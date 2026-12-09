@@ -164,7 +164,7 @@ interface Row {
     }
 
     <ol
-      class="entries"
+      class="plain-list entries"
       aria-label="Turn order"
       (dragover)="allowDrop($event)"
       (drop)="dropAt($event, null)"
@@ -414,7 +414,7 @@ interface Row {
       }
     </div>
     @if (logShown() && log().length) {
-      <ol #logList class="log" aria-label="Fight log">
+      <ol #logList class="plain-list log" aria-label="Fight log">
         @for (line of logLines(); track $index) {
           <!-- The round said once, on its first line; a line between the rounds -->
           <li [class.new-round]="line.startsRound && !$first">
@@ -453,9 +453,6 @@ interface Row {
       font-size: var(--text-xs);
     }
     .entries {
-      list-style: none;
-      margin: 0;
-      padding: 0;
       display: flex;
       flex-direction: column;
       max-height: 16rem;
@@ -584,8 +581,6 @@ interface Row {
       margin-left: auto;
     }
     .log {
-      list-style: none;
-      margin: 0;
       padding: var(--space-xs);
       max-height: 10rem;
       overflow-y: auto;

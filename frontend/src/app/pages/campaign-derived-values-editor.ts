@@ -50,7 +50,7 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
     </p>
     <div class="tables" role="group" aria-label="Tables from">
       <span>Tables from</span>
-      <ul class="tables-list" aria-label="Tables projects">
+      <ul class="plain-list tables-list" aria-label="Tables projects">
         @for (id of tablesDraft(); track $index; let i = $index) {
           <li
             [appReorderRow]="tablesReorder"
@@ -99,7 +99,7 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
         Add tables project
       </button>
     </div>
-    <ul class="derived">
+    <ul class="plain-list derived">
       @for (value of derivedDraft(); track $index; let i = $index) {
         <li>
           <input
@@ -169,9 +169,6 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
       margin: 0 0 var(--space-md);
     }
     .tables-list {
-      list-style: none;
-      margin: 0;
-      padding: 0;
       display: flex;
       flex-direction: column;
       gap: var(--space-xs);
@@ -181,9 +178,7 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
       margin: 0 0 var(--space-sm);
     }
     .derived {
-      list-style: none;
       margin: 0 0 var(--space-md);
-      padding: 0;
       display: flex;
       flex-direction: column;
       gap: var(--space-sm);
