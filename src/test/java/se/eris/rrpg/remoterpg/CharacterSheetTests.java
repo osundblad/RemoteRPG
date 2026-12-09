@@ -270,6 +270,19 @@ class CharacterSheetTests {
                 new SetCurrentHpRequest(locationId("Head"), 4)), HttpStatus.BAD_REQUEST, "from -999 to 3");
     }
 
+    /** HP, experience and stat modifiers change a sheet there is: a character without one has nothing to change. */
+    @Test
+    void aCharacterWithoutASheetHasNoHpExperienceOrModifierToSet() {
+        UUID str = board(snapshots, gm, sessionId).stats().getFirst().id();
+
+        refused(() -> sheets.setCurrentHp(gm, sessionId, orc, new SetCurrentHpRequest(null, 4)),
+                HttpStatus.BAD_REQUEST, "The character has no sheet");
+        refused(() -> sheets.setExperience(gm, sessionId, orc, Dtos.setExperience("Dodge", 2)),
+                HttpStatus.BAD_REQUEST, "The character has no sheet");
+        refused(() -> sheets.setStatModifier(player, sessionId, hero, new SetStatModifierRequest(str, -4)),
+                HttpStatus.BAD_REQUEST, "The character has no sheet");
+    }
+
     @Test
     void statModifiersStayInRangeAndAreKeptOnUpload() {
         sheets.replace(gm, sessionId, hero, orcSheet(5));

@@ -85,6 +85,18 @@ class AdminUsersTests {
     }
 
     @Test
+    void aUserThereIsNoneOfIsNotFound() {
+        UUID nobody = UUID.randomUUID();
+
+        Refusals.refused(() -> users.update(asAdmin, nobody, Dtos.updateUser(UserStatus.APPROVED, null)),
+                HttpStatus.NOT_FOUND, "No such user");
+        Refusals.refused(() -> users.setDisplayName(asAdmin, nobody, "Nobody"), HttpStatus.NOT_FOUND,
+                "No such user");
+        Refusals.refused(() -> users.requireMayDelete(asAdmin, nobody, false), HttpStatus.NOT_FOUND,
+                "No such user");
+    }
+
+    @Test
     void anAdminApprovesBlocksAndUnblocks() {
         users.update(asAdmin, pending.getId(), Dtos.updateUser(UserStatus.APPROVED, null));
         assertThat(statusOf(pending)).isEqualTo(UserStatus.APPROVED);

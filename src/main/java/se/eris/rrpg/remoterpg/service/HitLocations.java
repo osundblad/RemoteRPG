@@ -25,13 +25,14 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+
+import static se.eris.rrpg.remoterpg.service.SheetImporter.key;
 
 /**
  * The campaign's hit point settings: whether they are tracked, whether there is Total HP, and the hit location tables
@@ -275,10 +276,6 @@ public class HitLocations {
                 rows.stream().sorted(Comparator.comparingInt(HitLocation::getSortOrder)).map(HitLocationDto::from)
                         .toList(),
                 table.getTotalBox(), table.getRollBox());
-    }
-
-    private static String key(String name) {
-        return name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
     }
 
     /**
