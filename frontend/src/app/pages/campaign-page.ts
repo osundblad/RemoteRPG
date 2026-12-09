@@ -235,7 +235,7 @@ function storeOpen(open: readonly Fold[]): void {
             in boxes of rows and columns with widths and weights, laid out in the sheet designer. A
             part the layout leaves out shows below it.
           </p>
-          <a class="button" routerLink="/campaign/sheet-designer">Sheet designer</a>
+          <a class="button primary" routerLink="/campaign/sheet-designer">Sheet designer</a>
         </details>
         <details class="fold" [open]="open().has('states')" (toggle)="setOpen('states', $event)">
           <summary class="heading">
@@ -256,15 +256,7 @@ function storeOpen(open: readonly Fold[]): void {
     SECTION_HEADING_STYLES,
     `
       a.button {
-        display: inline-block;
-        text-decoration: none;
         padding: var(--space-xs) var(--space-md);
-        border-radius: var(--radius);
-        background: var(--accent-fill);
-        color: #fff;
-      }
-      a.button:hover {
-        filter: brightness(1.1);
       }
       /* Apart from the text above it, which it would otherwise touch. */
       .hint + a.button {

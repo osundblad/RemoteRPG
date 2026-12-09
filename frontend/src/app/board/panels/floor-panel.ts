@@ -375,11 +375,6 @@ const FIELDS: readonly LookField[] = [
       font-size: var(--text-sm);
       color: var(--warning);
     }
-    .hint {
-      margin: 0;
-      font-size: var(--text-sm);
-      color: var(--muted);
-    }
   `,
 })
 export class FloorPanel {

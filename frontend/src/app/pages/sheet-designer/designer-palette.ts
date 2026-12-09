@@ -186,7 +186,7 @@ export function searched(groups: readonly PaletteGroup[], query: string): Palett
         [open]="searching() || layout.isOpen(groupKey(group))"
         (toggle)="toggled(group, $event)"
       >
-        <summary>
+        <summary class="caps-label">
           <app-icon [name]="group.icon" [size]="14" />
           {{ group.heading }}
           <span class="count">{{ group.items.length }}</span>
@@ -252,11 +252,7 @@ export function searched(groups: readonly PaletteGroup[], query: string): Palett
       align-items: center;
       gap: var(--space-xs);
       margin-bottom: var(--space-2xs);
-      color: var(--muted);
-      font-size: var(--text-xs);
       font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
       cursor: pointer;
     }
     summary:hover {

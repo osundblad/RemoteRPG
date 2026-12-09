@@ -94,7 +94,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
               </p>
               <div class="sign-in">
                 @for (option of signInOptions(); track option.provider) {
-                  <a class="button" [href]="option.href" (click)="signIn($event, option)"
+                  <a class="button primary" [href]="option.href" (click)="signIn($event, option)"
                     >Sign in with {{ option.label }}</a
                   >
                 }
@@ -238,7 +238,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
               </p>
               <div class="sign-in">
                 @for (option of signInOptions(); track option.provider) {
-                  <a class="button" [href]="option.href" (click)="signIn($event, option)"
+                  <a class="button primary" [href]="option.href" (click)="signIn($event, option)"
                     >Sign in with {{ option.label }}</a
                   >
                 }
@@ -588,18 +588,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       max-width: 20rem;
     }
     a.button {
-      display: inline-block;
       text-align: center;
-      text-decoration: none;
-      font: inherit;
-      padding: var(--space-sm) var(--space-md);
-      border-radius: var(--radius);
-      border: 1px solid transparent;
-      background: var(--accent-fill);
-      color: #fff;
-    }
-    a.button:hover {
-      filter: brightness(1.1);
     }
     .run-own {
       margin: 0;

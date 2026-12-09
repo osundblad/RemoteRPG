@@ -185,6 +185,29 @@ button.link {
   cursor: pointer;
 }
 
+/* A link that looks like a button, for going somewhere or saving a file beside a form's buttons; .primary as
+   button.primary. */
+a.button {
+  display: inline-block;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--field);
+  color: inherit;
+  text-decoration: none;
+}
+a.button:hover {
+  border-color: var(--accent);
+}
+a.button.primary {
+  background: var(--accent-fill);
+  border-color: transparent;
+  color: #fff;
+}
+a.button.primary:hover {
+  border-color: var(--accent);
+}
+
 /* Hidden on screen but still there for screen readers and code, e.g. a file input opened by a button of its own. */
 .sr-only {
   position: absolute;
@@ -222,6 +245,14 @@ button.link {
   color: var(--muted);
   font-size: var(--text-sm);
   margin: 0;
+}
+
+/* A small heading in capitals over what it names: a section of a sheet, a group of components, a preview. */
+.caps-label {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 /*

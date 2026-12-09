@@ -26,7 +26,7 @@ import { ToolButton } from './tool-buttons';
         </button>
       }
     </div>
-    <p class="tool-caption" role="status">
+    <p class="hint tool-caption" role="status">
       @if (picked(); as b) {
         <strong>{{ b.label }}:</strong> {{ b.hint }}
       } @else {
@@ -54,12 +54,6 @@ import { ToolButton } from './tool-buttons';
       display: flex;
       align-items: center;
       justify-content: center;
-    }
-
-    .tool-caption {
-      margin: 0;
-      font-size: var(--text-sm);
-      color: var(--muted);
     }
   `,
 })
