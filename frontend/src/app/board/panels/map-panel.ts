@@ -250,14 +250,14 @@ export const MIN_OPACITY_PERCENT = 5;
           </div>
         </div>
         <div class="grow-actions">
-          <button type="button" [disabled]="!canApply()" (click)="apply()">Set board size</button>
+          <button type="button" [disabled]="!canApply()" (click)="apply()">Set size</button>
           <button type="button" [disabled]="!map()" (click)="fit()">Fit to content...</button>
         </div>
       </div>
       @if (shrinking() || fitMessage()) {
         <p [class.hint]="!shrinking()" [class.problem]="shrinking()">
           @if (shrinking()) {
-            Set board size can only grow the board; Fit to content also shrinks it.
+            Set size can only grow the board; Fit to content also shrinks it.
           } @else {
             {{ fitMessage() }}
           }
@@ -320,7 +320,11 @@ export const MIN_OPACITY_PERCENT = 5;
           [checked]="hatchingOn()"
           (change)="actions.setHatching(checkedOf($event))"
         />
-        Hatch the rock outside the walls
+        <!-- What it needs said in the label itself, as without floors or thin walls nothing is hatched. -->
+        <span
+          >Hatch outside <strong>floored</strong> areas enclosed by
+          <strong>thin</strong> walls</span
+        >
       </label>
       <label class="field"
         >Hatching color
@@ -360,10 +364,12 @@ export const MIN_OPACITY_PERCENT = 5;
     .size .field {
       flex: 1;
     }
+    /* The squares to keep in place, the buttons below them: side by side they ran out of a narrow sidebar. */
     .grow {
       display: flex;
+      flex-direction: column;
+      align-items: flex-start;
       gap: var(--space-sm);
-      align-items: center;
     }
     /* The grid of squares is not self-explanatory: a caption over it says what picking one does. */
     .anchor-box {
@@ -429,9 +435,8 @@ export const MIN_OPACITY_PERCENT = 5;
     }
     .grow-actions {
       display: flex;
-      flex-direction: column;
+      flex-wrap: wrap;
       gap: var(--space-xs);
-      flex: 1;
     }
     fieldset {
       margin-top: 0.2rem;
@@ -561,7 +566,7 @@ export class MapPanel {
     ];
     if (m.mapImageId) {
       parts.push(
-        "The map's picture is cut off at the new edges: it stays, and Set board size shows more of it again.",
+        "The map's picture is cut off at the new edges: it stays, and Set size shows more of it again.",
       );
     }
     const shrinks = growth.left < 0 || growth.top < 0 || growth.right < 0 || growth.bottom < 0;

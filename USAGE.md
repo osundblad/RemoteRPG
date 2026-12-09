@@ -1256,15 +1256,16 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   **Grid opacity** is a slider (5-100%, 50% by default, per map) that makes the lines fainter or stronger. On top of
   that the grid fades out by itself when you zoom out: it is fully shown at about 32 pixels per square and gone below
   about 6, so a zoomed-out board is not covered in lines.
-- **Dyson hatching:** the **Dyson hatching** group under **Map** (GM only) holds **Hatch the rock outside the walls**:
-  per map, off by default, it hatches the rock along the outside of the thin walls on the board, for the GM and the
+- **Dyson hatching:** the **Dyson hatching** group under **Map** (GM only) holds **Hatch outside floored areas
+  enclosed by thin walls**: per map, off by default, it hatches the rock along the outside of the thin walls on the board, for the GM and the
   players, as on Dyson Logos's dungeon maps and as the hand-drawn picture's hatching (see
   [Hand-drawn picture of the map](#hand-drawn-picture-of-the-map-gm)): a band about half a square wide, its outer edge
   ragged, filled with clusters of short parallel strokes. **Hatching color** picks the color it is drawn in, on the
   board and in the picture (the five colors offered are the **Wall palette**); until one is picked, each cluster is in
   the color of the wall it lies along, and **Walls' colors** goes back to that. Both are greyed out while the hatching
   is off, and are kept with the map, also in map files and campaign archives. The floors tell the rooms from the rock:
-  a thin wall is hatched on its side without floor, where its other side has one. Each viewer's board draws it from
+  a thin wall is hatched on its side without floor, where its other side has one. So a map without floors has no
+  hatching, nor do medium and thick walls: lay the floors with **Floors** › **Fill a room**. Each viewer's board draws it from
   what they know of the map, so the players' hatching lies along the walls they have explored, on the side where they
   know no floor; it shows over the fog, as walls do, and gives nothing away: a secret door they have not found is a
   plain wall to them, and the room behind it is rock until they find it and look in. It fades out when zoomed far
@@ -1280,11 +1281,11 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   pixels from the board's original top-left corner (negative values move it up or left; 70 pixels is one square).
   The position does not change when the board grows up or left. The reset icon after the **X** and
   **Y** fields puts it back at the original corner. Together with the scale this lets you put the picture's own squares exactly on the overlay grid.
-  Anything of the picture outside the board is cut off at its edge, so enlarge the board with **Set board size** if you
+  Anything of the picture outside the board is cut off at its edge, so enlarge the board with **Set size** if you
   need more room.
-- **Board size:** every map has its own board size, 30 x 20 squares to begin with. In the **Size** box under **Map**, the GM enters **Width** and **Height** in squares (up to 200) and presses **Set board size**. This works with or
-  without a picture, so you can have a large empty grid. **Set board size** can only grow the board. The 3 x 3 grid of
-  buttons next to it picks the part of the board that stays in place: with the center (the default) it grows the same
+- **Board size:** every map has its own board size, 30 x 20 squares to begin with. In the **Size** box under **Map**, the GM enters **Width** and **Height** in squares (up to 200) and presses **Set size**. This works with or
+  without a picture, so you can have a large empty grid. **Set size** can only grow the board. The 3 x 3 grid of
+  buttons above it (**Keep in place**) picks the part of the board that stays in place: with the center (the default) it grows the same
   on all sides, with the top left the board grows right and down, with the bottom right it grows up and left, and so
   on. Only whole squares are added, so with the center picked and an odd number of new squares, the extra one goes
   right (or down). Growing never moves tokens, walls, doors, floors, drawings, notes or the picture, and walls stay on the grid.
@@ -1292,7 +1293,7 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   floors and drawings, not the picture. It grows the board on each side where something sticks out past the edge, and
   removes whole rows and columns at the edges that have nothing in them (at least one square is always kept; a board
   with nothing placed on it is left as it is). A dialog first says the size it gives and asks to confirm: the picture
-  is cut off at the new edges (it stays, and **Set board size** shows more of it again), so a map picture larger than
+  is cut off at the new edges (it stays, and **Set size** shows more of it again), so a map picture larger than
   its rooms can be cropped to them. Uploading a picture sets the board to the picture's size (you can change it
   afterward); a picture larger than the board is cut off at its edge. Growing or shrinking keeps what the PCs have
   explored on the squares that remain (new squares start unexplored) and reveals nothing new; uploading a picture

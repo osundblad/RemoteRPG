@@ -780,7 +780,7 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   await show(gm, 'Map');
   const width = gm.getByLabel('Board width in squares');
   const height = gm.getByLabel('Board height in squares');
-  const apply = gm.getByRole('button', { name: 'Set board size' });
+  const apply = gm.getByRole('button', { name: 'Set size' });
   await expect(width).toHaveValue('30');
   await expect(height).toHaveValue('20');
   await expect(apply).toBeDisabled();
@@ -792,7 +792,7 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   await width.fill('29');
   await expect(apply).toBeDisabled();
   await expect(
-    gm.getByText('Set board size can only grow the board; Fit to content also shrinks it.'),
+    gm.getByText('Set size can only grow the board; Fit to content also shrinks it.'),
   ).toBeVisible();
 
   // By default the centre stays in place and the board grows on all sides; an odd number of new squares puts the
@@ -829,7 +829,7 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   await expect(height).toHaveValue('25');
 
   // Players cannot change it.
-  await expect(player.getByRole('button', { name: 'Set board size' })).toHaveCount(0);
+  await expect(player.getByRole('button', { name: 'Set size' })).toHaveCount(0);
 
   // The picture can be scaled against the grid. Without a picture there is nothing to scale, nor a slider.
   const scale = gm.getByRole('slider', { name: /^Image scale/ });
