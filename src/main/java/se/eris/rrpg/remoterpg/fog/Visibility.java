@@ -421,31 +421,15 @@ public final class Visibility {
                 || s.y1() < minY && s.y2() < minY || s.y1() > maxY && s.y2() > maxY;
     }
 
-    /** The part of the segment inside the box (Liang-Barsky), or null if none of it is. */
+    /** The part of the segment inside the box, or null if none of it is. */
     private static Segment clip(Segment s, double minX, double minY, double maxX, double maxY) {
-        double dx = s.x2() - s.x1();
-        double dy = s.y2() - s.y1();
-        double[] p = {-dx, dx, -dy, dy};
-        double[] q = {s.x1() - minX, maxX - s.x1(), s.y1() - minY, maxY - s.y1()};
-        double from = 0;
-        double to = 1;
-        for (int i = 0; i < 4; i++) {
-            if (p[i] == 0) {
-                if (q[i] < 0) {
-                    return null;
-                }
-            } else {
-                double t = q[i] / p[i];
-                if (p[i] < 0) {
-                    from = Math.max(from, t);
-                } else {
-                    to = Math.min(to, t);
-                }
-            }
-        }
-        if (from > to) {
+        double[] inside = s.insideBox(minX, minY, maxX, maxY);
+        if (inside == null) {
             return null;
         }
-        return new Segment(s.x1() + dx * from, s.y1() + dy * from, s.x1() + dx * to, s.y1() + dy * to);
+        double dx = s.x2() - s.x1();
+        double dy = s.y2() - s.y1();
+        return new Segment(s.x1() + dx * inside[0], s.y1() + dy * inside[0], s.x1() + dx * inside[1],
+                s.y1() + dy * inside[1]);
     }
 }
