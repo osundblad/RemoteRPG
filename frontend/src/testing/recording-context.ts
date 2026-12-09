@@ -22,22 +22,33 @@ export function recordingContext(width: number, height: number): RecordingContex
   const state: Record<string | symbol, unknown> = {
     canvas: { width, height },
   };
+  /** Each method made once, on first use: a large drawing calls them millions of times. */
+  const methods = new Map<string | symbol, (...args: unknown[]) => unknown>();
+  const method = (key: string | symbol) => {
+    const name = String(key);
+    return (...args: unknown[]) => {
+      calls.push({ name, args });
+      if (key === 'createRadialGradient' || key === 'createLinearGradient') {
+        return new RecordedGradient();
+      }
+      if (key === 'createImageData') {
+        const [w, h] = args as [number, number];
+        return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
+      }
+      return undefined;
+    };
+  };
   const ctx = new Proxy(state, {
     get(target, key) {
       if (key in target) {
         return target[key];
       }
-      return (...args: unknown[]) => {
-        calls.push({ name: String(key), args });
-        if (key === 'createRadialGradient' || key === 'createLinearGradient') {
-          return new RecordedGradient();
-        }
-        if (key === 'createImageData') {
-          const [w, h] = args as [number, number];
-          return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
-        }
-        return undefined;
-      };
+      let made = methods.get(key);
+      if (!made) {
+        made = method(key);
+        methods.set(key, made);
+      }
+      return made;
     },
     set(target, key, value) {
       target[key] = value;
@@ -46,6 +57,59 @@ export function recordingContext(width: number, height: number): RecordingContex
     },
   }) as unknown as CanvasRenderingContext2D;
   return { ctx, calls };
+}
+
+/**
+ * Where two recordings first differ: the index of the first call whose name or arguments are not the same (or where
+ * the shorter one ends), or -1 when they are the same throughout. As exact as `toEqual` for what a recording holds
+ * (numbers, strings, plain objects, gradients, arrays and typed arrays), but far quicker over the millions of calls of
+ * a large drawing, where `toEqual` took most of the generators' test time.
+ */
+export function firstDifference(
+  a: RecordingContext['calls'],
+  b: RecordingContext['calls'],
+): number {
+  const shorter = Math.min(a.length, b.length);
+  for (let i = 0; i < shorter; i++) {
+    if (a[i].name !== b[i].name || !sameValue(a[i].args, b[i].args)) {
+      return i;
+    }
+  }
+  return a.length === b.length ? -1 : shorter;
+}
+
+/**
+ * Whether two recorded values are the same: numbers as `Object.is` has them (NaN is NaN, 0 is not -0, as `toEqual`),
+ * arrays and typed arrays item by item, other objects of the same kind key by key.
+ */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) {
+    return true;
+  }
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) {
+    return false;
+  }
+  if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) {
+    return false;
+  }
+  if (Array.isArray(a) || ArrayBuffer.isView(a)) {
+    const [x, y] = [a as ArrayLike<unknown>, b as ArrayLike<unknown>];
+    if (x.length !== y.length) {
+      return false;
+    }
+    for (let i = 0; i < x.length; i++) {
+      if (!sameValue(x[i], y[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+  const [x, y] = [a as Record<string, unknown>, b as Record<string, unknown>];
+  const keys = Object.keys(x);
+  return (
+    keys.length === Object.keys(y).length &&
+    keys.every((key) => Object.hasOwn(y, key) && sameValue(x[key], y[key]))
+  );
 }
 
 /** The x and y coordinates the recorded path calls go to, to check they stay within bounds. */
