@@ -15,7 +15,7 @@ const TURN_TITLE = 'Your turn';
   selector: 'app-turn-notice',
   template: `
     @if (kind() === 'turn') {
-      <div class="notice floating turn" role="status">
+      <div class="board-notice floating turn" role="status">
         <span><strong>Your turn</strong>{{ name() ? ': ' + name() : '' }}</span>
         <button
           type="button"
@@ -27,19 +27,12 @@ const TURN_TITLE = 'Your turn';
         </button>
       </div>
     } @else if (kind() === 'next') {
-      <div class="notice floating next" role="status">
+      <div class="board-notice floating next" role="status">
         You're next{{ name() ? ': ' + name() : '' }}
       </div>
     }
   `,
   styles: `
-    .notice {
-      display: flex;
-      align-items: center;
-      gap: var(--space-md);
-      padding: var(--space-sm) var(--space-md);
-      white-space: nowrap;
-    }
     /* The gold of the ring around the tokens whose turn it is. */
     .turn {
       border: 2px solid #ffc83d;

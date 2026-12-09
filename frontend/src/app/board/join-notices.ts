@@ -19,7 +19,7 @@ export interface PcGiven {
   imports: [Icon],
   template: `
     @for (p of players(); track p.id) {
-      <div class="notice floating" role="status">
+      <div class="board-notice floating" role="status">
         <span
           ><strong>{{ p.displayName }}</strong> joined.</span
         >
@@ -48,13 +48,6 @@ export interface PcGiven {
       display: flex;
       flex-direction: column;
       gap: var(--space-sm);
-    }
-    .notice {
-      display: flex;
-      align-items: center;
-      gap: var(--space-md);
-      padding: var(--space-sm) var(--space-md);
-      white-space: nowrap;
     }
     select {
       padding-block: var(--space-xs);

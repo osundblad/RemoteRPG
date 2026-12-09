@@ -613,13 +613,6 @@ interface SheetSource {
       align-items: center;
       gap: var(--space-sm);
     }
-    .board-notice {
-      display: flex;
-      align-items: center;
-      gap: var(--space-md);
-      padding: var(--space-sm) var(--space-md);
-      white-space: nowrap;
-    }
 
     /* The player view: framed in the color of its strip above the board. */
     .body.previewing {
