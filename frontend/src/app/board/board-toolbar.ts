@@ -49,6 +49,7 @@ import {
   WALL_SELECT,
   WALL_TOOLS,
 } from './tool-buttons';
+import { FLYOUT_PANEL_STYLES } from './panels/flyout-panel-styles';
 
 export type ToolSection = 'Play' | 'Draw' | 'Walls' | 'Floors' | 'Notes' | 'Sheet';
 
@@ -372,126 +373,84 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       />
     </ng-template>
   `,
-  styles: `
-    :host {
-      display: flex;
-      flex-shrink: 0;
-      min-height: 0;
-      background: var(--panel);
-    }
+  styles: [
+    FLYOUT_PANEL_STYLES,
+    `
+      .column {
+        left: 100%;
+        width: var(--toolbar-width, 150px);
+        box-shadow: var(--shadow-popover);
+      }
 
-    /*
-     * The section lies over the board instead of narrowing it, so the map stays where it is as the panel opens,
-     * closes or is resized; it is as wide whichever section it shows.
-     */
-    :host {
-      position: relative;
-    }
-    .column {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      left: 100%;
-      z-index: var(--z-flyout);
-      display: flex;
-      flex-direction: column;
-      width: var(--toolbar-width, 150px);
-      max-width: calc(100vw - 7rem);
-      min-height: 0;
-      background: var(--panel);
-      box-shadow: var(--shadow-popover);
-    }
+      /* Pinned Play: as tall as its buttons, above the section shown. */
+      .dock {
+        border-bottom: 1px solid var(--border);
+      }
+      .dock:only-of-type {
+        border-bottom: none;
+      }
 
-    .content {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-sm);
-      flex: 1 1 auto;
-      min-height: 0;
-      padding: var(--space-md);
-      overflow-y: auto;
-    }
+      .head {
+        gap: var(--space-xs);
+      }
 
-    /* Pinned Play: as tall as its buttons, above the section shown. */
-    .dock {
-      flex: 0 0 auto;
-      border-bottom: 1px solid var(--border);
-    }
+      .title.editable {
+        min-width: 0;
+        cursor: pointer;
+        user-select: none;
+      }
 
-    /* Alone in the column: the page's resize handle beside it is no div. */
-    .dock:only-of-type {
-      flex: 1 1 auto;
-      border-bottom: none;
-    }
+      .head-buttons {
+        display: inline-flex;
+        flex: 0 0 auto;
+      }
 
-    .head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-xs);
-    }
+      .head-buttons .icon {
+        border-color: transparent;
+        color: var(--muted);
+      }
 
-    .title {
-      margin: 0;
-      font-size: var(--text-md);
-    }
+      .head-buttons .icon:hover {
+        color: var(--text);
+      }
 
-    .title.editable {
-      min-width: 0;
-      cursor: pointer;
-      user-select: none;
-    }
+      .group {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-sm);
+      }
 
-    .head-buttons {
-      display: inline-flex;
-      flex: 0 0 auto;
-    }
+      .icon {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
 
-    .head-buttons .icon {
-      border-color: transparent;
-      color: var(--muted);
-    }
+      .tool-caption,
+      .clear-label {
+        margin: 0;
+        font-size: var(--text-sm);
+        color: var(--muted);
+      }
 
-    .head-buttons .icon:hover {
-      color: var(--text);
-    }
+      .clear-row,
+      .add-note {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-xs);
+      }
 
-    .group {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-sm);
-    }
+      .add-note {
+        justify-content: center;
+      }
 
-    .icon {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .tool-caption,
-    .clear-label {
-      margin: 0;
-      font-size: var(--text-sm);
-      color: var(--muted);
-    }
-
-    .clear-row,
-    .add-note {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-xs);
-    }
-
-    .add-note {
-      justify-content: center;
-    }
-
-    .clear-label {
-      flex-basis: 100%;
-    }
-  `,
+      .clear-label {
+        flex-basis: 100%;
+      }
+    `,
+  ],
   host: {
     '[class.collapsed]': '!dock.open()',
   },
