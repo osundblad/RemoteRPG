@@ -989,6 +989,35 @@ describe('TokenList', () => {
       expect(values(root)).toEqual(['30', null, null]);
     });
 
+    it('rolls a shown skill or stat from the sheet of the PC/NPC whose value is clicked', () => {
+      const { fixture, root } = setup(tokens(), { isGm: true, campaignStats: stats, sheets });
+      const actions = providedBoardActions();
+      const value = (name: string) =>
+        [...root.querySelectorAll('.row')]
+          .find((r) => r.querySelector('.name')?.textContent === name)!
+          .querySelector('button.stat-value') as HTMLButtonElement;
+      type(fixture, 'svärd');
+      expect(value('Pip').getAttribute('aria-label')).toBe('Roll Svärd for Pip');
+      expect(value('Pip').title).toBe('Roll Svärd (60)');
+      value('Pip').click();
+      expect(actions.sheetRoll).toHaveBeenLastCalledWith('pip', 'SKILL', 'Svärd');
+      // Rolling is not selecting: the value stands outside the row's pick button.
+      expect(value('Pip').closest('.pick')).toBeNull();
+      expect(actions.pickToken).not.toHaveBeenCalled();
+
+      type(fixture, 'sty');
+      expect(value('Orc').title).toBe('Roll Styrka (0)');
+      value('Orc').click();
+      expect(actions.sheetRoll).toHaveBeenLastCalledWith('orc', 'STAT', 'sty');
+    });
+
+    it('lets a player roll the shown value of their own PC', () => {
+      const { fixture, root } = setup(tokens(), { selfId: 'alice', campaignStats: stats, sheets });
+      type(fixture, 'Svärd');
+      (root.querySelector('button.stat-value') as HTMLButtonElement).click();
+      expect(providedBoardActions().sheetRoll).toHaveBeenLastCalledWith('pip', 'SKILL', 'Svärd');
+    });
+
     it('shows a player only the values of their own PCs', () => {
       const { fixture, root } = setup(tokens(), {
         selfId: 'alice',

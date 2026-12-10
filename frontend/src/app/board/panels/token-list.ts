@@ -32,7 +32,12 @@ import { Icon } from '../../ui/icon';
 import { scrollToSelected } from '../../ui/scroll-into-list';
 import { Stepper } from '../../ui/stepper';
 import { StatesTip, TipAnchor } from '../states-tip';
-import { matchSheetSearch, sheetSearchEntries, sheetValue } from '../sheet-search';
+import {
+  matchSheetSearch,
+  SheetSearchEntry,
+  sheetSearchEntries,
+  sheetValue,
+} from '../sheet-search';
 import {
   controllerName,
   fightEntryNames,
@@ -86,7 +91,8 @@ const NPC_FILTER_TEXTS: Readonly<
  * {@link CombatTracker}) heads the list in place of the turn bar. While the map tracks
  * states, the states a token is in follow its name as small icons; hovering them lists the states. The stat/skill
  * search below the turn bar completes stat and skill names; when one is left, its value replaces the swatch of each
- * PC/NPC whose sheet has it and the viewer may see (the GM all, a player their own PCs). While the campaign tracks
+ * PC/NPC whose sheet has it and the viewer may see (the GM all, a player their own PCs), and a click on the value rolls
+ * it from that sheet, as a click on it on the sheet does. While the campaign tracks
  * experience and a skill is shown, each of those PCs/NPCs gets "− n +" after its name: the buttons add experience to
  * the skill (held back from the player when the GM adds it), and n counts what was added since the skill was chosen,
  * starting over when it is chosen again.
@@ -294,6 +300,25 @@ const NPC_FILTER_TEXTS: Readonly<
                     (focusin)="showStates(t, $event)"
                     (focusout)="statesHover.set(null)"
                   >
+                    @let shown = shownValue(t);
+                    @if (shown) {
+                      <span class="swatch-wrap value-wrap">
+                        <button
+                          type="button"
+                          class="stat-value"
+                          [attr.aria-label]="'Roll ' + shown.name + ' for ' + t.label"
+                          [title]="'Roll ' + shown.name + ' (' + shown.value + ')'"
+                          (click)="rollShown(t)"
+                        >
+                          {{ shown.value }}
+                        </button>
+                        @if (turnsEnabled() && t.acted) {
+                          <span class="acted-badge" aria-hidden="true">
+                            <app-icon name="check" [size]="8" />
+                          </span>
+                        }
+                      </span>
+                    }
                     <button
                       type="button"
                       class="pick"
@@ -303,30 +328,30 @@ const NPC_FILTER_TEXTS: Readonly<
                       (click)="actions.pickToken(t)"
                       (dblclick)="actions.centerToken(t)"
                     >
-                      <span class="swatch-wrap">
-                        @if (shownValue(t); as v) {
-                          <span class="stat-value" [title]="v.label">{{ v.value }}</span>
-                        } @else if (t.imageId) {
-                          <img
-                            class="swatch"
-                            [appPicture]="actions.imageUrl(t.imageId, thumbnailSize)"
-                            alt=""
-                            loading="lazy"
-                            decoding="async"
-                          />
-                        } @else {
-                          <span
-                            class="swatch color-box"
-                            [style.--color]="t.color"
-                            [style.--color-solid]="solidColor(t.color)"
-                          ></span>
-                        }
-                        @if (turnsEnabled() && t.acted) {
-                          <span class="acted-badge" aria-hidden="true">
-                            <app-icon name="check" [size]="8" />
-                          </span>
-                        }
-                      </span>
+                      @if (!shown) {
+                        <span class="swatch-wrap">
+                          @if (t.imageId) {
+                            <img
+                              class="swatch"
+                              [appPicture]="actions.imageUrl(t.imageId, thumbnailSize)"
+                              alt=""
+                              loading="lazy"
+                              decoding="async"
+                            />
+                          } @else {
+                            <span
+                              class="swatch color-box"
+                              [style.--color]="t.color"
+                              [style.--color-solid]="solidColor(t.color)"
+                            ></span>
+                          }
+                          @if (turnsEnabled() && t.acted) {
+                            <span class="acted-badge" aria-hidden="true">
+                              <app-icon name="check" [size]="8" />
+                            </span>
+                          }
+                        </span>
+                      }
                       <span class="name">{{ t.label }}</span>
                       @if (statesEnabled() && t.states.length) {
                         <span class="states" role="img" [attr.aria-label]="statesText(t)">
@@ -653,6 +678,22 @@ const NPC_FILTER_TEXTS: Readonly<
         font-size: var(--text-xs);
         color: var(--muted);
       }
+      /*
+       * The shown value stands where the swatch was, before the pick button (a button of its own, as it rolls), with
+       * the room around it that the swatch has in the button.
+       */
+      .value-wrap {
+        margin-left: calc(var(--space-xs) + 1px);
+      }
+      .value-wrap + .pick {
+        padding-left: calc(var(--space-sm) - var(--space-2xs) - 1px);
+      }
+      .row.acted .value-wrap {
+        opacity: 0.45;
+      }
+      .row.unrevealed .value-wrap {
+        opacity: 0.55;
+      }
       .stat-value {
         flex: none;
         min-width: 1.6rem;
@@ -808,11 +849,33 @@ export class TokenList {
     return matches.length === 1 ? matches[0] : null;
   });
 
-  /** The token's value of the shown stat or skill, or null to show its swatch. */
-  protected shownValue(token: Token): { value: number; label: string } | null {
+  /**
+   * The token's value of the shown stat or skill, or null to show its swatch: with the stat's or skill's name. The
+   * viewer may roll every value shown, as they see only the sheets of the tokens they control.
+   */
+  protected shownValue(token: Token): { value: number; name: string } | null {
     const entry = this.shownEntry();
     const value = entry && sheetValue(this.sheetByToken().get(token.id), entry);
-    return entry && value !== null ? { value, label: `${entry.label}: ${value}` } : null;
+    return entry && value !== null ? { value, name: this.entryName(entry) } : null;
+  }
+
+  /** A stat by its name ("Styrka"), as the sheet's roll buttons name it; a skill by its own. */
+  private entryName(entry: SheetSearchEntry): string {
+    return entry.kind === 'stat'
+      ? (this.campaignStats().find((s) => s.id === entry.statId)?.name ?? entry.label)
+      : entry.name;
+  }
+
+  /** Rolls the shown stat or skill from the token's sheet, as a click on it on the sheet does. */
+  protected rollShown(token: Token): void {
+    const entry = this.shownEntry();
+    if (entry) {
+      this.actions.sheetRoll(
+        token.id,
+        entry.kind === 'stat' ? 'STAT' : 'SKILL',
+        entry.kind === 'stat' ? entry.statId : entry.name,
+      );
+    }
   }
 
   /** The skill whose experience the PCs/NPCs get + and - for, by name ignoring case. */

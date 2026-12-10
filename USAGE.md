@@ -1216,6 +1216,8 @@ A click on a sheet rolls what it shows, in the Sheet section and the sheet windo
 test of the stat, a **skill's name** a test of the skill, a **weapon's name** an attack with its skill, and what a
 weapon **does** (its damage, `1D8+1` or `1T6+1 sb: +T4`) rolls the damage. Only a weapon that is on rolls, and the
 sheet designer's preview rolls nothing. The GM may roll from every sheet, a player from those of the PCs they control.
+The PC/NPC list rolls too: with a stat or skill shown in front of the rows (**Show a stat or skill**, under the turn
+bar), a click on a PC's or NPC's value rolls it from that one's sheet, as a click on its name on the sheet does.
 The server reads the value from the sheet as it shows it now, with the stat's temporary change and the gear that is
 on, and rolls the campaign's [tests](#tests-gm): with the defaults d100 under a skill, or under five times a stat. The
 log names the PC/NPC rather than the one who clicked, says what was rolled (**Dodge 40**, **Sword damage**), and
