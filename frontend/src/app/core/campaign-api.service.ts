@@ -12,6 +12,7 @@ import {
   ImageInfo,
   ImageType,
   InitiativeRules,
+  TestRules,
   MapState,
   SheetField,
   SheetLayouts,
@@ -230,6 +231,13 @@ export class CampaignApiService {
 
   saveHitPoints(sessionId: string, hitPoints: HitPoints): Observable<HitPoints> {
     return this.http.put<HitPoints>(`/api/sessions/${sessionId}/hit-points`, hitPoints);
+  }
+
+  /** GM: saves how the campaign's tests are rolled and judged, and returns them as stored, the defaults filled in. */
+  saveTests(sessionId: string, tests: TestRules): Observable<TestRules> {
+    return this.http
+      .put<{ tests: TestRules }>(`/api/sessions/${sessionId}/tests`, { tests })
+      .pipe(map((saved) => saved.tests));
   }
 
   /**

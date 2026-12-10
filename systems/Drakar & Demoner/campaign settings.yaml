@@ -164,3 +164,13 @@ initiative:
   npc values gm only: true
   surprise: nothing
   round starts itself: false
+tests:
+  # The rules of 1987 to 1994: 1T20 under the skill or the stat; perfekt at a tenth of it, fummel on a 20
+  skill roll: 1T20
+  skill target: $value
+  stat roll: 1T20
+  stat target: $value
+  compare: at most
+  levels:
+    Perfekt: { when: $roll <= ceil($target / 10), success: true }
+    Fummel: { when: $roll == 20, success: false }

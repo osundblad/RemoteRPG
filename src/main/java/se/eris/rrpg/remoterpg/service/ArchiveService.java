@@ -7,6 +7,7 @@ import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
+import se.eris.rrpg.remoterpg.domain.TestRules;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive;
@@ -178,15 +179,33 @@ public class ArchiveService {
         if (rules == null) {
             return null;
         }
-        Set<String> readable = new HashSet<>(abbreviations(archive));
-        readable.addAll(SheetFields.keys(fields(archive)));
         try {
-            InitiativeRolls.validate(rules, InitiativeRolls.names(readable,
-                    derivedValues(archive).stream().map(DerivedValue::name).toList()));
+            InitiativeRolls.validate(rules, readableNames(archive));
         } catch (IllegalArgumentException e) {
             throw Errors.badRequest("Initiative: " + e.getMessage());
         }
         return rules;
+    }
+
+    /**
+     * The archive's test rules, checked against its stats (the defaults when it has none), attributes and derived
+     * values; the defaults when it has none.
+     */
+    private static TestRules tests(CampaignArchive archive) {
+        TestRules rules = archive.tests() == null ? TestRules.DEFAULT : archive.tests();
+        try {
+            SheetTests.validate(rules, readableNames(archive));
+        } catch (IllegalArgumentException e) {
+            throw Errors.badRequest("Tests: " + e.getMessage());
+        }
+        return rules;
+    }
+
+    /** What the archive's sheet formulas may read: its stats, its attributes and its derived values. */
+    private static Set<String> readableNames(CampaignArchive archive) {
+        Set<String> readable = new HashSet<>(abbreviations(archive));
+        readable.addAll(SheetFields.keys(fields(archive)));
+        return SheetFormulas.names(readable, derivedValues(archive).stream().map(DerivedValue::name).toList());
     }
 
     /** The archive's derived values, checked against its stats (the defaults when it has none) and attributes. */
@@ -240,7 +259,8 @@ public class ArchiveService {
                 rules.initiative(),
                 rules.mediumWallThickness(),
                 rules.thickWallThickness(),
-                rules.campaignImageId());
+                rules.campaignImageId(),
+                rules.tests());
 
         ZipOutputStream zip = new ZipOutputStream(out);
         zip.putNextEntry(new ZipEntry(CAMPAIGN_FILE));
@@ -322,7 +342,7 @@ public class ArchiveService {
                 hitPointsEnabled && Boolean.TRUE.equals(hitPoints.armorEnabled()),
                 archive.trackExperience(), archive.statModifierStyle(), derivedValues(archive), null,
                 hitPoints == null ? null : hitPoints.hitRollsInLog(), fields(archive), null, initiative(archive),
-                archive.mediumWallThickness(), archive.thickWallThickness(), null));
+                archive.mediumWallThickness(), archive.thickWallThickness(), null, tests(archive)));
         List<HitLocationTableDto> tableList = hitLocationTables(hitPoints);
         session.setOwnerUserId(userId);
         sessions.save(session);

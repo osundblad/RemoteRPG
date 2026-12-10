@@ -12,7 +12,7 @@ import {
   matchedToCampaign,
 } from '../core/campaign-settings-yaml';
 import { gearFromInput } from '../core/gear';
-import { Gear, GearInput } from '../core/models';
+import { DEFAULT_TESTS, Gear, GearInput } from '../core/models';
 import { Icon } from '../ui/icon';
 import { STATE_ICONS } from '../ui/icons';
 import { UnsavedDrafts } from '../ui/unsaved-drafts';
@@ -23,7 +23,7 @@ function listed(items: readonly string[]): string {
 }
 
 /**
- * GM: downloads the campaign's stats, skills, PC/NPC states, hit point settings, initiative and gear as a file (YAML), and replaces
+ * GM: downloads the campaign's stats, skills, PC/NPC states, hit point settings, initiative, tests and gear as a file (YAML), and replaces
  * them with those of an uploaded one, after asking. What the file leaves out is emptied; stats are matched by
  * abbreviation, skills and states by name and hit locations by number, so sheets keep the values and HP, and PCs and
  * NPCs the states, that stay.
@@ -110,7 +110,7 @@ export class CampaignSettingsFile {
       ? ' Unsaved changes in the sections below are discarded.'
       : '';
     return (
-      `The stats, skills, PC/NPC states, hit points, initiative, gear, weapons and sheet layout are replaced by those in ${p.fileName}. ` +
+      `The stats, skills, PC/NPC states, hit points, initiative, tests, gear, weapons and sheet layout are replaced by those in ${p.fileName}. ` +
       `Stats and hit locations not in it are taken off every sheet, and states not in it off every PC and NPC; ` +
       `sheets keep their values in skills not in it, and their gear and weapons.${left}${unsaved}`
     );
@@ -142,6 +142,7 @@ export class CampaignSettingsFile {
         board.sheetPanelLayout ?? null,
         board.fields ?? [],
         board.settings.initiative ?? null,
+        board.settings.tests ?? DEFAULT_TESTS,
       ),
     ).catch(() => this.problem.set(`Could not save ${name}.`));
   }
@@ -169,7 +170,7 @@ export class CampaignSettingsFile {
   }
 
   /**
-   * Stats, then skills, then states, then hit points, then initiative, then gear; a refusal stops there and says why, and which were
+   * Stats, then skills, then states, then hit points, then initiative, then tests, then gear; a refusal stops there and says why, and which were
    * replaced already (each is saved on its own), so the GM knows what the campaign has now.
    */
   protected async replace(): Promise<void> {
@@ -201,6 +202,9 @@ export class CampaignSettingsFile {
       // after the stats and derived values, which its formulas are checked against
       await this.campaignCommands.saveInitiative(p.initiative);
       replaced.push('initiative');
+      // likewise
+      await this.campaignCommands.saveTests(p.tests);
+      replaced.push('tests');
       const stats = this.store.board()?.stats ?? [];
       const library = this.store.board()?.gear ?? [];
       const fromFile = (g: GearInput, weapon: boolean): Gear => ({

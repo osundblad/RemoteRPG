@@ -71,6 +71,32 @@ function setup(rolls: Roll[], isGm = false, liveRolls: string[] = []) {
 describe('DicePanel', () => {
   beforeEach(() => provideBoardActions());
 
+  it("names a roll from a sheet by its token, the roller's own too", () => {
+    const { el } = setup([
+      roll({ participantId: alice, name: 'Hero', tokenId: 't-hero', label: 'Dodge 30' }),
+    ]);
+
+    expect(el.querySelector('li.roll .name')?.textContent?.trim()).toBe('Hero');
+    expect(el.querySelector('li.roll .label')?.textContent).toBe('Dodge 30:');
+  });
+
+  it('lets the GM show a hidden roll to the players', () => {
+    const { el } = setup([roll({ hidden: true })], true);
+    const actions = providedBoardActions();
+
+    const reveal = el.querySelector('button.reveal') as HTMLButtonElement;
+    expect(reveal.getAttribute('aria-label')).toBe('Show to players');
+    reveal.click();
+
+    expect(actions.revealRoll).toHaveBeenCalledWith('r1');
+  });
+
+  it('gives a player no button to show a hidden roll', () => {
+    const { el } = setup([roll({ participantId: alice, hidden: true })]);
+
+    expect(el.querySelector('button.reveal')).toBeNull();
+  });
+
   it('lists the rolls with who rolled, what, every die and the total', () => {
     const { el } = setup([
       roll(),
@@ -551,6 +577,12 @@ describe('outcomeOf', () => {
     expect(outcomeOf({ ...die(100, 60), total: 0, success: false })).toBe('Failure');
     expect(outcomeOf({ ...die(20, 15), text: 'hit' })).toBe('hit');
     expect(outcomeOf({ parts: [{ label: 'K♠', terms: [], total: 52 }], total: 52 })).toBe('K♠');
+  });
+
+  it('names the level a test from a sheet reached, with its success or its total', () => {
+    expect(outcomeOf({ ...die(100, 9), success: true, level: 'Special' })).toBe('Special, Success');
+    expect(outcomeOf({ ...die(100, 99), success: false, level: 'Fumble' })).toBe('Fumble, Failure');
+    expect(outcomeOf({ ...die(20, 20), total: 23, level: 'Natural 20' })).toBe('Natural 20 (23)');
   });
 });
 

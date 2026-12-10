@@ -34,6 +34,7 @@ import sraka from '../../../../src/test/resources/data/Drakar & Demoner/monsters
 import { STATE_ICONS } from '../ui/icons';
 import { campaignSettingsFromYaml } from './campaign-settings-yaml';
 import { presetOf } from './initiative-presets';
+import { testPresetOf } from './test-presets';
 import { sheetFromYaml, sheetTable, withoutUnknownNames } from './sheet-yaml';
 
 /** The bundled systems' settings files, read as the Campaign page reads one. */
@@ -57,6 +58,10 @@ describe.each([
   it("use the initiative of the game's preset", () => {
     const initiative = settings(text).initiative;
     expect(initiative && presetOf(initiative)?.id).toBe(preset);
+  });
+
+  it("use the tests of the game's preset", () => {
+    expect(testPresetOf(settings(text).tests)?.id).toBe(preset);
   });
 });
 

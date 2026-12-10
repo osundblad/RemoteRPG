@@ -28,13 +28,13 @@ class BundledInitiativeTests {
 
     /** A system's campaign settings file, read as YAML. */
     @SuppressWarnings("unchecked")
-    private static Map<String, Object> settings(String system) throws IOException {
+    static Map<String, Object> settings(String system) throws IOException {
         return new Yaml().load(Files.readString(SYSTEMS.resolve(system).resolve("campaign settings.yaml")));
     }
 
     /** What a formula of the system may read: its stats' abbreviations, attributes' keys and derived values' names. */
     @SuppressWarnings("unchecked")
-    private static Set<String> names(Map<String, Object> settings) {
+    static Set<String> names(Map<String, Object> settings) {
         Set<String> readable = new HashSet<>();
         for (String key : List.of("stats", "attributes")) {
             Object section = settings.get(key);
@@ -45,7 +45,7 @@ class BundledInitiativeTests {
         Object derived = settings.get("derived values");
         List<String> derivedNames = derived instanceof Map<?, ?> map
                 ? map.keySet().stream().map(String::valueOf).toList() : List.of();
-        return InitiativeRolls.names(readable, derivedNames);
+        return SheetFormulas.names(readable, derivedNames);
     }
 
     /** The formulas of the file's initiative; a file's words for the other settings are the frontend's to read. */

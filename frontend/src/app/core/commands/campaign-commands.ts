@@ -13,6 +13,7 @@ import {
   CampaignState,
   HitPoints,
   InitiativeRules,
+  TestRules,
   Participant,
   Role,
   SessionSettings,
@@ -75,6 +76,20 @@ export class CampaignCommands {
     this.store.updateBoard((board) => ({
       ...board,
       settings: { ...board.settings, initiative: saved },
+    }));
+  }
+
+  /**
+   * GM: saves how the campaign's tests rolled from the sheets are rolled and judged. Rejects with the server's error
+   * when a formula is not accepted.
+   */
+  async saveTests(tests: TestRules): Promise<void> {
+    const saved = await firstValueFrom(
+      this.campaignApi.saveTests(this.store.requireSessionId(), tests),
+    );
+    this.store.updateBoard((board) => ({
+      ...board,
+      settings: { ...board.settings, tests: saved },
     }));
   }
 

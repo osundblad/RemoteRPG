@@ -185,6 +185,24 @@ button.link {
   cursor: pointer;
 }
 
+/* A part of a sheet that rolls when clicked (a skill, a stat, a weapon's damage): it reads as the text it is, and
+   shows that it rolls under the pointer and with the keyboard's focus. */
+button.roll {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+button.roll:hover:not(:disabled) {
+  background: none;
+  color: var(--accent-text);
+  text-decoration: underline dotted;
+}
+
 /* A link that looks like a button, for going somewhere or saving a file beside a form's buttons; .primary as
    button.primary. */
 a.button {

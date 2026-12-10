@@ -477,6 +477,45 @@ class BoardRealtimeTests {
         playerWs.disconnect();
     }
 
+    /** A roll from a sheet answers its roller as any roll does; a hidden roll the GM shows reaches the players. */
+    @Test
+    void aSheetRollIsAnsweredAndAHiddenRollTheGmShowsReachesThePlayers() throws Exception {
+        Client gm = new Client();
+        JsonNode created = gm.post("/api/sessions", "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");
+        UUID sessionId = UUID.fromString(created.get("sessionId").asString());
+        Client alice = new Client();
+        alice.post("/api/sessions/join",
+                "{\"joinCode\":\"" + created.get("joinCode").asString() + "\",\"displayName\":\"Alice\"}");
+        UUID mapId = gm.firstMapId(sessionId);
+        StompSession gmWs = gm.connect();
+        StompSession aliceWs = alice.connect();
+        BlockingQueue<JsonNode> gmEvents = subscribe(gmWs, "/topic/session/" + sessionId + "/board/gm");
+        BlockingQueue<JsonNode> gmErrors = subscribe(gmWs, "/user/queue/errors");
+        BlockingQueue<JsonNode> playerEvents = subscribe(aliceWs, "/topic/session/" + sessionId + "/board/players");
+
+        gmWs.send("/app/session/" + sessionId + "/map/" + mapId + "/token/add", json.readTree(
+                "{\"type\":\"NPC\",\"label\":\"Orc\",\"x\":10,\"y\":10,\"color\":\"#00ff00\"}"));
+        String orc = nextOfType(gmEvents, "TOKEN_ADDED").get("token").get("id").asString();
+        gmWs.send("/app/session/" + sessionId + "/sheet-roll",
+                json.readTree("{\"tokenId\":\"" + orc + "\",\"kind\":\"SKILL\",\"name\":\"Sword\"}"));
+        JsonNode refused = next(gmErrors);
+        assertThat(refused.get("status").asInt()).isEqualTo(400);
+        assertThat(refused.get("message").asString()).contains("no sheet");
+
+        Thread.sleep(300); // past the time between rolls
+        gmWs.send("/app/session/" + sessionId + "/roll", json.readTree("{\"notation\":\"d20\",\"hidden\":true}"));
+        JsonNode hidden = nextOfType(gmEvents, "ROLLED").get("roll");
+        assertThat(hidden.get("hidden").asBoolean()).isTrue();
+        gmWs.send("/app/session/" + sessionId + "/reveal-roll",
+                json.readTree("{\"id\":\"" + hidden.get("id").asString() + "\"}"));
+        JsonNode shown = nextOfType(playerEvents, "ROLLED").get("roll");
+        assertThat(shown.get("id").asString()).isEqualTo(hidden.get("id").asString());
+        assertThat(shown.get("hidden").asBoolean()).isFalse();
+
+        gmWs.disconnect();
+        aliceWs.disconnect();
+    }
+
     @Test
     void aRollReachesEverybodyAHiddenOneOnlyTheGmAndTheRollerAndRapidRepeatsAreRefused() throws Exception {
         Client gm = new Client();

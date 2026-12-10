@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.TestRules;
 import se.eris.rrpg.remoterpg.domain.RollRange;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
@@ -70,6 +71,7 @@ import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
 import se.eris.rrpg.remoterpg.service.WallCommands;
 import se.eris.rrpg.remoterpg.service.CampaignStates;
+import se.eris.rrpg.remoterpg.service.CampaignTests;
 import se.eris.rrpg.remoterpg.service.CampaignGears;
 import se.eris.rrpg.remoterpg.service.CampaignSkills;
 import se.eris.rrpg.remoterpg.dto.GearDto;
@@ -175,6 +177,8 @@ class ArchiveTests {
     CampaignStates campaignStates;
     @Autowired
     HitLocations hitLocations;
+    @Autowired
+    CampaignTests campaignTests;
 
     private final ObjectMapper json = new ObjectMapper();
 
@@ -1128,6 +1132,36 @@ class ArchiveTests {
         CharacterSheetDto sheet = characterSheets.get(newGm, imported.sessionId(), copy.id());
         assertThat(sheet.fields()).isEqualTo(Map.of("ras", "Alv", "syn", "+2"));
         assertThat(sheet.values()).extracting(CharacterSheetDto.Value::value).containsExactly("Alv");
+    }
+
+    @Test
+    void theTestsComeBackWithTheCampaign_theDefaultsFromAnArchiveMadeBeforeThem() throws IOException {
+        TestRules dnd = new TestRules("d20 + $value", "", "d20", "", TestRules.Compare.AT_LEAST,
+                List.of(new TestRules.Level("Natural 20", "$dice == 20", null)));
+        campaignTests.update(gm, sessionId, dnd);
+        byte[] archive = export(sessionId);
+
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
+        SessionInfo older = importArchive(new ByteArrayInputStream(rewrite(archive, campaign -> {
+            campaign.remove("tests");
+            return campaign;
+        })));
+
+        assertThat(board(snapshots, new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM),
+                imported.sessionId()).settings().tests()).isEqualTo(dnd);
+        assertThat(board(snapshots, new ParticipantPrincipal(older.participantId(), older.sessionId(), Role.GM),
+                older.sessionId()).settings().tests()).isEqualTo(TestRules.DEFAULT);
+    }
+
+    @Test
+    void anArchiveWhoseTestsReadWhatItsSheetsLackIsRefused() throws IOException {
+        byte[] archive = rewrite(export(sessionId), campaign -> {
+            campaign.putObject("tests").put("skillRoll", "d100 + $LUCK");
+            return campaign;
+        });
+
+        refused(() -> importArchive(new ByteArrayInputStream(archive)), HttpStatus.BAD_REQUEST,
+                "Tests: The skill roll: there is no stat, attribute or derived value LUCK");
     }
 
     private byte[] export(UUID session) throws IOException {

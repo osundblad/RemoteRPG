@@ -113,14 +113,20 @@ public final class DiceNotation {
 
     /**
      * One of the separate rolls: its parts and their {@code total}. A test has its {@code success} (and a total of 1
-     * or 0); a formula whose value is text, or a number that is not whole, has it as {@code text}.
+     * or 0); a formula whose value is text, or a number that is not whole, has it as {@code text}. A test rolled from a
+     * sheet may have a {@code level} beyond its success, such as a critical or a fumble.
      */
     public record RolledRoll(List<RolledPart> parts, int total,
                              @JsonInclude(JsonInclude.Include.NON_NULL) Boolean success,
-                             @JsonInclude(JsonInclude.Include.NON_NULL) String text) {
+                             @JsonInclude(JsonInclude.Include.NON_NULL) String text,
+                             @JsonInclude(JsonInclude.Include.NON_NULL) String level) {
 
         public RolledRoll(List<RolledPart> parts, int total) {
-            this(parts, total, null, null);
+            this(parts, total, null, null, null);
+        }
+
+        public RolledRoll(List<RolledPart> parts, int total, Boolean success, String text) {
+            this(parts, total, success, text, null);
         }
     }
 

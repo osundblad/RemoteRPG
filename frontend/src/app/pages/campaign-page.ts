@@ -7,6 +7,7 @@ import { CampaignDerivedValuesEditor } from './campaign-derived-values-editor';
 import { CampaignFieldsEditor } from './campaign-fields-editor';
 import { CampaignGearEditor } from './campaign-gear-editor';
 import { CampaignInitiativeEditor } from './campaign-initiative-editor';
+import { CampaignTestsEditor } from './campaign-tests-editor';
 import { CampaignArchive } from './campaign-archive';
 import { CampaignNameEditor } from './campaign-name-editor';
 import { CampaignPictureEditor } from './campaign-picture-editor';
@@ -26,6 +27,7 @@ type Fold =
   | 'fields'
   | 'derived'
   | 'initiative'
+  | 'tests'
   | 'skills'
   | 'gear'
   | 'layout';
@@ -36,6 +38,7 @@ const FOLDS: readonly Fold[] = [
   'fields',
   'derived',
   'initiative',
+  'tests',
   'skills',
   'gear',
   'layout',
@@ -58,7 +61,7 @@ function storeOpen(open: readonly Fold[]): void {
 /**
  * GM: what is saved for the campaign and used by everybody in it, apart from the preferences each user keeps in their
  * own browser (the Settings page): its name, and the rules every character sheet follows (PC/NPC states, hit points,
- * stats, derived values, initiative, skills, the gear library and the sheet layout). Each section is saved on its own; leaving the page or closing
+ * stats, derived values, initiative, tests, skills, the gear library and the sheet layout). Each section is saved on its own; leaving the page or closing
  * the tab with one unsaved asks first ({@link UnsavedDrafts}, and {@link unsavedChangesGuard} on its route).
  */
 @Component({
@@ -78,6 +81,7 @@ function storeOpen(open: readonly Fold[]): void {
     CampaignDerivedValuesEditor,
     CampaignFieldsEditor,
     CampaignInitiativeEditor,
+    CampaignTestsEditor,
     HitLocationsEditor,
     InfoTip,
   ],
@@ -95,9 +99,9 @@ function storeOpen(open: readonly Fold[]): void {
           <div class="file-row">
             <h3>Game System</h3>
             <p class="hint shared">
-              The PC/NPC states, hit points, stats, derived values, initiative, skills and gear
-              below, as one file to reuse in another campaign. Uploading one replaces them; what it
-              leaves out is emptied.
+              The PC/NPC states, hit points, stats, derived values, initiative, tests, skills and
+              gear below, as one file to reuse in another campaign. Uploading one replaces them;
+              what it leaves out is emptied.
             </p>
             <app-campaign-settings-file />
           </div>
@@ -248,6 +252,18 @@ function storeOpen(open: readonly Fold[]): void {
             />
           </summary>
           <app-campaign-states-editor />
+        </details>
+        <details class="fold" [open]="open().has('tests')" (toggle)="setOpen('tests', $event)">
+          <summary class="heading">
+            <h2>Tests</h2>
+            <app-info-tip
+              (click)="$event.preventDefault()"
+              tipId="tests-info"
+              label="About tests"
+              text="How a click on a skill, a stat or a weapon on a sheet is rolled and judged: d100 under the skill, d20 plus the bonus, and the levels beyond success and failure, such as a critical or a fumble. A preset fills in a game's rules: RuneQuest, Drakar och Demoner, Dragonbane, D&amp;D and more."
+            />
+          </summary>
+          <app-campaign-tests-editor />
         </details>
       </div>
     </main>

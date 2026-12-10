@@ -79,7 +79,9 @@ import se.eris.rrpg.remoterpg.dto.ResizeMapCommand;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
+import se.eris.rrpg.remoterpg.dto.RevealRollCommand;
 import se.eris.rrpg.remoterpg.dto.RollCommand;
+import se.eris.rrpg.remoterpg.dto.SheetRollCommand;
 import se.eris.rrpg.remoterpg.dto.SetActedCommand;
 import se.eris.rrpg.remoterpg.dto.SetRoleCommand;
 import se.eris.rrpg.remoterpg.dto.SetTokenLightCommand;
@@ -98,6 +100,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
+import se.eris.rrpg.remoterpg.service.SheetRolls;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.FloorCommands;
@@ -146,6 +149,8 @@ public class BoardMessageController {
     private final CommandThrottles throttles;
     /** The fights on the maps. */
     private final CombatTracker combats;
+    /** The rolls made from the PCs' and NPCs' sheets. */
+    private final SheetRolls sheetRolls;
 
     public BoardMessageController(TokenCommands tokenCommands, BoardSettings boardSettings, TurnTracker turnTracker,
                                   NoteCommands noteCommands, ObjectCommands objectCommands,
@@ -154,8 +159,9 @@ public class BoardMessageController {
                                   CampaignMembers members, PresenceService presence, BoardEventPublisher publisher,
                                   DiceRolls dice, ParticipantSockets sockets, DragRelays drags,
                                   DragSnapshots dragSnapshots, UnfinishedDrags unfinished, GmViewRequests gmView,
-                                  CommandThrottles throttles, CombatTracker combats) {
+                                  CommandThrottles throttles, CombatTracker combats, SheetRolls sheetRolls) {
         this.combats = combats;
+        this.sheetRolls = sheetRolls;
         this.gmView = gmView;
         this.throttles = throttles;
         this.dragSnapshots = dragSnapshots;
@@ -875,6 +881,24 @@ public class BoardMessageController {
     public void roll(@DestinationVariable UUID sessionId, @Payload RollCommand cmd, ParticipantPrincipal actor) {
         throttles.roll(actor.participantId());
         publisher.publishRoll(sessionId, BoardEvent.rolled(dice.roll(actor, sessionId, cmd)));
+    }
+
+    /**
+     * Rolls from a PC/NPC's sheet (see {@link SheetRolls#roll}): the GM from every sheet, a player from those of their
+     * own PCs. Throttled as other rolls are.
+     */
+    @MessageMapping("/session/{sessionId}/sheet-roll")
+    public void sheetRoll(@DestinationVariable UUID sessionId, @Payload SheetRollCommand cmd,
+                          ParticipantPrincipal actor) {
+        throttles.roll(actor.participantId());
+        publisher.publishRoll(sessionId, BoardEvent.rolled(sheetRolls.roll(actor, sessionId, cmd)));
+    }
+
+    /** The GM shows a hidden roll to everybody (see {@link DiceRolls#reveal}). */
+    @MessageMapping("/session/{sessionId}/reveal-roll")
+    public void revealRoll(@DestinationVariable UUID sessionId, @Payload RevealRollCommand cmd,
+                           ParticipantPrincipal actor) {
+        publisher.publishRoll(sessionId, BoardEvent.rolled(dice.reveal(actor, sessionId, cmd.id())));
     }
 
     // ---- show GM view ----

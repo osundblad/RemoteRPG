@@ -76,6 +76,6 @@ public class BoardSettings {
         CampaignRules rules = session.getRules();
         return new SessionSettings(rules.playersMoveAnyPc(), rules.playersAddTokens(), rules.playersDraw(),
                 rules.doorThickness(), rules.tokenSnap(), rules.initiative(), rules.mediumWallThickness(),
-                rules.thickWallThickness(), rules.campaignImageId());
+                rules.thickWallThickness(), rules.campaignImageId(), rules.tests());
     }
 }

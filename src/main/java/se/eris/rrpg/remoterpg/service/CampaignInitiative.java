@@ -59,7 +59,7 @@ public class CampaignInitiative {
         stats.forEach(s -> readable.add(s.getAbbreviation()));
         readable.addAll(SheetFields.keys(campaign.fields()));
         try {
-            InitiativeRolls.validate(rules, InitiativeRolls.names(readable,
+            InitiativeRolls.validate(rules, SheetFormulas.names(readable,
                     campaign.derivedValues().stream().map(DerivedValue::name).toList()));
         } catch (IllegalArgumentException e) {
             throw Errors.badRequest(e.getMessage());

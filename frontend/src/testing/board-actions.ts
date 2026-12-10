@@ -126,6 +126,8 @@ export function boardActionsDouble(): BoardActionsDouble {
     revealObjects: vi.fn(),
     lockObjects: vi.fn(),
     roll: vi.fn(),
+    sheetRoll: vi.fn(),
+    revealRoll: vi.fn(),
     ensureSheets: vi.fn(done),
     addExperience: vi.fn(done),
     isGm: signal(false),

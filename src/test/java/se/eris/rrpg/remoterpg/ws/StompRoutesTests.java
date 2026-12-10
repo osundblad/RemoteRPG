@@ -284,6 +284,9 @@ class StompRoutesTests {
                     error("The campaign can only be given to a game master who is signed in")),
             new Command(MAP + "/ping", "{\"x\":10,\"y\":10}", event("PING")),
             new Command(APP + "/roll", "{\"notation\":\"1d6\",\"hidden\":false}", event("ROLLED")),
+            new Command(APP + "/sheet-roll", "{\"tokenId\":\"{token}\",\"kind\":\"SKILL\",\"name\":\"Sword\"}",
+                    error("The character has no sheet")),
+            new Command(APP + "/reveal-roll", "{\"id\":\"{new}\"}", error("Roll not found")),
             new Command(APP + "/gm-view/request", null, event("GM_VIEW_REQUEST")),
             new Command(APP + "/gm-view/publish", "{\"mapId\":\"{mapId}\",\"centerX\":10,\"centerY\":20,"
                     + "\"scale\":1}", event("GM_VIEW")).needing("asked"));
@@ -301,7 +304,7 @@ class StompRoutesTests {
             "grid-color", "background-color", "default-vision", "placement-areas", "turns", "turn/next", "turn/set",
             "states", "image-scale", "image-offset", "grid-opacity", "size", "fog-settings", "remove",
             "participant/{participantId}/remove", "participant/{participantId}/role",
-            "participant/{participantId}/owner", "gm-view/publish", "combat/start", "combat/end", "combat/begin",
+            "participant/{participantId}/owner", "gm-view/publish", "reveal-roll", "combat/start", "combat/end", "combat/begin",
             "combat/previous", "combat/new-round", "combat/move", "combat/add", "combat/remove", "combat/group",
             "combat/split", "combat/card");
 
@@ -374,7 +377,7 @@ class StompRoutesTests {
     void everyDestinationIsKnown_noneLost() {
         assertThat(destinations()).containsExactlyInAnyOrderElementsOf(COMMANDS.stream()
                 .map(Command::destination).toList());
-        assertThat(COMMANDS).hasSize(97);
+        assertThat(COMMANDS).hasSize(99);
         assertThat(GM_ONLY).allSatisfy(command -> assertThat(COMMANDS).map(StompRoutesTests::shortName)
                 .contains(command));
     }

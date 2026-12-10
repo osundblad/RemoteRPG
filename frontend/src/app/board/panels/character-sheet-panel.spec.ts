@@ -128,9 +128,11 @@ describe('CharacterSheetPanel', () => {
   let setSheetGearActive: ReturnType<typeof vi.fn>;
   let setSheetWeaponDurability: ReturnType<typeof vi.fn>;
   let isGm: ReturnType<typeof signal<boolean>>;
+  let sheetRoll: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     isGm = signal(false);
+    sheetRoll = vi.fn();
     setSheetGearActive = vi.fn(async (_token: string, _gearId: string, active: boolean) =>
       sheet({ gear: [{ ...dragonskin, active }] }),
     );
@@ -169,6 +171,7 @@ describe('CharacterSheetPanel', () => {
             setSheetGearActive,
             setSheetWeaponDurability,
             isGm,
+            sheetRoll,
           },
         },
       ],
@@ -212,6 +215,23 @@ describe('CharacterSheetPanel', () => {
     expect(root.querySelector('app-stepper')).toBeNull();
     expect(root.querySelector('.stats .step')).toBeNull();
     expect(root.querySelector('button.heal')).toBeNull();
+    expect(root.querySelector('button.roll')).toBeNull();
+  });
+
+  it("rolls a stat by its id and a skill by its name when clicked, from the token's sheet", async () => {
+    const { root } = await create();
+    const roll = (text: string) =>
+      [...root.querySelectorAll<HTMLButtonElement>('button.roll')]
+        .find((b) => b.textContent?.trim() === text)!
+        .click();
+
+    roll('STR');
+    roll('Broadsword');
+
+    expect(sheetRoll.mock.calls).toEqual([
+      ['t1', 'STAT', 's1'],
+      ['t1', 'SKILL', 'Broadsword'],
+    ]);
   });
 
   describe('sections', () => {
@@ -293,9 +313,9 @@ describe('CharacterSheetPanel', () => {
   it('shows the stats in campaign order, the skills, and HP by the campaign locations', async () => {
     const { root, hp } = await create();
     expect(loadSheet).toHaveBeenCalledWith('t1');
-    expect([...root.querySelectorAll('.stats dt .abbreviation')].map((e) => e.textContent)).toEqual(
-      ['STR', 'POW'],
-    );
+    expect(
+      [...root.querySelectorAll('.stats dt .abbreviation')].map((e) => e.textContent?.trim()),
+    ).toEqual(['STR', 'POW']);
     expect([...root.querySelectorAll('.stats dd')].map((e) => e.textContent?.trim())).toEqual([
       '14',
       '9',
@@ -1234,7 +1254,7 @@ describe('CharacterSheetPanel', () => {
       const weapons = root.querySelector('.gear[aria-label="Weapons"]')!;
       expect(weapons.querySelectorAll('.gear-list li')).toHaveLength(1);
       expect(weapons.querySelector('label')?.textContent?.trim()).toBe('Sword');
-      expect(weapons.querySelector('.effects')?.textContent).toBe('1D8');
+      expect(weapons.querySelector('.effects')?.textContent?.trim()).toBe('1D8');
       const rows = [...weapons.querySelectorAll('dl[aria-label^="Derived values"] div')];
       expect(rows.map((r) => r.querySelector('dt')?.textContent?.trim())).toEqual([
         'Skadebonus',
@@ -1315,7 +1335,7 @@ describe('CharacterSheetPanel', () => {
       );
       const weapons = root.querySelector('.gear[aria-label="Weapons"]')!;
       expect(weapons.querySelector('label')?.textContent?.trim()).toBe('Käftar +T4');
-      expect(weapons.querySelector('.effects')?.textContent).toBe('2T8+T4');
+      expect(weapons.querySelector('.effects')?.textContent?.trim()).toBe('2T8+T4');
       // the weapon still finds its skill by the names as written
       expect(weapons.querySelector('.weapon-skill')?.getAttribute('title')).toBe('Käftar +T4');
 
@@ -1327,7 +1347,7 @@ describe('CharacterSheetPanel', () => {
         }),
       );
       await settle();
-      expect(weapons.querySelector('.effects')?.textContent).toBe('2T8');
+      expect(weapons.querySelector('.effects')?.textContent?.trim()).toBe('2T8');
 
       fixture.componentRef.setInput('editing', true);
       await settle();
@@ -1346,7 +1366,7 @@ describe('CharacterSheetPanel', () => {
       expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Gear/Effects', 'Weapons']);
       const weapons = groups[1];
       expect(weapons.querySelector('label')?.textContent?.trim()).toBe('Sword');
-      expect(weapons.querySelector('.effects')?.textContent).toBe('1D8');
+      expect(weapons.querySelector('.effects')?.textContent?.trim()).toBe('1D8');
       expect(weapons.querySelector('.durability')).toBeNull();
       const arrow = weapons.querySelector('button[aria-label="Show more of Sword"]') as HTMLElement;
       expect(arrow.getAttribute('aria-expanded')).toBe('false');
@@ -1848,7 +1868,7 @@ describe('CharacterSheetPanel', () => {
       // The weapon shows its skill the weapons' way.
       expect(partsOf(root.querySelector('.weapon-skill .value')!)).toBe('60 (+5)');
       expect(root.querySelector('.stats')!.classList).toContain('rows');
-      expect(root.querySelector('.stats .abbreviation')?.textContent).toBe('Strength');
+      expect(root.querySelector('.stats .abbreviation')?.textContent?.trim()).toBe('Strength');
 
       fixture.componentRef.setInput(
         'layout',

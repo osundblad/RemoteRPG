@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, input, TemplateRef } from '@angular/core';
+import { Component, input, output, TemplateRef } from '@angular/core';
 import { StatModifierStyle } from '../../../core/models';
 import { ChangedValue } from './modified-value';
 
@@ -23,7 +23,18 @@ export interface SkillRow extends ChangedValue {
     <ul class="plain-list skills" aria-label="Skills">
       @for (skill of rows(); track skill.name) {
         <li>
-          <span class="skill-name">{{ skill.shown }}</span>
+          @if (rolls()) {
+            <button
+              type="button"
+              class="roll skill-name"
+              [title]="'Roll ' + skill.shown + ' (' + skill.value + ')'"
+              (click)="rolled.emit(skill.name)"
+            >
+              {{ skill.shown }}
+            </button>
+          } @else {
+            <span class="skill-name">{{ skill.shown }}</span>
+          }
           <ng-container
             *ngTemplateOutlet="
               skillValue();
@@ -63,4 +74,8 @@ export class SheetSkills {
   readonly skillValue = input.required<TemplateRef<unknown>>();
   /** How the part shows changed values, given to {@code skillValue} as {@code modifierStyle}; null: as the campaign does. */
   readonly modifierStyle = input<StatModifierStyle | null>(null);
+  /** Whether a click on a skill's name rolls a test of it (not where the sheet is only shown). */
+  readonly rolls = input(false);
+  /** A skill's name was clicked to roll it: its name. */
+  readonly rolled = output<string>();
 }

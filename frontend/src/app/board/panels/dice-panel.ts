@@ -55,7 +55,9 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
           (animationend)="landed($event, roll.id)"
         >
           <div class="who">
-            <span class="name">{{ roll.participantId === selfId() ? 'You' : roll.name }}</span>
+            <span class="name">{{
+              roll.participantId === selfId() && !roll.tokenId ? 'You' : roll.name
+            }}</span>
             @if (roll.label) {
               <span class="label">{{ roll.label }}:</span>
             }
@@ -70,6 +72,16 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
                 title="Rolled in the player view: only game masters see it"
                 >Player view</span
               >
+            } @else if (roll.hidden && isGm()) {
+              <button
+                type="button"
+                class="icon hidden-mark reveal"
+                title="Hidden from players: click to show it to them"
+                aria-label="Show to players"
+                (click)="actions.revealRoll(roll.id)"
+              >
+                <app-icon name="eye-off" [size]="14" />
+              </button>
             } @else if (roll.hidden) {
               <app-icon
                 name="eye-off"
@@ -298,6 +310,13 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
     .hidden-mark {
       margin-left: auto;
     }
+    .reveal {
+      padding: 0 var(--space-2xs);
+      opacity: 0.7;
+    }
+    .reveal:hover {
+      opacity: 1;
+    }
     .result {
       display: flex;
       align-items: baseline;
@@ -407,7 +426,7 @@ export class DicePanel {
   readonly isGm = input(false);
 
   /** Rolls the dice asked for; with forPcs (GM only) once for each PC on the shown map. */
-  private readonly actions = inject(BoardActions);
+  protected readonly actions = inject(BoardActions);
   private readonly settings = inject(SettingsService);
 
   protected readonly quickDice = QUICK_DICE;
@@ -621,17 +640,21 @@ export function cardDrawn(result: RollResult): string | null {
 
 /**
  * The total of a result as the log shows it: the card drawn ("K♠"), Success or Failure for a test, a formula's text,
- * or the number.
+ * or the number. A test rolled from a sheet that reached a level has it first: "Special, Success", or with the total
+ * when there was nothing to succeed at ("Natural 20 (23)").
  */
 export function outcomeOf(result: RollResult): string {
   const card = cardDrawn(result);
   if (card !== null) {
     return card;
   }
+  const level = result.level || null;
   if (result.success != null) {
-    return result.success ? 'Success' : 'Failure';
+    const outcome = result.success ? 'Success' : 'Failure';
+    return level ? `${level}, ${outcome}` : outcome;
   }
-  return result.text ?? String(result.total);
+  const total = result.text ?? String(result.total);
+  return level ? `${level} (${total})` : total;
 }
 
 /** A piece of what came up: text, or one die that was dropped or that succeeded, which shows so. */

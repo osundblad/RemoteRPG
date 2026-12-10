@@ -184,3 +184,13 @@ initiative:
   npc values gm only: true
   surprise: skip first turn
   round starts itself: false
+tests:
+  # A skill is its whole bonus; an ability rolls its modifier. No target: the GM compares the total with the DC.
+  skill roll: d20 + $value
+  skill target: ""
+  stat roll: d20 + floor(($value - 10) / 2)
+  stat target: ""
+  compare: at least
+  levels:
+    Natural 20: { when: $dice == 20 }
+    Natural 1: { when: $dice == 1 }

@@ -1,4 +1,4 @@
-import { Document, isScalar, isSeq } from 'yaml';
+import { Document, isMap, isPair, isScalar, isSeq } from 'yaml';
 import { flag, isRecord, shown, unknownKeys } from './plain-values';
 import { holdsNumbers, isAttributeNumber, sameAttributeValue } from './attributes';
 import { attributesKeyOf } from './sheet-yaml';
@@ -23,6 +23,9 @@ import {
   SheetLayout,
   StateCountsAt,
   StatModifierStyle,
+  DEFAULT_TESTS,
+  TestLevel,
+  TestRules,
 } from './models';
 import { sheetLayoutFromFile, sheetLayoutToFile } from './sheet-layout-yaml';
 import { groupComments, skillsWithGroups } from './skill-groups';
@@ -41,6 +44,7 @@ import {
 } from './rules-limits';
 import { readHitPoints, tableEntry } from './hit-location-yaml';
 import { countFormula, DEFAULT_INITIATIVE } from './initiative-presets';
+import { sameTestRules } from './test-presets';
 const DEFAULT_ICON = 'stunned';
 
 /** The version of the rules files this app writes; a newer one is refused, a missing one is the first. */
@@ -61,6 +65,7 @@ const KEYS = [
   'weapons',
   'derived values',
   'initiative',
+  'tests',
   'sheet layout',
   'sheet panel layout',
 ];
@@ -161,6 +166,8 @@ export interface CampaignSettings {
   fields: SheetField[];
   /** How the fights decide who acts when; null when the campaign does not use initiative. */
   initiative: InitiativeRules | null;
+  /** How the tests rolled from the sheets are rolled and judged; the defaults when the file has none. */
+  tests: TestRules;
   /** How the sheets are laid out; null for the default layout. */
   sheetLayout: SheetLayout | null;
   /** How the Sheet panel shows them; null for as the full sheet. */
@@ -235,6 +242,15 @@ export type CampaignSettingsFile =
  *   surprise: skip first turn
  *   round starts itself: false
  *   swap: false
+ * tests:
+ *   skill roll: d100
+ *   skill target: $value
+ *   stat roll: d100
+ *   stat target: $value * 5
+ *   compare: at most
+ *   levels:
+ *     Critical: { when: "$roll <= max(1, round($target / 20))", success: true }
+ *     Fumble: { when: $roll >= 96, success: false }
  * sheet layout:
  *   - row:
  *       - stats: { columns: 2 }
@@ -261,7 +277,9 @@ export type CampaignSettingsFile =
  * (left out when the campaign does not use it) has each setting in words; an empty formula without a sheet means those
  * values are typed, and the surprised formula is left out when it is the formula. Turns (a round, by the sheet) are
  * left out when they are 1. The deck (1-10 or 54 cards), when it is shuffled (every round, after a joker, when out),
- * the cards drawn (left out when 1) and keep card are written only when the values are drawn (value: cards).
+ * the cards drawn (left out when 1) and keep card are written only when the values are drawn (value: cards). Tests
+ * (left out when they are the defaults) have every setting, a blank target meaning none; a level's success is left
+ * out when the level only marks the roll.
  */
 export function campaignSettingsToYaml(
   stats: readonly CampaignStat[],
@@ -276,6 +294,7 @@ export function campaignSettingsToYaml(
   sheetPanelLayout: SheetLayout | null = null,
   fields: readonly SheetField[] = [],
   initiative: InitiativeRules | null = null,
+  tests: TestRules = DEFAULT_TESTS,
 ): string {
   const file = {
     version: RULES_FILE_VERSION,
@@ -343,6 +362,9 @@ export function campaignSettingsToYaml(
   if (initiative) {
     (file as Record<string, unknown>)['initiative'] = initiativeEntry(initiative);
   }
+  if (!sameTestRules(tests, DEFAULT_TESTS)) {
+    (file as Record<string, unknown>)['tests'] = testsEntry(tests);
+  }
   if (sheetLayout?.children.length) {
     (file as Record<string, unknown>)['sheet layout'] = sheetLayoutToFile(sheetLayout);
   }
@@ -353,7 +375,137 @@ export function campaignSettingsToYaml(
   groupComments(doc.get('skills', true), skills);
   flowEntries(doc, 'gear');
   flowEntries(doc, 'weapons');
+  const levels = doc.getIn(['tests', 'levels'], true);
+  if (isMap(levels)) {
+    levels.items.forEach((pair) => {
+      if (isPair(pair) && isMap(pair.value)) {
+        pair.value.flow = true;
+      }
+    });
+  }
   return doc.toString({ nullStr: '' });
+}
+
+/** The words a file writes for how a test's roll is compared with its target. */
+const COMPARE_WORDS: Record<string, TestRules['compare']> = {
+  'at most': 'AT_MOST',
+  'at least': 'AT_LEAST',
+};
+const TESTS_KEYS = ['skill roll', 'skill target', 'stat roll', 'stat target', 'compare', 'levels'];
+const LEVEL_KEYS = ['when', 'success'];
+/** As the server: how many levels, and how long a name. */
+const MAX_TEST_LEVELS = 10;
+const MAX_LEVEL_NAME = 40;
+
+/** The test rules as the file has them: every setting, the levels by name. */
+function testsEntry(rules: TestRules): Record<string, unknown> {
+  return {
+    'skill roll': rules.skillRoll,
+    'skill target': rules.skillTarget,
+    'stat roll': rules.statRoll,
+    'stat target': rules.statTarget,
+    compare: Object.keys(COMPARE_WORDS).find((w) => COMPARE_WORDS[w] === rules.compare),
+    ...(rules.levels.length
+      ? {
+          levels: new Map(
+            rules.levels.map((l) => [
+              l.name,
+              { when: l.when, ...(l.success === null ? {} : { success: l.success }) },
+            ]),
+          ),
+        }
+      : {}),
+  };
+}
+
+/**
+ * The file's tests: missing, the defaults; a setting left out is the default's. A formula that is not text or a
+ * number, an unknown comparison, and levels without a condition, with a name used twice or too long, or beyond the
+ * server's limit, are left out. The server checks the formulas.
+ */
+function readTests(value: unknown, ignored: string[]): TestRules {
+  if (value === undefined || value === null) {
+    return DEFAULT_TESTS;
+  }
+  if (!isRecord(value)) {
+    ignored.push(`tests ${shown(value)}`);
+    return DEFAULT_TESTS;
+  }
+  ignored.push(...unknownKeys(value, TESTS_KEYS).map((k) => `tests ${k}`));
+  const formula = (key: string, fallback: string): string => {
+    const given = value[key];
+    if (given === undefined) {
+      return fallback;
+    }
+    if (given === null) {
+      return '';
+    }
+    if (typeof given !== 'string' && typeof given !== 'number') {
+      ignored.push(`tests ${key} ${shown(given)}`);
+      return fallback;
+    }
+    return String(given).trim();
+  };
+  const compareWord = value['compare'];
+  const compare =
+    compareWord === undefined ? undefined : COMPARE_WORDS[String(compareWord).trim().toLowerCase()];
+  if (compareWord !== undefined && !compare) {
+    ignored.push(`tests compare ${shown(compareWord)}`);
+  }
+  return {
+    skillRoll: formula('skill roll', DEFAULT_TESTS.skillRoll) || DEFAULT_TESTS.skillRoll,
+    skillTarget: formula('skill target', DEFAULT_TESTS.skillTarget),
+    statRoll: formula('stat roll', DEFAULT_TESTS.statRoll) || DEFAULT_TESTS.statRoll,
+    statTarget: formula('stat target', DEFAULT_TESTS.statTarget),
+    compare: compare ?? DEFAULT_TESTS.compare,
+    levels: readTestLevels(value['levels'], ignored),
+  };
+}
+
+/** Name: { when, success }; success true or false, or left out for a level that only marks the roll. */
+function readTestLevels(value: unknown, ignored: string[]): TestLevel[] {
+  if (value === undefined || value === null) {
+    return [];
+  }
+  if (!isRecord(value)) {
+    ignored.push('tests levels');
+    return [];
+  }
+  const names = new Set<string>();
+  const levels: TestLevel[] = [];
+  for (const [key, entry] of Object.entries(value)) {
+    const name = key.trim();
+    const what = `tests level ${key}`;
+    if (!name || name.length > MAX_LEVEL_NAME || names.has(name.toLowerCase())) {
+      ignored.push(what);
+      continue;
+    }
+    if (!isRecord(entry)) {
+      ignored.push(`${what} ${shown(entry)}`);
+      continue;
+    }
+    ignored.push(...unknownKeys(entry, LEVEL_KEYS).map((k) => `${what} ${k}`));
+    const when = entry['when'];
+    if ((typeof when !== 'string' && typeof when !== 'number') || !String(when).trim()) {
+      ignored.push(`${what} when ${shown(when)}`);
+      continue;
+    }
+    const success = entry['success'];
+    if (success !== undefined && success !== null && typeof success !== 'boolean') {
+      ignored.push(`${what} success ${shown(success)}`);
+    }
+    if (levels.length >= MAX_TEST_LEVELS) {
+      ignored.push(what);
+      continue;
+    }
+    names.add(name.toLowerCase());
+    levels.push({
+      name,
+      when: String(when).trim(),
+      success: typeof success === 'boolean' ? success : null,
+    });
+  }
+  return levels;
 }
 
 /** The initiative rules as the file has them: every setting, in words; the surprised formula only when there is one. */
@@ -526,6 +678,7 @@ export function campaignSettingsFromYaml(
     weapons: readGear(file['weapons'], ignored, gearNames, true),
     derivedValues: readDerivedValues(file['derived values'], ignored),
     initiative: readInitiative(file['initiative'], ignored),
+    tests: readTests(file['tests'], ignored),
     fields: readAttributes(entryAsWritten(doc, attributesKey), attributesKey, ignored),
     sheetLayout: sheetLayoutFromFile(file['sheet layout'], names, ignored),
     sheetPanelLayout: sheetLayoutFromFile(file['sheet panel layout'], names, ignored),
