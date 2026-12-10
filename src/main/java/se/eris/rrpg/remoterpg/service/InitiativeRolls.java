@@ -12,6 +12,7 @@ import se.eris.rrpg.remoterpg.generator.ValidatingVariableContext;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
 import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
 import se.eris.rrpg.remoterpg.generator.engine.DiceRecord;
+import se.eris.rrpg.remoterpg.generator.engine.DiceTerm;
 import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
 import se.eris.rrpg.remoterpg.repository.CharacterSheetRepository;
 
@@ -20,7 +21,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -260,12 +260,11 @@ class InitiativeRolls {
         }
     }
 
-    /** The dice an expression rolls, kept in the order rolled, without those it dropped. */
+    /** The dice an expression rolls, kept as written together ({@code 2d20kl1}, {@code ndl(1, 2, 20)}), in order. */
     private static final class Dice implements DiceRecord {
 
         private final IntUnaryOperator random;
-        /** Each die: its sides and face. */
-        private final List<int[]> rolled = new ArrayList<>();
+        private final List<DiceNotation.RolledTerm> rolled = new ArrayList<>();
 
         Dice(IntUnaryOperator random) {
             this.random = random;
@@ -273,36 +272,22 @@ class InitiativeRolls {
 
         @Override
         public int applyAsInt(int sides) {
-            int face = random.applyAsInt(sides);
-            rolled.add(new int[]{sides, face});
-            return face;
+            return random.applyAsInt(sides);
         }
 
         @Override
-        public void dropped(int sides, int face) {
-            for (int i = rolled.size() - 1; i >= 0; i--) {
-                if (rolled.get(i)[0] == sides && rolled.get(i)[1] == face) {
-                    rolled.remove(i);
-                    return;
-                }
-            }
+        public void rolled(DiceTerm.Rolled dice) {
+            rolled.add(DiceNotation.RolledTerm.of(1, dice));
         }
 
         /**
-         * The dice as the dice log shows a roll: those of each number of sides together, in the order first rolled,
-         * then what the rest of the formula added to make the {@code total}; just the total when no dice were rolled.
+         * The dice as the dice log shows a roll: those written together each as one term, in the order rolled, the
+         * dice dropped among them struck out, then what the rest of the formula added to make the {@code total}; just
+         * the total when no dice were rolled.
          */
         DiceNotation.RolledRoll shown(int total) {
-            Map<Integer, List<Integer>> bySides = new LinkedHashMap<>();
-            rolled.forEach(die -> bySides.computeIfAbsent(die[0], _ -> new ArrayList<>()).add(die[1]));
-            List<DiceNotation.RolledTerm> terms = new ArrayList<>();
-            int sum = 0;
-            for (Map.Entry<Integer, List<Integer>> dice : bySides.entrySet()) {
-                int value = dice.getValue().stream().mapToInt(Integer::intValue).sum();
-                terms.add(new DiceNotation.RolledTerm(1, dice.getValue().size(), dice.getKey(),
-                        List.copyOf(dice.getValue()), value));
-                sum += value;
-            }
+            List<DiceNotation.RolledTerm> terms = new ArrayList<>(rolled);
+            int sum = terms.stream().mapToInt(DiceNotation.RolledTerm::value).sum();
             int rest = total - sum;
             if (rest != 0 || terms.isEmpty()) {
                 terms.add(new DiceNotation.RolledTerm(rest < 0 ? -1 : 1, 0, 0, List.of(), rest));

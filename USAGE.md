@@ -548,8 +548,9 @@ settings files come with their game's initiative.
   `$level_headed + 1`. At most 5.
 - **Formula**: the value of a PC/NPC with a sheet. It is written as a derived value is, reading the stats by
   abbreviation (`$DEX`), the attributes by key and the derived values that are numbers by name (spaces written as
-  `_`: `$Dex_mod`), and it may roll dice: `d20`, `1T10`, `2d6`, `d(20)`, `ndl(1, 2, 20)` (the lowest of two d20,
-  for disadvantage). A value that is not whole is rounded down. For example `d20 + floor(($DEX - 10) / 2)` or
+  `_`: `$Dex_mod`), and it may roll dice: `d20`, `1T10`, `2d6`, `d(20)`, `2d20kl1` or `ndl(1, 2, 20)` (the lowest
+  of two d20, for disadvantage), and the other dice of [the Dice section](#rolling-dice), such as `d6!`. The Dice log
+  shows each die, the dropped ones struck out. A value that is not whole is rounded down. For example `d20 + floor(($DEX - 10) / 2)` or
   `1T10 + $SMI`.
 - **Without a sheet**: the value of a PC/NPC without a sheet, or whose sheet lacks what the formula reads (the GM is
   told why). It can read nothing of a sheet but with a fallback (`$DEX ?? 0`). Empty, such a value is typed.
@@ -1134,9 +1135,31 @@ below the others (up to 20, remembered in your browser). Hold the **End line or 
 you changed it in the settings) and click such a button to remove it.
 
 Dice are written like `2d6+1`, `d20` or `3T6-2` (`T` is the Swedish way of writing `d`), with `+` and `-` between
-dice and numbers; at most 100 dice at once. Dice without a sign between them are separate rolls, each with its own
-total: `d20 d20 d6+1` rolls a d20, another d20 and a d6+1, while `d20+d6` adds them up. A word starts a named part
-of the roll, so a damage such as `1T6+1 sb: +T4` shows the skadebonus dice on their own.
+dice and numbers; at most 100 dice at once, of 1 to 1000 sides. Dice without a sign between them are separate rolls,
+each with its own total: `d20 d20 d6+1` rolls a d20, another d20 and a d6+1, while `d20+d6` adds them up. What comes
+after the dice says what is done with them, and the log shows it die by die:
+
+- **Keep or drop**: `4d6kh3` keeps the highest 3 (`4d6k3` too), `2d20kl1` the lowest one, `4d6dl1` drops the lowest
+  and `4d6dh1` the highest. `2d20kh1` and `2d20kl1` are Dragonbane's boon and bane, or D&D's advantage and
+  disadvantage. The dice dropped are struck out in the log.
+- **Exploding**: `d6!` rolls again when the die shows its highest, and adds the new die, as often as that happens
+  (at most 100 extra dice). `d10^` explodes one less: a 10 counts as 9 and another d10 is rolled. A die that
+  exploded has a `!` after it in the log, as it counts: `3d6^` can show `[5!, 5!, 4, 5, 1]`.
+- **Counting successes**: `5d6cs>=6` counts the dice that show 6 or more, and its total is how many did, as in the
+  Year Zero games; `cs>`, `cs<`, `cs<=` and `cs=` count the others. The successes stand out in the log. They go
+  together with the rest: `6d10!cs>=8` explodes the tens and counts the eights or more.
+
+A **test** compares a sum with another, with `<`, `<=`, `>`, `>=`, `==` or `!=`: `d20+5 >= 15` or `d100 <= 45`.
+The log shows **Success** or **Failure** and both sides; a test is a roll of its own, not added to other dice.
+
+The field also takes a **formula**, written as the expressions of the random tables are (see
+[the table format](#the-table-format)): `(1d6+1)*2`, `floor(d20 / 3)`, `max(d6, d8) - 1`, `d20 >= 10 && d6 > 2`
+or `d20 > 10 ? 'hit' : 'miss'`. The log shows the dice it rolled and its value, which may be text. A formula cannot
+read variables or roll tables here.
+
+A word followed by dice starts a named part of the roll, so a damage such as `1T6+1 sb: +T4` shows the skadebonus
+dice on their own (`sb:`, with its colon added when it has none). A name of several words, or one that might be
+read as dice or a formula, goes in quotes, and shows as written: `"Three d6:" 3d6` or `'Attack' d20+5`.
 
 The dice are rolled on the server, and the log lists every roll with who rolled it, what they rolled, each die that came
 up and the total, newest at the bottom. Tick **Hidden from players** (GM) or **Only to the GM** (players) to roll
@@ -1404,7 +1427,8 @@ color: "#8b4513"
   row `0` for anyone else. A range table has `*` for the rest instead.
 - `expressions` are evaluated and replace `$1`, `$2`, ... in the result and the attributes: numbers, `+ - * /`,
   parentheses, `'text'`, `d(6)`, `d2()` to `d1000000()`, `nd(3, 6)` (3d6), `ndh(3, 4, 6)` and `ndl(2, 4, 6)` (roll 4d6
-  and add the highest 3 or the lowest 2), `floor`, `ceil`, `round`, `abs`, `min`, `max`, `clamp(value, min, max)`
+  and add the highest 3 or the lowest 2), dice written out as in [the Dice section](#rolling-dice) (`3d6`, `4d6kh3`,
+  `4d6kl2`, `d6!`, `d10^`, `5d6cs>=6`), `floor`, `ceil`, `round`, `abs`, `min`, `max`, `clamp(value, min, max)`
   (e.g. `clamp(nd(3, 6) - 2, 3, 18)`), and `text(value)`, in which the tables rolled keep their results as written
   (`text($[t])` is `+1` where `$[t]` alone is `1`).
 - `${expression}` in the result and the attributes is evaluated where it stands, e.g. `"${nd(2, 6)} gp"` or

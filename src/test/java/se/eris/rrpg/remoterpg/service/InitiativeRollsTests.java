@@ -71,6 +71,11 @@ class InitiativeRollsTests {
         return new RolledTerm(1, faces.length, sides, List.of(faces), List.of(faces).stream().mapToInt(i -> i).sum());
     }
 
+    /** Dice of which those at the places {@code dropped} do not count. */
+    private static RolledTerm dropping(int sides, List<Integer> faces, int value, Integer... dropped) {
+        return new RolledTerm(1, faces.size(), sides, faces, value, List.of(dropped), List.of(), List.of());
+    }
+
     private static RolledTerm number(int value) {
         return new RolledTerm(value < 0 ? -1 : 1, 0, 0, List.of(), value);
     }
@@ -92,14 +97,24 @@ class InitiativeRollsTests {
     }
 
     @Test
-    void theDiceOfEachSizeGoTogether_andThoseNotCountedAreLeftOut() {
+    void theDiceWrittenTogetherGoTogether_withThoseThatDoNotCount() {
         faces.addAll(List.of(4, 9, 3, 5));
         InitiativeRolls.Rolled rolled = rolls.roll(campaign, rules("1T10 + ndh(1, 2, 10) + d6 - 2"), withDex(10),
                 false);
 
         // the 3 of the two d10 of ndh does not count
         assertThat(rolled.value()).isEqualTo(4 + 9 + 5 - 2);
-        assertThat(rolled.dice()).isEqualTo(shown(16, dice(10, 4, 9), dice(6, 5), number(-2)));
+        assertThat(rolled.dice()).isEqualTo(shown(16, dice(10, 4), dropping(10, List.of(9, 3), 9, 1), dice(6, 5),
+                number(-2)));
+    }
+
+    @Test
+    void theShortFormsOfDiceAreShownAsTheDiceLogShowsThem() {
+        faces.addAll(List.of(13, 5));
+        InitiativeRolls.Rolled rolled = rolls.roll(campaign, rules("2d20kl1 + 2"), withDex(10), false);
+
+        assertThat(rolled.value()).isEqualTo(7);
+        assertThat(rolled.dice()).isEqualTo(shown(7, dropping(20, List.of(13, 5), 5, 0), number(2)));
     }
 
     @Test
@@ -112,7 +127,7 @@ class InitiativeRollsTests {
 
         assertThat(rolled.value()).isEqualTo(7);
         assertThat(rolled.formula()).isEqualTo("ndl(1, 2, 20) + 2");
-        assertThat(rolled.dice()).isEqualTo(shown(7, dice(20, 5), number(2)));
+        assertThat(rolled.dice()).isEqualTo(shown(7, dropping(20, List.of(13, 5), 5, 0), number(2)));
     }
 
     @Test

@@ -1,15 +1,35 @@
-/** A rolled term: dice (sides above 0) with the faces that came up, or a plain number; value includes the sign. */
+/**
+ * A rolled term: dice (sides above 0) with what each counts (a die that exploded with ^ one less than it showed), or a
+ * plain number; value includes the sign. The places in dice of those dropped (they do not count), of those that
+ * exploded (the die after each is its explosion) and of the successes when the dice are counted; missing when none.
+ */
 export interface RolledTerm {
   sign: number;
   count: number;
   sides: number;
   dice: number[];
   value: number;
+  dropped?: number[];
+  exploded?: number[];
+  successes?: number[];
 }
 
-/** A part of a roll, named by a word in the notation (e.g. "sb" in "1T6+1 sb: +T4"); the first is often unnamed. */
+/**
+ * A part of a roll, named by a word or a text in quotes in the notation ("sb:" in "1T6+1 sb: +T4"); the first is
+ * often unnamed. A formula's terms are the dice it rolled, its total worked out from them; a sum's are added up. A
+ * test of a sum has what it was compared with.
+ */
 export interface RolledPart {
   label: string | null;
+  terms: RolledTerm[];
+  total: number;
+  formula?: boolean;
+  compared?: Compared | null;
+}
+
+/** The other side of a test such as "d20+5 >= 15": its operator and the sum it was compared with. */
+export interface Compared {
+  operator: string;
   terms: RolledTerm[];
   total: number;
 }
@@ -21,10 +41,15 @@ export interface PcRoll {
   results: RollResult[];
 }
 
-/** One of the separate rolls written together, e.g. the d6+1 of "d20 d20 d6+1": its parts and its own total. */
+/**
+ * One of the separate rolls written together, e.g. the d6+1 of "d20 d20 d6+1": its parts and its own total. A test
+ * ("d100 <= 45") has its success; a formula whose value is text, or a number that is not whole, has it as text.
+ */
 export interface RollResult {
   parts: RolledPart[];
   total: number;
+  success?: boolean | null;
+  text?: string | null;
 }
 
 /**

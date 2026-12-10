@@ -1,10 +1,8 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.function.IntUnaryOperator;
 import java.util.regex.Pattern;
-import java.util.stream.IntStream;
 
 /**
  * The functions a {@link DiceExpression} calls, given their arguments as numbers: the dice ({@code d}, {@code dN},
@@ -33,7 +31,7 @@ final class DiceFunctions {
     Object call(String name, List<Double> args) {
         if (DIE.matcher(name).matches()) {
             arguments(name, args, 0);
-            return roll(sides(name.substring(1)));
+            return dice(DiceTerm.of(1, sides(name.substring(1))));
         }
         return switch (name) {
             case "d" -> d(name, args);
@@ -53,14 +51,28 @@ final class DiceFunctions {
         };
     }
 
-    /** {@code count} dice of the sides written in {@code digits}, as players write them ({@code 3d6}): their sum. */
-    int dice(int count, String digits) {
-        int sides = sides(digits);
-        int total = 0;
-        for (int i = 0; i < count; i++) {
-            total += roll(sides);
+    /**
+     * Rolls dice, as written ({@code 3d6}, {@code 4d6kh3}) or for a function, and tells a {@link DiceRecord} what came
+     * of them. In a branch not taken it rolls nothing, but refuses too many dice still.
+     *
+     * @return the dice added up, or how many succeeded when they are counted
+     */
+    int dice(DiceTerm term) {
+        if (term.count() > DiceExpression.MAX_DICE) {
+            throw expression.error("At most %d dice".formatted(DiceExpression.MAX_DICE));
         }
-        return total;
+        if (expression.skipping()) {
+            return term.count();
+        }
+        if (term.count() > 0 && (term.sides() < 1 || term.sides() > DiceExpression.MAX_SIDES)) {
+            throw expression.error("A die needs 1 to %d sides, not %d".formatted(DiceExpression.MAX_SIDES,
+                    term.sides()));
+        }
+        DiceTerm.Rolled rolled = term.roll(random);
+        if (random instanceof DiceRecord record) {
+            record.rolled(rolled);
+        }
+        return rolled.value();
     }
 
     /** The sides of a {@code dN()}: more digits than a die may have sides is the error of too many sides. */
@@ -78,24 +90,18 @@ final class DiceFunctions {
 
     private int d(String name, List<Double> args) {
         arguments(name, args, 1);
-        return roll(whole(args.getFirst()));
+        return dice(DiceTerm.of(1, whole(args.getFirst())));
     }
 
     private int nd(String name, List<Double> args) {
         arguments(name, args, 2);
-        int dice = whole(args.getFirst());
-        int sides = whole(args.get(1));
-        if (dice > DiceExpression.MAX_DICE) {
-            throw expression.error("At most %d dice".formatted(DiceExpression.MAX_DICE));
-        }
-        int total = 0;
-        for (int i = 0; i < dice; i++) {
-            total += roll(sides);
-        }
-        return total;
+        return dice(DiceTerm.of(whole(args.getFirst()), whole(args.get(1))));
     }
 
-    /** {@code ndh(used, rolled, sides)} and {@code ndl(...)}: the sum of the highest or lowest of the dice rolled. */
+    /**
+     * {@code ndh(used, rolled, sides)} and {@code ndl(...)}: the sum of the highest or lowest of the dice rolled, as
+     * {@code 4d6kh3} and {@code 4d6kl3} are.
+     */
     private int keep(String name, List<Double> args, boolean highest) {
         arguments(name, args, 3);
         int used = whole(args.get(0));
@@ -110,17 +116,8 @@ final class DiceFunctions {
         if (used < 0 || used > rolled) {
             throw expression.error("%s() uses 0 to %d of the rolled dice, not %d".formatted(name, rolled, used));
         }
-        int[] dice = IntStream.generate(() -> roll(sides)).limit(rolled).sorted().toArray();
-        int from = highest ? rolled - used : 0;
-        int to = highest ? rolled : used;
-        if (random instanceof DiceRecord record) {
-            for (int i = 0; i < rolled; i++) {
-                if (i < from || i >= to) {
-                    record.dropped(sides, dice[i]);
-                }
-            }
-        }
-        return Arrays.stream(dice, from, to).sum();
+        return dice(new DiceTerm(rolled, sides, DiceTerm.Explosion.NONE, new DiceTerm.Keep(highest, false, used),
+                null));
     }
 
     private double clamp(String name, List<Double> args) {
@@ -134,16 +131,6 @@ final class DiceFunctions {
             throw expression.error("%s() needs a min no larger than its max".formatted(name));
         }
         return Math.clamp(args.getFirst(), min, max);
-    }
-
-    private int roll(int sides) {
-        if (expression.skipping()) {
-            return 1;
-        }
-        if (sides < 1 || sides > DiceExpression.MAX_SIDES) {
-            throw expression.error("A die needs 1 to %d sides, not %d".formatted(DiceExpression.MAX_SIDES, sides));
-        }
-        return random.applyAsInt(sides);
     }
 
     private double single(String name, List<Double> args) {
