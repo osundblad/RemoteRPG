@@ -44,9 +44,20 @@ export interface StatRow extends ChangedValue {
                 [more]="'Raise ' + row.name + ' temporarily'"
                 (valueChange)="stepped.emit({ statId: row.statId, step: $event - row.temporary })"
               >
-                <span class="abbreviation">{{
-                  look() === 'rows' ? row.name : row.abbreviation
-                }}</span>
+                @if (rolls()) {
+                  <button
+                    type="button"
+                    class="roll abbreviation"
+                    [title]="'Roll ' + row.name + ' (' + row.value + ')'"
+                    (click)="rolled.emit(row.statId)"
+                  >
+                    {{ look() === 'rows' ? row.name : row.abbreviation }}
+                  </button>
+                } @else {
+                  <span class="abbreviation">{{
+                    look() === 'rows' ? row.name : row.abbreviation
+                  }}</span>
+                }
               </app-stepper>
             }
           </dt>
@@ -154,4 +165,8 @@ export class SheetStats {
   readonly stepped = output<{ statId: string; step: number }>();
   /** A temporarily changed value was clicked: take the change away. */
   readonly modifierReset = output<string>();
+  /** Whether a click on a stat's name rolls a test of it (not where the sheet is only shown). */
+  readonly rolls = input(false);
+  /** A stat's name was clicked to roll it: its id. */
+  readonly rolled = output<string>();
 }

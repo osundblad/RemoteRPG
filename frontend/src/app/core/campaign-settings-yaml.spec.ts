@@ -16,8 +16,11 @@ import {
   HitLocationTable,
   HitPoints,
   InitiativeRules,
+  DEFAULT_TESTS,
+  TestRules,
 } from './models';
 import { DEFAULT_INITIATIVE } from './initiative-presets';
+import { TEST_PRESETS } from './test-presets';
 
 const ICONS = ['stunned', 'prone', 'dead'];
 const stats: CampaignStat[] = [
@@ -371,6 +374,7 @@ describe('campaign settings files', () => {
       derivedValues: [],
       fields: [],
       initiative: null,
+      tests: DEFAULT_TESTS,
       sheetLayout: null,
       sheetPanelLayout: null,
       ignored: [],
@@ -477,6 +481,7 @@ describe('campaign settings files', () => {
       derivedValues: [],
       fields: [],
       initiative: null,
+      tests: DEFAULT_TESTS,
       sheetLayout: null,
       sheetPanelLayout: null,
       ignored: [],
@@ -551,6 +556,7 @@ describe('campaign settings files', () => {
       derivedValues: [],
       fields: [],
       initiative: null,
+      tests: DEFAULT_TESTS,
       sheetLayout: null,
       sheetPanelLayout: null,
       ignored: expect.any(Array),
@@ -852,6 +858,110 @@ describe('campaign settings files', () => {
       ignored: [],
     });
     expect(campaignSettingsToYaml([], [], [], hitPoints)).not.toContain('derived values');
+  });
+
+  describe('tests', () => {
+    const write = (tests: TestRules) =>
+      campaignSettingsToYaml(
+        [],
+        [],
+        [],
+        hitPoints,
+        false,
+        'CHEVRON',
+        [],
+        [],
+        null,
+        null,
+        [],
+        null,
+        tests,
+      );
+    const read = (text: string) => {
+      const file = campaignSettingsFromYaml(text, ICONS);
+      if (!file.ok) {
+        throw new Error(file.problems.join(' '));
+      }
+      return file;
+    };
+
+    it('are left out when they are the defaults, and read as the defaults when missing', () => {
+      const text = write(DEFAULT_TESTS);
+
+      expect(text).not.toContain('tests:');
+      expect(read(text).tests).toEqual(DEFAULT_TESTS);
+    });
+
+    it('are written with every setting and the levels by name, one line each, and read back', () => {
+      const rules = TEST_PRESETS.find((p) => p.id === 'dnd5e')!.rules;
+      const text = write(rules);
+
+      expect(text).toContain(
+        [
+          'tests:',
+          '  skill roll: d20 + $value',
+          '  skill target: ""',
+          '  stat roll: d20 + floor(($value - 10) / 2)',
+          '  stat target: ""',
+          '  compare: at least',
+          '  levels:',
+          '    Natural 20: { when: $dice == 20 }',
+          '    Natural 1: { when: $dice == 1 }',
+        ].join('\n'),
+      );
+      expect(read(text)).toMatchObject({ tests: rules, ignored: [] });
+    });
+
+    it.each(TEST_PRESETS.map((p) => [p.name, p.rules] as const))(
+      'reads back the preset %s as it was',
+      (_name, rules) => {
+        expect(read(write(rules))).toMatchObject({ tests: rules, ignored: [] });
+      },
+    );
+
+    it('fills in what is left out, and leaves out what cannot be used', () => {
+      const file = read(
+        [
+          'tests:',
+          '  skill roll: 1T20',
+          '  stat target:',
+          '  compare: sideways',
+          '  luck: true',
+          '  levels:',
+          '    Fummel: { when: $roll == 20, success: false, colour: red }',
+          '    Nothing: { success: true }',
+          '    Odd: { when: $roll == 13, success: maybe }',
+          '    fummel: { when: $roll == 19 }',
+          '    Plain: 5',
+        ].join('\n'),
+      );
+
+      expect(file.tests).toEqual({
+        ...DEFAULT_TESTS,
+        skillRoll: '1T20',
+        statTarget: '',
+        levels: [
+          { name: 'Fummel', when: '$roll == 20', success: false },
+          { name: 'Odd', when: '$roll == 13', success: null },
+        ],
+      });
+      expect(file.ignored).toEqual([
+        'tests luck',
+        'tests compare sideways',
+        'tests level Fummel colour',
+        'tests level Nothing when undefined',
+        'tests level Odd success maybe',
+        'tests level fummel',
+        'tests level Plain 5',
+      ]);
+    });
+
+    it('are the defaults when they are not a map', () => {
+      const file = read('tests: d100\n');
+
+      expect(file.tests).toEqual(DEFAULT_TESTS);
+      expect(file.ignored).toEqual(['tests d100']);
+    });
   });
 
   describe('initiative', () => {

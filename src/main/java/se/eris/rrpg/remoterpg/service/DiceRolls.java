@@ -15,6 +15,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
@@ -107,6 +108,36 @@ public class DiceRolls {
         synchronized (log) {
             add(log, roll);
         }
+    }
+
+    /**
+     * Shows a hidden roll to everybody (GM), such as one rolled from an NPC's sheet, and gives it as it is now. A roll
+     * made in the player view stays only the game masters'.
+     *
+     * @throws org.springframework.web.server.ResponseStatusException 403 for a player, 404 when the log has no hidden
+     *                                                                roll of that id
+     */
+    public RollDto reveal(ParticipantPrincipal actor, UUID sessionId, UUID id) {
+        Authorization.requireGm(actor, sessionId);
+        Deque<RollDto> log = logs.get(sessionId);
+        if (log == null || id == null) {
+            throw Errors.notFound("Roll not found");
+        }
+        synchronized (log) {
+            List<RollDto> rolls = new ArrayList<>(log);
+            for (int i = 0; i < rolls.size(); i++) {
+                RollDto roll = rolls.get(i);
+                if (roll.id().equals(id) && roll.hidden() && !roll.preview()) {
+                    RollDto shown = new RollDto(roll.id(), roll.participantId(), roll.name(), roll.notation(),
+                            roll.results(), false, roll.at(), roll.pcs(), false, roll.label(), roll.tokenId());
+                    rolls.set(i, shown);
+                    log.clear();
+                    log.addAll(rolls);
+                    return shown;
+                }
+            }
+        }
+        throw Errors.notFound("Roll not found");
     }
 
     private static void add(Deque<RollDto> log, RollDto roll) {

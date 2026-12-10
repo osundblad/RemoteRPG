@@ -40,9 +40,11 @@ describe('CampaignSettingsFile', () => {
   let saveCampaignGear: ReturnType<typeof vi.fn>;
   let saveSheetLayouts: ReturnType<typeof vi.fn>;
   let saveInitiative: ReturnType<typeof vi.fn>;
+  let saveTests: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     saveInitiative = vi.fn(async () => undefined);
+    saveTests = vi.fn(async () => undefined);
     saveCampaignStats = vi.fn(async () => undefined);
     saveCampaignSkills = vi.fn(async () => undefined);
     saveCampaignStates = vi.fn(async () => undefined);
@@ -66,6 +68,7 @@ describe('CampaignSettingsFile', () => {
             settings: { initiative: null },
           }),
           saveInitiative,
+          saveTests,
           saveCampaignStats,
           saveCampaignSkills,
           saveCampaignStates,
@@ -202,6 +205,29 @@ describe('CampaignSettingsFile', () => {
     );
     expect(saveCampaignGear.mock.invocationCallOrder[0]).toBeGreaterThan(
       saveInitiative.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('replaces the tests after the initiative, the defaults when the file has none', async () => {
+    const { upload, button, settle } = create();
+    await upload(
+      'stats:\n  SMI: Smidighet\ntests:\n  skill roll: 1T20\n  levels:\n    Fummel: { when: $roll == 20, success: false }\n',
+    );
+    button('Replace').click();
+    await settle();
+
+    expect(saveTests).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skillRoll: '1T20',
+        statRoll: 'd100',
+        levels: [{ name: 'Fummel', when: '$roll == 20', success: false }],
+      }),
+    );
+    expect(saveTests.mock.invocationCallOrder[0]).toBeGreaterThan(
+      saveInitiative.mock.invocationCallOrder[0],
+    );
+    expect(saveCampaignGear.mock.invocationCallOrder[0]).toBeGreaterThan(
+      saveTests.mock.invocationCallOrder[0],
     );
   });
 

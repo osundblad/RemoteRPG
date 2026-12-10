@@ -25,6 +25,7 @@ import {
   SheetField,
   SheetLayout,
   SheetLayoutNode,
+  SheetRollKind,
   SheetValue,
   StatModifierStyle,
   Token,
@@ -283,6 +284,8 @@ function hpKeyOf(row: HpRow): string {
                     [rows]="skillRowsIn(node.part)"
                     [skillValue]="skillValue"
                     [modifierStyle]="node.modifierStyle ?? null"
+                    [rolls]="!readOnly()"
+                    (rolled)="roll('SKILL', $event)"
                   />
                 }
                 @if (skillValuesPart() === node.part) {
@@ -367,6 +370,8 @@ function hpKeyOf(row: HpRow): string {
                   [modifierStyle]="node.modifierStyle ?? null"
                   (activeChange)="edits.setGearActive($event.id, $event.active)"
                   (durabilityChange)="edits.setDurability($event.weapon, $event.durability)"
+                  [rolls]="!readOnly()"
+                  (rolled)="roll($event.kind, $event.name)"
                 />
                 <app-sheet-values
                   arrange="list"
@@ -387,6 +392,8 @@ function hpKeyOf(row: HpRow): string {
             [modifierStyle]="style ?? modifierStyle()"
             (stepped)="stepStat($event.statId, $event.step)"
             (modifierReset)="edits.setModifier($event, 0)"
+            [rolls]="!readOnly()"
+            (rolled)="roll('STAT', $event)"
           />
         </ng-template>
         <ng-template #hpView let-rows let-heal="heal" let-look="look">
@@ -617,6 +624,11 @@ export class CharacterSheetPanel {
   readonly drop = input<{ id: string; side: DropSide } | null>(null);
   /** Save or Cancel in the form. */
   readonly editingDone = output<void>();
+
+  /** A click on a skill, a stat or a weapon of the sheet: rolls it, for the dice log. */
+  protected roll(kind: SheetRollKind, name: string): void {
+    this.actions.sheetRoll(this.token().id, kind, name);
+  }
 
   protected readonly maxValue = MAX_SHEET_VALUE;
   /** The GM's experience changes are held back from the player until granted. */

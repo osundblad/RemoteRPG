@@ -24,8 +24,9 @@ function stat(
   };
 }
 
-function create(rows: StatRow[], readOnly = false, look: StatsLook | null = null) {
+function create(rows: StatRow[], readOnly = false, look: StatsLook | null = null, rolls = false) {
   const fixture = TestBed.createComponent(SheetStats);
+  fixture.componentRef.setInput('rolls', rolls);
   fixture.componentRef.setInput('rows', rows);
   fixture.componentRef.setInput('readOnly', readOnly);
   fixture.componentRef.setInput('look', look);
@@ -35,6 +36,7 @@ function create(rows: StatRow[], readOnly = false, look: StatsLook | null = null
   const events: unknown[] = [];
   fixture.componentInstance.stepped.subscribe((s) => events.push(['stepped', s]));
   fixture.componentInstance.modifierReset.subscribe((id) => events.push(['reset', id]));
+  fixture.componentInstance.rolled.subscribe((id) => events.push(['rolled', id]));
   const root = fixture.nativeElement as HTMLElement;
   const button = (label: string) =>
     root.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`);
@@ -118,5 +120,20 @@ describe('SheetStats', () => {
 
     expect(root.querySelector('button')).toBeNull();
     expect(values()).toEqual(['12 (-2)']);
+  });
+
+  it('rolls a stat when its name is clicked, where the sheet rolls', () => {
+    const { root, events } = create([stat('s1', 'STR', 13, 2)], false, null, true);
+    const roll = root.querySelector<HTMLButtonElement>('button.roll')!;
+
+    expect(roll.textContent?.trim()).toBe('STR');
+    expect(roll.title).toBe('Roll Strength (15)');
+    roll.click();
+
+    expect(events).toEqual([['rolled', 's1']]);
+    expect(create([stat('s1', 'STR', 13, 2)]).root.querySelector('button.roll')).toBeNull();
+    expect(
+      create([stat('s1', 'STR', 13, 2)], true, null, true).root.querySelector('button.roll'),
+    ).toBeNull();
   });
 });

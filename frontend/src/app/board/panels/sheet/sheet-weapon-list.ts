@@ -44,7 +44,18 @@ export interface WeaponRow<Skill = unknown> {
             } @else if (anyTyped()) {
               <span class="weapon-type"></span>
             }
-            {{ shown()(g.name) }}
+            @if (rolls() && w.skill && g.active) {
+              <button
+                type="button"
+                class="roll"
+                [title]="'Attack with ' + shown()(g.name) + ': roll ' + shown()(w.skill.name)"
+                (click)="rolled.emit({ kind: 'SKILL', name: w.skill.name })"
+              >
+                {{ shown()(g.name) }}
+              </button>
+            } @else {
+              {{ shown()(g.name) }}
+            }
           </label>
           @if (w.skill; as skill) {
             <span class="weapon-skill" [title]="shown()(skill.name)">
@@ -62,7 +73,18 @@ export interface WeaponRow<Skill = unknown> {
           } @else {
             <span></span>
           }
-          <span class="effects">{{ describe()(g) }}</span>
+          @if (rolls() && g.active && g.damage) {
+            <button
+              type="button"
+              class="roll effects"
+              [title]="'Roll the damage of ' + shown()(g.name) + ': ' + shown()(g.damage)"
+              (click)="rolled.emit({ kind: 'DAMAGE', name: g.id! })"
+            >
+              {{ describe()(g) }}
+            </button>
+          } @else {
+            <span class="effects">{{ describe()(g) }}</span>
+          }
           @if (g.durabilityMax == null) {
             <span></span>
           } @else {
@@ -185,6 +207,13 @@ export class SheetWeaponList {
   readonly modifierStyle = input<StatModifierStyle | null>(null);
   readonly activeChange = output<{ id: string; active: boolean }>();
   readonly durabilityChange = output<{ weapon: Gear; durability: number }>();
+  /**
+   * Whether a click on a weapon that is on rolls: its name an attack with its skill, what it does its damage (not
+   * where the sheet is only shown).
+   */
+  readonly rolls = input(false);
+  /** A weapon was clicked to roll: its skill by name, or its damage by the id of its gear. */
+  readonly rolled = output<{ kind: 'SKILL' | 'DAMAGE'; name: string }>();
 
   /** The weapons whose second line (durability) is unfolded, by id; folded by default. */
   protected readonly unfolded = signal<ReadonlySet<string>>(new Set());

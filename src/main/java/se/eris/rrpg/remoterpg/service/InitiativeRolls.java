@@ -7,27 +7,18 @@ import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.CombatDeck;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.Token;
-import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
-import se.eris.rrpg.remoterpg.generator.ValidatingVariableContext;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
 import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
-import se.eris.rrpg.remoterpg.generator.engine.DiceRecord;
-import se.eris.rrpg.remoterpg.generator.engine.DiceTerm;
 import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
 import se.eris.rrpg.remoterpg.repository.CharacterSheetRepository;
 
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
-import java.util.function.Supplier;
 
 /**
  * Rolls the initiative values of a fight: the rules' formula against the PC/NPC's sheet, which it reads as derived
@@ -156,7 +147,7 @@ class InitiativeRolls {
     }
 
     private Attempt attempt(String formula, VariableContext variables) {
-        Dice dice = new Dice(random);
+        SheetFormulas.Dice dice = new SheetFormulas.Dice(random);
         String result;
         try {
             result = DiceExpression.evaluate(formula, dice, variables.child());
@@ -188,98 +179,7 @@ class InitiativeRolls {
         if (sheet.isEmpty()) {
             return null;
         }
-        VariableContext own = DerivedValues.variables(campaign.stats(), campaign.fields(), sheet.get());
-        return new WithDerived(own, Suppliers.memoized(() -> derived(projection.derivedValues(campaign, sheet.get()))));
-    }
-
-    /** The derived values that were worked out, by the names a formula reads them by: numbers as numbers. */
-    static Map<String, Object> derived(List<CharacterSheetDto.Value> values) {
-        Map<String, Object> byName = new HashMap<>();
-        for (CharacterSheetDto.Value v : values) {
-            if (v.value() == null) {
-                continue;
-            }
-            Object value;
-            try {
-                value = Double.parseDouble(v.value().strip());
-            } catch (NumberFormatException e) {
-                value = v.value();
-            }
-            byName.putIfAbsent(variableName(v.name()), value);
-        }
-        return byName;
-    }
-
-    /** The name a formula reads a derived value by: its name with each run of spaces written as {@code _}. */
-    static String variableName(String derivedName) {
-        return derivedName.strip().replaceAll("\\s+", "_");
-    }
-
-    /** A sheet's stats and attributes, and then its derived values, worked out when first read. */
-    private static final class WithDerived extends VariableContext {
-
-        private final VariableContext sheet;
-        private final Supplier<Map<String, Object>> derived;
-
-        WithDerived(VariableContext sheet, Supplier<Map<String, Object>> derived) {
-            this.sheet = sheet;
-            this.derived = derived;
-        }
-
-        @Override
-        public Optional<Object> get(String variable) {
-            return read(variable, super::get, sheet::get);
-        }
-
-        @Override
-        public Optional<Object> find(String variable) {
-            return read(variable, super::find, sheet::find);
-        }
-
-        private Optional<Object> read(String variable, Function<String, Optional<Object>> own,
-                                      Function<String, Optional<Object>> ofSheet) {
-            Optional<Object> value = own.apply(variable);
-            if (value.isEmpty()) {
-                value = ofSheet.apply(variable);
-            }
-            return value.isPresent() ? value : Optional.ofNullable(derived.get().get(variable));
-        }
-    }
-
-    /** The dice an expression rolls, kept as written together ({@code 2d20kl1}, {@code ndl(1, 2, 20)}), in order. */
-    private static final class Dice implements DiceRecord {
-
-        private final IntUnaryOperator random;
-        private final List<DiceNotation.RolledTerm> rolled = new ArrayList<>();
-
-        Dice(IntUnaryOperator random) {
-            this.random = random;
-        }
-
-        @Override
-        public int applyAsInt(int sides) {
-            return random.applyAsInt(sides);
-        }
-
-        @Override
-        public void rolled(DiceTerm.Rolled dice) {
-            rolled.add(DiceNotation.RolledTerm.of(1, dice));
-        }
-
-        /**
-         * The dice as the dice log shows a roll: those written together each as one term, in the order rolled, the
-         * dice dropped among them struck out, then what the rest of the formula added to make the {@code total}; just
-         * the total when no dice were rolled.
-         */
-        DiceNotation.RolledRoll shown(int total) {
-            List<DiceNotation.RolledTerm> terms = new ArrayList<>(rolled);
-            int sum = terms.stream().mapToInt(DiceNotation.RolledTerm::value).sum();
-            int rest = total - sum;
-            if (rest != 0 || terms.isEmpty()) {
-                terms.add(new DiceNotation.RolledTerm(rest < 0 ? -1 : 1, 0, 0, List.of(), rest));
-            }
-            return new DiceNotation.RolledRoll(List.of(new DiceNotation.RolledPart(null, terms, total)), total);
-        }
+        return SheetFormulas.variables(projection, campaign, sheet.get());
     }
 
     /**
@@ -309,51 +209,6 @@ class InitiativeRolls {
     }
 
     private static void check(String what, String formula, Set<String> names) {
-        if (formula.length() > InitiativeRules.MAX_FORMULA) {
-            throw new IllegalArgumentException("%s can be at most %d characters"
-                    .formatted(what, InitiativeRules.MAX_FORMULA));
-        }
-        SampleSheet sheet = new SampleSheet();
-        String result;
-        try {
-            result = DiceExpression.evaluate(formula, sides -> 1, sheet);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException(what + ": " + e.getMessage(), e);
-        }
-        for (String read : sheet.missingVariables()) {
-            if (!names.contains(read)) {
-                throw new IllegalArgumentException(names.isEmpty()
-                        ? "%s reads %s, which a PC/NPC without a sheet does not have".formatted(what, read)
-                        : "%s: there is no stat, attribute or derived value %s".formatted(what, read));
-            }
-        }
-        for (String read : sheet.optionalVariables()) {
-            if (!names.isEmpty() && !names.contains(read)) {
-                throw new IllegalArgumentException("%s: there is no stat, attribute or derived value %s"
-                        .formatted(what, read));
-            }
-        }
-        try {
-            Double.parseDouble(result.strip());
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("%s gives '%s', which is not a number".formatted(what, result), e);
-        }
-    }
-
-    /** Every name reads 10 while checking a formula, and is noted; one read with a fallback is not set. */
-    private static final class SampleSheet extends ValidatingVariableContext {
-
-        @Override
-        public Optional<Object> get(String variable) {
-            super.get(variable);
-            return Optional.of(10.0);
-        }
-    }
-
-    /** The names an initiative formula may read: the stats' abbreviations, the attributes' keys, the derived values. */
-    static Set<String> names(Set<String> statsAndAttributes, List<String> derivedNames) {
-        Set<String> names = new HashSet<>(statsAndAttributes);
-        derivedNames.forEach(name -> names.add(variableName(name)));
-        return names;
+        SheetFormulas.check(what, formula, names, InitiativeRules.MAX_FORMULA);
     }
 }

@@ -43,13 +43,15 @@ export interface PcRoll {
 
 /**
  * One of the separate rolls written together, e.g. the d6+1 of "d20 d20 d6+1": its parts and its own total. A test
- * ("d100 <= 45") has its success; a formula whose value is text, or a number that is not whole, has it as text.
+ * ("d100 <= 45") has its success; a formula whose value is text, or a number that is not whole, has it as text. A
+ * test rolled from a sheet may have a level beyond its success, such as "Critical" or "Fumble".
  */
 export interface RollResult {
   parts: RolledPart[];
   total: number;
   success?: boolean | null;
   text?: string | null;
+  level?: string | null;
 }
 
 /**
@@ -75,4 +77,46 @@ export interface Roll {
   preview?: boolean;
   /** What the roll was for, e.g. "Hit location of Orc"; missing or null for an ordinary roll. */
   label?: string | null;
+  /** The token whose sheet it was rolled from, its name being {@link name}; missing for any other roll. */
+  tokenId?: string | null;
 }
+
+/** What on a sheet is rolled: a test of a skill or a stat, or a weapon's damage. */
+export type SheetRollKind = 'SKILL' | 'STAT' | 'DAMAGE';
+
+/**
+ * How a campaign rolls and judges the tests rolled from a sheet's skills and stats. The formulas may roll dice and read
+ * the sheet's stats, attributes and derived values, and $value, the value of the skill or stat rolled; a level's
+ * condition also reads $roll (what the roll came to), $dice (its dice without what the formula added) and $target.
+ */
+export interface TestRules {
+  /** What is rolled for a skill, e.g. "d100". */
+  skillRoll: string;
+  /** What a skill's roll is judged against, e.g. "$value"; blank: nothing, the total is what it says. */
+  skillTarget: string;
+  /** What is rolled for a stat. */
+  statRoll: string;
+  /** What a stat's roll is judged against, e.g. "$value * 5"; blank: nothing. */
+  statTarget: string;
+  /** Whether a roll succeeds at most (rolled under) or at least (met or beaten) at its target. */
+  compare: 'AT_MOST' | 'AT_LEAST';
+  /** The results beyond a plain success or failure, the first whose condition holds being the result. */
+  levels: TestLevel[];
+}
+
+/** A result named beyond success and failure: a success, a failure, or (null) just a mark such as a natural 20. */
+export interface TestLevel {
+  name: string;
+  when: string;
+  success: boolean | null;
+}
+
+/** The rules a campaign has until its GM chooses others, as the server has them. */
+export const DEFAULT_TESTS: TestRules = {
+  skillRoll: 'd100',
+  skillTarget: '$value',
+  statRoll: 'd100',
+  statTarget: '$value * 5',
+  compare: 'AT_MOST',
+  levels: [],
+};

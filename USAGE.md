@@ -183,7 +183,8 @@ pressed, and the add-token form while one of the buttons below opens it. For a P
 every one, a player their own PCs), **Sheet** opens its sheet in the **Sheet** section on the left, the one place sheets
 are shown: stats, skills, hit points, gear and weapons, laid out as the campaign's [panel layout](#sheet-layout-gm)
 says. What needs no form is changed right there: current HP and Heal, the − and + of stats, experience, gear and
-weapons on and off, weapons' durability; **Download** and **Upload** take the sheet as a file. The section's heading
+weapons on and off, weapons' durability; **Download** and **Upload** take the sheet as a file. A click on a stat's
+name, a skill's name or a weapon that is on rolls it in the Dice log (see [Rolling from a sheet](#rolling-from-a-sheet)). The section's heading
 is the PC/NPC's name, with two buttons: the window button opens the **full sheet** in a window of its own over the
 board, as the campaign's full layout lays it out; drag it by its title, resize it by its corner, and open several to
 compare characters. Editing a character always happens in the full sheet: the pencil in the heading, or a
@@ -682,6 +683,47 @@ While a fight is going on, the map's New turn and turning its turns off wait unt
 what is done in a fight; drag a row back, or press Previous. A running fight is kept in the campaign archive, but not
 in map files.
 
+### Tests (GM)
+
+How a click on a sheet's skill or stat is rolled and judged (see [Rolling from a sheet](#rolling-from-a-sheet)) is the
+campaign's, set on the **Campaign** page under **Tests** (it has its own Save). **Preset** fills in every setting as a
+game has it: d100 under the value (the defaults), RuneQuest / BRP, Call of Cthulhu 7e, Drakar och Demoner 1987–94,
+Dragonbane and D&D 5e; each setting can then be changed, and the preset shows **Custom** once one is. A note under the
+preset says what the game leaves to be rolled by hand, such as advantage. The bundled systems' settings files come
+with their game's tests.
+
+- **Skill roll** and **Stat roll**: what is rolled, written as an [initiative formula](#initiative-gm) is: it may roll
+  dice and read the sheet, and reads the value of the skill or stat rolled as `$value`. For example `d100`, `1T20`
+  or, for D&D, `d20 + $value` (a skill typed as its whole bonus) and `d20 + floor(($value - 10) / 2)` (an ability's
+  modifier).
+- **against**: what the roll is compared with, such as `$value` or `$value * 5`, or RuneQuest's
+  `clamp($value, 5, 95)`, for which 01–05 always succeeds and 96–00 always fails. Empty, there is nothing to succeed
+  at: the roll says its total, and only the levels judge it (D&D, where the GM knows the DC).
+- **Succeeds**: **At most the target** (roll under) or **At least the target** (meet or beat).
+- **Levels**: up to 10 results beyond success and failure, such as RuneQuest's Critical, Special and Fumble. Each has
+  a name, a condition and what it does to the roll: **Succeeds**, **Fails**, or **Only marks it** (D&D's Natural 20,
+  which says nothing of the DC). The first level whose condition holds is the result. A condition reads what the
+  formulas read and also `$roll` (what the roll came to), `$dice` (its dice alone, without what the formula added)
+  and `$target`: `$roll <= max(1, round($target / 20))` or `$dice == 20`.
+
+The server checks the formulas against the campaign's stats, attributes and derived values when they are saved, and
+says what it cannot read. The campaign's settings file (see [Campaign settings](#campaign-settings-gm)) has the tests
+under `tests:`, left out while they are the defaults:
+
+```yaml
+tests:
+  skill roll: 1T20
+  skill target: $value
+  stat roll: 1T20
+  stat target: $value
+  compare: at most
+  levels:
+    Perfekt: { when: $roll <= ceil($target / 10), success: true }
+    Fummel: { when: $roll == 20, success: false }
+```
+
+A condition with a comma, such as one with `max(1, ...)`, goes in quotes on such a line.
+
 ### Gear and weapons (GM)
 
 The **Campaign** page keeps a library of gear (armor, items, effects) and weapons to put on sheets. Besides **Add gear**
@@ -1168,6 +1210,19 @@ all PCs**: the dice are then rolled once for each PC on the shown map, and the l
 sorted by name. The log keeps the campaign's last 200 rolls while the server runs; it is not saved and is gone after
 a restart. You can roll a few times a second at most.
 
+#### Rolling from a sheet
+
+A click on a sheet rolls what it shows, in the Sheet section and the sheet window alike: a **stat's name** rolls a
+test of the stat, a **skill's name** a test of the skill, a **weapon's name** an attack with its skill, and what a
+weapon **does** (its damage, `1D8+1` or `1T6+1 sb: +T4`) rolls the damage. Only a weapon that is on rolls, and the
+sheet designer's preview rolls nothing. The GM may roll from every sheet, a player from those of the PCs they control.
+The server reads the value from the sheet as it shows it now, with the stat's temporary change and the gear that is
+on, and rolls the campaign's [tests](#tests-gm): with the defaults d100 under a skill, or under five times a stat. The
+log names the PC/NPC rather than the one who clicked, says what was rolled (**Dodge 40**, **Sword damage**), and
+shows the dice, what they were compared with and **Success** or **Failure**, with the level reached first, such as
+**Special, Success** or **Fumble, Failure**. A roll from an NPC's sheet is hidden from the players; the GM can show it
+to them later with the slashed eye on the roll in the log (**Show to players**).
+
 The GM can also roll the random tables (see [Random tables](#random-tables-gm)) without leaving the board: open
 **Random tables** at the bottom of the Dice section, pick one of your tables or forms (grouped by project) and press
 **Roll**. A table that reads variables has a **Variables** field, as on the Tables page, with a hint of which (see
@@ -1186,7 +1241,7 @@ the **Campaign** page (**Campaign** in the top bar). Everybody in the campaign s
 ### Game System and campaign files
 
 The campaign's files are under **Files** on that page: **Download System** / **Upload System** (under **Game System**)
-for the PC/NPC states, hit points, stats, derived values, initiative, skills and gear (to reuse in another campaign;
+for the PC/NPC states, hit points, stats, derived values, initiative, tests, skills and gear (to reuse in another campaign;
 uploading replaces them, and what the file leaves out is emptied), and **Download campaign** for everything in it,
 pictures too (a backup, or to move it to another server; for the campaign's owner when it has one).
 **Import as new campaign** makes a new campaign from such a file, with you as its game master, and offers to open it;

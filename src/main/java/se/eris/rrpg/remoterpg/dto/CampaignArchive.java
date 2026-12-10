@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.dto;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
 import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
+import se.eris.rrpg.remoterpg.domain.TestRules;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.HitRoll;
@@ -44,7 +45,8 @@ import java.util.UUID;
  * attributes, missing (none) from archives made before sheets had fields. {@code initiative} is how the fights decide
  * who acts when, null when the campaign does not use initiative and missing from archives made before it could.
  * {@code campaignImageId} is the id of the campaign's picture among {@code images}, null without one and missing from
- * archives made before campaigns had a picture.
+ * archives made before campaigns had a picture. {@code tests} is how the tests rolled from the sheets are rolled and
+ * judged, missing (the defaults) from archives made before sheets could roll.
  */
 public record CampaignArchive(
         int formatVersion,
@@ -73,7 +75,8 @@ public record CampaignArchive(
         InitiativeRules initiative,
         Integer mediumWallThickness,
         Integer thickWallThickness,
-        UUID campaignImageId) {
+        UUID campaignImageId,
+        TestRules tests) {
 
     public static final int FORMAT_VERSION = 1;
 

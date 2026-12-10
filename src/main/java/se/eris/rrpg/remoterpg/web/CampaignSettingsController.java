@@ -19,6 +19,7 @@ import se.eris.rrpg.remoterpg.dto.CampaignStatsDto;
 import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.HitPointsDto;
 import se.eris.rrpg.remoterpg.dto.InitiativeRequest;
+import se.eris.rrpg.remoterpg.dto.TestsRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SessionNameDto;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutRequest;
@@ -31,6 +32,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.CampaignGears;
 import se.eris.rrpg.remoterpg.service.CampaignInitiative;
+import se.eris.rrpg.remoterpg.service.CampaignTests;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignPicture;
 import se.eris.rrpg.remoterpg.service.CampaignSkills;
@@ -65,6 +67,7 @@ public class CampaignSettingsController {
     private final UserAccess users;
     private final SheetLayouts sheetLayouts;
     private final CampaignInitiative campaignInitiative;
+    private final CampaignTests campaignTests;
     private final CampaignPicture campaignPicture;
 
     public CampaignSettingsController(SessionService sessions, CampaignMembers members,
@@ -72,7 +75,9 @@ public class CampaignSettingsController {
                                       CampaignStates campaignStates, HitLocations hitLocations,
                                       CampaignStats campaignStats, CampaignSkills campaignSkills,
                                       CampaignGears campaignGears, UserAccess users, SheetLayouts sheetLayouts,
-                                      CampaignInitiative campaignInitiative, CampaignPicture campaignPicture) {
+                                      CampaignInitiative campaignInitiative, CampaignPicture campaignPicture,
+                                      CampaignTests campaignTests) {
+        this.campaignTests = campaignTests;
         this.campaignPicture = campaignPicture;
         this.campaignInitiative = campaignInitiative;
         this.sessions = sessions;
@@ -138,6 +143,18 @@ public class CampaignSettingsController {
         BoardEvent event = campaignInitiative.update(actor, sessionId, request == null ? null : request.initiative());
         publisher.publish(sessionId, event);
         return new InitiativeRequest(event.settings().initiative());
+    }
+
+    /**
+     * GM: saves how the tests rolled from the sheets are rolled and judged (null: the defaults), and returns them as
+     * stored; everybody gets the settings again.
+     */
+    @PutMapping("/sessions/{sessionId}/tests")
+    public TestsRequest updateTests(@PathVariable UUID sessionId, @RequestBody TestsRequest request,
+                                    ParticipantPrincipal actor) {
+        BoardEvent event = campaignTests.update(actor, sessionId, request == null ? null : request.tests());
+        publisher.publish(sessionId, event);
+        return new TestsRequest(event.settings().tests());
     }
 
     /**

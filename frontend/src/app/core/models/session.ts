@@ -1,4 +1,5 @@
 import { InitiativeRules } from './combat';
+import { TestRules } from './rolls';
 
 export type Role = 'GM' | 'PLAYER';
 
@@ -114,6 +115,8 @@ export interface SessionSettings {
   tokenSnap: TokenSnap;
   /** How the fights decide who acts when; null or missing while the campaign does not use initiative. */
   initiative?: InitiativeRules | null;
+  /** How the tests rolled from the sheets are rolled and judged; missing from an older server: the defaults. */
+  tests?: TestRules;
   /** The campaign's picture, one of its images, shown on the home page of everybody in it (null or missing: none). */
   campaignImageId?: string | null;
 }

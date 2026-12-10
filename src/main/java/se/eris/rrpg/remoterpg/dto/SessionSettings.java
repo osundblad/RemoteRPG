@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
+import se.eris.rrpg.remoterpg.domain.TestRules;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 
 import java.util.UUID;
@@ -17,10 +18,12 @@ import java.util.UUID;
  * @param mediumWallThickness how thick medium walls are drawn, in world pixels (thin ones are 5)
  * @param thickWallThickness  how thick thick walls are drawn, in world pixels
  * @param campaignImageId     the campaign's picture, shown on the home page of everybody in it (null: none)
+ * @param tests               how the tests rolled from a sheet's skills and stats are rolled and judged
  */
 public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens, boolean playersDraw,
                               int doorThickness, TokenSnap tokenSnap, InitiativeRules initiative,
-                              int mediumWallThickness, int thickWallThickness, UUID campaignImageId) {
+                              int mediumWallThickness, int thickWallThickness, UUID campaignImageId,
+                              TestRules tests) {
 
     /** The default door thickness in world pixels when none is given. */
     public static final int DEFAULT_DOOR_THICKNESS = 16;
@@ -28,7 +31,7 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
     /** The settings with the default wall thicknesses. */
     public SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens, boolean playersDraw,
                            int doorThickness, TokenSnap tokenSnap, InitiativeRules initiative) {
-        this(playersMoveAnyPc, playersAddTokens, playersDraw, doorThickness, tokenSnap, initiative, 0, 0, null);
+        this(playersMoveAnyPc, playersAddTokens, playersDraw, doorThickness, tokenSnap, initiative, 0, 0, null, null);
     }
 
     /**
@@ -48,6 +51,9 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
         if (thickWallThickness <= 0) {
             thickWallThickness = CampaignRules.DEFAULT_THICK_WALL_THICKNESS;
         }
+        if (tests == null) {
+            tests = TestRules.DEFAULT;
+        }
     }
 
     /**
@@ -63,10 +69,11 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
                                      @JsonProperty("initiative") InitiativeRules initiative,
                                      @JsonProperty("mediumWallThickness") Integer mediumWallThickness,
                                      @JsonProperty("thickWallThickness") Integer thickWallThickness,
-                                     @JsonProperty("campaignImageId") UUID campaignImageId) {
+                                     @JsonProperty("campaignImageId") UUID campaignImageId,
+                                     @JsonProperty("tests") TestRules tests) {
         return new SessionSettings(playersMoveAnyPc, playersAddTokens, playersDraw,
                 doorThickness == null ? DEFAULT_DOOR_THICKNESS : doorThickness, tokenSnap, initiative,
                 mediumWallThickness == null ? 0 : mediumWallThickness,
-                thickWallThickness == null ? 0 : thickWallThickness, campaignImageId);
+                thickWallThickness == null ? 0 : thickWallThickness, campaignImageId, tests);
     }
 }

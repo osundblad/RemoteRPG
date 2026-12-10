@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { GmView } from '../models';
+import { GmView, SheetRollKind } from '../models';
 import { BoardStore } from '../board.store';
 
 /**
@@ -39,6 +39,20 @@ export class TableCommands {
       id,
       label,
     });
+  }
+
+  /**
+   * Rolls from the sheet of a token's character (see {@link SheetRollKind}): a skill by its name, a stat by its id or a
+   * weapon's damage by the id of its gear. The server reads the value from the sheet and judges the test by the
+   * campaign's test rules; the result arrives in {@link BoardStore.rolls}.
+   */
+  sheetRoll(tokenId: string, kind: SheetRollKind, name: string): void {
+    this.store.send('sheet-roll', { tokenId, kind, name });
+  }
+
+  /** Shows a hidden roll of the dice log to everybody (GM). */
+  revealRoll(id: string): void {
+    this.store.send('reveal-roll', { id });
   }
 
   /** Points at a spot on the shown map for everybody. With {@code pull} the GM also moves everybody's view there. */

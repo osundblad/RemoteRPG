@@ -10,10 +10,12 @@ import { SheetWeaponList, WeaponRow } from './sheet-weapon-list';
     <app-sheet-weapon-list
       [rows]="rows()"
       [readOnly]="readOnly()"
+      [rolls]="rolls()"
       [describe]="describe"
       [skillValue]="value"
       (activeChange)="events.push(['active', $event])"
       (durabilityChange)="events.push(['durability', $event.weapon.id, $event.durability])"
+      (rolled)="events.push(['rolled', $event.kind, $event.name])"
     />
     <ng-template #value let-skill
       ><b>{{ skill.name }} {{ skill.value }}%</b></ng-template
@@ -23,6 +25,7 @@ import { SheetWeaponList, WeaponRow } from './sheet-weapon-list';
 class Host {
   readonly rows = input.required<WeaponRow<{ value: number }>[]>();
   readonly readOnly = input(false);
+  readonly rolls = input(false);
   readonly events: unknown[] = [];
   readonly describe = (g: Gear) => g.damage ?? '';
 }
@@ -50,9 +53,10 @@ const rows: WeaponRow<{ value: number }>[] = [
   { gear: weapon('Rock', { damage: '1D3', durabilityMax: 4, durability: 0 }), skill: null },
 ];
 
-function create(readOnly = false) {
+function create(readOnly = false, rolls = false) {
   const fixture = TestBed.createComponent(Host);
   fixture.componentRef.setInput('rows', rows);
+  fixture.componentRef.setInput('rolls', rolls);
   fixture.componentRef.setInput('readOnly', readOnly);
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
@@ -167,5 +171,28 @@ describe('SheetWeaponList', () => {
     expect(items().every((li) => li.querySelector<HTMLInputElement>('input')!.disabled)).toBe(true);
     expect(root.querySelector('app-stepper')).toBeNull();
     expect(root.querySelector('.durability .value')?.textContent).toBe('3/12');
+  });
+
+  it('rolls the attack and the damage of a weapon that is on, where the sheet rolls', () => {
+    const { items, events } = create(false, true);
+    const rollsOf = (li: Element) =>
+      [...li.querySelectorAll<HTMLButtonElement>('button.roll')].map((b) => b.title);
+
+    // The sword has its skill; the bow is off; the rock has no skill, so only its damage rolls.
+    expect(items().map(rollsOf)).toEqual([
+      ['Attack with Sword: roll Sword', 'Roll the damage of Sword: 1D8'],
+      [],
+      ['Roll the damage of Rock: 1D3'],
+    ]);
+    items()[0]
+      .querySelectorAll<HTMLButtonElement>('button.roll')
+      .forEach((b) => b.click());
+
+    expect(events).toEqual([
+      ['rolled', 'SKILL', 'Sword'],
+      ['rolled', 'DAMAGE', 'Sword'],
+    ]);
+    // A click on the name rolls; it does not put the weapon away.
+    expect(items()[0].querySelector<HTMLInputElement>('input[type=checkbox]')!.checked).toBe(true);
   });
 });

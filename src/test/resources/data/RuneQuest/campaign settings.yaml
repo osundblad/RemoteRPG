@@ -87,3 +87,14 @@ initiative:
   npc values gm only: true
   surprise: nothing
   round starts itself: false
+tests:
+  # d100 under the skill, or five times the stat; 01-05 always succeeds and 96-00 always fails
+  skill roll: d100
+  skill target: clamp($value, 5, 95)
+  stat roll: d100
+  stat target: clamp($value * 5, 5, 95)
+  compare: at most
+  levels:
+    Critical: { when: "$roll <= max(1, round($target / 20))", success: true }
+    Special: { when: $roll <= round($target / 5), success: true }
+    Fumble: { when: $roll >= 100 - floor((100 - $target) / 20), success: false }

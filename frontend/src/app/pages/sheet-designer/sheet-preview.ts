@@ -25,6 +25,11 @@ export class SheetPreview {
     return sheet ? Promise.resolve(sheet) : Promise.reject(new Error('No sheet to show'));
   }
 
+  /** A roll from the sheet, which the designer's read-only panel does not offer. */
+  sheetRoll(): void {
+    // Nothing: the designer has no dice log to roll in.
+  }
+
   /** The panel's window button, which the designer does not show. */
   openSheetWindow(): void {
     // Nothing: the designer has no board to open windows over.

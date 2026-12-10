@@ -1757,3 +1757,68 @@ test("an object's picture over the tokens turns see-through while a token is und
   await expect.poll(async () => (await roof()).equals(covered)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test("a click on a sheet's skill rolls the campaign's test, named for the PC, for everybody", async ({
+  browser,
+}) => {
+  const gmContext = await browser.newContext();
+  const playerContext = await browser.newContext();
+  const gm = await gmContext.newPage();
+  const player = await playerContext.newPage();
+
+  await gm.goto('/');
+  await createGame(gm, 'Sheet roll campaign');
+  await expectConnected(gm);
+
+  // The GM picks the tests of Drakar och Demoner on the Campaign page.
+  await gm.goto('/#/campaign');
+  const tests = gm.locator('details', { has: gm.getByRole('heading', { name: 'Tests' }) });
+  await tests.locator('summary').click();
+  await tests.getByLabel('Preset').selectOption('dod1987');
+  await expect(tests.getByLabel('Skill roll')).toHaveValue('1T20');
+  const save = tests.getByRole('button', { name: 'Save', exact: true });
+  await save.click();
+  await expect(save).toBeDisabled();
+  await gm.goto('/#/board');
+  await expectConnected(gm);
+
+  const joinCode = await joinCodeOf(gm);
+  await player.goto(`/#/join/${joinCode}`);
+  await joinAs(player, 'Alice');
+  await expectConnected(player);
+  await show(gm, 'People');
+  await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
+  await show(gm, 'PCs/NPCs');
+  await gm.getByRole('button', { name: 'New PC' }).click();
+  await gm.getByLabel('Name', { exact: true }).fill('Hero');
+  await gm.getByRole('button', { name: 'Add to board' }).click();
+  await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(1);
+  // The form closed, so the GM's Dice section shows its log again.
+  await gm.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+  // Alice gives her PC a sheet from a file, and clicks its skill.
+  await selectOnBoard(player, 'Hero', 'Hero (PC): double-click to edit');
+  await show(player, 'Sheet');
+  const sheet = player.locator('app-character-sheet-panel');
+  const chooser = player.waitForEvent('filechooser');
+  await sheet.getByRole('button', { name: 'Upload' }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: 'hero.yaml',
+    mimeType: 'application/yaml',
+    buffer: Buffer.from('skills:\n  Lyssna: 13\n'),
+  });
+  const skill = sheet.getByRole('button', { name: 'Lyssna', exact: true });
+  await expect(skill).toHaveAttribute('title', 'Roll Lyssna (13)');
+  await skill.click();
+
+  // Both see the roll, named for the PC, with what was rolled and how it went.
+  for (const page of [player, gm]) {
+    const roll = page.getByRole('list', { name: 'Rolls' }).getByRole('listitem').last();
+    await expect(roll.locator('.name')).toHaveText('Hero');
+    await expect(roll.locator('.label')).toHaveText('Lyssna 13:');
+    await expect(roll.locator('.notation')).toHaveText('1T20');
+    await expect(roll.locator('.total')).toHaveText(/Success|Failure/);
+  }
+});
