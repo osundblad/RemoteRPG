@@ -8,11 +8,12 @@ import java.util.Optional;
 import java.util.function.IntUnaryOperator;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
- * Evaluates the expressions of table entries: numbers, quoted strings, {@code + - * /}, parentheses, dice written as
- * players write them ({@code d20}, {@code 3d6}, {@code 1T10}: T is the Swedish way of writing d) and the dice
+ * Evaluates the expressions of table entries, and the formulas and rolls that use the same language: numbers, quoted
+ * strings, {@code + - * /}, parentheses, dice written as players write them ({@code d20}, {@code 3d6}, {@code 1T10}:
+ * T is the Swedish way of writing d), with what is done with them ({@code 4d6kh3}, {@code d6!}, {@code d10^},
+ * {@code 5d6cs>=6}; see {@link DiceTerm}) and the dice
  * functions {@code d(sides)}, {@code d2()} ... {@code d1000000()} (a die has at most {@link #MAX_SIDES} sides),
  * {@code nd(n, sides)}, {@code ndh(keep, n, sides)} and {@code ndl(keep, n, sides)} (the sum of the highest or lowest
  * {@code keep} of n dice: {@code ndl(2, 4, 6)}), plus {@code floor}, {@code ceil}, {@code round}, {@code abs},
@@ -55,9 +56,6 @@ public final class DiceExpression {
         String roll(String tag, VariableContext variables);
     }
 
-    /** Dice as players write them, after the number of dice: {@code d6}, {@code T10}. */
-    private static final Pattern DICE = Pattern.compile("[dDtT]\\d+");
-
     static final int MAX_LENGTH = 500;
     static final int MAX_DICE = 1000;
     static final int MAX_SIDES = 1_000_000;
@@ -94,6 +92,12 @@ public final class DiceExpression {
     private int nesting;
     /** How deep the expressions around this one nest, when it belongs to a table rolled inside one; else 0. */
     private final int outerNesting;
+    /**
+     * For each level of nesting, whether the operation last worked out there is a test: a comparison ({@code <=},
+     * {@code ==}, ...), {@code &&}, {@code ||} or {@code !}. Level 1 is the expression itself, so it says whether the
+     * whole expression is a test, whose 1 or 0 is a success or a failure.
+     */
+    private final boolean[] tests = new boolean[MAX_NESTING + 2];
 
     private DiceExpression(String text, IntUnaryOperator random, VariableContext context, TableRoller tables) {
         this.text = text;
@@ -148,6 +152,57 @@ public final class DiceExpression {
         return format(value);
     }
 
+    /**
+     * An expression read from the middle of a text: its {@code value} as written out, whether that is {@code text}
+     * rather than a number, whether the expression is a {@code test} (a comparison, {@code &&}, {@code ||} or
+     * {@code !} worked out last, whose 1 or 0 is a success or a failure), and where in the text it {@code end}s.
+     */
+    public record Part(String value, boolean text, boolean test, int end) {
+    }
+
+    /** Where an expression read from the middle of a text {@code end}s, and whether it is a {@code test}. */
+    public record Extent(int end, boolean test) {
+    }
+
+    /**
+     * Reads the expression that starts at {@code from} in {@code text}, as {@link #evaluatePart} does, but only checks
+     * it, as a branch not taken is checked: it rolls no dice, and fails only on what is wrong whatever the dice show
+     * (not on a division by zero, say).
+     *
+     * @throws IllegalArgumentException when no expression starts there, or it is wrong
+     */
+    public static Extent checkPart(String text, int from) {
+        if (text.length() > MAX_LENGTH) {
+            throw new IllegalArgumentException("Expression longer than %d characters".formatted(MAX_LENGTH));
+        }
+        DiceExpression expression = new DiceExpression(text, _ -> 1, VariableContext.newInstance(), null);
+        expression.pos = from;
+        expression.skipping++;
+        expression.conditional();
+        return new Extent(expression.pos, expression.tests[1]);
+    }
+
+    /**
+     * Evaluates the expression that starts at {@code from} in {@code text}, which ends where the text no longer goes
+     * on with it: in {@code d20+1 d6} after {@code d20+1}, and in {@code 1T6+1 sb: +T4} before {@code sb}. Variables
+     * and tables cannot be read. What follows is for the caller to read.
+     *
+     * @param random gives a number from 1 to its argument
+     * @throws IllegalArgumentException when no expression starts there, or it cannot be evaluated
+     */
+    public static Part evaluatePart(String text, int from, IntUnaryOperator random) {
+        if (text.length() > MAX_LENGTH) {
+            throw new IllegalArgumentException("Expression longer than %d characters".formatted(MAX_LENGTH));
+        }
+        DiceExpression expression = new DiceExpression(text, random, VariableContext.newInstance(), null);
+        expression.pos = from;
+        Object value = expression.conditional();
+        if (value instanceof String written && written.length() > MAX_TEXT_LENGTH) {
+            throw tooLong();
+        }
+        return new Part(format(value), value instanceof String, expression.tests[1], expression.pos);
+    }
+
     private Object conditional() {
         return nested(this::unnestedConditional);
     }
@@ -162,6 +217,7 @@ public final class DiceExpression {
             if (nesting > MAX_NESTING || outerNesting + nesting > MAX_TOTAL_NESTING) {
                 throw error("Nested too deep");
             }
+            tests[nesting] = false;
             return parser.get();
         } finally {
             nesting--;
@@ -181,6 +237,7 @@ public final class DiceExpression {
         Object whenTrue = branch(!chosen, this::conditional);
         expect(':');
         Object whenFalse = branch(chosen, this::conditional);
+        worked(false);
         return chosen ? whenTrue : whenFalse;
     }
 
@@ -190,6 +247,7 @@ public final class DiceExpression {
             boolean decided = truthy(value);
             Object right = branch(decided, this::and);
             value = bool(decided || truthy(right));
+            worked(true);
         }
         return value;
     }
@@ -200,6 +258,7 @@ public final class DiceExpression {
             boolean decided = !truthy(value);
             Object right = branch(decided, this::equality);
             value = bool(!decided && truthy(right));
+            worked(true);
         }
         return value;
     }
@@ -214,6 +273,7 @@ public final class DiceExpression {
             } else {
                 return value;
             }
+            worked(true);
         }
     }
 
@@ -231,6 +291,7 @@ public final class DiceExpression {
             } else {
                 return value;
             }
+            worked(true);
         }
     }
 
@@ -299,6 +360,7 @@ public final class DiceExpression {
             } else {
                 return value;
             }
+            worked(false);
         }
     }
 
@@ -316,6 +378,7 @@ public final class DiceExpression {
             } else {
                 return value;
             }
+            worked(false);
         }
     }
 
@@ -338,15 +401,26 @@ public final class DiceExpression {
 
     private Object unary() {
         if (accept('!')) {
-            return bool(!truthy(nested(this::unary)));
+            Object value = bool(!truthy(nested(this::unary)));
+            worked(true);
+            return value;
         }
         if (accept('-')) {
-            return -number(nested(this::unary));
+            Object value = -number(nested(this::unary));
+            worked(false);
+            return value;
         }
         if (accept('+')) {
-            return number(nested(this::unary));
+            Object value = number(nested(this::unary));
+            worked(false);
+            return value;
         }
         return primary();
+    }
+
+    /** Notes whether the operation just worked out at this level is a test. */
+    private void worked(boolean test) {
+        tests[nesting] = test;
     }
 
     private Object primary() {
@@ -358,6 +432,8 @@ public final class DiceExpression {
         if (accept('(')) {
             Object value = conditional();
             expect(')');
+            // In parentheses a test is still one: (d20 >= 10).
+            worked(tests[nesting + 1]);
             return value;
         }
         if (c == '\'' || c == '"') {
@@ -385,11 +461,12 @@ public final class DiceExpression {
             return numberOrDice();
         }
         if (Character.isLetter(c)) {
-            String name = identifier();
-            if (DICE.matcher(name).matches() && !next('(')) {
-                return functions.dice(1, name.substring(1));
+            DiceTerm.Read dice = dice();
+            if (dice != null && !nextAt(dice.end(), '(')) {
+                pos = dice.end();
+                return functions.dice(dice.term());
             }
-            return call(name);
+            return call(identifier());
         }
         throw error("Unexpected '%s'".formatted(c));
     }
@@ -458,31 +535,34 @@ public final class DiceExpression {
     }
 
     /**
-     * A number, or dice written as players write them: {@code 3d6}, {@code 1T10}. Something else after the number is
-     * left for the caller, to fail on as it did before dice could be written so.
+     * A number, or dice written as players write them: {@code 3d6}, {@code 1T10}, {@code 4d6kh3}. Something else after
+     * the number is left for the caller, to fail on as it did before dice could be written so.
      */
     private Object numberOrDice() {
-        int start = pos;
-        double number = numberLiteral();
-        boolean whole = text.substring(start, pos).chars().allMatch(Character::isDigit);
-        if (whole && pos < text.length() && "dDtT".indexOf(text.charAt(pos)) >= 0) {
-            int dice = pos;
-            String name = identifier();
-            if (DICE.matcher(name).matches()) {
-                if (number > MAX_DICE) {
-                    throw error("At most %d dice".formatted(MAX_DICE));
-                }
-                return functions.dice((int) number, name.substring(1));
-            }
-            pos = dice;
+        DiceTerm.Read dice = dice();
+        if (dice != null) {
+            pos = dice.end();
+            return functions.dice(dice.term());
         }
-        return number;
+        return numberLiteral();
     }
 
-    /** Whether the next character, after any space, is {@code c}; it is not read. */
-    private boolean next(char c) {
-        skipSpace();
-        return pos < text.length() && text.charAt(pos) == c;
+    /** The dice written here, if what is here is dice (see {@link DiceTerm#read}); null when it is not. */
+    private DiceTerm.Read dice() {
+        try {
+            return DiceTerm.read(text, pos);
+        } catch (IllegalArgumentException e) {
+            throw error(e.getMessage());
+        }
+    }
+
+    /** Whether the next character from {@code from}, after any space, is {@code c}; nothing is read. */
+    private boolean nextAt(int from, char c) {
+        int at = from;
+        while (at < text.length() && Character.isWhitespace(text.charAt(at))) {
+            at++;
+        }
+        return at < text.length() && text.charAt(at) == c;
     }
 
     private double numberLiteral() {

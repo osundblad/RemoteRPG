@@ -68,12 +68,17 @@ public class DiceRolls {
         String name = participants.findById(actor.participantId()).map(Participant::getDisplayName).orElse("?");
         List<DiceNotation.RolledRoll> results = List.of();
         List<RollDto.PcRoll> pcs = List.of();
-        if (cmd.rollsForPcs()) {
-            pcs = pcsOn(actor, sessionId, cmd.mapId()).stream()
-                    .map(token -> new RollDto.PcRoll(token.id(), token.label(), dice.roll(random).rolls()))
-                    .toList();
-        } else {
-            results = dice.roll(random).rolls();
+        try {
+            if (cmd.rollsForPcs()) {
+                pcs = pcsOn(actor, sessionId, cmd.mapId()).stream()
+                        .map(token -> new RollDto.PcRoll(token.id(), token.label(), dice.roll(random).rolls()))
+                        .toList();
+            } else {
+                results = dice.roll(random).rolls();
+            }
+        } catch (IllegalArgumentException e) {
+            // A formula the dice made impossible, such as a division by a die minus one that came up 1.
+            throw Errors.badRequest(e.getMessage());
         }
         String label = cmd.label() == null || cmd.label().isBlank() ? null : cmd.label().strip();
         if (label != null && label.length() > MAX_LABEL) {

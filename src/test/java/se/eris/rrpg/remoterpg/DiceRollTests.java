@@ -22,6 +22,7 @@ import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 import java.util.UUID;
@@ -51,6 +52,8 @@ class DiceRollTests {
     TokenCommands tokenCommands;
     @Autowired
     MapService maps;
+    @Autowired
+    JsonMapper json;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal alice;
@@ -103,6 +106,42 @@ class DiceRollTests {
         assertThat(filter.forPlayers(event)).isEqualTo(event);
         assertThat(rollsSeenBy(gm)).containsExactly(roll.id());
         assertThat(rollsSeenBy(bob)).containsExactly(roll.id());
+    }
+
+    @Test
+    void aRollMayBeAFormulaOrATest() {
+        RollDto formula = dice.roll(alice, sessionId, ordinary("\"Boon\" floor(2d6 / 2) + 10", false));
+        RollDto hit = dice.roll(alice, sessionId, ordinary("d100 <= 100", false));
+        RollDto miss = dice.roll(alice, sessionId, ordinary("d20 > 20", false));
+
+        assertThat(formula.results()).singleElement().satisfies(result -> {
+            assertThat(result.parts()).singleElement().satisfies(part -> {
+                assertThat(part.label()).isEqualTo("Boon");
+                assertThat(part.formula()).isTrue();
+                assertThat(part.terms()).singleElement().satisfies(term -> assertThat(term.dice()).hasSize(2));
+            });
+            assertThat(result.total()).isBetween(11, 16);
+        });
+        assertThat(hit.results()).singleElement().satisfies(result -> assertThat(result.success()).isTrue());
+        assertThat(miss.results()).singleElement().satisfies(result -> assertThat(result.success()).isFalse());
+    }
+
+    @Test
+    void aFormulaTheDiceMakeImpossibleIsRefused_andNotLogged() {
+        refused(() -> dice.roll(alice, sessionId, ordinary("1 / (d1 - 1)", false)), HttpStatus.BAD_REQUEST,
+                "Division by zero");
+
+        assertThat(rollsSeenBy(gm)).isEmpty();
+    }
+
+    @Test
+    void theLogSendsOnlyWhatARollHas() {
+        String plain = json.writeValueAsString(dice.roll(alice, sessionId, ordinary("2d6+1", false)));
+        String kept = json.writeValueAsString(dice.roll(alice, sessionId, ordinary("4d6kh3", false)));
+
+        assertThat(plain).doesNotContain("dropped", "exploded", "successes", "compared", "formula", "success",
+                "\"text\"");
+        assertThat(kept).contains("\"dropped\":[");
     }
 
     @Test
@@ -210,7 +249,7 @@ class DiceRollTests {
 
     @Test
     void diceThatCannotBeReadAreRefused() {
-        refused(() -> dice.roll(alice, sessionId, ordinary("2d6*2", false)), HttpStatus.BAD_REQUEST, "Unexpected '*'");
+        refused(() -> dice.roll(alice, sessionId, ordinary("2d6, 2", false)), HttpStatus.BAD_REQUEST, "Unexpected ','");
         refused(() -> dice.roll(alice, sessionId, ordinary(null, false)), HttpStatus.BAD_REQUEST, "Enter dice");
         assertThat(rollsSeenBy(gm)).isEmpty();
     }

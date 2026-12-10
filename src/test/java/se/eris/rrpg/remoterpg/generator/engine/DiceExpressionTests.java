@@ -331,13 +331,14 @@ class DiceExpressionTests {
         }
     }
 
-    /** The dice that a record of the dice is told did not count. */
+    /** What a record of the dice is told of the dice written together. */
     @Nested
-    class DroppedDice {
+    class RecordedDice {
 
-        private final java.util.List<String> dropped = new java.util.ArrayList<>();
+        private final java.util.List<String> rolled = new java.util.ArrayList<>();
         private int next;
 
+        /** Evaluates with the faces given, telling each term rolled as its dice, the dropped ones in brackets. */
         private String eval(String expression, int... faces) {
             return DiceExpression.evaluate(expression, new DiceRecord() {
                 @Override
@@ -346,8 +347,13 @@ class DiceExpressionTests {
                 }
 
                 @Override
-                public void dropped(int sides, int face) {
-                    dropped.add("d" + sides + ":" + face);
+                public void rolled(DiceTerm.Rolled dice) {
+                    java.util.List<String> shown = new java.util.ArrayList<>();
+                    for (int i = 0; i < dice.faces().size(); i++) {
+                        String face = String.valueOf(dice.faces().get(i));
+                        shown.add(dice.dropped().contains(i) ? "(" + face + ")" : face);
+                    }
+                    rolled.add(dice.term() + ":" + String.join(",", shown) + "=" + dice.value());
                 }
             });
         }
@@ -355,19 +361,121 @@ class DiceExpressionTests {
         @Test
         void theLowerOfTheHighestKeptAreDropped() {
             assertThat(eval("ndh(1, 2, 20) + 3", 7, 15)).isEqualTo("18");
-            assertThat(dropped).containsExactly("d20:7");
+            assertThat(rolled).containsExactly("2d20kh1:(7),15=15");
         }
 
         @Test
         void theHigherOfTheLowestKeptAreDropped() {
             assertThat(eval("ndl(2, 4, 6)", 6, 2, 5, 1)).isEqualTo("3");
-            assertThat(dropped).containsExactly("d6:5", "d6:6");
+            assertThat(rolled).containsExactly("4d6kl2:(6),2,(5),1=3");
         }
 
         @Test
-        void diceThatAllCountAreNotDropped() {
-            assertThat(eval("nd(2, 6) + 2d4 + ndh(2, 2, 8)", 1, 2, 3, 4, 5, 6)).isEqualTo("21");
-            assertThat(dropped).isEmpty();
+        void everyWayOfWritingDiceIsTold() {
+            assertThat(eval("nd(2, 6) + 2d4 + ndh(2, 2, 8) + d(4) + d4() + T4", 1, 2, 3, 4, 5, 6, 1, 2, 3))
+                    .isEqualTo("27");
+            assertThat(rolled).containsExactly("2d6:1,2=3", "2d4:3,4=7", "2d8kh2:5,6=11", "1d4:1=1", "1d4:2=2",
+                    "1d4:3=3");
+        }
+
+        @Test
+        void theShortFormsAreTold() {
+            assertThat(eval("4d6kh3 + d6!", 3, 6, 1, 5, 6, 2)).isEqualTo("22");
+            assertThat(rolled).containsExactly("4d6kh3:3,6,(1),5=14", "1d6!:6,2=8");
+        }
+
+        @Test
+        void aBranchNotTakenTellsNothing() {
+            assertThat(eval("1 ? 2 : 4d6kh3", 1)).isEqualTo("2");
+            assertThat(rolled).isEmpty();
+        }
+    }
+
+    /** The short forms of DiceTerm, in expressions. */
+    @Nested
+    class ShortForms {
+
+        @ParameterizedTest(name = "[{0}] is {1}")
+        @CsvSource(delimiter = '|', value = {
+                "4d6kh3|18", "2d20kl1 + 5|25", "4d6dl1 * 2|36", "5d6cs>=6|5", "5d6cs>=6 >= 3|1",
+                "d6! != 3|1", "2T20KL1|20", "max(2d20kh1, 5)|20", "1 ? 3d6kh2 : 0|12"})
+        void areDiceToo(String expression, String value) {
+            assertThat(eval(expression)).isEqualTo(value);
+        }
+
+        @Test
+        void explodingDiceRollOnAtTheirHighest() {
+            int[] faces = {6, 6, 2, 3};
+            int[] next = {0};
+            assertThat(DiceExpression.evaluate("2d6!", _ -> faces[next[0]++])).isEqualTo("17");
+            next[0] = 0;
+            assertThat(DiceExpression.evaluate("2d6^", _ -> faces[next[0]++])).isEqualTo("15");
+        }
+
+        @Test
+        void aComparisonAfterExplodingDiceIsStillOne() {
+            assertThat(DiceExpression.evaluate("d6!=4", _ -> 4)).isEqualTo("0");
+            assertThat(DiceExpression.evaluate("d6! == 4", _ -> 4)).isEqualTo("1");
+        }
+
+        @Test
+        void whatCannotBeDoneWithTheDiceIsAnErrorOfTheExpression() {
+            assertThatThrownBy(() -> eval("4d6kh5")).hasMessage("4 dice cannot keep 5 in expression [4d6kh5]");
+            assertThatThrownBy(() -> eval("1 ? 1 : d1!")).hasMessageContaining("A die of one side cannot explode");
+        }
+    }
+
+    /** An expression read from the middle of a text, as the dice log reads its formulas. */
+    @Nested
+    class Parts {
+
+        @ParameterizedTest(name = "[{0}] from {1} ends at {2}")
+        @CsvSource(delimiter = '|', value = {
+                "d20 d20|0|4", "d20 d20|4|7", "1T6+1 sb: +T4|0|6", "2d6*2 d4|0|6", "(1 + 2) x|0|8",
+                "d20 > 10 ? 'hit' : 'miss' 3|0|26"})
+        void endsWhereTheTextNoLongerGoesOn(String text, int from, int end) {
+            assertThat(DiceExpression.evaluatePart(text, from, MAX).end()).isEqualTo(end);
+            assertThat(DiceExpression.checkPart(text, from).end()).isEqualTo(end);
+        }
+
+        @ParameterizedTest(name = "[{0}] is a test: {1}")
+        @CsvSource(delimiter = '|', value = {
+                "d20 >= 15|true", "d100 <= 45|true", "(d20 > 1)|true", "d6 == 6 && d6 != 1|true", "!d6|true",
+                "d20 + 5|false", "d20 >= 15 ? 1 : 0|false", "(d20 > 1) + 1|false", "-(d6 > 1)|false",
+                "max(d6 > 1, 0)|false", "5d6cs>=6|false"})
+        void tellsWhetherTheExpressionIsATest(String text, boolean test) {
+            assertThat(DiceExpression.evaluatePart(text, 0, MAX).test()).isEqualTo(test);
+            assertThat(DiceExpression.checkPart(text, 0).test()).isEqualTo(test);
+        }
+
+        @Test
+        void givesTheValueAndWhetherItIsText() {
+            assertThat(DiceExpression.evaluatePart("d20 >= 15 ? 'hit' : 'miss'", 0, MAX))
+                    .isEqualTo(new DiceExpression.Part("hit", true, false, 26));
+            assertThat(DiceExpression.evaluatePart("d6 / 4", 0, MAX))
+                    .isEqualTo(new DiceExpression.Part("1.5", false, false, 6));
+        }
+
+        @Test
+        void checkingRollsNoDiceAndFailsOnlyOnWhatIsAlwaysWrong() {
+            assertThat(DiceExpression.checkPart("d20 / (d4 - 1)", 0).end()).isEqualTo(14);
+            assertThatThrownBy(() -> DiceExpression.checkPart("floor(", 0))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> DiceExpression.checkPart("$[table]", 0))
+                    .hasMessageContaining("Tables cannot be rolled here");
+        }
+
+        @Test
+        void readsNoVariables() {
+            assertThatThrownBy(() -> DiceExpression.evaluatePart("$STY + d6", 0, MAX))
+                    .hasMessage("The variable STY is not set");
+        }
+
+        @Test
+        void refusesWhatIsTooLong() {
+            String text = "1+".repeat(300) + "1";
+            assertThatThrownBy(() -> DiceExpression.evaluatePart(text, 0, MAX)).hasMessageContaining("longer than");
+            assertThatThrownBy(() -> DiceExpression.checkPart(text, 0)).hasMessageContaining("longer than");
         }
     }
 
@@ -396,7 +504,8 @@ class DiceExpressionTests {
     void refusesAnythingElse() {
         for (String bad : new String[]{"", "d(0)", "java.lang.System.exit(0)", "foo()", "1 +", "(1", "'open",
                 "1 / 0", "nd(5000, 6)", "d6x", "2dx", "1.5d6", "1; 2", "clamp(5, 1)", "clamp(5, 9, 1)", "$",
-                "5000d6", "d0", "2T0", "d10000000"}) {
+                "5000d6", "d0", "2T0", "d10000000", "4d6kh5", "d1!", "d6!!", "d6^!", "2d6kh1kl1", "2d6cs>5cs<2",
+                "d6cs"}) {
             assertThatThrownBy(() -> eval(bad)).as(bad).isInstanceOf(IllegalArgumentException.class);
         }
     }

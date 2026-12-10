@@ -10,6 +10,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { Roll, RolledPart, RolledTerm, RollResult } from '../../core/models';
 import { keyLabel, MAX_CUSTOM_DICE, SettingsService } from '../../core/settings.service';
 import { BoardActions } from '../../pages/board/board-actions';
@@ -29,7 +30,7 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
  */
 @Component({
   selector: 'app-dice-panel',
-  imports: [Icon, DescriptionTip, TableRoller],
+  imports: [Icon, DescriptionTip, TableRoller, NgTemplateOutlet],
   host: {
     '[class.compact]': 'compact()',
     '[class.folded]': 'folded()',
@@ -39,6 +40,12 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
     '(window:blur)': 'onBlur()',
   },
   template: `
+    <!-- What came up: a die dropped is struck out, a die that succeeded stands out. -->
+    <ng-template #pieces let-pieces>
+      @for (piece of pieces; track $index) {
+        <span [class]="piece.mark ?? ''" [attr.title]="markTitle(piece)">{{ piece.text }}</span>
+      }
+    </ng-template>
     <ol #log class="log" aria-label="Rolls" aria-live="polite" (scroll)="onLogScroll()">
       @for (roll of rolls(); track roll.id) {
         <li
@@ -82,9 +89,14 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
                 <li class="pc-line">
                   <span class="pc ellipsis" [title]="pc.name">{{ pc.name }}</span>
                   @for (result of pc.results; track $index; let first = $first) {
-                    <span class="dice" [class.later]="!first">{{ describe(result) }}</span>
+                    <span class="dice" [class.later]="!first"
+                      ><ng-container
+                        *ngTemplateOutlet="pieces; context: { $implicit: describe(result) }"
+                    /></span>
                     <strong
                       class="total"
+                      [class.success]="result.success === true"
+                      [class.failure]="result.success === false"
                       [attr.aria-label]="pc.name + ' total ' + totalOf(result)"
                       >{{ totalOf(result) }}</strong
                     >
@@ -96,20 +108,34 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
             <ul class="lines" aria-label="Separate rolls">
               @for (result of roll.results; track $index) {
                 <li class="result">
-                  <span class="dice">{{ describe(result) }}</span>
-                  <strong class="total" [attr.aria-label]="'Total ' + totalOf(result)">{{
-                    totalOf(result)
-                  }}</strong>
+                  <span class="dice"
+                    ><ng-container
+                      *ngTemplateOutlet="pieces; context: { $implicit: describe(result) }"
+                  /></span>
+                  <strong
+                    class="total"
+                    [class.success]="result.success === true"
+                    [class.failure]="result.success === false"
+                    [attr.aria-label]="'Total ' + totalOf(result)"
+                    >{{ totalOf(result) }}</strong
+                  >
                 </li>
               }
             </ul>
           } @else {
             @for (result of roll.results; track $index) {
               <div class="result">
-                <span class="dice">{{ describe(result) }}</span>
-                <strong class="total" [attr.aria-label]="'Total ' + totalOf(result)">{{
-                  totalOf(result)
-                }}</strong>
+                <span class="dice"
+                  ><ng-container
+                    *ngTemplateOutlet="pieces; context: { $implicit: describe(result) }"
+                /></span>
+                <strong
+                  class="total"
+                  [class.success]="result.success === true"
+                  [class.failure]="result.success === false"
+                  [attr.aria-label]="'Total ' + totalOf(result)"
+                  >{{ totalOf(result) }}</strong
+                >
               </div>
             }
           }
@@ -124,6 +150,7 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
         class="notation-field"
         aria-label="Dice"
         placeholder="2d6+1"
+        title="Dice such as 2d6+1, 4d6kh3 (keep the highest 3), d6! (exploding), 5d6cs>=6 (count the sixes) or d20+5 >= 15 (a test). See the help page for more."
         maxlength="200"
         autocomplete="off"
         spellcheck="false"
@@ -323,6 +350,20 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
     }
     .total {
       font-size: var(--text-xl);
+    }
+    .total.success {
+      color: var(--success);
+    }
+    .total.failure {
+      color: var(--error);
+    }
+    .dropped {
+      color: var(--muted);
+      text-decoration: line-through;
+    }
+    .success {
+      color: var(--accent-text);
+      font-weight: bold;
     }
     .empty {
       opacity: 0.7;
@@ -542,13 +583,18 @@ export class DicePanel {
   }
 
   /** What came up; nothing for a card drawn, which shows as its total. */
-  protected describe(result: RollResult): string {
-    return cardDrawn(result) === null ? describeParts(result.parts) : '';
+  protected describe(result: RollResult): RollPiece[] {
+    return cardDrawn(result) === null ? describeParts(result.parts) : [];
   }
 
-  /** The total, or the card drawn ("K♠"). */
+  /** What a marked die means, as its tooltip. */
+  protected markTitle(piece: RollPiece): string | null {
+    return piece.mark ? MARK_TITLES[piece.mark] : null;
+  }
+
+  /** The total, the card drawn ("K♠"), whether a test succeeded, or a formula's text. */
   protected totalOf(result: RollResult): string {
-    return cardDrawn(result) ?? String(result.total);
+    return outcomeOf(result);
   }
 
   protected timeOf(roll: Roll): string {
@@ -572,26 +618,112 @@ export function rollTime(at: string): string {
  */
 export function cardDrawn(result: RollResult): string | null {
   const [part, ...others] = result.parts;
-  return part && !others.length && part.label && !part.terms.length ? part.label : null;
+  return part && !others.length && part.label && !part.terms.length && !part.formula
+    ? part.label
+    : null;
 }
 
 /**
- * What came up, term by term: dice in brackets, numbers as they are, each part after its name. For example
- * "[2, 5] + 1 sb: [3]" for "2T6+1 sb: +T4".
+ * The total of a result as the log shows it: the card drawn ("K♠"), Success or Failure for a test, a formula's text,
+ * or the number.
  */
-export function describeParts(parts: readonly RolledPart[]): string {
-  return parts
-    .map((part) => {
-      const terms = part.terms.map((term, i) => describeTerm(term, i === 0)).join(' ');
-      return part.label ? `${part.label}: ${terms}` : terms;
-    })
-    .join(' ');
+export function outcomeOf(result: RollResult): string {
+  const card = cardDrawn(result);
+  if (card !== null) {
+    return card;
+  }
+  if (result.success != null) {
+    return result.success ? 'Success' : 'Failure';
+  }
+  return result.text ?? String(result.total);
 }
 
-function describeTerm(term: RolledTerm, first: boolean): string {
-  const shown = term.sides > 0 ? `[${term.dice.join(', ')}]` : String(Math.abs(term.value));
-  if (term.sign < 0) {
-    return `- ${shown}`;
-  }
-  return first ? shown : `+ ${shown}`;
+/** A piece of what came up: text, or one die that was dropped or that succeeded, which shows so. */
+export interface RollPiece {
+  text: string;
+  mark?: 'dropped' | 'success';
+}
+
+/** What a marked die means. */
+const MARK_TITLES: Readonly<Record<NonNullable<RollPiece['mark']>, string>> = {
+  dropped: 'Dropped: does not count',
+  success: 'A success',
+};
+
+/** How the operators of tests are shown. */
+const OPERATORS: Readonly<Record<string, string>> = { '<=': '≤', '>=': '≥', '!=': '≠', '==': '=' };
+
+/**
+ * What came up, term by term: dice in brackets, numbers as they are, each part after its name (sent with its colon
+ * when it was written with one), a die that exploded with a "!". A sum's terms have their signs ("[2, 5] + 1 sb: [3]"
+ * for "2T6+1 sb: +T4"); a formula shows the dice it rolled ("[3, 4]" for "2d6*2"), with its value when the roll has
+ * other parts; a test of a sum what it was compared with ("[12] + 5 (17) ≥ 15").
+ */
+export function describeParts(parts: readonly RolledPart[]): RollPiece[] {
+  const pieces: RollPiece[] = [];
+  const add = (text: string, mark?: RollPiece['mark']) => {
+    const last = pieces.at(-1);
+    if (!mark && last && !last.mark) {
+      last.text += text;
+    } else {
+      pieces.push(mark ? { text, mark } : { text });
+    }
+  };
+  parts.forEach((part, p) => {
+    if (p > 0) {
+      add(' ');
+    }
+    if (part.label) {
+      add(part.terms.length ? `${part.label} ` : part.label);
+    }
+    describeTerms(part.terms, !!part.formula, add);
+    if (part.formula && parts.length > 1) {
+      add(part.terms.length ? ` (${part.total})` : ` ${part.total}`);
+    }
+    const compared = part.compared;
+    if (compared) {
+      if (part.terms.length > 1) {
+        add(` (${part.total})`);
+      }
+      add(` ${OPERATORS[compared.operator] ?? compared.operator} `);
+      describeTerms(compared.terms, false, add);
+      if (compared.terms.length > 1) {
+        add(` (${compared.total})`);
+      }
+    }
+  });
+  return pieces;
+}
+
+/** Terms one after the other: a sum's with their signs, a formula's dice side by side. */
+function describeTerms(
+  terms: readonly RolledTerm[],
+  formula: boolean,
+  add: (text: string, mark?: RollPiece['mark']) => void,
+): void {
+  terms.forEach((term, i) => {
+    if (formula) {
+      add(i === 0 ? '' : ' ');
+    } else if (term.sign < 0) {
+      add(i === 0 ? '- ' : ' - ');
+    } else if (i > 0) {
+      add(' + ');
+    }
+    if (term.sides <= 0) {
+      add(String(Math.abs(term.value)));
+      return;
+    }
+    const dropped = new Set(term.dropped ?? []);
+    const exploded = new Set(term.exploded ?? []);
+    const successes = new Set(term.successes ?? []);
+    add('[');
+    term.dice.forEach((face, d) => {
+      if (d > 0) {
+        add(', ');
+      }
+      const text = exploded.has(d) ? `${face}!` : String(face);
+      add(text, dropped.has(d) ? 'dropped' : successes.has(d) ? 'success' : undefined);
+    });
+    add(']');
+  });
 }

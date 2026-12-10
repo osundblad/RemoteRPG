@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Roll, RollResult } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
-import { cardDrawn, describeParts, DicePanel, rollTime } from './dice-panel';
+import { cardDrawn, describeParts, DicePanel, outcomeOf, rollTime } from './dice-panel';
 
 const alice = 'p-alice';
 
@@ -89,11 +89,47 @@ describe('DicePanel', () => {
     expect(items[0].querySelector('.dice')?.textContent).toBe('[2, 5] + 1');
     expect(items[0].querySelector('.total')?.textContent?.trim()).toBe('8');
     expect(items[0].querySelector('.hidden-mark')).toBeNull();
+    // The field tells what may be written in it.
+    expect(el.querySelector('input[aria-label="Dice"]')?.getAttribute('title')).toContain('4d6kh3');
     // The viewer's own rolls read "You"; a hidden roll is marked.
     expect(items[1].querySelector('.name')?.textContent).toBe('You');
     expect(items[1].querySelector('.hidden-mark')?.getAttribute('aria-label')).toBe(
       'Seen only by the GM and the roller',
     );
+  });
+
+  it('strikes out a die dropped and colours the outcome of a test', () => {
+    const { el } = setup([
+      roll({
+        notation: '2d20kh1 >= 15',
+        results: [
+          {
+            parts: [
+              {
+                label: null,
+                terms: [{ sign: 1, count: 2, sides: 20, dice: [7, 16], value: 16, dropped: [0] }],
+                total: 16,
+                compared: {
+                  operator: '>=',
+                  terms: [{ sign: 1, count: 0, sides: 0, dice: [], value: 15 }],
+                  total: 15,
+                },
+              },
+            ],
+            total: 1,
+            success: true,
+          },
+        ],
+      }),
+    ]);
+    const item = el.querySelector('li.roll')!;
+    expect(item.querySelector('.dice')?.textContent).toBe('[7, 16] ≥ 15');
+    const dropped = item.querySelector('.dice .dropped');
+    expect(dropped?.textContent).toBe('7');
+    expect(dropped?.getAttribute('title')).toBe('Dropped: does not count');
+    const total = item.querySelector('.total')!;
+    expect(total.textContent?.trim()).toBe('Success');
+    expect(total.classList).toContain('success');
   });
 
   it('says what a roll was for before what was rolled, when it says', () => {
@@ -500,12 +536,36 @@ describe('cardDrawn', () => {
     ).toBeNull();
     expect(cardDrawn({ parts: [{ label: null, terms: [], total: 0 }], total: 0 })).toBeNull();
   });
+
+  it('is not a formula that rolled no dice', () => {
+    expect(
+      cardDrawn({ parts: [{ label: 'Bonus', terms: [], total: 3, formula: true }], total: 3 }),
+    ).toBeNull();
+  });
+});
+
+describe('outcomeOf', () => {
+  it('is the total, Success or Failure for a test, or the text of a formula', () => {
+    expect(outcomeOf(die(20, 12))).toBe('12');
+    expect(outcomeOf({ ...die(100, 30), total: 1, success: true })).toBe('Success');
+    expect(outcomeOf({ ...die(100, 60), total: 0, success: false })).toBe('Failure');
+    expect(outcomeOf({ ...die(20, 15), text: 'hit' })).toBe('hit');
+    expect(outcomeOf({ parts: [{ label: 'K♠', terms: [], total: 52 }], total: 52 })).toBe('K♠');
+  });
 });
 
 describe('describeParts', () => {
+  /** The pieces as text, a die dropped in ~...~ and a success in *...*. */
+  const shown = (parts: Parameters<typeof describeParts>[0]) =>
+    describeParts(parts)
+      .map((p) =>
+        p.mark === 'dropped' ? `~${p.text}~` : p.mark === 'success' ? `*${p.text}*` : p.text,
+      )
+      .join('');
+
   it('shows subtracted terms and named parts', () => {
     expect(
-      describeParts([
+      shown([
         {
           label: null,
           terms: [
@@ -515,11 +575,110 @@ describe('describeParts', () => {
           total: 2,
         },
         {
-          label: 'sb',
+          label: 'sb:',
           terms: [{ sign: 1, count: 1, sides: 4, dice: [3], value: 3 }],
           total: 3,
         },
       ]),
     ).toBe('[4] - 2 sb: [3]');
+  });
+
+  it('strikes out the dice dropped and marks those that exploded', () => {
+    expect(
+      shown([
+        {
+          label: null,
+          terms: [{ sign: 1, count: 4, sides: 6, dice: [3, 6, 1, 5], value: 14, dropped: [2] }],
+          total: 14,
+        },
+      ]),
+    ).toBe('[3, 6, ~1~, 5]');
+    expect(
+      shown([
+        {
+          label: 'Three d6:',
+          terms: [
+            { sign: 1, count: 3, sides: 6, dice: [5, 5, 4, 5, 1], value: 20, exploded: [0, 1] },
+          ],
+          total: 20,
+        },
+      ]),
+    ).toBe('Three d6: [5!, 5!, 4, 5, 1]');
+  });
+
+  it('marks the dice that succeed', () => {
+    const pieces = describeParts([
+      {
+        label: null,
+        terms: [{ sign: 1, count: 3, sides: 6, dice: [6, 3, 6], value: 2, successes: [0, 2] }],
+        total: 2,
+      },
+    ]);
+    expect(pieces).toEqual([
+      { text: '[' },
+      { text: '6', mark: 'success' },
+      { text: ', 3, ' },
+      { text: '6', mark: 'success' },
+      { text: ']' },
+    ]);
+  });
+
+  it('shows the dice a formula rolled, and its value beside other parts', () => {
+    const formula = {
+      label: null,
+      terms: [
+        { sign: 1, count: 2, sides: 6, dice: [3, 4], value: 7 },
+        { sign: 1, count: 1, sides: 4, dice: [2], value: 2 },
+      ],
+      total: 16,
+      formula: true,
+    };
+    expect(shown([formula])).toBe('[3, 4] [2]');
+    expect(
+      shown([
+        formula,
+        { label: 'sb:', terms: [{ sign: 1, count: 0, sides: 0, dice: [], value: 2 }], total: 2 },
+      ]),
+    ).toBe('[3, 4] [2] (16) sb: 2');
+    expect(shown([{ label: 'Bonus', terms: [], total: 3, formula: true }, formula])).toBe(
+      'Bonus 3 [3, 4] [2] (16)',
+    );
+  });
+
+  it('shows what a test compared', () => {
+    expect(
+      shown([
+        {
+          label: null,
+          terms: [
+            { sign: 1, count: 1, sides: 20, dice: [12], value: 12 },
+            { sign: 1, count: 0, sides: 0, dice: [], value: 5 },
+          ],
+          total: 17,
+          compared: {
+            operator: '>=',
+            terms: [{ sign: 1, count: 0, sides: 0, dice: [], value: 15 }],
+            total: 15,
+          },
+        },
+      ]),
+    ).toBe('[12] + 5 (17) ≥ 15');
+    expect(
+      shown([
+        {
+          label: null,
+          terms: [{ sign: 1, count: 1, sides: 20, dice: [3], value: 3 }],
+          total: 3,
+          compared: {
+            operator: '<',
+            terms: [
+              { sign: 1, count: 1, sides: 20, dice: [9], value: 9 },
+              { sign: -1, count: 0, sides: 0, dice: [], value: -1 },
+            ],
+            total: 8,
+          },
+        },
+      ]),
+    ).toBe('[3] < [9] - 1 (8)');
   });
 });
