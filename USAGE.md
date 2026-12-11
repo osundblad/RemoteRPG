@@ -1018,7 +1018,7 @@ so does taking another tool.
 
 **Wall ends**: under the thickness, a row of three more choices sets how new walls' (and secret doors') free ends are
 drawn: **flat, right at the end** (butt), **round** (a half circle as wide as the wall), or **flat, half the wall's
-width past the end** (square). Picking one picks the wall tool too. Walls alike (color, thickness and ends) that meet end to end
+width past the end** (square, the first time). Picking one picks the wall tool too, and this browser remembers it for next time. Walls alike (color, thickness and ends) that meet end to end
 are drawn as one line round their corners, so only a run's free ends get the end chosen, and its corners are round
 with round ends and sharp with flat ones; a room's walls all round have no ends at all. Where a wall runs on into a
 door or window (the opening is in that wall), its end there is cut flat, whatever its ends: a door sits in that

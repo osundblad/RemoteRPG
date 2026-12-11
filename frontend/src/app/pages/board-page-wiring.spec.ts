@@ -341,23 +341,23 @@ describe('BoardPage wiring', () => {
     vi.restoreAllMocks();
   });
 
-  it('draws walls ending as picked in the toolbar, round until then', async () => {
+  it('draws walls ending as picked in the toolbar, flat half the width past the end until then', async () => {
     const { fixture, canvas, socket, child } = await setup();
     const wall = { kind: 'WALL', x1: 0, y1: 0, x2: 140, y2: 0 };
     canvas.wallDrawn.emit(wall);
     expect(socket.bodies.at(-1)).toEqual([
       'map/m1/wall/add',
-      expect.objectContaining({ cap: 'ROUND' }),
+      expect.objectContaining({ cap: 'SQUARE' }),
     ]);
 
-    child(BoardToolbar).wallCap.set('SQUARE');
+    child(BoardToolbar).wallCap.set('ROUND');
     fixture.detectChanges();
     canvas.wallDrawn.emit(wall);
     canvas.wallsDrawn.emit({ kind: 'WALL', segments: [wall] });
 
     expect(socket.bodies.slice(-2)).toEqual([
-      ['map/m1/wall/add', expect.objectContaining({ cap: 'SQUARE' })],
-      ['map/m1/wall/add-many', expect.objectContaining({ cap: 'SQUARE' })],
+      ['map/m1/wall/add', expect.objectContaining({ cap: 'ROUND' })],
+      ['map/m1/wall/add-many', expect.objectContaining({ cap: 'ROUND' })],
     ]);
   });
 
