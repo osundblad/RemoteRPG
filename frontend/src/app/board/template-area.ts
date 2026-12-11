@@ -11,11 +11,18 @@ export const DEFAULT_CONE_DEGREES = 53;
 /** The most squares an area may reach (radius, length or side), as the server takes it. */
 export const MAX_TEMPLATE_SQUARES = 100;
 
-/** How wide a line area is, in squares. */
-const LINE_WIDTH = 1;
 /** Points tried across and down each square, to tell whether at least half of it is covered. */
 const SAMPLES = 6;
 const EPS = 1e-6;
+/** How wide a line area is, in squares. */
+const LINE_WIDTH = 1;
+/**
+ * How far a line area's middle line is moved off a grid line it would run along (down, and right), in squares: so
+ * that it takes the row below or the column to the right, not both.
+ */
+const LINE_NUDGE = 1e-4;
+/** How long a stretch of a cone's middle line a square must hold to count, in squares: not a corner touched. */
+const MIN_CROSSING = 1e-3;
 
 /**
  * Where an area starts: a point (a grid corner, or the middle of a square's side, or anywhere with Alt), or the
@@ -83,7 +90,7 @@ interface Box {
 /**
  * Where an area pressed at {@code point} starts: on a PC's or NPC's disc (but for a square), its footprint; with Alt,
  * the pointer itself; else the nearest grid corner (a circle, a square), or the nearest grid corner or middle of a
- * square's side (a cone, a line area: from a side's middle a cone's first square is half covered).
+ * square's side (a cone, a line area: from a side's middle one points straight along a row or column).
  */
 export function templateOrigin(
   shape: TemplateShape,
@@ -165,9 +172,10 @@ function rawSize(
   }
   const col = Math.floor(p.x);
   const row = Math.floor(p.y);
+  const trueDistance = measuredTrue(shape, rules.diagonals);
   if (shape === 'CIRCLE' && origin.size) {
     const box = footprintBox(origin, square);
-    if (free || rules.diagonals === 'TRUE_DISTANCE') {
+    if (free || trueDistance) {
       const far = distanceToBox(p, box);
       return free ? far : Math.round(far);
     }
@@ -179,7 +187,7 @@ function rawSize(
   }
   const apex = shape === 'CIRCLE' ? origin : apexOf(origin, pointer, square);
   const a = { x: apex.x / square, y: apex.y / square };
-  if (free || rules.diagonals === 'TRUE_DISTANCE') {
+  if (free || trueDistance) {
     const far = Math.hypot(p.x - a.x, p.y - a.y);
     return free ? far : Math.round(far);
   }
@@ -187,11 +195,15 @@ function rawSize(
 }
 
 /**
- * The squares an area covers. One rule for every shape, so an area agrees with the ruler: under "each counts 1" and
- * "alternate", a square is within reach when the ruler would count it within the size (a circle is then a block, or an
- * octagon); under true distance, by the shape itself. A cone (its angle the campaign's) and a line area (a square
- * wide) also take only the squares at least half inside their shape; a square takes those at least half inside it. A
- * circle from a token grows out from its footprint, whose own squares it leaves out.
+ * The squares an area covers. How far it reaches agrees with the ruler: under "each counts 1" and "alternate", a square
+ * is within reach when the ruler would count it within the size; under true distance, as far as it really is. A circle
+ * under "each counts 1" is measured as far as it really is too (else it would be a block of squares), so it is round,
+ * taking the squares at least half inside it (D&D 5e's rule); under "alternate" it is an octagon (Pathfinder's burst).
+ * A square takes the squares at least half inside it. A cone (its angle the campaign's) takes those at least half
+ * inside its angle, and those its middle line runs through, so it never misses the squares at its point. A line area,
+ * a square wide, takes the squares whose middles are within half a square of its middle line, beyond its start (along
+ * a grid line, the row below it or the column to its right), so it is as many squares long as its size. A circle from
+ * a token grows out from its footprint, whose own squares it leaves out.
  */
 export function templateArea(
   template: Template,
@@ -201,7 +213,7 @@ export function templateArea(
   const { shape, origin, size } = template;
   const squares: GridSquare[] = [];
   const add = (col: number, row: number) => squares.push({ col, row });
-  const trueDistance = rules.diagonals === 'TRUE_DISTANCE';
+  const trueDistance = measuredTrue(shape, rules.diagonals);
   if (shape === 'CIRCLE') {
     const point = { x: origin.x / square, y: origin.y / square };
     const box = origin.size ? footprintBox(origin, square) : null;
@@ -257,35 +269,42 @@ export function templateArea(
   const ux = length > EPS ? dx / length : 1;
   const uy = length > EPS ? dy / length : 0;
   const cosHalf = Math.cos(halfAngle(rules.coneDegrees));
-  const within =
-    shape === 'CONE'
-      ? (x: number, y: number) => {
-          const vx = x - a.x;
-          const vy = y - a.y;
-          const far = Math.hypot(vx, vy);
-          return (
-            far > EPS &&
-            (vx * ux + vy * uy) / far >= cosHalf - EPS &&
-            (!trueDistance || far <= size + EPS)
-          );
-        }
-      : (x: number, y: number) => {
-          const vx = x - a.x;
-          const vy = y - a.y;
-          const along = vx * ux + vy * uy;
-          return (
-            along >= -EPS &&
-            Math.abs(vx * uy - vy * ux) <= LINE_WIDTH / 2 + EPS &&
-            (!trueDistance || along <= size + EPS)
-          );
-        };
+  const withinAngle = (x: number, y: number) => {
+    const vx = x - a.x;
+    const vy = y - a.y;
+    const far = Math.hypot(vx, vy);
+    return (
+      far > EPS &&
+      (vx * ux + vy * uy) / far >= cosHalf - EPS &&
+      (!trueDistance || far <= size + EPS)
+    );
+  };
+  // A cone's middle line: as long as the size as far as it really is; else as far as the ruler's count of the size can
+  // go, the ruler's count then saying where it ends.
+  const axisLength = trueDistance ? size : size * Math.SQRT2 + 1;
+  const onAxis = (col: number, row: number) =>
+    crossing(a, ux, uy, axisLength, col, row) > MIN_CROSSING;
+  // A line area's middle line, moved off a grid line it would run along.
+  const from = { x: a.x + LINE_NUDGE, y: a.y + 2 * LINE_NUDGE };
+  const onLine = (col: number, row: number) => {
+    const vx = col + 0.5 - from.x;
+    const vy = row + 0.5 - from.y;
+    const along = vx * ux + vy * uy;
+    return (
+      along > EPS &&
+      Math.abs(vx * uy - vy * ux) < LINE_WIDTH / 2 &&
+      (!trueDistance || along <= size + EPS)
+    );
+  };
   const reach = Math.ceil(size) + 1;
   for (let col = Math.floor(a.x) - reach; col <= Math.floor(a.x) + reach; col++) {
     for (let row = Math.floor(a.y) - reach; row <= Math.floor(a.y) + reach; row++) {
       const near =
         trueDistance ||
         squaresBetween(pointSteps(a.x, col), pointSteps(a.y, row), rules.diagonals) <= size + EPS;
-      if (near && covered(col, row, within)) {
+      const inside =
+        shape === 'CONE' ? covered(col, row, withinAngle) || onAxis(col, row) : onLine(col, row);
+      if (near && inside) {
         add(col, row);
       }
     }
@@ -352,6 +371,46 @@ export function tokensInside<T extends Pick<Token, 'id' | 'x' | 'y' | 'size'>>(
         area.keys.has(squareKey(Math.floor(centre.x / square), Math.floor(centre.y / square))),
       ),
   );
+}
+
+/**
+ * Whether an area is measured as far as it really is: under true distance, and a circle under "each counts 1", which
+ * would else be a block of squares.
+ */
+function measuredTrue(shape: TemplateShape, diagonals: Diagonals): boolean {
+  return diagonals === 'TRUE_DISTANCE' || (shape === 'CIRCLE' && diagonals === 'EACH_COUNTS_ONE');
+}
+
+/**
+ * How long a stretch of the line from {@code p} along ({@code ux}, {@code uy}), {@code far} long, lies in a square
+ * (its sides included, so a line along a grid line lies in the squares on both sides), in squares.
+ */
+function crossing(
+  p: BoardPoint,
+  ux: number,
+  uy: number,
+  far: number,
+  col: number,
+  row: number,
+): number {
+  let start = 0;
+  let end = far;
+  for (const [at, step, low] of [
+    [p.x, ux, col],
+    [p.y, uy, row],
+  ]) {
+    if (Math.abs(step) < EPS) {
+      if (at < low - EPS || at > low + 1 + EPS) {
+        return 0;
+      }
+      continue;
+    }
+    const enter = (low - EPS - at) / step;
+    const leave = (low + 1 + EPS - at) / step;
+    start = Math.max(start, Math.min(enter, leave));
+    end = Math.min(end, Math.max(enter, leave));
+  }
+  return Math.max(0, end - start);
 }
 
 /**
