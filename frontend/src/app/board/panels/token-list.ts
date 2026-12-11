@@ -1,3 +1,4 @@
+import { CHOICE_HINT, DifficultyRings, ringPoint } from '../difficulty-ring';
 import { FileButton } from '../../ui/file-button';
 import {
   Component,
@@ -307,8 +308,18 @@ const NPC_FILTER_TEXTS: Readonly<
                           type="button"
                           class="stat-value"
                           [attr.aria-label]="'Roll ' + shown.name + ' for ' + t.label"
-                          [title]="'Roll ' + shown.name + ' (' + shown.value + ')'"
-                          (click)="rollShown(t)"
+                          [title]="
+                            'Roll ' +
+                            shown.name +
+                            ' (' +
+                            shown.value +
+                            ')' +
+                            (rings.offered() ? hint : '')
+                          "
+                          (click)="
+                            $event.shiftKey ? chooseShown(t, shown.name, $event) : rollShown(t)
+                          "
+                          (contextmenu)="chooseShown(t, shown.name, $event)"
                         >
                           {{ shown.value }}
                         </button>
@@ -789,6 +800,8 @@ export class TokenList {
    * sheets the stat/skill search needs and adds the experience of a + (add 1) or - (add -1) by the shown skill.
    */
   protected readonly actions = inject(BoardActions);
+  protected readonly rings = inject(DifficultyRings);
+  protected readonly hint = CHOICE_HINT;
 
   protected readonly datalistId = `sheet-search-${nextListId++}`;
 
@@ -864,6 +877,24 @@ export class TokenList {
     return entry.kind === 'stat'
       ? (this.campaignStats().find((s) => s.id === entry.statId)?.name ?? entry.label)
       : entry.name;
+  }
+
+  /**
+   * A right-click (or Shift+click) on a shown value: opens the ring of difficulties at the pointer, as on the sheet.
+   * Without a choice to make, a right-click is the browser's and a Shift+click rolls.
+   */
+  protected chooseShown(token: Token, label: string, event: MouseEvent): void {
+    const entry = this.shownEntry();
+    if (!entry) {
+      return;
+    }
+    const kind = entry.kind === 'stat' ? 'STAT' : 'SKILL';
+    const name = entry.kind === 'stat' ? entry.statId : entry.name;
+    if (this.rings.openFor({ tokenId: token.id, kind, name, label, ...ringPoint(event) })) {
+      event.preventDefault();
+    } else if (event.type === 'click') {
+      this.rollShown(token);
+    }
   }
 
   /** Rolls the shown stat or skill from the token's sheet, as a click on it on the sheet does. */

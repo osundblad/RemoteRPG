@@ -108,6 +108,182 @@ class SheetTestsTests {
     }
 
     @Nested
+    class Difficulties {
+
+        private final TestRules rules = new TestRules("1T20", "$value + $mod", "1T20", "$value",
+                TestRules.Compare.AT_MOST, null, List.of(
+                new TestRules.Difficulty("Normal", "", null),
+                new TestRules.Difficulty("Svår", "floor($value / 2) + $mod", null),
+                new TestRules.Difficulty("Kritisk", "", new TestRules.Check("1T20", "1"))));
+
+        private DiceNotation.RolledRoll roll(String difficulty, int mod, int value, int... dice) {
+            return SheetTests.roll(rules, false, value, rules.difficulty(difficulty), mod,
+                    VariableContext.newInstance(), dice(dice));
+        }
+
+        @Test
+        void theFirstIsUsedUnlessAnotherIsChosen_withTheTargetsAsTheySay() {
+            assertThat(rules.difficulty(null).name()).isEqualTo("Normal");
+            DiceNotation.RolledRoll result = roll(null, 0, 13, 13);
+
+            assertThat(result.parts()).hasSize(1);
+            assertThat(result.parts().getFirst().compared().total()).isEqualTo(13);
+            assertThat(result.success()).isTrue();
+        }
+
+        @Test
+        void aHarderOneJudgesAgainstItsOwnTarget_readingTheModifier() {
+            DiceNotation.RolledRoll result = roll("svår", -2, 13, 5);
+
+            // floor(13 / 2) - 2
+            assertThat(result.parts().getFirst().compared().total()).isEqualTo(4);
+            assertThat(result.success()).isFalse();
+        }
+
+        @Test
+        void theModifierIsWhereTheFormulasPutIt() {
+            assertThat(roll("Normal", 3, 13, 16).success()).isTrue();
+        }
+
+        @Test
+        void whatMustBeRolledFirstFailsTheTestWithoutRollingIt() {
+            DiceNotation.RolledRoll result = roll("Kritisk", 0, 13, 7);
+
+            assertThat(result.success()).isFalse();
+            assertThat(result.level()).isNull();
+            assertThat(result.parts()).singleElement().satisfies(part -> {
+                assertThat(part.label()).isEqualTo("Kritisk");
+                assertThat(part.total()).isEqualTo(7);
+                assertThat(part.compared().total()).isEqualTo(1);
+            });
+        }
+
+        @Test
+        void whenWhatIsRolledFirstSucceeds_theTestIsRolledAfterIt() {
+            DiceNotation.RolledRoll result = roll("Kritisk", 0, 13, 1, 9);
+
+            assertThat(result.success()).isTrue();
+            assertThat(result.total()).isEqualTo(9);
+            assertThat(result.parts()).extracting(DiceNotation.RolledPart::label).containsExactly("Kritisk", null);
+        }
+
+        @Test
+        void anUnknownOneIsRefused_andRulesWithoutAnyHaveNone() {
+            assertThatThrownBy(() -> rules.difficulty("Lätt")).hasMessage("There is no difficulty Lätt");
+            assertThat(TestRules.DEFAULT.difficulty(null)).isNull();
+        }
+    }
+
+    @Nested
+    class Confirmations {
+
+        /** Drakar och Demoner Expert's perfect roll and fumble between 1 and 19, and a 1 or 20 that always decides. */
+        private final TestRules rules = TestRules.DEFAULT.withSkillRoll("1T20").withSkillTarget("$value")
+                .withLevels(List.of(
+                        new TestRules.Level("Perfekt", "$roll == 1", true, new TestRules.Check("1T20", "$value"),
+                                TestRules.ConfirmedBy.SUCCESS),
+                        new TestRules.Level("Fummel", "$roll == 20", false, new TestRules.Check("1T20", "$value"),
+                                TestRules.ConfirmedBy.FAILURE),
+                        new TestRules.Level("", "$roll == 20 && $value >= 1", false)));
+
+        @Test
+        void aConfirmedLevelIsTheResult_itsRollShownAfterTheTest() {
+            DiceNotation.RolledRoll result = roll(rules, false, 13, 1, 5);
+
+            assertThat(result.level()).isEqualTo("Perfekt");
+            assertThat(result.success()).isTrue();
+            assertThat(result.total()).isEqualTo(1);
+            assertThat(result.parts()).extracting(DiceNotation.RolledPart::label).containsExactly(null, "Perfekt");
+            assertThat(result.parts().get(1).compared().total()).isEqualTo(13);
+        }
+
+        @Test
+        void anUnconfirmedLevelLetsTheNextLevelsBeTried_stillShowingItsRoll() {
+            DiceNotation.RolledRoll perfect = roll(rules, false, 13, 1, 15);
+            assertThat(perfect.level()).isNull();
+            assertThat(perfect.success()).isTrue();
+            assertThat(perfect.parts()).hasSize(2);
+
+            // A 20 whose confirmation succeeds is no fumble, but the unnamed level still fails it.
+            DiceNotation.RolledRoll twenty = roll(rules, false, 25, 20, 5);
+            assertThat(twenty.level()).isNull();
+            assertThat(twenty.success()).isFalse();
+        }
+
+        @Test
+        void aFumbleIsConfirmedByAFailure() {
+            DiceNotation.RolledRoll result = roll(rules, false, 13, 20, 15);
+
+            assertThat(result.level()).isEqualTo("Fummel");
+            assertThat(result.success()).isFalse();
+        }
+
+        @Test
+        void theConfirmationReadsTheRollAndTheTarget() {
+            TestRules reading = TestRules.DEFAULT.withSkillRoll("1T20").withLevels(List.of(new TestRules.Level(
+                    "Perfekt", "$roll == 2", true, new TestRules.Check("1T20", "$target - 20 + $roll - 2"), null)));
+
+            assertThat(roll(reading, false, 22, 2, 2).level()).isEqualTo("Perfekt");
+            assertThat(roll(reading, false, 22, 2, 3).level()).isNull();
+        }
+    }
+
+    @Nested
+    class Validation_ofTheNewOptions {
+
+        private final Set<String> names = Set.of("STY");
+
+        private TestRules withDifficulties(TestRules.Difficulty... difficulties) {
+            return TestRules.DEFAULT.withDifficulties(List.of(difficulties));
+        }
+
+        @Test
+        void aDifficultyNeedsANameOfItsOwn() {
+            assertThatThrownBy(() -> SheetTests.validate(withDifficulties(new TestRules.Difficulty(" ", "", null)),
+                    names)).hasMessage("Every difficulty needs a name");
+            assertThatThrownBy(() -> SheetTests.validate(withDifficulties(new TestRules.Difficulty("Svår", "", null),
+                    new TestRules.Difficulty("SVÅR", "", null)), names))
+                    .hasMessage("There are two difficulties called SVÅR");
+            assertThatThrownBy(() -> SheetTests.validate(withDifficulties(
+                    new TestRules.Difficulty("x".repeat(TestRules.MAX_LEVEL_NAME + 1), "", null)), names))
+                    .hasMessage("A difficulty's name can be at most 40 characters");
+        }
+
+        @Test
+        void atMostTenDifficulties() {
+            TestRules.Difficulty[] eleven = java.util.stream.IntStream.range(0, TestRules.MAX_DIFFICULTIES + 1)
+                    .mapToObj(i -> new TestRules.Difficulty("D" + i, "", null))
+                    .toArray(TestRules.Difficulty[]::new);
+            assertThatThrownBy(() -> SheetTests.validate(withDifficulties(eleven), names))
+                    .hasMessage("Tests have at most 10 difficulties");
+        }
+
+        @Test
+        void aDifficultysTargetReadsTheTestsTarget_butItsFirstRollDoesNot() {
+            SheetTests.validate(withDifficulties(new TestRules.Difficulty("Lätt", "$target * 2 + $mod + $STY", null)),
+                    names);
+            assertThatThrownBy(() -> SheetTests.validate(withDifficulties(new TestRules.Difficulty("Kritisk", "",
+                    new TestRules.Check("1T20", "$target"))), names))
+                    .hasMessage("The difficulty Kritisk's first roll's target: there is no stat, attribute or "
+                            + "derived value target");
+            assertThatThrownBy(() -> SheetTests.validate(withDifficulties(new TestRules.Difficulty("Kritisk", "",
+                    new TestRules.Check("", "1"))), names))
+                    .hasMessage("The difficulty Kritisk's first roll needs a roll and a target");
+        }
+
+        @Test
+        void aConfirmationReadsWhatTheLevelsRead() {
+            TestRules.Level level = new TestRules.Level("Perfekt", "$roll == 1", true,
+                    new TestRules.Check("1T20", "$value - $roll + $mod"), TestRules.ConfirmedBy.SUCCESS);
+            SheetTests.validate(TestRules.DEFAULT.withLevels(List.of(level)), names);
+            TestRules.Level wrong = new TestRules.Level("Perfekt", "$roll == 1", true,
+                    new TestRules.Check("1T20 + $LUCK", "$value"), null);
+            assertThatThrownBy(() -> SheetTests.validate(TestRules.DEFAULT.withLevels(List.of(wrong)), names))
+                    .hasMessage("The level Perfekt's confirmation: there is no stat, attribute or derived value LUCK");
+        }
+    }
+
+    @Nested
     class WithoutATarget {
 
         private final TestRules dnd = new TestRules("d20 + $value", "", "d20 + floor(($value - 10) / 2)", "",
@@ -182,10 +358,12 @@ class SheetTestsTests {
         }
 
         @Test
-        void aLevelNeedsANameAndACondition() {
+        void aLevelNeedsANameUnlessItDecidesTheSuccess_andACondition() {
             assertThatThrownBy(() -> SheetTests.validate(TestRules.DEFAULT.withLevels(
-                    List.of(new TestRules.Level(" ", "$roll == 1", true))), names))
-                    .hasMessage("Every level needs a name");
+                    List.of(new TestRules.Level(" ", "$roll == 1", null))), names))
+                    .hasMessage("A level without a name must say whether the roll succeeds");
+            SheetTests.validate(TestRules.DEFAULT.withLevels(List.of(new TestRules.Level(" ", "$roll == 1", true))),
+                    names);
             assertThatThrownBy(() -> SheetTests.validate(TestRules.DEFAULT.withLevels(
                     List.of(new TestRules.Level("Critical", "", true))), names))
                     .hasMessage("The level Critical needs a condition");
@@ -218,5 +396,8 @@ class SheetTestsTests {
         assertThat(rules.statTarget()).isEmpty();
         assertThat(rules.compare()).isEqualTo(TestRules.Compare.AT_MOST);
         assertThat(rules.levels()).isEmpty();
+        assertThat(rules.difficulties()).isEmpty();
+        assertThat(new TestRules.Level("Perfekt", "$roll == 1", true).confirmedBy())
+                .isEqualTo(TestRules.ConfirmedBy.SUCCESS);
     }
 }

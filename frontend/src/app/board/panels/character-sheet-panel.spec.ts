@@ -1,3 +1,4 @@
+import { DifficultyRings } from '../difficulty-ring';
 import thrownYaml from '../../../../../src/test/resources/data/Drakar & Demoner/gear/kastvapen.yaml' with {
   loader: 'text',
 };
@@ -129,10 +130,13 @@ describe('CharacterSheetPanel', () => {
   let setSheetWeaponDurability: ReturnType<typeof vi.fn>;
   let isGm: ReturnType<typeof signal<boolean>>;
   let sheetRoll: ReturnType<typeof vi.fn>;
+  /** The ring of difficulties: whether the campaign offers one, and the tests it was opened for. */
+  let rings: { offered: ReturnType<typeof signal<boolean>>; openFor: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     isGm = signal(false);
     sheetRoll = vi.fn();
+    rings = { offered: signal(false), openFor: vi.fn(() => rings.offered()) };
     setSheetGearActive = vi.fn(async (_token: string, _gearId: string, active: boolean) =>
       sheet({ gear: [{ ...dragonskin, active }] }),
     );
@@ -174,6 +178,7 @@ describe('CharacterSheetPanel', () => {
             sheetRoll,
           },
         },
+        { provide: DifficultyRings, useValue: rings },
       ],
     });
     const fixture = TestBed.createComponent(CharacterSheetPanel);
@@ -232,6 +237,66 @@ describe('CharacterSheetPanel', () => {
       ['t1', 'STAT', 's1'],
       ['t1', 'SKILL', 'Broadsword'],
     ]);
+  });
+
+  describe('choosing how hard to roll', () => {
+    const button = (root: HTMLElement, text: string) =>
+      [...root.querySelectorAll<HTMLButtonElement>('button.roll')].find(
+        (b) => b.textContent?.trim() === text,
+      )!;
+    const rightClick = (target: HTMLElement) => {
+      const event = new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 30,
+        clientY: 40,
+      });
+      target.dispatchEvent(event);
+      return event;
+    };
+
+    it('opens the ring at the pointer on a right-click on a skill, a stat or an attack', async () => {
+      rings.offered.set(true);
+      loadSheet.mockResolvedValue(sheet({ gear: [{ ...sword, skill: 'Broadsword' }] }));
+      const { root } = await create();
+
+      expect(button(root, 'Broadsword').title).toBe(
+        'Roll Broadsword (55); right-click to choose how hard',
+      );
+      expect(rightClick(button(root, 'Broadsword')).defaultPrevented).toBe(true);
+      rightClick(button(root, 'STR'));
+      rightClick(button(root, 'Sword'));
+
+      expect(rings.openFor.mock.calls.map(([r]) => r)).toEqual([
+        { tokenId: 't1', kind: 'SKILL', name: 'Broadsword', label: 'Broadsword', x: 30, y: 40 },
+        { tokenId: 't1', kind: 'STAT', name: 's1', label: 'Strength', x: 30, y: 40 },
+        { tokenId: 't1', kind: 'SKILL', name: 'Broadsword', label: 'Broadsword', x: 30, y: 40 },
+      ]);
+      expect(sheetRoll).not.toHaveBeenCalled();
+    });
+
+    it('opens it on a Shift+click too, which rolls at once when there is nothing to choose', async () => {
+      const { root } = await create();
+      const shiftClick = () =>
+        button(root, 'Broadsword').dispatchEvent(
+          new MouseEvent('click', { bubbles: true, shiftKey: true }),
+        );
+
+      shiftClick();
+      expect(sheetRoll).toHaveBeenLastCalledWith('t1', 'SKILL', 'Broadsword');
+      rings.offered.set(true);
+      shiftClick();
+      expect(rings.openFor).toHaveBeenCalledTimes(2);
+      expect(sheetRoll).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves a right-click to the browser when the campaign offers no choice', async () => {
+      const { root } = await create();
+
+      expect(button(root, 'Broadsword').title).toBe('Roll Broadsword (55)');
+      expect(rightClick(button(root, 'Broadsword')).defaultPrevented).toBe(false);
+      expect(sheetRoll).not.toHaveBeenCalled();
+    });
   });
 
   describe('sections', () => {

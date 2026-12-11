@@ -1,3 +1,4 @@
+import { CHOICE_HINT, RollChoiceAsked } from '../../difficulty-ring';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input, output, signal, TemplateRef } from '@angular/core';
 import { weaponTypeLabel } from '../../../core/gear';
@@ -48,8 +49,19 @@ export interface WeaponRow<Skill = unknown> {
               <button
                 type="button"
                 class="roll"
-                [title]="'Attack with ' + shown()(g.name) + ': roll ' + shown()(w.skill.name)"
-                (click)="rolled.emit({ kind: 'SKILL', name: w.skill.name })"
+                [title]="
+                  'Attack with ' +
+                  shown()(g.name) +
+                  ': roll ' +
+                  shown()(w.skill.name) +
+                  (chooses() ? hint : '')
+                "
+                (click)="
+                  $event.shiftKey
+                    ? chose.emit({ name: w.skill.name, event: $event })
+                    : rolled.emit({ kind: 'SKILL', name: w.skill.name })
+                "
+                (contextmenu)="chose.emit({ name: w.skill.name, event: $event })"
               >
                 {{ shown()(g.name) }}
               </button>
@@ -214,6 +226,11 @@ export class SheetWeaponList {
   readonly rolls = input(false);
   /** A weapon was clicked to roll: its skill by name, or its damage by the id of its gear. */
   readonly rolled = output<{ kind: 'SKILL' | 'DAMAGE'; name: string }>();
+  /** Whether the campaign offers a choice of how hard to roll, which the attacks' tooltips then mention. */
+  readonly chooses = input(false);
+  /** A weapon's name was right-clicked (or Shift+clicked) to choose how hard to attack: its skill by name. */
+  readonly chose = output<RollChoiceAsked>();
+  protected readonly hint = CHOICE_HINT;
 
   /** The weapons whose second line (durability) is unfolded, by id; folded by default. */
   protected readonly unfolded = signal<ReadonlySet<string>>(new Set());

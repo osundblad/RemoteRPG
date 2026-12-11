@@ -501,6 +501,11 @@ class BoardRealtimeTests {
         JsonNode refused = next(gmErrors);
         assertThat(refused.get("status").asInt()).isEqualTo(400);
         assertThat(refused.get("message").asString()).contains("no sheet");
+        // A test as hard as chosen, with a modifier, reads as a command too (and is refused for the same reason).
+        Thread.sleep(300); // past the time between rolls
+        gmWs.send("/app/session/" + sessionId + "/sheet-roll", json.readTree("{\"tokenId\":\"" + orc
+                + "\",\"kind\":\"SKILL\",\"name\":\"Sword\",\"difficulty\":\"Svår\",\"mod\":-2}"));
+        assertThat(next(gmErrors).get("message").asString()).contains("no sheet");
 
         Thread.sleep(300); // past the time between rolls
         gmWs.send("/app/session/" + sessionId + "/roll", json.readTree("{\"notation\":\"d20\",\"hidden\":true}"));

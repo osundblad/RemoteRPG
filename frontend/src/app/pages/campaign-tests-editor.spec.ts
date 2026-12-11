@@ -49,8 +49,26 @@ describe('CampaignTestsEditor', () => {
       fixture.detectChanges();
     };
     const levels = () => [...root.querySelectorAll('ul[aria-label=Levels] li:not(.empty)')];
+    const difficulties = () => [
+      ...root.querySelectorAll('ul[aria-label=Difficulties] li:not(.empty)'),
+    ];
+    const field = (li: Element, label: string) =>
+      li.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
     const problem = () => root.querySelector('app-save-bar .problem')?.textContent?.trim() ?? null;
-    return { board, root, byId, choose, type, button, click, levels, problem, settle };
+    return {
+      board,
+      root,
+      byId,
+      choose,
+      type,
+      button,
+      click,
+      levels,
+      difficulties,
+      field,
+      problem,
+      settle,
+    };
   }
 
   it('shows the defaults of a campaign that has none, as the d100 preset', () => {
@@ -71,7 +89,7 @@ describe('CampaignTestsEditor', () => {
 
     choose(byId<HTMLSelectElement>('preset')!, 'runequest');
 
-    expect(byId<HTMLInputElement>('skill-target')!.value).toBe('clamp($value, 5, 95)');
+    expect(byId<HTMLInputElement>('skill-target')!.value).toBe('clamp($value + $mod, 5, 95)');
     expect(levels().map((li) => li.querySelector<HTMLInputElement>('.name')!.value)).toEqual([
       'Critical',
       'Special',
@@ -116,21 +134,114 @@ describe('CampaignTestsEditor', () => {
   });
 
   it('says what is missing before it can be saved', () => {
-    const { byId, type, button, click, levels, problem } = create();
+    const { byId, type, choose, button, click, levels, difficulties, field, problem } = create();
 
     type(byId<HTMLInputElement>('stat-roll')!, ' ');
     expect(problem()).toBe('Give what is rolled for a skill and for a stat.');
     type(byId<HTMLInputElement>('stat-roll')!, 'd100');
     click(button('Add level'));
-    expect(problem()).toBe('Give every level a name.');
-    type(levels()[0].querySelector<HTMLInputElement>('.name')!, 'Critical');
-    expect(problem()).toBe('Give the level Critical its condition.');
+    // A level that succeeds or fails needs no name, only a condition.
+    expect(problem()).toBe('Give every level its condition.');
     type(levels()[0].querySelector<HTMLInputElement>('.formula')!, '$roll == 1');
+    expect(problem()).toBeNull();
+    choose(levels()[0].querySelector('select')!, 'mark');
+    expect(problem()).toBe('Give a name to every level that only marks the roll.');
+    type(levels()[0].querySelector<HTMLInputElement>('.name')!, 'Critical');
     click(button('Add level'));
-    type(levels()[1].querySelector<HTMLInputElement>('.name')!, 'critical');
+    type(levels()[1].querySelector<HTMLInputElement>('.name')!, 'Critical');
+    expect(problem()).toBe('Give the level Critical its condition.');
+    // Levels may share a name: the same result in different bands.
     type(levels()[1].querySelector<HTMLInputElement>('.formula')!, '$roll == 2');
-    expect(problem()).toBe('Two levels have the same name.');
-    expect(button('Save').disabled).toBe(true);
+    expect(problem()).toBeNull();
+    click(levels()[1].querySelector<HTMLButtonElement>('.confirm-toggle')!);
+    expect(problem()).toBe("Give every level's confirmation a roll and a target.");
+    type(field(levels()[1], 'Confirmation roll'), '1T20');
+    type(field(levels()[1], 'Confirmation target'), '$value');
+
+    click(button('Add difficulty'));
+    expect(problem()).toBe('Give every difficulty a name.');
+    type(field(difficulties()[0], 'Difficulty name'), 'Normal');
+    click(button('Add difficulty'));
+    type(field(difficulties()[1], 'Difficulty name'), ' normal ');
+    expect(problem()).toBe('Two difficulties have the same name.');
+    type(field(difficulties()[1], 'Difficulty name'), 'Kritisk');
+    click(difficulties()[1].querySelector<HTMLButtonElement>('.confirm-toggle')!);
+    expect(problem()).toBe("Give every difficulty's first roll a roll and a target.");
+    type(field(difficulties()[1], 'First roll'), '1T20');
+    type(field(difficulties()[1], "First roll's target"), '1');
+    expect(problem()).toBeNull();
+    expect(button('Save').disabled).toBe(false);
+  });
+
+  it('adds difficulties and confirmations, and takes them away again, saving what is left', async () => {
+    const { type, choose, button, click, levels, difficulties, field, settle } = create();
+
+    click(button('Add level'));
+    type(levels()[0].querySelector<HTMLInputElement>('.name')!, 'Fummel');
+    type(levels()[0].querySelector<HTMLInputElement>('.formula')!, ' $roll == 100 ');
+    choose(levels()[0].querySelector('select')!, 'failure');
+    const toggle = () => levels()[0].querySelector<HTMLButtonElement>('.confirm-toggle')!;
+    click(toggle());
+    expect(toggle().getAttribute('aria-pressed')).toBe('true');
+    type(field(levels()[0], 'Confirmation roll'), ' d100 ');
+    type(field(levels()[0], 'Confirmation target'), '$value');
+    choose(
+      levels()[0].querySelector<HTMLSelectElement>('[aria-label="Confirmed when"]')!,
+      'FAILURE',
+    );
+    click(button('Add difficulty'));
+    type(field(difficulties()[0], 'Difficulty name'), 'Normal');
+    click(button('Add difficulty'));
+    type(field(difficulties()[1], 'Difficulty name'), 'Hard');
+    type(field(difficulties()[1], 'Difficulty target'), ' floor($target / 2) ');
+    click(button('Add difficulty'));
+    type(field(difficulties()[2], 'Difficulty name'), 'Gone');
+    click(difficulties()[2].querySelector<HTMLButtonElement>('button.trash')!);
+    button('Save').click();
+    await settle();
+
+    expect(saveTests).toHaveBeenLastCalledWith({
+      ...DEFAULT_TESTS,
+      levels: [
+        {
+          name: 'Fummel',
+          when: '$roll == 100',
+          success: false,
+          confirm: { roll: 'd100', target: '$value' },
+          confirmedBy: 'FAILURE',
+        },
+      ],
+      difficulties: [
+        { name: 'Normal', target: '' },
+        { name: 'Hard', target: 'floor($target / 2)' },
+      ],
+    });
+
+    click(toggle());
+    expect(field(levels()[0], 'Confirmation roll')).toBeNull();
+    button('Save').click();
+    await settle();
+    expect(saveTests.mock.lastCall![0].levels).toEqual([
+      { name: 'Fummel', when: '$roll == 100', success: false },
+    ]);
+  });
+
+  it("shows a preset's confirmations and first rolls", () => {
+    const { byId, choose, levels, difficulties, field } = create();
+
+    choose(byId<HTMLSelectElement>('preset')!, 'dod1985');
+
+    expect(levels()).toHaveLength(8);
+    expect(field(levels()[0], 'Confirmation target').value).toBe('$value');
+    expect(field(levels()[1], 'Confirmation target')).toBeNull();
+    expect(levels()[6].querySelector<HTMLInputElement>('.name')!.value).toBe('');
+    expect(difficulties().map((d) => field(d, 'Difficulty name').value)).toEqual([
+      'Normal',
+      'Lätt',
+      'Svår',
+      'Kritisk',
+    ]);
+    expect(field(difficulties()[3], "First roll's target").value).toBe('1');
   });
 
   it('adds at most ten levels', () => {

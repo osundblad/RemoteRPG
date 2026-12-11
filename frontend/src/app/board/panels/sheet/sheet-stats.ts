@@ -1,3 +1,4 @@
+import { CHOICE_HINT, RollChoiceAsked } from '../../difficulty-ring';
 import { Component, input, output } from '@angular/core';
 import { StatModifierStyle, StatsLook } from '../../../core/models';
 import { Stepper } from '../../../ui/stepper';
@@ -48,8 +49,13 @@ export interface StatRow extends ChangedValue {
                   <button
                     type="button"
                     class="roll abbreviation"
-                    [title]="'Roll ' + row.name + ' (' + row.value + ')'"
-                    (click)="rolled.emit(row.statId)"
+                    [title]="'Roll ' + row.name + ' (' + row.value + ')' + (chooses() ? hint : '')"
+                    (click)="
+                      $event.shiftKey
+                        ? chose.emit({ name: row.statId, event: $event })
+                        : rolled.emit(row.statId)
+                    "
+                    (contextmenu)="chose.emit({ name: row.statId, event: $event })"
                   >
                     {{ look() === 'rows' ? row.name : row.abbreviation }}
                   </button>
@@ -169,4 +175,9 @@ export class SheetStats {
   readonly rolls = input(false);
   /** A stat's name was clicked to roll it: its id. */
   readonly rolled = output<string>();
+  /** Whether the campaign offers a choice of how hard to roll, which the tooltips then mention. */
+  readonly chooses = input(false);
+  /** A stat's name was right-clicked (or Shift+clicked) to choose how hard to roll it: its id. */
+  readonly chose = output<RollChoiceAsked>();
+  protected readonly hint = CHOICE_HINT;
 }

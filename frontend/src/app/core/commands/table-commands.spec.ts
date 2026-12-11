@@ -50,6 +50,25 @@ describe('TableCommands', () => {
     ]);
   });
 
+  it('rolls a test from a sheet, as hard as chosen and with the modifier given', async () => {
+    const { sent } = await boardSession();
+    const table = TestBed.inject(TableCommands);
+
+    table.sheetRoll('t1', 'SKILL', 'Lyssna');
+    table.sheetRoll('t1', 'STAT', 's1', 'Svår', -2);
+
+    expect(sent).toEqual([
+      {
+        destination: 'sheet-roll',
+        body: { tokenId: 't1', kind: 'SKILL', name: 'Lyssna', difficulty: null, mod: 0 },
+      },
+      {
+        destination: 'sheet-roll',
+        body: { tokenId: 't1', kind: 'STAT', name: 's1', difficulty: 'Svår', mod: -2 },
+      },
+    ]);
+  });
+
   it('shows only game masters the dice the GM tries in the player view', async () => {
     const { store, last } = await boardSession();
     store.setViewAsPlayers(true);

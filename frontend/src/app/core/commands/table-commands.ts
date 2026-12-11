@@ -44,10 +44,17 @@ export class TableCommands {
   /**
    * Rolls from the sheet of a token's character (see {@link SheetRollKind}): a skill by its name, a stat by its id or a
    * weapon's damage by the id of its gear. The server reads the value from the sheet and judges the test by the
-   * campaign's test rules; the result arrives in {@link BoardStore.rolls}.
+   * campaign's test rules, as hard as the campaign's {@code difficulty} of that name (null: its first) and with the
+   * roller's {@code mod}; the result arrives in {@link BoardStore.rolls}.
    */
-  sheetRoll(tokenId: string, kind: SheetRollKind, name: string): void {
-    this.store.send('sheet-roll', { tokenId, kind, name });
+  sheetRoll(
+    tokenId: string,
+    kind: SheetRollKind,
+    name: string,
+    difficulty: string | null = null,
+    mod = 0,
+  ): void {
+    this.store.send('sheet-roll', { tokenId, kind, name, difficulty, mod });
   }
 
   /** Shows a hidden roll of the dice log to everybody (GM). */

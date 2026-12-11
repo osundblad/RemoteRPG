@@ -88,13 +88,18 @@ initiative:
   surprise: nothing
   round starts itself: false
 tests:
-  # d100 under the skill, or five times the stat; 01-05 always succeeds and 96-00 always fails
+  # d100 under the skill, or five times the stat, with the situation's modifiers; 01-05 always succeeds and 96-00
+  # always fails. Easy doubles the chance, Hard halves it (rounded up).
   skill roll: d100
-  skill target: clamp($value, 5, 95)
+  skill target: clamp($value + $mod, 5, 95)
   stat roll: d100
-  stat target: clamp($value * 5, 5, 95)
+  stat target: clamp($value * 5 + $mod, 5, 95)
   compare: at most
+  difficulties:
+    - name: Normal
+    - { name: Easy, target: "clamp($target * 2, 5, 95)" }
+    - { name: Hard, target: "clamp(ceil($target / 2), 5, 95)" }
   levels:
-    Critical: { when: "$roll <= max(1, round($target / 20))", success: true }
-    Special: { when: $roll <= round($target / 5), success: true }
-    Fumble: { when: $roll >= 100 - floor((100 - $target) / 20), success: false }
+    - { name: Critical, when: "$roll <= max(1, round($target / 20))", success: true }
+    - { name: Special, when: "$roll <= round($target / 5)", success: true }
+    - { name: Fumble, when: "$roll >= 100 - floor((100 - $target) / 20)", success: false }

@@ -687,24 +687,38 @@ in map files.
 
 How a click on a sheet's skill or stat is rolled and judged (see [Rolling from a sheet](#rolling-from-a-sheet)) is the
 campaign's, set on the **Campaign** page under **Tests** (it has its own Save). **Preset** fills in every setting as a
-game has it: d100 under the value (the defaults), RuneQuest / BRP, Call of Cthulhu 7e, Drakar och Demoner 1987–94,
-Dragonbane and D&D 5e; each setting can then be changed, and the preset shows **Custom** once one is. A note under the
+game has it: d100 under the value (the defaults), RuneQuest / BRP, Call of Cthulhu 7e, Drakar och Demoner Expert
+1985, Drakar och Demoner 1987–94, Dragonbane and D&D 5e; each setting can then be changed, and the preset shows **Custom** once one is. A note under the
 preset says what the game leaves to be rolled by hand, such as advantage. The bundled systems' settings files come
 with their game's tests.
 
 - **Skill roll** and **Stat roll**: what is rolled, written as an [initiative formula](#initiative-gm) is: it may roll
   dice and read the sheet, and reads the value of the skill or stat rolled as `$value`. For example `d100`, `1T20`
   or, for D&D, `d20 + $value` (a skill typed as its whole bonus) and `d20 + floor(($value - 10) / 2)` (an ability's
-  modifier).
+  modifier). Every formula may also read `$mod`, the modifier chosen for the roll (0 unless one is; see
+  [Rolling from a sheet](#rolling-from-a-sheet)): put it where the game adds it, such as `d20 + $value + $mod` or
+  `$value + $mod`. Without `$mod` in any formula, no modifier is offered.
 - **against**: what the roll is compared with, such as `$value` or `$value * 5`, or RuneQuest's
-  `clamp($value, 5, 95)`, for which 01–05 always succeeds and 96–00 always fails. Empty, there is nothing to succeed
+  `clamp($value + $mod, 5, 95)`, for which 01–05 always succeeds and 96–00 always fails. Empty, there is nothing to succeed
   at: the roll says its total, and only the levels judge it (D&D, where the GM knows the DC).
 - **Succeeds**: **At most the target** (roll under) or **At least the target** (meet or beat).
 - **Levels**: up to 10 results beyond success and failure, such as RuneQuest's Critical, Special and Fumble. Each has
   a name, a condition and what it does to the roll: **Succeeds**, **Fails**, or **Only marks it** (D&D's Natural 20,
   which says nothing of the DC). The first level whose condition holds is the result. A condition reads what the
   formulas read and also `$roll` (what the roll came to), `$dice` (its dice alone, without what the formula added)
-  and `$target`: `$roll <= max(1, round($target / 20))` or `$dice == 20`.
+  and `$target`: `$roll <= max(1, round($target / 20))` or `$dice == 20`. Several levels may have the same name
+  (Drakar och Demoner's Perfekt in each band of skill), and a level that succeeds or fails needs no name: it decides
+  the roll without naming it (a 1 always succeeds).
+  - **Confirm** gives a level a second roll: the level's **roll** and **target** (which also read `$roll`, `$dice` and
+    `$target`), judged as the test is, and whether the level holds **when it succeeds** (a critical confirmed) or
+    **when it fails** (a fumble confirmed). Unconfirmed, the next levels are tried. The log shows the confirmation
+    roll after the test's.
+- **Difficulties**: up to 10 ways to roll a test harder or easier, offered by the ring a right-click opens (see
+  [Rolling from a sheet](#rolling-from-a-sheet)); the first is the default, used by a plain click. Each has a name
+  and a **target** that replaces the test's (`$value * 2 + $mod`, or `$target` for the usual one: RuneQuest's Hard is
+  `clamp(ceil($target / 2), 5, 95)`; D&D's DC 15 is `15`); empty, the target stays. **Roll first** gives it a roll
+  that must succeed before the test is rolled at all, as Drakar och Demoner's Kritisk asks for a 1 first: failed, so
+  is the test.
 
 The server checks the formulas against the campaign's stats, attributes and derived values when they are saved, and
 says what it cannot read. The campaign's settings file (see [Campaign settings](#campaign-settings-gm)) has the tests
@@ -713,16 +727,22 @@ under `tests:`, left out while they are the defaults:
 ```yaml
 tests:
   skill roll: 1T20
-  skill target: $value
+  skill target: $value + $mod
   stat roll: 1T20
-  stat target: $value
+  stat target: $value + $mod
   compare: at most
+  difficulties:
+    - { name: Normal }
+    - { name: Svår, target: floor($value / 2) + $mod }
+    - { name: Kritisk, first: { roll: 1T20, target: "1" } }
   levels:
-    Perfekt: { when: $roll <= ceil($target / 10), success: true }
-    Fummel: { when: $roll == 20, success: false }
+    - { name: Perfekt, when: $roll == 1, success: true, confirm: { roll: 1T20, target: $value } }
+    - { name: Fummel, when: $roll == 20, success: false, confirm: { roll: 1T20, target: $value, confirmed by: failure } }
+    - { when: $roll == 1, success: true }
 ```
 
-A condition with a comma, such as one with `max(1, ...)`, goes in quotes on such a line.
+A condition with a comma, such as one with `max(1, ...)`, goes in quotes on such a line. Files from before the levels
+were a list name them as keys (`Perfekt: { when: $roll == 1 }`), which still reads.
 
 ### Gear and weapons (GM)
 
@@ -1224,6 +1244,12 @@ log names the PC/NPC rather than the one who clicked, says what was rolled (**Do
 shows the dice, what they were compared with and **Success** or **Failure**, with the level reached first, such as
 **Special, Success** or **Fumble, Failure**. A roll from an NPC's sheet is hidden from the players; the GM can show it
 to them later with the slashed eye on the roll in the log (**Show to players**).
+
+When the campaign's tests have [difficulties](#tests-gm) or read a modifier, a **right-click** on a stat, skill,
+weapon or shown value (or **Shift+click**, or the menu key) opens a ring of them around the pointer, as the states
+ring opens around a token: a click on a difficulty rolls the test that way. Resting on one shows the modifiers −5 to
++5 outside the ring, and a click on one rolls with it too. The arrow keys go round the ring, Enter rolls and Escape
+closes it. The log names what was not the default: **Lyssna 13, Svår, −2**.
 
 The GM can also roll the random tables (see [Random tables](#random-tables-gm)) without leaving the board: open
 **Random tables** at the bottom of the Dice section, pick one of your tables or forms (grouped by project) and press

@@ -438,9 +438,19 @@ export class BoardActions {
     this.tableCommands.roll(notation, hidden, forPcs);
   }
 
-  /** Rolls from a token's sheet: a skill by its name, a stat by its id, a weapon's damage by the id of its gear. */
-  sheetRoll(tokenId: string, kind: SheetRollKind, name: string): void {
-    this.tableCommands.sheetRoll(tokenId, kind, name);
+  /**
+   * Rolls from a token's sheet: a skill by its name, a stat by its id, a weapon's damage by the id of its gear; a test
+   * of a skill or stat as hard as the campaign's {@code difficulty} of that name (null: its first), with the roller's
+   * {@code mod}.
+   */
+  sheetRoll(
+    tokenId: string,
+    kind: SheetRollKind,
+    name: string,
+    difficulty: string | null = null,
+    mod = 0,
+  ): void {
+    this.tableCommands.sheetRoll(tokenId, kind, name, difficulty, mod);
   }
 
   /** Shows a hidden roll of the dice log to everybody (GM). */

@@ -47,10 +47,11 @@ function settings(text: string) {
 }
 
 describe.each([
-  { system: 'Drakar & Demoner', text: dragonbaneSettings, preset: 'dod1987' },
-  { system: 'Dungeons & Dragons 5E', text: dndSettings, preset: 'dnd5e' },
-  { system: 'RuneQuest', text: runequestSettings, preset: 'runequest' },
-])('the bundled campaign settings of $system', ({ text, preset }) => {
+  // Drakar & Demoner tests as Expert (1985) did, and takes its turns as the later rules.
+  { system: 'Drakar & Demoner', text: dragonbaneSettings, preset: 'dod1987', tests: 'dod1985' },
+  { system: 'Dungeons & Dragons 5E', text: dndSettings, preset: 'dnd5e', tests: 'dnd5e' },
+  { system: 'RuneQuest', text: runequestSettings, preset: 'runequest', tests: 'runequest' },
+])('the bundled campaign settings of $system', ({ text, preset, tests }) => {
   it('read without anything left out', () => {
     expect(settings(text).ignored).toEqual([]);
   });
@@ -61,7 +62,7 @@ describe.each([
   });
 
   it("use the tests of the game's preset", () => {
-    expect(testPresetOf(settings(text).tests)?.id).toBe(preset);
+    expect(testPresetOf(settings(text).tests)?.id).toBe(tests);
   });
 });
 

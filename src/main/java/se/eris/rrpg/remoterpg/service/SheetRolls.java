@@ -93,12 +93,16 @@ public class SheetRolls {
         if (sheet == null) {
             throw Errors.badRequest("The character has no sheet");
         }
+        int mod = cmd.mod() == null ? 0 : cmd.mod();
+        if (Math.abs(mod) > SheetRollCommand.MAX_MOD) {
+            throw Errors.badRequest("A roll's modifier is at most %d either way".formatted(SheetRollCommand.MAX_MOD));
+        }
         SheetCampaign campaign = campaigns.load(sessionId);
         Rolled rolled;
         try {
             rolled = switch (cmd.kind()) {
-                case SKILL -> skill(campaign, sheet, cmd.name());
-                case STAT -> stat(campaign, sheet, cmd.name());
+                case SKILL -> skill(campaign, sheet, cmd.name(), cmd.difficulty(), mod);
+                case STAT -> stat(campaign, sheet, cmd.name(), cmd.difficulty(), mod);
                 case DAMAGE -> damage(campaign, sheet, cmd.name());
             };
         } catch (RollBudget.RollTooLargeException e) {
@@ -117,15 +121,15 @@ public class SheetRolls {
     private record Rolled(String notation, List<DiceNotation.RolledRoll> results, String label) {
     }
 
-    private Rolled skill(SheetCampaign campaign, CharacterSheet sheet, String name) {
+    private Rolled skill(SheetCampaign campaign, CharacterSheet sheet, String name, String difficulty, int mod) {
         SkillValue skill = sheet.getSkills().stream().filter(s -> s.name().equalsIgnoreCase(name.strip()))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("The sheet has no skill " + name.strip()));
         int value = Math.max(0, skill.value() + skillChange(sheet, skill.name()));
-        return test(campaign, sheet, false, skill.name(), value);
+        return test(campaign, sheet, false, skill.name(), value, difficulty, mod);
     }
 
-    private Rolled stat(SheetCampaign campaign, CharacterSheet sheet, String id) {
+    private Rolled stat(SheetCampaign campaign, CharacterSheet sheet, String id, String difficulty, int mod) {
         UUID statId;
         try {
             statId = UUID.fromString(id.strip());
@@ -138,14 +142,27 @@ public class SheetRolls {
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("The sheet has no value for " + stat.getName()));
         int value = Math.max(0, held.getValue() + held.getModifier() + statChange(sheet, statId));
-        return test(campaign, sheet, true, stat.getName(), value);
+        return test(campaign, sheet, true, stat.getName(), value, difficulty, mod);
     }
 
-    private Rolled test(SheetCampaign campaign, CharacterSheet sheet, boolean stat, String name, int value) {
+    /**
+     * Rolls the test, labelled in the dice log with what was rolled and its value, then the difficulty unless it is the
+     * first (the one used unless another is chosen) and the modifier unless 0: "Lyssna 13, Svår, −2".
+     */
+    private Rolled test(SheetCampaign campaign, CharacterSheet sheet, boolean stat, String name, int value,
+                        String difficultyName, int mod) {
         TestRules rules = campaign.session().getRules().tests();
-        DiceNotation.RolledRoll result = SheetTests.roll(rules, stat, value,
+        TestRules.Difficulty difficulty = rules.difficulty(difficultyName);
+        DiceNotation.RolledRoll result = SheetTests.roll(rules, stat, value, difficulty, mod,
                 SheetFormulas.variables(projection, campaign, sheet), random);
-        return new Rolled(rules.roll(stat), List.of(result), name + " " + value);
+        StringBuilder label = new StringBuilder(name).append(' ').append(value);
+        if (difficulty != null && difficulty != rules.difficulties().getFirst()) {
+            label.append(", ").append(difficulty.name());
+        }
+        if (mod != 0) {
+            label.append(", ").append(mod > 0 ? "+" + mod : "\u2212" + -mod);
+        }
+        return new Rolled(rules.roll(stat), List.of(result), label.toString());
     }
 
     private Rolled damage(SheetCampaign campaign, CharacterSheet sheet, String gearId) {
