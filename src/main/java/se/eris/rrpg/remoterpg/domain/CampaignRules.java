@@ -30,7 +30,9 @@ import java.util.UUID;
  *                             campaign's dice log, for all to see; when not, only in the figure (default true)
  * @param fields               the attributes, what each sheet can say besides its stats, such as a race: formulas read a
  *                             sheet's value by the attribute's key ({@code $ras}) (default none)
- * @param tokenSnap            where tokens may be put down, for everyone (default {@link TokenSnap#FREE})
+ * @param tokenSnap            where tokens may be put down on the maps that have no placement of their own
+ *                             ({@link MapRules#tokenSnap()}): the campaign's from before each map had its own, no
+ *                             longer changed (default {@link TokenSnap#FREE})
  * @param initiative           how fights decide who acts when; null while the campaign does not use initiative
  *                             (default null)
  * @param mediumWallThickness  how thick medium walls are drawn, in world pixels (default 18; below 1 is the default)

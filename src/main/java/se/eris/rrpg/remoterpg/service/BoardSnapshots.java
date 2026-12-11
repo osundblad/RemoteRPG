@@ -175,6 +175,7 @@ public class BoardSnapshots {
                 map.isHatching(),
                 map.getHatchingColor(),
                 map.getScale(),
+                map.getTokenSnap(),
                 onMap.stream()
                         .filter(t -> seesAll || known.tokenVisible(t.type(), t.revealed(), t.x(), t.y()))
                         .map(t -> seesAll ? t : t.redacted(map.isStateTurnsGmOnly())).toList(),

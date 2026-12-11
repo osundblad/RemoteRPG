@@ -7,6 +7,7 @@ import {
   MapLight,
   PlacementArea,
   SquareScale,
+  TokenSnap,
   VttDocument,
   VttImported,
   VttImportOptions,
@@ -76,6 +77,11 @@ export class MapCommands {
   /** How long a square of the shown map is, for everybody; null for the campaign's. */
   setScale(scale: SquareScale | null): void {
     this.store.sendToMap('scale', { scale });
+  }
+
+  /** Where tokens may be put down on the shown map, for everybody. */
+  setTokenSnap(tokenSnap: TokenSnap): void {
+    this.store.sendToMap('token-snap', { tokenSnap });
   }
 
   /** Shows or hides the grid over the shown map, for everybody. */

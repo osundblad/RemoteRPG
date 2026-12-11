@@ -5,6 +5,7 @@ import se.eris.rrpg.remoterpg.domain.CampaignState;
 import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.TestRules;
+import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.Distances;
@@ -220,7 +221,8 @@ public record CampaignArchive(
      * archives made before Dyson hatching; those maps have none. {@code backgroundDesign} is what the background
      * generator made the map's picture from, its picture by its id in the archive; null when it has none, and missing
      * from archives made before the generator kept designs. {@code scale} is how long a square is on the map, null for
-     * the campaign's, and missing from archives made before the ruler.
+     * the campaign's, and missing from archives made before the ruler. {@code tokenSnap} is where tokens may be put
+     * down on the map, null for the campaign's, and missing from archives made before each map had its own.
      */
     public record MapEntry(
             UUID id,
@@ -265,7 +267,8 @@ public record CampaignArchive(
             Boolean hatching,
             String hatchingColor,
             BackgroundDesignDto backgroundDesign,
-            SquareScale scale) {
+            SquareScale scale,
+            TokenSnap tokenSnap) {
 
         /** The map with these tokens, hidden, and without what the PCs have seen and done on it, or a fight. */
         public MapEntry fresh(List<TokenEntry> tokens) {
@@ -274,7 +277,7 @@ public record CampaignArchive(
                     createdAt, tokens, walls, strokes, notes, null, objects, backgroundColor, defaultVisionRadius,
                     turnsEnabled, null, statesEnabled, stateTurnsGmOnly, pcArea, npcArea, objectArea, dark,
                     ambientLight, bakedLighting, ambientSight, floors, null, hatching, hatchingColor,
-                    backgroundDesign, scale);
+                    backgroundDesign, scale, tokenSnap);
         }
     }
 

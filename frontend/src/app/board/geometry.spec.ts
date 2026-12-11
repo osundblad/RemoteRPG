@@ -22,6 +22,7 @@ import {
   pointSegments,
   turnedPoints,
   tokenDrop,
+  tokenSnapOf,
   wallAroundOpenings,
   wallPieceAt,
   wallSpans,
@@ -420,6 +421,14 @@ describe('geometry', () => {
     expect(tokenDrop(50, 20, 'GRID', false, 70)).toEqual({ x: 35, y: 35 });
     expect(tokenDrop(80, 100, 'HALF', true, 70)).toEqual({ x: 70, y: 105 });
     expect(tokenDrop(80, 100, 'GRID', true, 70)).toEqual({ x: 105, y: 105 });
+  });
+
+  it("puts tokens down by the map's own placement, else by the campaign's from before, else anywhere", () => {
+    expect(tokenSnapOf({ tokenSnap: 'HALF' }, { tokenSnap: 'GRID' })).toBe('HALF');
+    expect(tokenSnapOf({ tokenSnap: 'FREE' }, { tokenSnap: 'GRID' })).toBe('FREE');
+    expect(tokenSnapOf({ tokenSnap: null }, { tokenSnap: 'GRID' })).toBe('GRID');
+    expect(tokenSnapOf({}, { tokenSnap: 'GRID' })).toBe('GRID');
+    expect(tokenSnapOf(null, undefined)).toBe('FREE');
   });
 
   it('turns to the next whole step, from an odd angle or from a step', () => {

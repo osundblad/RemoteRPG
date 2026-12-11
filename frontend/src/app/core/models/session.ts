@@ -93,8 +93,8 @@ export type SignInProvider = 'GOOGLE' | 'DISCORD' | 'TELEGRAM';
 export type ServerRole = 'PENDING' | 'USER' | 'ADMIN' | 'SUPERADMIN';
 
 /**
- * Where the GM lets tokens be put down, for everyone: anywhere, on half squares (square centres, corners and edge
- * midpoints) or in the middle of squares.
+ * Where the GM lets tokens be put down on a map, for everyone: anywhere, on half squares (square centres, corners and
+ * edge midpoints) or in the middle of squares.
  */
 export type TokenSnap = 'FREE' | 'HALF' | 'GRID';
 
@@ -112,7 +112,10 @@ export interface SessionSettings {
   mediumWallThickness?: number;
   /** How thick (in world pixels) thick walls are drawn; missing from an older server: 30. */
   thickWallThickness?: number;
-  /** Where tokens may be put down; the server puts them there whatever a client sends. */
+  /**
+   * Where tokens may be put down on the maps without a placement of their own (MapState.tokenSnap): the campaign's,
+   * from before each map had its own. Nothing changes it any more.
+   */
   tokenSnap: TokenSnap;
   /** How the fights decide who acts when; null or missing while the campaign does not use initiative. */
   initiative?: InitiativeRules | null;

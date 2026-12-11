@@ -4,6 +4,7 @@ import { Tool } from '../../board/pixi-board';
 import { EraserTool, isEraser, otherEraser } from '../../board/pixi/tools';
 import { BoardStore } from '../../core/board.store';
 import type { Stroke, Wall, WallCap, WallThickness } from '../../core/models';
+import { tokenSnapOf } from '../../board/geometry';
 import { DrawingCommands } from '../../core/commands/drawing-commands';
 import { SettingsService } from '../../core/settings.service';
 import { readJson, writeJson } from '../../core/storage';
@@ -234,9 +235,13 @@ export class BoardTools {
     const color = this.toolShown().color;
     return color === 'pen' ? this.penColor() : color === 'wall' ? this.wallColor() : null;
   });
+  /** Where tokens may be put down on the shown map, its own placement or the campaign's. */
+  readonly tokenSnap = computed(() =>
+    tokenSnapOf(this.store.activeMap(), this.store.board()?.settings),
+  );
   /** Where tokens snap while Move is in hand, for the top bar; null when they go anywhere or another tool is in hand. */
   readonly toolSnap = computed(() => {
-    const snap = this.store.board()?.settings.tokenSnap ?? 'FREE';
+    const snap = this.tokenSnap();
     return this.tool() === 'select' && snap !== 'FREE' ? snap : null;
   });
 

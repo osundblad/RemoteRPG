@@ -37,7 +37,7 @@ import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
 
 /**
  * Tokens on a map: adding and copying them, moving, editing, owning, revealing and removing them, and what
- * they see. Wherever a token is put, it lands where the campaign's {@link TokenSnap} lets it; a drag under way is
+ * they see. Wherever a token is put, it lands where its map's {@link TokenSnap} lets it; a drag under way is
  * relayed where the pointer is, as the steps that follow it are ({@link DragSnapshots}), and only its drop snaps.
  */
 @Service
@@ -81,7 +81,7 @@ public class TokenCommands {
      * character's sheet, at full HP.
      */
     public BoardEvent addToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId, AddTokenCommand cmd) {
-        access.mapFor(actor, sessionId, mapId);
+        GameMap map = access.mapFor(actor, sessionId, mapId);
         TokenType type;
         UUID owner;
         UUID imageId;
@@ -105,7 +105,7 @@ public class TokenCommands {
         requireCoordinate(cmd.y());
         requireColor(cmd.color());
         room.requireTokenRoom(mapId, 1);
-        TokenSnap snap = snapOf(sessionId);
+        TokenSnap snap = snapOf(map);
         Token token = new Token(sessionId, mapId, type, label, snap.snap(cmd.x()), snap.snap(cmd.y()), cmd.color(),
                 owner, imageId);
         token.setDescription(sheets.create(actor, sessionId, token.getCharacterId(), cmd.sheet(), cmd.description()));
@@ -139,7 +139,7 @@ public class TokenCommands {
      * {@code positions} when given, else they go side by side from {@code (x, y)}.
      */
     public List<BoardEvent> copyTokens(ParticipantPrincipal actor, UUID sessionId, UUID mapId, CopyTokensCommand cmd) {
-        access.gmMap(actor, sessionId, mapId);
+        GameMap map = access.gmMap(actor, sessionId, mapId);
         List<UUID> ids = cmd.tokenIds() == null ? List.of() : cmd.tokenIds();
         if (ids.size() > MAX_TOKENS_PER_MAP) {
             throw Errors.badRequest("Too many tokens");
@@ -167,7 +167,7 @@ public class TokenCommands {
                 .filter(t -> present.add(t.getCharacterId()))
                 .toList();
         room.requireTokenRoom(mapId, sources.size());
-        TokenSnap snap = snapOf(sessionId);
+        TokenSnap snap = snapOf(map);
         List<BoardEvent> events = new ArrayList<>();
         for (int i = 0; i < sources.size(); i++) {
             Token source = sources.get(i);
@@ -193,7 +193,7 @@ public class TokenCommands {
     }
 
     public BoardEvent moveToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId, MoveTokenCommand cmd) {
-        access.mapFor(actor, sessionId, mapId);
+        GameMap map = access.mapFor(actor, sessionId, mapId);
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
         requireRotation(cmd.rotation());
@@ -203,7 +203,7 @@ public class TokenCommands {
         }
         double rotation = cmd.rotation() == null ? token.getRotation() : rotation(cmd.rotation());
         // Only where it lands is snapped: a position under way is relayed as it is, so the drag glides for everybody.
-        TokenSnap snap = cmd.done() ? snapOf(sessionId) : TokenSnap.FREE;
+        TokenSnap snap = cmd.done() ? snapOf(map) : TokenSnap.FREE;
         double x = snap.snap(cmd.x());
         double y = snap.snap(cmd.y());
         if (cmd.done()) {
@@ -228,9 +228,15 @@ public class TokenCommands {
         return BoardEvent.tokenMoved(mapId, checked.placed(x, y, rotation), cmd.done());
     }
 
-    /** Where the campaign lets tokens be put down; anywhere when the campaign is not found. */
-    private TokenSnap snapOf(UUID sessionId) {
-        return sessions.findById(sessionId).map(s -> s.getRules().tokenSnap()).orElse(TokenSnap.FREE);
+    /**
+     * Where tokens may be put down on the map: its own placement, else the campaign's (from before each map had its
+     * own); anywhere when neither is set.
+     */
+    private TokenSnap snapOf(GameMap map) {
+        if (map.getTokenSnap() != null) {
+            return map.getTokenSnap();
+        }
+        return sessions.findById(map.getSessionId()).map(s -> s.getRules().tokenSnap()).orElse(TokenSnap.FREE);
     }
 
     /**

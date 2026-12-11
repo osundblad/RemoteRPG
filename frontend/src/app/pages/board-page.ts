@@ -227,7 +227,7 @@ interface SheetSource {
         (clearPlayerDrawings)="tools.confirmClear.set('players')"
         (clearAllDrawings)="tools.confirmClear.set('all')"
         (fitView)="canvas().resetView()"
-        [tokenSnap]="store.board()?.settings?.tokenSnap ?? 'FREE'"
+        [tokenSnap]="tools.tokenSnap()"
         [pingOnHold]="settings.pingOnHold()"
         [sheetToken]="pinnedToken()"
         [board]="store.campaign()"

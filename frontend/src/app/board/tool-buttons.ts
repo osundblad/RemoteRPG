@@ -215,8 +215,9 @@ export const NOTE_BUTTON: ToolButton = {
 };
 
 /**
- * The GM's choices of where everybody's tokens land, under Move, in a few words: the setting changes now and then,
- * not all session. Tokens follow the pointer freely while dragged whichever is picked; it limits only where they land.
+ * The GM's choices of where everybody's tokens land on the map shown, under Move, in a few words: the setting changes
+ * now and then, not all session. Tokens follow the pointer freely while dragged whichever is picked; it limits only
+ * where they land.
  */
 export const SNAP_CHOICES: readonly SegmentOption<TokenSnap>[] = [
   {
@@ -299,8 +300,8 @@ export function heldEraserFor(tool: Tool, canDraw: boolean, seesAsGm: boolean): 
 /** What the Move button's title says of where tokens land, for each token snap. */
 export const SNAP_HINTS: Record<TokenSnap, string> = {
   FREE: 'Hold Alt while dragging to land on half squares.',
-  HALF: 'Tokens land on half squares, as the GM set it; a ring shows where.',
-  GRID: 'Tokens land in the middle of squares, as the GM set it; a ring shows where.',
+  HALF: 'Tokens land on half squares on this map, as the GM set it; a ring shows where.',
+  GRID: 'Tokens land in the middle of squares on this map, as the GM set it; a ring shows where.',
 };
 
 /** The tool grids have four buttons a row (see {@code .compact button}). */
