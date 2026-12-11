@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.config;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -85,6 +86,10 @@ class SecurityConfig {
 
         http
                 .authorizeHttpRequests(requests -> {
+                    // A request answered with a future (one that waits for Discord) is dispatched again to write the
+                    // answer, without the campaign login of the request (whose filter runs once): that request was
+                    // authorized already, and nobody can send a dispatch of their own.
+                    requests.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll();
                     if (gateHosting) {
                         // Only an approved signed-in user may create a game; joining stays open to everyone.
                         // Importing a campaign from an archive creates one too; an approved user needs no campaign

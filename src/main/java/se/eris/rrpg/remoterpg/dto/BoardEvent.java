@@ -145,6 +145,11 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
         return of(EventType.HANDOUT_OPENED, null).handout(handout).privately(privately).build();
     }
 
+    /** GM: the campaign's Discord channel changed; the GM's client asks for it again. */
+    public static BoardEvent discordChanged() {
+        return of(EventType.DISCORD_CHANGED, null).build();
+    }
+
     /** A handout deleted, or no longer one the player may read; {@code privately} for the players who could. */
     public static BoardEvent handoutRemoved(UUID handoutId, List<Private> privately) {
         return of(EventType.HANDOUT_REMOVED, null).handoutId(handoutId).privately(privately).build();

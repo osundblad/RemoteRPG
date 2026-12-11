@@ -7,6 +7,9 @@ import {
   CampaignStat,
   CampaignState,
   DerivedValue,
+  DiscordOptions,
+  DiscordPostResult,
+  DiscordSettings,
   Distances,
   Gear,
   HitPoints,
@@ -336,5 +339,36 @@ export class CampaignApiService {
   /** GM: saves the campaign's whole library of gear, in order, and returns it as stored. */
   saveCampaignGear(sessionId: string, gear: Gear[]): Observable<Gear[]> {
     return this.http.put<Gear[]>(`/api/sessions/${sessionId}/gear`, { gear });
+  }
+
+  /** GM: the campaign's Discord channel, without its link, which only the server knows. */
+  discord(sessionId: string): Observable<DiscordSettings> {
+    return this.http.get<DiscordSettings>(`/api/sessions/${sessionId}/discord`);
+  }
+
+  /**
+   * GM: connects the channel of a Discord webhook's link, which the server asks Discord about first; refused with the
+   * reason when it is no such link or Discord does not know it.
+   */
+  connectDiscord(sessionId: string, link: string): Observable<DiscordSettings> {
+    return this.http.put<DiscordSettings>(`/api/sessions/${sessionId}/discord`, { link });
+  }
+
+  /** GM: disconnects the campaign's Discord channel; the server forgets its link. */
+  disconnectDiscord(sessionId: string): Observable<DiscordSettings> {
+    return this.http.delete<DiscordSettings>(`/api/sessions/${sessionId}/discord`);
+  }
+
+  /** GM: saves what is posted in the campaign's Discord channel. */
+  saveDiscordOptions(sessionId: string, options: DiscordOptions): Observable<DiscordSettings> {
+    return this.http.put<DiscordSettings>(`/api/sessions/${sessionId}/discord/options`, options);
+  }
+
+  /**
+   * GM: posts in the campaign's Discord channel: a test message saying what will be posted, or that the session is
+   * starting. Whether Discord took it, and why not, is in the answer.
+   */
+  postToDiscord(sessionId: string, what: 'test' | 'announce'): Observable<DiscordPostResult> {
+    return this.http.post<DiscordPostResult>(`/api/sessions/${sessionId}/discord/${what}`, {});
   }
 }

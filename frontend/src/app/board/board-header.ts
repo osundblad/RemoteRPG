@@ -21,6 +21,7 @@ import { inviteLink } from './invite-link';
 import { PeoplePanel } from './panels/people-panel';
 import { anyModalOpen, Modal } from '../ui/modal';
 import { AboutCredits } from '../ui/about-credits';
+import { DiscordAnnounce } from './discord-announce';
 import { menuItemFor } from '../ui/menu-keys';
 
 /** How the top bar's tooltip words where tokens land while Move is in hand. */
@@ -39,7 +40,7 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
  */
 @Component({
   selector: 'app-board-header',
-  imports: [Icon, ConfirmDialog, CopyButton, PeoplePanel, Modal, AboutCredits],
+  imports: [Icon, ConfirmDialog, CopyButton, PeoplePanel, Modal, AboutCredits, DiscordAnnounce],
   template: `
     @if (renaming()) {
       <input
@@ -104,6 +105,7 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
                 </button>
               </div>
             </section>
+            <app-discord-announce />
             <h3>In the game</h3>
           }
           <app-people-panel

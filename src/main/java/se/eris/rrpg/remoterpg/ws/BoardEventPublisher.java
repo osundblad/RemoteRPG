@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.ws;
 
+import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
@@ -9,6 +10,8 @@ import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.CombatChanged;
+import se.eris.rrpg.remoterpg.service.DiscordChanged;
+import se.eris.rrpg.remoterpg.service.DiscordEvents;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.FogChanged;
 import se.eris.rrpg.remoterpg.service.FogService;
@@ -29,13 +32,15 @@ public class BoardEventPublisher {
     private final PlayerFilter filter;
     private final FogService fog;
     private final DragSnapshots drags;
+    private final DiscordEvents discord;
 
     public BoardEventPublisher(SimpMessagingTemplate template, PlayerFilter filter, FogService fog,
-                               DragSnapshots drags) {
+                               DragSnapshots drags, DiscordEvents discord) {
         this.template = template;
         this.filter = filter;
         this.fog = fog;
         this.drags = drags;
+        this.discord = discord;
     }
 
     public static String gmTopic(UUID sessionId) {
@@ -48,6 +53,7 @@ public class BoardEventPublisher {
 
     public void publish(UUID sessionId, BoardEvent event) {
         drags.seen(sessionId, event);
+        discord.seen(sessionId, event);
         template.convertAndSend(gmTopic(sessionId), event);
         BoardEvent forPlayers = filter.forPlayers(event);
         if (forPlayers != null) {
@@ -122,6 +128,12 @@ public class BoardEventPublisher {
         }
         toGm(sessionId, event);
         template.convertAndSendToUser(event.roll().participantId().toString(), "/queue/roll", event);
+    }
+
+    /** The campaign's Discord channel changed (connected, or stopped taking messages): its GMs ask for it again. */
+    @EventListener
+    public void onDiscordChanged(DiscordChanged changed) {
+        toGm(changed.sessionId(), BoardEvent.discordChanged());
     }
 
     /** A fight changed by another command (a token deleted, an NPC revealed): sent once that has been committed. */

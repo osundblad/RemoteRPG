@@ -9,6 +9,8 @@ import se.eris.rrpg.remoterpg.dto.HandoutDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.service.CampaignMembers.CampaignEvent;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
+import se.eris.rrpg.remoterpg.service.DiscordChanged;
+import se.eris.rrpg.remoterpg.service.DiscordEvents;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.RulesUpdate;
@@ -21,6 +23,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -32,8 +35,30 @@ class BoardEventPublisherTests {
 
     private final SimpMessagingTemplate template = mock(SimpMessagingTemplate.class);
     private final PlayerFilter filter = mock(PlayerFilter.class);
+    private final DiscordEvents discord = mock(DiscordEvents.class);
     private final BoardEventPublisher publisher = new BoardEventPublisher(template, filter, mock(FogService.class),
-            mock(DragSnapshots.class));
+            mock(DragSnapshots.class), discord);
+
+    @Test
+    void eachEventIsSeenByTheDiscordChannels() {
+        UUID campaign = UUID.randomUUID();
+        BoardEvent renamed = BoardEvent.sessionRenamed("Keep");
+
+        publisher.publish(campaign, renamed);
+
+        verify(discord).seen(campaign, renamed);
+    }
+
+    @Test
+    void aChangedDiscordChannelIsToldOnlyTheGms() {
+        UUID campaign = UUID.randomUUID();
+
+        publisher.onDiscordChanged(new DiscordChanged(campaign));
+
+        verify(template).convertAndSend(BoardEventPublisher.gmTopic(campaign), BoardEvent.discordChanged());
+        verifyNoMoreInteractions(template);
+        verifyNoInteractions(filter);
+    }
 
     @Test
     void eachEventGoesToItsOwnCampaign() {

@@ -154,11 +154,13 @@ class RoutesHttpTests {
             "POST /api/sessions",
             "POST /api/sessions/join",
 
+            "DELETE /api/sessions/{sessionId}/discord",
             "DELETE /api/sessions/{sessionId}/floor-textures/{imageId}",
             "DELETE /api/sessions/{sessionId}/maps/{mapId}/image",
             "GET /api/sessions/{sessionId}/maps/{mapId}/background-design",
             "PUT /api/sessions/{sessionId}/maps/{mapId}/background-design",
             "GET /api/sessions/{sessionId}/board",
+            "GET /api/sessions/{sessionId}/discord",
             "GET /api/sessions/{sessionId}/images",
             "GET /api/sessions/{sessionId}/images/{imageId}",
             "GET /api/sessions/{sessionId}/maps/{mapId}/export",
@@ -168,6 +170,8 @@ class RoutesHttpTests {
             "GET /api/sessions/{sessionId}/sheets",
             "GET /api/sessions/{sessionId}/stats",
             "GET /api/sessions/{sessionId}/tokens/{tokenId}/sheet",
+            "POST /api/sessions/{sessionId}/discord/announce",
+            "POST /api/sessions/{sessionId}/discord/test",
             "POST /api/sessions/{sessionId}/experience/grant",
             "POST /api/sessions/{sessionId}/images",
             "POST /api/sessions/{sessionId}/images/floor-texture",
@@ -178,6 +182,8 @@ class RoutesHttpTests {
             "POST /api/sessions/{sessionId}/maps/{mapId}/vtt/import",
             "POST /api/sessions/{sessionId}/members",
             "POST /api/sessions/{sessionId}/participants/{participantId}/rejoin-key",
+            "PUT /api/sessions/{sessionId}/discord",
+            "PUT /api/sessions/{sessionId}/discord/options",
             "PUT /api/sessions/{sessionId}/distances",
             "PUT /api/sessions/{sessionId}/gear",
             "PUT /api/sessions/{sessionId}/hit-points",
@@ -292,7 +298,7 @@ class RoutesHttpTests {
     @Test
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
-        assertThat(ROUTES).hasSize(113).containsAll(OPEN);
+        assertThat(ROUTES).hasSize(119).containsAll(OPEN);
     }
 
     /**

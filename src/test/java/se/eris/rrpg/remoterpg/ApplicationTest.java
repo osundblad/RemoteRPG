@@ -14,7 +14,8 @@ import java.lang.annotation.Target;
  * A test of the whole application in the Spring context most test classes share, and so with the one database it
  * makes (see {@link TestcontainersConfiguration}): on a server of its own (a random port, for the tests that send
  * requests as a browser or a WebSocket does), with {@link FogChangeRecorder}, {@link BrokerMessageRecorder},
- * {@link CountedSql} and MockMvc (its dispatcher servlet as the server's, see {@link MockMvcAsServed}), so that the
+ * {@link CountedSql}, {@link FakeDiscord} (Discord's API, which the campaigns' Discord channels post to) and MockMvc (its
+ * dispatcher servlet as the server's, see {@link MockMvcAsServed}), so that the
  * tests that use them need no context of their own. Spring starts a context, and a database, for every other
  * configuration (other properties, beans or web environment), so a test class keeps to this one unless what it tests
  * cannot be had otherwise.
@@ -45,7 +46,7 @@ import java.lang.annotation.Target;
         "rrpg.images.player-campaign-limit=25MB",
         "rrpg.library.max-upload=1MB"})
 @Import({TestcontainersConfiguration.class, FogChangeRecorder.class, BrokerMessageRecorder.class, CountedSql.class,
-        MockMvcAsServed.class})
+        MockMvcAsServed.class, FakeDiscord.class})
 @AutoConfigureMockMvc
 public @interface ApplicationTest {
 }

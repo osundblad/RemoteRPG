@@ -1,4 +1,4 @@
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { isArray, readJson, writeJson } from '../core/storage';
 import { InfoTip } from '../ui/info-tip';
 import { PageHeader } from '../ui/page-header';
@@ -19,6 +19,8 @@ import { CampaignStatesEditor } from './campaign-states-editor';
 import { CampaignStatsEditor } from './campaign-stats-editor';
 import { HitLocationsEditor } from './hit-locations-editor';
 import { SECTION_HEADING_STYLES } from './page-styles';
+import { CampaignDiscordEditor } from './campaign-discord-editor';
+import { DiscordChannel } from '../core/discord-channel.service';
 
 /** The sections of the page, folded open and closed. */
 type Fold =
@@ -32,7 +34,8 @@ type Fold =
   | 'distances'
   | 'skills'
   | 'gear'
-  | 'layout';
+  | 'layout'
+  | 'discord';
 const FOLDS: readonly Fold[] = [
   'states',
   'hitPoints',
@@ -45,6 +48,7 @@ const FOLDS: readonly Fold[] = [
   'skills',
   'gear',
   'layout',
+  'discord',
 ];
 
 /** The open sections, kept for this browser tab (sessionStorage survives a reload) so the page opens as it was left. */
@@ -88,6 +92,7 @@ function storeOpen(open: readonly Fold[]): void {
     CampaignDistancesEditor,
     HitLocationsEditor,
     InfoTip,
+    CampaignDiscordEditor,
   ],
   template: `
     <main class="page">
@@ -119,6 +124,33 @@ function storeOpen(open: readonly Fold[]): void {
             <app-campaign-archive />
           </div>
         </section>
+        @if (discord.settings()?.available !== false) {
+          <details
+            class="fold discord"
+            [open]="open().has('discord')"
+            (toggle)="setOpen('discord', $event)"
+          >
+            <summary class="heading">
+              <h2>Discord</h2>
+              <span class="fold-status" [class.stopped]="discordStatus() === 'stopped'">{{
+                discordStatus() === 'stopped'
+                  ? '⚠ stopped'
+                  : discordStatus() === 'connected'
+                    ? 'connected'
+                    : discordStatus() === 'none'
+                      ? 'not connected'
+                      : ''
+              }}</span>
+              <app-info-tip
+                (click)="$event.preventDefault()"
+                tipId="discord-info"
+                label="About Discord"
+                text="Connect your group's Discord channel and the game posts there: the session starting (Announce on Discord in the board's People box), handouts you open for all the players, and the turns of players away from the board."
+              />
+            </summary>
+            <app-campaign-discord-editor />
+          </details>
+        }
         <section class="character" aria-labelledby="character-heading">
           <h2 id="character-heading">Character</h2>
           <div class="group">
@@ -291,6 +323,15 @@ function storeOpen(open: readonly Fold[]): void {
   styles: [
     SECTION_HEADING_STYLES,
     `
+      /* The Discord channel in a word beside its heading, so it shows with the section folded. */
+      .fold-status {
+        margin-left: var(--space-sm);
+        color: var(--muted);
+        font-size: var(--text-sm);
+      }
+      .fold-status.stopped {
+        color: var(--error);
+      }
       a.button {
         padding: var(--space-xs) var(--space-md);
       }
@@ -382,6 +423,15 @@ function storeOpen(open: readonly Fold[]): void {
   ],
 })
 export class CampaignPage implements HasUnsavedChanges {
+  protected readonly discord = inject(DiscordChannel);
+  /** The Discord channel in a word, for its heading; null until it is loaded. */
+  protected readonly discordStatus = computed(() => {
+    const settings = this.discord.settings();
+    if (!settings) {
+      return null;
+    }
+    return settings.stoppedAt ? 'stopped' : settings.connected ? 'connected' : 'none';
+  });
   /** The sections that are open. */
   protected readonly open = signal<ReadonlySet<Fold>>(new Set(storedOpen()));
   private readonly drafts = inject(UnsavedDrafts, { self: true });

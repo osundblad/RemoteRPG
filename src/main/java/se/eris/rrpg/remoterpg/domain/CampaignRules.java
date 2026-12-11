@@ -42,6 +42,9 @@ import java.util.UUID;
  * @param tests                how the tests rolled from a sheet's skills and stats are rolled and judged (default
  *                             {@link TestRules#DEFAULT})
  * @param distances            how long a square is and how its diagonals count (default {@link Distances#DEFAULT})
+ * @param discord              what is posted in the campaign's Discord channel, once one is connected (default
+ *                             {@link DiscordOptions#DEFAULT}); the campaign's own, so in neither the Game System file
+ *                             nor the campaign file
  */
 @With
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -52,14 +55,14 @@ public record CampaignRules(Boolean playersMoveAnyPc, Boolean playersAddTokens, 
                             List<DerivedValue> derivedValues, List<UUID> tablesProjectIds,
                             Boolean hitRollsInLog, List<SheetField> fields, TokenSnap tokenSnap,
                             InitiativeRules initiative, Integer mediumWallThickness, Integer thickWallThickness,
-                            UUID campaignImageId, TestRules tests, Distances distances) {
+                            UUID campaignImageId, TestRules tests, Distances distances, DiscordOptions discord) {
 
     public static final int DEFAULT_DOOR_THICKNESS = 16;
     public static final int DEFAULT_MEDIUM_WALL_THICKNESS = 18;
     public static final int DEFAULT_THICK_WALL_THICKNESS = 30;
 
     public static final CampaignRules DEFAULT = new CampaignRules(null, null, null, null, null, null, null, null, null,
-            null, null, null, null, null, null, null, null, null, null, null, null, null);
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     public CampaignRules {
         playersMoveAnyPc = playersMoveAnyPc == null || playersMoveAnyPc;
@@ -84,5 +87,6 @@ public record CampaignRules(Boolean playersMoveAnyPc, Boolean playersAddTokens, 
                 : thickWallThickness;
         tests = tests == null ? TestRules.DEFAULT : tests;
         distances = distances == null ? Distances.DEFAULT : distances;
+        discord = discord == null ? DiscordOptions.DEFAULT : discord;
     }
 }
