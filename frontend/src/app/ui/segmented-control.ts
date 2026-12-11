@@ -1,4 +1,4 @@
-import { Component, input, output } from '@angular/core';
+import { booleanAttribute, Component, input, output } from '@angular/core';
 import { Icon } from './icon';
 import { IconName } from './icons';
 
@@ -22,12 +22,13 @@ let groups = 0;
  * A setting with a few values, one of them picked: joined segments that fill the row, the picked one raised, unlike
  * the tools' buttons (whose pressed fill means "in your hand"). Radios underneath, so it is one stop for Tab and the
  * arrow keys pick within it; with no value (selected walls that differ) none is picked. A pick is reported, not kept:
- * the value comes back in once it took effect.
+ * the value comes back in once it took effect. With {@code fitWords} each segment is as wide as its words, sharing
+ * what room is left, for words that would not fit in equal shares of a narrow panel.
  */
 @Component({
   selector: 'app-segmented-control',
   imports: [Icon],
-  host: { role: 'radiogroup', '[attr.aria-label]': 'label()' },
+  host: { role: 'radiogroup', '[attr.aria-label]': 'label()', '[class.fit-words]': 'fitWords()' },
   template: `
     @for (option of options(); track option.value) {
       <label class="segment" [class.picked]="option.value === value()" [title]="option.title">
@@ -79,6 +80,10 @@ let groups = 0;
     .segment:hover {
       color: var(--text);
     }
+    /* Each as wide as its words, then sharing what is left. */
+    :host(.fit-words) .segment {
+      flex: 1 1 auto;
+    }
     /* The picked one raised as a button is, not filled as a tool in hand. */
     .segment.picked {
       border-color: var(--border-strong);
@@ -97,6 +102,8 @@ export class SegmentedControl<T> {
   /** What the setting is, as a screen reader says it, e.g. "Token placement". */
   readonly label = input.required<string>();
   readonly options = input.required<readonly SegmentOption<T>[]>();
+  /** Segments as wide as their words rather than of equal width, so that words fit a narrow row. */
+  readonly fitWords = input(false, { transform: booleanAttribute });
   /** The value picked; none shows as picked when null (or another value). */
   readonly value = input<T | null>(null);
   /** A segment was picked (by the mouse, a touch or the arrow keys). */

@@ -31,31 +31,16 @@ class Host {
   readonly files: File[][] = [];
 }
 
-/** A menu shown as an icon alone, its items values to pick from. */
+/** A menu lined up with the left edge of its button. */
 @Component({
   imports: [Menu, MenuItem],
   template: `
-    <app-menu
-      label="Size"
-      icon="ruler"
-      iconOnly
-      align="start"
-      [buttonLabel]="'Size: ' + picked"
-      title="Pick a size"
-    >
-      @for (size of sizes; track size) {
-        <button appMenuItem [menuChecked]="picked === size" (click)="picked = size">
-          {{ size }}
-        </button>
-      }
-      <p class="menu-note">Only here.</p>
+    <app-menu label="More" align="start">
+      <button appMenuItem>One</button>
     </app-menu>
   `,
 })
-class PickHost {
-  readonly sizes = ['Small', 'Large'];
-  picked = 'Small';
-}
+class StartHost {}
 
 describe('Menu', () => {
   afterEach(() => document.body.replaceChildren());
@@ -223,7 +208,7 @@ describe('Menu', () => {
 
     it('lines up with the left edge of its button when it starts there', async () => {
       vi.useFakeTimers();
-      const fixture = TestBed.createComponent(PickHost);
+      const fixture = TestBed.createComponent(StartHost);
       document.body.append(fixture.nativeElement);
       fixture.detectChanges();
       await fixture.whenStable();
@@ -236,52 +221,6 @@ describe('Menu', () => {
       fixture.detectChanges();
       vi.runAllTimers();
       expect(at(panel)).toEqual(['300px', '134px']);
-    });
-  });
-
-  describe('as an icon picking a value', () => {
-    async function pick() {
-      vi.useFakeTimers();
-      const fixture = TestBed.createComponent(PickHost);
-      document.body.append(fixture.nativeElement);
-      fixture.detectChanges();
-      await fixture.whenStable();
-      const root = fixture.nativeElement as HTMLElement;
-      const trigger = root.querySelector<HTMLButtonElement>('.menu-trigger')!;
-      const items = () => [...root.querySelectorAll<HTMLButtonElement>('[role=menuitemradio]')];
-      return { fixture, root, trigger, items };
-    }
-
-    it('shows the icon alone, its words and the value picked as its name, with no chevron', async () => {
-      const { root, trigger } = await pick();
-      expect(trigger.textContent!.trim()).toBe('');
-      expect(trigger.getAttribute('aria-label')).toBe('Size: Small');
-      expect(trigger.classList).toContain('icon');
-      expect(trigger.classList).not.toContain('small');
-      expect(trigger.querySelectorAll('app-icon')).toHaveLength(1);
-      expect(root.querySelector('app-menu')?.classList).toContain('icon-only');
-      expect(root.querySelector('[role=menu]')?.getAttribute('aria-label')).toBe('Size');
-      expect(root.querySelector('.menu-note')?.textContent).toContain('Only here.');
-    });
-
-    it('marks the value picked, goes round the values with the arrow keys, and closes on a pick', async () => {
-      const { fixture, trigger, items } = await pick();
-      expect(items().map((i) => i.getAttribute('aria-checked'))).toEqual(['true', 'false']);
-
-      trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
-      fixture.detectChanges();
-      vi.runAllTimers();
-      expect(document.activeElement).toBe(items()[0]);
-      items()[0].dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
-      );
-      expect(document.activeElement).toBe(items()[1]);
-
-      items()[1].click();
-      fixture.detectChanges();
-      expect(trigger.getAttribute('aria-expanded')).toBe('false');
-      expect(items().map((i) => i.getAttribute('aria-checked'))).toEqual(['false', 'true']);
-      expect(trigger.getAttribute('aria-label')).toBe('Size: Large');
     });
   });
 });

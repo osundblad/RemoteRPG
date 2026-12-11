@@ -65,9 +65,9 @@ const SELECTION_FOLLOW_OPTIONS: readonly { value: SelectionFollow; label: string
 
 /** The choices of which dragged PCs/NPCs show how far they went, as the Tokens tab says them. */
 const MOVE_DISTANCE_OPTIONS: readonly { value: MoveDistances; label: string }[] = [
-  { value: 'NONE', label: 'None' },
-  { value: 'OWN', label: 'Own: when I drag a PC or NPC' },
-  { value: 'ALL', label: 'All: every drag I see' },
+  { value: 'NONE', label: 'Off' },
+  { value: 'OWN', label: 'Mine: my own drags' },
+  { value: 'ALL', label: "All: every drag I see, the others' too" },
 ];
 
 const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: string }> = {
@@ -353,7 +353,7 @@ const ERASE_COLORS: readonly {
               <legend><h2>Move distances</h2></legend>
               <p class="hint">
                 A dragged PC or NPC shows how far it went: a dot where it started, a line, and the
-                distance. Only on your screen.
+                distance. Only on your screen; also under the tools in the Play section.
               </p>
               @for (option of moveDistanceOptions; track option.value) {
                 <label class="field check">

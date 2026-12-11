@@ -233,7 +233,7 @@ describe('SettingsPage', () => {
     }
   });
 
-  it('picks which move distances show on the tokens tab, for players too; None at first', () => {
+  it('picks which move distances show on the tokens tab, for players too; Off at first', () => {
     for (const isGm of [true, false]) {
       const { fixture, root, open, settings } = create(isGm);
       open('Tokens');
@@ -243,9 +243,9 @@ describe('SettingsPage', () => {
       expect(group.textContent).toContain('A dragged PC or NPC shows how far it went');
       const radios = [...group.querySelectorAll<HTMLInputElement>('input[type=radio]')];
       expect(radios.map((r) => r.closest('label')?.textContent?.trim())).toEqual([
-        'None',
-        'Own: when I drag a PC or NPC',
-        'All: every drag I see',
+        'Off',
+        'Mine: my own drags',
+        "All: every drag I see, the others' too",
       ]);
       expect(radios.map((r) => r.checked)).toEqual([true, false, false]);
 
