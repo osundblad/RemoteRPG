@@ -14,6 +14,7 @@ import { Icon } from '../ui/icon';
 import { stateIcon } from '../ui/icons';
 import { placeInViewport } from '../ui/viewport';
 import { closeFromBackdrop, suppressContextMenu } from './backdrop';
+import { polar, ringSector } from './ring-geometry';
 
 /** Radii of the ring of states, and of the arc of turn numbers outside it, in pixels. */
 const INNER = 36;
@@ -56,26 +57,9 @@ interface Slice {
   timed: boolean;
 }
 
-/** A point at {@code radius} and {@code degrees} clockwise from the top, from the centre of the menu. */
-function polar(radius: number, degrees: number): { x: number; y: number } {
-  const radians = (degrees * Math.PI) / 180;
-  return { x: Math.sin(radians) * radius, y: -Math.cos(radians) * radius };
-}
-
-/** An annular sector from {@code from} to {@code to} degrees, clockwise from the top. */
+/** An annular sector of the ring from {@code from} to {@code to} degrees, clockwise from the top. */
 function sector(from: number, to: number): string {
-  const sweep = Math.min(to - from, 359.99);
-  const end = from + sweep;
-  const large = sweep > 180 ? 1 : 0;
-  const a = polar(OUTER, from);
-  const b = polar(OUTER, end);
-  const c = polar(INNER, end);
-  const d = polar(INNER, from);
-  const f = (n: number) => (n + HALF).toFixed(2);
-  return (
-    `M${f(a.x)} ${f(a.y)}A${OUTER} ${OUTER} 0 ${large} 1 ${f(b.x)} ${f(b.y)}` +
-    `L${f(c.x)} ${f(c.y)}A${INNER} ${INNER} 0 ${large} 0 ${f(d.x)} ${f(d.y)}Z`
-  );
+  return ringSector(from, to, INNER, OUTER, HALF);
 }
 
 /**

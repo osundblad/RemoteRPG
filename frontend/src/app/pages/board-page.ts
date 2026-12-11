@@ -1,3 +1,4 @@
+import { DifficultyRing, DifficultyRings, RingChoice, RingRequest } from '../board/difficulty-ring';
 import { TurnNotice, TurnNoticeKind } from '../board/turn-notice';
 import { controls, currentEntry, entryName, nextEntry } from '../core/combat';
 import { CombatCommands } from '../core/commands/combat-commands';
@@ -118,6 +119,7 @@ interface SheetSource {
     BoardNotes,
     BoardSheetWindows,
     StateMenu,
+    DifficultyRing,
     ObjectMenu,
     TokenMenu,
     StatesTip,
@@ -427,6 +429,18 @@ interface SheetSource {
       />
     }
 
+    @if (rings.open(); as ring) {
+      <app-difficulty-ring
+        [difficulties]="rings.difficulties()"
+        [takesMod]="rings.takesMod()"
+        [label]="ring.label"
+        [x]="ring.x"
+        [y]="ring.y"
+        (chosen)="rollChosen(ring, $event)"
+        (closed)="rings.close()"
+      />
+    }
+
     @if (menus.objectMenuTarget(); as target) {
       <app-object-menu
         [objectLabel]="target.label"
@@ -649,6 +663,8 @@ export class BoardPage implements BoardView {
   /** The player view's preview PC, and the board as it sees it. */
   protected readonly preview = inject(BoardPreview);
   protected readonly actions = inject(BoardActions);
+  /** The ring of difficulties a right-click on a test of a sheet opens. */
+  protected readonly rings = inject(DifficultyRings);
   /** The panels' widths, and keeping one panel open at a time on a narrow screen. */
   protected readonly layout = new PanelLayout(this.toolbar, this.sidePanel);
   protected readonly tools = new BoardTools();
@@ -934,5 +950,11 @@ export class BoardPage implements BoardView {
   protected async leave(): Promise<void> {
     await this.store.leave();
     await this.router.navigate(['/']);
+  }
+
+  /** Rolls the test whose ring is open as hard as chosen there, and closes the ring. */
+  protected rollChosen(ring: RingRequest, choice: RingChoice): void {
+    this.rings.close();
+    this.actions.sheetRoll(ring.tokenId, ring.kind, ring.name, choice.difficulty, choice.mod);
   }
 }

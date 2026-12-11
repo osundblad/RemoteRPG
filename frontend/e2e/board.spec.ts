@@ -1758,7 +1758,7 @@ test("an object's picture over the tokens turns see-through while a token is und
   expect(errors).toEqual([]);
 });
 
-test("a click on a sheet's skill rolls the campaign's test, named for the PC, for everybody", async ({
+test("a click on a sheet's skill rolls the campaign's test, named for the PC, for everybody, as hard as chosen", async ({
   browser,
 }) => {
   const gmContext = await browser.newContext();
@@ -1770,11 +1770,11 @@ test("a click on a sheet's skill rolls the campaign's test, named for the PC, fo
   await createGame(gm, 'Sheet roll campaign');
   await expectConnected(gm);
 
-  // The GM picks the tests of Drakar och Demoner on the Campaign page.
+  // The GM picks the tests of Drakar och Demoner Expert on the Campaign page.
   await gm.goto('/#/campaign');
   const tests = gm.locator('details', { has: gm.getByRole('heading', { name: 'Tests' }) });
   await tests.locator('summary').click();
-  await tests.getByLabel('Preset').selectOption('dod1987');
+  await tests.getByLabel('Preset').selectOption('dod1985');
   await expect(tests.getByLabel('Skill roll')).toHaveValue('1T20');
   const save = tests.getByRole('button', { name: 'Save', exact: true });
   await save.click();
@@ -1810,15 +1810,32 @@ test("a click on a sheet's skill rolls the campaign's test, named for the PC, fo
     buffer: Buffer.from('skills:\n  Lyssna: 13\n'),
   });
   const skill = sheet.getByRole('button', { name: 'Lyssna', exact: true });
-  await expect(skill).toHaveAttribute('title', 'Roll Lyssna (13)');
+  await expect(skill).toHaveAttribute('title', 'Roll Lyssna (13); right-click to choose how hard');
   await skill.click();
 
   // Both see the roll, named for the PC, with what was rolled and how it went.
+  const lastRoll = (page: Page) =>
+    page.getByRole('list', { name: 'Rolls' }).getByRole('listitem').last();
   for (const page of [player, gm]) {
-    const roll = page.getByRole('list', { name: 'Rolls' }).getByRole('listitem').last();
+    const roll = lastRoll(page);
     await expect(roll.locator('.name')).toHaveText('Hero');
     await expect(roll.locator('.label')).toHaveText('Lyssna 13:');
     await expect(roll.locator('.notation')).toHaveText('1T20');
-    await expect(roll.locator('.total')).toHaveText(/Success|Failure/);
+    await expect(roll.locator('.total')).toHaveText(/Perfekt|Fummel|Success|Failure/);
+  }
+
+  // A right-click opens the ring of difficulties: Alice goes round to Svår and rolls it, past the time the server
+  // leaves between one participant's rolls (a quarter of a second).
+  await player.waitForTimeout(300);
+  await skill.click({ button: 'right' });
+  const ring = player.getByRole('menu', { name: 'How hard to roll Lyssna' });
+  await expect(ring.getByRole('menuitem', { name: 'Roll Lyssna, Normal' })).toBeFocused();
+  await player.keyboard.press('ArrowRight');
+  await player.keyboard.press('ArrowRight');
+  await expect(ring.getByRole('menuitem', { name: 'Roll Lyssna, Svår' })).toBeFocused();
+  await player.keyboard.press('Enter');
+  await expect(ring).toBeHidden();
+  for (const page of [player, gm]) {
+    await expect(lastRoll(page).locator('.label')).toHaveText('Lyssna 13, Svår:');
   }
 });

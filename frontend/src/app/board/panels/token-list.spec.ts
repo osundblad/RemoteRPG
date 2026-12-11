@@ -1,3 +1,5 @@
+import { DifficultyRings } from '../difficulty-ring';
+import { signal } from '@angular/core';
 import { SettingsService } from '../../core/settings.service';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -1016,6 +1018,40 @@ describe('TokenList', () => {
       type(fixture, 'Svärd');
       (root.querySelector('button.stat-value') as HTMLButtonElement).click();
       expect(providedBoardActions().sheetRoll).toHaveBeenLastCalledWith('pip', 'SKILL', 'Svärd');
+    });
+
+    it('opens the ring of difficulties on a right-click (or Shift+click) on a shown value', () => {
+      const rings = {
+        offered: signal(true),
+        openFor: vi.fn((_request: unknown) => rings.offered()),
+      };
+      TestBed.overrideProvider(DifficultyRings, { useValue: rings });
+      const { fixture, root } = setup(tokens(), { isGm: true, campaignStats: stats, sheets });
+      const value = () => root.querySelector<HTMLButtonElement>('button.stat-value')!;
+      type(fixture, 'sty');
+      expect(value().title).toBe('Roll Styrka (12); right-click to choose how hard');
+
+      const menu = new MouseEvent('contextmenu', { cancelable: true, clientX: 5, clientY: 6 });
+      value().dispatchEvent(menu);
+      expect(menu.defaultPrevented).toBe(true);
+      type(fixture, 'svärd');
+      value().dispatchEvent(new MouseEvent('click', { shiftKey: true, clientX: 7, clientY: 8 }));
+
+      expect(rings.openFor.mock.calls.map(([r]) => r)).toEqual([
+        { tokenId: 'pip', kind: 'STAT', name: 'sty', label: 'Styrka', x: 5, y: 6 },
+        { tokenId: 'pip', kind: 'SKILL', name: 'Svärd', label: 'Svärd', x: 7, y: 8 },
+      ]);
+      expect(providedBoardActions().sheetRoll).not.toHaveBeenCalled();
+
+      // Without a choice to make, a Shift+click rolls and a right-click is the browser's.
+      rings.offered.set(false);
+      fixture.detectChanges();
+      expect(value().title).toBe('Roll Svärd (60)');
+      value().dispatchEvent(new MouseEvent('click', { shiftKey: true }));
+      expect(providedBoardActions().sheetRoll).toHaveBeenLastCalledWith('pip', 'SKILL', 'Svärd');
+      const browsers = new MouseEvent('contextmenu', { cancelable: true });
+      value().dispatchEvent(browsers);
+      expect(browsers.defaultPrevented).toBe(false);
     });
 
     it('shows a player only the values of their own PCs', () => {

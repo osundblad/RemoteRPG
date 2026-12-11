@@ -1,3 +1,4 @@
+import { CHOICE_HINT, RollChoiceAsked } from '../../difficulty-ring';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, input, output, TemplateRef } from '@angular/core';
 import { StatModifierStyle } from '../../../core/models';
@@ -27,8 +28,13 @@ export interface SkillRow extends ChangedValue {
             <button
               type="button"
               class="roll skill-name"
-              [title]="'Roll ' + skill.shown + ' (' + skill.value + ')'"
-              (click)="rolled.emit(skill.name)"
+              [title]="'Roll ' + skill.shown + ' (' + skill.value + ')' + (chooses() ? hint : '')"
+              (click)="
+                $event.shiftKey
+                  ? chose.emit({ name: skill.name, event: $event })
+                  : rolled.emit(skill.name)
+              "
+              (contextmenu)="chose.emit({ name: skill.name, event: $event })"
             >
               {{ skill.shown }}
             </button>
@@ -78,4 +84,9 @@ export class SheetSkills {
   readonly rolls = input(false);
   /** A skill's name was clicked to roll it: its name. */
   readonly rolled = output<string>();
+  /** Whether the campaign offers a choice of how hard to roll, which the tooltips then mention. */
+  readonly chooses = input(false);
+  /** A skill's name was right-clicked (or Shift+clicked) to choose how hard to roll it. */
+  readonly chose = output<RollChoiceAsked>();
+  protected readonly hint = CHOICE_HINT;
 }

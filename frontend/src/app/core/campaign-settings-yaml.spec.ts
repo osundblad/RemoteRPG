@@ -892,24 +892,103 @@ describe('campaign settings files', () => {
       expect(read(text).tests).toEqual(DEFAULT_TESTS);
     });
 
-    it('are written with every setting and the levels by name, one line each, and read back', () => {
+    it('are written with every setting, then the difficulties and the levels as lists, and read back', () => {
       const rules = TEST_PRESETS.find((p) => p.id === 'dnd5e')!.rules;
       const text = write(rules);
 
       expect(text).toContain(
         [
           'tests:',
-          '  skill roll: d20 + $value',
+          '  skill roll: d20 + $value + $mod',
           '  skill target: ""',
-          '  stat roll: d20 + floor(($value - 10) / 2)',
+          '  stat roll: d20 + floor(($value - 10) / 2) + $mod',
           '  stat target: ""',
           '  compare: at least',
+          '  difficulties:',
+          '    - { name: No DC }',
+          '    - { name: DC 5, target: "5" }',
+        ].join('\n'),
+      );
+      expect(text).toContain(
+        [
+          '    - { name: DC 30, target: "30" }',
           '  levels:',
-          '    Natural 20: { when: $dice == 20 }',
-          '    Natural 1: { when: $dice == 1 }',
+          '    - { name: Natural 20, when: $dice == 20 }',
+          '    - { name: Natural 1, when: $dice == 1 }',
         ].join('\n'),
       );
       expect(read(text)).toMatchObject({ tests: rules, ignored: [] });
+    });
+
+    it("write a level's confirmation, a difficulty's first roll, and a level without a name", () => {
+      const text = write(TEST_PRESETS.find((p) => p.id === 'dod1985')!.rules);
+
+      expect(text).toContain('    - { name: Kritisk, first: { roll: 1T20, target: "1" } }');
+      expect(text).toContain('confirm: { roll: 1T20, target: $value, confirmed by: failure }');
+      expect(text).toContain('    - { when: $value >= 1 && $roll == 1, success: true }');
+    });
+
+    it('read a list of levels with names used twice, and confirmations', () => {
+      const file = read(
+        [
+          'tests:',
+          '  levels:',
+          '    - { name: Perfekt, when: $roll == 1, success: true, confirm: { roll: 1T20, target: $value } }',
+          '    - { name: Perfekt, when: $roll == 2, success: true }',
+          '    - { when: $roll == 20, success: false, confirm: { roll: 1T20, target: "19", confirmed by: failure } }',
+          '    - { when: $roll == 19 }',
+          '    - { name: Odd, when: $roll == 13, confirm: { roll: 1T20 } }',
+          '    - { name: Odder, when: $roll == 14, confirm: { roll: d6, target: "3", confirmed by: maybe } }',
+          '  difficulties:',
+          '    - { name: Normal }',
+          '    - { name: Svår, target: floor($value / 2), first: { roll: 1T20, target: "1" }, colour: red }',
+          '    - { name: svår }',
+          '    - { target: "5" }',
+          '    - Hard',
+          '    - { name: Sudden, first: { target: "1" } }',
+        ].join('\n'),
+      );
+
+      expect(file.tests.levels).toEqual([
+        {
+          name: 'Perfekt',
+          when: '$roll == 1',
+          success: true,
+          confirm: { roll: '1T20', target: '$value' },
+          confirmedBy: 'SUCCESS',
+        },
+        { name: 'Perfekt', when: '$roll == 2', success: true },
+        {
+          name: '',
+          when: '$roll == 20',
+          success: false,
+          confirm: { roll: '1T20', target: '19' },
+          confirmedBy: 'FAILURE',
+        },
+        { name: 'Odd', when: '$roll == 13', success: null },
+        {
+          name: 'Odder',
+          when: '$roll == 14',
+          success: null,
+          confirm: { roll: 'd6', target: '3' },
+          confirmedBy: 'SUCCESS',
+        },
+      ]);
+      expect(file.tests.difficulties).toEqual([
+        { name: 'Normal', target: '' },
+        { name: 'Svår', target: 'floor($value / 2)', first: { roll: '1T20', target: '1' } },
+        { name: 'Sudden', target: '' },
+      ]);
+      expect(file.ignored).toEqual([
+        'tests level 4',
+        'tests level Odd confirm',
+        'tests level Odder confirm confirmed by maybe',
+        'tests difficulty Svår colour',
+        'tests difficulty svår',
+        'tests difficulty 4',
+        'tests difficulty 5 Hard',
+        'tests difficulty Sudden first',
+      ]);
     });
 
     it.each(TEST_PRESETS.map((p) => [p.name, p.rules] as const))(
@@ -919,7 +998,7 @@ describe('campaign settings files', () => {
       },
     );
 
-    it('fills in what is left out, and leaves out what cannot be used', () => {
+    it('fills in what is left out, and leaves out what cannot be used, from levels by name as files had them', () => {
       const file = read(
         [
           'tests:',
@@ -943,6 +1022,7 @@ describe('campaign settings files', () => {
         levels: [
           { name: 'Fummel', when: '$roll == 20', success: false },
           { name: 'Odd', when: '$roll == 13', success: null },
+          { name: 'fummel', when: '$roll == 19', success: null },
         ],
       });
       expect(file.ignored).toEqual([
@@ -951,7 +1031,6 @@ describe('campaign settings files', () => {
         'tests level Fummel colour',
         'tests level Nothing when undefined',
         'tests level Odd success maybe',
-        'tests level fummel',
         'tests level Plain 5',
       ]);
     });

@@ -165,12 +165,39 @@ initiative:
   surprise: nothing
   round starts itself: false
 tests:
-  # The rules of 1987 to 1994: 1T20 under the skill or the stat; perfekt at a tenth of it, fummel on a 20
+  # Drakar och Demoner Expert (1985): 1T20 under GL, the skill's FV with the situation's modifiers. Lätt doubles FV,
+  # Svår halves it, Kritisk needs a 1 first. Perfekt and Fummel are confirmed by a second roll against FV, by GL.
   skill roll: 1T20
-  skill target: $value
+  skill target: $value + $mod
   stat roll: 1T20
-  stat target: $value
+  stat target: $value + $mod
   compare: at most
+  difficulties:
+    - name: Normal
+    - { name: Lätt, target: "$value * 2 + $mod" }
+    - { name: Svår, target: "floor($value / 2) + $mod" }
+    - { name: Kritisk, first: { roll: 1T20, target: "1" } }
   levels:
-    Perfekt: { when: $roll <= ceil($target / 10), success: true }
-    Fummel: { when: $roll == 20, success: false }
+    # Perfekt: up to GL 19 a 1 confirmed under FV; from GL 20 a 1, or a 2 confirmed under FV - 20
+    - name: Perfekt
+      when: "$target >= 1 && $target <= 19 && $roll == 1"
+      success: true
+      confirm: { roll: 1T20, target: "$value" }
+    - { name: Perfekt, when: "$target >= 20 && $roll == 1", success: true }
+    - name: Perfekt
+      when: "$target >= 20 && $roll == 2"
+      success: true
+      confirm: { roll: 1T20, target: "$value - 20" }
+    # Fummel: under GL 1 at every 20; up to GL 19 a 20 confirmed over FV; from GL 20 two 20s in a row
+    - { name: Fummel, when: "$target < 1 && $roll == 20", success: false }
+    - name: Fummel
+      when: "$target >= 1 && $target <= 19 && $roll == 20"
+      success: false
+      confirm: { roll: 1T20, target: "$value", confirmed by: failure }
+    - name: Fummel
+      when: "$target >= 20 && $roll == 20"
+      success: false
+      confirm: { roll: 1T20, target: "19", confirmed by: failure }
+    # With FV 1 or more, a 1 always succeeds and a 20 always fails
+    - { when: "$value >= 1 && $roll == 1", success: true }
+    - { when: "$value >= 1 && $roll == 20", success: false }

@@ -1,4 +1,4 @@
-import { Document, isMap, isPair, isScalar, isSeq } from 'yaml';
+import { Document, isMap, isScalar, isSeq } from 'yaml';
 import { flag, isRecord, shown, unknownKeys } from './plain-values';
 import { holdsNumbers, isAttributeNumber, sameAttributeValue } from './attributes';
 import { attributesKeyOf } from './sheet-yaml';
@@ -24,6 +24,8 @@ import {
   StateCountsAt,
   StatModifierStyle,
   DEFAULT_TESTS,
+  TestCheck,
+  TestDifficulty,
   TestLevel,
   TestRules,
 } from './models';
@@ -375,13 +377,15 @@ export function campaignSettingsToYaml(
   groupComments(doc.get('skills', true), skills);
   flowEntries(doc, 'gear');
   flowEntries(doc, 'weapons');
-  const levels = doc.getIn(['tests', 'levels'], true);
-  if (isMap(levels)) {
-    levels.items.forEach((pair) => {
-      if (isPair(pair) && isMap(pair.value)) {
-        pair.value.flow = true;
-      }
-    });
+  for (const list of ['levels', 'difficulties']) {
+    const entries = doc.getIn(['tests', list], true);
+    if (isSeq(entries)) {
+      entries.items.forEach((entry) => {
+        if (isMap(entry)) {
+          entry.flow = true;
+        }
+      });
+    }
   }
   return doc.toString({ nullStr: '' });
 }
@@ -391,28 +395,59 @@ const COMPARE_WORDS: Record<string, TestRules['compare']> = {
   'at most': 'AT_MOST',
   'at least': 'AT_LEAST',
 };
-const TESTS_KEYS = ['skill roll', 'skill target', 'stat roll', 'stat target', 'compare', 'levels'];
-const LEVEL_KEYS = ['when', 'success'];
-/** As the server: how many levels, and how long a name. */
+const TESTS_KEYS = [
+  'skill roll',
+  'skill target',
+  'stat roll',
+  'stat target',
+  'compare',
+  'levels',
+  'difficulties',
+];
+const LEVEL_KEYS = ['name', 'when', 'success', 'confirm'];
+const CHECK_KEYS = ['roll', 'target'];
+const DIFFICULTY_KEYS = ['name', 'target', 'first'];
+/** As the server: how many levels and difficulties, and how long a name. */
 const MAX_TEST_LEVELS = 10;
+const MAX_TEST_DIFFICULTIES = 10;
 const MAX_LEVEL_NAME = 40;
 
-/** The test rules as the file has them: every setting, the levels by name. */
+/**
+ * The test rules as the file has them: every setting, then the levels and the difficulties as lists, each entry on a
+ * line of its own; what an entry leaves at its default left out.
+ */
 function testsEntry(rules: TestRules): Record<string, unknown> {
+  const check = (c: TestCheck) => ({ roll: c.roll, target: c.target });
   return {
     'skill roll': rules.skillRoll,
     'skill target': rules.skillTarget,
     'stat roll': rules.statRoll,
     'stat target': rules.statTarget,
     compare: Object.keys(COMPARE_WORDS).find((w) => COMPARE_WORDS[w] === rules.compare),
+    ...(rules.difficulties.length
+      ? {
+          difficulties: rules.difficulties.map((d) => ({
+            name: d.name,
+            ...(d.target ? { target: d.target } : {}),
+            ...(d.first ? { first: check(d.first) } : {}),
+          })),
+        }
+      : {}),
     ...(rules.levels.length
       ? {
-          levels: new Map(
-            rules.levels.map((l) => [
-              l.name,
-              { when: l.when, ...(l.success === null ? {} : { success: l.success }) },
-            ]),
-          ),
+          levels: rules.levels.map((l) => ({
+            ...(l.name ? { name: l.name } : {}),
+            when: l.when,
+            ...(l.success === null ? {} : { success: l.success }),
+            ...(l.confirm
+              ? {
+                  confirm: {
+                    ...check(l.confirm),
+                    ...(l.confirmedBy === 'FAILURE' ? { 'confirmed by': 'failure' } : {}),
+                  },
+                }
+              : {}),
+          })),
         }
       : {}),
   };
@@ -420,8 +455,8 @@ function testsEntry(rules: TestRules): Record<string, unknown> {
 
 /**
  * The file's tests: missing, the defaults; a setting left out is the default's. A formula that is not text or a
- * number, an unknown comparison, and levels without a condition, with a name used twice or too long, or beyond the
- * server's limit, are left out. The server checks the formulas.
+ * number, an unknown comparison, and levels and difficulties that are not whole or are beyond the server's limits,
+ * are left out. The server checks the formulas.
  */
 function readTests(value: unknown, ignored: string[]): TestRules {
   if (value === undefined || value === null) {
@@ -459,53 +494,133 @@ function readTests(value: unknown, ignored: string[]): TestRules {
     statTarget: formula('stat target', DEFAULT_TESTS.statTarget),
     compare: compare ?? DEFAULT_TESTS.compare,
     levels: readTestLevels(value['levels'], ignored),
+    difficulties: readTestDifficulties(value['difficulties'], ignored),
   };
 }
 
-/** Name: { when, success }; success true or false, or left out for a level that only marks the roll. */
+/** Text or a number, as a formula is written; anything else undefined. */
+function formulaText(value: unknown): string | undefined {
+  return typeof value === 'string' || typeof value === 'number' ? String(value).trim() : undefined;
+}
+
+/** { roll, target }, both needed, or undefined (said in {@code ignored} when it is there but not whole). */
+function readTestCheck(value: unknown, what: string, ignored: string[]): TestCheck | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  if (!isRecord(value)) {
+    ignored.push(`${what} ${shown(value)}`);
+    return undefined;
+  }
+  const roll = formulaText(value['roll']);
+  const target = formulaText(value['target']);
+  if (!roll || !target) {
+    ignored.push(what);
+    return undefined;
+  }
+  return { roll, target };
+}
+
+/**
+ * A list of { name, when, success, confirm }, or (as files had them before) a map of name: { when, success }. Success
+ * true or false, or left out for a level that only marks the roll; the name left out only by a level that decides the
+ * success. The confirmation is { roll, target, confirmed by: success or failure }.
+ */
 function readTestLevels(value: unknown, ignored: string[]): TestLevel[] {
   if (value === undefined || value === null) {
     return [];
   }
-  if (!isRecord(value)) {
+  if (!Array.isArray(value) && !isRecord(value)) {
     ignored.push('tests levels');
     return [];
   }
-  const names = new Set<string>();
+  const entries: [unknown, unknown][] = Array.isArray(value)
+    ? value.map((entry) => [isRecord(entry) ? entry['name'] : undefined, entry])
+    : Object.entries(value);
   const levels: TestLevel[] = [];
-  for (const [key, entry] of Object.entries(value)) {
-    const name = key.trim();
-    const what = `tests level ${key}`;
-    if (!name || name.length > MAX_LEVEL_NAME || names.has(name.toLowerCase())) {
-      ignored.push(what);
-      continue;
-    }
+  entries.forEach(([key, entry], index) => {
+    const name = key === undefined || key === null ? '' : String(key).trim();
+    const what = `tests level ${name || index + 1}`;
     if (!isRecord(entry)) {
       ignored.push(`${what} ${shown(entry)}`);
-      continue;
+      return;
     }
-    ignored.push(...unknownKeys(entry, LEVEL_KEYS).map((k) => `${what} ${k}`));
-    const when = entry['when'];
-    if ((typeof when !== 'string' && typeof when !== 'number') || !String(when).trim()) {
-      ignored.push(`${what} when ${shown(when)}`);
-      continue;
+    const keys = Array.isArray(value) ? LEVEL_KEYS : LEVEL_KEYS.filter((k) => k !== 'name');
+    ignored.push(...unknownKeys(entry, keys).map((k) => `${what} ${k}`));
+    const when = formulaText(entry['when']);
+    if (!when) {
+      ignored.push(`${what} when ${shown(entry['when'])}`);
+      return;
     }
     const success = entry['success'];
     if (success !== undefined && success !== null && typeof success !== 'boolean') {
       ignored.push(`${what} success ${shown(success)}`);
     }
-    if (levels.length >= MAX_TEST_LEVELS) {
+    const decides = typeof success === 'boolean';
+    if (name.length > MAX_LEVEL_NAME || (!name && !decides) || levels.length >= MAX_TEST_LEVELS) {
       ignored.push(what);
-      continue;
+      return;
     }
-    names.add(name.toLowerCase());
+    const confirm = readTestCheck(entry['confirm'], `${what} confirm`, ignored);
+    const by = isRecord(entry['confirm']) ? entry['confirm']['confirmed by'] : undefined;
+    if (isRecord(entry['confirm'])) {
+      ignored.push(
+        ...unknownKeys(entry['confirm'], [...CHECK_KEYS, 'confirmed by']).map(
+          (k) => `${what} confirm ${k}`,
+        ),
+      );
+    }
+    const byWord = by === undefined || by === null ? 'success' : String(by).trim().toLowerCase();
+    if (byWord !== 'success' && byWord !== 'failure') {
+      ignored.push(`${what} confirm confirmed by ${shown(by)}`);
+    }
     levels.push({
       name,
-      when: String(when).trim(),
-      success: typeof success === 'boolean' ? success : null,
+      when,
+      success: decides ? success : null,
+      ...(confirm ? { confirm, confirmedBy: byWord === 'failure' ? 'FAILURE' : 'SUCCESS' } : {}),
     });
-  }
+  });
   return levels;
+}
+
+/** A list of { name, target, first: { roll, target } }: names of their own, the target and first roll optional. */
+function readTestDifficulties(value: unknown, ignored: string[]): TestDifficulty[] {
+  if (value === undefined || value === null) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    ignored.push('tests difficulties');
+    return [];
+  }
+  const names = new Set<string>();
+  const difficulties: TestDifficulty[] = [];
+  value.forEach((entry, index) => {
+    const name = isRecord(entry) ? (formulaText(entry['name']) ?? '') : '';
+    const what = `tests difficulty ${name || index + 1}`;
+    if (!isRecord(entry)) {
+      ignored.push(`${what} ${shown(entry)}`);
+      return;
+    }
+    ignored.push(...unknownKeys(entry, DIFFICULTY_KEYS).map((k) => `${what} ${k}`));
+    if (
+      !name ||
+      name.length > MAX_LEVEL_NAME ||
+      names.has(name.toLowerCase()) ||
+      difficulties.length >= MAX_TEST_DIFFICULTIES
+    ) {
+      ignored.push(what);
+      return;
+    }
+    const target = entry['target'];
+    if (target !== undefined && target !== null && formulaText(target) === undefined) {
+      ignored.push(`${what} target ${shown(target)}`);
+    }
+    const first = readTestCheck(entry['first'], `${what} first`, ignored);
+    names.add(name.toLowerCase());
+    difficulties.push({ name, target: formulaText(target) ?? '', ...(first ? { first } : {}) });
+  });
+  return difficulties;
 }
 
 /** The initiative rules as the file has them: every setting, in words; the surprised formula only when there is one. */

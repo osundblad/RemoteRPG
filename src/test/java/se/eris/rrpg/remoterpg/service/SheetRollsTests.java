@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -165,6 +166,57 @@ class SheetRollsTests {
         RollDto fumble = roll(player, hero, SheetRollCommand.Kind.SKILL, "Sword", 99);
         assertThat(result(fumble).level()).isEqualTo("Fumble");
         assertThat(result(fumble).success()).isFalse();
+    }
+
+    @Nested
+    class AsHardAsChosen {
+
+        private RollDto roll(String difficulty, Integer mod, int... dice) {
+            for (int d : dice) {
+                nextDice.add(d);
+            }
+            return new TransactionTemplate(transactionManager).execute(_ -> rolls.roll(player, sessionId,
+                    new SheetRollCommand(hero, SheetRollCommand.Kind.SKILL, "Dodge", difficulty, mod)));
+        }
+
+        @BeforeEach
+        void difficulties() {
+            giveSheet(player, hero, heroSheet(null, null));
+            tests.update(gm, sessionId, TestRules.DEFAULT.withSkillTarget("$value + $mod").withDifficulties(List.of(
+                    new TestRules.Difficulty("Normal", "", null),
+                    new TestRules.Difficulty("Hard", "floor($value / 2) + $mod", null),
+                    new TestRules.Difficulty("Critical", "", new TestRules.Check("d20", "1")))));
+        }
+
+        @Test
+        void theLabelNamesTheDifficultyAndTheModifier_unlessTheyAreTheFirstAndNone() {
+            RollDto normal = roll(null, null, 30);
+            assertThat(normal.label()).isEqualTo("Dodge 30");
+            assertThat(result(normal).success()).isTrue();
+
+            RollDto hard = roll("hard", -2, 14);
+            assertThat(hard.label()).isEqualTo("Dodge 30, Hard, −2");
+            assertThat(result(hard).parts().getFirst().compared().total()).isEqualTo(13);
+            assertThat(result(hard).success()).isFalse();
+
+            assertThat(roll("Normal", 5, 35).label()).isEqualTo("Dodge 30, +5");
+        }
+
+        @Test
+        void whatADifficultyRollsFirstIsLogged() {
+            RollDto critical = roll("Critical", null, 4);
+
+            assertThat(result(critical).parts()).extracting(DiceNotation.RolledPart::label)
+                    .containsExactly("Critical");
+            assertThat(result(critical).success()).isFalse();
+        }
+
+        @Test
+        void anUnknownDifficultyOrAModifierOutOfRangeIsRefused() {
+            refused(() -> roll("Heroic", null), HttpStatus.BAD_REQUEST, "There is no difficulty Heroic");
+            refused(() -> roll(null, 100), HttpStatus.BAD_REQUEST, "A roll's modifier is at most 99 either way");
+            assertThat(roll(null, -99, 1).label()).isEqualTo("Dodge 30, −99");
+        }
     }
 
     @Test

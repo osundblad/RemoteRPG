@@ -1,3 +1,4 @@
+import { DifficultyRings, ringPoint, RollChoiceAsked } from '../difficulty-ring';
 import { FileButton } from '../../ui/file-button';
 import { NgTemplateOutlet } from '@angular/common';
 import { downloadText, sheetFileName } from '../../core/download';
@@ -285,7 +286,9 @@ function hpKeyOf(row: HpRow): string {
                     [skillValue]="skillValue"
                     [modifierStyle]="node.modifierStyle ?? null"
                     [rolls]="!readOnly()"
+                    [chooses]="chooses()"
                     (rolled)="roll('SKILL', $event)"
+                    (chose)="choose('SKILL', $event)"
                   />
                 }
                 @if (skillValuesPart() === node.part) {
@@ -371,7 +374,9 @@ function hpKeyOf(row: HpRow): string {
                   (activeChange)="edits.setGearActive($event.id, $event.active)"
                   (durabilityChange)="edits.setDurability($event.weapon, $event.durability)"
                   [rolls]="!readOnly()"
+                  [chooses]="chooses()"
                   (rolled)="roll($event.kind, $event.name)"
+                  (chose)="choose('SKILL', $event)"
                 />
                 <app-sheet-values
                   arrange="list"
@@ -393,7 +398,9 @@ function hpKeyOf(row: HpRow): string {
             (stepped)="stepStat($event.statId, $event.step)"
             (modifierReset)="edits.setModifier($event, 0)"
             [rolls]="!readOnly()"
+            [chooses]="chooses()"
             (rolled)="roll('STAT', $event)"
+            (chose)="choose('STAT', $event)"
           />
         </ng-template>
         <ng-template #hpView let-rows let-heal="heal" let-look="look">
@@ -579,6 +586,7 @@ function hpKeyOf(row: HpRow): string {
 export class CharacterSheetPanel {
   /** Loads and saves the sheet, and tells of changes to it made elsewhere. */
   private readonly actions = inject(BoardActions);
+  private readonly rings = inject(DifficultyRings);
 
   readonly token = input.required<Token>();
   readonly stats = input.required<readonly CampaignStat[]>();
@@ -628,6 +636,22 @@ export class CharacterSheetPanel {
   /** A click on a skill, a stat or a weapon of the sheet: rolls it, for the dice log. */
   protected roll(kind: SheetRollKind, name: string): void {
     this.actions.sheetRoll(this.token().id, kind, name);
+  }
+
+  /** Whether the campaign offers a choice of how hard to roll a test, on a sheet that rolls. */
+  protected readonly chooses = computed(() => !this.readOnly() && this.rings.offered());
+
+  /**
+   * A right-click (or Shift+click) on a skill or stat: opens the ring of difficulties at the pointer, keeping the
+   * browser's menu from opening. Without a choice to make, a right-click is the browser's and a Shift+click rolls.
+   */
+  protected choose(kind: 'SKILL' | 'STAT', { name, event }: RollChoiceAsked): void {
+    const label = kind === 'STAT' ? (this.stats().find((s) => s.id === name)?.name ?? name) : name;
+    if (this.rings.openFor({ tokenId: this.token().id, kind, name, label, ...ringPoint(event) })) {
+      event.preventDefault();
+    } else if (event.type === 'click') {
+      this.roll(kind, name);
+    }
   }
 
   protected readonly maxValue = MAX_SHEET_VALUE;

@@ -1136,8 +1136,12 @@ class ArchiveTests {
 
     @Test
     void theTestsComeBackWithTheCampaign_theDefaultsFromAnArchiveMadeBeforeThem() throws IOException {
-        TestRules dnd = new TestRules("d20 + $value", "", "d20", "", TestRules.Compare.AT_LEAST,
-                List.of(new TestRules.Level("Natural 20", "$dice == 20", null)));
+        TestRules dnd = new TestRules("d20 + $value + $mod", "", "d20", "", TestRules.Compare.AT_LEAST,
+                List.of(new TestRules.Level("Natural 20", "$dice == 20", null),
+                        new TestRules.Level("", "$dice == 1", false, new TestRules.Check("d20", "10"),
+                                TestRules.ConfirmedBy.FAILURE)),
+                List.of(new TestRules.Difficulty("No DC", "", null),
+                        new TestRules.Difficulty("Heroic (DC 25)", "25", new TestRules.Check("d20", "$value"))));
         campaignTests.update(gm, sessionId, dnd);
         byte[] archive = export(sessionId);
 

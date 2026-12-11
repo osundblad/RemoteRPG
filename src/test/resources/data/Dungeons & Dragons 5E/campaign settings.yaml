@@ -185,12 +185,21 @@ initiative:
   surprise: skip first turn
   round starts itself: false
 tests:
-  # A skill is its whole bonus; an ability rolls its modifier. No target: the GM compares the total with the DC.
-  skill roll: d20 + $value
+  # A skill is its whole bonus; an ability rolls its modifier. Without a DC the GM compares the total with one;
+  # with one, the total meets or beats it.
+  skill roll: d20 + $value + $mod
   skill target: ""
-  stat roll: d20 + floor(($value - 10) / 2)
+  stat roll: d20 + floor(($value - 10) / 2) + $mod
   stat target: ""
   compare: at least
+  difficulties:
+    - name: No DC
+    - { name: DC 5, target: "5" }
+    - { name: DC 10, target: "10" }
+    - { name: DC 15, target: "15" }
+    - { name: DC 20, target: "20" }
+    - { name: DC 25, target: "25" }
+    - { name: DC 30, target: "30" }
   levels:
-    Natural 20: { when: $dice == 20 }
-    Natural 1: { when: $dice == 1 }
+    - { name: Natural 20, when: $dice == 20 }
+    - { name: Natural 1, when: $dice == 1 }

@@ -88,6 +88,7 @@ export type SheetRollKind = 'SKILL' | 'STAT' | 'DAMAGE';
  * How a campaign rolls and judges the tests rolled from a sheet's skills and stats. The formulas may roll dice and read
  * the sheet's stats, attributes and derived values, and $value, the value of the skill or stat rolled; a level's
  * condition also reads $roll (what the roll came to), $dice (its dice without what the formula added) and $target.
+ * Every formula also reads $mod, the modifier the roller gave the roll (0 unless given).
  */
 export interface TestRules {
   /** What is rolled for a skill, e.g. "d100". */
@@ -102,13 +103,37 @@ export interface TestRules {
   compare: 'AT_MOST' | 'AT_LEAST';
   /** The results beyond a plain success or failure, the first whose condition holds being the result. */
   levels: TestLevel[];
+  /** How hard a roll may be, chosen when it is rolled; the first is used unless another is chosen. */
+  difficulties: TestDifficulty[];
 }
 
-/** A result named beyond success and failure: a success, a failure, or (null) just a mark such as a natural 20. */
+/**
+ * A result named beyond success and failure: a success, a failure, or (null) just a mark such as a natural 20. A level
+ * without a name only decides the success. With a confirmation it is the result only when that roll succeeds, or
+ * fails, as confirmedBy says; when it does not, the next levels are tried.
+ */
 export interface TestLevel {
   name: string;
   when: string;
   success: boolean | null;
+  confirm?: TestCheck | null;
+  confirmedBy?: 'SUCCESS' | 'FAILURE';
+}
+
+/** A roll of its own judged against a target as the test is: a level's confirmation, or a difficulty's first roll. */
+export interface TestCheck {
+  roll: string;
+  target: string;
+}
+
+/**
+ * How hard a roll is: the target it is judged against instead of the test's own (reading $target, the test's own;
+ * blank: the test's own), and what must be rolled first for the test to be rolled at all.
+ */
+export interface TestDifficulty {
+  name: string;
+  target: string;
+  first?: TestCheck | null;
 }
 
 /** The rules a campaign has until its GM chooses others, as the server has them. */
@@ -119,4 +144,5 @@ export const DEFAULT_TESTS: TestRules = {
   statTarget: '$value * 5',
   compare: 'AT_MOST',
   levels: [],
+  difficulties: [],
 };
