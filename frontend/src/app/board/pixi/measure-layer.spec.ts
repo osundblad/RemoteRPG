@@ -1,4 +1,14 @@
-import { Container, FederatedPointerEvent, Text } from 'pixi.js';
+// Pixi's hit test, as the board's app loads it: what a press on a measure lands on.
+import 'pixi.js/events';
+import {
+  Container,
+  EventBoundary,
+  FederatedPointerEvent,
+  Graphics,
+  Rectangle,
+  Text,
+  updateRenderGroupTransforms,
+} from 'pixi.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBoard } from '../../../testing/pixi-board';
 import { RenderScheduler } from '../render-scheduler';
@@ -174,6 +184,35 @@ describe('MeasureLayer', () => {
     expect(measures.get(MY_MEASURE)).toBeUndefined();
   });
 
+  it('lets a press on its line go to the token under it, and takes one on its plate, on its words too', () => {
+    const { measures } = layer();
+    measures.set('p-alice', measure({ ended: true }));
+    measures.draw();
+    // As on the board: under a stage that takes the pointer, with a token under the measure.
+    const token = new Graphics().rect(0, 0, 1400, 1050).fill(0);
+    token.eventMode = 'static';
+    const stage = new Container();
+    stage.eventMode = 'static';
+    stage.hitArea = new Rectangle(0, 0, 1400, 1050);
+    stage.addChild(token, measures.layer);
+    stage.enableRenderGroup();
+    updateRenderGroupTransforms(stage.renderGroup!, true);
+    const boundary = new EventBoundary(stage);
+
+    expect(boundary.hitTest(200, 35)).toBe(token);
+    const plate = measures.layer.children.find(
+      (child): child is Container =>
+        child instanceof Container && child.children.some((part) => part instanceof Text),
+    )!;
+    const words = plate.children.find(
+      (part): part is Text => part instanceof Text && part.visible,
+    )!;
+    const at = words.getBounds();
+    expect(boundary.hitTest((at.minX + at.maxX) / 2, (at.minY + at.maxY) / 2)).toBe(
+      plate.children[0],
+    );
+  });
+
   describe('the eye', () => {
     it("is a button on a GM's own measure let go of, which shows it to the players", () => {
       const { measures, showMine } = layer();
@@ -186,7 +225,7 @@ describe('MeasureLayer', () => {
       measures.set(MY_MEASURE, measure({ name: '', shown: false, ended: true }));
       measures.draw();
       expect(eye.eventMode).toBe('static');
-      expect(measures.isEye(eye)).toBe(true);
+      expect(measures.plateUnder(eye)).toBe('button');
       const stop = vi.fn();
       eye.emit('pointerdown', { stopPropagation: stop } as unknown as FederatedPointerEvent);
       eye.emit('pointertap', { stopPropagation: stop } as unknown as FederatedPointerEvent);
@@ -217,8 +256,10 @@ describe('MeasureLayer', () => {
       const eye = eyeOf(measures);
       expect(showing(eye)).toBe(true);
       expect(eye.eventMode).toBe('none');
-      expect(measures.isEye(eye)).toBe(true);
-      expect(measures.isEye(measures.layer)).toBe(false);
+      // Only a mark: the plate under it takes the pointer, as all of a measure's plate does.
+      expect(measures.plateUnder(eye)).toBeNull();
+      expect(measures.plateUnder(eye.parent!.children[0])).toBe('plate');
+      expect(measures.plateUnder(measures.layer)).toBeNull();
 
       measures.set('p-gm2', measure({ shown: true, ended: true }));
       measures.draw();
@@ -238,6 +279,10 @@ describe('MeasureLayer', () => {
         (child) => child instanceof Container && child.children.length > 1 && showing(child),
       )!;
       expect(plate.y + plate.height).toBeLessThan(40 - 28);
+      // See-through, unlike a measure's: presses are for the tokens under it.
+      const background = (plate as Container).children[0];
+      expect(background.eventMode).toBe('none');
+      expect(measures.plateUnder(background)).toBeNull();
     });
 
     it('says nothing while it is still in the square it started in, and nothing once no drag is left', () => {

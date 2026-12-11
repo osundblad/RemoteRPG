@@ -5,7 +5,7 @@ import { parseColor } from '../geometry';
 import { RenderScheduler } from '../render-scheduler';
 import type { MeasureLine } from './board-api';
 import { GRID_SIZE, tokenRadius } from './board-context';
-import { eyeOf, Plate } from './plate';
+import { eyeOf, Plate, PlatePart } from './plate';
 import { Viewport } from './viewport';
 
 /** How long a measure stays once let go of, unless taken away sooner (by its measurer's next press, say). */
@@ -134,7 +134,9 @@ export class MeasureLayer {
   set(key: string, measure: MeasureShown): void {
     let view = this.measures.get(key);
     if (!view) {
+      // Drawn only: a press on the line is for the token or board under it.
       const graphics = new Graphics();
+      graphics.eventMode = 'none';
       const plate = new Plate(key === MY_MEASURE ? this.showMine : null);
       this.layer.addChild(graphics, plate.container);
       view = { ...measure, graphics, plate, removal: null };
@@ -188,9 +190,15 @@ export class MeasureLayer {
     this.setAim(null, '');
   }
 
-  /** Whether a press landed on the eye of a plate, which is the eye's to answer. */
-  isEye(target: unknown): boolean {
-    return [...this.measures.values()].some((view) => view.plate.isButton(target));
+  /** What of a measure's plate the pointer is on: its eye, the rest of it, or none. */
+  plateUnder(target: unknown): PlatePart | null {
+    for (const view of this.measures.values()) {
+      const part = view.plate.partOf(target);
+      if (part) {
+        return part;
+      }
+    }
+    return null;
   }
 
   /** Before each drawing of the board: lays the measures of the map shown, and the tokens' moves, over it. */
@@ -335,7 +343,9 @@ export class MeasureLayer {
   private moveView(index: number): MoveView {
     let view = this.moves[index];
     if (!view) {
-      view = { graphics: new Graphics(), plate: new Plate(null) };
+      // See-through: it follows a token being dragged, and presses are for the tokens under it.
+      view = { graphics: new Graphics(), plate: new Plate(null, null, false) };
+      view.graphics.eventMode = 'none';
       this.layer.addChild(view.graphics, view.plate.container);
       this.moves.push(view);
     }

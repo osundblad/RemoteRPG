@@ -1,21 +1,21 @@
 import { Container, Graphics, Point } from 'pixi.js';
 import type { SquareScale, TemplateShape, Token } from '../../core/models';
 import { sizeOf } from '../../core/token-size';
-import { distanceLabel } from '../distances';
+import { BoardPoint, distanceLabel } from '../distances';
 import { parseColor } from '../geometry';
 import { RenderScheduler } from '../render-scheduler';
 import {
   apexOf,
-  areaOutline,
   Template,
-  TemplateArea,
   templateArea,
   TemplateRules,
+  templateShape,
   tokensInside,
+  tokensTouched,
 } from '../template-area';
-import { GRID_SIZE, tokenRadius } from './board-context';
+import { GRID_SIZE, TOKEN_RADIUS, tokenRadius } from './board-context';
 import { LIVE_MEASURE_MS } from './measure-layer';
-import { eyeOf, Plate } from './plate';
+import { eyeOf, Plate, PlatePart } from './plate';
 import { Viewport } from './viewport';
 
 /** The key of the viewer's own template; the others' are their participant ids. */
@@ -27,8 +27,10 @@ export const MY_TEMPLATE = 'mine';
 export const PLACED_TEMPLATE_MS = 10_000;
 
 const CASING = 0x111111;
-/** How strongly an area's squares are tinted in its placer's color: enough to see, little enough to see through. */
+/** How strongly an area's shape is tinted in its placer's color: enough to see, little enough to see through. */
 const FILL_ALPHA = 0.16;
+/** How strongly the squares it covers are tinted instead, on a map where tokens go on the squares: a little lighter. */
+const SQUARES_ALPHA = 0.12;
 /** How far (screen pixels) the plate lies beyond the end of a cone or line, or beside a circle or square. */
 const PLATE_GAP = 14;
 /** The dashes round a PC or NPC inside an area. */
@@ -60,6 +62,11 @@ export interface TemplateShown {
 export interface TemplateContext {
   square: SquareScale;
   rules: TemplateRules;
+  /**
+   * Whether tokens go on the map's squares (its Token placement is Grid): the squares an area covers are tinted and
+   * say who is inside. Else the shape itself is tinted, and catches the PCs and NPCs it overlaps.
+   */
+  grid: boolean;
   /** Whether the viewer is a game master by the real role: their own templates are private, and they may take away
    * anybody's. */
   gm: boolean;
@@ -76,22 +83,32 @@ export interface TemplateActions {
 }
 
 interface TemplateView extends TemplateShown {
-  /** Its squares' tint, on the board under the tokens. */
+  /** Its tint (its squares', or its shape's), on the board under the tokens. */
   fill: Graphics;
   /** Its outline, and the marks on the PCs and NPCs inside, in screen space. */
   outline: Graphics;
   plate: Plate;
   removal: ReturnType<typeof setTimeout> | null;
-  /** The squares it covers, worked out again only when it or the campaign's rules change. */
-  area: TemplateArea | null;
-  areaFor: string;
+  /**
+   * Its real shape, and whom it catches, worked out again only when it, the campaign's rules or the map's placement
+   * change: the shape's points, and the squares it covers where tokens go on the squares.
+   */
+  drawn: DrawnArea | null;
+  drawnFor: string;
+}
+
+/** An area as worked out for drawing: its real shape, and whom it catches of the PCs and NPCs shown. */
+interface DrawnArea {
+  shape: BoardPoint[];
+  catches: (tokens: readonly Token[], originTokenId: string | undefined) => Token[];
 }
 
 /**
- * The area templates shown, the viewer's and the others': the squares each covers, tinted in its placer's color on the
- * board under the tokens, with their outline over everything (above the fog) in that color with a dark casing, a
- * dashed white ring round each PC and NPC inside that the viewer sees, and a plate saying what it is ("Cone · 15 ft",
- * "3 squares") and whom it catches ("2 PCs · 1 NPC"). The outline and plates are drawn in screen space, as the
+ * The area templates shown, the viewer's and the others': each its real shape (a circle, a cone's circle sector, a
+ * square, a line area), outlined over everything (above the fog) in its placer's color with a dark casing, and tinted
+ * on the board under the tokens: the squares it covers on a map where tokens go on the squares, else the shape. A
+ * dashed white ring goes round each PC and NPC inside that the viewer sees, and a plate says what it is ("Cone ·
+ * 15 ft", "3 squares") and whom it catches ("2 PCs · 1 NPC"). The outline and plates are drawn in screen space, as the
  * measures are, so they keep their size at any zoom; pictures of the board leave all of it out. The viewer's own stays
  * until they take it away; another's goes after {@link LIVE_MEASURE_MS} (being placed) or {@link PLACED_TEMPLATE_MS}
  * (placed) without a word from them.
@@ -144,13 +161,15 @@ export class TemplateLayer {
     let view = this.templates.get(key);
     if (!view) {
       const fill = new Graphics();
+      // Drawn only: a press on it, or on the rings round the tokens inside, is for the token or board under it.
       const outline = new Graphics();
+      outline.eventMode = 'none';
       const plate = new Plate(key === MY_TEMPLATE ? () => this.actions.showMine() : null, () =>
         this.actions.clear(key),
       );
       this.fill.addChild(fill);
       this.layer.addChild(outline, plate.container);
-      view = { ...shown, fill, outline, plate, removal: null, area: null, areaFor: '' };
+      view = { ...shown, fill, outline, plate, removal: null, drawn: null, drawnFor: '' };
       this.templates.set(key, view);
     } else {
       const { mapId, template, ended, color, name } = shown;
@@ -201,9 +220,15 @@ export class TemplateLayer {
     this.keys().forEach((key) => this.remove(key));
   }
 
-  /** Whether a press landed on a plate's eye or ×, which is the button's to answer. */
-  isButton(target: unknown): boolean {
-    return [...this.templates.values()].some((view) => view.plate.isButton(target));
+  /** What of a template's plate the pointer is on: its eye or ×, the rest of it, or none. */
+  plateUnder(target: unknown): PlatePart | null {
+    for (const view of this.templates.values()) {
+      const part = view.plate.partOf(target);
+      if (part) {
+        return part;
+      }
+    }
+    return null;
   }
 
   /** Before each drawing of the board: lays the templates of the map shown over it. */
@@ -232,37 +257,26 @@ export class TemplateLayer {
 
   private drawTemplate(key: string, view: TemplateView, context: TemplateContext): void {
     const color = parseColor(view.color).color;
-    const areaFor = JSON.stringify([view.template, context.rules, view.color]);
-    if (!view.area || view.areaFor !== areaFor) {
-      view.area = templateArea(view.template, context.rules, GRID_SIZE);
-      view.areaFor = areaFor;
-      view.fill.clear();
-      for (const { col, row } of view.area.squares) {
-        view.fill.rect(col * GRID_SIZE, row * GRID_SIZE, GRID_SIZE, GRID_SIZE);
-      }
-      view.fill.fill({ color, alpha: FILL_ALPHA });
+    const { template } = view;
+    const drawnFor = JSON.stringify([template, context.rules, context.grid, view.color]);
+    if (!view.drawn || view.drawnFor !== drawnFor) {
+      view.drawn = this.workOut(view, context, color);
+      view.drawnFor = drawnFor;
     }
-    const area = view.area;
-    const segments = areaOutline(area, GRID_SIZE).map(({ x1, y1, x2, y2 }) => [
-      this.view.toScreen(new Point(x1, y1)),
-      this.view.toScreen(new Point(x2, y2)),
-    ]);
+    const points = view.drawn.shape.map((p) => this.view.toScreen(new Point(p.x, p.y)));
     const outline = view.outline.clear();
-    const trace = () => {
-      for (const [a, b] of segments) {
-        outline.moveTo(a.x, a.y).lineTo(b.x, b.y);
-      }
-    };
-    trace();
-    outline.stroke({ width: 5, color: CASING, alpha: 0.55, cap: 'square' });
-    trace();
-    outline.stroke({ width: 2.5, color, cap: 'square' });
+    outline.poly(points, true).stroke({ width: 5, color: CASING, alpha: 0.55, join: 'round' });
+    outline.poly(points, true).stroke({ width: 2.5, color, join: 'round' });
     // Where it starts: a dot on a point, none on a token, whose own squares it leaves out.
-    if (!view.template.origin.size) {
-      const at = this.view.toScreen(new Point(area.apex.x, area.apex.y));
+    if (!template.origin.size) {
+      const start =
+        template.shape === 'CONE' || template.shape === 'LINE'
+          ? apexOf(template.origin, template.toward, GRID_SIZE)
+          : template.origin;
+      const at = this.view.toScreen(new Point(start.x, start.y));
       outline.circle(at.x, at.y, 4).fill(color).stroke({ width: 2, color: CASING, alpha: 0.7 });
     }
-    const inside = tokensInside(area, context.tokens, view.template.origin.tokenId, GRID_SIZE);
+    const inside = view.drawn.catches(context.tokens, template.origin.tokenId);
     for (const token of inside) {
       this.markInside(outline, token);
     }
@@ -277,7 +291,33 @@ export class TemplateLayer {
         close: view.ended && (mine || context.gm),
       },
     );
-    this.placePlate(view, segments);
+    this.placePlate(view, points);
+  }
+
+  /**
+   * Works an area out for drawing, and tints it: where tokens go on the squares, the squares it covers, which also say
+   * whom it catches; else its shape, which catches the PCs and NPCs it overlaps.
+   */
+  private workOut(view: TemplateView, context: TemplateContext, color: number): DrawnArea {
+    const shape = templateShape(view.template, context.rules, GRID_SIZE);
+    const fill = view.fill.clear();
+    if (!context.grid) {
+      fill.poly(shape, true).fill({ color, alpha: FILL_ALPHA });
+      return {
+        shape,
+        catches: (tokens, originTokenId) =>
+          tokensTouched(shape, tokens, originTokenId, TOKEN_RADIUS),
+      };
+    }
+    const area = templateArea(view.template, context.rules, GRID_SIZE);
+    for (const { col, row } of area.squares) {
+      fill.rect(col * GRID_SIZE, row * GRID_SIZE, GRID_SIZE, GRID_SIZE);
+    }
+    fill.fill({ color, alpha: SQUARES_ALPHA });
+    return {
+      shape,
+      catches: (tokens, originTokenId) => tokensInside(area, tokens, originTokenId, GRID_SIZE),
+    };
   }
 
   /** A dashed white ring with a dark casing round a PC or NPC inside: plain whatever the colors round it. */
@@ -303,7 +343,7 @@ export class TemplateLayer {
    * The plate beyond the end of a cone or line, on the side it points, so it covers neither the area nor what it
    * reaches; beside a circle or square, to the right of it.
    */
-  private placePlate(view: TemplateView, segments: { x: number; y: number }[][]): void {
+  private placePlate(view: TemplateView, points: readonly BoardPoint[]): void {
     const { template } = view;
     if (template.shape === 'CONE' || template.shape === 'LINE') {
       const apex = apexOf(template.origin, template.toward, GRID_SIZE);
@@ -322,8 +362,8 @@ export class TemplateLayer {
       );
       return;
     }
-    const xs = segments.flat().map((p) => p.x);
-    const ys = segments.flat().map((p) => p.y);
+    const xs = points.map((p) => p.x);
+    const ys = points.map((p) => p.y);
     view.plate.placeAt(
       Math.max(...xs) + PLATE_GAP,
       (Math.min(...ys) + Math.max(...ys)) / 2,

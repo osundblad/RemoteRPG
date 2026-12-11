@@ -39,7 +39,7 @@ describe('TemplateTool', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it('places a cone from the middle of a side, as long as the ruler counts to the square under the pointer', () => {
+  it('places a cone from the middle of a side, as far as the pointer is in whole squares', () => {
     const { tool, layer, sent } = setup();
 
     tool.start('CONE', { x: 72, y: 103 }, false);
@@ -61,10 +61,11 @@ describe('TemplateTool', () => {
     vi.advanceTimersByTime(DRAG_SEND_INTERVAL_MS);
     tool.follow({ x: 360, y: 110 }, false);
 
-    expect(sent.mock.lastCall?.[1]).toMatchObject({ towardX: 360, towardY: 110, size: 5 });
+    // 4.1 squares away.
+    expect(sent.mock.lastCall?.[1]).toMatchObject({ towardX: 360, towardY: 110, size: 4 });
     expect(layer.get(MY_TEMPLATE)).toMatchObject({
       mapId: 'm1',
-      template: { shape: 'CONE', origin: { x: 70, y: 105 }, size: 5 },
+      template: { shape: 'CONE', origin: { x: 70, y: 105 }, size: 4 },
       ended: false,
       shown: false,
       color: '#ff8800',

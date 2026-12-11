@@ -10,6 +10,9 @@ const BUTTON_SIZE = 20;
 /** What a plate shows on its right: a button to show a GM's measure, a mark that it is the GMs' only, or nothing. */
 export type EyeLook = 'button' | 'hidden' | 'shown' | 'none';
 
+/** What of a plate the pointer is on: one of its buttons (the eye, the ×), or the rest of it. */
+export type PlatePart = 'button' | 'plate';
+
 /** What a plate says, beside the length: another's name, the eye, a line under the length, and whether it has a ×. */
 export interface PlateExtras {
   /** Another's name, under the rest; empty on the viewer's own. */
@@ -43,9 +46,24 @@ export class Plate {
   /**
    * @param show shows the viewer's own to the players, when the eye is pressed (null: the eye only marks)
    * @param close takes it away, when the × is pressed (null: no ×)
+   * @param solid whether the plate takes the pointer, as a popover does: a press on it is its own and starts nothing
+   *     on the board under it (false: presses go through it, for one that follows a token being dragged)
    */
-  constructor(show: (() => void) | null, close: (() => void) | null = null) {
+  constructor(
+    show: (() => void) | null,
+    close: (() => void) | null = null,
+    private readonly solid = true,
+  ) {
     this.container.eventMode = 'passive';
+    // Under the board's stage every shape drawn catches the pointer: the words are left out, so that a press on them
+    // is the plate's (the background's), or goes through a see-through one.
+    for (const words of [this.length, this.squares, this.detail, this.name]) {
+      words.eventMode = 'none';
+    }
+    this.background.eventMode = solid ? 'static' : 'none';
+    if (solid) {
+      this.background.on('pointerdown', (e: FederatedPointerEvent) => e.stopPropagation());
+    }
     this.container.addChild(
       this.background,
       this.length,
@@ -73,9 +91,15 @@ export class Plate {
     }
   }
 
-  /** Whether a press landed on one of the plate's buttons, which is the button's to answer. */
-  isButton(target: unknown): boolean {
-    return target === this.eye || target === this.close;
+  /**
+   * What of the plate the pointer is on: one of its buttons (a press there is the button's to answer), the rest of a
+   * solid plate, or none of it.
+   */
+  partOf(target: unknown): PlatePart | null {
+    if ([this.eye, this.close].some((part) => part === target && part.eventMode === 'static')) {
+      return 'button';
+    }
+    return this.solid && target === this.background ? 'plate' : null;
   }
 
   /** Writes the plate anew (only what changed), and lays it out. */
