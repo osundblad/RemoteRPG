@@ -271,6 +271,7 @@ interface SheetSource {
         [eraseColors]="settings.eraseColors()"
         [pingOnHold]="settings.pingOnHold()"
         [fadedNameOpacity]="settings.fadedNameOpacity()"
+        [moveDistances]="settings.moveDistances()"
         [selectedTokenId]="selection.selectedId()"
         [selectedObjectId]="selection.selectedObjectId()"
         [selectedObjectIds]="selection.selectedObjectIds()"

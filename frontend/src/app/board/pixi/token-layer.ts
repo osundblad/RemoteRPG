@@ -9,6 +9,7 @@ import {
   Texture,
 } from 'pixi.js';
 import { Token } from '../../core/models';
+import type { MoveDistances } from '../../core/settings.service';
 import { IconName, iconSvg } from '../../ui/icons';
 import { FogMask } from '../fog-mask';
 import { initials, parseColor, tokenDrop } from '../geometry';
@@ -505,10 +506,17 @@ export class TokenLayer {
   /**
    * The viewer's drag under way, for the distance it went to show: where the token started, where the pointer has it,
    * and where it would land; and the others' drags the state tells of ({@code othersDrags}: where each started), to
-   * where their tokens are now. None for a token no longer shown.
+   * where their tokens are now. None for a token no longer shown. {@code shown} is the viewer's choice: none, only
+   * their own drag, or all of them.
    */
-  moves(othersDrags: ReadonlyMap<string, { x: number; y: number }>): TokenMoveLine[] {
+  moves(
+    othersDrags: ReadonlyMap<string, { x: number; y: number }>,
+    shown: MoveDistances,
+  ): TokenMoveLine[] {
     const moves: TokenMoveLine[] = [];
+    if (shown === 'NONE') {
+      return moves;
+    }
     const drag = this.drag;
     if (drag && this.views.has(drag.id)) {
       moves.push({
@@ -516,6 +524,9 @@ export class TokenLayer {
         at: { x: drag.x, y: drag.y },
         lands: this.landingOf(drag),
       });
+    }
+    if (shown === 'OWN') {
+      return moves;
     }
     for (const [id, from] of othersDrags) {
       const view = this.views.get(id);

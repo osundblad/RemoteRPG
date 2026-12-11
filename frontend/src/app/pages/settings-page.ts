@@ -14,6 +14,7 @@ import {
   EraseColorId,
   keyLabel,
   PaletteId,
+  MoveDistances,
   SelectionFollow,
   MAX_PEN_WIDTH,
   SettingsService,
@@ -60,6 +61,13 @@ const SELECTION_FOLLOW_OPTIONS: readonly { value: SelectionFollow; label: string
   { value: 'open', label: 'Show its section, and open the side panel if it is hidden' },
   { value: 'ifOpen', label: 'Show its section only while the side panel is open' },
   { value: 'never', label: 'Leave the side panel as it is' },
+];
+
+/** The choices of which dragged PCs/NPCs show how far they went, as the Tokens tab says them. */
+const MOVE_DISTANCE_OPTIONS: readonly { value: MoveDistances; label: string }[] = [
+  { value: 'NONE', label: 'None' },
+  { value: 'OWN', label: 'Own: when I drag a PC or NPC' },
+  { value: 'ALL', label: 'All: every drag I see' },
 ];
 
 const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: string }> = {
@@ -339,6 +347,28 @@ const ERASE_COLORS: readonly {
               >
             </label>
           </section>
+
+          <section>
+            <fieldset class="choices">
+              <legend><h2>Move distances</h2></legend>
+              <p class="hint">
+                A dragged PC or NPC shows how far it went: a dot where it started, a line, and the
+                distance. Only on your screen.
+              </p>
+              @for (option of moveDistanceOptions; track option.value) {
+                <label class="field check">
+                  <input
+                    type="radio"
+                    name="move-distances"
+                    [value]="option.value"
+                    [checked]="settings.moveDistances() === option.value"
+                    (change)="settings.setMoveDistances(option.value)"
+                  />
+                  {{ option.label }}
+                </label>
+              }
+            </fieldset>
+          </section>
           @if (store.isGm()) {
             <ng-container *ngTemplateOutlet="palette; context: { $implicit: 'object' }" />
           }
@@ -495,6 +525,7 @@ export class SettingsPage {
   protected readonly checkedOf = checkedOf;
   protected readonly palettes = PALETTES;
   protected readonly selectionFollowOptions = SELECTION_FOLLOW_OPTIONS;
+  protected readonly moveDistanceOptions = MOVE_DISTANCE_OPTIONS;
   protected readonly defaults = DEFAULT_PALETTES;
   protected readonly alphaPalettes = ALPHA_PALETTES;
   protected readonly defaultEraseColors = DEFAULT_ERASE_COLORS;

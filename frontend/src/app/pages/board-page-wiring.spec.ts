@@ -46,6 +46,7 @@ class FakeCanvas {
   readonly selectedStrokes = input<unknown>();
   readonly pingOnHold = input<unknown>();
   readonly fadedNameOpacity = input<number>();
+  readonly moveDistances = input<string>();
   readonly eraseColors = input<unknown>();
   readonly selectedTokenId = input<unknown>();
   readonly selectedFloorId = input<string | null>(null);
@@ -424,6 +425,15 @@ describe('BoardPage wiring', () => {
     TestBed.inject(SettingsService).setPingOnHold(false);
     fixture.detectChanges();
     expect([canvas.pingOnHold(), child(BoardToolbar).pingOnHold()]).toEqual([false, false]);
+  });
+
+  it('tells the board which move distances show, as the user chose: none at first', async () => {
+    const { fixture, canvas } = await setup();
+    expect(canvas.moveDistances()).toBe('NONE');
+
+    TestBed.inject(SettingsService).setMoveDistances('ALL');
+    fixture.detectChanges();
+    expect(canvas.moveDistances()).toBe('ALL');
   });
 
   it('tells the board how strongly partly covered names show, as the user chose', async () => {

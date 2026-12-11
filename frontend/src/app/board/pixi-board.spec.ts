@@ -1734,6 +1734,7 @@ describe('PixiBoard', () => {
       const state = renderState({ tokens: [orc] });
       board.render(state);
       naturalSize();
+      board.setMoveDistances('ALL');
       const moves = () =>
         (board as unknown as { measureContext: () => { moves: unknown[] } }).measureContext().moves;
 
@@ -1750,6 +1751,40 @@ describe('PixiBoard', () => {
         { from: { x: 0, y: 0 }, at: { x: 140, y: 210 }, lands: { x: 140, y: 210 } },
       ]);
       board.render({ ...state, othersDrags: new Map([['gone', { x: 0, y: 0 }]]) });
+      expect(moves()).toEqual([]);
+    });
+
+    it("shows none of the move distances until the viewer picks, then their own drag's, or every drag's", async () => {
+      const { board, app, naturalSize } = await makeBoard();
+      const goblin = token({ id: 'goblin', label: 'Goblin', x: 700, y: 210 });
+      board.render(
+        renderState({
+          tokens: [orc, goblin],
+          othersDrags: new Map([['goblin', { x: 560, y: 210 }]]),
+        }),
+      );
+      naturalSize();
+      const moves = () =>
+        (board as unknown as { measureContext: () => { moves: { from: unknown }[] } })
+          .measureContext()
+          .moves.map((m) => m.from);
+      tokensOf(board).views.get('orc')!.container.emit('pointerdown', pointer(140, 210));
+      app.stage.emit('globalpointermove', pointer(350, 210));
+
+      expect(moves()).toEqual([]);
+      const render = vi.spyOn(board as unknown as { requestRender: () => void }, 'requestRender');
+      board.setMoveDistances('OWN');
+      expect(moves()).toEqual([{ x: 140, y: 210 }]);
+      expect(render).toHaveBeenCalled();
+      board.setMoveDistances('ALL');
+      expect(moves()).toEqual([
+        { x: 140, y: 210 },
+        { x: 560, y: 210 },
+      ]);
+      render.mockClear();
+      board.setMoveDistances('ALL'); // as it is: nothing to draw again
+      expect(render).not.toHaveBeenCalled();
+      board.setMoveDistances('NONE');
       expect(moves()).toEqual([]);
     });
   });

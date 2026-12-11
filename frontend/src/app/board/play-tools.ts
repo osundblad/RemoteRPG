@@ -1,9 +1,46 @@
 import { Component, computed, inject, input, model, output } from '@angular/core';
 import { TokenSnap } from '../core/models';
-import { keyLabel, SettingsService } from '../core/settings.service';
+import { keyLabel, MoveDistances, SettingsService } from '../core/settings.service';
 import { Icon } from '../ui/icon';
+import { IconName } from '../ui/icons';
+import { Menu, MenuItem } from '../ui/menu';
 import { Tool } from './pixi-board';
 import { SNAP_HINTS } from './tool-buttons';
+
+/**
+ * The user's choices of which dragged PCs/NPCs show how far they went, as the Play section's button and its menu say
+ * them: the button's icon, the choice's name for the button's accessible name, its tooltip, and the menu's words.
+ */
+const MOVE_DISTANCE_CHOICES: readonly {
+  value: MoveDistances;
+  icon: IconName;
+  name: string;
+  title: string;
+  text: string;
+}[] = [
+  {
+    value: 'NONE',
+    icon: 'move-distance-off',
+    name: 'None',
+    title:
+      "Move distances: none. Click to show how far dragged PCs and NPCs go, yours or everybody's.",
+    text: 'None',
+  },
+  {
+    value: 'OWN',
+    icon: 'move-distance',
+    name: 'Own',
+    title: 'Move distances: only your own drags. Click to change.',
+    text: 'Own: my drags',
+  },
+  {
+    value: 'ALL',
+    icon: 'move-distance-all',
+    name: 'All',
+    title: 'Move distances: every drag you see. Click to change.',
+    text: 'All: every drag I see',
+  },
+];
 
 /** Whether this is a touch screen (a tablet or phone), where the hints speak of fingers rather than the mouse and keys. */
 export function isTouchScreen(): boolean {
@@ -11,13 +48,14 @@ export function isTouchScreen(): boolean {
 }
 
 /**
- * The Play section's buttons: Move, the ruler and Fit view, and for the GM Update FoW (while the fog does not follow the
- * PCs by itself). Where tokens land is the map's, set in the Map panel's Grid group. The toolbar shows them in the Play section, or pinned above the section
- * shown.
+ * The Play section's buttons: Move on a line of its own, then the ruler, which move distances show (the user's own
+ * choice, in a menu) and Fit view, and for the GM Update FoW (while the fog does not follow the PCs by itself). Where
+ * tokens land is the map's, set in the Map panel's Grid group. The toolbar shows them in the Play section, or pinned
+ * above the section shown.
  */
 @Component({
   selector: 'app-play-tools',
-  imports: [Icon],
+  imports: [Icon, Menu, MenuItem],
   template: `
     <div class="tools view-tools">
       <button
@@ -40,6 +78,25 @@ export function isTouchScreen(): boolean {
       >
         <app-icon name="ruler" />
       </button>
+      <app-menu
+        label="Move distances"
+        align="start"
+        iconOnly
+        [icon]="moveDistancesShown().icon"
+        [buttonLabel]="'Move distances: ' + moveDistancesShown().name"
+        [title]="moveDistancesShown().title"
+      >
+        @for (choice of moveDistanceChoices; track choice.value) {
+          <button
+            appMenuItem
+            [menuChecked]="settings.moveDistances() === choice.value"
+            (click)="settings.setMoveDistances(choice.value)"
+          >
+            {{ choice.text }}
+          </button>
+        }
+        <p class="menu-note">Only on your screen.</p>
+      </app-menu>
       <button
         type="button"
         class="icon"
@@ -75,8 +132,14 @@ export function isTouchScreen(): boolean {
       gap: var(--space-sm);
     }
 
+    /* Move on a line of its own, the three icons sharing the one under it, so that they fit however narrow the
+       panel is. */
+    .view-tools {
+      flex-wrap: wrap;
+    }
+
     .view-tools .grow {
-      flex: 1;
+      flex: 1 0 100%;
     }
 
     .fow-tools button {
@@ -84,9 +147,11 @@ export function isTouchScreen(): boolean {
       min-width: 0;
     }
 
-    .view-tools .icon {
-      flex: 0 0 auto;
-      width: 2.4rem;
+    .view-tools .icon,
+    .view-tools app-menu {
+      flex: 1 1 0;
+      min-width: 0;
+      padding-inline: 0;
     }
 
     .icon {
@@ -109,8 +174,14 @@ export class PlayTools {
   readonly pingOnHold = input(true);
   readonly fitView = output<void>();
   readonly recalculateFog = output<void>();
-  private readonly settings = inject(SettingsService);
+  protected readonly settings = inject(SettingsService);
   private readonly touchScreen = isTouchScreen();
+
+  protected readonly moveDistanceChoices = MOVE_DISTANCE_CHOICES;
+  /** The move distances shown, as the button says it: its icon, the choice's name and the tooltip. */
+  protected readonly moveDistancesShown = computed(() =>
+    MOVE_DISTANCE_CHOICES.find((c) => c.value === this.settings.moveDistances())!,
+  );
 
   /** What the ruler does, with the key that takes it (and, held, measures in any tool). */
   protected readonly rulerTitle = computed(() => {
@@ -118,6 +189,7 @@ export class PlayTools {
     return [
       `Ruler${key ? ` (${keyLabel(key)})` : ''}: drag to measure. The ends go to the middle of a square, or of a token's square;`,
       'hold Alt to measure freely.',
+      'The next button shows how far dragged PCs and NPCs go.',
       key ? `Hold ${keyLabel(key)} and drag to measure with any tool.` : '',
       'Escape takes the measure away.',
       this.isGm()

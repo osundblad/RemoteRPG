@@ -21,6 +21,7 @@ function fakePixi() {
     setSelectedFloor: vi.fn(),
     setTool: vi.fn(),
     setPingOnHold: vi.fn(),
+    setMoveDistances: vi.fn(),
     setFadedNameOpacity: vi.fn(),
     setCovered: vi.fn(),
     setEraseColors: vi.fn(),
@@ -89,6 +90,14 @@ describe('BoardCanvas', () => {
     fixture.componentRef.setInput('pingOnHold', false);
     fixture.detectChanges();
     expect(pixi.setPingOnHold).toHaveBeenLastCalledWith(false);
+  });
+
+  it('tells the board which move distances show, none unless the user chose them', async () => {
+    const { fixture, pixi } = await render();
+    expect(pixi.setMoveDistances).toHaveBeenLastCalledWith('NONE');
+    fixture.componentRef.setInput('moveDistances', 'OWN');
+    fixture.detectChanges();
+    expect(pixi.setMoveDistances).toHaveBeenLastCalledWith('OWN');
   });
 
   it('tells the board how strongly partly covered names show, 30% unless the user chose otherwise', async () => {

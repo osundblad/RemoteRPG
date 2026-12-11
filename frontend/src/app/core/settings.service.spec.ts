@@ -99,6 +99,27 @@ describe('SettingsService ping on long click', () => {
     localStorage.setItem('rrpg.settings', JSON.stringify(stored));
     expect(TestBed.inject(SettingsService).pingOnHold()).toBe(true);
   });
+
+  it('shows no move distances until the user picks, and remembers the pick', () => {
+    const settings = TestBed.inject(SettingsService);
+    expect(settings.moveDistances()).toBe('NONE');
+    settings.setMoveDistances('OWN');
+    expect(settings.moveDistances()).toBe('OWN');
+
+    TestBed.resetTestingModule();
+    const later = TestBed.inject(SettingsService);
+    expect(later.moveDistances()).toBe('OWN');
+    later.setMoveDistances('ALL');
+    expect(JSON.parse(localStorage.getItem('rrpg.settings')!).moveDistances).toBe('ALL');
+  });
+
+  it.each([{}, { moveDistances: 'SOME' }, { moveDistances: null }, { moveDistances: true }])(
+    'shows no move distances when %o is stored',
+    (stored) => {
+      localStorage.setItem('rrpg.settings', JSON.stringify(stored));
+      expect(TestBed.inject(SettingsService).moveDistances()).toBe('NONE');
+    },
+  );
 });
 
 describe('SettingsService partly covered PC/NPC names', () => {
