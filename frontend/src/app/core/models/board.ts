@@ -1,5 +1,6 @@
 import { Combat, CombatLogLine } from './combat';
 import { SquareScale } from './distances';
+import type { TokenSnap } from './session';
 import { SheetInput, WeaponType } from './sheet';
 
 export type TokenType = 'PC' | 'NPC';
@@ -298,6 +299,11 @@ export interface MapInfo {
    * missing: the campaign's (SessionSettings.distances).
    */
   scale?: SquareScale | null;
+  /**
+   * Where tokens may be put down on this map; the server puts them there whatever a client sends. Null or missing:
+   * the campaign's (SessionSettings.tokenSnap), from before each map had its own.
+   */
+  tokenSnap?: TokenSnap | null;
   /** The place of the map's tab, lowest leftmost. */
   sortOrder: number;
 }

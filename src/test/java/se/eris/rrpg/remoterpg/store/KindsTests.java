@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.MapRules;
+import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
 import se.eris.rrpg.remoterpg.domain.PlacementArea;
@@ -107,8 +108,15 @@ class KindsTests {
             GameMap read = Kinds.GAME_MAP.toEntity().apply(Stored.of(stored));
             assertThat(MapRules.of(read)).isEqualTo(rules != null && rules.contains("ff8800")
                     ? new MapRules(null, null, null, null, null, "#ff8800", null, null, null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null)
+                    null, null, null, null, null, null, null, null, null, null, null)
                     : MapRules.DEFAULT);
         }
+        GameMapRow snapped = new GameMapRow(row.id(), row.sessionId(), row.name(), row.mapImageId(), row.worldWidth(),
+                row.worldHeight(), row.originX(), row.originY(), row.turn(), row.revealed(), row.sortOrder(),
+                "{\"tokenSnap\":\"HALF\"}", row.createdAt(), row.combat());
+        GameMap read = Kinds.GAME_MAP.toEntity().apply(Stored.of(snapped));
+        assertThat(read.getTokenSnap()).isEqualTo(TokenSnap.HALF);
+        assertThat(Kinds.GAME_MAP.toStored().apply(read).row()).extracting(r -> ((GameMapRow) r).rules()).asString()
+                .contains("\"tokenSnap\":\"HALF\"");
     }
 }

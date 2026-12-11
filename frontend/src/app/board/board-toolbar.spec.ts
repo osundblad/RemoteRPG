@@ -227,14 +227,15 @@ describe('BoardToolbar', () => {
       expect(choices[2].closest('label')?.title).toContain('move freely while dragged');
 
       choices[2].click();
-      expect(actions.updateSettings).toHaveBeenCalledWith({ tokenSnap: 'GRID' });
+      expect(actions.setTokenSnap).toHaveBeenCalledWith('GRID');
+      expect(actions.updateSettings).not.toHaveBeenCalled();
 
       // The rule comes back from the server; picking it again sends nothing.
       fixture.componentRef.setInput('tokenSnap', 'GRID');
       fixture.detectChanges();
       expect(snapChoices(root).map((c) => c.checked)).toEqual([false, false, true]);
       snapChoices(root)[2].click();
-      expect(actions.updateSettings).toHaveBeenCalledTimes(1);
+      expect(actions.setTokenSnap).toHaveBeenCalledTimes(1);
     });
 
     it('has no placement choice for players', () => {

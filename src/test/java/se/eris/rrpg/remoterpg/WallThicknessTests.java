@@ -6,7 +6,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
-import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.domain.WallThickness;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
@@ -131,16 +130,16 @@ class WallThicknessTests {
         assertThat(defaults.thickWallThickness()).isEqualTo(30);
 
         BoardEvent event = boardSettings.updateSettings(gm, sessionId,
-                new SettingsChange(null, null, null, null, null, 24, null));
+                new SettingsChange(null, null, null, null, 24, null));
         assertThat(event.settings().mediumWallThickness()).isEqualTo(24);
         assertThat(event.settings().thickWallThickness()).isEqualTo(30);
 
-        boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, null, null, null, 44));
+        boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, null, null, 44));
         SessionSettings now = board(snapshots, player, sessionId).settings();
         assertThat(now.mediumWallThickness()).isEqualTo(24);
         assertThat(now.thickWallThickness()).isEqualTo(44);
         // A change of other settings leaves them as they are.
-        boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, 20, TokenSnap.FREE));
+        boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, 20));
         assertThat(board(snapshots, gm, sessionId).settings().mediumWallThickness()).isEqualTo(24);
     }
 
@@ -148,16 +147,16 @@ class WallThicknessTests {
     @ValueSource(ints = {5, 0, -1, 81})
     void aWallThicknessOutsideItsRangeIsRefused(int pixels) {
         refused(() -> boardSettings.updateSettings(gm, sessionId,
-                new SettingsChange(null, null, null, null, null, pixels, null)), HttpStatus.BAD_REQUEST,
+                new SettingsChange(null, null, null, null, pixels, null)), HttpStatus.BAD_REQUEST,
                 "A wall thickness must be between 6 and 80 pixels");
         refused(() -> boardSettings.updateSettings(gm, sessionId,
-                new SettingsChange(null, null, null, null, null, null, pixels)), HttpStatus.BAD_REQUEST,
+                new SettingsChange(null, null, null, null, null, pixels)), HttpStatus.BAD_REQUEST,
                 "A wall thickness must be between 6 and 80 pixels");
     }
 
     @Test
     void onlyTheGmSetsTheWallThicknesses() {
         refused(() -> boardSettings.updateSettings(player, sessionId,
-                new SettingsChange(null, null, null, null, null, 24, null)), HttpStatus.FORBIDDEN, "game master");
+                new SettingsChange(null, null, null, null, 24, null)), HttpStatus.FORBIDDEN, "game master");
     }
 }

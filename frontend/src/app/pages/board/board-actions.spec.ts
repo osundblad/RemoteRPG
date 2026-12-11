@@ -21,6 +21,7 @@ describe('BoardActions', () => {
       setVision: vi.fn(),
       setTokenLight: vi.fn(),
       setScale: vi.fn(),
+      setTokenSnap: vi.fn(),
       activeMap: signal<{ scale?: SquareScale | null } | null>(null),
       board: signal<{ settings: { distances?: Distances } } | null>(null),
     };
@@ -85,6 +86,8 @@ describe('BoardActions', () => {
 
     actions.setScale({ size: 2, unit: 'mi' });
     expect(store.setScale).toHaveBeenCalledWith({ size: 2, unit: 'mi' });
+    actions.setTokenSnap('GRID');
+    expect(store.setTokenSnap).toHaveBeenCalledWith('GRID');
   });
 
   it("selects through the page's selection and centres, shows sheets and confirms through its view", () => {

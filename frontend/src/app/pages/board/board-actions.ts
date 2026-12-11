@@ -27,6 +27,7 @@ import {
   SheetInput,
   SheetRollKind,
   SquareScale,
+  TokenSnap,
   Token,
   UpdateObjectCommand,
   Light,
@@ -175,6 +176,11 @@ export class BoardActions {
   /** How long a square of the shown map is, for a map of another scale; null for the campaign's. */
   setScale(scale: SquareScale | null): void {
     this.mapCommands.setScale(scale);
+  }
+
+  /** Where tokens may be put down on the shown map, for everybody. */
+  setTokenSnap(tokenSnap: TokenSnap): void {
+    this.mapCommands.setTokenSnap(tokenSnap);
   }
 
   /** Shows (true) or hides the grid over the map. */

@@ -230,6 +230,22 @@ describe('BoardCanvas', () => {
     expect(last().square).toEqual({ size: 1, unit: 'km' });
   });
 
+  it("tells the board where tokens land on the map, its own placement or the campaign's from before", async () => {
+    const { fixture, pixi } = await render();
+    const last = () => pixi.render.mock.calls.at(-1)![0] as RenderState;
+    expect(last().tokenSnap).toBe('FREE');
+
+    fixture.componentRef.setInput('settings', { ...settings, tokenSnap: 'GRID' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(last().tokenSnap).toBe('GRID');
+
+    fixture.componentRef.setInput('map', { ...map, tokenSnap: 'HALF' } as unknown as MapState);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(last().tokenSnap).toBe('HALF');
+  });
+
   it("tells the board the viewer's measure color, whether theirs are private, and the others' drags", async () => {
     const { fixture, pixi } = await render();
     const last = () => pixi.render.mock.calls.at(-1)![0] as RenderState;

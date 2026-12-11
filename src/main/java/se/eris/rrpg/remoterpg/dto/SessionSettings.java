@@ -13,8 +13,9 @@ import java.util.UUID;
 /**
  * GM controlled rules of the whole campaign, as everybody gets them.
  *
- * @param tokenSnap           where tokens may be put down, for everyone: anywhere, on half squares or in the middle of
- *                            squares
+ * @param tokenSnap           where tokens may be put down on the maps that have no placement of their own: anywhere,
+ *                            on half squares or in the middle of squares (the campaign's from before each map had its
+ *                            own)
  * @param initiative          how the fights decide who acts when; null while the campaign does not use initiative
  * @param mediumWallThickness how thick medium walls are drawn, in world pixels (thin ones are 5)
  * @param thickWallThickness  how thick thick walls are drawn, in world pixels

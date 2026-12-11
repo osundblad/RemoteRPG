@@ -28,7 +28,7 @@ describe('BoardTools', () => {
       isGm: signal(isGm),
       seesAsGm: computed(() => isGm && !viewAsPlayers()),
       board: computed(() => ({ settings: { playersDraw: playersDraw(), tokenSnap: tokenSnap() } })),
-      activeMap: signal(null),
+      activeMap: signal<{ tokenSnap?: TokenSnap | null } | null>(null),
       me: signal(null),
       clearStrokes: vi.fn(),
       clearMyStrokes: vi.fn(),
@@ -158,14 +158,22 @@ describe('BoardTools', () => {
     });
   });
 
-  it('tells the top bar where tokens snap while Move is in hand, and only then', () => {
-    const { tools, tokenSnap } = setup(false);
+  it('tells the top bar where tokens snap on the shown map while Move is in hand, and only then', () => {
+    const { tools, store, tokenSnap } = setup(false);
     expect(tools.toolSnap()).toBeNull();
 
+    // A map without a placement of its own: the campaign's from before.
     tokenSnap.set('GRID');
     expect(tools.toolSnap()).toBe('GRID');
-    tokenSnap.set('HALF');
+    store.activeMap.set({ tokenSnap: null });
+    expect(tools.toolSnap()).toBe('GRID');
+    store.activeMap.set({ tokenSnap: 'HALF' });
+    expect(tools.tokenSnap()).toBe('HALF');
     expect(tools.toolSnap()).toBe('HALF');
+    store.activeMap.set({ tokenSnap: 'FREE' });
+    expect(tools.tokenSnap()).toBe('FREE');
+    expect(tools.toolSnap()).toBeNull();
+    store.activeMap.set({ tokenSnap: 'HALF' });
 
     tools.tool.set('pen');
     expect(tools.toolSnap()).toBeNull();

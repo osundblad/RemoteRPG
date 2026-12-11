@@ -60,9 +60,6 @@ public class BoardSettings {
         if (thickness != null) {
             rules = rules.withDoorThickness(thickness);
         }
-        if (change.tokenSnap() != null) {
-            rules = rules.withTokenSnap(change.tokenSnap());
-        }
         if (change.mediumWallThickness() != null) {
             rules = rules.withMediumWallThickness(change.mediumWallThickness());
         }

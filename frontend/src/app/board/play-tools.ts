@@ -157,10 +157,10 @@ export class PlayTools {
 
   protected readonly snapChoices = SNAP_CHOICES;
 
-  /** GM: sets where everybody's tokens land. */
+  /** GM: sets where everybody's tokens land on the shown map. */
   protected setTokenSnap(tokenSnap: TokenSnap): void {
     if (tokenSnap !== this.tokenSnap()) {
-      this.actions.updateSettings({ tokenSnap });
+      this.actions.setTokenSnap(tokenSnap);
     }
   }
 }

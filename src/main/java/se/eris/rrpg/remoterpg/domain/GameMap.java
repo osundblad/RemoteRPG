@@ -95,6 +95,12 @@ public class GameMap {
     /** GM option: how long a square is on this map, such as 1 km on a map of a land; null for the campaign's. */
     private SquareScale scale;
 
+    /**
+     * GM option: where tokens may be put down on this map, for everyone; null for the campaign's (from before each map
+     * had its own).
+     */
+    private TokenSnap tokenSnap;
+
     /** GM option: count turns and mark the PCs and NPCs that have acted in the current one. */
     private boolean turnsEnabled;
 

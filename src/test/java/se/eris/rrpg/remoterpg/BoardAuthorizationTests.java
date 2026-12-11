@@ -197,19 +197,19 @@ class BoardAuthorizationTests {
     void gmSetsTheDoorThicknessWithinRangeAndItReachesEverybody() {
         assertThat(board(snapshots, player, sessionId).settings().doorThickness()).isEqualTo(16); // the default
 
-        BoardEvent event = boardSettings.updateSettings(gm, sessionId, new SettingsChange(true, true, true, 28, TokenSnap.FREE));
+        BoardEvent event = boardSettings.updateSettings(gm, sessionId, new SettingsChange(true, true, true, 28));
         assertThat(event.settings().doorThickness()).isEqualTo(28);
         assertThat(board(snapshots, player, sessionId).settings().doorThickness()).isEqualTo(28);
 
         // Out-of-range values are refused, and only the GM may change the rules at all.
         refused(() -> boardSettings.updateSettings(gm, sessionId,
-                new SettingsChange(true, true, true, 1, TokenSnap.FREE)),
+                new SettingsChange(true, true, true, 1)),
                 HttpStatus.BAD_REQUEST, "door thickness");
         refused(() -> boardSettings.updateSettings(gm, sessionId,
-                new SettingsChange(true, true, true, 41, TokenSnap.FREE)),
+                new SettingsChange(true, true, true, 41)),
                 HttpStatus.BAD_REQUEST, "door thickness");
         refused(() -> boardSettings.updateSettings(player, sessionId,
-                new SettingsChange(true, true, true, 20, TokenSnap.FREE)),
+                new SettingsChange(true, true, true, 20)),
                 HttpStatus.FORBIDDEN, "Only the game master");
     }
 
@@ -219,14 +219,14 @@ class BoardAuthorizationTests {
      */
     @Test
     void aChangeOfOneRuleKeepsTheOthers() {
-        boardSettings.updateSettings(gm, sessionId, new SettingsChange(true, true, true, 20, TokenSnap.FREE));
+        boardSettings.updateSettings(gm, sessionId, new SettingsChange(true, true, true, 20));
 
-        boardSettings.updateSettings(gm, sessionId, new SettingsChange(false, null, null, null, null));
-        boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, false, null, null, null));
-        BoardEvent last = boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, 30, null));
+        boardSettings.updateSettings(gm, sessionId, new SettingsChange(false, null, null, null));
+        boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, false, null, null));
+        BoardEvent last = boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, 30));
 
         assertThat(last.settings()).isEqualTo(new SessionSettings(false, false, true, 30, TokenSnap.FREE, null));
-        refused(() -> boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, 2, null)),
+        refused(() -> boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, 2)),
                 HttpStatus.BAD_REQUEST, "door thickness");
     }
 

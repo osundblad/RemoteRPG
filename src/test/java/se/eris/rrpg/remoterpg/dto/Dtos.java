@@ -7,7 +7,6 @@ import se.eris.rrpg.remoterpg.domain.GearEffects.StatChange;
 import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.RollRange;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
-import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.domain.WallKind;
@@ -188,10 +187,10 @@ public final class Dtos {
         return new RemoveTokenCommand(tokenId, null);
     }
 
-    /** Every rule, as a complete change: the default door look, and tokens put down anywhere. */
+    /** Every rule, as a complete change: the default door look, and the walls as thick as they are. */
     public static SettingsChange settings(boolean playersMoveAnyPc, boolean playersAddTokens, boolean playersDraw) {
         return new SettingsChange(playersMoveAnyPc, playersAddTokens, playersDraw,
-                SessionSettings.DEFAULT_DOOR_THICKNESS, TokenSnap.FREE);
+                SessionSettings.DEFAULT_DOOR_THICKNESS);
     }
 
     public static SetExperienceRequest setExperience(String skill, int experience) {

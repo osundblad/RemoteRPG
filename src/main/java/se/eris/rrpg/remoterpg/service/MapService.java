@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
 import se.eris.rrpg.remoterpg.dto.MapScaleCommand;
+import se.eris.rrpg.remoterpg.dto.MapTokenSnapCommand;
 import se.eris.rrpg.remoterpg.domain.SquareScale;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -234,6 +235,19 @@ public class MapService {
             BoardValidation.requireScale(scale);
         }
         map.setScale(scale);
+        return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    /**
+     * Sets where tokens may be put down on the map, for everybody. Tokens already on it stay where they are; each lands
+     * where the new placement lets it when next moved.
+     */
+    public BoardEvent setTokenSnap(ParticipantPrincipal actor, UUID sessionId, UUID mapId, MapTokenSnapCommand cmd) {
+        GameMap map = access.gmMap(actor, sessionId, mapId);
+        if (cmd == null || cmd.tokenSnap() == null) {
+            throw Errors.badRequest("Token placement is required");
+        }
+        map.setTokenSnap(cmd.tokenSnap());
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 

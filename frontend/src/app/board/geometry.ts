@@ -694,6 +694,17 @@ export function snapToSquareCentres(
 }
 
 /**
+ * Where tokens may be put down on a map: its own placement, else the campaign's (from before each map had its own),
+ * else anywhere.
+ */
+export function tokenSnapOf(
+  map: { tokenSnap?: TokenSnap | null } | null | undefined,
+  settings: { tokenSnap?: TokenSnap } | null | undefined,
+): TokenSnap {
+  return map?.tokenSnap ?? settings?.tokenSnap ?? 'FREE';
+}
+
+/**
  * Where a token dragged to (x, y) is put down: where the GM's {@code snap} lets it, as the server does; when tokens go
  * anywhere, on the half-square grid while Alt is held.
  */

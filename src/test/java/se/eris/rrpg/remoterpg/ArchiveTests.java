@@ -11,10 +11,10 @@ import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Distances;
 import se.eris.rrpg.remoterpg.domain.SquareScale;
+import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.TestRules;
 import se.eris.rrpg.remoterpg.domain.RollRange;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
-import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.domain.WallCap;
@@ -27,6 +27,7 @@ import se.eris.rrpg.remoterpg.dto.BackgroundColorCommand;
 import se.eris.rrpg.remoterpg.dto.HatchingCommand;
 import se.eris.rrpg.remoterpg.dto.HatchingColorCommand;
 import se.eris.rrpg.remoterpg.dto.MapScaleCommand;
+import se.eris.rrpg.remoterpg.dto.MapTokenSnapCommand;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.AreaDto;
@@ -257,13 +258,14 @@ class ArchiveTests {
     @Test
     void export_anExportedCampaignComesBackAsANewCampaignWithEverythingOnIt() throws IOException {
         boardSettings.updateSettings(gm, sessionId,
-                new SettingsChange(false, false, true, 24, TokenSnap.FREE, 24, 44));
+                new SettingsChange(false, false, true, 24, 24, 44));
         UUID background = TestImages.storeBackground(images, gm, sessionId);
         maps.setImage(gm, sessionId, mapId, background, 1400, 1050);
         maps.setBackgroundColor(gm, sessionId, mapId, new BackgroundColorCommand("#123abc"));
         maps.setHatching(gm, sessionId, mapId, new HatchingCommand(true));
         maps.setHatchingColor(gm, sessionId, mapId, new HatchingColorCommand("#3a2f25"));
         maps.setScale(gm, sessionId, mapId, new MapScaleCommand(new SquareScale(1.0, "km")));
+        maps.setTokenSnap(gm, sessionId, mapId, new MapTokenSnapCommand(TokenSnap.HALF));
         maps.setDefaultVision(gm, sessionId, mapId, new DefaultVisionCommand(12));
         maps.setPlacementAreas(gm, sessionId, mapId, new PlacementAreasCommand(new AreaDto(70, 140, 560, 140), null,
                 new AreaDto(700, 840, 490, 210)));
@@ -533,7 +535,7 @@ class ArchiveTests {
     void wallsFromArchivesMadeBeforeWallsHadAThicknessAreThin_andTheThicknessesTheDefaults() throws IOException {
         wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(0, 0, 210, 0, WallKind.WALL, null, null, null,
                 WallThickness.MEDIUM));
-        boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, null, null, 24, 44));
+        boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, null, 24, 44));
         byte[] archive = rewrite(export(sessionId), campaign -> {
             campaign.remove(List.of("mediumWallThickness", "thickWallThickness"));
             campaign.get("maps").forEach(map -> map.get("walls")
@@ -1186,6 +1188,24 @@ class ArchiveTests {
     }
 
     @Test
+    void aMapsTokenPlacementComesBackWithIt_theCampaignsForAMapFromAnArchiveMadeBeforeMapsHadOne()
+            throws IOException {
+        maps.setTokenSnap(gm, sessionId, mapId, new MapTokenSnapCommand(TokenSnap.GRID));
+        byte[] archive = export(sessionId);
+
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
+        SessionInfo older = importArchive(new ByteArrayInputStream(rewrite(archive, campaign -> {
+            ((ObjectNode) campaign.get("maps").get(0)).remove("tokenSnap");
+            return campaign;
+        })));
+
+        assertThat(board(snapshots, new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM),
+                imported.sessionId()).maps().getFirst().tokenSnap()).isEqualTo(TokenSnap.GRID);
+        assertThat(board(snapshots, new ParticipantPrincipal(older.participantId(), older.sessionId(), Role.GM),
+                older.sessionId()).maps().getFirst().tokenSnap()).isNull();
+    }
+
+    @Test
     void anArchiveWithASquareThatIsNoLengthIsRefused() throws IOException {
         byte[] campaignScale = rewrite(export(sessionId), campaign -> {
             campaign.putObject("distances").putObject("square").put("size", 0);
@@ -1237,7 +1257,7 @@ class ArchiveTests {
                 map.imageScale(), map.imageOffsetX(), map.imageOffsetY(), map.gridOpacity(), map.backgroundColor(),
                 map.defaultVisionRadius(), 0, map.turnsEnabled(), map.turn(), map.statesEnabled(), map.stateTurnsGmOnly(),
                 map.pcArea(), map.npcArea(), map.objectArea(), map.dark(), map.ambientLight(), map.ambientSight(), map.bakedLighting(),
-                map.hatching(), map.hatchingColor(), map.scale(), List.of(), List.of(),
+                map.hatching(), map.hatchingColor(), map.scale(), map.tokenSnap(), List.of(), List.of(),
                 List.of(), List.of(), List.of(), map.fog(), List.of(), List.of(), null, List.of());
         return new MapContent(settings,
                 map.tokens().stream().map(t -> new TokenDto(none, t.type(), t.label(), t.description(), t.x(), t.y(),

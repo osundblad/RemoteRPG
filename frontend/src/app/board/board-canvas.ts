@@ -37,6 +37,7 @@ import { Bounds } from './board-growth';
 import { PixiBoard, Tool, TOKEN_IMAGE_SIZE } from './pixi-board';
 import { MeasureLine, WallPart } from './pixi/board-api';
 import { distancesOf, squareOf } from './distances';
+import { tokenSnapOf } from './geometry';
 import { EraserTool } from './pixi/tools';
 import { Covered, UNCOVERED } from './pixi/view-maths';
 import { unexploredFog } from './fog-mask';
@@ -418,7 +419,7 @@ export class BoardCanvas implements OnDestroy {
         doorThickness: settings.doorThickness,
         mediumWallThickness: settings.mediumWallThickness ?? DEFAULT_WALL_WIDTHS.medium,
         thickWallThickness: settings.thickWallThickness ?? DEFAULT_WALL_WIDTHS.thick,
-        tokenSnap: settings.tokenSnap,
+        tokenSnap: tokenSnapOf(map, settings),
         square: squareOf(map, settings.distances),
         diagonals: distancesOf(settings.distances).diagonals,
         measureColor,

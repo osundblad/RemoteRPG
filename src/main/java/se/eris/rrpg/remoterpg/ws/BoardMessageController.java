@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.ws;
 
 import se.eris.rrpg.remoterpg.dto.MeasureCommand;
 import se.eris.rrpg.remoterpg.dto.MapScaleCommand;
+import se.eris.rrpg.remoterpg.dto.MapTokenSnapCommand;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.messaging.converter.MessageConversionException;
@@ -582,6 +583,12 @@ public class BoardMessageController {
     public void setScale(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                          @Payload MapScaleCommand cmd, ParticipantPrincipal actor) {
         publisher.publish(sessionId, maps.setScale(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/token-snap")
+    public void setTokenSnap(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                             @Payload MapTokenSnapCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, maps.setTokenSnap(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/grid-color")
