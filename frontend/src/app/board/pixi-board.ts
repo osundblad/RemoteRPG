@@ -919,6 +919,7 @@ export class PixiBoard {
     return {
       square: state.square,
       rules: { diagonals: state.diagonals, coneDegrees: state.coneDegrees },
+      grid: state.tokenSnap === 'GRID',
       gm: state.measuresPrivate,
       tokens: state.tokens,
     };

@@ -1284,26 +1284,31 @@ The second row of the Play section places an area template, the area a spell or 
 
 - **Circle**: from its centre, on a corner of the grid, out to its radius. Pressed on a PC or NPC, it grows out from
   the squares the token stands on, and leaves them out: "everyone within 10 ft of the dragon".
-- **Cone**: from its point, on a corner of the grid or the middle of a square's side, toward where it reaches. Pressed
-  on a PC or NPC, it starts at the edge of its squares, the way you drag.
+- **Cone**: a slice of a circle (a circle sector), from its point, on a corner of the grid or the middle of a square's
+  side, toward where it reaches. Pressed on a PC or NPC, it starts at the edge of its squares, the way you drag.
 - **Square**: from one corner to the opposite one.
 - **Line area**: a square wide, from where it starts to where it reaches; from a PC or NPC as a cone does.
 
-Sizes are whole squares, counted as the ruler counts them; hold **Alt** for any size, starting anywhere. **Shift**
-keeps a cone or line to the eight directions. A square is inside a cone when the ruler counts it within the size and at
-least half of it is within the cone's angle, or when the cone's middle runs through it, so a cone never misses the
-squares at its point. A line area is a square wide: it takes the squares whose middles it covers (along a grid line,
-the row below it or the column to its right). A circle with **Each counts 1** is measured straight, as with **True
-distance**, not as the ruler counts (that would make it a block of squares): it is round, taking the squares at least
-half inside it, as in D&D 5e. With **Alternate** it is an octagon, as the ruler counts. The squares inside are tinted
-in your color under the tokens, with their outline over the fog. Before you press, a dot shows where the template would
-start, or a ring round the PC or NPC it would start from; over the eye or **×** on a plate there is none, as a press
-there is the button's.
+Sizes are whole squares, as far as the pointer is, so the shape reaches it; with **Alternate** diagonals they are
+counted as the ruler counts them (1, 2, 1...). Hold **Alt** for any size, starting anywhere. **Shift** keeps a cone or
+line to the eight directions. Before you press, a dot shows where the template would start, or a ring round the PC or
+NPC it would start from.
+
+The template is drawn as its real shape, outlined in your color over the fog. What is inside depends on the map's
+**Token placement** (**Map** › **Grid**):
+
+- **Grid**: the squares inside are tinted under the tokens, and a PC or NPC is inside when any of its squares is. A
+  square is inside when at least half of it is inside the shape, as in D&D 5e, so a circle is round; with **Alternate**
+  a square is inside when the ruler counts it within the size, as in Pathfinder, so a circle is an octagon. A cone also
+  takes the squares its middle runs through, so it never misses the squares at its point. A line area along a grid line
+  covers half of the row on either side, so it takes both; from the middle of a square's side it takes just that row.
+- **Free** or **Half**: the shape itself is tinted, and a PC or NPC is inside when the shape overlaps its disc.
 
 The plate says what it is and how big, **Cone · 15 ft** with **3 squares**, and whom it catches: **2 PCs · 1 NPC**, or
-**Nobody inside**, counted again as tokens move. A PC or NPC is inside when any of its squares is, and gets a dashed
-white ring. Everybody counts only the PCs and NPCs they can see, so an NPC hidden from the players is neither marked nor
-counted on their screens. The PC or NPC a template starts from never counts.
+**Nobody inside**, counted again as tokens move. A PC or NPC inside gets a dashed white ring. Everybody counts only the
+PCs and NPCs they can see, so an NPC hidden from the players is neither marked nor counted on their screens. The PC or
+NPC a template starts from never counts. The plate is in front of the board: a press on it does nothing there, and no
+dot shows over it; its eye and **×** are buttons.
 
 - **How long it stays.** Everybody has one template, apart from their measure. It stays until you place another, press
   the **×** on its plate, press **Escape** with a shape in hand, show another map or leave. In a fight, every template

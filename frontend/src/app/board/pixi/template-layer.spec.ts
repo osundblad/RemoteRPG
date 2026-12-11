@@ -1,4 +1,14 @@
-import { Container, FederatedPointerEvent, Graphics, Text } from 'pixi.js';
+// Pixi's hit test, as the board's app loads it: what a press on a plate lands on.
+import 'pixi.js/events';
+import {
+  Container,
+  EventBoundary,
+  FederatedPointerEvent,
+  Graphics,
+  Rectangle,
+  Text,
+  updateRenderGroupTransforms,
+} from 'pixi.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBoard, token } from '../../../testing/pixi-board';
 import { RenderScheduler } from '../render-scheduler';
@@ -19,9 +29,11 @@ const TOKENS = [
   token({ id: 'far', x: 735, y: 735 }),
 ];
 
+/** A map where tokens go on the squares (Grid placement): an area's squares are tinted, and say who is inside. */
 const CONTEXT: TemplateContext = {
   square: { size: 5, unit: 'ft' },
   rules: { diagonals: 'EACH_COUNTS_ONE', coneDegrees: 53 },
+  grid: true,
   gm: true,
   tokens: TOKENS,
 };
@@ -115,6 +127,38 @@ describe('TemplateLayer', () => {
     expect(fill.getLocalBounds()).toMatchObject({ x: -70, y: -70, width: 280, height: 280 });
   });
 
+  it('tints the shape itself where tokens are not put on the squares, and catches those it overlaps', () => {
+    // A square of a square and a half from the corner (70, 70): it covers half of its second column and row.
+    const square = (context: Partial<TemplateContext>) => {
+      const made = layer(context);
+      made.templates.set(
+        'p-alice',
+        circle({
+          template: {
+            shape: 'SQUARE',
+            origin: { x: 70, y: 70 },
+            toward: { x: 300, y: 300 },
+            size: 1.5,
+          },
+        }),
+      );
+      made.templates.draw();
+      return made.templates;
+    };
+    // A goblin put down off the middle of its square: the square is among the area's, but its disc stops short of it.
+    const goblin = [token({ id: 'gob', x: 205, y: 105 })];
+
+    const free = square({ grid: false, tokens: goblin });
+    const shape = free.fill.children[0] as Graphics;
+    expect(shape.getLocalBounds()).toMatchObject({ x: 70, y: 70, width: 105, height: 105 });
+    expect(plates(free)[0]).toContain('Nobody inside');
+
+    const grid = square({ tokens: goblin });
+    const squares = grid.fill.children[0] as Graphics;
+    expect(squares.getLocalBounds()).toMatchObject({ x: 70, y: 70, width: 140, height: 140 });
+    expect(plates(grid)[0]).toContain('1 NPC');
+  });
+
   it('marks and counts only the tokens the viewer sees, and never the one it starts from', () => {
     const { templates } = layer({ tokens: [TOKENS[0]] });
     templates.set('p-alice', circle());
@@ -199,6 +243,47 @@ describe('TemplateLayer', () => {
   });
 
   describe('the plate', () => {
+    /**
+     * What Pixi gives a press at a point, as on the board: under a stage that takes the pointer, where every shape
+     * drawn catches it unless it is left out of the hit test.
+     */
+    function hitAt(templates: TemplateLayer, x: number, y: number, below = new Container()) {
+      const stage = new Container();
+      stage.eventMode = 'static';
+      stage.hitArea = new Rectangle(0, 0, 1400, 1050);
+      stage.addChild(below, templates.layer);
+      // Where everything is on the screen, as drawing the board works it out: the hit test goes by it.
+      stage.enableRenderGroup();
+      updateRenderGroupTransforms(stage.renderGroup!, true);
+      return new EventBoundary(stage).hitTest(x, y);
+    }
+
+    it('takes a press anywhere on it, on its words too, and lets one on the outline go to what is under it', () => {
+      const { templates } = layer();
+      templates.set('p-alice', circle());
+      templates.draw();
+      const plate = platesOf(templates)[0];
+      const background = plate.children[0];
+      const words = plate.children.filter(
+        (part): part is Text => part instanceof Text && part.visible,
+      );
+      expect(words.length).toBeGreaterThan(1);
+      for (const text of words) {
+        const at = text.getBounds();
+        expect(at.width).toBeGreaterThan(0);
+        expect(
+          hitAt(templates, (at.minX + at.maxX) / 2, (at.minY + at.maxY) / 2),
+          `on “${text.text}”`,
+        ).toBe(background);
+      }
+      // On the circle's edge (2 squares round (70, 70), the view at the top left), and on the ring round the orc
+      // inside: for the token under it.
+      const orc = new Graphics().rect(0, 0, 400, 400).fill(0);
+      orc.eventMode = 'static';
+      expect(hitAt(templates, 70 + 140, 70, orc), 'on the edge').toBe(orc);
+      expect(hitAt(templates, 105 + 33, 105, orc), 'on the ring').toBe(orc);
+    });
+
     it("has an × on the viewer's own once placed, which takes it away, and a GM's eye to show it", () => {
       const { templates, actions } = layer();
       templates.set(MY_TEMPLATE, circle({ name: '', shown: false, ended: false }));
@@ -210,8 +295,15 @@ describe('TemplateLayer', () => {
       templates.set(MY_TEMPLATE, circle({ name: '', shown: false }));
       templates.draw();
       expect(showing(close)).toBe(true);
-      expect(templates.isButton(close)).toBe(true);
-      expect(templates.isButton(eye)).toBe(true);
+      expect(templates.plateUnder(close)).toBe('button');
+      expect(templates.plateUnder(eye)).toBe('button');
+      // The rest of it takes the pointer too, as a popover does: a press there starts nothing under it.
+      const background = close.parent!.children[0];
+      expect(templates.plateUnder(background)).toBe('plate');
+      const stop = vi.fn();
+      background.emit('pointerdown', { stopPropagation: stop } as unknown as FederatedPointerEvent);
+      expect(stop).toHaveBeenCalledOnce();
+      expect(templates.plateUnder(templates.layer)).toBeNull();
       expect(press(close)).toHaveBeenCalledTimes(2);
       expect(actions.clear).toHaveBeenCalledExactlyOnceWith(MY_TEMPLATE);
       press(eye);

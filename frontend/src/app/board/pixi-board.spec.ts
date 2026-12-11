@@ -17,7 +17,12 @@ import { GRID_SIZE } from './pixi/board-context';
 import type { Eraser } from './pixi/eraser';
 import { MeasureLayer, MY_MEASURE } from './pixi/measure-layer';
 import type { Plate } from './pixi/plate';
-import { MY_TEMPLATE, TemplateActions, TemplateLayer } from './pixi/template-layer';
+import {
+  MY_TEMPLATE,
+  TemplateActions,
+  TemplateContext,
+  TemplateLayer,
+} from './pixi/template-layer';
 import type { NoteLayer } from './pixi/note-layer';
 import type { ObjectLayer } from './pixi/object-layer';
 import type { TokenLayer } from './pixi/token-layer';
@@ -1855,7 +1860,7 @@ describe('PixiBoard', () => {
           originTokenId: null,
           towardX: 350,
           towardY: 105,
-          size: 5,
+          size: 4,
         },
         true,
         false,
@@ -1866,6 +1871,17 @@ describe('PixiBoard', () => {
 
       board.setTool('ruler');
       expect(templatesOf(board).get(MY_TEMPLATE)).toBeDefined();
+    });
+
+    it('tints and counts by the squares only on a map where tokens go on the squares', async () => {
+      const { board, state } = await placing();
+      const context = () =>
+        (board as unknown as { templateContext(): TemplateContext | null }).templateContext();
+      expect(context()?.grid).toBe(false);
+      board.render({ ...state, tokenSnap: 'HALF' });
+      expect(context()?.grid).toBe(false);
+      board.render({ ...state, tokenSnap: 'GRID' });
+      expect(context()?.grid).toBe(true);
     });
 
     it('takes every template away when the turn changes in a fight on the map shown', async () => {
@@ -1956,6 +1972,7 @@ describe('PixiBoard', () => {
       const close = (
         templatesOf(board) as unknown as { templates: Map<string, { plate: Plate }> }
       ).templates.get(MY_TEMPLATE)!.plate.close;
+      templatesOf(board).draw(); // as the board is drawn: the × is a button once it is placed
       const onClose = (x: number) => pointer(x, 300, { target: close });
 
       app.stage.emit('globalpointermove', pointer(400, 300));
@@ -1982,17 +1999,41 @@ describe('PixiBoard', () => {
       expect(app.canvas.style.cursor).toBe('crosshair');
     });
 
-    it('shows no dot over the eye on a measure’s plate with the ruler in hand either', async () => {
+    it('shows no dot over the rest of a plate either, but an arrow: the plate takes the pointer', async () => {
+      const { board, app, drag } = await placing('circle-area');
+      const measures = (board as unknown as { measures: MeasureLayer }).measures;
+      drag([70, 70], [210, 70]);
+      const plate = (
+        templatesOf(board) as unknown as { templates: Map<string, { plate: Plate }> }
+      ).templates.get(MY_TEMPLATE)!.plate;
+      const background = plate.container.children[0];
+
+      app.stage.emit('globalpointermove', pointer(401, 300, { target: background }));
+      expect(measures.aimAt()).toBeNull();
+      expect(app.canvas.style.cursor).toBe('default');
+
+      app.stage.emit('globalpointermove', pointer(300, 300));
+      expect(measures.aimAt()).not.toBeNull();
+      expect(app.canvas.style.cursor).toBe('crosshair');
+    });
+
+    it('shows no dot over a measure’s plate with the ruler in hand either', async () => {
       const { board, app } = await placing('ruler');
       const measures = (board as unknown as { measures: MeasureLayer }).measures;
       app.stage.emit('globalpointermove', pointer(400, 300));
       expect(measures.aimAt()).not.toBeNull();
       const eye = { eye: 'the eye' };
-      vi.spyOn(measures, 'isEye').mockImplementation((target) => target === eye);
+      const rest = { rest: 'the rest of the plate' };
+      vi.spyOn(measures, 'plateUnder').mockImplementation((target) =>
+        target === eye ? 'button' : target === rest ? 'plate' : null,
+      );
 
       app.stage.emit('globalpointermove', pointer(401, 300, { target: eye as never }));
       expect(measures.aimAt()).toBeNull();
       expect(app.canvas.style.cursor).toBe('pointer');
+      app.stage.emit('globalpointermove', pointer(420, 300, { target: rest as never }));
+      expect(measures.aimAt()).toBeNull();
+      expect(app.canvas.style.cursor).toBe('default');
     });
   });
 

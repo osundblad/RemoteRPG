@@ -2,14 +2,15 @@ import { describe, expect, it } from 'vitest';
 import type { Diagonals, Token } from '../core/models';
 import {
   apexOf,
-  areaOutline,
   MAX_TEMPLATE_SQUARES,
   Template,
   TemplateArea,
   templateArea,
   templateOrigin,
+  templateShape,
   templateSize,
   tokensInside,
+  tokensTouched,
 } from './template-area';
 
 const S = 70;
@@ -88,24 +89,33 @@ describe('templateArea', () => {
       expect(picture(cone)).toEqual(['..##', '####', '..##']);
     });
 
-    it('is a quarter circle at 90°: 2, 4 squares across from a corner', () => {
+    it('is a quarter circle at 90°: the squares at least half inside it, from a corner', () => {
       const cone = area(
-        { shape: 'CONE', origin: at(10, 10), toward: at(20, 10), size: 2 },
+        { shape: 'CONE', origin: at(10, 10), toward: at(20, 10), size: 4 },
         { ...EACH, coneDegrees: 90 },
       );
-      expect(picture(cone)).toEqual(['.#', '##', '##', '.#']);
+      expect(picture(cone)).toEqual(['..#.', '.###', '####', '####', '.###', '..#.']);
     });
 
-    it('reaches as far as the ruler counts, pointing along a diagonal too', () => {
-      const cone = area({ shape: 'CONE', origin: at(10, 10), toward: at(20, 20), size: 3 });
-      // Each diagonal counting 1, nothing beyond 3 squares in either direction.
-      for (const { col, row } of cone.squares) {
-        expect(Math.max(col - 9, row - 9)).toBeLessThanOrEqual(3);
-      }
-      expect(cone.keys.has('12,12')).toBe(true); // straight along it
+    it('reaches as far as the ruler counts when every other diagonal counts 2, along a diagonal too', () => {
+      const cone = area(
+        { shape: 'CONE', origin: at(10, 10), toward: at(20, 20), size: 3 },
+        ALTERNATE,
+      );
+      expect(cone.keys.has('11,11')).toBe(true); // 1 + 2
+      expect(cone.keys.has('12,12')).toBe(false); // 1 + 2 + 1
       // The same either side of the diagonal.
       for (const { col, row } of cone.squares) {
         expect(cone.keys.has(`${row},${col}`)).toBe(true);
+      }
+    });
+
+    it('reaches as far as it really is when each diagonal counts 1, as its shape is drawn', () => {
+      for (const template of [
+        { shape: 'CONE' as const, origin: at(10, 10), toward: at(20, 20), size: 5 },
+        { shape: 'LINE' as const, origin: at(10, 10), toward: at(20, 20), size: 5 },
+      ]) {
+        expect(picture(area(template))).toEqual(picture(area(template, TRUE)));
       }
     });
 
@@ -164,9 +174,11 @@ describe('templateArea', () => {
       ).toEqual(['####']);
     });
 
-    it('takes the squares along a diagonal, as long as the ruler counts', () => {
+    it('takes the squares along a diagonal as far as it reaches', () => {
       const line = area({ shape: 'LINE', origin: at(10, 10), toward: at(20, 20), size: 3 });
-      expect(picture(line)).toEqual(['#..', '.#.', '..#']);
+      expect(picture(line)).toEqual(['#.', '.#']); // a third would end 3.5 squares away
+      const longer = area({ shape: 'LINE', origin: at(10, 10), toward: at(20, 20), size: 4 });
+      expect(picture(longer)).toEqual(['#..', '.#.', '..#']);
     });
 
     it('goes the way it points, and nowhere behind', () => {
@@ -174,20 +186,19 @@ describe('templateArea', () => {
       expect(line.squares.map((s) => s.col).sort()).toEqual([8, 9]);
     });
 
-    it('takes one row along a grid line, the one below, and as many squares as its size', () => {
-      // From a corner, and from the middle of a top side: never the half of two rows.
-      const fromCorner = area({ shape: 'LINE', origin: at(10, 10), toward: at(20, 10), size: 4 });
-      expect(fromCorner.squares).toEqual([0, 1, 2, 3].map((i) => ({ col: 10 + i, row: 10 })));
-      const fromSide = area({ shape: 'LINE', origin: at(10.5, 10), toward: at(20, 10), size: 4 });
-      expect(fromSide.squares).toEqual([1, 2, 3, 4].map((i) => ({ col: 10 + i, row: 10 })));
-      // Down a grid line: the column to the right.
-      const down = area({ shape: 'LINE', origin: at(10, 10), toward: at(10, 20), size: 3 });
-      expect(down.squares).toEqual([0, 1, 2].map((i) => ({ col: 10, row: 10 + i })));
-      for (const rules of [ALTERNATE, TRUE]) {
-        expect(
-          area({ shape: 'LINE', origin: at(10, 10), toward: at(20, 10), size: 4 }, rules).squares,
-        ).toHaveLength(4);
+    it('takes the row it runs along from a side, both halves it covers along a grid line, as long as its size', () => {
+      const fromSide = area({ shape: 'LINE', origin: at(10, 10.5), toward: at(20, 10.5), size: 4 });
+      expect(picture(fromSide)).toEqual(['####']);
+      // From a grid corner it covers half of the row on either side: both are in, as a square half covered is.
+      for (const rules of [EACH, ALTERNATE, TRUE]) {
+        const fromCorner = area(
+          { shape: 'LINE', origin: at(10, 10), toward: at(20, 10), size: 4 },
+          rules,
+        );
+        expect(picture(fromCorner)).toEqual(['####', '####']);
       }
+      const down = area({ shape: 'LINE', origin: at(10, 10), toward: at(10, 20), size: 3 });
+      expect(picture(down)).toEqual(['##', '##', '##']);
     });
 
     it('starts at its point at an angle, and leaves no gap along it', () => {
@@ -195,9 +206,9 @@ describe('templateArea', () => {
       const toward = { x: side.x + Math.cos(-Math.PI / 6) * 5 * S, y: side.y - 0.5 * 5 * S };
       const line = area({ shape: 'LINE', origin: side, toward, size: 5 });
       expect(line.keys.has('10,10')).toBe(true);
-      // A square in every column it crosses.
+      // A square in every column it crosses, as far as it reaches: 5 squares at 30° go 4.3 across.
       const cols = new Set(line.squares.map((s) => s.col));
-      expect([...cols].sort((a, b) => a - b)).toEqual([10, 11, 12, 13, 14]);
+      expect([...cols].sort((a, b) => a - b)).toEqual([10, 11, 12, 13]);
     });
 
     it('is as long as it really is with true distance', () => {
@@ -267,10 +278,12 @@ describe('templateSize', () => {
     expect(templateSize('CONE', dragon, at(14.5, 11.5), EACH, S, false)).toBe(2);
   });
 
-  it('sizes a circle as far as the pointer really is when each diagonal counts 1, as it is round', () => {
-    // Two and a half squares along a diagonal: the ruler counts 3, the circle reaches 3.5.
-    expect(templateSize('CIRCLE', at(10, 10), at(12.5, 12.5), EACH, S, false)).toBe(4);
-    expect(templateSize('CONE', at(10, 10), at(12.5, 12.5), EACH, S, false)).toBe(3);
+  it('is as far as the pointer really is when each diagonal counts 1, so the shape drawn reaches it', () => {
+    // Five and a half squares along a diagonal: the ruler counts 6, but it is 7.8 away.
+    for (const shape of ['CIRCLE', 'CONE', 'LINE'] as const) {
+      expect(templateSize(shape, at(10, 10), at(15.5, 15.5), EACH, S, false)).toBe(8);
+    }
+    expect(templateSize('CONE', at(10, 10), at(15.5, 15.5), ALTERNATE, S, false)).toBe(9); // 6 + 3
   });
 
   it('rounds true distance to whole squares, and takes it as it is with Alt', () => {
@@ -287,13 +300,97 @@ describe('templateSize', () => {
   });
 });
 
-describe('areaOutline', () => {
-  it('is the sides of its squares on its edge', () => {
-    expect(areaOutline(area({ shape: 'SQUARE', toward: at(20, 20), size: 1 }), S)).toHaveLength(4);
-    const block = area({ shape: 'SQUARE', toward: at(20, 20), size: 2 });
-    const outline = areaOutline(block, S);
-    expect(outline).toHaveLength(8);
-    expect(outline).toContainEqual({ x1: 10 * S, y1: 10 * S, x2: 11 * S, y2: 10 * S });
+describe('templateShape', () => {
+  const far = (p: { x: number; y: number }, from: { x: number; y: number }) =>
+    Math.hypot(p.x - from.x, p.y - from.y) / S;
+
+  it('is a circle round its centre, as far out as its size', () => {
+    const shape = templateShape(
+      { shape: 'CIRCLE', origin: at(10, 10), toward: at(10, 10), size: 3 },
+      EACH,
+      S,
+    );
+    expect(shape.length).toBeGreaterThan(60);
+    for (const p of shape) {
+      expect(far(p, at(10, 10))).toBeCloseTo(3);
+    }
+  });
+
+  it('is round the footprint of the PC or NPC it starts from, its corners rounded', () => {
+    const shape = templateShape(
+      { shape: 'CIRCLE', origin: { ...at(11.5, 11.5), size: 3 }, toward: at(0, 0), size: 2 },
+      EACH,
+      S,
+    );
+    const xs = shape.map((p) => p.x / S);
+    expect(Math.min(...xs)).toBeCloseTo(8);
+    expect(Math.max(...xs)).toBeCloseTo(15);
+    // Every point 2 squares from the footprint, columns and rows 10 to 12.
+    for (const p of shape) {
+      const dx = Math.max(10 - p.x / S, 0, p.x / S - 13);
+      const dy = Math.max(10 - p.y / S, 0, p.y / S - 13);
+      expect(Math.hypot(dx, dy)).toBeCloseTo(2);
+    }
+  });
+
+  it('is a circle sector for a cone: from its point, at the campaign’s angle', () => {
+    for (const [rules, half] of [
+      [EACH, Math.atan(0.5)],
+      [{ ...EACH, coneDegrees: 90 }, Math.PI / 4],
+    ] as const) {
+      const [apex, ...arc] = templateShape(
+        { shape: 'CONE', origin: at(10, 10.5), toward: at(20, 10.5), size: 4 },
+        rules,
+        S,
+      );
+      expect(apex).toEqual(at(10, 10.5));
+      const angles = arc.map((p) => Math.atan2(p.y - apex.y, p.x - apex.x));
+      expect(Math.min(...angles)).toBeCloseTo(-half);
+      expect(Math.max(...angles)).toBeCloseTo(half);
+      for (const p of arc) {
+        expect(far(p, apex)).toBeCloseTo(4);
+      }
+    }
+  });
+
+  it('is a square from corner to corner, and a line area a square wide from its point', () => {
+    expect(
+      templateShape({ shape: 'SQUARE', origin: at(10, 10), toward: at(0, 0), size: 2 }, EACH, S),
+    ).toEqual([at(8, 8), at(10, 8), at(10, 10), at(8, 10)]);
+    const line = templateShape(
+      { shape: 'LINE', origin: at(10, 10.5), toward: at(10, 20), size: 3 },
+      EACH,
+      S,
+    );
+    const rounded = line.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+    expect(rounded).toEqual([at(9.5, 10.5), at(9.5, 13.5), at(10.5, 13.5), at(10.5, 10.5)]);
+  });
+});
+
+describe('tokensTouched', () => {
+  const token = (id: string, x: number, y: number, size = 1) => ({ id, ...at(x, y), size });
+  const circle = templateShape(
+    { shape: 'CIRCLE', origin: at(10, 10), toward: at(10, 10), size: 2 },
+    EACH,
+    S,
+  );
+  /** A token's disc, as on the board: 0.4 of a square across from its middle for a token of one square. */
+  const RADIUS = 0.4 * S;
+
+  it('takes those whose disc overlaps the shape, inside it or across its edge, but the one it starts from', () => {
+    const touched = tokensTouched(
+      circle,
+      [
+        token('inside', 10.5, 10.5),
+        token('across', 12.3, 10), // 2.3 from the middle: its disc reaches 1.9
+        token('beside', 12.5, 10), // 2.5: it reaches 2.1, outside
+        token('big', 12.7, 10, 2), // a disc twice as wide reaches 1.9
+        token('caster', 10, 9.5),
+      ],
+      'caster',
+      RADIUS,
+    );
+    expect(touched.map((t) => t.id)).toEqual(['inside', 'across', 'big']);
   });
 });
 
