@@ -215,8 +215,8 @@ export const NOTE_BUTTON: ToolButton = {
 };
 
 /**
- * The GM's choices of where everybody's tokens land on the map shown, under Move, in a few words: the setting changes
- * now and then, not all session. Tokens follow the pointer freely while dragged whichever is picked; it limits only
+ * The GM's choices of where everybody's tokens land on the map shown, in the Map panel's Grid group, in a few words: the
+ * setting is the map's, picked when the map is made ready rather than all session. Tokens follow the pointer freely while dragged whichever is picked; it limits only
  * where they land.
  */
 export const SNAP_CHOICES: readonly SegmentOption<TokenSnap>[] = [

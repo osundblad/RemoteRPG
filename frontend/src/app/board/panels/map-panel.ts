@@ -15,6 +15,7 @@ import {
   MapInfo,
   MapState,
   SquareScale,
+  TokenSnap,
   VttImported,
   VttImportOptions,
 } from '../../core/models';
@@ -31,6 +32,8 @@ import { isOnlyLight, isOnlyObstacle } from '../object-alpha';
 import { ImageColorSelector } from '../image-color-selector';
 import { VttImportDialog } from '../vtt-import-dialog';
 import { Icon } from '../../ui/icon';
+import { SegmentedControl } from '../../ui/segmented-control';
+import { SNAP_CHOICES } from '../tool-buttons';
 import { checkedOf, numberOf } from '../../ui/dom-events';
 
 export { SQUARE_PX } from '../board-growth';
@@ -54,6 +57,7 @@ export const MIN_OPACITY_PERCENT = 5;
     VttImportDialog,
     ConfirmDialog,
     SquareScaleFields,
+    SegmentedControl,
   ],
   template: `
     <fieldset>
@@ -291,6 +295,21 @@ export const MIN_OPACITY_PERCENT = 5;
     />
     <fieldset class="grid" [class.off]="!gridOn()">
       <legend>Grid</legend>
+      <!-- Before the overlay's checkbox, which governs only what follows it: a picture with its own grid wants snapping too. -->
+      @if (map()) {
+        <div class="field placement">
+          <span>Token placement</span>
+          <app-segmented-control
+            label="Token placement"
+            [options]="snapChoices"
+            [value]="actions.tokenSnap()"
+            (picked)="setTokenSnap($event)"
+          />
+          <p class="placement-note">
+            Where everybody's tokens land when let go; they move freely while dragged.
+          </p>
+        </div>
+      }
       <label class="field check">
         <input
           type="checkbox"
@@ -489,6 +508,7 @@ export const MIN_OPACITY_PERCENT = 5;
       opacity: 0.45;
     }
     .hatching-note,
+    .placement-note,
     .scale-note {
       margin: 0;
       font-size: var(--text-sm);
@@ -843,6 +863,15 @@ export class MapPanel {
     this.squareProblem.set(problem);
     if (!problem) {
       this.actions.setScale({ size: scale.size, unit: scale.unit.trim() });
+    }
+  }
+
+  protected readonly snapChoices = SNAP_CHOICES;
+
+  /** Sets where everybody's tokens land on this map; picking the placement in force sends nothing. */
+  protected setTokenSnap(tokenSnap: TokenSnap): void {
+    if (tokenSnap !== this.actions.tokenSnap()) {
+      this.actions.setTokenSnap(tokenSnap);
     }
   }
 

@@ -464,6 +464,73 @@ describe('MapPanel', () => {
     });
   });
 
+  describe('token placement', () => {
+    const choices = (el: HTMLElement) => [
+      ...el.querySelectorAll<HTMLInputElement>(
+        'fieldset.grid [aria-label="Token placement"] input[type=radio]',
+      ),
+    ];
+
+    it("comes first in Grid, Free, Half and Grid in a few words with the map's picked, and sends a new pick", () => {
+      const { fixture, el } = setup(map());
+      const actions = providedBoardActions();
+      const placement = el.querySelector('fieldset.grid .placement')!;
+      const overlay = el.querySelector('fieldset.grid input[type=checkbox]')!;
+      expect(
+        placement.compareDocumentPosition(overlay) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(placement.textContent).toContain('Token placement');
+      expect(placement.textContent).toContain("Where everybody's tokens land when let go");
+
+      const radios = choices(el);
+      expect(radios.map((c) => c.getAttribute('aria-label'))).toEqual([
+        'Free placement',
+        'Half grid',
+        'Grid',
+      ]);
+      expect(radios.map((c) => c.closest('label')?.textContent?.trim())).toEqual([
+        'Free',
+        'Half',
+        'Grid',
+      ]);
+      expect(radios.map((c) => c.checked)).toEqual([true, false, false]);
+      expect(radios[2].closest('label')?.title).toContain('land in the middle of a square');
+      expect(radios[2].closest('label')?.title).toContain('move freely while dragged');
+
+      radios[2].click();
+      expect(actions.setTokenSnap).toHaveBeenCalledWith('GRID');
+
+      // The map's placement comes back from the server; picking it again sends nothing.
+      actions.tokenSnap.set('GRID');
+      fixture.detectChanges();
+      expect(choices(el).map((c) => c.checked)).toEqual([false, false, true]);
+      choices(el)[2].click();
+      expect(actions.setTokenSnap).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays usable and unfaded while the overlay grid is off, as a picture with its own grid wants snapping', () => {
+      const { el } = setup({ ...map(), showGrid: false });
+      expect(el.querySelector('fieldset.grid')?.classList).toContain('off');
+      const segment = choices(el)[1].closest('label')!;
+      const opacity = [...el.querySelectorAll<HTMLElement>('fieldset.grid label')].find((l) =>
+        l.textContent?.includes('Grid opacity'),
+      )!;
+
+      expect(getComputedStyle(opacity).opacity).toBe('0.45');
+      expect(getComputedStyle(segment).opacity).not.toBe('0.45');
+      expect(choices(el).some((c) => c.disabled)).toBe(false);
+      choices(el)[1].click();
+      expect(providedBoardActions().setTokenSnap).toHaveBeenCalledWith('HALF');
+    });
+
+    it('is not there without a map', () => {
+      const { fixture, el } = setup(map());
+      fixture.componentRef.setInput('map', null);
+      fixture.detectChanges();
+      expect(choices(el)).toEqual([]);
+    });
+  });
+
   it('has an Overlay grid checkbox that follows the map and reports changes', () => {
     const { fixture, el } = setup(map());
     const box = el.querySelector('input[type=checkbox]') as HTMLInputElement;

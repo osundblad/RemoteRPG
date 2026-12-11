@@ -43,6 +43,7 @@ import { BoardMapFiles } from './board-map-files';
 import { BoardSelection } from './board-selection';
 import { lazyBoardView } from './board-view';
 import { squareOf } from '../../board/distances';
+import { tokenSnapOf } from '../../board/geometry';
 import { sameJson } from '../../core/same-json';
 
 /**
@@ -523,6 +524,10 @@ export class BoardActions {
   readonly square: Signal<SquareScale> = computed(
     () => squareOf(this.store.activeMap(), this.store.board()?.settings.distances),
     { equal: sameJson },
+  );
+  /** Where tokens land on the shown map, its own placement or the campaign's from before: the Map panel's Grid shows it. */
+  readonly tokenSnap: Signal<TokenSnap> = computed(() =>
+    tokenSnapOf(this.store.activeMap(), this.store.board()?.settings),
   );
   /** The latest sheet change the viewer may see. */
   readonly changedSheet: Signal<CharacterSheet | null> = this.store.changedSheet.asReadonly();
