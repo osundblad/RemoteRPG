@@ -9,6 +9,8 @@ import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.Distances;
+import se.eris.rrpg.remoterpg.domain.SquareScale;
 import se.eris.rrpg.remoterpg.domain.TestRules;
 import se.eris.rrpg.remoterpg.domain.RollRange;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
@@ -24,6 +26,7 @@ import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.BackgroundColorCommand;
 import se.eris.rrpg.remoterpg.dto.HatchingCommand;
 import se.eris.rrpg.remoterpg.dto.HatchingColorCommand;
+import se.eris.rrpg.remoterpg.dto.MapScaleCommand;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.AreaDto;
@@ -260,6 +263,7 @@ class ArchiveTests {
         maps.setBackgroundColor(gm, sessionId, mapId, new BackgroundColorCommand("#123abc"));
         maps.setHatching(gm, sessionId, mapId, new HatchingCommand(true));
         maps.setHatchingColor(gm, sessionId, mapId, new HatchingColorCommand("#3a2f25"));
+        maps.setScale(gm, sessionId, mapId, new MapScaleCommand(new SquareScale(1.0, "km")));
         maps.setDefaultVision(gm, sessionId, mapId, new DefaultVisionCommand(12));
         maps.setPlacementAreas(gm, sessionId, mapId, new PlacementAreasCommand(new AreaDto(70, 140, 560, 140), null,
                 new AreaDto(700, 840, 490, 210)));
@@ -1158,6 +1162,46 @@ class ArchiveTests {
     }
 
     @Test
+    void theDistancesComeBackWithTheCampaign_theDefaultsFromAnArchiveMadeBeforeThem() throws IOException {
+        Distances feet = new Distances(new SquareScale(5.0, "ft"), Distances.Diagonals.ALTERNATE);
+        boardSettings.updateDistances(gm, sessionId, feet);
+        maps.setScale(gm, sessionId, mapId, new MapScaleCommand(new SquareScale(1.0, "mi")));
+        byte[] archive = export(sessionId);
+
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
+        SessionInfo older = importArchive(new ByteArrayInputStream(rewrite(archive, campaign -> {
+            campaign.remove("distances");
+            ((ObjectNode) campaign.get("maps").get(0)).remove("scale");
+            return campaign;
+        })));
+
+        var copy = board(snapshots, new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM),
+                imported.sessionId());
+        assertThat(copy.settings().distances()).isEqualTo(feet);
+        assertThat(copy.maps().getFirst().scale()).isEqualTo(new SquareScale(1.0, "mi"));
+        var old = board(snapshots, new ParticipantPrincipal(older.participantId(), older.sessionId(), Role.GM),
+                older.sessionId());
+        assertThat(old.settings().distances()).isEqualTo(Distances.DEFAULT);
+        assertThat(old.maps().getFirst().scale()).isNull();
+    }
+
+    @Test
+    void anArchiveWithASquareThatIsNoLengthIsRefused() throws IOException {
+        byte[] campaignScale = rewrite(export(sessionId), campaign -> {
+            campaign.putObject("distances").putObject("square").put("size", 0);
+            return campaign;
+        });
+        refused(() -> importArchive(new ByteArrayInputStream(campaignScale)), HttpStatus.BAD_REQUEST,
+                "A square must be longer than 0");
+        byte[] mapScale = rewrite(export(sessionId), campaign -> {
+            ((ObjectNode) campaign.get("maps").get(0)).putObject("scale").put("unit", "x".repeat(13));
+            return campaign;
+        });
+        refused(() -> importArchive(new ByteArrayInputStream(mapScale)), HttpStatus.BAD_REQUEST,
+                "A unit may be at most 12 characters");
+    }
+
+    @Test
     void anArchiveWhoseTestsReadWhatItsSheetsLackIsRefused() throws IOException {
         byte[] archive = rewrite(export(sessionId), campaign -> {
             campaign.putObject("tests").put("skillRoll", "d100 + $LUCK");
@@ -1193,7 +1237,7 @@ class ArchiveTests {
                 map.imageScale(), map.imageOffsetX(), map.imageOffsetY(), map.gridOpacity(), map.backgroundColor(),
                 map.defaultVisionRadius(), 0, map.turnsEnabled(), map.turn(), map.statesEnabled(), map.stateTurnsGmOnly(),
                 map.pcArea(), map.npcArea(), map.objectArea(), map.dark(), map.ambientLight(), map.ambientSight(), map.bakedLighting(),
-                map.hatching(), map.hatchingColor(), List.of(), List.of(),
+                map.hatching(), map.hatchingColor(), map.scale(), List.of(), List.of(),
                 List.of(), List.of(), List.of(), map.fog(), List.of(), List.of(), null, List.of());
         return new MapContent(settings,
                 map.tokens().stream().map(t -> new TokenDto(none, t.type(), t.label(), t.description(), t.x(), t.y(),

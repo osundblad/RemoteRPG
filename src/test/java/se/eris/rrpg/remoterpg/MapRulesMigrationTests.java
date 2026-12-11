@@ -50,7 +50,7 @@ class MapRulesMigrationTests {
         Map<String, String> rules = db.queryMap("SELECT name, rules FROM game_map");
         assertThat(JsonColumn.MAP_RULES.read(rules.get("Changed"))).isEqualTo(new MapRules(false, 1.25, -35, 70, 0.8,
                 "#ff8800", "#123abc", true, true, 9, true, true, false, new PlacementArea(70, 140, 560, 210), null,
-                null, true, "#202020", 40, true, true, "#3a2f25"));
+                null, true, "#202020", 40, true, true, "#3a2f25", null));
         assertThat(JsonColumn.MAP_RULES.read(rules.get("As made"))).isEqualTo(MapRules.DEFAULT);
         // What is not an option stays as it was.
         assertThat(db.queryMap("SELECT name, concat_ws(',', world_width, world_height, origin_x, origin_y, turn,"

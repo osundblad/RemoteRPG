@@ -103,3 +103,7 @@ tests:
     - { name: Critical, when: "$roll <= max(1, round($target / 20))", success: true }
     - { name: Special, when: "$roll <= round($target / 5)", success: true }
     - { name: Fumble, when: "$roll >= 100 - floor((100 - $target) / 20)", success: false }
+# Squares of 1 m, measured as far as it really is
+distances:
+  square: 1 m
+  diagonals: true distance

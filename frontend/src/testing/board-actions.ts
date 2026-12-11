@@ -1,7 +1,7 @@
 import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Mock, vi } from 'vitest';
-import { CharacterSheet } from '../app/core/models';
+import { CharacterSheet, DEFAULT_SQUARE, SquareScale } from '../app/core/models';
 import { BoardActions } from '../app/pages/board/board-actions';
 
 // A helper for the specs, outside any spec file (see zip.ts): the panels' stand-in for the board page's BoardActions.
@@ -9,6 +9,7 @@ import { BoardActions } from '../app/pages/board/board-actions';
 type Actions = Omit<
   BoardActions,
   | 'isGm'
+  | 'square'
   | 'changedSheet'
   | 'editingAreas'
   | 'sheetWindows'
@@ -17,12 +18,13 @@ type Actions = Omit<
 >;
 
 /**
- * BoardActions with every action a mock, and the GM role, the latest sheet change, whether the placement areas are
+ * BoardActions with every action a mock, and the GM role, the shown map's square, the latest sheet change, whether the placement areas are
  * being edited, the open sheet windows (and those asked to open their form) and the objects selected as signals a spec sets (selecting objects updates the
  * last).
  */
 export type BoardActionsDouble = { [K in keyof Actions]: Mock<Actions[K]> } & {
   isGm: WritableSignal<boolean>;
+  square: WritableSignal<SquareScale>;
   selectedObjectIds: WritableSignal<ReadonlySet<string>>;
   changedSheet: WritableSignal<CharacterSheet | null>;
   editingAreas: WritableSignal<boolean>;
@@ -66,6 +68,7 @@ export function boardActionsDouble(): BoardActionsDouble {
     setGridVisible: vi.fn(),
     setHatching: vi.fn(),
     setHatchingColor: vi.fn(),
+    setScale: vi.fn(),
     setGridColor: vi.fn(),
     setGridOpacity: vi.fn(),
     setImageScale: vi.fn(),
@@ -131,6 +134,7 @@ export function boardActionsDouble(): BoardActionsDouble {
     ensureSheets: vi.fn(done),
     addExperience: vi.fn(done),
     isGm: signal(false),
+    square: signal(DEFAULT_SQUARE),
     selectedObjectIds,
     changedSheet: signal<CharacterSheet | null>(null),
     loadSheet: vi.fn(noSheet),

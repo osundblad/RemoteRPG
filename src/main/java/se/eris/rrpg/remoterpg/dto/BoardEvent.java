@@ -34,7 +34,8 @@ import java.util.UUID;
 public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenId, boolean settled, StrokeDto stroke,
                          UUID strokeId, List<StrokeDto> strokes, ParticipantDto participant, SessionSettings settings, WallDto wall,
                          UUID wallId, FogUpdate fogUpdate, List<GlowDto> glows, MapDto map, GmView gmView,
-                         NoteDto note, UUID noteId, PingDto ping, MapObjectDto object, UUID objectId,
+                         NoteDto note, UUID noteId, PingDto ping, MeasureDto measure, MapObjectDto object,
+                         UUID objectId,
                          FloorDto floor, UUID floorId,
                          List<CampaignStateDto> states, HitPointsDto hitPoints, List<CampaignStatDto> stats,
                          CharacterSheetDto sheet, List<CampaignSkillDto> skills, Boolean trackExperience,
@@ -234,6 +235,11 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
     /** Somebody points at a spot on a map; shown briefly and never stored. */
     public static BoardEvent ping(UUID mapId, PingDto ping) {
         return of(EventType.PING, mapId).ping(ping).build();
+    }
+
+    /** Somebody measures with the ruler on a map, or takes a measure away; shown a while and never stored. */
+    public static BoardEvent measured(UUID mapId, MeasureDto measure) {
+        return of(EventType.MEASURED, mapId).measure(measure).build();
     }
 
     /** The fight on a map changed, started ({@code combat} is the fight) or is over (null). */

@@ -2,6 +2,7 @@ import { WallKind } from '../../core/models';
 
 export type Tool =
   | 'select'
+  | 'ruler'
   | 'line-select'
   | 'pen'
   | 'line'

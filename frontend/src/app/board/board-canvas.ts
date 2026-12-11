@@ -17,6 +17,7 @@ import {
   ImageUrlBuilder,
   Glow,
   MapState,
+  Measure,
   PlacementArea,
   SessionInfo,
   SessionSettings,
@@ -34,7 +35,8 @@ import {
 } from '../core/settings.service';
 import { Bounds } from './board-growth';
 import { PixiBoard, Tool, TOKEN_IMAGE_SIZE } from './pixi-board';
-import { WallPart } from './pixi/board-api';
+import { MeasureLine, WallPart } from './pixi/board-api';
+import { distancesOf, squareOf } from './distances';
 import { EraserTool } from './pixi/tools';
 import { Covered, UNCOVERED } from './pixi/view-maths';
 import { unexploredFog } from './fog-mask';
@@ -226,6 +228,12 @@ export class BoardCanvas implements OnDestroy {
    * they leave in sight, and the page's notices sit in the middle of it.
    */
   readonly covered = input<Covered>(UNCOVERED);
+  /** The viewer's color, that of their pings, for their measures with the ruler. */
+  readonly measureColor = input('#ffffff');
+  /** Whether the viewer's measures are a game master's (by the real role), shown to the players only when asked. */
+  readonly measuresPrivate = input(false);
+  /** The tokens others are dragging, by id: where each drag started, for the distance it went to show. */
+  readonly othersDrags = input<ReadonlyMap<string, { x: number; y: number }>>(new Map());
   /** A placement area moved or resized by the GM, in board pixels. */
   readonly placementAreaChanged = output<{ kind: PlacementKind; area: PlacementArea }>();
 
@@ -280,6 +288,13 @@ export class BoardCanvas implements OnDestroy {
   readonly noteOpened = output<string>();
   /** Press and hold or Alt+click: point at a spot; {@code pull} when Shift was held too. */
   readonly pinged = output<{ x: number; y: number; pull: boolean }>();
+  /** The viewer measures with the ruler on a map, or took their measure away (no line). */
+  readonly measured = output<{
+    mapId: string;
+    line: MeasureLine | null;
+    ended: boolean;
+    shown: boolean;
+  }>();
   readonly noteHovered = output<NoteHover>();
   /** Shift+click on a PC or NPC: show its states menu, centred on the token (viewport coordinates). */
   readonly statesRequested = output<{ tokenId: string; clientX: number; clientY: number }>();
@@ -354,6 +369,9 @@ export class BoardCanvas implements OnDestroy {
       const campaignStates = this.campaignStates();
       const showStateTurns = this.showStateTurns();
       const totalHpShown = this.totalHpShown();
+      const measureColor = this.measureColor();
+      const measuresPrivate = this.measuresPrivate();
+      const othersDrags = this.othersDrags();
       if (!this.ready() || !this.pixi) {
         return;
       }
@@ -401,6 +419,11 @@ export class BoardCanvas implements OnDestroy {
         mediumWallThickness: settings.mediumWallThickness ?? DEFAULT_WALL_WIDTHS.medium,
         thickWallThickness: settings.thickWallThickness ?? DEFAULT_WALL_WIDTHS.thick,
         tokenSnap: settings.tokenSnap,
+        square: squareOf(map, settings.distances),
+        diagonals: distancesOf(settings.distances).diagonals,
+        measureColor,
+        measuresPrivate,
+        othersDrags,
         turnsEnabled: map.turnsEnabled,
         statesEnabled: map.statesEnabled,
         campaignStates,
@@ -602,6 +625,26 @@ export class BoardCanvas implements OnDestroy {
     this.pixi?.showPing(mapId, x, y, color, name);
   }
 
+  /** Shows another's measure with the ruler on the map shown, in their color with their name, or takes it away. */
+  showMeasure(mapId: string, measure: Measure, color: string, name: string): void {
+    this.pixi?.showMeasure(mapId, measure, color, name);
+  }
+
+  /** Takes the viewer's measure away (Escape). Whether there was one. */
+  clearMeasure(): boolean {
+    return this.pixi?.clearMeasure() ?? false;
+  }
+
+  /** How many measures the viewer started, so the held ruler key can tell a hold that measured from a tap. */
+  measureStarts(): number {
+    return this.pixi?.measureStarts() ?? 0;
+  }
+
+  /** The next tool change keeps the viewer's measure: the held ruler key, let go of, gives the tool back. */
+  keepMeasureOnToolChange(): void {
+    this.pixi?.keepMeasureOnToolChange();
+  }
+
   ngOnDestroy(): void {
     this.destroyed = true;
     this.pixi?.destroy();
@@ -662,6 +705,7 @@ export class BoardCanvas implements OnDestroy {
           this.noteHovered.emit({ noteId, x: clientX, y: clientY }),
         pictureChanged: (size) => this.picture.set(size),
         ping: (x, y, pull) => this.pinged.emit({ x, y, pull }),
+        measure: (mapId, line, ended, shown) => this.measured.emit({ mapId, line, ended, shown }),
         placementAreaChanged: (kind, area) => this.placementAreaChanged.emit({ kind, area }),
         hoverToken: (tokenId, x, y, radius, badge) => {
           if (!tokenId) {

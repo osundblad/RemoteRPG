@@ -8,6 +8,7 @@ const STORAGE_KEY = 'rrpg.settings';
 export type ActionId =
   | 'center'
   | 'move'
+  | 'ruler'
   | 'acted'
   | 'draw'
   | 'fit'
@@ -37,6 +38,7 @@ export interface ShortcutAction {
 /** The shortcuts, in the order they are shown on the settings page. */
 export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
   { id: 'move', label: 'Move', audience: 'all' },
+  { id: 'ruler', label: 'Ruler / hold to measure in any tool', audience: 'all' },
   { id: 'draw', label: 'Draw tools (the one used last)', audience: 'all' },
   { id: 'fit', label: 'Fit to view', audience: 'all' },
   { id: 'center', label: 'Centre on the selected PC/NPC or object', audience: 'all' },
@@ -73,6 +75,7 @@ export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
  * later entries win when keys are looked up.
  */
 const DEFAULT_SHORTCUTS: Record<ActionId, string> = {
+  ruler: 't',
   mapPicture: 'i',
   nextTurn: 'n',
   holdTurn: 'h',

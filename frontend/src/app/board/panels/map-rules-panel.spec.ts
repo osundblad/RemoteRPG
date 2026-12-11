@@ -72,6 +72,25 @@ describe('MapRulesPanel', () => {
     expect(fogEmitted).toEqual([{ fogEnabled: true, autoRecalculateFog: false }]);
   });
 
+  it("shows how far the default vision reaches in the map's unit", () => {
+    const actions = provideBoardActions();
+    const fixture = TestBed.createComponent(MapRulesPanel);
+    fixture.componentRef.setInput('map', map(true));
+    fixture.detectChanges();
+    const label = () =>
+      (fixture.nativeElement as HTMLElement)
+        .querySelector('[aria-label="Default vision"]')!
+        .closest('label')!
+        .querySelector('span')!
+        .textContent!.replace(/\s+/g, ' ')
+        .trim();
+    expect(label()).toMatch(/^Default vision \(squares\) · 9 mThe vision a PC/);
+
+    actions.square.set({ size: 1, unit: '' });
+    fixture.detectChanges();
+    expect(label()).toMatch(/^Default vision \(squares\) The vision a PC/);
+  });
+
   it("sets the map's default vision, kept to whole squares from 1 to 30", () => {
     const actions = provideBoardActions();
     const fixture = TestBed.createComponent(MapRulesPanel);

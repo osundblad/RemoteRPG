@@ -9,6 +9,7 @@ import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.TestRules;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
+import se.eris.rrpg.remoterpg.domain.Distances;
 import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.GearEntry;
@@ -187,6 +188,13 @@ public class ArchiveService {
         return rules;
     }
 
+    /** The archive's distances, the defaults when it has none (made before the ruler); a wrong scale is refused. */
+    private static Distances distances(CampaignArchive archive) {
+        Distances distances = archive.distances() == null ? Distances.DEFAULT : archive.distances();
+        BoardValidation.requireScale(distances.square());
+        return distances;
+    }
+
     /**
      * The archive's test rules, checked against its stats (the defaults when it has none), attributes and derived
      * values; the defaults when it has none.
@@ -260,7 +268,8 @@ public class ArchiveService {
                 rules.mediumWallThickness(),
                 rules.thickWallThickness(),
                 rules.campaignImageId(),
-                rules.tests());
+                rules.tests(),
+                rules.distances());
 
         ZipOutputStream zip = new ZipOutputStream(out);
         zip.putNextEntry(new ZipEntry(CAMPAIGN_FILE));
@@ -342,7 +351,8 @@ public class ArchiveService {
                 hitPointsEnabled && Boolean.TRUE.equals(hitPoints.armorEnabled()),
                 archive.trackExperience(), archive.statModifierStyle(), derivedValues(archive), null,
                 hitPoints == null ? null : hitPoints.hitRollsInLog(), fields(archive), null, initiative(archive),
-                archive.mediumWallThickness(), archive.thickWallThickness(), null, tests(archive)));
+                archive.mediumWallThickness(), archive.thickWallThickness(), null, tests(archive),
+                distances(archive)));
         List<HitLocationTableDto> tableList = hitLocationTables(hitPoints);
         session.setOwnerUserId(userId);
         sessions.save(session);

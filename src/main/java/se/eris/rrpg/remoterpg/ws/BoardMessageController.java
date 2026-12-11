@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.ws;
 
+import se.eris.rrpg.remoterpg.dto.MeasureCommand;
+import se.eris.rrpg.remoterpg.dto.MapScaleCommand;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.messaging.converter.MessageConversionException;
@@ -576,6 +578,12 @@ public class BoardMessageController {
         publisher.publish(sessionId, maps.setHatchingColor(actor, sessionId, mapId, cmd));
     }
 
+    @MessageMapping("/session/{sessionId}/map/{mapId}/scale")
+    public void setScale(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                         @Payload MapScaleCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, maps.setScale(actor, sessionId, mapId, cmd));
+    }
+
     @MessageMapping("/session/{sessionId}/map/{mapId}/grid-color")
     public void setGridColor(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                              @Payload GridColorCommand cmd, ParticipantPrincipal actor) {
@@ -867,6 +875,16 @@ public class BoardMessageController {
                      ParticipantPrincipal actor) {
         BoardEvent event = drawingCommands.ping(actor, sessionId, mapId, cmd);
         if (throttles.ping(actor.participantId())) {
+            publisher.publish(sessionId, event);
+        }
+    }
+
+    /** Somebody measures with the ruler; sent on to those who may see it, never stored. */
+    @MessageMapping("/session/{sessionId}/map/{mapId}/measure")
+    public void measure(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                        @Payload MeasureCommand cmd, ParticipantPrincipal actor) {
+        BoardEvent event = drawingCommands.measure(actor, sessionId, mapId, cmd);
+        if (throttles.measure(actor.participantId(), cmd.isEnded() || cmd.cleared())) {
             publisher.publish(sessionId, event);
         }
     }

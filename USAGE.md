@@ -941,6 +941,7 @@ have not seen).
 | Action                                  | How                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 |-----------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Move a token                            | Drag it (Move tool). Players can drag the tokens they control. A token follows the pointer while dragged and lands where it is let go. The GM's choice under **Move** sets where everybody's tokens land: **Free** (anywhere, the default), **Half** (half grid: the middle, a corner or an edge of a square) or **Grid** (the middle of a square). While tokens snap (Half or Grid), the one dragging sees a ring where the token will land, and it lands on the ring when let go (the others see it move, then land); everybody sees a grid after the Move icon in the top bar while Move is in hand. In Free, hold Alt while dragging (before or after you press) to land a token on half squares, like walls and grid lines, the ring showing where; while tokens snap, Alt changes nothing for them. With Alt, objects snap as they are dragged, with their edges on grid lines or halfway between them (when turned by whole quarter turns; a round object snaps its centre to half squares, like a token), and turn in whole 15° steps. The turn keys (Q and E by default) also turn to the next whole 15°, so 12° becomes 15°, then 30°. A short Alt+click without moving pings.   |
+| Measure a distance                      | Take the **Ruler** (shortcut `T`) and drag; or hold `T` and drag with any tool. See [Measuring distances](#measuring-distances). |
 | Undo                                    | **Ctrl+Z** (**Cmd+Z** on a Mac) undoes what you did last on the shown map, then what you did before that (up to 30 steps): a move or turn of a token or object goes back, a drawing, wall or floor you made is erased, a floor you changed is as it was, and what you deleted (a PC or NPC with its sheet, objects, a floor, a note, a sweep of the eraser over drawings, parts of them or walls, cleared drawings) comes back as it was. After deleting something, a notice at the bottom of the board offers **Undo** for ten seconds. The server keeps what was deleted for 30 minutes (until it restarts); only the one who deleted it can put it back. Deleting a map cannot be undone. |
 | Pan the board                           | Drag the background, or hold the right/middle mouse button anywhere; on a touch screen, drag with one finger or two. |
 | Zoom                                    | Mouse wheel / trackpad scroll; on a touch screen, pinch with two fingers (moving them together also pans). |
@@ -1192,6 +1193,48 @@ map, if they may see it). The GM's own view stays put. A player's Shift ping is 
 A ping on another map makes that map's tab blink in the pinger's color for a few seconds. Players never get pings
 from maps that are hidden from them.
 
+### Measuring distances
+
+The **Ruler**, after **Move** in the Play section of the left menu (shortcut `T`), measures how far it is from one spot
+to another: drag from the one to the other. A line in your color follows the pointer, and a plate at its end says how
+far, **35 ft** with **7 squares** beside it (only the squares when the campaign gives no unit). The ends go to the
+middle of a square, or to the middle of a token under the pointer; hold **Alt** to measure freely. There are no
+waypoints: a measure is a straight line.
+
+- **With any tool.** Hold `T` and drag to measure without putting down the tool in hand: let go of `T` and you have it
+  back, with the measure still showing. A short press of `T` takes up the ruler and keeps it.
+- **How long it stays.** A measure stays when you let go, until you press on the map again, press **Escape**, take
+  another tool, or about ten seconds have gone.
+- **Who sees it.** A player's measures are seen by everybody on that map, with the player's name on the plate. The
+  GM's are the GM's own: a slashed eye on the plate says the players do not see it. Press the eye on a finished measure
+  to show it to them. Nobody gets measures from a map hidden from them.
+- **A dragged PC or NPC** shows how far it went: a dot in the square it started in, a thin line to it, and the
+  distance above it, counted from that square to the one it lands in. Everybody who sees the drag sees it.
+
+Measures are not undone with Ctrl+Z, and are left out of the hand-drawn picture and the map files. How long a square
+is, and how diagonal steps count, the GM sets for the campaign under [Distances](#distances-gm), and for a map of
+another scale under **Scale** in the Map panel (see [Maps](#maps)). The vision and light fields show their length beside
+the squares, such as **Vision (squares) · 9 m**.
+
+### Distances (GM)
+
+The **Distances** section of the **Campaign** page says how long a square of the board is in the game: **1 square =
+1.5 m** by default. The unit is free text, with **ft**, **m**, **yd**, **mi** and **km** offered; left empty, the
+ruler counts squares only. **Diagonals** says how a diagonal step counts: **Each counts 1** (the default, as most
+grid games count: D&D 5e, Dragonbane), **Alternate 1, 2, 1** (every other diagonal step counts two, as D&D 3.5 and
+Pathfinder) or **True distance** (as far as it really is, about 1.4 squares a step). **Save** saves them for
+everybody. A map of another scale, a land or a ship's deck, can have its own square under **Scale** in the Map panel.
+
+Vision and light stay stored in squares, so changing the distances changes how far nobody sees. The bundled systems
+come with their game's: Drakar & Demoner 1.5 m, D&D 5E 5 ft (each diagonal 1), RuneQuest 1 m (true distance). In the
+settings file:
+
+```yaml
+distances:
+  square: 5 ft
+  diagonals: alternate   # each counts 1, alternate or true distance
+```
+
 ### Rolling dice
 
 The **Dice** section of the right-hand panel rolls dice for everybody to see. Type dice in the field and press
@@ -1274,7 +1317,7 @@ the **Campaign** page (**Campaign** in the top bar). Everybody in the campaign s
 ### Game System and campaign files
 
 The campaign's files are under **Files** on that page: **Download System** / **Upload System** (under **Game System**)
-for the PC/NPC states, hit points, stats, derived values, initiative, tests, skills and gear (to reuse in another campaign;
+for the PC/NPC states, hit points, stats, derived values, initiative, tests, distances, skills and gear (to reuse in another campaign;
 uploading replaces them, and what the file leaves out is emptied), and **Download campaign** for everything in it,
 pictures too (a backup, or to move it to another server; for the campaign's owner when it has one).
 **Import as new campaign** makes a new campaign from such a file, with you as its game master, and offers to open it;
@@ -1367,6 +1410,11 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   **Grid opacity** is a slider (5-100%, 50% by default, per map) that makes the lines fainter or stronger. On top of
   that the grid fades out by itself when you zoom out: it is fully shown at about 32 pixels per square and gone below
   about 6, so a zoomed-out board is not covered in lines.
+- **Scale:** the **Scale** group under **Map** (GM only) says how long a square of this map is, **1 square = 1 km**, for
+  a map of another scale than the campaign's (a land, a ship's deck). The fields show the campaign's square (see
+  [Distances](#distances-gm)) until you change one; the change is saved when you press Enter or leave the field.
+  **Campaign's** gives the map the campaign's square again. The ruler and dragged PCs and NPCs measure by it, and the
+  vision and light fields show their lengths in it.
 - **Dyson hatching:** the **Dyson hatching** group under **Map** (GM only) holds **Hatch outside floored areas
   enclosed by thin walls**: per map, off by default, it hatches the rock along the outside of the thin walls on the board, for the GM and the
   players, as on Dyson Logos's dungeon maps and as the hand-drawn picture's hatching (see

@@ -1,5 +1,6 @@
 import { Component, input, output } from '@angular/core';
-import { Light, MAX_VISION_RADIUS } from '../core/models';
+import { DEFAULT_SQUARE, Light, MAX_VISION_RADIUS, SquareScale } from '../core/models';
+import { lengthText } from './distances';
 import { readNumberField } from '../core/number-field';
 import { checkedOf } from '../ui/dom-events';
 import { ColorPicker } from './color-picker';
@@ -53,8 +54,13 @@ export const LIGHT_COLORS: readonly string[] = [
         />
         Lit
       </label>
-      <label class="field"
-        >Reaches (squares)
+      <label class="field">
+        <span
+          >Reaches (squares)
+          @if (lengthText(l.range, square()); as length) {
+            <span class="length">· {{ length }}</span>
+          }
+        </span>
         <input
           type="number"
           name="range"
@@ -109,6 +115,9 @@ export const LIGHT_COLORS: readonly string[] = [
 export class LightFields {
   readonly light = input.required<Light | null>();
   readonly label = input.required<string>();
+  /** How long a square of the map is, for the length beside the reach. */
+  readonly square = input<SquareScale>(DEFAULT_SQUARE);
+  protected readonly lengthText = lengthText;
   readonly title = input('');
   /** The light as changed; null when it gives none. */
   readonly lightChange = output<Light | null>();

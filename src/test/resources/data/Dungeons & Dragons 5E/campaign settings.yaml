@@ -203,3 +203,7 @@ tests:
   levels:
     - { name: Natural 20, when: $dice == 20 }
     - { name: Natural 1, when: $dice == 1 }
+# Squares of 5 ft; a diagonal step is one square, as the Player's Handbook counts
+distances:
+  square: 5 ft
+  diagonals: each counts 1

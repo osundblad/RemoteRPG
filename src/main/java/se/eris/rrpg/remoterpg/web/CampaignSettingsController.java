@@ -19,6 +19,7 @@ import se.eris.rrpg.remoterpg.dto.CampaignStatsDto;
 import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.HitPointsDto;
 import se.eris.rrpg.remoterpg.dto.InitiativeRequest;
+import se.eris.rrpg.remoterpg.dto.DistancesRequest;
 import se.eris.rrpg.remoterpg.dto.TestsRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SessionNameDto;
@@ -32,6 +33,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.CampaignGears;
 import se.eris.rrpg.remoterpg.service.CampaignInitiative;
+import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.CampaignTests;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignPicture;
@@ -69,6 +71,7 @@ public class CampaignSettingsController {
     private final CampaignInitiative campaignInitiative;
     private final CampaignTests campaignTests;
     private final CampaignPicture campaignPicture;
+    private final BoardSettings boardSettings;
 
     public CampaignSettingsController(SessionService sessions, CampaignMembers members,
                                       BoardEventPublisher publisher,
@@ -76,8 +79,9 @@ public class CampaignSettingsController {
                                       CampaignStats campaignStats, CampaignSkills campaignSkills,
                                       CampaignGears campaignGears, UserAccess users, SheetLayouts sheetLayouts,
                                       CampaignInitiative campaignInitiative, CampaignPicture campaignPicture,
-                                      CampaignTests campaignTests) {
+                                      CampaignTests campaignTests, BoardSettings boardSettings) {
         this.campaignTests = campaignTests;
+        this.boardSettings = boardSettings;
         this.campaignPicture = campaignPicture;
         this.campaignInitiative = campaignInitiative;
         this.sessions = sessions;
@@ -143,6 +147,19 @@ public class CampaignSettingsController {
         BoardEvent event = campaignInitiative.update(actor, sessionId, request == null ? null : request.initiative());
         publisher.publish(sessionId, event);
         return new InitiativeRequest(event.settings().initiative());
+    }
+
+    /**
+     * GM: saves how long a square is and how its diagonals count (null: the defaults), and returns them as stored;
+     * everybody gets the settings again.
+     */
+    @PutMapping("/sessions/{sessionId}/distances")
+    public DistancesRequest updateDistances(@PathVariable UUID sessionId, @RequestBody DistancesRequest request,
+                                            ParticipantPrincipal actor) {
+        BoardEvent event = boardSettings.updateDistances(actor, sessionId,
+                request == null ? null : request.distances());
+        publisher.publish(sessionId, event);
+        return new DistancesRequest(event.settings().distances());
     }
 
     /**

@@ -1,11 +1,13 @@
 import {
   CampaignState,
+  Diagonals,
   Floor,
   Fog,
   Glow,
   MapObject,
   Note,
   PlacementArea,
+  SquareScale,
   Stroke,
   Token,
   TokenSnap,
@@ -187,6 +189,20 @@ export interface BoardCallbacks {
 
   /** The GM moved or resized a placement area while editing them: where it is now, in board pixels. */
   placementAreaChanged(kind: PlacementKind, area: PlacementArea): void;
+
+  /**
+   * The viewer measures with the ruler on a map, from one point to another (board pixels), or takes their measure
+   * away (null); {@code ended} once let go of, {@code shown} when a GM shows theirs to the players.
+   */
+  measure(mapId: string, line: MeasureLine | null, ended: boolean, shown: boolean): void;
+}
+
+/** A measure with the ruler, from one point to another, in board pixels. */
+export interface MeasureLine {
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
 }
 
 export interface RenderState {
@@ -261,6 +277,16 @@ export interface RenderState {
   thickWallThickness: number;
   /** GM option: where tokens may be put down. */
   tokenSnap: TokenSnap;
+  /** How long a square of the map is (its own, or else the campaign's), for the ruler and the distance a token moved. */
+  square: SquareScale;
+  /** How the campaign counts diagonal steps. */
+  diagonals: Diagonals;
+  /** The viewer's color, that of their pings, for their measures. */
+  measureColor: string;
+  /** Whether the viewer's measures are a game master's (by the real role): the players see them once shown. */
+  measuresPrivate: boolean;
+  /** The tokens others are dragging, by id: where each drag started, for the distance it went to show. */
+  othersDrags: ReadonlyMap<string, { x: number; y: number }>;
   /** Whether the map tracks turns, so tokens that have acted are dimmed and ticked. */
   turnsEnabled: boolean;
   /** Whether the map shows the PCs' and NPCs' states, as badges on the tokens. */

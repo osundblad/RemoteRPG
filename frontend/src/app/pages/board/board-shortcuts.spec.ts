@@ -104,6 +104,9 @@ describe('BoardShortcuts', () => {
       setRotateHeld: vi.fn(),
       pointerOnBoard: vi.fn<() => { x: number; y: number } | null>(() => ({ x: 400, y: 300 })),
       viewCenter: vi.fn(() => ({ x: 100, y: 100 })),
+      clearMeasure: vi.fn(() => false),
+      measureStarts: vi.fn(() => 0),
+      keepMeasureOnToolChange: vi.fn(),
     };
     const tool = signal<Tool>('select');
     const drawing = signal(canDraw);
@@ -493,6 +496,86 @@ describe('BoardShortcuts', () => {
       expect(press(shortcuts, { key: 'Escape' })).toBe(true);
       expect(wallSelection.selectWall).toHaveBeenCalledExactlyOnceWith(null, false);
       expect(commands.deleteWalls).not.toHaveBeenCalled();
+    });
+  });
+
+  it('takes the measure away with Escape before anything else', () => {
+    const { shortcuts, canvas } = setup();
+    canvas.clearMeasure.mockReturnValueOnce(true);
+    canvas.endWallChain.mockReturnValue(true);
+
+    const escape = key('keydown', { key: 'Escape' });
+    shortcuts.onKeydown(escape);
+    expect(escape.defaultPrevented).toBe(true);
+    expect(canvas.endWallChain).not.toHaveBeenCalled();
+
+    shortcuts.onKeydown(key('keydown', { key: 'Escape' }));
+    expect(canvas.endWallChain).toHaveBeenCalledTimes(1);
+  });
+
+  describe('the ruler key', () => {
+    it('takes the ruler, which a tap keeps', () => {
+      const { shortcuts, tool, canvas } = setup();
+      tool.set('pen');
+
+      const press = key('keydown', { key: 't', code: 'KeyT' });
+      shortcuts.onKeydown(press);
+      expect(press.defaultPrevented).toBe(true);
+      expect(tool()).toBe('ruler');
+      shortcuts.onKeyup(key('keyup', { key: 't', code: 'KeyT' }));
+
+      expect(tool()).toBe('ruler');
+      expect(canvas.keepMeasureOnToolChange).not.toHaveBeenCalled();
+    });
+
+    it('held while measuring gives the tool back, keeping the measure', () => {
+      const { shortcuts, tool, canvas } = setup();
+      tool.set('wall');
+      canvas.measureStarts.mockReturnValue(3);
+
+      shortcuts.onKeydown(key('keydown', { key: 't', code: 'KeyT' }));
+      canvas.measureStarts.mockReturnValue(4); // a drag measured
+      // Shift pressed meanwhile makes the key report another character; its position still lets go of it.
+      const release = key('keyup', { key: 'T', code: 'KeyT' });
+      shortcuts.onKeyup(release);
+
+      expect(release.defaultPrevented).toBe(true);
+      expect(canvas.keepMeasureOnToolChange).toHaveBeenCalledTimes(1);
+      expect(tool()).toBe('wall');
+    });
+
+    it("gives Move back for a tool no longer the viewer's, and keeps a tool picked by hand meanwhile", () => {
+      const { shortcuts, tool, canvas, drawing } = setup({ seesAsGm: false });
+      tool.set('pen');
+      shortcuts.onKeydown(key('keydown', { key: 't', code: 'KeyT' }));
+      canvas.measureStarts.mockReturnValue(1);
+      drawing.set(false);
+      shortcuts.releaseHeldKeys();
+      expect(tool()).toBe('select');
+
+      tool.set('pen');
+      drawing.set(true);
+      shortcuts.onKeydown(key('keydown', { key: 't', code: 'KeyT' }));
+      tool.set('line');
+      canvas.measureStarts.mockReturnValue(2);
+      shortcuts.onKeyup(key('keyup', { key: 't', code: 'KeyT' }));
+      expect(tool()).toBe('line');
+    });
+
+    it('does nothing with the ruler in hand already, and is not taken while something is dragged', () => {
+      const { shortcuts, tool, canvas } = setup();
+      tool.set('ruler');
+      shortcuts.onKeydown(key('keydown', { key: 't', code: 'KeyT' }));
+      canvas.measureStarts.mockReturnValue(1);
+      shortcuts.onKeyup(key('keyup', { key: 't', code: 'KeyT' }));
+      expect(tool()).toBe('ruler');
+
+      tool.set('select');
+      canvas.isBusy.mockReturnValue(true);
+      const press = key('keydown', { key: 't', code: 'KeyT' });
+      shortcuts.onKeydown(press);
+      expect(tool()).toBe('select');
+      expect(press.defaultPrevented).toBe(false);
     });
   });
 

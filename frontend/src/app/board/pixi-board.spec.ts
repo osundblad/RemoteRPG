@@ -14,6 +14,7 @@ import {
 import type { BoardCallbacks } from './pixi/board-api';
 import { GRID_SIZE } from './pixi/board-context';
 import type { Eraser } from './pixi/eraser';
+import { MeasureLayer, MY_MEASURE } from './pixi/measure-layer';
 import type { NoteLayer } from './pixi/note-layer';
 import type { ObjectLayer } from './pixi/object-layer';
 import type { TokenLayer } from './pixi/token-layer';
@@ -1539,5 +1540,202 @@ describe('PixiBoard', () => {
       await vi.advanceTimersByTimeAsync(60_000);
       expect(fetch).toHaveBeenCalledTimes(1);
     });
+  });
+  describe('measuring with the ruler', () => {
+    /** The board's measures shown. */
+    const measuresOf = (board: PixiBoard) =>
+      (board as unknown as { measures: MeasureLayer }).measures;
+
+    /** A press on the board, as Pixi hands it: to the stage's capture first, then to the stage. */
+    const pressBoard = (app: { stage: Container }, at: FederatedPointerEvent) => {
+      app.stage.emit('pointerdowncapture', { ...at, target: app.stage } as FederatedPointerEvent);
+      app.stage.emit('pointerdown', at);
+    };
+
+    async function measuring() {
+      const made = await makeBoard();
+      made.board.render(renderState({ tokens: [orc] }));
+      made.naturalSize();
+      made.board.setTool('ruler');
+      return made;
+    }
+
+    it('measures with a drag, square middle to square middle, and keeps it once let go of', async () => {
+      const { board, app, callbacks } = await measuring();
+      expect(app.canvas.style.cursor).toBe('crosshair');
+
+      pressBoard(app, pointer(10, 20));
+      expect(board.isBusy()).toBe(true);
+      vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 1000);
+      app.stage.emit('globalpointermove', pointer(500, 30));
+      app.stage.emit('pointerup', pointer(500, 30));
+
+      expect(callbacks.measure.mock.calls.map((call) => call.slice(1))).toEqual([
+        [{ fromX: 35, fromY: 35, toX: 35, toY: 35 }, false, false],
+        [{ fromX: 35, fromY: 35, toX: 525, toY: 35 }, false, false],
+        [{ fromX: 35, fromY: 35, toX: 525, toY: 35 }, true, false],
+      ]);
+      expect(callbacks.measure.mock.calls.every((call) => call[0] === 'm1')).toBe(true);
+      expect(measuresOf(board).get(MY_MEASURE)?.ended).toBe(true);
+      expect(board.isBusy()).toBe(false);
+      expect(board.measureStarts()).toBe(1);
+    });
+
+    it('measures freely with Alt rather than pinging, and snaps again when Alt is let go of', async () => {
+      const { board, app, callbacks } = await measuring();
+
+      pressBoard(app, pointer(12, 18, { altKey: true }));
+      app.stage.emit('globalpointermove', pointer(333, 444, { altKey: true }));
+      expect(measuresOf(board).get(MY_MEASURE)?.line).toEqual({
+        fromX: 12,
+        fromY: 18,
+        toX: 333,
+        toY: 444,
+      });
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Alt' }));
+      expect(measuresOf(board).get(MY_MEASURE)?.line).toMatchObject({ toX: 315, toY: 455 });
+      expect(callbacks.ping).not.toHaveBeenCalled();
+    });
+
+    it('lets go of the measure with the next press of another tool, a new tool, or Escape', async () => {
+      const { board, app, callbacks } = await measuring();
+      const measure = () => {
+        board.setTool('ruler');
+        pressBoard(app, pointer(35, 35));
+        app.stage.emit('pointerup', pointer(35, 35));
+      };
+
+      measure();
+      board.setTool('select');
+      expect(measuresOf(board).get(MY_MEASURE)).toBeUndefined();
+      expect(callbacks.measure).toHaveBeenLastCalledWith('m1', null, true, false);
+
+      measure();
+      board.keepMeasureOnToolChange(); // the held ruler key gives the tool back
+      board.setTool('select');
+      expect(measuresOf(board).get(MY_MEASURE)?.ended).toBe(true);
+      // A press on a token takes it away before the token takes the press.
+      app.stage.emit('pointerdowncapture', {
+        ...pointer(140, 210),
+        target: tokensOf(board).views.get('orc')!.container,
+      } as FederatedPointerEvent);
+      expect(measuresOf(board).get(MY_MEASURE)).toBeUndefined();
+
+      measure();
+      expect(board.clearMeasure()).toBe(true);
+      expect(board.clearMeasure()).toBe(false);
+    });
+
+    it('ends a measure under way when the tool changes, and takes it away with Escape mid-drag', async () => {
+      const { board, app, callbacks } = await measuring();
+      pressBoard(app, pointer(35, 35));
+      board.keepMeasureOnToolChange();
+      board.setTool('pen');
+      expect(callbacks.measure).toHaveBeenLastCalledWith(
+        'm1',
+        { fromX: 35, fromY: 35, toX: 35, toY: 35 },
+        true,
+        false,
+      );
+      expect(board.isBusy()).toBe(false);
+
+      board.setTool('ruler');
+      pressBoard(app, pointer(35, 35));
+      expect(board.clearMeasure()).toBe(true);
+      expect(board.isBusy()).toBe(false);
+      app.stage.emit('pointerup', pointer(35, 35));
+      expect(callbacks.measure).toHaveBeenLastCalledWith('m1', null, true, false);
+    });
+
+    it("takes the viewer's measure from a map left, and the others' too; none without a map, unsaid", async () => {
+      const { board, app, callbacks } = await measuring();
+      pressBoard(app, pointer(35, 35));
+      board.showMeasure('m1', other('p-bo'), '#00ff00', 'Bo');
+
+      board.render(renderState({ mapId: 'm2' }));
+      expect(callbacks.measure).toHaveBeenLastCalledWith('m1', null, true, false);
+      expect(measuresOf(board).get(MY_MEASURE)).toBeUndefined();
+      expect(measuresOf(board).get('p-bo')).toBeUndefined();
+
+      pressBoard(app, pointer(35, 35));
+      callbacks.measure.mockClear();
+      board.clear();
+      expect(measuresOf(board).get(MY_MEASURE)).toBeUndefined();
+      expect(callbacks.measure).not.toHaveBeenCalled();
+    });
+
+    it("shows another's measure on the map shown, in their color with their name, until taken away", async () => {
+      const { board } = await measuring();
+
+      board.showMeasure('m2', other('p-bo'), '#00ff00', 'Bo');
+      expect(measuresOf(board).get('p-bo')).toBeUndefined();
+      board.showMeasure('m1', other('p-bo'), '#00ff00', 'Bo');
+      expect(measuresOf(board).get('p-bo')).toEqual({
+        mapId: 'm1',
+        line: { fromX: 35, fromY: 35, toX: 245, toY: 35 },
+        ended: false,
+        shown: true,
+        color: '#00ff00',
+        name: 'Bo',
+      });
+
+      board.showMeasure(
+        'm1',
+        { ...other('p-bo'), fromX: null, fromY: null, toX: null, toY: null },
+        '#00ff00',
+        'Bo',
+      );
+      expect(measuresOf(board).get('p-bo')).toBeUndefined();
+    });
+
+    it('drops a measure when a second finger starts a pinch', async () => {
+      const { board, app, host, callbacks } = await measuring();
+      const touch = (pointerId: number) =>
+        host.dispatchEvent(
+          new PointerEvent('pointerdown', { pointerId, pointerType: 'touch', bubbles: true }),
+        );
+      touch(1);
+      pressBoard(app, pointer(35, 35, { pointerType: 'touch' }));
+
+      touch(2);
+
+      expect(measuresOf(board).get(MY_MEASURE)).toBeUndefined();
+      expect(callbacks.measure).toHaveBeenLastCalledWith('m1', null, true, false);
+    });
+
+    it('shows the distance a token is dragged above it, and the one another drags', async () => {
+      const { board, app, naturalSize } = await makeBoard();
+      const state = renderState({ tokens: [orc] });
+      board.render(state);
+      naturalSize();
+      const moves = () =>
+        (board as unknown as { measureContext: () => { moves: unknown[] } }).measureContext().moves;
+
+      tokensOf(board).views.get('orc')!.container.emit('pointerdown', pointer(140, 210));
+      app.stage.emit('globalpointermove', pointer(350, 210));
+      expect(moves()).toEqual([
+        { from: { x: 140, y: 210 }, at: { x: 350, y: 210 }, lands: { x: 350, y: 210 } },
+      ]);
+      app.stage.emit('pointerup', pointer(350, 210));
+      expect(moves()).toEqual([]);
+
+      board.render({ ...state, othersDrags: new Map([['orc', { x: 0, y: 0 }]]) });
+      expect(moves()).toEqual([
+        { from: { x: 0, y: 0 }, at: { x: 140, y: 210 }, lands: { x: 140, y: 210 } },
+      ]);
+      board.render({ ...state, othersDrags: new Map([['gone', { x: 0, y: 0 }]]) });
+      expect(moves()).toEqual([]);
+    });
+  });
+
+  /** Another's measure on a map, from the middle of a square to that of the square three right of it. */
+  const other = (participantId: string) => ({
+    participantId,
+    fromX: 35,
+    fromY: 35,
+    toX: 245,
+    toY: 35,
+    ended: false,
+    shown: true,
   });
 });

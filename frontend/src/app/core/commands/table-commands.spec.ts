@@ -89,6 +89,25 @@ describe('TableCommands', () => {
     expect(player.last()?.body).toEqual({ x: 70, y: 140, pull: false });
   });
 
+  it('measures on the map given, and takes the measure away with no points', async () => {
+    const { sent } = await boardSession();
+    const table = TestBed.inject(TableCommands);
+
+    table.measure('m2', { fromX: 35, fromY: 35, toX: 245, toY: 105 }, false, false);
+    table.measure('m1', null, true, true);
+
+    expect(sent).toEqual([
+      {
+        destination: 'map/m2/measure',
+        body: { fromX: 35, fromY: 35, toX: 245, toY: 105, ended: false, shown: false },
+      },
+      {
+        destination: 'map/m1/measure',
+        body: { fromX: null, fromY: null, toX: null, toY: null, ended: true, shown: true },
+      },
+    ]);
+  });
+
   it('asks for the GM’s view, answers with it, and puts back what was deleted', async () => {
     const { sent } = await boardSession();
     const table = TestBed.inject(TableCommands);

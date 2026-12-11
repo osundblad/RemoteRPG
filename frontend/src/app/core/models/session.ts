@@ -1,4 +1,5 @@
 import { InitiativeRules } from './combat';
+import { Distances } from './distances';
 import { TestRules } from './rolls';
 
 export type Role = 'GM' | 'PLAYER';
@@ -117,6 +118,11 @@ export interface SessionSettings {
   initiative?: InitiativeRules | null;
   /** How the tests rolled from the sheets are rolled and judged; missing from an older server: the defaults. */
   tests?: TestRules;
+  /**
+   * How long a square is and how diagonals count, for the ruler and the distance a token moved; missing from an older
+   * server: squares of 1.5 m, each diagonal counting one (DEFAULT_DISTANCES).
+   */
+  distances?: Distances;
   /** The campaign's picture, one of its images, shown on the home page of everybody in it (null or missing: none). */
   campaignImageId?: string | null;
 }

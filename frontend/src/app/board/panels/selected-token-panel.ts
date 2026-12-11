@@ -12,6 +12,7 @@ import {
   untracked,
 } from '@angular/core';
 import { DEFAULT_VISION_RADIUS, MAX_VISION_RADIUS, Participant, Token } from '../../core/models';
+import { lengthText } from '../distances';
 import { readNumberField } from '../../core/number-field';
 import { BoardActions } from '../../pages/board/board-actions';
 import { DescriptionView } from '../description-view';
@@ -123,13 +124,19 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
               label="Carries a light"
               title="Lights what is around it on dark maps"
               [light]="t.light ?? null"
+              [square]="actions.square()"
               (lightChange)="actions.setTokenLight(t.id, $event)"
             />
           }
           @if (isGm() && t.type === 'PC') {
             @if (fogEnabled()) {
-              <label class="field"
-                >Vision (squares)
+              <label class="field">
+                <span
+                  >Vision (squares)
+                  @if (lengthText(t.visionRadius, actions.square()); as length) {
+                    <span class="length">· {{ length }}</span>
+                  }
+                </span>
                 <input
                   type="number"
                   min="0"
@@ -142,7 +149,13 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
                 <label
                   class="field"
                   title="How far of its vision it sees without light; the rest must be lit"
-                  >Dark sight (squares)
+                >
+                  <span
+                    >Dark sight (squares)
+                    @if (lengthText(t.darkSight ?? 0, actions.square()); as length) {
+                      <span class="length">· {{ length }}</span>
+                    }
+                  </span>
                   <input
                     type="number"
                     name="darkSight"
@@ -205,6 +218,7 @@ export class SelectedTokenPanel {
    * image to reuse (searched here), or none.
    */
   protected readonly actions = inject(BoardActions);
+  protected readonly lengthText = lengthText;
 
   /** Set while a text field has focus, so values echoed back by the server do not overwrite what is typed. */
   protected typing = false;

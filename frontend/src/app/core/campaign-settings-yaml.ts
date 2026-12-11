@@ -23,7 +23,9 @@ import {
   SheetLayout,
   StateCountsAt,
   StatModifierStyle,
+  DEFAULT_DISTANCES,
   DEFAULT_TESTS,
+  Distances,
   TestCheck,
   TestDifficulty,
   TestLevel,
@@ -47,6 +49,7 @@ import {
 import { readHitPoints, tableEntry } from './hit-location-yaml';
 import { countFormula, DEFAULT_INITIATIVE } from './initiative-presets';
 import { sameTestRules } from './test-presets';
+import { distancesEntry, readDistances } from './distances-file';
 const DEFAULT_ICON = 'stunned';
 
 /** The version of the rules files this app writes; a newer one is refused, a missing one is the first. */
@@ -68,6 +71,7 @@ const KEYS = [
   'derived values',
   'initiative',
   'tests',
+  'distances',
   'sheet layout',
   'sheet panel layout',
 ];
@@ -170,6 +174,8 @@ export interface CampaignSettings {
   initiative: InitiativeRules | null;
   /** How the tests rolled from the sheets are rolled and judged; the defaults when the file has none. */
   tests: TestRules;
+  /** How long a square is and how diagonals count; the defaults when the file has none. */
+  distances: Distances;
   /** How the sheets are laid out; null for the default layout. */
   sheetLayout: SheetLayout | null;
   /** How the Sheet panel shows them; null for as the full sheet. */
@@ -253,6 +259,9 @@ export type CampaignSettingsFile =
  *   levels:
  *     Critical: { when: "$roll <= max(1, round($target / 20))", success: true }
  *     Fumble: { when: $roll >= 96, success: false }
+ * distances:
+ *   square: 5 ft
+ *   diagonals: alternate
  * sheet layout:
  *   - row:
  *       - stats: { columns: 2 }
@@ -281,7 +290,9 @@ export type CampaignSettingsFile =
  * left out when they are 1. The deck (1-10 or 54 cards), when it is shuffled (every round, after a joker, when out),
  * the cards drawn (left out when 1) and keep card are written only when the values are drawn (value: cards). Tests
  * (left out when they are the defaults) have every setting, a blank target meaning none; a level's success is left
- * out when the level only marks the roll.
+ * out when the level only marks the roll. Distances (left out when they are the defaults, squares of 1.5 m with each
+ * diagonal counting 1) have the square's length and unit (just a number: squares only) and how diagonals count: each
+ * counts 1, alternate (1, 2, 1) or true distance.
  */
 export function campaignSettingsToYaml(
   stats: readonly CampaignStat[],
@@ -297,6 +308,7 @@ export function campaignSettingsToYaml(
   fields: readonly SheetField[] = [],
   initiative: InitiativeRules | null = null,
   tests: TestRules = DEFAULT_TESTS,
+  distances: Distances = DEFAULT_DISTANCES,
 ): string {
   const file = {
     version: RULES_FILE_VERSION,
@@ -366,6 +378,10 @@ export function campaignSettingsToYaml(
   }
   if (!sameTestRules(tests, DEFAULT_TESTS)) {
     (file as Record<string, unknown>)['tests'] = testsEntry(tests);
+  }
+  const distancesWritten = distancesEntry(distances);
+  if (distancesWritten) {
+    (file as Record<string, unknown>)['distances'] = distancesWritten;
   }
   if (sheetLayout?.children.length) {
     (file as Record<string, unknown>)['sheet layout'] = sheetLayoutToFile(sheetLayout);
@@ -794,6 +810,7 @@ export function campaignSettingsFromYaml(
     derivedValues: readDerivedValues(file['derived values'], ignored),
     initiative: readInitiative(file['initiative'], ignored),
     tests: readTests(file['tests'], ignored),
+    distances: readDistances(file['distances'], ignored),
     fields: readAttributes(entryAsWritten(doc, attributesKey), attributesKey, ignored),
     sheetLayout: sheetLayoutFromFile(file['sheet layout'], names, ignored),
     sheetPanelLayout: sheetLayoutFromFile(file['sheet panel layout'], names, ignored),

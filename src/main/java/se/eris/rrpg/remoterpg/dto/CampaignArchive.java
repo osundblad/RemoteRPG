@@ -1,11 +1,13 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import se.eris.rrpg.remoterpg.domain.SquareScale;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
 import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.TestRules;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
+import se.eris.rrpg.remoterpg.domain.Distances;
 import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.domain.ImageType;
@@ -46,7 +48,8 @@ import java.util.UUID;
  * who acts when, null when the campaign does not use initiative and missing from archives made before it could.
  * {@code campaignImageId} is the id of the campaign's picture among {@code images}, null without one and missing from
  * archives made before campaigns had a picture. {@code tests} is how the tests rolled from the sheets are rolled and
- * judged, missing (the defaults) from archives made before sheets could roll.
+ * judged, missing (the defaults) from archives made before sheets could roll. {@code distances} is how long a square
+ * is and how its diagonals count, missing (the defaults) from archives made before the ruler.
  */
 public record CampaignArchive(
         int formatVersion,
@@ -76,7 +79,8 @@ public record CampaignArchive(
         Integer mediumWallThickness,
         Integer thickWallThickness,
         UUID campaignImageId,
-        TestRules tests) {
+        TestRules tests,
+        Distances distances) {
 
     public static final int FORMAT_VERSION = 1;
 
@@ -215,7 +219,8 @@ public record CampaignArchive(
      * archives made before fights. {@code hatching} and {@code hatchingColor} (null: the walls' colors) are missing from
      * archives made before Dyson hatching; those maps have none. {@code backgroundDesign} is what the background
      * generator made the map's picture from, its picture by its id in the archive; null when it has none, and missing
-     * from archives made before the generator kept designs.
+     * from archives made before the generator kept designs. {@code scale} is how long a square is on the map, null for
+     * the campaign's, and missing from archives made before the ruler.
      */
     public record MapEntry(
             UUID id,
@@ -259,7 +264,8 @@ public record CampaignArchive(
             Combat combat,
             Boolean hatching,
             String hatchingColor,
-            BackgroundDesignDto backgroundDesign) {
+            BackgroundDesignDto backgroundDesign,
+            SquareScale scale) {
 
         /** The map with these tokens, hidden, and without what the PCs have seen and done on it, or a fight. */
         public MapEntry fresh(List<TokenEntry> tokens) {
@@ -268,7 +274,7 @@ public record CampaignArchive(
                     createdAt, tokens, walls, strokes, notes, null, objects, backgroundColor, defaultVisionRadius,
                     turnsEnabled, null, statesEnabled, stateTurnsGmOnly, pcArea, npcArea, objectArea, dark,
                     ambientLight, bakedLighting, ambientSight, floors, null, hatching, hatchingColor,
-                    backgroundDesign);
+                    backgroundDesign, scale);
         }
     }
 

@@ -30,6 +30,20 @@ describe('LightFields', () => {
     expect(changes).toEqual([NEW_LIGHT]);
   });
 
+  it("shows how far it reaches in the map's unit beside the squares, nothing more without a unit", () => {
+    const { fixture, input } = setup(torch);
+    const label = () => input('range').closest('label')!.textContent!.replace(/\s+/g, ' ').trim();
+    expect(label()).toBe('Reaches (squares) · 6 m');
+
+    fixture.componentRef.setInput('square', { size: 5, unit: 'ft' });
+    fixture.detectChanges();
+    expect(label()).toBe('Reaches (squares) · 20 ft');
+
+    fixture.componentRef.setInput('square', { size: 1, unit: '' });
+    fixture.detectChanges();
+    expect(label()).toBe('Reaches (squares)');
+  });
+
   it('is put away', () => {
     const { input, changes } = setup(torch);
     input('light').click();

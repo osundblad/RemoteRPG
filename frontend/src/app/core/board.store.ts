@@ -22,6 +22,7 @@ import {
   BoardEvent,
   CharacterSheet,
   GmView,
+  Measure,
   Ping,
   MapState,
   Participant,
@@ -32,6 +33,11 @@ import {
 
 /** How long incoming in-flight updates of a token are ignored after the local user stopped dragging it. */
 const DRAG_GRACE_MS = 3000;
+/**
+ * How long a drag by someone else is remembered without a step of it (its start, for the distance it went to show):
+ * they may hold the token still a while, but one whose drop never comes (they left) goes.
+ */
+export const OTHERS_DRAG_MS = 15_000;
 /** Slider-like controls send at most this often, but always the last value. */
 const THROTTLE_MS = 100;
 /** The pause before trying a failed board load again, doubling with each failure up to the longest. */
@@ -119,6 +125,16 @@ export class BoardStore {
    * the same spot), and a board page made later does not show (or follow) an old ping.
    */
   readonly incomingPing: Observable<{ mapId: string; ping: Ping }> = this.pings.asObservable();
+  private readonly measures = new Subject<{ mapId: string; measure: Measure }>();
+  /** Each word of a measure with the ruler on any map, as it comes (the viewer's own too); the page shows the others'. */
+  readonly incomingMeasure: Observable<{ mapId: string; measure: Measure }> =
+    this.measures.asObservable();
+  /**
+   * The tokens others are dragging now, by id: where each stood when its drag started, so the distance it went shows
+   * to everybody who sees the drag. A drag goes from here with its drop, or after {@link OTHERS_DRAG_MS} without a step.
+   */
+  readonly othersDrags = signal<ReadonlyMap<string, { x: number; y: number }>>(new Map());
+  private readonly othersDragTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   /**
    * Per destination (and item, such as a note): a send happened recently, and what is waiting to be sent when the
@@ -226,6 +242,7 @@ export class BoardStore {
     }
     this.me.set(info);
     this.board.set(null);
+    this.forgetOthersDrags();
     this.rolls.set([]);
     this.liveRolls.set([]);
     this.resetSheets();
@@ -302,6 +319,7 @@ export class BoardStore {
     this.me.set(null);
     this.newPlayers.set([]);
     this.board.set(null);
+    this.forgetOthersDrags();
     this.rolls.set([]);
     this.liveRolls.set([]);
     this.resetSheets();
@@ -614,7 +632,11 @@ export class BoardStore {
       }
       return;
     }
-    if (event.type !== 'PING' && this.changesViewedMap(event, source)) {
+    if (
+      event.type !== 'PING' &&
+      event.type !== 'MEASURED' &&
+      this.changesViewedMap(event, source)
+    ) {
       this.reloadViewedMap(event);
       return;
     }
@@ -624,6 +646,10 @@ export class BoardStore {
     }
     if (event.type === 'PING') {
       this.pings.next({ mapId: event.mapId, ping: event.ping });
+      return;
+    }
+    if (event.type === 'MEASURED') {
+      this.measures.next({ mapId: event.mapId, measure: event.measure });
       return;
     }
     if (this.buffer) {
@@ -660,7 +686,53 @@ export class BoardStore {
     }
     this.noteFirstJoin(event, board);
     this.noteStatesEnded(event, board);
+    this.noteOthersDrag(event, board);
     this.updateBoard((current) => applyEvent(current, event));
+  }
+
+  /**
+   * A token moved by someone else (this tab's own steps do not come here, see takesMove): the first step of a drag
+   * remembers where the token stood before it, the drop forgets it. See {@link othersDrags}.
+   */
+  private noteOthersDrag(event: BoardEvent, board: BoardState | null): void {
+    if (event.type !== 'TOKEN_MOVED') {
+      return;
+    }
+    const id = event.token.id;
+    if (event.settled) {
+      this.forgetOthersDrag(id);
+      return;
+    }
+    clearTimeout(this.othersDragTimers.get(id));
+    this.othersDragTimers.set(
+      id,
+      setTimeout(() => this.forgetOthersDrag(id), OTHERS_DRAG_MS),
+    );
+    if (this.othersDrags().has(id)) {
+      return;
+    }
+    const token = board?.maps.find((m) => m.id === event.mapId)?.tokens.find((t) => t.id === id);
+    if (token) {
+      this.othersDrags.update((drags) => new Map(drags).set(id, { x: token.x, y: token.y }));
+    }
+  }
+
+  private forgetOthersDrag(id: string): void {
+    clearTimeout(this.othersDragTimers.get(id));
+    this.othersDragTimers.delete(id);
+    if (this.othersDrags().has(id)) {
+      this.othersDrags.update((drags) => {
+        const left = new Map(drags);
+        left.delete(id);
+        return left;
+      });
+    }
+  }
+
+  private forgetOthersDrags(): void {
+    this.othersDragTimers.forEach((timer) => clearTimeout(timer));
+    this.othersDragTimers.clear();
+    this.othersDrags.set(new Map());
   }
 
   /** States that ran out on the shown map's tokens are told for a while: "Stunned is over: Orc 2". */

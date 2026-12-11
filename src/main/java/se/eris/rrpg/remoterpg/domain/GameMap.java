@@ -92,6 +92,9 @@ public class GameMap {
     /** The color the hatching is drawn in (#rrggbb); null for the colors of the walls it lies along. */
     private String hatchingColor;
 
+    /** GM option: how long a square is on this map, such as 1 km on a map of a land; null for the campaign's. */
+    private SquareScale scale;
+
     /** GM option: count turns and mark the PCs and NPCs that have acted in the current one. */
     private boolean turnsEnabled;
 

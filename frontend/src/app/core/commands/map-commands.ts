@@ -6,6 +6,7 @@ import {
   BoardGrowth,
   MapLight,
   PlacementArea,
+  SquareScale,
   VttDocument,
   VttImported,
   VttImportOptions,
@@ -70,6 +71,11 @@ export class MapCommands {
   /** The color the shown map's hatching is drawn in, as #rrggbb; null for the colors of the walls. */
   setHatchingColor(color: string | null): void {
     this.store.sendToMap('hatching-color', { color });
+  }
+
+  /** How long a square of the shown map is, for everybody; null for the campaign's. */
+  setScale(scale: SquareScale | null): void {
+    this.store.sendToMap('scale', { scale });
   }
 
   /** Shows or hides the grid over the shown map, for everybody. */

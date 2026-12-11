@@ -41,10 +41,12 @@ describe('CampaignSettingsFile', () => {
   let saveSheetLayouts: ReturnType<typeof vi.fn>;
   let saveInitiative: ReturnType<typeof vi.fn>;
   let saveTests: ReturnType<typeof vi.fn>;
+  let saveDistances: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     saveInitiative = vi.fn(async () => undefined);
     saveTests = vi.fn(async () => undefined);
+    saveDistances = vi.fn(async () => undefined);
     saveCampaignStats = vi.fn(async () => undefined);
     saveCampaignSkills = vi.fn(async () => undefined);
     saveCampaignStates = vi.fn(async () => undefined);
@@ -69,6 +71,7 @@ describe('CampaignSettingsFile', () => {
           }),
           saveInitiative,
           saveTests,
+          saveDistances,
           saveCampaignStats,
           saveCampaignSkills,
           saveCampaignStates,
@@ -229,6 +232,32 @@ describe('CampaignSettingsFile', () => {
     expect(saveCampaignGear.mock.invocationCallOrder[0]).toBeGreaterThan(
       saveTests.mock.invocationCallOrder[0],
     );
+  });
+
+  it('replaces the distances after the tests, the defaults when the file has none', async () => {
+    const { upload, button, settle } = create();
+    await upload('stats:\n  SMI: Smidighet\ndistances:\n  square: 5 ft\n  diagonals: alternate\n');
+    button('Replace').click();
+    await settle();
+
+    expect(saveDistances).toHaveBeenCalledWith({
+      square: { size: 5, unit: 'ft' },
+      diagonals: 'ALTERNATE',
+    });
+    expect(saveDistances.mock.invocationCallOrder[0]).toBeGreaterThan(
+      saveTests.mock.invocationCallOrder[0],
+    );
+    expect(saveCampaignGear.mock.invocationCallOrder[0]).toBeGreaterThan(
+      saveDistances.mock.invocationCallOrder[0],
+    );
+
+    await upload('stats:\n  SMI: Smidighet\n');
+    button('Replace').click();
+    await settle();
+    expect(saveDistances).toHaveBeenLastCalledWith({
+      square: { size: 1.5, unit: 'm' },
+      diagonals: 'EACH_COUNTS_ONE',
+    });
   });
 
   it('says when the initiative was refused, after the hit points were replaced', async () => {

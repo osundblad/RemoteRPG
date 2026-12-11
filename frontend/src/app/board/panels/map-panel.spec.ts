@@ -125,14 +125,69 @@ describe('MapPanel', () => {
     };
   }
 
-  it('puts the picture first, as it is what a new map needs first, then the size, the grid and the hatching', () => {
+  it('puts the picture first, as it is what a new map needs first, then the size, the grid, the scale and the hatching', () => {
     const { el } = setup(map());
     expect([...el.querySelectorAll('legend')].map((l) => l.textContent?.trim())).toEqual([
       'Background',
       'Size',
       'Grid',
+      'Scale',
       'Dyson hatching',
     ]);
+  });
+
+  describe('scale', () => {
+    const field = (el: HTMLElement, part: string) =>
+      el.querySelector<HTMLInputElement>(`[aria-label="Map square: ${part}"]`)!;
+    const back = (el: HTMLElement) =>
+      [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+        (b) => b.textContent?.trim() === "Campaign's",
+      );
+    const commit = (input: HTMLInputElement, value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event('change'));
+    };
+
+    it("shows the campaign's square until the map has its own, and a way back to it", () => {
+      const { fixture, el } = setup(map());
+      const actions = providedBoardActions();
+      actions.square.set({ size: 5, unit: 'ft' });
+      fixture.detectChanges();
+      expect([field(el, 'length of a square').value, field(el, 'unit').value]).toEqual(['5', 'ft']);
+      expect(el.querySelector('.scale-note')?.textContent).toContain("The campaign's");
+      expect(back(el)).toBeUndefined();
+
+      fixture.componentRef.setInput('map', { ...map(), scale: { size: 1, unit: 'km' } });
+      fixture.detectChanges();
+      expect(el.querySelector('.scale-note')).toBeNull();
+      back(el)!.click();
+      expect(actions.setScale).toHaveBeenCalledWith(null);
+    });
+
+    it('gives the map its own square once a field is done with, the unit trimmed', () => {
+      const { el } = setup(map());
+      const actions = providedBoardActions();
+
+      commit(field(el, 'length of a square'), '10');
+      expect(actions.setScale).toHaveBeenLastCalledWith({ size: 10, unit: 'm' });
+      commit(field(el, 'unit'), ' mi ');
+      expect(actions.setScale).toHaveBeenLastCalledWith({ size: 1.5, unit: 'mi' });
+    });
+
+    it('sends no square the server would refuse, and says why until another is sent', () => {
+      const { fixture, el } = setup(map());
+      const actions = providedBoardActions();
+
+      commit(field(el, 'length of a square'), '0');
+      fixture.detectChanges();
+      expect(actions.setScale).not.toHaveBeenCalled();
+      expect(el.querySelector('fieldset.scale .problem')?.textContent).toContain('longer than 0');
+
+      commit(field(el, 'length of a square'), '2');
+      fixture.detectChanges();
+      expect(actions.setScale).toHaveBeenCalledWith({ size: 2, unit: 'm' });
+      expect(el.querySelector('fieldset.scale .problem')).toBeNull();
+    });
   });
 
   it('shows no image heading without a background', () => {

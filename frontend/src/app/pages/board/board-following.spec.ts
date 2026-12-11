@@ -9,7 +9,8 @@ import { provideBoardStore } from '../../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GmView, Participant, Ping, SessionInfo } from '../../core/models';
+import { GmView, Measure, Participant, Ping, SessionInfo } from '../../core/models';
+import { GM_PING_COLOR, pingColor } from '../../board/ping-color';
 import { BoardFollowing, FollowedCanvas } from './board-following';
 
 const gwen: Participant = { id: 'p-gm', displayName: 'Gwen', role: 'GM', presence: 'CONNECTED' };
@@ -27,6 +28,7 @@ function storeDouble(role: 'GM' | 'PLAYER') {
     gmViewRequested: signal(0),
     publishGmView: vi.fn(),
     incomingPing: new Subject<{ mapId: string; ping: Ping }>(),
+    incomingMeasure: new Subject<{ mapId: string; measure: Measure }>(),
     incomingGmView: new Subject<GmView>(),
   };
   return store;
@@ -38,6 +40,7 @@ describe('BoardFollowing', () => {
     getView: vi.fn(() => ({ centerX: 10, centerY: 20, scale: 2 })),
     showView: vi.fn(),
     showPing: vi.fn(),
+    showMeasure: vi.fn(),
   } satisfies FollowedCanvas;
 
   function setup(role: 'GM' | 'PLAYER' = 'PLAYER') {
@@ -60,6 +63,34 @@ describe('BoardFollowing', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
+  });
+
+  it("shows the others' measures in their color with their name, and not the viewer's own coming back", () => {
+    const { store } = setup('PLAYER');
+    const measure = (participantId: string): Measure => ({
+      participantId,
+      fromX: 35,
+      fromY: 35,
+      toX: 105,
+      toY: 35,
+      ended: false,
+      shown: true,
+    });
+
+    store.incomingMeasure.next({ mapId: 'm1', measure: measure(gwen.id) });
+    store.incomingMeasure.next({ mapId: 'm1', measure: measure(bo.id) });
+    store.incomingMeasure.next({ mapId: 'm1', measure: measure('p-gone') });
+
+    expect(canvas.showMeasure.mock.calls).toEqual([
+      ['m1', measure(gwen.id), GM_PING_COLOR, 'Gwen'],
+      ['m1', measure('p-gone'), pingColor('p-gone', undefined), ''],
+    ]);
+  });
+
+  it('gives the viewer the color of their pings for their measures, by their real role', () => {
+    expect(setup('GM').following.myColor()).toBe(GM_PING_COLOR);
+    TestBed.resetTestingModule();
+    expect(setup('PLAYER').following.myColor()).toBe(pingColor(bo.id, 'PLAYER'));
   });
 
   it('shows two pings that come in a row, both, in the color of whoever pinged', () => {

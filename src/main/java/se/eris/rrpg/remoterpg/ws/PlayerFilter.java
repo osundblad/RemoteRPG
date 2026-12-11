@@ -101,6 +101,7 @@ public class PlayerFilter {
             // Ids of things gone, and a ping: nothing hidden in them
             case TOKEN_REMOVED, WALL_REMOVED, NOTE_REMOVED, OBJECT_REMOVED, FLOOR_REMOVED, STROKE_ERASED,
                  STROKES_CLEARED, PLAYER_STROKES_CLEARED, PING -> onRevealedMap(event, (_, _) -> event);
+            case MEASURED -> onRevealedMap(event, (_, _) -> event.measure().shown() ? event : null);
         };
     }
 

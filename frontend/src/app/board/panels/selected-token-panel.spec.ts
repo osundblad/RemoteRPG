@@ -370,6 +370,27 @@ describe('SelectedTokenPanel for a PC', () => {
       return made;
     };
 
+    it("shows how far the vision, the dark sight and the light reach in the map's unit", () => {
+      const { fixture, el, actions } = onDark({
+        ...dormantPc,
+        visionRadius: 6,
+        darkSight: 2,
+        light: { range: 4, color: '#ffcc88', intensity: 1, shadows: true, lit: true },
+      });
+      const label = (text: string) =>
+        [...el.querySelectorAll('label')]
+          .map((l) => l.textContent!.replace(/\s+/g, ' ').trim())
+          .find((t) => t.startsWith(text));
+      expect(label('Vision')).toBe('Vision (squares) · 9 m');
+      expect(label('Dark sight')).toBe('Dark sight (squares) · 3 m');
+      expect(label('Reaches')).toBe('Reaches (squares) · 6 m');
+
+      actions.square.set({ size: 5, unit: 'ft' });
+      fixture.detectChanges();
+      expect(label('Vision')).toBe('Vision (squares) · 30 ft');
+      expect(label('Reaches')).toBe('Reaches (squares) · 20 ft');
+    });
+
     it('a PC has dark sight, which the GM sets', () => {
       const { el, actions } = onDark({ ...dormantPc, darkSight: 2 });
       const input = field(el, 'Dark sight') as HTMLInputElement;

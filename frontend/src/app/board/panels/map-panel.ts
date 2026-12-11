@@ -10,7 +10,16 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { BoardGrowth, MapInfo, MapState, VttImported, VttImportOptions } from '../../core/models';
+import {
+  BoardGrowth,
+  MapInfo,
+  MapState,
+  SquareScale,
+  VttImported,
+  VttImportOptions,
+} from '../../core/models';
+import { squareProblem as problemOf } from '../../core/distances-file';
+import { SquareScaleFields } from '../square-scale-fields';
 import { SettingsService } from '../../core/settings.service';
 import { Router } from '@angular/router';
 import { BackgroundDesigns } from '../../core/background-designs.service';
@@ -37,7 +46,15 @@ export const MIN_OPACITY_PERCENT = 5;
 /** The background picture and the size (in squares) of the map being shown. */
 @Component({
   selector: 'app-map-panel',
-  imports: [FileButton, ColorPicker, Icon, ImageColorSelector, VttImportDialog, ConfirmDialog],
+  imports: [
+    FileButton,
+    ColorPicker,
+    Icon,
+    ImageColorSelector,
+    VttImportDialog,
+    ConfirmDialog,
+    SquareScaleFields,
+  ],
   template: `
     <fieldset>
       <legend>Background</legend>
@@ -308,6 +325,32 @@ export const MIN_OPACITY_PERCENT = 5;
         />
       </label>
     </fieldset>
+    <fieldset class="scale">
+      <legend>Scale</legend>
+      <app-square-scale-fields
+        label="Map square"
+        [scale]="actions.square()"
+        [disabled]="!map()"
+        (committed)="setSquare($event)"
+      />
+      @if (squareProblem()) {
+        <p class="problem">{{ squareProblem() }}</p>
+      }
+      @if (map()?.scale) {
+        <button
+          type="button"
+          class="small"
+          title="Measure this map with the campaign's squares again, as set on the Campaign page"
+          (click)="resetSquare()"
+        >
+          Campaign's
+        </button>
+      } @else {
+        <p class="scale-note">
+          The campaign's, until you give this map its own: a land, a ship's deck.
+        </p>
+      }
+    </fieldset>
     <fieldset class="hatching" [class.off]="!hatchingOn()">
       <legend>Dyson hatching</legend>
       <label
@@ -445,7 +488,8 @@ export const MIN_OPACITY_PERCENT = 5;
     fieldset.hatching.off label:not(.check) {
       opacity: 0.45;
     }
-    .hatching-note {
+    .hatching-note,
+    .scale-note {
       margin: 0;
       font-size: var(--text-sm);
       color: var(--muted);
@@ -497,6 +541,12 @@ export class MapPanel {
   protected readonly importing = signal(false);
   /** What was imported last, until another map is shown. */
   protected readonly imported = linkedSignal<string | undefined, string | null>({
+    source: this.mapId,
+    computation: () => null,
+  });
+
+  /** Why the square typed last was not saved, until another is or the map changes. */
+  protected readonly squareProblem = linkedSignal<string | undefined, string | null>({
     source: this.mapId,
     computation: () => null,
   });
@@ -786,6 +836,21 @@ export class MapPanel {
 
   protected readonly checkedOf = checkedOf;
   protected readonly numberOf = numberOf;
+
+  /** Gives the map its own square, as typed; one the server would refuse is not sent, and the panel says why. */
+  protected setSquare(scale: SquareScale): void {
+    const problem = problemOf(scale);
+    this.squareProblem.set(problem);
+    if (!problem) {
+      this.actions.setScale({ size: scale.size, unit: scale.unit.trim() });
+    }
+  }
+
+  /** Measures the map with the campaign's squares again. */
+  protected resetSquare(): void {
+    this.squareProblem.set(null);
+    this.actions.setScale(null);
+  }
 
   protected apply(): void {
     if (this.canApply()) {

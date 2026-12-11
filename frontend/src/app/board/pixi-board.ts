@@ -9,7 +9,7 @@ import {
 } from 'pixi.js';
 import { fetchPicture } from '../core/picture-fetch';
 import { DEFAULT_ERASE_COLORS, EraseColors } from '../core/settings.service';
-import type { WallCap, WallThickness } from '../core/models';
+import type { Measure, WallCap, WallThickness } from '../core/models';
 // Pixi compiles shader code with new Function unless this is loaded; the Content-Security-Policy forbids that.
 import 'pixi.js/unsafe-eval';
 import { Bounds } from './board-growth';
@@ -27,11 +27,13 @@ import { FogLayer } from './pixi/fog-layer';
 import { HatchingLayer } from './pixi/hatching-layer';
 import { LightLayer } from './pixi/light-layer';
 import { MapLayer } from './pixi/map-layer';
+import { MeasureContext, MeasureLayer } from './pixi/measure-layer';
 import { ModifierKeys } from './pixi/modifier-keys';
 import { NoteLayer } from './pixi/note-layer';
 import { ObjectLayer } from './pixi/object-layer';
 import { PingHold } from './pixi/ping-hold';
 import { PingLayer } from './pixi/ping-layer';
+import { Ruler } from './pixi/ruler';
 import { SegmentTool } from './pixi/segment-tool';
 import { StrokeLayer } from './pixi/stroke-layer';
 import { TokenLayer } from './pixi/token-layer';
@@ -128,6 +130,10 @@ export class PixiBoard {
   private readonly turning: Turning;
   private readonly segments: SegmentTool;
   private readonly pings: PingLayer;
+  private readonly measures: MeasureLayer;
+  private readonly ruler: Ruler;
+  /** The next tool change keeps the viewer's measure: the held ruler key let go of gives the tool back. */
+  private keepMeasure = false;
   private readonly pingHold: PingHold;
   private readonly keys: ModifierKeys;
   private readonly canvasMoves: CanvasMoves;
@@ -147,6 +153,7 @@ export class PixiBoard {
    */
   private readonly renderScheduler = new RenderScheduler(() => {
     this.pings.draw();
+    this.measures.draw();
     this.app.render();
   });
 
@@ -201,6 +208,14 @@ export class PixiBoard {
     this.turning = new Turning(board, this.tokens, this.objects);
     this.segments = new SegmentTool(board, this.preview);
     this.pings = new PingLayer(this.view, this.renderScheduler, () => this.mapId);
+    this.measures = new MeasureLayer(
+      this.view,
+      this.renderScheduler,
+      () => this.mapId,
+      () => this.measureContext(),
+      () => this.ruler.showToPlayers(),
+    );
+    this.ruler = new Ruler(board, this.measures);
     this.pingHold = new PingHold(board, (press) => this.pointer.pingFromHold(press));
     this.keys = new ModifierKeys(host, this.viewer, {
       shiftChanged: () => {
@@ -226,6 +241,8 @@ export class PixiBoard {
       boxSelect: this.boxSelect,
       wallDrag: new WallDrag(board, this.preview, this.walls),
       strokeDrag: new StrokeDrag(board, this.preview, this.strokes),
+      ruler: this.ruler,
+      measures: this.measures,
       updateOverhead: () => this.updateOverhead(),
     });
   }
@@ -285,6 +302,11 @@ export class PixiBoard {
     // Releasing a held eraser ends its drag, and must not hand it a pen; a floor press under way ends too.
     if (changed) {
       this.pointer.toolChanged();
+      // Another tool taken takes the viewer's measure away, unless it is the held ruler key giving the tool back.
+      if (!this.keepMeasure) {
+        this.ruler.clear();
+      }
+      this.keepMeasure = false;
     }
     if (changed || !isChainTool(tool)) {
       this.segments.end();
@@ -443,6 +465,44 @@ export class PixiBoard {
   }
 
   /**
+   * Shows another's measure on the map shown, in their color with their name, or takes it away (no points). One for
+   * another map is left: it shows when it moves on after that map is shown.
+   */
+  showMeasure(mapId: string, measure: Measure, color: string, name: string): void {
+    if (mapId !== this.mapId) {
+      return;
+    }
+    const { fromX, fromY, toX, toY } = measure;
+    if (fromX === null || fromY === null || toX === null || toY === null) {
+      this.measures.remove(measure.participantId);
+      return;
+    }
+    this.measures.set(measure.participantId, {
+      mapId,
+      line: { fromX, fromY, toX, toY },
+      ended: measure.ended,
+      shown: measure.shown,
+      color,
+      name,
+    });
+  }
+
+  /** Takes the viewer's measure away, under way or let go of (Escape). Whether there was one. */
+  clearMeasure(): boolean {
+    return this.pointer.clearMeasure();
+  }
+
+  /** How many measures the viewer started, so the held ruler key can tell a hold that measured from a tap. */
+  measureStarts(): number {
+    return this.ruler.starts();
+  }
+
+  /** The next tool change keeps the viewer's measure: the held ruler key, let go of, gives the tool back. */
+  keepMeasureOnToolChange(): void {
+    this.keepMeasure = true;
+  }
+
+  /**
    * Says how far the panels lie over the board from its left and right edges, so that what is centred or fitted from
    * now on is so in the part they leave in sight. The map stays where it is.
    */
@@ -537,11 +597,15 @@ export class PixiBoard {
     this.pingHold.cancel();
     this.pointer.dropMenuPress();
     this.pings.dropAll();
+    // The map may be hidden from the viewer now: a word of a measure on it would be refused.
+    this.ruler.forget();
+    this.measures.dropAll();
     this.mapId = null;
     this.lastState = null;
     this.hatching.sync(null);
     this.world.visible = false;
     this.pings.layer.visible = false;
+    this.measures.layer.visible = false;
     this.requestRender();
   }
 
@@ -551,6 +615,7 @@ export class PixiBoard {
     }
     this.world.visible = true;
     this.pings.layer.visible = true;
+    this.measures.layer.visible = true;
     this.lastState = state;
     const viewer = this.viewer;
     viewer.isGm = state.isGm;
@@ -607,8 +672,10 @@ export class PixiBoard {
   destroy(): void {
     this.destroyed = true;
     this.renderScheduler.destroy();
-    // A still ping's timer would otherwise come back to a board that is gone.
+    // A still ping's timer would otherwise come back to a board that is gone, and so would a measure's.
     this.pings.destroy();
+    this.ruler.forget();
+    this.measures.destroy();
     this.pingHold.cancel();
     this.keys.destroy();
     this.canvasMoves.destroy();
@@ -638,7 +705,9 @@ export class PixiBoard {
     }
     if (this.mapId !== null) {
       this.pointer.finishDrags(); // while mapId is still the map they are on
+      this.ruler.clear(); // the viewer's measure goes from the map it is on
     }
+    this.measures.dropOthers();
     this.mapId = mapId;
     this.pingHold.cancel();
     this.pointer.reset();
@@ -700,11 +769,12 @@ export class PixiBoard {
       this.areas.layer,
       this.floorEditor.layer,
       this.pings.layer,
+      this.measures.layer,
     ].forEach(markUi);
     // Under the interactive stage every visible shape catches the pointer; the preview only draws, so presses go
     // through to the objects and tokens beneath.
     this.preview.eventMode = 'none';
-    app.stage.addChild(world, this.pings.layer);
+    app.stage.addChild(world, this.measures.layer, this.pings.layer);
     // Pixi gets the graphics back after the browser took them away, but only draws again when asked.
     app.canvas.addEventListener('webglcontextrestored', this.onContextRestored);
     this.keys.listen();
@@ -731,6 +801,20 @@ export class PixiBoard {
     this.hatching.fitToZoom();
     this.turning.updateHandle();
     this.requestRender();
+  }
+
+  /** How distances count on the map shown, and the tokens being dragged, for the measures drawn; none without a map. */
+  private measureContext(): MeasureContext | null {
+    const state = this.lastState;
+    if (!state) {
+      return null;
+    }
+    return {
+      square: state.square,
+      diagonals: state.diagonals,
+      private: state.measuresPrivate,
+      moves: this.tokens.moves(state.othersDrags),
+    };
   }
 
   /** The pictures over the tokens follow their objects, and turn see-through over the tokens shown. */

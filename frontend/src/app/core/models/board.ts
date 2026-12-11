@@ -1,4 +1,5 @@
 import { Combat, CombatLogLine } from './combat';
+import { SquareScale } from './distances';
 import { SheetInput, WeaponType } from './sheet';
 
 export type TokenType = 'PC' | 'NPC';
@@ -292,6 +293,11 @@ export interface MapInfo {
   hatching?: boolean;
   /** The color the hatching is drawn in, as #rrggbb; null or missing for the colors of the walls it lies along. */
   hatchingColor?: string | null;
+  /**
+   * How long a square of this map is, for a map of another scale than the campaign's (a land, a ship's deck); null or
+   * missing: the campaign's (SessionSettings.distances).
+   */
+  scale?: SquareScale | null;
   /** The place of the map's tab, lowest leftmost. */
   sortOrder: number;
 }

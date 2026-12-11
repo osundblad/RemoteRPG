@@ -1,5 +1,6 @@
 import { afterNextRender, Component, ElementRef, inject, input, output } from '@angular/core';
 import { MapObject, MAX_VISION_RADIUS, UpdateObjectCommand } from '../../../core/models';
+import { lengthText } from '../../distances';
 import { readNumberField } from '../../../core/number-field';
 import { BoardActions } from '../../../pages/board/board-actions';
 import { ImageColorSelector } from '../../image-color-selector';
@@ -197,8 +198,13 @@ export function objectCommand(
         Darkness
       </label>
       @if (o.visionLimit !== null) {
-        <label class="field"
-          >Vision inside (squares)
+        <label class="field">
+          <span
+            >Vision inside (squares)
+            @if (lengthText(o.visionLimit, actions.square()); as length) {
+              <span class="length">· {{ length }}</span>
+            }
+          </span>
           <input
             type="number"
             min="0"
@@ -213,6 +219,7 @@ export function objectCommand(
           label="Gives light"
           title="On a dark map it lights what is around it, also while the object is hidden"
           [light]="o.light ?? null"
+          [square]="actions.square()"
           (lightChange)="actions.updateObject(command(o, { light: $event }))"
         />
       }
@@ -243,6 +250,7 @@ export class ObjectEditor {
 
   /** Changes, turns and pictures the object, and searches the object images for reusing an existing picture. */
   protected readonly actions = inject(BoardActions);
+  protected readonly lengthText = lengthText;
 
   protected readonly maxVision = MAX_VISION_RADIUS;
   /** The rotation field steps by the angle Alt snaps a turn to. */

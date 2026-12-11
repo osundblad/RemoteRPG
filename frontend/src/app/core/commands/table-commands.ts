@@ -67,6 +67,21 @@ export class TableCommands {
     this.store.sendToMap('ping', { x, y, pull: pull && this.store.seesAsGm() });
   }
 
+  /**
+   * Measures with the ruler on a map, from one point to another (board pixels), or with no points takes the measure
+   * away. {@code ended} once let go of. A player's measure is shown to everybody; a GM's only with {@code shown}, which
+   * the server decides by the real role.
+   */
+  measure(
+    mapId: string,
+    line: { fromX: number; fromY: number; toX: number; toY: number } | null,
+    ended: boolean,
+    shown: boolean,
+  ): void {
+    const points = line ?? { fromX: null, fromY: null, toX: null, toY: null };
+    this.store.sendToMap('measure', { ...points, ended, shown }, mapId);
+  }
+
   /** A player asks to jump to where the GM is looking. The GM answers with {@link publishGmView}. */
   requestGmView(): void {
     this.store.send('gm-view/request');
