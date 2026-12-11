@@ -66,14 +66,22 @@ describe('templateArea', () => {
       expect(picture(area({ shape: 'CIRCLE' }, TRUE))).toEqual(octagon);
     });
 
-    it('grows out from the footprint of the PC or NPC it starts from, leaving its squares out', () => {
-      // A token of one square in square (10, 10), 1 square round it.
+    it('is round the middle of the PC or NPC it starts from, as far beyond its edge as its size, leaving its squares out', () => {
+      // A token of one square in square (10, 10), 1 square round it: 1½ from its middle.
       const one = area({ shape: 'CIRCLE', origin: { ...at(10.5, 10.5), size: 1 }, size: 1 });
       expect(picture(one)).toEqual(['###', '#.#', '###']);
-      // A token of 3×3: "within 1 square of the dragon" is the ring round it, 5×5 less its 3×3.
+      // A token of 3×3, 1 square round it: 2½ from its middle, which leaves the corners out (less than half inside).
       const dragon = area({ shape: 'CIRCLE', origin: { ...at(11.5, 11.5), size: 3 }, size: 1 });
+      expect(picture(dragon)).toEqual(['.###.', '#...#', '#...#', '#...#', '.###.']);
+    });
+
+    it('counts from the footprint of the PC or NPC as the ruler does under "alternate"', () => {
+      // "Within 1 square of the dragon" is the ring round it, 5×5 less its 3×3: the first diagonal counts 1.
+      const dragon = area(
+        { shape: 'CIRCLE', origin: { ...at(11.5, 11.5), size: 3 }, size: 1 },
+        ALTERNATE,
+      );
       expect(picture(dragon)).toEqual(['#####', '#...#', '#...#', '#...#', '#####']);
-      expect(dragon.squares).toHaveLength(16);
     });
 
     it('keeps the token’s squares out with true distance too', () => {
@@ -119,13 +127,36 @@ describe('templateArea', () => {
       }
     });
 
-    it('starts at the edge of the token it is pressed on, which is not in it', () => {
+    it('starts on the edge of the token it is pressed on, the way it points, which is not in it', () => {
       const dragon = { ...at(11.5, 11.5), size: 3, tokenId: 'dragon' };
       expect(apexOf(dragon, at(30, 11.5), S)).toEqual(at(13, 11.5));
-      expect(apexOf(dragon, at(30, 30), S)).toEqual(at(13, 13));
       const cone = area({ shape: 'CONE', origin: dragon, toward: at(30, 11.5), size: 2 });
       expect(cone.squares.every((s) => s.col >= 13)).toBe(true);
       expect(cone.keys.has('13,11')).toBe(true);
+      // Pointing down and right, its point is in the dragon's corner square, which it leaves out.
+      const diagonal = area({ shape: 'CONE', origin: dragon, toward: at(30, 30), size: 3 });
+      expect(diagonal.keys.has('12,12')).toBe(false);
+      expect(diagonal.keys.has('13,13')).toBe(true);
+    });
+
+    it('starts half the token across from its middle, exactly the way it points, wherever the token stands', () => {
+      // Half a square out from a token of one square, one from one of 2×2: nothing snapped to the squares.
+      for (const [origin, out] of [
+        [{ ...at(10.5, 10.5), size: 1 }, 0.5],
+        [{ ...at(11, 11), size: 2 }, 1],
+        [{ ...at(10.3, 10.8), size: 1 }, 0.5],
+      ] as const) {
+        for (const degrees of [0, 20, 45, 110, -150]) {
+          const angle = (degrees * Math.PI) / 180;
+          const toward = {
+            x: origin.x + Math.cos(angle) * 6 * S,
+            y: origin.y + Math.sin(angle) * 6 * S,
+          };
+          const apex = apexOf(origin, toward, S);
+          expect((apex.x - origin.x) / S).toBeCloseTo(Math.cos(angle) * out);
+          expect((apex.y - origin.y) / S).toBeCloseTo(Math.sin(angle) * out);
+        }
+      }
     });
 
     it('is measured with true distance by its true length', () => {
@@ -276,6 +307,13 @@ describe('templateSize', () => {
     const dragon = { ...at(11.5, 11.5), size: 3 };
     expect(templateSize('CIRCLE', dragon, at(14.5, 11.5), EACH, S, false)).toBe(2);
     expect(templateSize('CONE', dragon, at(14.5, 11.5), EACH, S, false)).toBe(2);
+    // Down and right, 4 squares from the dragon's middle each way: 5.66 away, 4.16 beyond its edge; the cone's point
+    // is 1.5 out on the diagonal.
+    expect(templateSize('CIRCLE', dragon, at(15.5, 15.5), EACH, S, false)).toBe(4);
+    expect(templateSize('CONE', dragon, at(15.5, 15.5), EACH, S, false)).toBe(4);
+    expect(templateSize('CIRCLE', dragon, at(15.5, 15.5), EACH, S, true)).toBeCloseTo(
+      4 * Math.SQRT2 - 1.5,
+    );
   });
 
   it('is as far as the pointer really is when each diagonal counts 1, so the shape drawn reaches it', () => {
@@ -316,20 +354,28 @@ describe('templateShape', () => {
     }
   });
 
-  it('is round the footprint of the PC or NPC it starts from, its corners rounded', () => {
+  it('is a circle round the middle of the PC or NPC it starts from, as far beyond its edge as its size', () => {
     const shape = templateShape(
       { shape: 'CIRCLE', origin: { ...at(11.5, 11.5), size: 3 }, toward: at(0, 0), size: 2 },
       EACH,
       S,
     );
-    const xs = shape.map((p) => p.x / S);
-    expect(Math.min(...xs)).toBeCloseTo(8);
-    expect(Math.max(...xs)).toBeCloseTo(15);
-    // Every point 2 squares from the footprint, columns and rows 10 to 12.
+    // 2 squares beyond the edge of a token of 3×3: 3½ from its middle.
     for (const p of shape) {
-      const dx = Math.max(10 - p.x / S, 0, p.x / S - 13);
-      const dy = Math.max(10 - p.y / S, 0, p.y / S - 13);
-      expect(Math.hypot(dx, dy)).toBeCloseTo(2);
+      expect(far(p, at(11.5, 11.5))).toBeCloseTo(3.5);
+    }
+  });
+
+  it('has a cone from a PC or NPC start on its edge, the way it points', () => {
+    const origin = { ...at(10.5, 10.5), size: 1 };
+    const toward = {
+      x: origin.x + Math.cos(Math.PI / 6) * 4 * S,
+      y: origin.y + Math.sin(Math.PI / 6) * 4 * S,
+    };
+    const [apex, ...arc] = templateShape({ shape: 'CONE', origin, toward, size: 4 }, EACH, S);
+    expect(far(apex, origin)).toBeCloseTo(0.5);
+    for (const p of arc) {
+      expect(far(p, apex)).toBeCloseTo(4);
     }
   });
 
