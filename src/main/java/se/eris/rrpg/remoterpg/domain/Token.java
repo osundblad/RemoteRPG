@@ -47,6 +47,9 @@ public class Token {
 
     private UUID imageId;
 
+    /** How many squares across it is: ½, 1, 2, 3 or 4 (see {@link TokenSize}). */
+    private double size = TokenSize.DEFAULT;
+
     /** How far this token sees, in board grid cells; only PC tokens provide vision. */
     private int visionRadius;
 

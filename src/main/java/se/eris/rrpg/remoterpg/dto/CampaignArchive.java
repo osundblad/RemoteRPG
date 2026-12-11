@@ -289,17 +289,18 @@ public record CampaignArchive(
      * could be turned; those tokens face up. {@code acted} is missing from archives made before turns were tracked;
      * those tokens have not acted. {@code states} is missing from archives made before PC/NPC states. {@code darkSight}
      * and {@code light} are missing from archives made before light; those tokens have none. {@code id} names the token
-     * for the map's fight; missing from archives made before fights.
+     * for the map's fight; missing from archives made before fights. {@code size} is how many squares across it is
+     * (see TokenSize); missing from archives made before token sizes, whose tokens are 1 square across.
      */
     public record TokenEntry(TokenType type, String label, String description, double x, double y, String color,
                              UUID imageId, int visionRadius, Instant createdAt, Boolean revealed, UUID characterId,
                              Double rotation, Boolean acted, List<TokenStateEntry> states, Integer darkSight,
-                             Light light, UUID id) {
+                             Light light, UUID id, Double size) {
 
         /** The token in these states, without its character's sheet; an NPC hidden. */
         public TokenEntry fresh(List<TokenStateEntry> states, boolean acted) {
             return new TokenEntry(type, label, description, x, y, color, imageId, visionRadius, createdAt, false, null,
-                    rotation, acted, states, darkSight, light, id);
+                    rotation, acted, states, darkSight, light, id, size);
         }
     }
 

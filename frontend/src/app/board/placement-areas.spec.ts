@@ -8,6 +8,7 @@ import {
   objectRect,
   onBoard,
   placementAreas,
+  tokenFootprint,
   tokenKind,
   tokenRect,
 } from './placement-areas';
@@ -149,6 +150,30 @@ describe('objectRect', () => {
     const turned = objectRect({ x: 0, y: 0, width: 2, height: 1, rotation: 90 });
     expect(turned.width).toBeCloseTo(S);
     expect(turned.height).toBeCloseTo(2 * S);
+  });
+});
+
+describe('tokenRect and tokenFootprint', () => {
+  it('are the squares a token takes, a ½ token still its one', () => {
+    expect(tokenRect({ x: 35, y: 35 })).toEqual({ x: 0, y: 0, width: S, height: S });
+    expect(tokenRect({ x: 35, y: 35, size: 0.5 })).toEqual({ x: 0, y: 0, width: S, height: S });
+    expect(tokenRect({ x: 140, y: 140, size: 2 })).toEqual({
+      x: 70,
+      y: 70,
+      width: 2 * S,
+      height: 2 * S,
+    });
+    expect(tokenFootprint(undefined)).toEqual({ width: 1, height: 1 });
+    expect(tokenFootprint(0.5)).toEqual({ width: 1, height: 1 });
+    expect(tokenFootprint(3)).toEqual({ width: 3, height: 3 });
+  });
+
+  it('put a big token down on whole squares, beside what is there', () => {
+    const area = { x: 0, y: 0, width: 4 * S, height: 2 * S };
+    const occupied = [tokenRect({ x: 35, y: 35 })];
+    expect(areaSpots(area, board(20, 20), [tokenFootprint(2)], occupied)).toEqual([
+      { x: 140, y: 70 },
+    ]);
   });
 });
 

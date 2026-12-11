@@ -423,6 +423,16 @@ describe('geometry', () => {
     expect(tokenDrop(80, 100, 'GRID', true, 70)).toEqual({ x: 105, y: 105 });
   });
 
+  it('drops a token an even number of squares across on the nearest grid corner, so it covers whole squares', () => {
+    expect(tokenDrop(100, 30, 'GRID', false, 70, 2)).toEqual({ x: 70, y: 0 });
+    expect(tokenDrop(110, 120, 'GRID', false, 70, 4)).toEqual({ x: 140, y: 140 });
+    expect(tokenDrop(100, 30, 'GRID', false, 70, 3)).toEqual({ x: 105, y: 35 });
+    expect(tokenDrop(100, 30, 'GRID', false, 70, 0.5)).toEqual({ x: 105, y: 35 });
+    // Half grid and anywhere are the same whatever the size.
+    expect(tokenDrop(50, 20, 'HALF', false, 70, 2)).toEqual({ x: 35, y: 35 });
+    expect(tokenDrop(50, 20, 'FREE', false, 70, 4)).toEqual({ x: 50, y: 20 });
+  });
+
   it("puts tokens down by the map's own placement, else by the campaign's from before, else anywhere", () => {
     expect(tokenSnapOf({ tokenSnap: 'HALF' }, { tokenSnap: 'GRID' })).toBe('HALF');
     expect(tokenSnapOf({ tokenSnap: 'FREE' }, { tokenSnap: 'GRID' })).toBe('FREE');

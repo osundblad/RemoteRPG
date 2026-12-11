@@ -1,0 +1,63 @@
+package se.eris.rrpg.remoterpg.domain;
+
+import java.util.Set;
+import java.util.function.BiPredicate;
+
+import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
+
+/**
+ * How many squares across a PC or NPC token is: ½, 1 (the default), 2, 3 or 4. Its footprint is {@link #across} squares
+ * each way, its centre in the footprint's middle: what snapping, the fog's view of it and measuring go by. A ½ token
+ * still takes its one square. It sees and shines {@link #extraReach} further than a token of size 1, from its centre,
+ * so that a range counts from its edge.
+ */
+public final class TokenSize {
+
+    /** The size of a token that was given none. */
+    public static final double DEFAULT = 1;
+
+    private static final Set<Double> SIZES = Set.of(0.5, 1.0, 2.0, 3.0, 4.0);
+
+    private TokenSize() {
+    }
+
+    /** Whether a token may have this size. */
+    public static boolean valid(double size) {
+        return SIZES.contains(size);
+    }
+
+    /** How many squares across its footprint is: a ½ token takes one square. */
+    public static int across(double size) {
+        return (int) Math.max(1, size);
+    }
+
+    /** How much further than a token of size 1 one of this size sees and shines, in squares: none for ½ and 1. */
+    public static double extraReach(double size) {
+        return Math.max(0, (size - 1) / 2);
+    }
+
+    /**
+     * Whether {@code test} holds for the centre of any square of the footprint of a token of this size centred at
+     * ({@code x}, {@code y}); for a token of one square, its own centre.
+     */
+    public static boolean anySquareCentre(double x, double y, double size, BiPredicate<Double, Double> test) {
+        int across = across(size);
+        double first = -(across - 1) / 2.0 * SQUARE;
+        for (int i = 0; i < across; i++) {
+            for (int j = 0; j < across; j++) {
+                if (test.test(x + first + i * SQUARE, y + first + j * SQUARE)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Where a token's centre goes on one axis (x or y) when it changes size: its footprint's top left stays where it is,
+     * so it grows to the right and down, and shrinking back puts it back where it was.
+     */
+    public static double resized(double centre, double from, double to) {
+        return centre + (across(to) - across(from)) * SQUARE / 2.0;
+    }
+}

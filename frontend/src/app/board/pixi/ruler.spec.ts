@@ -102,6 +102,24 @@ describe('Ruler', () => {
     expect(layer.aimAt()).toBeNull();
   });
 
+  it('rings a token of more than a square before a press, and measures from its square nearest the other end', () => {
+    // A 2 by 2 ogre on the corner (140, 140): its squares' middles are 105 and 175 each way.
+    const { ruler, layer } = setup({ tokens: [token({ id: 'ogre', x: 140, y: 140, size: 2 })] });
+    const aimRadius = () => (layer as unknown as { aim: { radius: number } | null }).aim?.radius;
+
+    ruler.aim({ x: 190, y: 120 }, false);
+    expect(layer.aimAt()).toEqual({ x: 140, y: 140 });
+    expect(aimRadius()).toBe(56);
+    ruler.aim({ x: 10, y: 20 }, false);
+    expect(aimRadius()).toBe(0);
+
+    ruler.start({ x: 190, y: 120 }, false);
+    ruler.follow({ x: 500, y: 150 }, false);
+    expect(layer.get(MY_MEASURE)?.line).toEqual({ fromX: 175, fromY: 175, toX: 525, toY: 175 });
+    ruler.follow({ x: 20, y: 400 }, false);
+    expect(layer.get(MY_MEASURE)?.line).toEqual({ fromX: 105, fromY: 175, toX: 35, toY: 385 });
+  });
+
   it('sends the end at most every 40 ms, and the latest one when the pointer stops', () => {
     const { ruler, sent } = setup();
     ruler.start({ x: 35, y: 35 }, false);

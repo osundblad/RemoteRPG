@@ -1,6 +1,12 @@
 import { BoardPoint, placeEnds, RulerEnd, rulerEnd } from '../distances';
 import type { MeasureLine } from './board-api';
-import { BoardContext, DRAG_SEND_INTERVAL_MS, GRID_SIZE, TOKEN_RADIUS } from './board-context';
+import {
+  BoardContext,
+  DRAG_SEND_INTERVAL_MS,
+  GRID_SIZE,
+  TOKEN_RADIUS,
+  tokenRadius,
+} from './board-context';
 import { MeasureLayer, MY_MEASURE } from './measure-layer';
 
 /**
@@ -116,7 +122,8 @@ export class Ruler {
 
   /**
    * The pointer moved over the board with the ruler in hand and no measure under way: the dot goes where a measure
-   * pressed there would start.
+   * pressed there would start; on a token of more than a square, a ring goes round it, since the measure starts from
+   * whichever of its squares is nearest the other end.
    */
   aim(point: BoardPoint, free: boolean): void {
     if (this.live) {
@@ -124,8 +131,13 @@ export class Ruler {
     }
     this.aimed = point;
     const end = this.pick(point, free);
+    const color = this.board.state()?.measureColor ?? '#ffffff';
+    if ((end.size ?? 1) > 1) {
+      this.layer.setAim(end, color, tokenRadius(end.size));
+      return;
+    }
     const [at] = placeEnds(end, end, GRID_SIZE);
-    this.layer.setAim(at, this.board.state()?.measureColor ?? '#ffffff');
+    this.layer.setAim(at, color);
   }
 
   /** The pointer left the board, or another tool is in hand: no dot. */

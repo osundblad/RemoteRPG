@@ -73,7 +73,7 @@ public final class Rows {
     public record TokenRow(UUID id, UUID characterId, UUID sessionId, UUID mapId, String type, String label, double x,
                            double y, double rotation, String color, UUID ownerParticipantId, UUID imageId,
                            int visionRadius, int darkSight, String light, boolean revealed, boolean acted,
-                           Instant createdAt) {
+                           Instant createdAt, double size) {
     }
 
     /** A state of a token; {@code sortOrder} keeps the token's states in the order they were set. */

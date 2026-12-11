@@ -22,7 +22,10 @@ import { sheetFromYaml } from '../../core/sheet-yaml';
 import { SettingsService } from '../../core/settings.service';
 import { BoardActions } from '../../pages/board/board-actions';
 import { ImageColorSelector } from '../image-color-selector';
+import { lengthText } from '../distances';
+import { tokenSizeChoices } from '../token-size-choices';
 import { InfoTip } from '../../ui/info-tip';
+import { SegmentedControl } from '../../ui/segmented-control';
 import { StickyActions } from '../../ui/sticky-actions';
 import { checkedOf, valueOf } from '../../ui/dom-events';
 
@@ -44,7 +47,7 @@ export interface NewTokenStart {
  */
 @Component({
   selector: 'app-add-token-panel',
-  imports: [ImageColorSelector, InfoTip, StickyActions],
+  imports: [ImageColorSelector, InfoTip, SegmentedControl, StickyActions],
   template: `
     @if (copying()) {
       <fieldset class="import">
@@ -115,6 +118,20 @@ export interface NewTokenStart {
             (keydown.enter)="canSubmit() && submit()"
           />
         </label>
+        <div class="field" title="How many squares across each token added is">
+          <span
+            >Size (squares)
+            @if (lengthText(size(), actions.square()); as length) {
+              <span class="length">· {{ length }}</span>
+            }
+          </span>
+          <app-segmented-control
+            label="Token size"
+            [options]="sizeChoices()"
+            [value]="size()"
+            (picked)="size.set($event)"
+          />
+        </div>
         @if (isGm() && type() === 'PC') {
           <label class="field"
             >Controlled by
@@ -265,6 +282,14 @@ export class AddTokenPanel {
     computation: (start, previous) => start?.owner ?? previous?.value ?? null,
   });
   protected readonly ownerChoice = computed(() => this.owner() ?? this.players()[0]?.id ?? '');
+  /** How many squares across the tokens added are: 1 again with each button that opens the form. */
+  protected readonly size = linkedSignal<NewTokenStart | null, number>({
+    source: this.start,
+    computation: () => 1,
+  });
+  /** The sizes to pick from, with how wide each is on this map. */
+  protected readonly sizeChoices = computed(() => tokenSizeChoices(this.actions.square()));
+  protected readonly lengthText = lengthText;
 
   /** A new picture to upload, or an existing token image to reuse; only one is kept at a time (GM only). */
   protected image: File | null = null;
@@ -352,6 +377,7 @@ export class AddTokenPanel {
       image: gm ? this.image : null,
       imageId: gm ? this.imageId : null,
       sheet: this.sheet(),
+      size: this.size(),
     });
     this.label.set('');
     this.description.set('');

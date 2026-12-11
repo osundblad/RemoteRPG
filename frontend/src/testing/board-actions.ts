@@ -93,6 +93,7 @@ export function boardActionsDouble(): BoardActionsDouble {
     importTokens: vi.fn(),
     editToken: vi.fn(),
     setTokenColor: vi.fn(),
+    setTokenSize: vi.fn(),
     setTokenPicture: vi.fn(done),
     setTokenImage: vi.fn(),
     clearTokenPicture: vi.fn(),

@@ -296,6 +296,11 @@ export class BoardActions {
     this.tokens.setTokenColor(tokenId, color);
   }
 
+  /** How many squares across the token is to be: the GM, or a player for a token they control. */
+  setTokenSize(tokenId: string, size: number): void {
+    this.tokens.setTokenSize(tokenId, size);
+  }
+
   /** Uploads a picture file and makes it the token's picture. */
   setTokenPicture(tokenId: string, file: File): Promise<void> {
     return this.tokens.setTokenPicture(tokenId, file);

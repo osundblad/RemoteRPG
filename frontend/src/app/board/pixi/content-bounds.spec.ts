@@ -28,6 +28,12 @@ describe('content bounds', () => {
       notes: [{ x: 300, y: 200 } as Note],
     });
     expect(bounds).toEqual({ minX: 72, minY: 72, maxX: 315, maxY: 219 });
+    expect(contentBoundsOf({ ...empty, tokens: [{ x: 100, y: 100, size: 3 } as Token] })).toEqual({
+      minX: 16,
+      minY: 16,
+      maxX: 184,
+      maxY: 184,
+    });
   });
 
   it('covers the walls and every point of the drawings', () => {

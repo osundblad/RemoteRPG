@@ -553,6 +553,42 @@ class ArchiveTests {
     }
 
     @Test
+    void tokensComeBackTheirSize_andThoseFromArchivesMadeBeforeSizesAreOneSquare() throws IOException {
+        tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Ogre", null, 70, 70,
+                "#777777", null, null, null, 2.0));
+        tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Rat", null, 35, 35,
+                "#777777", null, null, null, 0.5));
+        byte[] archive = export(sessionId);
+        byte[] before = rewrite(archive, campaign -> {
+            campaign.get("maps").forEach(map -> map.get("tokens")
+                    .forEach(token -> ((ObjectNode) token).remove("size")));
+            return campaign;
+        });
+
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
+        SessionInfo older = importArchive(new ByteArrayInputStream(before));
+
+        assertThat(board(snapshots, new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM),
+                imported.sessionId()).maps().getFirst().tokens()).extracting(TokenDto::label, TokenDto::size)
+                .containsExactlyInAnyOrder(tuple("Ogre", 2.0), tuple("Rat", 0.5));
+        assertThat(board(snapshots, new ParticipantPrincipal(older.participantId(), older.sessionId(), Role.GM),
+                older.sessionId()).maps().getFirst().tokens()).extracting(TokenDto::size).containsOnly(1.0);
+    }
+
+    @Test
+    void aTokenOfASizeThereIsNoneOfIsRefused() throws IOException {
+        tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Ogre", null, 70, 70,
+                "#777777", null, null, null, 2.0));
+        byte[] archive = rewrite(export(sessionId), campaign -> {
+            campaign.get("maps").forEach(map -> map.get("tokens")
+                    .forEach(token -> ((ObjectNode) token).put("size", 7)));
+            return campaign;
+        });
+
+        refused(() -> importArchive(new ByteArrayInputStream(archive)), HttpStatus.BAD_REQUEST, "Size must be");
+    }
+
+    @Test
     void wallsFromArchivesMadeBeforeWallsHadEndsOfTheirOwnHaveRoundEnds() throws IOException {
         wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(0, 0, 210, 0, WallKind.WALL, null, null, null,
                 WallThickness.MEDIUM, WallCap.SQUARE));
@@ -748,7 +784,7 @@ class ArchiveTests {
                 new HitLocationDto.Box(0, 0, 1, 1));
         hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, List.of(humanoid, beast), false, false));
         UUID wolf = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Wolf", null, 35, 35,
-                "#777777", null, null, Dtos.sheetInput(Map.of(), Map.of(), new SheetInput.Hp(10, Map.of("7", 4)))))
+                "#777777", null, null, Dtos.sheetInput(Map.of(), Map.of(), new SheetInput.Hp(10, Map.of("7", 4))), null))
                 .token().id();
         UUID head = humanoid.locations().getLast().id();
         characterSheets.setCurrentHp(gm, sessionId, wolf, new SetCurrentHpRequest(head, 2));
@@ -918,7 +954,7 @@ class ArchiveTests {
         statValues.put("POW", 9);
         UUID orc = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Sheet orc", null, 35, 35,
                 "#00ff00", null, null, Dtos.sheetInput(statValues, Map.of("Dodge", 40),
-                Dtos.sheetInputHp(12, Map.of("Head", 4), 1, Map.of("Head", 2)), Map.of("Dodge", 3)))).token().id();
+                Dtos.sheetInputHp(12, Map.of("Head", 4), 1, Map.of("Head", 2)), Map.of("Dodge", 3)), null)).token().id();
         GearDto worn = characterSheets.setGear(gm, sessionId, orc, Dtos.sheetGear(dragonskin.id(), null, null))
                 .sheet().sheet().gear().getFirst();
         characterSheets.setGear(gm, sessionId, orc, Dtos.sheetGear(null, worn.id(), false));
@@ -1264,7 +1300,7 @@ class ArchiveTests {
                         t.color(), null, t.imageId() == null ? null : nameId(imageNames.get(t.imageId())),
                         t.visionRadius(), t.revealed(), null, t.rotation(), t.acted(),
                         t.states().stream().map(s -> new TokenStateDto(none, s.turnsLeft())).toList(), List.of(), List.of(),
-                        t.darkSight(), t.light())).toList(),
+                        t.darkSight(), t.light(), t.size())).toList(),
                 map.strokes().stream().map(s -> new StrokeDto(none, s.color(), s.width(), s.points(),
                         s.playerDrawn(), null)).toList(),
                 map.walls().stream().map(w -> new WallDto(none, w.x1(), w.y1(), w.x2(), w.y2(), w.kind(),

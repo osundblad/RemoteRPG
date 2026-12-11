@@ -1,4 +1,5 @@
 import type { TokenSnap } from '../core/models';
+import { footprintSquares } from '../core/token-size';
 
 /** Distance from point (px, py) to the segment (ax, ay)-(bx, by). */
 export function distanceToSegment(
@@ -705,8 +706,10 @@ export function tokenSnapOf(
 }
 
 /**
- * Where a token dragged to (x, y) is put down: where the GM's {@code snap} lets it, as the server does; when tokens go
- * anywhere, on the half-square grid while Alt is held.
+ * Where a token of {@code size} squares across dragged to (x, y) is put down: where the GM's {@code snap} lets it, as
+ * the server does; when tokens go anywhere, on the half-square grid while Alt is held. On the grid a token an even
+ * number of squares across goes on the nearest grid corner, so that it covers whole squares, as an odd one does in the
+ * middle of a square.
  */
 export function tokenDrop(
   x: number,
@@ -714,9 +717,12 @@ export function tokenDrop(
   snap: TokenSnap,
   alt: boolean,
   square: number,
+  size = 1,
 ): { x: number; y: number } {
   if (snap === 'GRID') {
-    return snapToSquareCentres(x, y, square);
+    return footprintSquares(size) % 2 === 0
+      ? { x: Math.round(x / square) * square, y: Math.round(y / square) * square }
+      : snapToSquareCentres(x, y, square);
   }
   return snap === 'HALF' || alt ? snapToHalfSquares(x, y, square) : { x, y };
 }

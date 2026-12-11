@@ -104,6 +104,52 @@ describe('AddTokenPanel', () => {
     ]);
   });
 
+  it('adds tokens of one square unless another size is picked, right under the name, for GM and player alike', () => {
+    for (const isGm of [true, false]) {
+      TestBed.resetTestingModule();
+      provideBoardActions();
+      const fixture = TestBed.createComponent(AddTokenPanel);
+      fixture.componentRef.setInput('isGm', isGm);
+      fixture.componentRef.setInput('players', [alice]);
+      fixture.componentRef.setInput('start', { mode: isGm ? 'NPC' : 'PC' });
+      fixture.detectChanges();
+      const emitted: NewToken[] = [];
+      providedBoardActions().addToken.mockImplementation(async (t) => void emitted.push(t));
+      const root = fixture.nativeElement as HTMLElement;
+      const segments = [
+        ...root.querySelectorAll<HTMLElement>(
+          'app-segmented-control[aria-label="Token size"] .segment',
+        ),
+      ];
+      const name = root.querySelector('input[aria-label=Name]') as HTMLInputElement;
+      // Right under the name: the next field there is.
+      expect(name.closest('label')!.nextElementSibling!.contains(segments[0])).toBe(true);
+      const add = (label: string) => {
+        name.value = label;
+        name.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+        fixture.detectChanges();
+      };
+
+      add('Pip');
+      segments[3].querySelector('input')!.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      add('Ogre');
+      add('Troll'); // the size picked stays for the next one added
+
+      expect(emitted.map((t) => [t.label, t.size])).toEqual([
+        ['Pip', 1],
+        ['Ogre', 3],
+        ['Troll', 3],
+      ]);
+      // A new press of New PC or New NPC starts at one square again.
+      fixture.componentRef.setInput('start', { mode: isGm ? 'NPC' : 'PC' });
+      fixture.detectChanges();
+      expect(root.querySelector('.segment.picked')!.textContent!.trim()).toBe('1');
+    }
+  });
+
   it('starts a new token with the first color of the token palette', () => {
     localStorage.clear();
     TestBed.inject(SettingsService).setPaletteColor('token', 0, '#abcdef');

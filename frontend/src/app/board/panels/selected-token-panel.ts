@@ -12,7 +12,9 @@ import {
   untracked,
 } from '@angular/core';
 import { DEFAULT_VISION_RADIUS, MAX_VISION_RADIUS, Participant, Token } from '../../core/models';
+import { sizeOf } from '../../core/token-size';
 import { lengthText } from '../distances';
+import { tokenSizeChoices } from '../token-size-choices';
 import { readNumberField } from '../../core/number-field';
 import { BoardActions } from '../../pages/board/board-actions';
 import { DescriptionView } from '../description-view';
@@ -20,19 +22,20 @@ import { ImageColorSelector } from '../image-color-selector';
 import { LightFields } from '../light-fields';
 import { valueOf } from '../../ui/dom-events';
 import { Icon } from '../../ui/icon';
+import { SegmentedControl } from '../../ui/segmented-control';
 import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
 
 /**
  * The selected token's name and type, with its character's formatted description, unless the sheet shows them; or, while
- * {@link editing}, its editor: name, color and picture, and for the GM the controlling player and vision of a PC. On dark maps
- * also the light it carries.
+ * {@link editing}, its editor: name, color, picture and size, and for the GM the controlling player and vision of a PC. On
+ * dark maps also the light it carries.
  * Players only edit tokens they control. The description is the character's, not the map's: it is edited in the sheet.
  * The pencil on the card, or a double-click (or F2) on its name, opens the editor; every field is saved as it changes,
  * and Done in the same corner, or Escape, closes it.
  */
 @Component({
   selector: 'app-selected-token-panel',
-  imports: [DescriptionView, ImageColorSelector, Icon, LightFields],
+  imports: [DescriptionView, ImageColorSelector, Icon, LightFields, SegmentedControl],
   host: { '(keydown.escape)': 'close($event)' },
   template: `
     @if (token(); as t) {
@@ -119,6 +122,23 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
             (cleared)="actions.clearTokenPicture(t.id)"
             (colorChange)="actions.setTokenColor(t.id, $event)"
           />
+          <div
+            class="field"
+            title="How many squares across it is. It grows to the right and down, keeping its top left corner."
+          >
+            <span
+              >Size (squares)
+              @if (lengthText(sizeOf(t), actions.square()); as length) {
+                <span class="length">· {{ length }}</span>
+              }
+            </span>
+            <app-segmented-control
+              label="Token size"
+              [options]="sizeChoices()"
+              [value]="sizeOf(t)"
+              (picked)="actions.setTokenSize(t.id, $event)"
+            />
+          </div>
           @if (dark()) {
             <app-light-fields
               label="Carries a light"
@@ -219,6 +239,9 @@ export class SelectedTokenPanel {
    */
   protected readonly actions = inject(BoardActions);
   protected readonly lengthText = lengthText;
+  protected readonly sizeOf = sizeOf;
+  /** The sizes to pick from, with how wide each is on this map. */
+  protected readonly sizeChoices = computed(() => tokenSizeChoices(this.actions.square()));
 
   /** Set while a text field has focus, so values echoed back by the server do not overwrite what is typed. */
   protected typing = false;

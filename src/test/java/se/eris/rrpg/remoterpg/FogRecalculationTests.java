@@ -159,14 +159,14 @@ class FogRecalculationTests {
         AwaitFog.done(fog);
         board(snapshots, gm, sessionId); // the token cache holds the PC west of the wall
         // Beyond the wall from where the PC stands: not in sight.
-        assertThat(fog.context(mapId).tokenVisible(TokenType.NPC, true, 420, 210)).isFalse();
+        assertThat(fog.context(mapId).tokenVisible(TokenType.NPC, true, 420, 210, 1)).isFalse();
 
         for (int x : new int[]{300, 360, 420}) {
             tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, x, 210, null, true));
         }
         AwaitFog.done(fog);
 
-        assertThat(fog.context(mapId).tokenVisible(TokenType.NPC, true, 420, 210)).isTrue();
+        assertThat(fog.context(mapId).tokenVisible(TokenType.NPC, true, 420, 210, 1)).isTrue();
         sql.clear();
         board(snapshots, gm, sessionId);
         assertThat(sql.statements()).noneMatch(statement -> statement.contains(" token "));
@@ -184,7 +184,7 @@ class FogRecalculationTests {
         fog.recalculateNow(mapId);
 
         assertThat(sql.statements()).noneMatch(statement -> statement.startsWith("select"));
-        assertThat(fog.context(mapId).tokenVisible(TokenType.NPC, true, 560, 210)).isTrue(); // past the wall now
+        assertThat(fog.context(mapId).tokenVisible(TokenType.NPC, true, 560, 210, 1)).isTrue(); // past the wall now
     }
 
     /** Resetting the exploration drops the stored fog; the next recalculation stores it again. */

@@ -95,7 +95,7 @@ public class PlayerFilter {
                 }
                 FogContext known = fog.context(mapId);
                 List<StateEndedDto> shown = event.statesEnded().stream()
-                        .filter(s -> known.tokenVisible(s.type(), s.revealed(), s.x(), s.y())).toList();
+                        .filter(s -> known.tokenVisible(s.type(), s.revealed(), s.x(), s.y(), s.size())).toList();
                 return shown.isEmpty() ? null : BoardEvent.statesEnded(mapId, shown);
             });
             // Ids of things gone, and a ping: nothing hidden in them
@@ -134,7 +134,7 @@ public class PlayerFilter {
      */
     private BoardEvent token(BoardEvent event, UUID mapId) {
         TokenDto token = event.token();
-        if (fog.context(mapId).tokenVisible(token.type(), token.revealed(), token.x(), token.y())) {
+        if (fog.context(mapId).tokenVisible(token.type(), token.revealed(), token.x(), token.y(), token.size())) {
             TokenDto shown = token.redacted(fog.stateTurnsHidden(mapId));
             return switch (event.type()) {
                 case TOKEN_ADDED -> BoardEvent.tokenAdded(mapId, shown);

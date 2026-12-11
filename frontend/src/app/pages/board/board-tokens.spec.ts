@@ -112,6 +112,49 @@ describe('BoardTokens', () => {
     ]);
   });
 
+  it('puts a big new NPC on whole free squares of its area, sending its size', async () => {
+    const { tokens, store } = setup();
+
+    await tokens.addToken({ ...newNpc, label: 'Ogre', image: null, size: 2 });
+
+    // Pip stands on the NPC area's second square: the first two squares free across are the third and fourth.
+    expect(store.addToken.mock.calls.map(([t]) => [t.label, t.size, t.x, t.y])).toEqual([
+      ['Ogre', 2, 210, 19 * 70],
+    ]);
+  });
+
+  it('copies a big token onto whole free squares, and the next beside it', () => {
+    const { tokens, store, maps } = setup();
+    maps.update((all) => [
+      all[0],
+      {
+        ...all[1],
+        tokens: [
+          { ...base, id: 'ogre', type: 'NPC', label: 'Ogre', size: 2 },
+          { ...base, id: 'rat', type: 'NPC', label: 'Rat', size: 0.5 },
+        ],
+      },
+    ]);
+
+    tokens.importTokens(['ogre', 'rat']);
+
+    expect(store.copyTokens).toHaveBeenCalledWith(['ogre', 'rat'], 400, 300, [
+      { x: 210, y: 19 * 70 },
+      { x: 35, y: 18 * 70 + 35 },
+    ]);
+  });
+
+  it('sends a new size with the rest of the token as it is', () => {
+    const { tokens, store } = setup();
+
+    tokens.setTokenSize('pip', 3);
+
+    expect(store.updateToken).toHaveBeenCalledWith(
+      { tokenId: 'pip', label: 'Pip', color: expect.any(String), imageId: null, size: 3 },
+      'm1',
+    );
+  });
+
   it('removes a token at once, offering to undo it, and lets go of it when it was selected', () => {
     const { tokens, selection, store, undo } = setup();
     selection.selectToken('pip');

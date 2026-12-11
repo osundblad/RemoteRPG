@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.fog;
 
+import se.eris.rrpg.remoterpg.domain.TokenSize;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.FloorDto;
@@ -27,13 +28,14 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
 
     /**
      * PC tokens are always known to the players. NPC tokens only once the GM has revealed them, and with fog of war
-     * on only while they stand in the visible area.
+     * on only while the centre of a square of their footprint (see {@link TokenSize}) is in the visible area: for a
+     * token of one square, its own centre.
      */
-    public boolean tokenVisible(TokenType type, boolean revealed, double x, double y) {
+    public boolean tokenVisible(TokenType type, boolean revealed, double x, double y, double size) {
         if (type == TokenType.PC) {
             return true;
         }
-        return revealed && (!enabled || visible.at(x, y));
+        return revealed && (!enabled || TokenSize.anySquareCentre(x, y, size, visible::at));
     }
 
     /**

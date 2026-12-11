@@ -167,6 +167,7 @@ class StoreRoundTripTests {
         hero.getWounds().add(new TokenWound("Leg", 1, 6));
         hero.getWeapons().add(new TokenWeapon("Sword", new WeaponStats("1d8", "Sword", 10, 9)));
         hero.setDarkSight(4);
+        hero.setSize(2);
         hero.setLight(new Light(6, "#ffffff", 1, false, true));
         CharacterSheet sheet = new CharacterSheet(hero.getCharacterId(), id);
         sheet.setTotalHpMax(12);

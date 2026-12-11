@@ -343,6 +343,44 @@ describe('SelectedTokenPanel', () => {
     expect(el.querySelector('button.trash')).toBeTruthy();
   });
 
+  describe('size', () => {
+    /** The segments of the Size row, by their text, and the one picked. */
+    const segments = (el: HTMLElement) =>
+      Array.from(
+        el.querySelectorAll<HTMLElement>('app-segmented-control[aria-label="Token size"] .segment'),
+      );
+    const picked = (el: HTMLElement) =>
+      segments(el)
+        .find((s) => s.classList.contains('picked'))
+        ?.textContent?.trim();
+
+    it('shows the size picked, 1 for a token from before sizes, and how wide it is on the map', () => {
+      const { el, fixture } = setup(npc);
+      expect(segments(el).map((s) => s.textContent?.trim())).toEqual(['½', '1', '2', '3', '4']);
+      expect(picked(el)).toBe('1');
+
+      fixture.componentRef.setInput('token', { ...npc, size: 3 });
+      fixture.detectChanges();
+      expect(picked(el)).toBe('3');
+      const row = segments(el)[0].closest('.field')!;
+      expect(row.textContent).toContain('Size (squares)');
+      expect(row.textContent).toContain('· 4.5 m');
+      expect(segments(el)[2].title).toBe('2 × 2 squares · 3 m across');
+    });
+
+    it('sends the size picked, for the GM and for a player on a PC they control', () => {
+      const asGm = setup(npc);
+      segments(asGm.el)[3].querySelector('input')!.dispatchEvent(new Event('change'));
+      expect(asGm.actions.setTokenSize).toHaveBeenCalledWith('n1', 3);
+
+      TestBed.resetTestingModule();
+      provideBoardActions();
+      const asPlayer = setup({ ...npc, type: 'PC', ownerParticipantId: 'alice' }, false);
+      segments(asPlayer.el)[0].querySelector('input')!.dispatchEvent(new Event('change'));
+      expect(asPlayer.actions.setTokenSize).toHaveBeenCalledWith('n1', 0.5);
+    });
+  });
+
   it('prompts to select when nothing is selected', () => {
     const { el } = setup(null);
     expect(el.textContent).toContain('Click a token to select it');
