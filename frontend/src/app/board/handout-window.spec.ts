@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CampaignImages } from '../core/commands/campaign-images';
 import { Handout, Participant } from '../core/models';
 import { HandoutEdit, HandoutWindow } from './handout-window';
@@ -173,16 +173,30 @@ describe('HandoutWindow', () => {
     expect(zoom()).toBeNull();
   });
 
-  it('flashes when it is opened again', async () => {
-    const { el, fixture } = setup({}, false);
-    const window = () => el.querySelector('app-floating-window')!;
-    expect(window().classList).not.toContain('flash');
+  it('flashes each time it is opened again, a new animation each time, and stops after a moment', () => {
+    vi.useFakeTimers();
+    try {
+      const { el, fixture } = setup({}, false);
+      const flashes = () =>
+        [...el.querySelector('app-floating-window')!.classList].filter((c) =>
+          c.startsWith('flash'),
+        );
+      const openedAgain = (times: number) => {
+        fixture.componentRef.setInput('flash', times);
+        fixture.detectChanges();
+      };
+      expect(flashes()).toEqual([]);
 
-    fixture.componentRef.setInput('flash', 1);
-    fixture.detectChanges();
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-    fixture.detectChanges();
+      openedAgain(1);
+      expect(flashes()).toEqual(['flash-a']);
+      openedAgain(2);
+      expect(flashes()).toEqual(['flash-b']);
 
-    expect(window().classList).toContain('flash');
+      vi.advanceTimersByTime(900);
+      fixture.detectChanges();
+      expect(flashes()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
