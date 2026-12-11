@@ -205,42 +205,11 @@ describe('BoardToolbar', () => {
         b.textContent?.includes('Move'),
       )!;
 
-    it('gives the GM Free, Half and Grid under Move, in a few words, Free picked until the GM picks another', () => {
-      const { fixture } = create(true, false);
-      const root = fixture.nativeElement as HTMLElement;
-      const actions = providedBoardActions();
-
-      const choices = snapChoices(root);
-      expect(choices.map((c) => c.getAttribute('aria-label'))).toEqual([
-        'Free placement',
-        'Half grid',
-        'Grid',
-      ]);
-      expect(choices.map((c) => c.closest('label')?.textContent?.trim())).toEqual([
-        'Free',
-        'Half',
-        'Grid',
-      ]);
-      expect(choices.map((c) => c.checked)).toEqual([true, false, false]);
-      // Each says where tokens land, and that they move freely while dragged.
-      expect(choices[2].closest('label')?.title).toContain('land in the middle of a square');
-      expect(choices[2].closest('label')?.title).toContain('move freely while dragged');
-
-      choices[2].click();
-      expect(actions.setTokenSnap).toHaveBeenCalledWith('GRID');
-      expect(actions.updateSettings).not.toHaveBeenCalled();
-
-      // The rule comes back from the server; picking it again sends nothing.
-      fixture.componentRef.setInput('tokenSnap', 'GRID');
-      fixture.detectChanges();
-      expect(snapChoices(root).map((c) => c.checked)).toEqual([false, false, true]);
-      snapChoices(root)[2].click();
-      expect(actions.setTokenSnap).toHaveBeenCalledTimes(1);
-    });
-
-    it('has no placement choice for players', () => {
-      const { fixture } = create(false, false);
-      expect(snapChoices(fixture.nativeElement)).toEqual([]);
+    it("has no placement choice in Play, for the GM or players: it is the map's, under Map › Grid", () => {
+      for (const isGm of [true, false]) {
+        const { fixture } = create(isGm, false);
+        expect(snapChoices(fixture.nativeElement)).toEqual([]);
+      }
     });
 
     it('says in the Move tooltip how to ping, leaving out the long click when that is off', () => {
@@ -295,6 +264,10 @@ describe('BoardToolbar', () => {
         fixture.componentRef.setInput('tokenSnap', 'GRID');
         fixture.detectChanges();
         expect(moveButton(root).title).toContain('Tokens land in the middle of squares');
+        // The GM is told where to change it.
+        expect(
+          moveButton(root).title.includes('Map › Grid sets where tokens land on this map.'),
+        ).toBe(isGm);
       }
     });
   });
@@ -885,10 +858,10 @@ describe('BoardToolbar', () => {
   const labelled = (buttons: HTMLButtonElement[], text: string) =>
     buttons.find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === text);
 
-  it('puts the token placement right below Move, then the recalculate button, only for the GM', () => {
+  it('puts the recalculate button right below Move, only for the GM', () => {
     const { fixture, buttons } = create(true, true);
     expect(buttons[0].textContent).toContain('Move');
-    // Move, the ruler and the Fit-view icon share the first row; the token placement and Update FoW follow.
+    // Move, the ruler and the Fit-view icon share the first row; Update FoW follows.
     expect(buttons[1].getAttribute('aria-label')).toBe('Ruler');
     expect(buttons[2].getAttribute('aria-label')).toBe('Fit view');
     expect(buttons[3].getAttribute('aria-label')).toBe('Update FoW');
@@ -896,7 +869,6 @@ describe('BoardToolbar', () => {
     const order = [...content.querySelectorAll('.view-tools, app-segmented-control, .fow-tools')];
     expect(order.map((e) => e.getAttribute('aria-label') ?? e.className)).toEqual([
       'tools view-tools',
-      'Token placement',
       'tools fow-tools',
     ]);
     expect(

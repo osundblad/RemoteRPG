@@ -468,7 +468,7 @@ export class BoardToolbar {
   readonly clearPlayerDrawings = output<void>();
   readonly clearAllDrawings = output<void>();
   readonly fitView = output<void>();
-  /** Where the GM lets tokens be put down; the GM sets it with the buttons under Move. */
+  /** Where tokens land on the shown map, for Move's title; the GM sets it in the Map panel's Grid group. */
   readonly tokenSnap = input<TokenSnap>('FREE');
   /** Whether pressing and holding on the board pings, as the user chose on the settings page. */
   readonly pingOnHold = input(true);

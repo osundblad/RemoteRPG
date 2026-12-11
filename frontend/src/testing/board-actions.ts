@@ -1,7 +1,7 @@
 import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Mock, vi } from 'vitest';
-import { CharacterSheet, DEFAULT_SQUARE, SquareScale } from '../app/core/models';
+import { CharacterSheet, DEFAULT_SQUARE, SquareScale, TokenSnap } from '../app/core/models';
 import { BoardActions } from '../app/pages/board/board-actions';
 
 // A helper for the specs, outside any spec file (see zip.ts): the panels' stand-in for the board page's BoardActions.
@@ -10,6 +10,7 @@ type Actions = Omit<
   BoardActions,
   | 'isGm'
   | 'square'
+  | 'tokenSnap'
   | 'changedSheet'
   | 'editingAreas'
   | 'sheetWindows'
@@ -18,13 +19,14 @@ type Actions = Omit<
 >;
 
 /**
- * BoardActions with every action a mock, and the GM role, the shown map's square, the latest sheet change, whether the placement areas are
+ * BoardActions with every action a mock, and the GM role, the shown map's square and token placement, the latest sheet change, whether the placement areas are
  * being edited, the open sheet windows (and those asked to open their form) and the objects selected as signals a spec sets (selecting objects updates the
  * last).
  */
 export type BoardActionsDouble = { [K in keyof Actions]: Mock<Actions[K]> } & {
   isGm: WritableSignal<boolean>;
   square: WritableSignal<SquareScale>;
+  tokenSnap: WritableSignal<TokenSnap>;
   selectedObjectIds: WritableSignal<ReadonlySet<string>>;
   changedSheet: WritableSignal<CharacterSheet | null>;
   editingAreas: WritableSignal<boolean>;
@@ -136,6 +138,7 @@ export function boardActionsDouble(): BoardActionsDouble {
     addExperience: vi.fn(done),
     isGm: signal(false),
     square: signal(DEFAULT_SQUARE),
+    tokenSnap: signal<TokenSnap>('FREE'),
     selectedObjectIds,
     changedSheet: signal<CharacterSheet | null>(null),
     loadSheet: vi.fn(noSheet),
