@@ -201,3 +201,7 @@ tests:
     # With FV 1 or more, a 1 always succeeds and a 20 always fails
     - { when: "$value >= 1 && $roll == 1", success: true }
     - { when: "$value >= 1 && $roll == 20", success: false }
+# Squares of 1.5 m, as the board games' maps; a diagonal step is one square
+distances:
+  square: 1.5 m
+  diagonals: each counts 1

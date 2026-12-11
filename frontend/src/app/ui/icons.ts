@@ -148,6 +148,10 @@ export const ICONS = {
       'M16 21h3a2 2 0 0 0 2-2v-3',
     ],
   },
+  /** A ruler lying across, with its marks: measuring distances on the board. */
+  ruler: {
+    paths: ['M3 17 17 3l4 4L7 21Z', 'M6.5 13.5 8 15', 'M10 10l2.5 2.5', 'M13.5 6.5 15 8'],
+  },
   /** A pen over a wavy line: freehand drawing. */
   draw: {
     paths: [

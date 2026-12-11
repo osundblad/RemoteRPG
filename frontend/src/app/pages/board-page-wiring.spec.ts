@@ -22,6 +22,7 @@ import { BoardEvent, BoardSnapshot, SessionInfo } from '../core/models';
 import { setTabParticipant } from '../core/tab-login';
 import { BoardPage } from './board-page';
 import { PANEL_WIDTHS, RESIZER_WIDTH } from './board/panel-layout';
+import { GM_PING_COLOR, pingColor } from '../board/ping-color';
 
 /** Stands in for the board's Pixi canvas, which jsdom cannot draw, and records what the page asks of it. */
 @Component({
@@ -55,6 +56,15 @@ class FakeCanvas {
   readonly totalHpShown = input<boolean>();
   readonly placementAreas = input<unknown>();
   readonly covered = input<{ left: number; right: number }>({ left: 0, right: 0 });
+  readonly measureColor = input<string>();
+  readonly measuresPrivate = input<boolean>();
+  readonly othersDrags = input<ReadonlyMap<string, { x: number; y: number }>>();
+  readonly measured = output<{
+    mapId: string;
+    line: { fromX: number; fromY: number; toX: number; toY: number } | null;
+    ended: boolean;
+    shown: boolean;
+  }>();
   readonly placementAreaChanged = output<unknown>();
   readonly tokenSelected = output<unknown>();
   readonly objectSelected = output<unknown>();
@@ -116,6 +126,10 @@ class FakeCanvas {
   readonly getView = vi.fn(() => ({ centerX: 0, centerY: 0, scale: 1 }));
   readonly showView = vi.fn();
   readonly showPing = vi.fn();
+  readonly showMeasure = vi.fn();
+  readonly clearMeasure = vi.fn(() => false);
+  readonly measureStarts = vi.fn(() => 0);
+  readonly keepMeasureOnToolChange = vi.fn();
 }
 
 const gm: SessionInfo = {
@@ -455,6 +469,38 @@ describe('BoardPage wiring', () => {
 
     expect(canvas.showPing.mock.calls.map((call) => call[1])).toEqual([1, 2]);
   });
+  it("sends the viewer's measures, shows the others' in their color, and tells the board the GM's are private", async () => {
+    const { event, canvas, socket } = await setup();
+    expect(canvas.measuresPrivate()).toBe(true);
+    expect(canvas.measureColor()).toBe(GM_PING_COLOR);
+    expect(canvas.othersDrags()?.size).toBe(0);
+
+    canvas.measured.emit({
+      mapId: 'm1',
+      line: { fromX: 35, fromY: 35, toX: 105, toY: 35 },
+      ended: true,
+      shown: false,
+    });
+    expect(socket.sent.at(-1)).toBe('map/m1/measure');
+
+    const measure = {
+      participantId: 'p-cara',
+      fromX: 35,
+      fromY: 35,
+      toX: 105,
+      toY: 35,
+      ended: false,
+      shown: true,
+    };
+    event({ type: 'MEASURED', mapId: 'm1', measure });
+    expect(canvas.showMeasure).toHaveBeenCalledWith(
+      'm1',
+      measure,
+      pingColor('p-cara', 'PLAYER'),
+      'Cara',
+    );
+  });
+
   it('removes a player once the GM confirms it, and not when cancelled', async () => {
     const { fixture, button, socket, confirm, dialogs } = await setup();
     button('People').click();

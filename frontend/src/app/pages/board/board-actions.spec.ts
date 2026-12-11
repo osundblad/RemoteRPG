@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { provideBoardStore } from '../../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { MapObject, Participant, Token } from '../../core/models';
+import { Distances, MapObject, Participant, SquareScale, Token } from '../../core/models';
 import { BoardActions } from './board-actions';
 import { BoardPlacing } from './board-placing';
 import { BoardObjects } from './board-objects';
@@ -20,6 +20,9 @@ describe('BoardActions', () => {
       listTokenImages: vi.fn(async () => []),
       setVision: vi.fn(),
       setTokenLight: vi.fn(),
+      setScale: vi.fn(),
+      activeMap: signal<{ scale?: SquareScale | null } | null>(null),
+      board: signal<{ settings: { distances?: Distances } } | null>(null),
     };
     const commands = {
       removeToken: vi.fn(),
@@ -65,6 +68,23 @@ describe('BoardActions', () => {
     expect(commands.lightObjects).toHaveBeenCalledWith([], true);
     expect(commands.removeToken).toHaveBeenCalledWith('pip');
     expect(commands.uploadMap).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives the shown map's square, its own or the campaign's, and sets the map's own", () => {
+    const { actions, store } = setup();
+    expect(actions.square()).toEqual({ size: 1.5, unit: 'm' });
+
+    store.board.set({
+      settings: { distances: { square: { size: 5, unit: 'ft' }, diagonals: 'ALTERNATE' } },
+    });
+    store.activeMap.set({ scale: null });
+    expect(actions.square()).toEqual({ size: 5, unit: 'ft' });
+
+    store.activeMap.set({ scale: { size: 1, unit: 'km' } });
+    expect(actions.square()).toEqual({ size: 1, unit: 'km' });
+
+    actions.setScale({ size: 2, unit: 'mi' });
+    expect(store.setScale).toHaveBeenCalledWith({ size: 2, unit: 'mi' });
   });
 
   it("selects through the page's selection and centres, shows sheets and confirms through its view", () => {

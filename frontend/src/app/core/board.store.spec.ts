@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 
 import { BoardSocketService, ConnectionState, SocketHandlers } from './board-socket.service';
-import { BoardStore, STATE_ENDED_MS } from './board.store';
+import { BoardStore, OTHERS_DRAG_MS, STATE_ENDED_MS } from './board.store';
 import { CampaignCommands } from './commands/campaign-commands';
 import { DrawingCommands } from './commands/drawing-commands';
 import { MapCommands } from './commands/map-commands';
@@ -511,6 +511,28 @@ describe('BoardStore', () => {
       expect(seen).toEqual(['m1@1', 'm2@2']);
     });
 
+    it('hands on every measure as it comes, from the topic of the view shown', async () => {
+      const { store, connected, event, playersEvent } = setup(() => of(snapshot('m1', 'm2')));
+      await connected();
+      const seen: string[] = [];
+      store.incomingMeasure.subscribe(({ mapId, measure }) => seen.push(`${mapId}@${measure.toX}`));
+      const measure = (toX: number) => ({
+        participantId: 'p-bo',
+        fromX: 35,
+        fromY: 35,
+        toX,
+        toY: 35,
+        ended: false,
+        shown: true,
+      });
+
+      event({ type: 'MEASURED', mapId: 'm1', measure: measure(105) });
+      playersEvent({ type: 'MEASURED', mapId: 'm1', measure: measure(175) }); // the GM's copy came already
+      event({ type: 'MEASURED', mapId: 'm2', measure: measure(245) });
+
+      expect(seen).toEqual(['m1@105', 'm2@245']);
+    });
+
     it('does not hand an old ping to a page that starts listening later', async () => {
       const { store, connected, event } = setup(() => of(snapshot('m1')));
       await connected();
@@ -945,6 +967,66 @@ describe('BoardStore', () => {
       // The move is over: what comes next (another GM's turn, say) goes in.
       echo(120);
       expect(store.activeMap()?.objects[0].rotation).toBe(120);
+    });
+
+    it('remembers where a token others drag started, until its drop or a long quiet', async () => {
+      const { store, connected, event } = setup(withPieces);
+      await connected();
+      const step = (x: number, settled: boolean) =>
+        event({ type: 'TOKEN_MOVED', mapId: 'm1', token: { id: 't1', x, y: 0 } as Token, settled });
+
+      step(70, false);
+      step(140, false);
+      expect(store.othersDrags()).toEqual(new Map([['t1', { x: 0, y: 0 }]]));
+
+      step(210, true);
+      expect(store.othersDrags().size).toBe(0);
+
+      // A drag whose drop never comes goes after a while without a step.
+      step(280, false);
+      expect(store.othersDrags().get('t1')).toEqual({ x: 210, y: 0 });
+      vi.advanceTimersByTime(OTHERS_DRAG_MS - 1);
+      step(350, false);
+      vi.advanceTimersByTime(OTHERS_DRAG_MS - 1);
+      expect(store.othersDrags().get('t1')).toEqual({ x: 210, y: 0 });
+      vi.advanceTimersByTime(1);
+      expect(store.othersDrags().size).toBe(0);
+    });
+
+    it("does not take its own drag for another's, nor a token it does not know", async () => {
+      const { store, connected, event, tokenCommands } = setup(withPieces);
+      await connected();
+
+      tokenCommands.moveToken('t1', 10, 20, 0, false);
+      event({
+        type: 'TOKEN_MOVED',
+        mapId: 'm1',
+        token: { id: 't1', x: 10, y: 20 } as Token,
+        settled: false,
+      });
+      event({
+        type: 'TOKEN_MOVED',
+        mapId: 'm1',
+        token: { id: 'tX', x: 10, y: 20 } as Token,
+        settled: false,
+      });
+
+      expect(store.othersDrags().size).toBe(0);
+    });
+
+    it("forgets the others' drags with the campaign", async () => {
+      const { store, connected, event } = setup(withPieces);
+      await connected();
+      event({
+        type: 'TOKEN_MOVED',
+        mapId: 'm1',
+        token: { id: 't1', x: 70, y: 0 } as Token,
+        settled: false,
+      });
+
+      await store.leave();
+
+      expect(store.othersDrags().size).toBe(0);
     });
 
     it('keeps the campaign while tokens move, and has a new one when the campaign changes', async () => {

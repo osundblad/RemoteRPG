@@ -55,6 +55,8 @@ public enum EventType {
     GM_VIEW_REQUEST,
     GM_VIEW,
     PING,
+    /** Somebody measures with the ruler, or a measure is taken away; never stored. */
+    MEASURED,
     ROLLED,
     /** The fight on a map changed: it comes whole, or null once it is over. */
     COMBAT_UPDATED,

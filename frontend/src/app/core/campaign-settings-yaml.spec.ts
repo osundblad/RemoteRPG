@@ -16,7 +16,9 @@ import {
   HitLocationTable,
   HitPoints,
   InitiativeRules,
+  DEFAULT_DISTANCES,
   DEFAULT_TESTS,
+  Distances,
   TestRules,
 } from './models';
 import { DEFAULT_INITIATIVE } from './initiative-presets';
@@ -375,6 +377,7 @@ describe('campaign settings files', () => {
       fields: [],
       initiative: null,
       tests: DEFAULT_TESTS,
+      distances: DEFAULT_DISTANCES,
       sheetLayout: null,
       sheetPanelLayout: null,
       ignored: [],
@@ -482,6 +485,7 @@ describe('campaign settings files', () => {
       fields: [],
       initiative: null,
       tests: DEFAULT_TESTS,
+      distances: DEFAULT_DISTANCES,
       sheetLayout: null,
       sheetPanelLayout: null,
       ignored: [],
@@ -557,6 +561,7 @@ describe('campaign settings files', () => {
       fields: [],
       initiative: null,
       tests: DEFAULT_TESTS,
+      distances: DEFAULT_DISTANCES,
       sheetLayout: null,
       sheetPanelLayout: null,
       ignored: expect.any(Array),
@@ -858,6 +863,88 @@ describe('campaign settings files', () => {
       ignored: [],
     });
     expect(campaignSettingsToYaml([], [], [], hitPoints)).not.toContain('derived values');
+  });
+
+  describe('distances', () => {
+    const write = (distances: Distances) =>
+      campaignSettingsToYaml(
+        [],
+        [],
+        [],
+        hitPoints,
+        false,
+        'CHEVRON',
+        [],
+        [],
+        null,
+        null,
+        [],
+        null,
+        DEFAULT_TESTS,
+        distances,
+      );
+    const read = (text: string) => {
+      const file = campaignSettingsFromYaml(text, ICONS);
+      if (!file.ok) {
+        throw new Error(file.problems.join(' '));
+      }
+      return file;
+    };
+
+    it('are left out when they are the defaults, and read as the defaults when missing', () => {
+      const text = write(DEFAULT_DISTANCES);
+
+      expect(text).not.toContain('distances:');
+      expect(read(text).distances).toEqual(DEFAULT_DISTANCES);
+    });
+
+    it.each([
+      [{ square: { size: 5, unit: 'ft' }, diagonals: 'EACH_COUNTS_ONE' }, '5 ft', 'each counts 1'],
+      [{ square: { size: 1, unit: 'm' }, diagonals: 'TRUE_DISTANCE' }, '1 m', 'true distance'],
+      [{ square: { size: 1.5, unit: 'm' }, diagonals: 'ALTERNATE' }, '1.5 m', 'alternate'],
+      [{ square: { size: 2, unit: '' }, diagonals: 'EACH_COUNTS_ONE' }, '2', 'each counts 1'],
+    ] satisfies [Distances, string, string][])(
+      'write %o as a square and a word for the diagonals, and read it back',
+      (distances, square, diagonals) => {
+        const text = write(distances);
+
+        expect(text).toContain(`distances:\n  square: ${square}\n  diagonals: ${diagonals}\n`);
+        expect(read(text)).toMatchObject({ distances, ignored: [] });
+      },
+    );
+
+    it('read a comma as a decimal point and a bare number as squares only, in any case', () => {
+      const file = read(['distances:', '  square: 1,5 m', '  diagonals: True Distance'].join('\n'));
+      expect(file.distances).toEqual({
+        square: { size: 1.5, unit: 'm' },
+        diagonals: 'TRUE_DISTANCE',
+      });
+      expect(read('distances:\n  square: 3\n').distances.square).toEqual({ size: 3, unit: '' });
+    });
+
+    it('fill in the defaults for what is left out or cannot be used, and say what that was', () => {
+      const file = read(
+        ['distances:', '  square: far', '  diagonals: sideways', '  hexes: true'].join('\n'),
+      );
+      expect(file.distances).toEqual(DEFAULT_DISTANCES);
+      expect(file.ignored).toEqual([
+        'distances hexes',
+        'distances square far',
+        'distances diagonals sideways',
+      ]);
+      expect(read('distances:\n  square: 0 m\n').ignored).toEqual(['distances square 0 m']);
+      expect(read('distances:\n  square: 1 kilometers away\n').ignored).toEqual([
+        'distances square 1 kilometers away',
+      ]);
+      expect(read('distances: 5 ft\n')).toMatchObject({
+        distances: DEFAULT_DISTANCES,
+        ignored: ['distances 5 ft'],
+      });
+      expect(read('distances:\n  diagonals: alternate\n').distances).toEqual({
+        square: DEFAULT_DISTANCES.square,
+        diagonals: 'ALTERNATE',
+      });
+    });
   });
 
   describe('tests', () => {

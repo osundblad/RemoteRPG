@@ -31,6 +31,10 @@ function fakePixi() {
     deleteFloorCorner: vi.fn(),
     isBusy: vi.fn(() => false),
     getView: vi.fn(() => ({ centerX: 0, centerY: 0, scale: 1 })),
+    showMeasure: vi.fn(),
+    clearMeasure: vi.fn(() => true),
+    measureStarts: vi.fn(() => 3),
+    keepMeasureOnToolChange: vi.fn(),
   };
 }
 
@@ -199,6 +203,74 @@ describe('BoardCanvas', () => {
     await fixture.whenStable();
 
     expect(last()).toBe(true);
+  });
+
+  it("tells the board how long a square is, the map's own or the campaign's, and how diagonals count", async () => {
+    const { fixture, pixi } = await render();
+    const last = () => pixi.render.mock.calls.at(-1)![0] as RenderState;
+    expect([last().square, last().diagonals]).toEqual([
+      { size: 1.5, unit: 'm' },
+      'EACH_COUNTS_ONE',
+    ]);
+
+    fixture.componentRef.setInput('settings', {
+      ...settings,
+      distances: { square: { size: 5, unit: 'ft' }, diagonals: 'ALTERNATE' },
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect([last().square, last().diagonals]).toEqual([{ size: 5, unit: 'ft' }, 'ALTERNATE']);
+
+    fixture.componentRef.setInput('map', {
+      ...map,
+      scale: { size: 1, unit: 'km' },
+    } as unknown as MapState);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(last().square).toEqual({ size: 1, unit: 'km' });
+  });
+
+  it("tells the board the viewer's measure color, whether theirs are private, and the others' drags", async () => {
+    const { fixture, pixi } = await render();
+    const last = () => pixi.render.mock.calls.at(-1)![0] as RenderState;
+    expect([last().measureColor, last().measuresPrivate, last().othersDrags.size]).toEqual([
+      '#ffffff',
+      false,
+      0,
+    ]);
+
+    const drags = new Map([['orc', { x: 35, y: 35 }]]);
+    fixture.componentRef.setInput('measureColor', '#ff8800');
+    fixture.componentRef.setInput('measuresPrivate', true);
+    fixture.componentRef.setInput('othersDrags', drags);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect([last().measureColor, last().measuresPrivate, last().othersDrags]).toEqual([
+      '#ff8800',
+      true,
+      drags,
+    ]);
+  });
+
+  it("sends the viewer's measures on, and hands the board the others' and the ruler key's asks", async () => {
+    const { fixture, pixi } = await render();
+    const measured: unknown[] = [];
+    fixture.componentInstance.measured.subscribe((m) => measured.push(m));
+    const callbacks = vi.mocked(PixiBoard.create).mock.calls[0][1];
+    const line = { fromX: 35, fromY: 35, toX: 105, toY: 35 };
+
+    callbacks.measure('m1', line, true, false);
+    expect(measured).toEqual([{ mapId: 'm1', line, ended: true, shown: false }]);
+
+    const canvas = fixture.componentInstance;
+    const other = { participantId: 'p2', ...line, ended: false, shown: true };
+    canvas.showMeasure('m1', other, '#00ff00', 'Bo');
+    expect(pixi.showMeasure).toHaveBeenCalledWith('m1', other, '#00ff00', 'Bo');
+    expect(canvas.clearMeasure()).toBe(true);
+    expect(canvas.measureStarts()).toBe(3);
+    canvas.keepMeasureOnToolChange();
+    expect(pixi.keepMeasureOnToolChange).toHaveBeenCalled();
   });
 
   it('tells the board whether the campaign tracks Total HP, for the blood drop badges', async () => {

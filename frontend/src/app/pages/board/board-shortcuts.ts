@@ -53,6 +53,9 @@ export interface ShortcutTarget {
     | 'setRotateHeld'
     | 'pointerOnBoard'
     | 'viewCenter'
+    | 'clearMeasure'
+    | 'measureStarts'
+    | 'keepMeasureOnToolChange'
   >;
   readonly toolbar: () => Pick<BoardToolbar, 'arrowKey' | 'showFloors' | 'showSection'> | undefined;
   /** The tool in hand; the shortcuts pick tools, and the end-line key holds an eraser. */
@@ -101,6 +104,11 @@ export class BoardShortcuts {
    * another character.
    */
   private heldEraser: { eraser: Tool; previous: Tool; code?: string } | null = null;
+  /**
+   * While the ruler key is held in another tool: the tool to give back, how many measures had been started when it was
+   * pressed (a hold that measured gives the tool back, a tap keeps the ruler), and the physical key, as for the eraser.
+   */
+  private heldRuler: { previous: Tool; starts: number; code?: string } | null = null;
 
   constructor(private readonly board: ShortcutTarget) {}
 
@@ -205,10 +213,12 @@ export class BoardShortcuts {
       event.preventDefault();
       return;
     }
-    // Escape always ends wall, line and floor drawing, regardless of the configured shortcut, then editing the placement
-    // areas, and then lets go of the objects or the floor selected.
+    // Escape always takes the viewer's measure away first, then ends wall, line and floor drawing, regardless of the
+    // configured shortcut, then editing the placement areas, and then lets go of the objects or the floor selected.
     if (event.key === 'Escape') {
-      if (this.board.canvas().endWallChain()) {
+      if (this.board.canvas().clearMeasure()) {
+        event.preventDefault();
+      } else if (this.board.canvas().endWallChain()) {
         event.preventDefault();
       } else if (this.placing.editingAreas()) {
         this.placing.setEditingAreas(false);
@@ -244,6 +254,9 @@ export class BoardShortcuts {
       if (action === 'endWall' && this.heldEraser) {
         this.heldEraser.code = event.code;
       }
+      if (action === 'ruler' && this.heldRuler) {
+        this.heldRuler.code = event.code;
+      }
       event.preventDefault();
     }
   }
@@ -272,6 +285,10 @@ export class BoardShortcuts {
       event.preventDefault();
       this.releaseHeldEraser();
     }
+    if (this.heldRuler && (action === 'ruler' || event.code === this.heldRuler.code)) {
+      event.preventDefault();
+      this.releaseHeldRuler();
+    }
     if (action === 'rotateHold') {
       this.board.canvas().setRotateHeld(false);
     }
@@ -280,6 +297,7 @@ export class BoardShortcuts {
   /** A key released outside the window never reaches us, so leaving the window releases the held keys too. */
   releaseHeldKeys(): void {
     this.releaseHeldEraser();
+    this.releaseHeldRuler();
     this.board.canvas().setRotateHeld(false);
   }
 
@@ -293,6 +311,25 @@ export class BoardShortcuts {
       );
     }
     this.heldEraser = null;
+  }
+
+  /**
+   * The ruler key let go of: a hold that measured gives back the tool it was pressed in, and the measure stays; a tap
+   * keeps the ruler. A tool picked by hand while the key was held is kept, as with the eraser.
+   */
+  private releaseHeldRuler(): void {
+    const held = this.heldRuler;
+    this.heldRuler = null;
+    const canvas = this.board.canvas();
+    if (!held || this.board.tool() !== 'ruler' || canvas.measureStarts() === held.starts) {
+      return;
+    }
+    canvas.keepMeasureOnToolChange();
+    this.board.tool.set(
+      mayHold(held.previous, this.board.canDraw(), this.store.seesAsGm())
+        ? held.previous
+        : 'select',
+    );
   }
 
   /**
@@ -435,6 +472,18 @@ export class BoardShortcuts {
       case 'move':
         tool.set('select');
         return true;
+      case 'ruler': {
+        // In another tool the key is held: measuring then gives that tool back (see releaseHeldRuler).
+        const previous = tool();
+        if (previous !== 'ruler') {
+          if (this.board.canvas().isBusy()) {
+            return false;
+          }
+          this.heldRuler = { previous, starts: this.board.canvas().measureStarts() };
+          tool.set('ruler');
+        }
+        return true;
+      }
       case 'fit':
         this.board.canvas().resetView();
         return true;

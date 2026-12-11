@@ -209,7 +209,8 @@ class MapArchive {
                 map.getCombat(),
                 map.isHatching(),
                 map.getHatchingColor(),
-                designs.forArchive(mapId).orElse(null));
+                designs.forArchive(mapId).orElse(null),
+                map.getScale());
     }
 
     /** Writes the pictures' files to the archive, one at a time, so a large campaign is never in memory all at once. */
@@ -340,6 +341,10 @@ class MapArchive {
         map.setHatching(Boolean.TRUE.equals(entry.hatching()));
         map.setHatchingColor(entry.hatchingColor() == null ? null
                 : BoardValidation.solidColor(entry.hatchingColor(), "Hatching color"));
+        if (entry.scale() != null) {
+            BoardValidation.requireScale(entry.scale());
+        }
+        map.setScale(entry.scale());
         map.setAmbientSight(entry.ambientSight() == null ? GameMap.DEFAULT_AMBIENT_SIGHT
                 : MapService.ambientSight(entry.ambientSight()));
         map.setFogEnabled(entry.fogEnabled());

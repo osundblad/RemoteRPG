@@ -1,0 +1,133 @@
+import { Component, computed, inject } from '@angular/core';
+import { distancesOf } from '../board/distances';
+import { SquareScaleFields } from '../board/square-scale-fields';
+import { squareProblem } from '../core/distances-file';
+import { BoardStore } from '../core/board.store';
+import { CampaignCommands } from '../core/commands/campaign-commands';
+import { Diagonals, Distances, SquareScale } from '../core/models';
+import { SaveBar } from '../ui/save-bar';
+import { SaveRun } from '../ui/save-run';
+import { SegmentedControl, SegmentOption } from '../ui/segmented-control';
+import { CampaignDraft } from './campaign-draft';
+
+/** How diagonal steps may count, as the Distances section offers them. */
+export const DIAGONAL_CHOICES: readonly SegmentOption<Diagonals>[] = [
+  {
+    value: 'EACH_COUNTS_ONE',
+    label: 'Each diagonal counts 1',
+    text: 'Each counts 1',
+    title: 'Each diagonal step counts as one square, as most grid games count (D&D 5e, Dragonbane)',
+  },
+  {
+    value: 'ALTERNATE',
+    label: 'Diagonals alternate 1, 2, 1',
+    text: 'Alternate 1, 2, 1',
+    title: 'Every other diagonal step counts as two squares (D&D 3.5, Pathfinder)',
+  },
+  {
+    value: 'TRUE_DISTANCE',
+    label: 'True distance',
+    text: 'True distance',
+    title: 'As far as it really is: a diagonal step is about 1.4 squares',
+  },
+];
+
+/** What a saved draft sends: the unit trimmed. */
+function cleaned(distances: Distances): Distances {
+  return { ...distances, square: { ...distances.square, unit: distances.square.unit.trim() } };
+}
+
+/**
+ * The campaign's distances, as the ruler and a dragged token show them: how long a square is ("1 square = 1.5 m") and
+ * how diagonal steps count. A map of another scale has its own square in the Map panel. Edited as a draft and saved for
+ * the whole campaign.
+ */
+@Component({
+  selector: 'app-campaign-distances-editor',
+  imports: [SaveBar, SegmentedControl, SquareScaleFields],
+  template: `
+    <p class="hint">
+      What the ruler and a dragged PC or NPC show: "35 ft · 7 squares". Leave the unit empty to
+      count squares only. A map of another scale, a land or a ship's deck, can have its own square
+      in the Map panel. The vision and light fields show the length beside their squares.
+    </p>
+    @let distances = draft();
+    <app-square-scale-fields
+      label="Campaign square"
+      [scale]="distances.square"
+      (edited)="setSquare($event)"
+    />
+    <div class="diagonals">
+      <span id="diagonals-label">Diagonals</span>
+      <app-segmented-control
+        label="Diagonals"
+        [options]="diagonalChoices"
+        [value]="distances.diagonals"
+        (picked)="update({ diagonals: $event })"
+      />
+    </div>
+    <app-save-bar
+      [dirty]="dirty()"
+      [run]="saveRun"
+      [problem]="problem()"
+      (revert)="revert()"
+      (save)="save()"
+    />
+  `,
+  styles: `
+    :host {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+    }
+
+    .hint {
+      margin: 0;
+    }
+
+    .diagonals {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      flex-wrap: wrap;
+    }
+  `,
+})
+export class CampaignDistancesEditor {
+  private readonly board = inject(BoardStore);
+  private readonly campaignCommands = inject(CampaignCommands);
+
+  protected readonly diagonalChoices = DIAGONAL_CHOICES;
+
+  private readonly distances = new CampaignDraft<Distances>(() =>
+    distancesOf(this.board.board()?.settings.distances),
+  );
+  /** What is being edited; starts again from the saved distances whenever those change. */
+  protected readonly draft = this.distances.draft;
+  protected readonly dirty = this.distances.dirty;
+  protected readonly saveRun = new SaveRun();
+
+  /** Why the draft cannot be saved, or null. */
+  protected readonly problem = computed(() => squareProblem(this.draft().square));
+
+  protected update(change: Partial<Distances>): void {
+    this.draft.update((distances) => ({ ...distances, ...change }));
+    this.saveRun.error.set(null);
+  }
+
+  protected setSquare(square: SquareScale): void {
+    this.update({ square });
+  }
+
+  protected revert(): void {
+    this.distances.revert();
+    this.saveRun.error.set(null);
+  }
+
+  protected async save(): Promise<void> {
+    await this.saveRun.run(
+      () => this.campaignCommands.saveDistances(cleaned(this.draft())),
+      'Could not save the distances.',
+    );
+  }
+}

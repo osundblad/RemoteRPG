@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import se.eris.rrpg.remoterpg.domain.SquareScale;
 import java.util.List;
 import java.util.UUID;
 
@@ -9,7 +10,8 @@ import java.util.UUID;
  * is the fight on the map, null when there is none; players get what they may know of it. {@code combatLog} is its
  * log, oldest first, without the GM's lines for players; empty without a fight. {@code hatching} is whether the map is
  * drawn with Dyson hatching, which each viewer draws from what they know of the map, in {@code hatchingColor} (null:
- * the colors of the walls).
+ * the colors of the walls). {@code scale} is how long a square is on the map, null where it is as long as the
+ * campaign's.
  */
 public record MapBoardDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, boolean autoRecalculateFog,
                           boolean revealed, int originX, int originY, int worldWidth, int worldHeight, boolean showGrid, String gridColor, double imageScale, int imageOffsetX, int imageOffsetY, double gridOpacity,
@@ -17,7 +19,7 @@ public record MapBoardDto(UUID id, String name, UUID mapImageId, boolean fogEnab
                           boolean turnsEnabled, int turn, boolean statesEnabled, boolean stateTurnsGmOnly,
                           AreaDto pcArea, AreaDto npcArea, AreaDto objectArea,
                           boolean dark, String ambientLight, int ambientSight, boolean bakedLighting, boolean hatching,
-                          String hatchingColor,
+                          String hatchingColor, SquareScale scale,
                           List<TokenDto> tokens, List<StrokeDto> strokes, List<WallDto> walls,
                           List<NoteDto> notes, List<MapObjectDto> objects, FogDto fog, List<GlowDto> glows,
                           List<FloorDto> floors, CombatDto combat, List<CombatLogLine> combatLog) {

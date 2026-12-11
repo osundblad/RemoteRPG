@@ -259,6 +259,9 @@ export interface ToolDisplay {
 const MOVE_DISPLAY: ToolDisplay = { label: 'Move', icon: 'pointer', color: null };
 
 export function toolDisplay(tool: Tool): ToolDisplay {
+  if (tool === 'ruler') {
+    return { label: 'Ruler', icon: 'ruler', color: null };
+  }
   if (tool === 'eraser') {
     return { label: 'Erase drawings', icon: 'eraser', color: null };
   }

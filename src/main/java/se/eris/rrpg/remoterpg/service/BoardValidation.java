@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.Note;
+import se.eris.rrpg.remoterpg.domain.SquareScale;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.repository.MapPlayRepository;
 import se.eris.rrpg.remoterpg.repository.PlayRepository;
@@ -155,6 +156,19 @@ public final class BoardValidation {
         if (pixels < MIN_DOOR_THICKNESS || pixels > MAX_DOOR_THICKNESS) {
             throw Errors.badRequest("The door thickness must be between " + MIN_DOOR_THICKNESS + " and "
                     + MAX_DOOR_THICKNESS + " pixels");
+        }
+    }
+
+    /**
+     * Refuses a square whose size is no number, 0 or less, or above {@link SquareScale#MAX_SIZE}, or whose unit is
+     * longer than {@link SquareScale#MAX_UNIT} characters.
+     */
+    static void requireScale(SquareScale scale) {
+        if (!Double.isFinite(scale.size()) || scale.size() <= 0 || scale.size() > SquareScale.MAX_SIZE) {
+            throw Errors.badRequest("A square must be longer than 0 and at most " + (int) SquareScale.MAX_SIZE);
+        }
+        if (scale.unit().length() > SquareScale.MAX_UNIT) {
+            throw Errors.badRequest("A unit may be at most " + SquareScale.MAX_UNIT + " characters");
         }
     }
 

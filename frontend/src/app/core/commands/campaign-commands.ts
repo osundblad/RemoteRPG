@@ -8,6 +8,7 @@ import {
   CampaignStat,
   StatModifierStyle,
   DerivedValue,
+  Distances,
   SheetField,
   Gear,
   CampaignState,
@@ -83,6 +84,17 @@ export class CampaignCommands {
    * GM: saves how the campaign's tests rolled from the sheets are rolled and judged. Rejects with the server's error
    * when a formula is not accepted.
    */
+  /** GM: saves how long the campaign's squares are and how diagonals count, for everybody. */
+  async saveDistances(distances: Distances): Promise<void> {
+    const saved = await firstValueFrom(
+      this.campaignApi.saveDistances(this.store.requireSessionId(), distances),
+    );
+    this.store.updateBoard((board) => ({
+      ...board,
+      settings: { ...board.settings, distances: saved },
+    }));
+  }
+
   async saveTests(tests: TestRules): Promise<void> {
     const saved = await firstValueFrom(
       this.campaignApi.saveTests(this.store.requireSessionId(), tests),

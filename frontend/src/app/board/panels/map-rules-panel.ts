@@ -1,5 +1,6 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { MapInfo, MapLight, MAX_VISION_RADIUS, Token } from '../../core/models';
+import { lengthText } from '../distances';
 import { readNumberField } from '../../core/number-field';
 import { BoardActions } from '../../pages/board/board-actions';
 import { ColorPicker } from '../color-picker';
@@ -65,6 +66,9 @@ const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '
       <label class="field">
         <span
           >Default vision (squares)
+          @if (lengthText(m.defaultVisionRadius, actions.square()); as length) {
+            <span class="length">· {{ length }}</span>
+          }
           <app-info-tip
             tipId="default-vision-info"
             label="About default vision"
@@ -259,6 +263,7 @@ export class MapRulesPanel {
   readonly pcsWithoutVision = input<readonly Token[]>([]);
   /** Changes the map's options, activates the vision of PCs and forgets what was explored (asked first). */
   protected readonly actions = inject(BoardActions);
+  protected readonly lengthText = lengthText;
   protected readonly confirmingReset = signal(false);
   /** "Ada", "Ada and Bo", "Ada, Bo and Cy". */
   protected readonly blindNames = computed(() => {

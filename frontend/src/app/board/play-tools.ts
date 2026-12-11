@@ -1,5 +1,6 @@
 import { Component, computed, inject, input, model, output } from '@angular/core';
 import { TokenSnap } from '../core/models';
+import { keyLabel, SettingsService } from '../core/settings.service';
 import { BoardActions } from '../pages/board/board-actions';
 import { Icon } from '../ui/icon';
 import { SegmentedControl } from '../ui/segmented-control';
@@ -12,7 +13,7 @@ export function isTouchScreen(): boolean {
 }
 
 /**
- * The Play section's buttons: Move and Fit view, and for the GM where tokens land (Free, Half or Grid, a setting
+ * The Play section's buttons: Move, the ruler and Fit view, and for the GM where tokens land (Free, Half or Grid, a setting
  * rather than a tool, so joined segments) and Update FoW (while the fog does not follow the PCs by itself). The toolbar shows them in the Play section, or pinned above the section
  * shown.
  */
@@ -29,6 +30,17 @@ export function isTouchScreen(): boolean {
         [title]="moveTitle()"
       >
         Move
+      </button>
+      <button
+        type="button"
+        class="icon"
+        aria-label="Ruler"
+        [class.active]="tool() === 'ruler'"
+        [attr.aria-pressed]="tool() === 'ruler'"
+        (click)="tool.set('ruler')"
+        [title]="rulerTitle()"
+      >
+        <app-icon name="ruler" />
       </button>
       <button
         type="button"
@@ -108,7 +120,24 @@ export class PlayTools {
   readonly fitView = output<void>();
   readonly recalculateFog = output<void>();
   private readonly actions = inject(BoardActions);
+  private readonly settings = inject(SettingsService);
   private readonly touchScreen = isTouchScreen();
+
+  /** What the ruler does, with the key that takes it (and, held, measures in any tool). */
+  protected readonly rulerTitle = computed(() => {
+    const key = this.settings.shortcuts().ruler;
+    return [
+      `Ruler${key ? ` (${keyLabel(key)})` : ''}: drag to measure. The ends go to the middle of a square or a token;`,
+      'hold Alt to measure freely.',
+      key ? `Hold ${keyLabel(key)} and drag to measure with any tool.` : '',
+      'Escape takes the measure away.',
+      this.isGm()
+        ? 'Players do not see your measures: press the eye on one to show it to them.'
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  });
 
   /**
    * What Move does and how the board is moved about: the Play hint's few words, said again here as pinned Play leaves

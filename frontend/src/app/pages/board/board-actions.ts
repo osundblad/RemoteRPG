@@ -26,6 +26,7 @@ import {
   SessionSettings,
   SheetInput,
   SheetRollKind,
+  SquareScale,
   Token,
   UpdateObjectCommand,
   Light,
@@ -40,6 +41,8 @@ import { BoardTokens } from './board-tokens';
 import { BoardMapFiles } from './board-map-files';
 import { BoardSelection } from './board-selection';
 import { lazyBoardView } from './board-view';
+import { squareOf } from '../../board/distances';
+import { sameJson } from '../../core/same-json';
 
 /**
  * What the board's panels do: everything they change on the board and ask of the page, and the images they show and
@@ -167,6 +170,11 @@ export class BoardActions {
   /** The color the map's hatching is drawn in, as #rrggbb; null for the colors of the walls. */
   setHatchingColor(color: string | null): void {
     this.mapCommands.setHatchingColor(color);
+  }
+
+  /** How long a square of the shown map is, for a map of another scale; null for the campaign's. */
+  setScale(scale: SquareScale | null): void {
+    this.mapCommands.setScale(scale);
   }
 
   /** Shows (true) or hides the grid over the map. */
@@ -505,6 +513,11 @@ export class BoardActions {
 
   /** The real role: the GM's experience changes on a sheet are held back from the player until granted. */
   readonly isGm: Signal<boolean> = this.store.isGm;
+  /** How long a square of the shown map is, its own or the campaign's: the vision and light fields show lengths. */
+  readonly square: Signal<SquareScale> = computed(
+    () => squareOf(this.store.activeMap(), this.store.board()?.settings.distances),
+    { equal: sameJson },
+  );
   /** The latest sheet change the viewer may see. */
   readonly changedSheet: Signal<CharacterSheet | null> = this.store.changedSheet.asReadonly();
 

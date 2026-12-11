@@ -5,6 +5,7 @@
 export * from './models/admin';
 export * from './models/board';
 export * from './models/combat';
+export * from './models/distances';
 export * from './models/events';
 export * from './models/images';
 export * from './models/rolls';

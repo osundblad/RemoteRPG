@@ -74,6 +74,7 @@ describe('CampaignPage', () => {
     expect(character.querySelector('h2')?.textContent?.trim()).toBe('Character');
     expect(headings(character, 'h3')).toEqual(['Attributes', 'Derived values', 'Skills', 'Stats']);
     expect(headings(root, 'h2')).toEqual([
+      'Distances',
       'Gear',
       'Hit points',
       'Initiative',
@@ -86,18 +87,20 @@ describe('CampaignPage', () => {
     expect(folds()[1].querySelector('app-campaign-derived-values-editor')).not.toBeNull();
     expect(folds()[2].querySelector('app-campaign-skills-editor')).not.toBeNull();
     expect(folds()[3].querySelector('app-campaign-stats-editor')).not.toBeNull();
-    expect(folds()[4].querySelector('app-campaign-gear-editor')).not.toBeNull();
-    expect(folds()[5].querySelector('app-hit-locations-editor')).not.toBeNull();
-    expect(folds()[6].querySelector('app-campaign-initiative-editor')).not.toBeNull();
-    expect(folds()[7].querySelector('a')?.getAttribute('href')).toBe('/campaign/sheet-designer');
-    expect(folds()[8].querySelector('app-campaign-states-editor')).not.toBeNull();
-    expect(folds()[9].querySelector('app-campaign-tests-editor')).not.toBeNull();
-    expect(folds()[7].querySelector('.hint + a.button')?.textContent?.trim()).toBe(
+    expect(folds()[4].querySelector('app-campaign-distances-editor')).not.toBeNull();
+    expect(folds()[5].querySelector('app-campaign-gear-editor')).not.toBeNull();
+    expect(folds()[6].querySelector('app-hit-locations-editor')).not.toBeNull();
+    expect(folds()[7].querySelector('app-campaign-initiative-editor')).not.toBeNull();
+    expect(folds()[8].querySelector('a')?.getAttribute('href')).toBe('/campaign/sheet-designer');
+    expect(folds()[9].querySelector('app-campaign-states-editor')).not.toBeNull();
+    expect(folds()[10].querySelector('app-campaign-tests-editor')).not.toBeNull();
+    expect(folds()[8].querySelector('.hint + a.button')?.textContent?.trim()).toBe(
       'Sheet designer',
     );
-    expect(folds().map((d) => d.open)).toEqual(Array(10).fill(false));
-    (folds()[6].querySelector('summary') as HTMLElement).click();
+    expect(folds().map((d) => d.open)).toEqual(Array(11).fill(false));
+    (folds()[7].querySelector('summary') as HTMLElement).click();
     expect(folds().map((d) => d.open)).toEqual([
+      false,
       false,
       false,
       false,
@@ -124,7 +127,7 @@ describe('CampaignPage', () => {
       create()
         .folds()
         .map((d) => d.open),
-    ).toEqual([false, false, true, false, true, false, true, false, false, false]);
+    ).toEqual([false, false, true, false, true, false, true, false, false, false, false]);
     expect(localStorage.getItem('rrpg.campaignView')).toBeNull();
   });
 

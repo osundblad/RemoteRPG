@@ -48,10 +48,28 @@ function settings(text: string) {
 
 describe.each([
   // Drakar & Demoner tests as Expert (1985) did, and takes its turns as the later rules.
-  { system: 'Drakar & Demoner', text: dragonbaneSettings, preset: 'dod1987', tests: 'dod1985' },
-  { system: 'Dungeons & Dragons 5E', text: dndSettings, preset: 'dnd5e', tests: 'dnd5e' },
-  { system: 'RuneQuest', text: runequestSettings, preset: 'runequest', tests: 'runequest' },
-])('the bundled campaign settings of $system', ({ text, preset, tests }) => {
+  {
+    system: 'Drakar & Demoner',
+    text: dragonbaneSettings,
+    preset: 'dod1987',
+    tests: 'dod1985',
+    distances: { square: { size: 1.5, unit: 'm' }, diagonals: 'EACH_COUNTS_ONE' },
+  },
+  {
+    system: 'Dungeons & Dragons 5E',
+    text: dndSettings,
+    preset: 'dnd5e',
+    tests: 'dnd5e',
+    distances: { square: { size: 5, unit: 'ft' }, diagonals: 'EACH_COUNTS_ONE' },
+  },
+  {
+    system: 'RuneQuest',
+    text: runequestSettings,
+    preset: 'runequest',
+    tests: 'runequest',
+    distances: { square: { size: 1, unit: 'm' }, diagonals: 'TRUE_DISTANCE' },
+  },
+])('the bundled campaign settings of $system', ({ text, preset, tests, distances }) => {
   it('read without anything left out', () => {
     expect(settings(text).ignored).toEqual([]);
   });
@@ -63,6 +81,10 @@ describe.each([
 
   it("use the tests of the game's preset", () => {
     expect(testPresetOf(settings(text).tests)?.id).toBe(tests);
+  });
+
+  it("measure in the game's squares", () => {
+    expect(settings(text).distances).toEqual(distances);
   });
 });
 

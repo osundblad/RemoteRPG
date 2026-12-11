@@ -13,6 +13,8 @@ import { doorAt, strokeAt, wallAt } from './hit-tests';
 import { NoteLayer } from './note-layer';
 import { ObjectLayer } from './object-layer';
 import { HeldPress, PING_HOLD_SLOP_PX, PingHold, Press } from './ping-hold';
+import { MeasureLayer } from './measure-layer';
+import { Ruler } from './ruler';
 import { AreaLayer } from './area-layer';
 import { rectangleSegments, Segment } from '../geometry';
 import { circleOf, ellipseOf, WALL_SNAP } from './segment-points';
@@ -51,6 +53,7 @@ export type Mode =
   | 'box'
   | 'wallDrag'
   | 'strokeDrag'
+  | 'measure'
   | 'pinch';
 
 /** The pieces of the board the pointer works: its layers and tools, and what draws the pictures over the tokens. */
@@ -69,13 +72,16 @@ export interface PointerParts {
   boxSelect: BoxSelect;
   wallDrag: WallDrag;
   strokeDrag: StrokeDrag;
+  /** The viewer's measuring with the ruler, and the measures shown. */
+  ruler: Ruler;
+  measures: MeasureLayer;
   /** The pictures over the tokens follow their objects (see PixiBoard). */
   updateOverhead: () => void;
 }
 
 /**
  * The board's pointer, fingers and wheel: what a press does with the tool in hand (pan, draw, erase, place a wall or
- * note, drag or turn a token, object or note, draw the GM's box), which it routes to the layer or tool through its
+ * note, drag or turn a token, object or note, draw the GM's box, measure), which it routes to the layer or tool through its
  * {@link Mode}, and the cursor that says so. A second finger pinches instead. Made by PixiBoard, which tells it when
  * the tool or the map changes.
  */
@@ -135,6 +141,7 @@ export class BoardPointer {
     this.turning.handle.on('pointerdown', this.onRotateHandlePointerDown);
     stage.eventMode = 'static';
     stage.hitArea = this.app.screen;
+    stage.on('pointerdowncapture', this.onAnyPress);
     stage.on('pointerdown', this.onPointerDown);
     stage.on('globalpointermove', this.onPointerMove);
     stage.on('pointerup', this.onPointerUp);
@@ -181,6 +188,20 @@ export class BoardPointer {
       this.parts.strokeDrag.cancel();
       this.mode = 'none';
     }
+    // The ruler key let go of while still measuring: the measure ends where it got to.
+    if (this.mode === 'measure') {
+      this.parts.ruler.end();
+      this.mode = 'none';
+    }
+  }
+
+  /** Takes the viewer's measure away, under way or let go of (Escape). Whether there was one. */
+  clearMeasure(): boolean {
+    if (this.mode === 'measure') {
+      this.mode = 'none';
+      this.updateCursor();
+    }
+    return this.parts.ruler.clear();
   }
 
   /** The placement areas are no longer shown: a drag of one ends. */
@@ -198,6 +219,9 @@ export class BoardPointer {
   /** Another map is shown: whatever a press was doing is forgotten (the layers drop their own part). */
   reset(): void {
     this.menuPress = null;
+    if (this.mode === 'measure') {
+      this.parts.ruler.end();
+    }
     this.mode = 'none';
     this.lockedPress = null;
     this.groupPressId = null;
@@ -230,6 +254,9 @@ export class BoardPointer {
         this.mode = 'none';
       } else if (this.mode === 'strokeDrag') {
         this.parts.strokeDrag.cancel();
+        this.mode = 'none';
+      } else if (this.mode === 'measure') {
+        this.parts.ruler.clear();
         this.mode = 'none';
       }
       this.pingHold.cancel();
@@ -279,11 +306,30 @@ export class BoardPointer {
     this.eraser.draw();
   };
 
+  /**
+   * Every press on the board, before whatever it lands on (a token, an object) takes it: one with any tool but the
+   * ruler, whose press starts the next measure, takes the viewer's measure let go of away. The eye on its plate does
+   * not.
+   */
+  private readonly onAnyPress = (e: FederatedPointerEvent): void => {
+    if (e.button === 0 && this.viewer.tool !== 'ruler' && !this.parts.measures.isEye(e.target)) {
+      this.parts.ruler.dropEnded();
+    }
+  };
+
   private readonly onPointerDown = (e: FederatedPointerEvent): void => {
     if (this.mode === 'pinch') {
       return;
     }
     const panButton = e.button === 1 || e.button === 2;
+    // Before the Alt press, which pings: with the ruler, Alt measures freely.
+    if (e.button === 0 && this.viewer.tool === 'ruler') {
+      this.mode = 'measure';
+      this.parts.ruler.start(this.view.toBoard(e.global), e.altKey);
+      this.updateCursor();
+      this.requestRender();
+      return;
+    }
     if (this.pingHold.altPress(e, (press) => this.grabBoard(press))) {
       return;
     }
@@ -516,6 +562,9 @@ export class BoardPointer {
       case 'floorDrag':
         this.floorEditor.dragTo(e);
         break;
+      case 'measure':
+        this.parts.ruler.follow(this.view.toBoard(e.global), e.altKey);
+        break;
       default:
         break;
     }
@@ -568,6 +617,8 @@ export class BoardPointer {
       this.turning.end();
     } else if (this.mode === 'floorDrag') {
       this.floorEditor.endDrag();
+    } else if (this.mode === 'measure') {
+      this.parts.ruler.end();
     } else if (this.mode === 'areaDrag') {
       const moved = this.areas.endDrag();
       if (moved) {
@@ -619,7 +670,7 @@ export class BoardPointer {
     let cursor = 'default';
     if (this.mode === 'pan' || this.mode === 'wallDrag' || this.mode === 'strokeDrag') {
       cursor = 'grabbing';
-    } else if (this.mode === 'box') {
+    } else if (this.mode === 'box' || this.mode === 'measure' || tool === 'ruler') {
       cursor = 'crosshair';
     } else if (
       ((tool === 'pen' || isLineTool(tool)) && canDraw) ||
@@ -661,6 +712,10 @@ export class BoardPointer {
    * whether it took effect.
    */
   altChanged(alt: boolean): boolean {
+    if (this.mode === 'measure') {
+      this.parts.ruler.altChanged(alt);
+      return true;
+    }
     const marked = this.eraser.setAlt(alt);
     if (this.dragPointer && this.isDragging()) {
       this.dragOrTurn(this.dragPointer, alt);

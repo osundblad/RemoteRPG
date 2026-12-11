@@ -1,0 +1,287 @@
+import { Container, FederatedPointerEvent, Text } from 'pixi.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeBoard } from '../../../testing/pixi-board';
+import { RenderScheduler } from '../render-scheduler';
+import {
+  ENDED_MEASURE_MS,
+  LIVE_MEASURE_MS,
+  MeasureContext,
+  MeasureLayer,
+  MeasureShown,
+  MY_MEASURE,
+} from './measure-layer';
+
+const CONTEXT: MeasureContext = {
+  square: { size: 5, unit: 'ft' },
+  diagonals: 'EACH_COUNTS_ONE',
+  private: true,
+  moves: [],
+};
+
+/** A measure layer over the board of the tests, at its natural size from the top left corner, showing map m1. */
+function layer(context: Partial<MeasureContext> = {}) {
+  const { board } = fakeBoard();
+  board.view.setBoard(0, 0, 1400, 1050);
+  board.view.applyView(400, 300, 1);
+  const scheduler = { request: vi.fn(), animate: vi.fn() };
+  let shown: string | null = 'm1';
+  let drawn: MeasureContext | null = { ...CONTEXT, ...context };
+  const showMine = vi.fn();
+  const measures = new MeasureLayer(
+    board.view,
+    scheduler as unknown as RenderScheduler,
+    () => shown,
+    () => drawn,
+    showMine,
+  );
+  return {
+    measures,
+    scheduler,
+    showMine,
+    showMap: (mapId: string | null) => (shown = mapId),
+    setContext: (next: MeasureContext | null) => (drawn = next),
+  };
+}
+
+/** A measure on m1 from the middle of a square to the middle of the one seven squares right of it. */
+function measure(fields: Partial<MeasureShown> = {}): MeasureShown {
+  return {
+    mapId: 'm1',
+    line: { fromX: 35, fromY: 35, toX: 525, toY: 35 },
+    ended: false,
+    shown: true,
+    color: '#3366ff',
+    name: 'Alice',
+    ...fields,
+  };
+}
+
+/** Whether a piece of the layer shows: it and every container it lies in. */
+function showing(node: Container): boolean {
+  for (let at: Container | null = node; at; at = at.parent) {
+    if (!at.visible) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** What the plates shown say, plate by plate. */
+function plates(measures: MeasureLayer): string[][] {
+  return measures.layer.children
+    .filter((child) => child instanceof Container && showing(child))
+    .map((child) =>
+      child.children
+        .filter((part): part is Text => part instanceof Text && showing(part))
+        .map((text) => text.text),
+    )
+    .filter((texts) => texts.length > 0);
+}
+
+/** The eye of the viewer's own plate. */
+function eyeOf(measures: MeasureLayer): Container {
+  const plate = measures.layer.children.find(
+    (child) => child instanceof Container && child.children.some((part) => part instanceof Text),
+  ) as Container;
+  return plate.children.at(-1) as Container;
+}
+
+describe('MeasureLayer', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("shows another's measure with its length, the squares and their name, letting presses through", () => {
+    const { measures } = layer();
+
+    measures.set('p-alice', measure());
+    measures.draw();
+
+    expect(plates(measures)).toEqual([['35 ft', '7 squares', 'Alice']]);
+    expect(measures.layer.eventMode).toBe('passive');
+  });
+
+  it('puts the plate beyond the end, on the side the line goes', () => {
+    const { measures } = layer();
+    const plateOf = () =>
+      measures.layer.children.find(
+        (child) => child instanceof Container && child.children.length > 1,
+      ) as Container;
+
+    measures.set('p-alice', measure());
+    measures.draw();
+    const right = plateOf();
+    expect(right.x).toBeGreaterThan(525);
+    expect(right.y).toBeLessThan(35);
+    expect(right.y + right.height).toBeGreaterThan(35);
+
+    measures.set('p-alice', measure({ line: { fromX: 525, fromY: 35, toX: 35, toY: 35 } }));
+    measures.draw();
+    expect(right.x + right.width).toBeLessThan(35);
+  });
+
+  it('counts the squares only, for a scale without a unit, and as the diagonals count', () => {
+    const { measures } = layer({ square: { size: 1, unit: '' }, diagonals: 'ALTERNATE' });
+
+    measures.set('p-alice', measure({ line: { fromX: 35, fromY: 35, toX: 245, toY: 245 } }));
+    measures.draw();
+
+    expect(plates(measures)).toEqual([['4 squares', 'Alice']]);
+  });
+
+  it('draws only the measures of the map shown, and none without a map', () => {
+    const { measures, showMap, setContext } = layer();
+    measures.set('p-alice', measure({ mapId: 'm2' }));
+    measures.draw();
+    expect(plates(measures)).toEqual([]);
+
+    showMap('m2');
+    measures.draw();
+    expect(plates(measures)).toHaveLength(1);
+
+    setContext(null);
+    measures.draw();
+    expect(plates(measures)).toEqual([]);
+  });
+
+  it("lets go of another's measure under way that goes quiet, and of one let go of after a while", () => {
+    const { measures, scheduler } = layer();
+
+    measures.set('p-alice', measure());
+    vi.advanceTimersByTime(LIVE_MEASURE_MS - 1);
+    measures.set('p-alice', measure()); // a word of it: its time starts anew
+    vi.advanceTimersByTime(LIVE_MEASURE_MS - 1);
+    expect(measures.get('p-alice')).toBeDefined();
+    vi.advanceTimersByTime(1);
+    expect(measures.get('p-alice')).toBeUndefined();
+    expect(scheduler.request).toHaveBeenCalled();
+
+    measures.set('p-alice', measure({ ended: true }));
+    vi.advanceTimersByTime(ENDED_MEASURE_MS - 1);
+    expect(measures.get('p-alice')).toBeDefined();
+    vi.advanceTimersByTime(1);
+    expect(measures.get('p-alice')).toBeUndefined();
+  });
+
+  it("keeps the viewer's own measure while under way, and lets it go a while after it ends", () => {
+    const { measures } = layer();
+
+    measures.set(MY_MEASURE, measure({ name: '' }));
+    vi.advanceTimersByTime(ENDED_MEASURE_MS * 2);
+    expect(measures.get(MY_MEASURE)).toBeDefined();
+
+    measures.set(MY_MEASURE, measure({ name: '', ended: true }));
+    vi.advanceTimersByTime(ENDED_MEASURE_MS);
+    expect(measures.get(MY_MEASURE)).toBeUndefined();
+  });
+
+  describe('the eye', () => {
+    it("is a button on a GM's own measure let go of, which shows it to the players", () => {
+      const { measures, showMine } = layer();
+      measures.set(MY_MEASURE, measure({ name: '', shown: false }));
+      measures.draw();
+      const eye = eyeOf(measures);
+      expect(showing(eye)).toBe(true);
+      expect(eye.eventMode).toBe('none'); // under way: only a mark that it is the GM's
+
+      measures.set(MY_MEASURE, measure({ name: '', shown: false, ended: true }));
+      measures.draw();
+      expect(eye.eventMode).toBe('static');
+      expect(measures.isEye(eye)).toBe(true);
+      const stop = vi.fn();
+      eye.emit('pointerdown', { stopPropagation: stop } as unknown as FederatedPointerEvent);
+      eye.emit('pointertap', { stopPropagation: stop } as unknown as FederatedPointerEvent);
+      expect(stop).toHaveBeenCalledTimes(2);
+      expect(showMine).toHaveBeenCalledTimes(1);
+
+      measures.set(MY_MEASURE, measure({ name: '', shown: true, ended: true }));
+      measures.draw();
+      expect(showing(eye)).toBe(true); // open now, and nothing to press
+      expect(eye.eventMode).toBe('none');
+      eye.emit('pointertap', { stopPropagation: stop } as unknown as FederatedPointerEvent);
+      expect(showMine).toHaveBeenCalledTimes(1);
+    });
+
+    it("is not on a player's own measure, which everybody sees", () => {
+      const { measures } = layer({ private: false });
+      measures.set(MY_MEASURE, measure({ name: '', ended: true }));
+      measures.draw();
+
+      expect(showing(eyeOf(measures))).toBe(false);
+      expect(plates(measures)).toEqual([['35 ft', '7 squares']]);
+    });
+
+    it("marks another GM's measure the players do not see, and nothing on one they do", () => {
+      const { measures } = layer();
+      measures.set('p-gm2', measure({ shown: false, ended: true }));
+      measures.draw();
+      const eye = eyeOf(measures);
+      expect(showing(eye)).toBe(true);
+      expect(eye.eventMode).toBe('none');
+      expect(measures.isEye(eye)).toBe(true);
+      expect(measures.isEye(measures.layer)).toBe(false);
+
+      measures.set('p-gm2', measure({ shown: true, ended: true }));
+      measures.draw();
+      expect(showing(eye)).toBe(false);
+    });
+  });
+
+  describe('a token dragged', () => {
+    it('shows how far it went, from the square it started in to the one it lands in, above it', () => {
+      const moves = [{ from: { x: 35, y: 35 }, at: { x: 250, y: 40 }, lands: { x: 245, y: 35 } }];
+      const { measures } = layer({ moves });
+
+      measures.draw();
+
+      expect(plates(measures)).toEqual([['15 ft', '3 squares']]);
+      const plate = measures.layer.children.find(
+        (child) => child instanceof Container && child.children.length > 1 && showing(child),
+      )!;
+      expect(plate.y + plate.height).toBeLessThan(40 - 28);
+    });
+
+    it('says nothing while it is still in the square it started in, and nothing once no drag is left', () => {
+      const { measures, setContext } = layer({
+        moves: [{ from: { x: 35, y: 35 }, at: { x: 60, y: 50 }, lands: { x: 60, y: 50 } }],
+      });
+      measures.draw();
+      expect(plates(measures)).toEqual([]);
+
+      setContext({
+        ...CONTEXT,
+        moves: [{ from: { x: 35, y: 35 }, at: { x: 175, y: 35 }, lands: { x: 175, y: 35 } }],
+      });
+      measures.draw();
+      expect(plates(measures)).toEqual([['10 ft', '2 squares']]);
+
+      setContext({ ...CONTEXT, moves: [] });
+      measures.draw();
+      expect(plates(measures)).toEqual([]);
+    });
+  });
+
+  it("takes the others' measures away for another map, keeping the viewer's, and all of them when told", () => {
+    const { measures } = layer();
+    measures.set('p-alice', measure());
+    measures.set(MY_MEASURE, measure({ name: '' }));
+
+    measures.dropOthers();
+    expect(measures.get('p-alice')).toBeUndefined();
+    expect(measures.get(MY_MEASURE)).toBeDefined();
+    expect(measures.remove('p-alice')).toBe(false);
+
+    measures.dropAll();
+    expect(measures.get(MY_MEASURE)).toBeUndefined();
+  });
+
+  it('stops its timers when the board is destroyed', () => {
+    const { measures, scheduler } = layer();
+    measures.set('p-alice', measure({ ended: true }));
+    scheduler.request.mockClear();
+
+    measures.destroy();
+    vi.advanceTimersByTime(ENDED_MEASURE_MS);
+
+    expect(scheduler.request).not.toHaveBeenCalled();
+  });
+});

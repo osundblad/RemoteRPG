@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
+import se.eris.rrpg.remoterpg.domain.Distances;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.SessionSettings;
@@ -16,8 +17,8 @@ import java.util.UUID;
 import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
 
 /**
- * The campaign's board rules the GM sets: who may move PCs, add tokens and draw, how thick doors are, and where tokens
- * may be put down.
+ * The campaign's board rules the GM sets: who may move PCs, add tokens and draw, how thick doors are, where tokens
+ * may be put down, and how distances are counted.
  */
 @Service
 @Transactional
@@ -72,10 +73,23 @@ public class BoardSettings {
         return BoardEvent.settingsChanged(settingsOf(session));
     }
 
+    /**
+     * GM only: saves how the campaign counts distances, the defaults for null, and gives everybody the settings with
+     * them as stored.
+     */
+    public BoardEvent updateDistances(ParticipantPrincipal actor, UUID sessionId, Distances distances) {
+        Authorization.requireGm(actor, sessionId);
+        Distances saved = distances == null ? Distances.DEFAULT : distances;
+        requireScale(saved.square());
+        GameSession session = sessions.require(sessionId);
+        session.setRules(session.getRules().withDistances(saved));
+        return BoardEvent.settingsChanged(settingsOf(session));
+    }
+
     public static SessionSettings settingsOf(GameSession session) {
         CampaignRules rules = session.getRules();
         return new SessionSettings(rules.playersMoveAnyPc(), rules.playersAddTokens(), rules.playersDraw(),
                 rules.doorThickness(), rules.tokenSnap(), rules.initiative(), rules.mediumWallThickness(),
-                rules.thickWallThickness(), rules.campaignImageId(), rules.tests());
+                rules.thickWallThickness(), rules.campaignImageId(), rules.tests(), rules.distances());
     }
 }

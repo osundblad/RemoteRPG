@@ -72,6 +72,21 @@ export interface Ping {
   pull: boolean;
 }
 
+/**
+ * A measure with the ruler, from where it starts to where it ends now, in board pixels; without the points (all null)
+ * it is taken away. {@code ended} once the measurer let go; {@code shown} when everybody sees it (a player's always, a
+ * game master's once shown).
+ */
+export interface Measure {
+  participantId: string;
+  fromX: number | null;
+  fromY: number | null;
+  toX: number | null;
+  toY: number | null;
+  ended: boolean;
+  shown: boolean;
+}
+
 /** Where the GM is looking: a map and the view onto it, shared with a player who asks to follow. */
 export interface GmView {
   mapId: string;
@@ -256,6 +271,11 @@ export interface PingEvent extends MapEventOf<'PING'> {
   ping: Ping;
 }
 
+/** Someone measures with the ruler on a map, or took their measure away. */
+export interface MeasureEvent extends MapEventOf<'MEASURED'> {
+  measure: Measure;
+}
+
 export interface Rolled extends EventOf<'ROLLED'> {
   roll: Roll;
 }
@@ -322,6 +342,7 @@ export type BoardEvent =
   | GmViewRequest
   | GmViewEvent
   | PingEvent
+  | MeasureEvent
   | Rolled;
 
 export type BoardEventType = BoardEvent['type'];

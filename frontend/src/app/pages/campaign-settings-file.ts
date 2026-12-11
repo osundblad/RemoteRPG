@@ -14,6 +14,7 @@ import {
 import { gearFromInput } from '../core/gear';
 import { DEFAULT_TESTS, Gear, GearInput } from '../core/models';
 import { Icon } from '../ui/icon';
+import { distancesOf } from '../board/distances';
 import { STATE_ICONS } from '../ui/icons';
 import { UnsavedDrafts } from '../ui/unsaved-drafts';
 
@@ -110,7 +111,7 @@ export class CampaignSettingsFile {
       ? ' Unsaved changes in the sections below are discarded.'
       : '';
     return (
-      `The stats, skills, PC/NPC states, hit points, initiative, tests, gear, weapons and sheet layout are replaced by those in ${p.fileName}. ` +
+      `The stats, skills, PC/NPC states, hit points, initiative, tests, distances, gear, weapons and sheet layout are replaced by those in ${p.fileName}. ` +
       `Stats and hit locations not in it are taken off every sheet, and states not in it off every PC and NPC; ` +
       `sheets keep their values in skills not in it, and their gear and weapons.${left}${unsaved}`
     );
@@ -143,6 +144,7 @@ export class CampaignSettingsFile {
         board.fields ?? [],
         board.settings.initiative ?? null,
         board.settings.tests ?? DEFAULT_TESTS,
+        distancesOf(board.settings.distances),
       ),
     ).catch(() => this.problem.set(`Could not save ${name}.`));
   }
@@ -170,7 +172,7 @@ export class CampaignSettingsFile {
   }
 
   /**
-   * Stats, then skills, then states, then hit points, then initiative, then tests, then gear; a refusal stops there and says why, and which were
+   * Stats, then skills, then states, then hit points, then initiative, then tests, then distances, then gear; a refusal stops there and says why, and which were
    * replaced already (each is saved on its own), so the GM knows what the campaign has now.
    */
   protected async replace(): Promise<void> {
@@ -205,6 +207,8 @@ export class CampaignSettingsFile {
       // likewise
       await this.campaignCommands.saveTests(p.tests);
       replaced.push('tests');
+      await this.campaignCommands.saveDistances(p.distances);
+      replaced.push('distances');
       const stats = this.store.board()?.stats ?? [];
       const library = this.store.board()?.gear ?? [];
       const fromFile = (g: GearInput, weapon: boolean): Gear => ({

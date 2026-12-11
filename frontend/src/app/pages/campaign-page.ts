@@ -8,6 +8,7 @@ import { CampaignFieldsEditor } from './campaign-fields-editor';
 import { CampaignGearEditor } from './campaign-gear-editor';
 import { CampaignInitiativeEditor } from './campaign-initiative-editor';
 import { CampaignTestsEditor } from './campaign-tests-editor';
+import { CampaignDistancesEditor } from './campaign-distances-editor';
 import { CampaignArchive } from './campaign-archive';
 import { CampaignNameEditor } from './campaign-name-editor';
 import { CampaignPictureEditor } from './campaign-picture-editor';
@@ -28,6 +29,7 @@ type Fold =
   | 'derived'
   | 'initiative'
   | 'tests'
+  | 'distances'
   | 'skills'
   | 'gear'
   | 'layout';
@@ -39,6 +41,7 @@ const FOLDS: readonly Fold[] = [
   'derived',
   'initiative',
   'tests',
+  'distances',
   'skills',
   'gear',
   'layout',
@@ -82,6 +85,7 @@ function storeOpen(open: readonly Fold[]): void {
     CampaignFieldsEditor,
     CampaignInitiativeEditor,
     CampaignTestsEditor,
+    CampaignDistancesEditor,
     HitLocationsEditor,
     InfoTip,
   ],
@@ -99,9 +103,9 @@ function storeOpen(open: readonly Fold[]): void {
           <div class="file-row">
             <h3>Game System</h3>
             <p class="hint shared">
-              The PC/NPC states, hit points, stats, derived values, initiative, tests, skills and
-              gear below, as one file to reuse in another campaign. Uploading one replaces them;
-              what it leaves out is emptied.
+              The PC/NPC states, hit points, stats, derived values, initiative, tests, distances,
+              skills and gear below, as one file to reuse in another campaign. Uploading one
+              replaces them; what it leaves out is emptied.
             </p>
             <app-campaign-settings-file />
           </div>
@@ -180,6 +184,22 @@ function storeOpen(open: readonly Fold[]): void {
             </details>
           </div>
         </section>
+        <details
+          class="fold"
+          [open]="open().has('distances')"
+          (toggle)="setOpen('distances', $event)"
+        >
+          <summary class="heading">
+            <h2>Distances</h2>
+            <app-info-tip
+              (click)="$event.preventDefault()"
+              tipId="distances-info"
+              label="About distances"
+              text="How long a square of the board is in the game, and how diagonal steps count, for the ruler (T) and the distance a dragged PC or NPC went. Distances stay stored in squares: changing them changes no vision or light."
+            />
+          </summary>
+          <app-campaign-distances-editor />
+        </details>
         <details class="fold" [open]="open().has('gear')" (toggle)="setOpen('gear', $event)">
           <summary class="heading">
             <h2>Gear</h2>

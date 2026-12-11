@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import se.eris.rrpg.remoterpg.dto.MeasureDto;
+import se.eris.rrpg.remoterpg.dto.MeasureCommand;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.Stroke;
@@ -27,7 +29,7 @@ import java.util.UUID;
 import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
 
 /**
- * Drawing on a map, and pinging a spot on it; neither is part of the fog of war.
+ * Drawing on a map, pinging a spot on it and measuring with the ruler; none is part of the fog of war.
  */
 @Service
 @Transactional
@@ -278,6 +280,32 @@ public class DrawingCommands {
         strokes.deleteAll(mine);
         undo.keep(undoId, actor, sessionId, mapId, kept -> kept.strokes.addAll(mine));
         return mine.stream().map(s -> BoardEvent.strokeErased(mapId, s.getId())).toList();
+    }
+
+    /**
+     * Somebody measures with the ruler on a map they may see, or takes their measure away. A player's measure is
+     * shown to everybody; a game master's only to the game masters unless they show it, decided by who they are
+     * rather than by what their browser says, so the GM's look at the player view does not give it away.
+     */
+    @Transactional(readOnly = true)
+    public BoardEvent measure(ParticipantPrincipal actor, UUID sessionId, UUID mapId, MeasureCommand cmd) {
+        access.mapFor(actor, sessionId, mapId);
+        boolean shown = !actor.isGm() || cmd.isShown();
+        if (cmd.cleared()) {
+            return BoardEvent.measured(mapId, new MeasureDto(actor.participantId(), null, null, null, null, true,
+                    shown));
+        }
+        return BoardEvent.measured(mapId, new MeasureDto(actor.participantId(), coordinate(cmd.fromX()),
+                coordinate(cmd.fromY()), coordinate(cmd.toX()), coordinate(cmd.toY()), cmd.isEnded(), shown));
+    }
+
+    /** A point's coordinate of a measure, rounded; one missing (a measure half given) is refused. */
+    private static double coordinate(Double value) {
+        if (value == null) {
+            throw Errors.badRequest("Coordinate out of range");
+        }
+        requireCoordinate(value);
+        return round(value);
     }
 
     /**

@@ -10,8 +10,8 @@ import java.util.UUID;
 import java.util.function.LongSupplier;
 
 /**
- * How often a participant may ping a map and roll dice, so holding a key or clicking fast cannot flood the table or the
- * dice log. Kept in this server's memory (see "One instance" in CLAUDE.md).
+ * How often a participant may ping a map, measure with the ruler and roll dice, so holding a key or clicking fast
+ * cannot flood the table or the dice log. Kept in this server's memory (see "One instance" in CLAUDE.md).
  */
 @Component
 public class CommandThrottles {
@@ -20,6 +20,13 @@ public class CommandThrottles {
     static final long PING_INTERVAL_MS = 400;
     /** A participant rolls at most this often, so a stuck key cannot flood the dice log. */
     static final long ROLL_INTERVAL_MS = 250;
+    /**
+     * A participant's live measure goes out at most this often: a little more often than a browser sends it
+     * ({@code DRAG_SEND_INTERVAL_MS}, 40 ms), so none of an honest one is lost.
+     */
+    static final long MEASURE_INTERVAL_MS = 30;
+    /** A participant's ended or taken away measure goes out at most this often. */
+    static final long MEASURE_END_INTERVAL_MS = 100;
     /** How long a participant's last ping or roll is remembered. */
     static final long FORGET_AFTER_MS = 60_000;
 
@@ -27,6 +34,10 @@ public class CommandThrottles {
     private final MinInterval<UUID> pings;
     /** When each participant last rolled. */
     private final MinInterval<UUID> rolls;
+    /** When each participant's live measure last went out. */
+    private final MinInterval<UUID> measures;
+    /** When each participant's ended or taken away measure last went out. */
+    private final MinInterval<UUID> measureEnds;
 
     @Autowired
     public CommandThrottles() {
@@ -36,11 +47,22 @@ public class CommandThrottles {
     CommandThrottles(LongSupplier clock) {
         this.pings = new MinInterval<>(PING_INTERVAL_MS, clock);
         this.rolls = new MinInterval<>(ROLL_INTERVAL_MS, clock);
+        this.measures = new MinInterval<>(MEASURE_INTERVAL_MS, clock);
+        this.measureEnds = new MinInterval<>(MEASURE_END_INTERVAL_MS, clock);
     }
 
     /** Whether the participant's ping goes out: not sooner than {@link #PING_INTERVAL_MS} after the last. */
     public boolean ping(UUID participantId) {
         return pings.allow(participantId);
+    }
+
+    /**
+     * Whether the participant's measure goes out: a live one not sooner than {@link #MEASURE_INTERVAL_MS} after the
+     * last, an ended or taken away one (each counted apart, so the end after a move is never lost) not sooner than
+     * {@link #MEASURE_END_INTERVAL_MS}.
+     */
+    public boolean measure(UUID participantId, boolean ends) {
+        return ends ? measureEnds.allow(participantId) : measures.allow(participantId);
     }
 
     /** Refuses the participant's roll with 429 when it comes sooner than {@link #ROLL_INTERVAL_MS} after the last. */
@@ -58,10 +80,12 @@ public class CommandThrottles {
     public void forget() {
         pings.forgetOlderThan(FORGET_AFTER_MS);
         rolls.forgetOlderThan(FORGET_AFTER_MS);
+        measures.forgetOlderThan(FORGET_AFTER_MS);
+        measureEnds.forgetOlderThan(FORGET_AFTER_MS);
     }
 
     /** How many participants are remembered, for tests. */
     int remembered() {
-        return pings.size() + rolls.size();
+        return pings.size() + rolls.size() + measures.size() + measureEnds.size();
     }
 }

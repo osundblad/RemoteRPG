@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import se.eris.rrpg.remoterpg.dto.MapScaleCommand;
+import se.eris.rrpg.remoterpg.domain.SquareScale;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameMap;
@@ -221,6 +223,17 @@ public class MapService {
     public BoardEvent setGridColor(ParticipantPrincipal actor, UUID sessionId, UUID mapId, GridColorCommand cmd) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
         map.setGridColor(BoardValidation.solidColor(cmd == null ? null : cmd.color(), "Color"));
+        return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    /** Sets how long a square is on the map (null: as long as the campaign's), for everybody. */
+    public BoardEvent setScale(ParticipantPrincipal actor, UUID sessionId, UUID mapId, MapScaleCommand cmd) {
+        GameMap map = access.gmMap(actor, sessionId, mapId);
+        SquareScale scale = cmd == null ? null : cmd.scale();
+        if (scale != null) {
+            BoardValidation.requireScale(scale);
+        }
+        map.setScale(scale);
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 

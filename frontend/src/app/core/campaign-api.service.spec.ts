@@ -40,6 +40,20 @@ describe('CampaignApiService', () => {
     expect(saved).toEqual([{ formula: '1T10 + $SMI', when: 'ONCE' }, null]);
   });
 
+  it("saves how long the campaign's squares are and how diagonals count, and gives what was stored", () => {
+    const { api, http } = setup();
+    const saved: unknown[] = [];
+    const distances = { square: { size: 5, unit: ' ft' }, diagonals: 'ALTERNATE' as const };
+
+    api.saveDistances('s1', distances).subscribe((d) => saved.push(d));
+
+    const request = http.expectOne('/api/sessions/s1/distances');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({ distances });
+    request.flush({ distances: { square: { size: 5, unit: 'ft' }, diagonals: 'ALTERNATE' } });
+    expect(saved).toEqual([{ square: { size: 5, unit: 'ft' }, diagonals: 'ALTERNATE' }]);
+  });
+
   it('asks for the board as the players get it, with a map hidden from them when told to', () => {
     const { api, http } = setup();
     const asked = () =>

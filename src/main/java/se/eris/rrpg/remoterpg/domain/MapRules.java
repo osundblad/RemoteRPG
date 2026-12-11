@@ -36,6 +36,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
  * @param bakedLighting       the picture has its light painted in (default false)
  * @param hatching            the rock outside the walls is drawn with Dyson hatching (default false)
  * @param hatchingColor       the color the hatching is drawn in, #rrggbb; null for the walls' colors
+ * @param scale               how long a square is on this map; null for the campaign's ({@link Distances#square()})
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX, Integer imageOffsetY,
@@ -43,11 +44,12 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
                        Boolean autoRecalculateFog, Integer defaultVisionRadius, Boolean turnsEnabled,
                        Boolean statesEnabled, Boolean stateTurnsGmOnly, PlacementArea pcArea,
                        PlacementArea npcArea, PlacementArea objectArea, Boolean dark, String ambientLight,
-                       Integer ambientSight, Boolean bakedLighting, Boolean hatching, String hatchingColor) {
+                       Integer ambientSight, Boolean bakedLighting, Boolean hatching, String hatchingColor,
+                       SquareScale scale) {
 
     /** A map's options before the GM changed any. */
     public static final MapRules DEFAULT = new MapRules(null, null, null, null, null, null, null, null, null, null,
-            null, null, null, null, null, null, null, null, null, null, null, null);
+            null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     public MapRules {
         showGrid = showGrid == null || showGrid;
@@ -76,7 +78,8 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
                 m.getGridOpacity(), m.getGridColor(), m.getBackgroundColor(), m.isFogEnabled(),
                 m.isAutoRecalculateFog(), m.getDefaultVisionRadius(), m.isTurnsEnabled(), m.isStatesEnabled(),
                 m.isStateTurnsGmOnly(), m.getPcArea(), m.getNpcArea(), m.getObjectArea(), m.isDark(),
-                m.getAmbientLight(), m.getAmbientSight(), m.isBakedLighting(), m.isHatching(), m.getHatchingColor());
+                m.getAmbientLight(), m.getAmbientSight(), m.isBakedLighting(), m.isHatching(), m.getHatchingColor(),
+                m.getScale());
     }
 
     /** Gives the map these options. */
@@ -103,5 +106,6 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
         m.setBakedLighting(bakedLighting);
         m.setHatching(hatching);
         m.setHatchingColor(hatchingColor);
+        m.setScale(scale);
     }
 }

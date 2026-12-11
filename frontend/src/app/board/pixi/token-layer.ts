@@ -28,6 +28,7 @@ import {
   SELECTION_COLOR,
   TOKEN_RADIUS,
 } from './board-context';
+import type { TokenMoveLine } from './measure-layer';
 import { markUi } from './picture';
 import type { Press } from './ping-hold';
 import type { Turnable } from './turning';
@@ -144,6 +145,9 @@ export class TokenLayer {
   private drag: {
     id: string;
     offset: Point;
+    /** Where the token stood when the drag started, for the distance it went to show. */
+    startX: number;
+    startY: number;
     lastSent: number;
     /** Where the pointer has the token, which follows it freely; where it lands is {@link landingOf} this. */
     x: number;
@@ -395,6 +399,8 @@ export class TokenLayer {
     this.drag = {
       id,
       offset: new Point(container.x - pointer.x, container.y - pointer.y),
+      startX: container.x,
+      startY: container.y,
       lastSent: 0,
       x: container.x,
       y: container.y,
@@ -494,6 +500,31 @@ export class TokenLayer {
     const rotation = this.views.get(drag.id)?.token.rotation ?? 0;
     const spot = this.landingOf(drag);
     this.board.callbacks.moveToken(drag.id, spot.x, spot.y, rotation, true, this.board.mapId());
+  }
+
+  /**
+   * The viewer's drag under way, for the distance it went to show: where the token started, where the pointer has it,
+   * and where it would land; and the others' drags the state tells of ({@code othersDrags}: where each started), to
+   * where their tokens are now. None for a token no longer shown.
+   */
+  moves(othersDrags: ReadonlyMap<string, { x: number; y: number }>): TokenMoveLine[] {
+    const moves: TokenMoveLine[] = [];
+    const drag = this.drag;
+    if (drag && this.views.has(drag.id)) {
+      moves.push({
+        from: { x: drag.startX, y: drag.startY },
+        at: { x: drag.x, y: drag.y },
+        lands: this.landingOf(drag),
+      });
+    }
+    for (const [id, from] of othersDrags) {
+      const view = this.views.get(id);
+      if (view && id !== drag?.id) {
+        const at = { x: view.token.x, y: view.token.y };
+        moves.push({ from, at, lands: at });
+      }
+    }
+    return moves;
   }
 
   /** Forgets the drag under way, sending nothing. */

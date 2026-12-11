@@ -153,6 +153,14 @@ describe('ObjectEditor', () => {
     });
   });
 
+  it("shows how far is seen inside darkness in the map's unit", () => {
+    const { root } = create({ ...crate, visionLimit: 2 });
+    const label = [...root.querySelectorAll('label')]
+      .map((l) => l.textContent!.replace(/\s+/g, ' ').trim())
+      .find((t) => t.startsWith('Vision inside'));
+    expect(label).toBe('Vision inside (squares) · 3 m');
+  });
+
   it('offers darkness no light', () => {
     expect(create({ ...crate, visionLimit: 2 }).field('Gives light')).toBeUndefined();
   });

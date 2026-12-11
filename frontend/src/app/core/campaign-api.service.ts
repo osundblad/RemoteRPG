@@ -7,6 +7,7 @@ import {
   CampaignStat,
   CampaignState,
   DerivedValue,
+  Distances,
   Gear,
   HitPoints,
   ImageInfo,
@@ -231,6 +232,16 @@ export class CampaignApiService {
 
   saveHitPoints(sessionId: string, hitPoints: HitPoints): Observable<HitPoints> {
     return this.http.put<HitPoints>(`/api/sessions/${sessionId}/hit-points`, hitPoints);
+  }
+
+  /**
+   * GM: saves how long the campaign's squares are and how diagonals count, and returns them as stored, the defaults
+   * filled in.
+   */
+  saveDistances(sessionId: string, distances: Distances): Observable<Distances> {
+    return this.http
+      .put<{ distances: Distances }>(`/api/sessions/${sessionId}/distances`, { distances })
+      .pipe(map((saved) => saved.distances));
   }
 
   /** GM: saves how the campaign's tests are rolled and judged, and returns them as stored, the defaults filled in. */

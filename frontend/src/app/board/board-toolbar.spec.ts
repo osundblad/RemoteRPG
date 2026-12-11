@@ -58,6 +58,7 @@ describe('section icons', () => {
 describe('toolDisplay', () => {
   it('names each tool with its toolbar icon and the color it uses', () => {
     expect(toolDisplay('select')).toEqual({ label: 'Move', icon: 'pointer', color: null });
+    expect(toolDisplay('ruler')).toEqual({ label: 'Ruler', icon: 'ruler', color: null });
     expect(toolDisplay('line')).toEqual({ label: 'Line', icon: 'line', color: 'pen' });
     expect(toolDisplay('secret')).toEqual({
       label: 'Secret door',
@@ -91,6 +92,7 @@ describe('toolDisplay', () => {
 
   it('shows no tool but Move as Move', () => {
     const tools: Tool[] = [
+      'ruler',
       'line-select',
       'pen',
       'line',
@@ -253,6 +255,26 @@ describe('BoardToolbar', () => {
         fixture.detectChanges();
         expect(moveButton(root).title).toContain(` Alt+click${rest}`);
         expect(moveButton(root).title).not.toContain('Hold or');
+      }
+    });
+
+    it('has the ruler after Move, saying how to measure, with the key held, and to the GM how to show it', () => {
+      for (const isGm of [true, false]) {
+        const { fixture } = create(isGm, false);
+        const root = fixture.nativeElement as HTMLElement;
+        const buttons = [...root.querySelectorAll<HTMLButtonElement>('.view-tools button')];
+        const ruler = root.querySelector<HTMLButtonElement>('button[aria-label="Ruler"]')!;
+        expect(buttons.indexOf(ruler)).toBe(1);
+        expect(ruler.title).toContain('Ruler (T): drag to measure.');
+        expect(ruler.title).toContain('hold Alt to measure freely.');
+        expect(ruler.title).toContain('Hold T and drag to measure with any tool.');
+        expect(ruler.title.includes('press the eye')).toBe(isGm);
+
+        ruler.click();
+        fixture.detectChanges();
+        expect(fixture.componentInstance.tool()).toBe('ruler');
+        expect(ruler.classList).toContain('active');
+        expect(ruler.getAttribute('aria-pressed')).toBe('true');
       }
     });
 
@@ -865,9 +887,10 @@ describe('BoardToolbar', () => {
   it('puts the token placement right below Move, then the recalculate button, only for the GM', () => {
     const { fixture, buttons } = create(true, true);
     expect(buttons[0].textContent).toContain('Move');
-    // Move and its Fit-view icon share the first row; the token placement and Update FoW follow.
-    expect(buttons[1].getAttribute('aria-label')).toBe('Fit view');
-    expect(buttons[2].getAttribute('aria-label')).toBe('Update FoW');
+    // Move, the ruler and the Fit-view icon share the first row; the token placement and Update FoW follow.
+    expect(buttons[1].getAttribute('aria-label')).toBe('Ruler');
+    expect(buttons[2].getAttribute('aria-label')).toBe('Fit view');
+    expect(buttons[3].getAttribute('aria-label')).toBe('Update FoW');
     const content = (fixture.nativeElement as HTMLElement).querySelector('.content')!;
     const order = [...content.querySelectorAll('.view-tools, app-segmented-control, .fow-tools')];
     expect(order.map((e) => e.getAttribute('aria-label') ?? e.className)).toEqual([
@@ -902,6 +925,7 @@ describe('BoardToolbar', () => {
     const { buttons } = create(true, true);
     expect(buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim())).toEqual([
       'Move',
+      'Ruler',
       'Fit view',
       'Update FoW',
     ]);
@@ -1499,7 +1523,7 @@ describe('BoardToolbar', () => {
     ]);
     expect(
       noDrawing.buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim()),
-    ).toEqual(['Move', 'Fit view']);
+    ).toEqual(['Move', 'Ruler', 'Fit view']);
 
     // Select lines, Draw, Line, Grid line, Erase drawings, Erase parts, Clear my drawings, Clear player drawings, the color
     // picker, five preset swatches and the seeded starting-color swatch.

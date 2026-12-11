@@ -82,6 +82,19 @@ describe('CampaignCommands', () => {
     expect(store.board()!.settings.initiative).toBeNull();
   });
 
+  it("keeps the distances saved in the campaign's settings", async () => {
+    const stored = { square: { size: 5, unit: 'ft' }, diagonals: 'ALTERNATE' };
+    const api = { saveDistances: vi.fn(() => of(stored)) };
+    const { store } = await boardSession({ api });
+    const campaign = TestBed.inject(CampaignCommands);
+    const settings = store.board()!.settings;
+
+    await campaign.saveDistances(stored as never);
+
+    expect(api.saveDistances).toHaveBeenCalledWith('s1', stored);
+    expect(store.board()!.settings).toEqual({ ...settings, distances: stored });
+  });
+
   it('rejects saving the states or the hit points once out of the campaign, sending nothing', async () => {
     const api = {
       saveCampaignStates: vi.fn(() => of([])),

@@ -242,6 +242,7 @@ describe('SettingsPage', () => {
   it('shows the GM the walls shortcut but not the player-only one', () => {
     expect(rows(create(true).root)).toEqual([
       'Move',
+      'Ruler / hold to measure in any tool',
       'Draw tools (the one used last)',
       'Fit to view',
       'Centre on the selected PC/NPC or object',
@@ -264,6 +265,7 @@ describe('SettingsPage', () => {
   it('shows a player the GM-view shortcut but not the walls one', () => {
     expect(rows(create(false).root)).toEqual([
       'Move',
+      'Ruler / hold to measure in any tool',
       'Draw tools (the one used last)',
       'Fit to view',
       'Centre on the selected PC/NPC or object',

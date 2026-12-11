@@ -1,26 +1,33 @@
-import { DestroyRef, effect, inject, signal, untracked } from '@angular/core';
+import { computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { BoardCanvas } from '../../board/board-canvas';
 import { pingColor } from '../../board/ping-color';
 import { BoardStore } from '../../core/board.store';
 import { TableCommands } from '../../core/commands/table-commands';
-import { GmView, Ping } from '../../core/models';
+import { GmView, Measure, Ping } from '../../core/models';
 
 /** How long a map's tab blinks after a ping on it while another map was shown. */
 const PINGED_TAB_MS = 6000;
 
 /** The parts of the board's canvas that following pings and the GM's view moves and draws on. */
-export type FollowedCanvas = Pick<BoardCanvas, 'getView' | 'showView' | 'showPing'>;
+export type FollowedCanvas = Pick<BoardCanvas, 'getView' | 'showView' | 'showPing' | 'showMeasure'>;
 
 /**
- * Pings and the GM's view, as the others send them: a ping pulses on the shown map, a GM's pull brings the board to
- * it, and a ping on another map makes that map's tab blink for a while. The GM answers a player's ask for the GM's
+ * Pings, measures and the GM's view, as the others send them: a ping pulses on the shown map, a GM's pull brings the
+ * board to it, and a ping on another map makes that map's tab blink for a while. The others' measures with the ruler
+ * show in their color with their name. The GM answers a player's ask for the GM's
  * view with where they are looking; the player jumps there. Made by the board page, in its injection context, and
  * stopped with it.
  */
 export class BoardFollowing {
   private readonly store = inject(BoardStore);
   private readonly tableCommands = inject(TableCommands);
+
+  /** The viewer's color for their pings and measures, by their real role. */
+  readonly myColor = computed(() => {
+    const me = this.store.me();
+    return me ? pingColor(me.participantId, me.role) : '#ffffff';
+  });
 
   /** Maps pinged lately while another one was shown, with the pinger's color; their tabs blink for a while. */
   readonly pingedMaps = signal<ReadonlyMap<string, string>>(new Map());
@@ -65,6 +72,23 @@ export class BoardFollowing {
     this.store.incomingPing
       .pipe(takeUntilDestroyed(destroyRef))
       .subscribe(({ mapId, ping }) => this.showPing(mapId, ping));
+    this.store.incomingMeasure
+      .pipe(takeUntilDestroyed(destroyRef))
+      .subscribe(({ mapId, measure }) => this.showMeasure(mapId, measure));
+  }
+
+  /** Someone measures with the ruler: shown in their color with their name. The viewer's own is drawn as it goes. */
+  private showMeasure(mapId: string, measure: Measure): void {
+    if (measure.participantId === this.store.me()?.participantId) {
+      return;
+    }
+    const who = this.store.board()?.participants.find((p) => p.id === measure.participantId);
+    this.canvas().showMeasure(
+      mapId,
+      measure,
+      pingColor(measure.participantId, who?.role),
+      who?.displayName ?? '',
+    );
   }
 
   /** The GM answered: jump to their map and view, unless it is a map that is hidden from us. */
