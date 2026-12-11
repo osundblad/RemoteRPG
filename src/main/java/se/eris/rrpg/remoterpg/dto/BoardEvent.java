@@ -29,6 +29,8 @@ import java.util.UUID;
  * never sent: it tells PlayerFilter that a map hidden or deleted was one the players knew, so they lose it; of any other
  * change to a hidden map they hear nothing, not even that it exists. Likewise a wall the players knew that they know
  * nothing of after the change (a found secret door hidden again) is gone for them.
+ * {@code handout} is a handout as the GM has it, or as one player gets it, and {@code handoutId} one deleted: those go to
+ * the GM topic, and to the players they concern only {@code privately}, which is never sent itself.
  */
 @Builder
 public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenId, boolean settled, StrokeDto stroke,
@@ -44,7 +46,15 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                          RollDto roll, CombatDto combat, List<CombatLogLine> combatLog,
                          List<StateEndedDto> statesEnded,
                          String sessionName, SheetLayoutNode sheetLayout,
-                         SheetLayoutNode sheetPanelLayout, @JsonIgnore boolean playersKnew) {
+                         SheetLayoutNode sheetPanelLayout, HandoutDto handout, UUID handoutId,
+                         @JsonIgnore boolean playersKnew, @JsonIgnore List<Private> privately) {
+
+    /**
+     * What one player gets of an event privately, on their own queue ({@code /user/queue/handout}), besides what goes
+     * on the topics: a handout is never sent on the players topic.
+     */
+    public record Private(UUID participantId, BoardEvent event) {
+    }
 
     /** An event of the type about the map (null: campaign wide), settled, with nothing else set yet. */
     private static BoardEventBuilder of(EventType type, UUID mapId) {
@@ -123,6 +133,21 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
 
     public static BoardEvent noteRemoved(UUID mapId, UUID noteId) {
         return of(EventType.NOTE_REMOVED, mapId).noteId(noteId).build();
+    }
+
+    /** A handout made or changed; {@code privately} what each player it concerns gets instead. */
+    public static BoardEvent handoutUpdated(HandoutDto handout, List<Private> privately) {
+        return of(EventType.HANDOUT_UPDATED, null).handout(handout).privately(privately).build();
+    }
+
+    /** A handout opened on the players' screens; {@code privately} what each player it concerns gets instead. */
+    public static BoardEvent handoutOpened(HandoutDto handout, List<Private> privately) {
+        return of(EventType.HANDOUT_OPENED, null).handout(handout).privately(privately).build();
+    }
+
+    /** A handout deleted, or no longer one the player may read; {@code privately} for the players who could. */
+    public static BoardEvent handoutRemoved(UUID handoutId, List<Private> privately) {
+        return of(EventType.HANDOUT_REMOVED, null).handoutId(handoutId).privately(privately).build();
     }
 
     public static BoardEvent objectAdded(UUID mapId, MapObjectDto object) {

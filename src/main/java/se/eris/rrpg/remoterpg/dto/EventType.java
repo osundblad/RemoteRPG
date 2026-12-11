@@ -63,5 +63,11 @@ public enum EventType {
     /** Lines added to the log of the fight on a map. */
     COMBAT_LOGGED,
     /** States set for a number of turns ran out on tokens of a map. */
-    STATES_ENDED
+    STATES_ENDED,
+    /** A handout was made or changed (players: one they may read now, or newly). */
+    HANDOUT_UPDATED,
+    /** The GM opened a handout on the screens of the players it is for. */
+    HANDOUT_OPENED,
+    /** A handout was deleted (players: or is no longer one they may read). */
+    HANDOUT_REMOVED
 }

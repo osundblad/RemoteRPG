@@ -402,6 +402,19 @@ export const ICONS = {
       'M19.6 12.1a1.27 1.27 0 0 1 1.8 1.8l-7.5 7.5-2.4.6.6-2.4Z',
     ],
   },
+  /** A scroll: a handout, a picture or text the GM gives the players. */
+  handout: {
+    paths: [
+      'M19 17V5a2 2 0 0 0-2-2H4',
+      'M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3',
+      'M10 8h5',
+      'M10 12h5',
+    ],
+  },
+  /** A megaphone: opens a handout on the players' screens now. */
+  'open-for-players': {
+    paths: ['m3 11 18-5v12L3 14v-3z', 'M11.6 16.8a3 3 0 1 1-5.8-1.6'],
+  },
   /** An X: closes a window or a popup (never deletes: that is the trash can). */
   // Wall thickness: a line as thick as the walls it draws, thin, medium or thick.
   'wall-thin': {

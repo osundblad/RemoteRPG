@@ -11,6 +11,7 @@ import {
   Token,
   Wall,
 } from './board';
+import { Handout } from './handouts';
 import { Roll } from './rolls';
 import { Participant, SessionSettings } from './session';
 import {
@@ -62,6 +63,11 @@ export interface BoardSnapshot {
   sheetLayout?: SheetLayout | null;
   /** How the Sheet panel on the board shows them (null or missing: as the full sheet). */
   sheetPanelLayout?: SheetLayout | null;
+  /**
+   * The campaign's handouts the viewer may read, in the order they were made: all of them for the GM, those revealed
+   * to them for a player (missing: none).
+   */
+  handouts?: Handout[];
 }
 
 /** Someone pointed at a spot on a map. With {@code pull} (GM only) everybody's view jumps there. */
@@ -276,6 +282,19 @@ export interface MeasureEvent extends MapEventOf<'MEASURED'> {
   measure: Measure;
 }
 
+/**
+ * A handout made or changed, or opened on the players' screens: as it is now. A player gets those they may read,
+ * privately; the GM every one.
+ */
+export interface HandoutEvent extends EventOf<'HANDOUT_UPDATED' | 'HANDOUT_OPENED'> {
+  handout: Handout;
+}
+
+/** A handout deleted, or (for a player) no longer one they may read. */
+export interface HandoutRemoved extends EventOf<'HANDOUT_REMOVED'> {
+  handoutId: string;
+}
+
 export interface Rolled extends EventOf<'ROLLED'> {
   roll: Roll;
 }
@@ -327,6 +346,8 @@ export type CampaignEvent =
   | SkillsChanged
   | GearChanged
   | SheetLayoutChanged
+  | HandoutEvent
+  | HandoutRemoved
   | ParticipantEvent;
 
 /**

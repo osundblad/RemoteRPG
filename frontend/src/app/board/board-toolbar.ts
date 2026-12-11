@@ -12,7 +12,16 @@ import {
   untracked,
 } from '@angular/core';
 import { Campaign } from '../core/board-state';
-import { Note, Stroke, Token, TokenSnap, Wall, WallCap, WallThickness } from '../core/models';
+import {
+  Handout,
+  Note,
+  Stroke,
+  Token,
+  TokenSnap,
+  Wall,
+  WallCap,
+  WallThickness,
+} from '../core/models';
 import { readJson, writeJson } from '../core/storage';
 import { isRecord } from '../core/plain-values';
 import type { WallStyleChange } from '../core/commands/wall-commands';
@@ -24,6 +33,7 @@ import { PinButton } from '../ui/pin-button';
 import { SegmentedControl, SegmentOption } from '../ui/segmented-control';
 import { ColorPalette, paletteStep, seedRecent } from './color-palette';
 import { gridStep } from './grid-step';
+import { HandoutList } from './handout-list';
 import { NoteList } from './note-list';
 import { CharacterSheetPanel } from './panels/character-sheet-panel';
 import { FloorPanel } from './panels/floor-panel';
@@ -51,7 +61,7 @@ import {
 } from './tool-buttons';
 import { FLYOUT_PANEL_STYLES } from './panels/flyout-panel-styles';
 
-export type ToolSection = 'Play' | 'Draw' | 'Walls' | 'Floors' | 'Notes' | 'Sheet';
+export type ToolSection = 'Play' | 'Draw' | 'Walls' | 'Floors' | 'Notes' | 'Handouts' | 'Sheet';
 
 /**
  * The sections whose tools their shortcut or their icon takes up, the one used last (see
@@ -81,7 +91,15 @@ function rememberedSectionTools(): SectionTools {
 function rememberSectionTools(tools: SectionTools): void {
   writeJson(SECTION_TOOLS_KEY, tools);
 }
-const SECTION_NAMES: readonly ToolSection[] = ['Play', 'Draw', 'Walls', 'Floors', 'Notes', 'Sheet'];
+const SECTION_NAMES: readonly ToolSection[] = [
+  'Play',
+  'Draw',
+  'Walls',
+  'Floors',
+  'Notes',
+  'Handouts',
+  'Sheet',
+];
 
 /** The left strip's sections, with the icons that stand for them. */
 export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
@@ -90,6 +108,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
   Walls: { id: 'Walls', label: 'Walls', icon: 'walls' },
   Floors: { id: 'Floors', label: 'Floors', icon: 'floor-tiles' },
   Notes: { id: 'Notes', label: 'Notes', icon: 'note' },
+  Handouts: { id: 'Handouts', label: 'Handouts', icon: 'handout' },
   Sheet: { id: 'Sheet', label: 'Sheet', icon: 'sheet' },
 };
 
@@ -97,7 +116,8 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
  * Left column: one section at a time, picked with the icons on its left edge, which can be dragged into another order. Play has moving and the view (and the
  * fog of war for the GM), Draw the drawing tools (everybody who may draw), Walls and Floors are the GM's. Notes lists the notes of
  * the map, in alphabetical order, to open with a double-click: every note for the GM, who also adds them there, and
- * the published ones for players; the GM also reveals, hides and deletes them there. Sheet shows
+ * the published ones for players; the GM also reveals, hides and deletes them there. Handouts lists the campaign's
+ * handouts (the GM's to make, reveal, open for the players and delete; a player's to read again). Sheet shows
  * the sheet of the PC/NPC last selected whose sheet the viewer may see, read only, until another one is selected.
  */
 @Component({
@@ -108,6 +128,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
     FloorPanel,
     Icon,
     NgTemplateOutlet,
+    HandoutList,
     NoteList,
     PinButton,
     PlayTools,
@@ -327,6 +348,19 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
               />
             }
 
+            @if (section === 'Handouts') {
+              <app-handout-list
+                [handouts]="handouts()"
+                [isGm]="isGm()"
+                [unread]="unreadHandouts()"
+                (opened)="handoutOpened.emit($event)"
+                (added)="handoutAdded.emit()"
+                (revealChange)="handoutRevealChange.emit($event)"
+                (openForPlayers)="handoutOpenForPlayers.emit($event)"
+                (deleteRequested)="handoutDeleteRequested.emit($event)"
+              />
+            }
+
             @if (section === 'Sheet') {
               @if (sheetToken(); as token) {
                 @if (board(); as b) {
@@ -510,6 +544,20 @@ export class BoardToolbar {
   readonly noteRevealChange = output<{ id: string; revealed: boolean }>();
   /** GM: the trash can of a note was clicked; the note is deleted at once, and Undo (or Ctrl+Z) brings it back. */
   readonly noteDeleteRequested = output<string>();
+  /** The campaign's handouts: every one for the GM, those revealed to them for a player. */
+  readonly handouts = input<readonly Handout[]>([]);
+  /** Player: the handouts not read yet, counted on the Handouts icon. */
+  readonly unreadHandouts = input<ReadonlySet<string>>(new Set());
+  /** A handout of the list was clicked (or Enter pressed on it): open its window. */
+  readonly handoutOpened = output<string>();
+  /** GM: Add handout was pressed. */
+  readonly handoutAdded = output<void>();
+  /** GM: the eye of a handout was clicked, to reveal it to its players or hide it again. */
+  readonly handoutRevealChange = output<{ id: string; revealed: boolean }>();
+  /** GM: Open for players was clicked on a handout. */
+  readonly handoutOpenForPlayers = output<string>();
+  /** GM: the trash can of a handout was clicked; it goes at once, and the notice's Undo brings it back. */
+  readonly handoutDeleteRequested = output<string>();
 
   /** First row of the draw palette; customizable on the settings page. */
   readonly presetColors = input<readonly string[]>([
@@ -615,6 +663,7 @@ export class BoardToolbar {
       ...(this.canDraw() ? (['Draw'] as const) : []),
       ...(this.isGm() ? (['Walls', 'Floors'] as const) : []),
       'Notes',
+      'Handouts',
       'Sheet',
     ],
     fallback: 'Play',
@@ -622,7 +671,13 @@ export class BoardToolbar {
     keys: { section: 'rrpg.toolbarSection', order: 'rrpg.toolbarOrder', pinned: 'rrpg.playPinned' },
   });
   protected readonly strip = computed(() =>
-    this.dock.sections().map((name) => TOOL_SECTIONS[name]),
+    this.dock
+      .sections()
+      .map((name) =>
+        name === 'Handouts' && this.unreadHandouts().size
+          ? { ...TOOL_SECTIONS[name], badge: this.unreadHandouts().size }
+          : TOOL_SECTIONS[name],
+      ),
   );
 
   /**

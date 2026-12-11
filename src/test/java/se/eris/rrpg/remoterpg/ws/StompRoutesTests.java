@@ -81,6 +81,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
@@ -168,6 +169,14 @@ class StompRoutesTests {
             new Command(MAP + "/note/update", "{\"noteId\":\"{note}\",\"title\":\"Pit\",\"playerText\":\"A pit\","
                     + "\"gmText\":\"Ten feet\",\"revealed\":true}", event("NOTE_UPDATED")),
             new Command(MAP + "/note/remove", "{\"noteId\":\"{note}\"}", event("NOTE_REMOVED")),
+
+            new Command(APP + "/handout/add", "{\"id\":\"{new}\",\"title\":\"Letter\"}",
+                    event("HANDOUT_UPDATED")),
+            new Command(APP + "/handout/update", "{\"handoutId\":\"{handout}\",\"title\":\"Letter\","
+                    + "\"playerText\":\"Dear Sir\",\"gmText\":\"Forged\",\"revealed\":true,\"toAll\":true,"
+                    + "\"players\":[]}", event("HANDOUT_UPDATED")),
+            new Command(APP + "/handout/open", "{\"handoutId\":\"{handout}\"}", event("HANDOUT_OPENED")),
+            new Command(APP + "/handout/remove", "{\"handoutId\":\"{handout}\"}", event("HANDOUT_REMOVED")),
 
             new Command(MAP + "/object/add", "{\"name\":\"Crate\",\"x\":250,\"y\":250,\"width\":50,\"height\":50,"
                     + "\"round\":false,\"color\":\"#885522\"}", event("OBJECT_ADDED")),
@@ -301,7 +310,8 @@ class StompRoutesTests {
      */
     private static final Set<String> GM_ONLY = Set.of(
             "token/copy", "token/assign", "token/reveal", "token/vision", "settings", "light", "fog/recalculate",
-            "fog/reset", "note/add", "note/move", "note/update", "note/remove", "object/add", "object/update",
+            "fog/reset", "note/add", "note/move", "note/update", "note/remove", "handout/add", "handout/update",
+            "handout/open", "handout/remove", "object/add", "object/update",
             "object/duplicate", "object/reorder", "object/remove", "floor/add", "floor/update", "floor/reorder",
             "floor/remove", "wall/add", "wall/add-many", "wall/toggle", "wall/reveal", "wall/hide", "wall/erase-piece",
             "wall/erase-parts", "wall/style", "wall/move", "wall/place", "wall/remove", "stroke/clear", "maps/add", "maps/reorder", "rename", "reveal", "grid", "hatching", "hatching-color",
@@ -381,7 +391,7 @@ class StompRoutesTests {
     void everyDestinationIsKnown_noneLost() {
         assertThat(destinations()).containsExactlyInAnyOrderElementsOf(COMMANDS.stream()
                 .map(Command::destination).toList());
-        assertThat(COMMANDS).hasSize(102);
+        assertThat(COMMANDS).hasSize(106);
         assertThat(GM_ONLY).allSatisfy(command -> assertThat(COMMANDS).map(StompRoutesTests::shortName)
                 .contains(command));
     }
@@ -790,6 +800,33 @@ class StompRoutesTests {
         assertThat(board.gm.sync()).map(Frame::eventType).containsExactly("ROLLED");
     }
 
+    /**
+     * A handout reaches a player only on their own queue: nothing while it is hidden; revealed, without its GM text;
+     * opened, to open; hidden again, gone. The players' topic never carries it.
+     */
+    @Test
+    void aHandoutGoesToThePlayersItIsForOnTheirOwnQueue_withoutItsGmText() {
+        Board board = new Board();
+        Tab player = board.player();
+        String handout = board.id("handout");
+        assertThat(player.sync()).isEmpty();
+        String letter = "{\"handoutId\":\"" + handout + "\",\"title\":\"Letter\",\"playerText\":\"Dear Sir\","
+                + "\"gmText\":\"Forged\",\"toAll\":true,\"players\":[],\"revealed\":";
+
+        board.gm.command(board.command("handout/update"), letter + "true}", "HANDOUT_UPDATED");
+        assertThat(player.sync()).singleElement().satisfies(shown -> {
+            assertThat(shown.destination()).isEqualTo("/user/queue/handout");
+            assertThat(shown.eventType()).isEqualTo("HANDOUT_UPDATED");
+            assertThat(shown.body().path("handout").path("playerText").asString()).isEqualTo("Dear Sir");
+            assertThat(shown.body().toString()).doesNotContain("Forged");
+        });
+        board.gm.command(board.command("handout/open"), "{\"handoutId\":\"" + handout + "\"}", "HANDOUT_OPENED");
+        assertThat(player.sync()).map(Frame::destination, Frame::eventType)
+                .containsExactly(tuple("/user/queue/handout", "HANDOUT_OPENED"));
+        board.gm.command(board.command("handout/update"), letter + "false}", "HANDOUT_UPDATED");
+        assertThat(player.sync()).map(Frame::eventType).containsExactly("HANDOUT_REMOVED");
+    }
+
     /** The destination after the campaign's or the map's part: "token/add", "settings", "participant/{...}/role". */
     private static String shortName(Command command) {
         String destination = command.destination();
@@ -863,7 +900,7 @@ class StompRoutesTests {
 
         /**
          * A tab connected with the login, listening to its own queues as the app does (errors, the GM's view, hidden
-         * rolls), and a player's to the players' topic.
+         * rolls, handouts), and a player's to the players' topic.
          */
         Tab connect(ParticipantPrincipal login) {
             Tab tab = new Tab(login(login));
@@ -871,6 +908,7 @@ class StompRoutesTests {
             tab.subscribe("/user/queue/errors");
             tab.subscribe("/user/queue/gm-view");
             tab.subscribe("/user/queue/roll");
+            tab.subscribe("/user/queue/handout");
             if (!login.isGm()) {
                 tab.subscribe(BoardEventPublisher.playersTopic(campaign));
             }
@@ -938,6 +976,11 @@ class StompRoutesTests {
                 case "note" -> {
                     gm.command(map + "/note/add", "{\"id\":\"" + id + "\",\"title\":\"Trap\",\"x\":20,\"y\":20}",
                             "NOTE_ADDED");
+                    yield id;
+                }
+                case "handout" -> {
+                    gm.command(command("handout/add"), "{\"id\":\"" + id + "\",\"title\":\"Letter\"}",
+                            "HANDOUT_UPDATED");
                     yield id;
                 }
                 case "undo" -> {
@@ -1053,10 +1096,11 @@ class StompRoutesTests {
             return body.path("message").asString();
         }
 
-        /** The type of a board event, on a topic or on the tab's own queues of rolls and views; null otherwise. */
+        /** The type of a board event, on a topic or on the tab's own queues of rolls, views and handouts; null otherwise. */
         String eventType() {
             boolean event = destination != null && destination.startsWith("/topic/")
-                    || "/user/queue/gm-view".equals(destination) || "/user/queue/roll".equals(destination);
+                    || "/user/queue/gm-view".equals(destination) || "/user/queue/roll".equals(destination)
+                    || "/user/queue/handout".equals(destination);
             return event ? body.path("type").asString() : null;
         }
     }

@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.Handout;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
@@ -13,6 +14,7 @@ import se.eris.rrpg.remoterpg.domain.Distances;
 import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.GearEntry;
+import se.eris.rrpg.remoterpg.dto.CampaignArchive.HandoutEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.ImageEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.MapEntry;
 import se.eris.rrpg.remoterpg.dto.GearDto;
@@ -35,6 +37,7 @@ import se.eris.rrpg.remoterpg.dto.HitPointsDto;
 import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.HandoutRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import tools.jackson.core.JacksonException;
@@ -90,6 +93,7 @@ public class ArchiveService {
     private final CharacterSheets characterSheets;
     private final SheetArchive sheetArchive;
     private final SheetLayouts sheetLayouts;
+    private final HandoutRepository handouts;
     private final JsonMapper json;
     private final JsonMapper json5;
 
@@ -99,8 +103,9 @@ public class ArchiveService {
                           CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
                           CharacterSheets characterSheets, SheetArchive sheetArchive,
                           CampaignSkills campaignSkills, CampaignGears campaignGears,
-                          JsonMapper json, SheetLayouts sheetLayouts) {
+                          JsonMapper json, SheetLayouts sheetLayouts, HandoutRepository handouts) {
         this.mapArchive = mapArchive;
+        this.handouts = handouts;
         this.sheetLayouts = sheetLayouts;
         this.campaignGears = campaignGears;
         this.campaignSkills = campaignSkills;
@@ -269,7 +274,11 @@ public class ArchiveService {
                 rules.thickWallThickness(),
                 rules.campaignImageId(),
                 rules.tests(),
-                rules.distances());
+                rules.distances(),
+                handouts.findBySessionId(sessionId).stream()
+                        .map(h -> new HandoutEntry(h.getTitle(), h.getPlayerText(), h.getGmText(), h.getImageId(),
+                                h.isRevealed(), h.isToAll(), h.getShownAt(), h.getCreatedAt()))
+                        .toList());
 
         ZipOutputStream zip = new ZipOutputStream(out);
         zip.putNextEntry(new ZipEntry(CAMPAIGN_FILE));
@@ -319,6 +328,7 @@ public class ArchiveService {
             sessions.save(session);
         }
         Map<String, CampaignState> states = importLists(sessionId, archive);
+        importHandouts(sessionId, archive, imageIds);
         // Copies of a character live on different maps, so their new character ids are shared across the maps.
         Map<UUID, UUID> characterIds = new HashMap<>();
         Map<UUID, String> descriptions = new LinkedHashMap<>();
@@ -326,6 +336,30 @@ public class ArchiveService {
         importSheets(sessionId, archive, characterIds, descriptions);
         characterSheets.refreshWounds(sessionId);
         return SessionService.info(session, gm);
+    }
+
+    /**
+     * The archive's handouts, with their pictures' new ids (none for a picture the archive does not hold). One that was
+     * for chosen players comes back hidden, for nobody: the players stayed behind.
+     */
+    private void importHandouts(UUID sessionId, CampaignArchive archive, Map<UUID, UUID> imageIds) {
+        List<HandoutEntry> entries = ArchiveFile.listOf(archive.handouts());
+        if (entries.size() > BoardValidation.MAX_HANDOUTS_PER_CAMPAIGN) {
+            throw Errors.badRequest("Too many handouts");
+        }
+        for (HandoutEntry entry : entries) {
+            Handout handout = new Handout(UUID.randomUUID(), sessionId, BoardValidation.handoutTitle(entry.title()));
+            handout.setPlayerText(BoardValidation.handoutText(entry.playerText()));
+            handout.setGmText(BoardValidation.handoutText(entry.gmText()));
+            handout.setImageId(entry.imageId() == null ? null : imageIds.get(entry.imageId()));
+            handout.setToAll(entry.toAll());
+            handout.setRevealed(entry.revealed() && entry.toAll());
+            handout.setShownAt(entry.shownAt());
+            if (entry.createdAt() != null) {
+                handout.setCreatedAt(entry.createdAt());
+            }
+            handouts.save(handout);
+        }
     }
 
     /** The archive's campaign with its rules and hit location tables, owned by {@code userId} (null: nobody). */

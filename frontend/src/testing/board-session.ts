@@ -113,6 +113,8 @@ export async function boardSession(options: { me?: SessionInfo; api?: object } =
     /** The last command sent. */
     last: () => sent.at(-1),
     event,
+    /** An event on the tab's own queues (a handout, a hidden roll), as the server sends it to this participant. */
+    privately: (e: Partial<BoardEvent>) => handlers.onEvent(e as BoardEvent, 'private'),
     /** The shown map as the store has it now. */
     shownMap: () => store.activeMap()!,
   };

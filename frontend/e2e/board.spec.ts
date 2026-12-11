@@ -1840,3 +1840,73 @@ test("a click on a sheet's skill rolls the campaign's test, named for the PC, fo
     await expect(lastRoll(page).locator('.label')).toHaveText('Lyssna 13, Svår:');
   }
 });
+
+test('the GM gives the players a handout: revealed it waits in their Handouts, opened it pops up on their screens', async ({
+  browser,
+}) => {
+  const gm = await (await browser.newContext()).newPage();
+  const player = await (await browser.newContext()).newPage();
+  await gm.goto('/');
+  await createGame(gm, 'Handout campaign');
+  await expectConnected(gm);
+  const joinCode = await joinCodeOf(gm);
+  await player.goto(`/#/join/${joinCode}`);
+  await joinAs(player, 'Alice');
+  await expectConnected(player);
+  await show(gm, 'People');
+  await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
+
+  // The GM writes a letter with a picture, and reveals it quietly.
+  await show(gm, 'Handouts');
+  await gm.getByRole('button', { name: 'Add handout' }).click();
+  const editor = gm.locator('app-handout-window');
+  await editor.getByLabel('Title (players see it)').fill('Letter from the duke');
+  await editor
+    .getByLabel('Choose handout picture')
+    .setInputFiles({ name: 'letter.png', mimeType: 'image/png', buffer: pngOf(400, 300) });
+  await editor.getByLabel('Text for players').fill('Meet me at **midnight**');
+  await editor.getByLabel('Only for you (GM)').fill('Forged by the duke');
+  await editor.getByLabel('Revealed to players').check();
+
+  await show(player, 'Handouts');
+  const row = player.locator('.handout-list li').filter({ hasText: 'Letter from the duke' });
+  await expect(row).toHaveClass(/unread/);
+  await expect(player.getByRole('button', { name: 'Handouts section' })).toHaveAttribute(
+    'title',
+    'Handouts (1 new)',
+  );
+  const reader = player.locator('app-handout-window');
+  await expect(reader).toHaveCount(0);
+
+  // Opened for the players, it pops up on Alice's screen, picture and all, and is read; the GM's text stays the GM's.
+  await editor.getByRole('button', { name: 'Open for players' }).click();
+  await expect(
+    gm.locator('.board-notice').filter({ hasText: 'opened for 1 player' }),
+  ).toBeVisible();
+  await expect(reader).toContainText('midnight');
+  await expect(reader.locator('.picture img')).toBeVisible();
+  await expect(reader).not.toContainText('Forged');
+  await expect(row).not.toHaveClass(/unread/);
+
+  // The picture whole, closed with Esc; the window closed, the letter is read again from the list.
+  await reader.getByRole('button', { name: 'Show the picture whole' }).click();
+  const whole = player.getByRole('button', { name: 'Close the picture of Letter from the duke' });
+  await expect(whole).toBeVisible();
+  await player.keyboard.press('Escape');
+  await expect(whole).toHaveCount(0);
+  await reader.getByRole('button', { name: 'Close handout' }).click();
+  await expect(reader).toHaveCount(0);
+  await row.click();
+  await expect(reader).toContainText('midnight');
+
+  // Deleted, it is gone from Alice's screen and list; the GM's Undo brings it back.
+  await editor.getByRole('button', { name: 'Delete handout' }).click();
+  await expect(reader).toHaveCount(0);
+  await expect(row).toHaveCount(0);
+  await gm
+    .locator('.board-notice')
+    .filter({ hasText: 'Letter from the duke deleted' })
+    .getByRole('button', { name: 'Undo' })
+    .click();
+  await expect(row).toBeVisible();
+});

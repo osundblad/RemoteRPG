@@ -22,6 +22,7 @@ import {
   BoardEvent,
   CharacterSheet,
   GmView,
+  Handout,
   Measure,
   Ping,
   MapState,
@@ -125,6 +126,12 @@ export class BoardStore {
    * the same spot), and a board page made later does not show (or follow) an old ping.
    */
   readonly incomingPing: Observable<{ mapId: string; ping: Ping }> = this.pings.asObservable();
+  private readonly opened = new Subject<Handout>();
+  /**
+   * Each handout the GM opens on the players' screens, as it comes: for a player one they may read, to open; for the
+   * GM, one they or another GM opened. An event, so a board page made later opens nothing old.
+   */
+  readonly openedHandouts: Observable<Handout> = this.opened.asObservable();
   private readonly measures = new Subject<{ mapId: string; measure: Measure }>();
   /** Each word of a measure with the ruler on any map, as it comes (the viewer's own too); the page shows the others'. */
   readonly incomingMeasure: Observable<{ mapId: string; measure: Measure }> =
@@ -652,6 +659,10 @@ export class BoardStore {
       this.measures.next({ mapId: event.mapId, measure: event.measure });
       return;
     }
+    if (event.type === 'HANDOUT_OPENED') {
+      // Told now, also while the board loads: the handout comes with the event, and the load keeps it.
+      this.opened.next(event.handout);
+    }
     if (this.buffer) {
       this.buffer.push(event);
       return;
@@ -665,6 +676,9 @@ export class BoardStore {
     }
     if (event.type === 'NOTE_UPDATED' && this.noteEditWaiting(event.mapId, event.note.id)) {
       return; // an older text of ours (or another GM's) that the text waiting to be sent from here replaces
+    }
+    if (event.type === 'HANDOUT_UPDATED' && this.handoutEditWaiting(event.handout.id)) {
+      return; // as a note's: the text waiting to be sent from here replaces it
     }
     const board = this.board();
     if (board && needsSync(board, event) && (event.type === 'MAP_IMPORTED' || !this.seesAsGm())) {
@@ -829,10 +843,21 @@ export class BoardStore {
     mapId: string | undefined = this.activeMap()?.id,
     options: { item?: string; ms?: number } = {},
   ): void {
-    if (!mapId) {
-      return;
+    if (mapId) {
+      this.throttle(`map/${mapId}/${destination}`, payload, options);
     }
-    const path = `map/${mapId}/${destination}`;
+  }
+
+  /** As {@link sendThrottled}, to a destination of the campaign rather than of a map (a handout's, say). */
+  sendThrottledToCampaign(
+    destination: string,
+    payload: unknown,
+    options: { item?: string; ms?: number } = {},
+  ): void {
+    this.throttle(destination, payload, options);
+  }
+
+  private throttle(path: string, payload: unknown, options: { item?: string; ms?: number }): void {
     const key = options.item ? `${path}/${options.item}` : path;
     const state = this.throttles.get(key);
     if (state) {
@@ -848,7 +873,7 @@ export class BoardStore {
       timer: setTimeout(() => {
         this.throttles.delete(key);
         if (entry.hasPending) {
-          this.sendThrottled(destination, entry.pending, mapId, options);
+          this.throttle(path, entry.pending, options);
         }
       }, options.ms ?? THROTTLE_MS),
     };
@@ -869,6 +894,11 @@ export class BoardStore {
         }
       }
     }
+  }
+
+  /** Whether a change of the handout made here is waiting to be sent (see {@code HandoutCommands.update}). */
+  private handoutEditWaiting(handoutId: string): boolean {
+    return this.throttles.get(`handout/update/${handoutId}`)?.hasPending ?? false;
   }
 
   /** Whether a change of the note made here is waiting to be sent (see {@link updateNote}). */

@@ -700,6 +700,7 @@ describe('AdminPage', () => {
       'Tokens (1)',
       'Objects (0)',
       'Floors (0)',
+      'Handouts (0)',
     ]);
     // Each group can be folded on its own.
     expect(groups.every((g) => (g as HTMLDetailsElement).open)).toBe(true);

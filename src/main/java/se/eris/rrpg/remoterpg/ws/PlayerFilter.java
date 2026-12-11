@@ -51,7 +51,9 @@ public class PlayerFilter {
             // Sheets go privately to the players they belong to, never on the players topic.
             // An imported map is hidden from the players.
             // Fog and lights come with an event of their own for the players (see BoardEventPublisher.onFogChanged).
-            case GM_VIEW_REQUEST, GM_VIEW, SHEET_CHANGED, MAP_IMPORTED, FOG_UPDATED, GLOWS_UPDATED -> null;
+            // Handouts go privately to the players they are for (see BoardEvent.privately).
+            case GM_VIEW_REQUEST, GM_VIEW, SHEET_CHANGED, MAP_IMPORTED, FOG_UPDATED, GLOWS_UPDATED, HANDOUT_UPDATED,
+                 HANDOUT_OPENED, HANDOUT_REMOVED -> null;
             // A hidden roll goes privately to the player who rolled it (see BoardEventPublisher.publishRoll).
             case ROLLED -> event.roll().hidden() ? null : event;
             case WALL_ADDED, WALL_UPDATED -> onRevealedMap(event, this::wall);

@@ -532,6 +532,7 @@ const IMAGE_GROUPS: readonly { type: ImageType; label: string }[] = [
   { type: 'TOKEN', label: 'Tokens' },
   { type: 'OBJECT', label: 'Objects' },
   { type: 'FLOOR', label: 'Floors' },
+  { type: 'HANDOUT', label: 'Handouts' },
 ];
 
 /**

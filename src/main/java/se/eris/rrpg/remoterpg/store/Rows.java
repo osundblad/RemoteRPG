@@ -111,6 +111,14 @@ public final class Rows {
                           double x, double y, boolean revealed, Instant createdAt) {
     }
 
+    public record HandoutRow(UUID id, UUID sessionId, String title, String playerText, String gmText, UUID imageId,
+                             boolean revealed, boolean toAll, Instant shownAt, Instant createdAt) {
+    }
+
+    /** A player a handout is for. They keep no order of their own: they are shown in the order of the campaign's. */
+    public record HandoutPlayerRow(UUID handoutId, UUID participantId) {
+    }
+
     /** A map's fog state; equal by the contents of its bitmaps. */
     public record FogStateRow(UUID mapId, byte[] visible, byte[] explored, byte[] seenWalls, byte[] sight,
                               byte[] litSight, Instant updatedAt) {

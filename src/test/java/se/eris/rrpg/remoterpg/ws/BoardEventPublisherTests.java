@@ -5,6 +5,7 @@ import org.mockito.InOrder;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
+import se.eris.rrpg.remoterpg.dto.HandoutDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.service.CampaignMembers.CampaignEvent;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
@@ -50,6 +51,29 @@ class BoardEventPublisherTests {
         verify(template).convertAndSend(BoardEventPublisher.playersTopic(first), renamedHere);
         verify(template).convertAndSend(BoardEventPublisher.gmTopic(second), renamedThere);
         verify(template).convertAndSend(BoardEventPublisher.playersTopic(second), renamedThere);
+    }
+
+    /**
+     * A handout goes whole to the GM, and to each player it concerns only on their own queue: what they may read of
+     * it, or its removal. The players' filter keeps it off the players' topic.
+     */
+    @Test
+    void aHandoutGoesWholeToTheGm_andToEachPlayerItConcernsOnlyOnTheirOwnQueue() {
+        UUID campaign = UUID.randomUUID();
+        UUID alice = UUID.randomUUID();
+        UUID bob = UUID.randomUUID();
+        BoardEvent forAlice = BoardEvent.handoutUpdated(mock(HandoutDto.class), null);
+        BoardEvent goneForBob = BoardEvent.handoutRemoved(UUID.randomUUID(), null);
+        BoardEvent handout = BoardEvent.handoutUpdated(mock(HandoutDto.class),
+                List.of(new BoardEvent.Private(alice, forAlice), new BoardEvent.Private(bob, goneForBob)));
+        when(filter.forPlayers(handout)).thenReturn(null);
+
+        publisher.publish(campaign, handout);
+
+        verify(template).convertAndSend(BoardEventPublisher.gmTopic(campaign), handout);
+        verify(template).convertAndSendToUser(alice.toString(), "/queue/handout", forAlice);
+        verify(template).convertAndSendToUser(bob.toString(), "/queue/handout", goneForBob);
+        verifyNoMoreInteractions(template);
     }
 
     /**

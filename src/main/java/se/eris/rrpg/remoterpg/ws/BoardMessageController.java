@@ -36,6 +36,7 @@ import se.eris.rrpg.remoterpg.dto.StyleStrokesCommand;
 import se.eris.rrpg.remoterpg.dto.StyleWallsCommand;
 import se.eris.rrpg.remoterpg.dto.SwapEntriesCommand;
 import se.eris.rrpg.remoterpg.service.CombatTracker;
+import se.eris.rrpg.remoterpg.dto.AddHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
@@ -46,6 +47,9 @@ import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
 import se.eris.rrpg.remoterpg.dto.AssignOwnerCommand;
 import se.eris.rrpg.remoterpg.dto.BackgroundColorCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.OpenHandoutCommand;
+import se.eris.rrpg.remoterpg.dto.RemoveHandoutCommand;
+import se.eris.rrpg.remoterpg.dto.UpdateHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.CopyTokensCommand;
 import se.eris.rrpg.remoterpg.dto.DefaultVisionCommand;
 import se.eris.rrpg.remoterpg.dto.DuplicateObjectCommand;
@@ -108,6 +112,7 @@ import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.FloorCommands;
 import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.HandoutCommands;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
 import se.eris.rrpg.remoterpg.service.StoredPositions.Kind;
@@ -130,6 +135,7 @@ public class BoardMessageController {
     private final BoardSettings boardSettings;
     private final TurnTracker turnTracker;
     private final NoteCommands noteCommands;
+    private final HandoutCommands handoutCommands;
     private final ObjectCommands objectCommands;
     private final FloorCommands floorCommands;
     private final WallCommands wallCommands;
@@ -162,8 +168,10 @@ public class BoardMessageController {
                                   CampaignMembers members, PresenceService presence, BoardEventPublisher publisher,
                                   DiceRolls dice, ParticipantSockets sockets, DragRelays drags,
                                   DragSnapshots dragSnapshots, UnfinishedDrags unfinished, GmViewRequests gmView,
-                                  CommandThrottles throttles, CombatTracker combats, SheetRolls sheetRolls) {
+                                  CommandThrottles throttles, CombatTracker combats, SheetRolls sheetRolls,
+                                  HandoutCommands handoutCommands) {
         this.combats = combats;
+        this.handoutCommands = handoutCommands;
         this.sheetRolls = sheetRolls;
         this.gmView = gmView;
         this.throttles = throttles;
@@ -328,6 +336,32 @@ public class BoardMessageController {
     public void removeNote(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                            @Payload RemoveNoteCommand cmd, ParticipantPrincipal actor) {
         publisher.publish(sessionId, noteCommands.removeNote(actor, sessionId, mapId, cmd));
+    }
+
+    // ---- handouts (GM only; on no map) ----
+
+    @MessageMapping("/session/{sessionId}/handout/add")
+    public void addHandout(@DestinationVariable UUID sessionId, @Payload AddHandoutCommand cmd,
+                           ParticipantPrincipal actor) {
+        publisher.publish(sessionId, handoutCommands.add(actor, sessionId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/handout/update")
+    public void updateHandout(@DestinationVariable UUID sessionId, @Payload UpdateHandoutCommand cmd,
+                              ParticipantPrincipal actor) {
+        publisher.publish(sessionId, handoutCommands.update(actor, sessionId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/handout/open")
+    public void openHandout(@DestinationVariable UUID sessionId, @Payload OpenHandoutCommand cmd,
+                            ParticipantPrincipal actor) {
+        publisher.publish(sessionId, handoutCommands.open(actor, sessionId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/handout/remove")
+    public void removeHandout(@DestinationVariable UUID sessionId, @Payload RemoveHandoutCommand cmd,
+                              ParticipantPrincipal actor) {
+        publisher.publish(sessionId, handoutCommands.remove(actor, sessionId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/add")

@@ -248,6 +248,12 @@ export class ImageSelector {
           message:
             'The image will be removed from this object, which is then drawn as a plain shape in its color.',
         };
+      case 'HANDOUT':
+        return {
+          label: 'Remove picture',
+          heading: 'Remove picture?',
+          message: 'The picture will be removed from this handout; its text stays.',
+        };
       default:
         return {
           label: 'Remove image',
@@ -274,6 +280,8 @@ export class ImageSelector {
         return this.qualified('Search campaign backgrounds');
       case 'OBJECT':
         return this.qualified('Search campaign object pictures');
+      case 'HANDOUT':
+        return this.qualified('Search campaign handout pictures');
       default:
         return this.qualified('Search campaign token pictures');
     }
@@ -284,6 +292,8 @@ export class ImageSelector {
         return this.qualified('Choose background image');
       case 'OBJECT':
         return this.qualified('Choose object image');
+      case 'HANDOUT':
+        return this.qualified('Choose handout picture');
       default:
         return this.qualified('Choose token image');
     }

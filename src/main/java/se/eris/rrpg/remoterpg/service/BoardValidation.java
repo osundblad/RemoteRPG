@@ -89,6 +89,9 @@ public final class BoardValidation {
 
     static final int MAX_NOTE_TEXT = 10_000;
 
+    /** The most handouts a campaign can have. */
+    public static final int MAX_HANDOUTS_PER_CAMPAIGN = 200;
+
     static final int MAX_OBJECTS_PER_MAP = 500;
 
     static final double MIN_OBJECT_SIZE = 0.1;
@@ -227,6 +230,27 @@ public final class BoardValidation {
         String value = text == null ? "" : text;
         if (value.length() > MAX_NOTE_TEXT) {
             throw Errors.badRequest("Note text is too long");
+        }
+        return value;
+    }
+
+    /** A handout's title, trimmed: "Handout" when blank, as a note's is "Note". */
+    static String handoutTitle(String title) {
+        String trimmed = title == null ? "" : title.trim();
+        if (trimmed.isEmpty()) {
+            trimmed = "Handout";
+        }
+        if (trimmed.length() > MAX_NOTE_TITLE) {
+            throw Errors.badRequest("Handout title must be at most " + MAX_NOTE_TITLE + " characters");
+        }
+        return trimmed;
+    }
+
+    /** A handout's player or GM text: none is empty, and it may be as long as a note's. */
+    static String handoutText(String text) {
+        String value = text == null ? "" : text;
+        if (value.length() > MAX_NOTE_TEXT) {
+            throw Errors.badRequest("Handout text is too long");
         }
         return value;
     }

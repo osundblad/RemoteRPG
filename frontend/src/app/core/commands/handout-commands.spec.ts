@@ -1,0 +1,110 @@
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { boardSession } from '../../../testing/board-session';
+import { Handout, UpdateHandoutCommand } from '../models';
+import { HandoutCommands } from './handout-commands';
+
+/** A change of handout {@code handoutId} to {@code title}, revealed to every player. */
+const update = (handoutId: string, title: string): UpdateHandoutCommand => ({
+  handoutId,
+  title,
+  playerText: 'Dear Sir',
+  gmText: 'Forged',
+  imageId: null,
+  revealed: true,
+  toAll: true,
+  players: [],
+});
+
+/** A handout as the server sends it. */
+const handout = (fields: Partial<Handout>): Handout => ({
+  id: 'h1',
+  title: 'Letter',
+  playerText: '',
+  gmText: '',
+  imageId: null,
+  revealed: false,
+  toAll: true,
+  players: [],
+  shownAt: null,
+  ...fields,
+});
+
+describe('HandoutCommands', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  it('makes a handout at once, hidden and for every player', async () => {
+    const { store, last } = await boardSession();
+
+    TestBed.inject(HandoutCommands).add({ id: 'h1', title: 'Letter' });
+
+    expect(store.board()!.handouts).toEqual([handout({})]);
+    expect(last()).toEqual({ destination: 'handout/add', body: { id: 'h1', title: 'Letter' } });
+  });
+
+  it('shows each change at once, sending the first at once and then the last every 400 ms', async () => {
+    const { store, sent } = await boardSession();
+    const handouts = TestBed.inject(HandoutCommands);
+    handouts.add({ id: 'h1', title: '' });
+    sent.length = 0;
+
+    handouts.update(update('h1', 'L'));
+    handouts.update(update('h1', 'Le'));
+    handouts.update(update('h1', 'Let'));
+    expect(store.board()!.handouts![0]).toMatchObject({ title: 'Let', revealed: true });
+    expect(sent.map((c) => (c.body as UpdateHandoutCommand).title)).toEqual(['L']);
+    expect(sent[0].destination).toBe('handout/update');
+
+    vi.advanceTimersByTime(400);
+    expect(sent.map((c) => (c.body as UpdateHandoutCommand).title)).toEqual(['L', 'Let']);
+  });
+
+  it('keeps what the GM typed over an older text coming back while the last is waiting', async () => {
+    const { store, event } = await boardSession();
+    const handouts = TestBed.inject(HandoutCommands);
+    handouts.add({ id: 'h1', title: '' });
+    handouts.update(update('h1', 'L'));
+    handouts.update(update('h1', 'Letter'));
+
+    event({ type: 'HANDOUT_UPDATED', mapId: null, handout: handout({ title: 'L' }) });
+
+    expect(store.board()!.handouts![0].title).toBe('Letter');
+  });
+
+  it('sends what is waiting before opening a handout, and before deleting it', async () => {
+    const { store, sent } = await boardSession();
+    const handouts = TestBed.inject(HandoutCommands);
+    handouts.add({ id: 'h1', title: '' });
+    handouts.update(update('h1', 'L'));
+    handouts.update(update('h1', 'Letter'));
+    sent.length = 0;
+
+    handouts.open('h1');
+    handouts.update(update('h1', 'Letter!'));
+    handouts.remove('h1', 'u1');
+
+    expect(sent.map((c) => c.destination)).toEqual([
+      'handout/update',
+      'handout/open',
+      'handout/update',
+      'handout/remove',
+    ]);
+    expect(sent.at(-1)!.body).toEqual({ handoutId: 'h1', undoId: 'u1' });
+    expect(store.board()!.handouts).toEqual([]);
+  });
+
+  it('opening reveals it here at once', async () => {
+    const { store } = await boardSession();
+    const handouts = TestBed.inject(HandoutCommands);
+    handouts.add({ id: 'h1', title: 'Letter' });
+
+    handouts.open('h1');
+
+    expect(store.board()!.handouts![0].revealed).toBe(true);
+  });
+});

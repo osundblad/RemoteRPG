@@ -1,0 +1,315 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { Subject } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
+import { BoardStore } from '../core/board.store';
+import { CampaignImages } from '../core/commands/campaign-images';
+import { HandoutCommands } from '../core/commands/handout-commands';
+import { HandoutReads } from '../core/handout-reads';
+import { Handout, Participant } from '../core/models';
+import { PictureSizes } from '../core/picture-sizes';
+import { BoardHandouts, readerPlace } from './board-handouts';
+import { HandoutWindow } from './handout-window';
+
+function handout(id: string, title: string, changed: Partial<Handout> = {}): Handout {
+  return {
+    id,
+    title,
+    playerText: 'for players',
+    gmText: 'for the GM',
+    imageId: null,
+    revealed: false,
+    toAll: true,
+    players: [],
+    shownAt: null,
+    ...changed,
+  };
+}
+
+const participants: Participant[] = [
+  { id: 'p-gm', displayName: 'Gwen', role: 'GM', presence: 'CONNECTED' },
+  { id: 'p-ann', displayName: 'Ann', role: 'PLAYER', presence: 'CONNECTED' },
+  { id: 'p-bo', displayName: 'Bo', role: 'PLAYER', presence: 'AWAY' },
+  { id: 'p-cy', displayName: 'Cy', role: 'PLAYER', presence: 'DISCONNECTED' },
+];
+
+describe('readerPlace', () => {
+  const viewport = { width: 1400, height: 1000 };
+  const covered = { left: 300, right: 100 };
+
+  it('puts a window without a picture in the middle of the board between the panels, near the top', () => {
+    expect(readerPlace(covered, viewport, null, 0)).toEqual({ x: 610, y: 100, width: 380 });
+  });
+
+  it('fits a window to its picture: as wide as the picture, a tall one by the height, a wide one by the board', () => {
+    expect(readerPlace(covered, viewport, { width: 400, height: 300 }, 0).width).toBe(420);
+    // 60% of the height, 600 pixels, at 1:2 is 300 wide; no window is narrower than 320.
+    expect(readerPlace(covered, viewport, { width: 1000, height: 2000 }, 0).width).toBe(320);
+    // 70% of the 1000 pixels of board in sight.
+    expect(readerPlace(covered, viewport, { width: 4000, height: 1000 }, 0).width).toBe(700);
+  });
+
+  it('staggers the windows opened while others are', () => {
+    const first = readerPlace(covered, viewport, null, 0);
+    const third = readerPlace(covered, viewport, null, 2);
+
+    expect([third.x - first.x, third.y - first.y]).toEqual([56, 56]);
+  });
+});
+
+describe('BoardHandouts', () => {
+  function setup(handouts: Handout[], isGm = true) {
+    const store = {
+      isGm: signal(isGm),
+      imageUrl: (id: string) => `/img/${id}`,
+      openedHandouts: new Subject<Handout>(),
+      lastError: signal<string | null>(null),
+    };
+    const commands = {
+      add: vi.fn(),
+      update: vi.fn(),
+      flush: vi.fn(),
+      open: vi.fn(),
+      remove: vi.fn(),
+    };
+    const images = {
+      listHandoutImages: vi.fn(() => Promise.resolve([])),
+      uploadImage: vi.fn(() => Promise.resolve('img9')),
+    };
+    const reads = { read: vi.fn() };
+    const sizes = { sizeOf: vi.fn(() => Promise.resolve({ width: 400, height: 300 })) };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: BoardStore, useValue: store },
+        { provide: HandoutCommands, useValue: commands },
+        { provide: CampaignImages, useValue: images },
+        { provide: HandoutReads, useValue: reads },
+        { provide: PictureSizes, useValue: sizes },
+      ],
+    });
+    const fixture = TestBed.createComponent(BoardHandouts);
+    fixture.componentRef.setInput('handouts', handouts);
+    fixture.componentRef.setInput('isGm', isGm);
+    fixture.componentRef.setInput('participants', participants);
+    fixture.detectChanges();
+    const manager = fixture.componentInstance;
+    const windows = () => {
+      fixture.detectChanges();
+      return fixture.debugElement
+        .queryAll(By.directive(HandoutWindow))
+        .map((d) => d.componentInstance as HandoutWindow);
+    };
+    const deleted: unknown[] = [];
+    manager.deleted.subscribe((d) => deleted.push(d));
+    const settle = async () => {
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+    };
+    return { fixture, manager, windows, store, commands, images, reads, sizes, deleted, settle };
+  }
+
+  describe('for the GM', () => {
+    it('opens an editor per handout, once, the last used on top', () => {
+      const { manager, windows } = setup([handout('a', 'Altar'), handout('b', 'Bridge')]);
+
+      manager.open('a');
+      manager.open('b');
+      manager.open('a');
+
+      const open = windows();
+      expect(open.map((w) => w.handout().id)).toEqual(['a', 'b']);
+      expect(open.every((w) => w.isGm())).toBe(true);
+      expect(open[0].zIndex()).toBeGreaterThan(open[1].zIndex());
+      expect(open[1].startX()).toBeGreaterThan(open[0].startX());
+    });
+
+    it('makes a new handout with a name of its own and opens it, with the title selected, once the page has it', () => {
+      const { manager, commands, fixture, windows } = setup([
+        handout('a', 'Handout'),
+        handout('b', 'handout 2'),
+      ]);
+
+      manager.add();
+
+      const [{ id, title }] = commands.add.mock.calls[0];
+      expect(title).toBe('Handout 3');
+      // The page gives the new handout on its next round of change detection, after add() is done.
+      fixture.componentRef.setInput('handouts', [
+        handout('a', 'Handout'),
+        handout('b', 'handout 2'),
+        handout(id, title),
+      ]);
+      const [editor] = windows();
+      expect(editor.handout().id).toBe(id);
+      expect(editor.focusTitle()).toBe(true);
+    });
+
+    it('reveals and hides a handout as it is', () => {
+      const { manager, commands } = setup([handout('a', 'Altar', { players: ['p-ann'] })]);
+
+      manager.setRevealed('a', true);
+
+      expect(commands.update).toHaveBeenCalledExactlyOnceWith({
+        handoutId: 'a',
+        title: 'Altar',
+        playerText: 'for players',
+        gmText: 'for the GM',
+        imageId: null,
+        revealed: true,
+        toAll: true,
+        players: ['p-ann'],
+      });
+    });
+
+    it('opens a handout for the players and tells how many of those it is for are here', () => {
+      const { manager, commands } = setup([
+        handout('a', 'Letter'),
+        handout('b', 'Map', { toAll: false, players: ['p-bo', 'p-cy'] }),
+        handout('c', 'Ring', { toAll: false, players: ['p-cy'] }),
+      ]);
+
+      manager.openForPlayers('a');
+      expect(commands.open).toHaveBeenCalledWith('a');
+      expect(manager.notice.text()).toBe('Letter opened for 2 players');
+
+      manager.openForPlayers('b');
+      expect(manager.notice.text()).toBe('Map opened for 1 player');
+
+      manager.openForPlayers('c');
+      expect(manager.notice.text()).toBe(
+        'Ring revealed: none of its players is here now, they find it in their Handouts',
+      );
+      manager.notice.stop();
+    });
+
+    it('deletes a handout at once, closing its window, for the page to offer Undo', () => {
+      const { manager, commands, windows, deleted } = setup([handout('a', 'Altar')]);
+      manager.open('a');
+
+      manager.delete('a');
+
+      const [[id, undoId]] = commands.remove.mock.calls;
+      expect(id).toBe('a');
+      expect(deleted).toEqual([{ undoId, label: 'Altar' }]);
+      expect(commands.flush).toHaveBeenCalledWith('a');
+      expect(windows()).toEqual([]);
+    });
+
+    it('uploads a picture as a handout picture and gives it to the handout', async () => {
+      const { manager, windows, images, commands, settle } = setup([handout('a', 'Altar')]);
+      manager.open('a');
+      const file = new File(['x'], 'letter.png');
+
+      windows()[0].fileChosen.emit(file);
+      await settle();
+
+      expect(images.uploadImage).toHaveBeenCalledWith(file, 'HANDOUT');
+      expect(commands.update).toHaveBeenCalledWith(
+        expect.objectContaining({ handoutId: 'a', imageId: 'img9' }),
+      );
+    });
+
+    it('tells when the picture could not be uploaded', async () => {
+      const { manager, windows, images, store, settle } = setup([handout('a', 'Altar')]);
+      images.uploadImage.mockRejectedValue(new Error('too large'));
+      manager.open('a');
+
+      windows()[0].fileChosen.emit(new File(['x'], 'letter.png'));
+      await settle();
+
+      expect(store.lastError()).toContain('handout picture');
+    });
+
+    it('closes the window of a handout deleted elsewhere, and every window on a switch to the Player view', () => {
+      const { manager, windows, fixture } = setup([handout('a', 'Altar'), handout('b', 'Bridge')]);
+      manager.open('a');
+      manager.open('b');
+
+      fixture.componentRef.setInput('handouts', [handout('b', 'Bridge')]);
+      expect(windows().map((w) => w.handout().id)).toEqual(['b']);
+
+      fixture.componentRef.setInput('isGm', false);
+      expect(windows()).toEqual([]);
+    });
+
+    it('does not pop up what the GM opened for the players', async () => {
+      const { store, windows, settle } = setup([handout('a', 'Altar', { revealed: true })]);
+
+      store.openedHandouts.next(handout('a', 'Altar', { revealed: true }));
+      await settle();
+
+      expect(windows()).toEqual([]);
+    });
+  });
+
+  describe('for a player', () => {
+    const letter = handout('a', 'Letter', { revealed: true, imageId: 'img1', gmText: null });
+
+    it('pops up what the GM opened, fitted to its picture, and counts it read', async () => {
+      const { store, windows, sizes, reads, settle } = setup([letter], false);
+
+      store.openedHandouts.next(letter);
+      await settle();
+
+      const [reader] = windows();
+      expect(sizes.sizeOf).toHaveBeenCalledWith('/img/img1');
+      expect(reader.isGm()).toBe(false);
+      expect(reader.width()).toBe(420);
+      expect(reads.read).toHaveBeenCalledWith(letter);
+    });
+
+    it('brings a handout already open to the front and flashes it, rather than opening it twice', async () => {
+      const other = handout('b', 'Map', { revealed: true });
+      const { store, manager, windows, settle } = setup([letter, other], false);
+      manager.open('a');
+      await settle();
+      manager.open('b');
+      await settle();
+
+      store.openedHandouts.next(letter);
+      store.openedHandouts.next(letter);
+      await settle();
+
+      const open = windows();
+      expect(open.map((w) => w.handout().id)).toEqual(['a', 'b']);
+      expect(open[0].flash()).toBe(2);
+      expect(open[0].zIndex()).toBeGreaterThan(open[1].zIndex());
+    });
+
+    it('waits until the pointer is let go of, not to pop up in the middle of a drag', async () => {
+      const { store, windows, settle } = setup([letter], false);
+      window.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1 }));
+
+      store.openedHandouts.next(letter);
+      await settle();
+      expect(windows()).toEqual([]);
+
+      window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1 }));
+      await settle();
+      expect(windows().map((w) => w.handout().id)).toEqual(['a']);
+    });
+
+    it('pops up what waited when the browser window loses the focus in the middle of a press', async () => {
+      const { store, windows, settle } = setup([letter], false);
+      window.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1 }));
+      store.openedHandouts.next(letter);
+
+      window.dispatchEvent(new Event('blur'));
+      await settle();
+
+      expect(windows().map((w) => w.handout().id)).toEqual(['a']);
+    });
+
+    it('opens one from the list as a reader, without measuring a picture it has not got', async () => {
+      const text = handout('b', 'Note', { revealed: true });
+      const { manager, windows, sizes, settle } = setup([text], false);
+
+      manager.open('b');
+      await settle();
+
+      expect(sizes.sizeOf).not.toHaveBeenCalled();
+      expect(windows()[0].width()).toBe(380);
+    });
+  });
+});

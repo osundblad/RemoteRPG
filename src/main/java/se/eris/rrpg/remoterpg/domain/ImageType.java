@@ -9,5 +9,7 @@ public enum ImageType {
     /** The picture of an object placed on a map. */
     OBJECT,
     /** A floor's texture. */
-    FLOOR
+    FLOOR,
+    /** The picture of a handout. */
+    HANDOUT
 }

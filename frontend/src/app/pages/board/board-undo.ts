@@ -30,8 +30,11 @@ export class BoardUndo {
 
   private readonly history = new UndoHistory();
 
-  /** The step the notice at the bottom of the board offers to undo, after a deletion; gone after a while. */
-  readonly undoNotice = signal<{ step: UndoStep; text: string } | null>(null);
+  /**
+   * The step the notice at the bottom of the board offers to undo, after a deletion; gone after a while. For what is on
+   * no map (a handout) the notice alone offers it ({@code noticeOnly}): Ctrl+Z goes back through the map shown.
+   */
+  readonly undoNotice = signal<{ step: UndoStep; text: string; noticeOnly?: boolean } | null>(null);
   private undoNoticeTimer: ReturnType<typeof setTimeout> | undefined;
 
   private lastErase: { undoId: string; mapId: string; at: number } | null = null;
@@ -210,17 +213,33 @@ export class BoardUndo {
     }
     const step: UndoStep = { kind: 'restore', mapId, undoId, label: text };
     this.history.push(step);
-    clearTimeout(this.undoNoticeTimer);
-    this.undoNotice.set({ step, text });
-    this.undoNoticeTimer = setTimeout(() => this.undoNotice.set(null), UNDO_NOTICE_MS);
+    this.showNotice({ step, text });
+  }
+
+  /**
+   * Something of the campaign's on no map (a handout) was deleted, kept by the server under {@code undoId}: the notice
+   * offers to put it back, Ctrl+Z (which undoes what was done on the map shown) does not.
+   */
+  deletedOffMap(undoId: string, text: string): void {
+    this.showNotice({
+      step: { kind: 'restore', mapId: '', undoId, label: text },
+      text,
+      noticeOnly: true,
+    });
   }
 
   undoFromNotice(): void {
     const notice = this.undoNotice();
     this.undoNotice.set(null);
-    if (notice && this.history.take(notice.step)) {
+    if (notice && (notice.noticeOnly || this.history.take(notice.step))) {
       this.undo(notice.step);
     }
+  }
+
+  private showNotice(notice: { step: UndoStep; text: string; noticeOnly?: boolean }): void {
+    clearTimeout(this.undoNoticeTimer);
+    this.undoNotice.set(notice);
+    this.undoNoticeTimer = setTimeout(() => this.undoNotice.set(null), UNDO_NOTICE_MS);
   }
 
   /**

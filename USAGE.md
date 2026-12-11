@@ -96,7 +96,7 @@ puts it away for good in this browser. The card goes away as soon as the map has
 the player view.
 
 The left and right panels each show one section at a time, picked with the icons along the edge of the window: on the
-left Play, Draw, Walls (GM), Notes and Sheet, on the right Rules (GM), Map (GM), PCs/NPCs, Objects and Dice.
+left Play, Draw, Walls (GM), Notes, Handouts and Sheet, on the right Rules (GM), Map (GM), PCs/NPCs, Objects and Dice.
 Who is in the game is behind **People** in the top bar: the button says how many are connected (2/3: two of three),
 and opens a box with everybody in the game, each with a dot for their connection, and for the GM the invite link and
 invitation code above them. Escape or a click elsewhere closes it.
@@ -1137,6 +1137,7 @@ and border remind you that you are in it; **Back to GM view** in the top bar (or
 In the player view the GM tools are gone (walls, notes, Update FoW, Rules, Map, hidden map tabs) and you get the players'
 controls: you can move every PC token and draw. What you draw there counts as a player drawing, so it is never hidden
 by the fog and **Clear player drawings** removes it. The view is remembered in the browser tab until you switch back.
+**Handouts** lists those revealed to all players, as they read them.
 
 ![The amber Preview PC in the player view, and what the players would see from where it stands](help/preview-pc.jpg "mock small")
 The player view also gives you a **Preview PC**, an amber PC only you see, on a free square of the map's PCs
@@ -1188,6 +1189,37 @@ draws the view anew, to compare. The board's own Dyson hatching (see **Dyson hat
 out of the picture, which draws its own when it is chosen. **Download** saves it as a PNG file named after the map, and **Copy** puts it on the
 clipboard (in browsers that allow it). Pressing `I` again asks and replaces the picture; the window's close button
 closes it. Nothing is saved on the server.
+
+### Handouts
+
+A handout is a picture and/or text the GM gives the players: a letter, a scrap of a map, an NPC's portrait. It belongs
+to the campaign, not to a map, and is in **Handouts** in the left panel, after Notes.
+
+**The GM** presses **+ Handout** below the list, and the handout's window opens. It has:
+
+- **Title (players see it)**: the players see it as the heading, so name it as they should know it.
+- **Picture**: upload one, or pick one of the campaign's handout pictures or one from the image library. The players
+  never see the picture's file name.
+- **Text for players** (Markdown, with a preview below) and **Only for you (GM)**, which the players never get.
+- **Revealed to players**, and whom it is for: **All players (also those who join later)**, or untick it and tick the
+  players it is for.
+
+Everything is saved as you type. Once it is revealed the players see your changes as you type, and the window says so.
+In the list, the eye reveals a handout or hides it again, quietly: it is in (or gone from) the players' Handouts, marked
+new, but nothing pops up. **Open for players** (in the window, or the megaphone on the row when you point at it) opens
+it on their screens now, revealing it first if it is hidden; a notice tells you how many of its players were here to see
+it. Hiding a handout keeps whom it is for. The trash can deletes it at once; the **Undo** notice brings it back
+(Ctrl+Z, which undoes what was done on the map shown, does not).
+
+**Players** find in **Handouts** what was revealed to them, the newest first. One they have not opened since it was
+revealed or opened for them is bold with a dot, and the Handouts icon counts those (changes to a handout do not make it
+new again; what was read is kept in your browser). Click a handout to read it again. One the GM opens for you pops up in
+the middle of the board, sized to its picture; it waits until you let go of what you are dragging, never takes the
+keyboard from you, and, already open, flashes and comes to the front. Click the picture to see it whole; a click or Esc
+closes it. A player who is not on the board when a handout is opened gets no window, only the mark in Handouts.
+
+Handouts go into the campaign archive with their pictures. One for chosen players comes back from an archive hidden, as
+those players are not in the new campaign.
 
 ### Pinging a spot
 
