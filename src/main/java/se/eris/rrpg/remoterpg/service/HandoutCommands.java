@@ -80,7 +80,7 @@ public class HandoutCommands {
         access.requireImageOrNone(sessionId, cmd.imageId());
         List<UUID> players = players(sessionId, cmd.players());
         if (cmd.revealed() && !handout.isRevealed()) {
-            handout.setShownAt(Instant.now());
+            handout.markShown(Instant.now());
         }
         handout.setTitle(title);
         handout.setPlayerText(playerText);
@@ -97,7 +97,7 @@ public class HandoutCommands {
         Authorization.requireGm(actor, sessionId);
         Handout handout = handout(sessionId, cmd.handoutId());
         handout.setRevealed(true);
-        handout.setShownAt(Instant.now());
+        handout.markShown(Instant.now());
         handouts.save(handout);
         HandoutDto shown = HandoutDto.from(handout).redacted();
         List<Private> privately = readers(handout).stream()

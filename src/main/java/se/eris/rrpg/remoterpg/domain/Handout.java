@@ -5,6 +5,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -54,6 +55,14 @@ public class Handout {
         this.sessionId = sessionId;
         this.title = title;
         this.createdAt = Instant.now();
+    }
+
+    /**
+     * Shown to the players at {@code when} (revealed or opened for them), kept to the microsecond as the database keeps
+     * it: what the players are sent is then what a reload gives them, and their read marks compare the two.
+     */
+    public void markShown(Instant when) {
+        this.shownAt = when.truncatedTo(ChronoUnit.MICROS);
     }
 
     /** Whether the participant, a player, may read it now. */
