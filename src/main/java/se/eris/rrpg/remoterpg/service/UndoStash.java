@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
+import se.eris.rrpg.remoterpg.domain.Handout;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Note;
@@ -20,6 +21,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -41,7 +43,7 @@ import java.util.function.Consumer;
 public class UndoStash {
 
     /**
-     * Deleted things of one undo id, all on one map of one campaign, deleted by one participant. The lists are filled
+     * Deleted things of one undo id, all on one map of one campaign (or on none: handouts), deleted by one participant. The lists are filled
      * by the deletion after {@link #entry} has handed it out, outside this stash's lock, while {@link #trim} measures
      * every entry for any campaign's deletion or the sweep: so they are lists that may be read while they grow (a copy
      * is made for each addition, and deletions add a few things at a time).
@@ -63,6 +65,8 @@ public class UndoStash {
         final List<Wall> walls = new CopyOnWriteArrayList<>();
         /** Walls made by the deletion (what was left of a wall erased in part), removed again when it is undone. */
         final List<UUID> addedWalls = new CopyOnWriteArrayList<>();
+        /** Handouts, which are on no map: kept on their own, with no map. */
+        final List<Handout> handouts = new CopyOnWriteArrayList<>();
 
         Deleted(UUID sessionId, UUID mapId, UUID actorId, Instant at) {
             this.sessionId = sessionId;
@@ -96,6 +100,10 @@ public class UndoStash {
             for (MapFloor floor : floors) {
                 size += 300 + length(floor.getPoints());
             }
+            for (Handout handout : handouts) {
+                size += 200 + length(handout.getTitle()) + length(handout.getPlayerText())
+                        + length(handout.getGmText()) + 40L * handout.getPlayers().size();
+            }
             return size + 300L * objects.size() + 100L * walls.size() + 50L * addedWalls.size()
                     + 50L * addedStrokes.size();
         }
@@ -107,7 +115,8 @@ public class UndoStash {
         /** Whether nothing is left to put back. */
         boolean isEmpty() {
             return tokens.isEmpty() && sheets.isEmpty() && objects.isEmpty() && floors.isEmpty() && notes.isEmpty()
-                    && strokes.isEmpty() && addedStrokes.isEmpty() && walls.isEmpty() && addedWalls.isEmpty();
+                    && strokes.isEmpty() && addedStrokes.isEmpty() && walls.isEmpty() && addedWalls.isEmpty()
+                    && handouts.isEmpty();
         }
     }
 
@@ -163,7 +172,7 @@ public class UndoStash {
         }
         Deleted existing = byUndoId.get(undoId);
         if (existing != null) {
-            if (!existing.sessionId.equals(sessionId) || !existing.mapId.equals(mapId)
+            if (!existing.sessionId.equals(sessionId) || !Objects.equals(existing.mapId, mapId)
                     || !existing.actorId.equals(actorId)) {
                 throw Errors.badRequest("That undo id is in use");
             }

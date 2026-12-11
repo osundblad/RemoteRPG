@@ -45,13 +45,16 @@ public class BoardSnapshots {
     private final TokenCache tokenCache;
     private final BoardCaches caches;
     private final FightLog fightLog;
+    private final HandoutCommands handouts;
 
     public BoardSnapshots(GameSessionRepository sessions, CampaignMembers members, GameMapRepository maps,
                           FogService fog, LightService lights,
                           CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
                           CampaignSkills campaignSkills, CampaignGears campaignGears, DiceRolls diceRolls,
-                          SheetLayouts sheetLayouts, BoardCaches caches, FightLog fightLog) {
+                          SheetLayouts sheetLayouts, BoardCaches caches, FightLog fightLog,
+                          HandoutCommands handouts) {
         this.sessions = sessions;
+        this.handouts = handouts;
         this.members = members;
         this.maps = maps;
         this.fog = fog;
@@ -103,7 +106,8 @@ public class BoardSnapshots {
                 diceRolls.visibleTo(actor, sessionId, asPlayers),
                 sheetLayouts.get(sessionId).full(),
                 sheetLayouts.get(sessionId).panel(),
-                session.getRules().fields());
+                session.getRules().fields(),
+                handouts.visibleTo(actor, sessionId, asPlayers));
     }
 
     /**

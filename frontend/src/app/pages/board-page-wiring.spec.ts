@@ -18,7 +18,7 @@ import { provideApi } from '../../testing/api';
 import { BoardSocketService, ConnectionState, SocketHandlers } from '../core/board-socket.service';
 import { BoardStore } from '../core/board.store';
 import { SettingsService } from '../core/settings.service';
-import { BoardEvent, BoardSnapshot, SessionInfo } from '../core/models';
+import { BoardEvent, BoardSnapshot, Handout, SessionInfo } from '../core/models';
 import { setTabParticipant } from '../core/tab-login';
 import { BoardPage } from './board-page';
 import { PANEL_WIDTHS, RESIZER_WIDTH } from './board/panel-layout';
@@ -242,6 +242,8 @@ async function setup(api: object = {}, map: object = {}, me: SessionInfo = gm) {
     .componentInstance as FakeCanvas;
   const event = (e: Partial<BoardEvent>) =>
     handlers.onEvent(e as BoardEvent, me.role === 'GM' ? 'gm' : 'players');
+  /** An event on the viewer's own queue, as a handout comes to a player. */
+  const privately = (e: Partial<BoardEvent>) => handlers.onEvent(e as BoardEvent, 'private');
   const button = (label: string) =>
     root.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
   /** The page's child component of type {@code type}, to have it say what the user did. */
@@ -255,7 +257,7 @@ async function setup(api: object = {}, map: object = {}, me: SessionInfo = gm) {
       .click();
     fixture.detectChanges();
   };
-  return { fixture, root, canvas, socket, event, button, child, dialogs, confirm };
+  return { fixture, root, canvas, socket, event, privately, button, child, dialogs, confirm };
 }
 
 describe('BoardPage wiring', () => {
@@ -903,6 +905,81 @@ describe('BoardPage wiring', () => {
       expect(root.querySelector('.board-notice')?.textContent).toContain('Floor removed');
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
       expect(socket.sent.at(-1)).toContain('undo/restore');
+    });
+  });
+  describe('handouts', () => {
+    const letter: Handout = {
+      id: 'h1',
+      title: 'Letter',
+      playerText: 'Meet me at midnight',
+      gmText: null,
+      imageId: null,
+      revealed: true,
+      toAll: true,
+      players: null,
+      shownAt: '2026-12-11T10:00:00Z',
+    };
+    const cara: SessionInfo = {
+      ...gm,
+      participantId: 'p-cara',
+      displayName: 'Cara',
+      role: 'PLAYER',
+    };
+
+    it('counts a handout revealed to a player on the Handouts icon, and pops up one the GM opens, read at once', async () => {
+      const { fixture, root, privately } = await setup({}, {}, cara);
+      const icon = () => root.querySelector('[aria-label="Handouts section"]')!;
+
+      privately({ type: 'HANDOUT_UPDATED', handout: letter });
+      fixture.detectChanges();
+      expect(icon().querySelector('.badge')?.textContent).toBe('1');
+      expect(root.querySelector('app-handout-window')).toBeNull();
+
+      privately({
+        type: 'HANDOUT_OPENED',
+        handout: { ...letter, shownAt: '2026-12-11T11:00:00Z' },
+      });
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+      expect(root.querySelector('app-handout-window')?.textContent).toContain(
+        'Meet me at midnight',
+      );
+      expect(icon().querySelector('.badge')).toBeNull();
+    });
+
+    it('opens a handout for the players, telling the GM none of them is here, and deletes one with Undo in the notice only', async () => {
+      const { fixture, root, event, button, socket } = await setup();
+      event({
+        type: 'HANDOUT_UPDATED',
+        handout: { ...letter, revealed: false, gmText: '', players: [] },
+      });
+      fixture.detectChanges();
+      button('Handouts section').click();
+      fixture.detectChanges();
+
+      button('Open Letter for players').click();
+      fixture.detectChanges();
+      expect(socket.bodies.at(-1)).toEqual(['handout/open', { handoutId: 'h1' }]);
+      expect(root.querySelector('.board-notices')?.textContent).toContain(
+        'Letter revealed: none of its players is here now',
+      );
+
+      button('Delete Letter').click();
+      fixture.detectChanges();
+      const [destination, removed] = socket.bodies.at(-1)!;
+      expect(destination).toBe('handout/remove');
+      expect(root.querySelector('.board-notices')?.textContent).toContain('Letter deleted');
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
+      expect(socket.sent.at(-1)).toBe('handout/remove');
+
+      [...root.querySelectorAll<HTMLButtonElement>('.board-notice button')]
+        .find((b) => b.textContent?.trim() === 'Undo')!
+        .click();
+      expect(socket.bodies.at(-1)).toEqual([
+        'undo/restore',
+        { undoId: (removed as { undoId: string }).undoId },
+      ]);
     });
   });
 });

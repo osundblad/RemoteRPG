@@ -23,6 +23,7 @@ import { ConfirmDialog } from '../board/confirm-dialog';
 import { ErrorBanner } from '../board/error-banner';
 import { MapTabs } from '../board/map-tabs';
 import { placementAreas } from '../board/placement-areas';
+import { BoardHandouts } from '../board/board-handouts';
 import { BoardNotes } from '../board/board-notes';
 import { BoardSheetWindows } from '../board/board-sheet-windows';
 import { SketchWindow } from '../board/sketch-window';
@@ -43,6 +44,8 @@ import { StatesTip } from '../board/states-tip';
 import { HitPointFigure } from '../board/hit-point-figure';
 import { errorText } from '../core/api-error';
 import { BoardStore } from '../core/board.store';
+import { HandoutReads } from '../core/handout-reads';
+import { FadingText } from '../ui/fading-text';
 import { CampaignCommands } from '../core/commands/campaign-commands';
 import { MapCommands } from '../core/commands/map-commands';
 import { NoteCommands } from '../core/commands/note-commands';
@@ -116,6 +119,7 @@ interface SheetSource {
     BoardCanvas,
     SidePanel,
     ConfirmDialog,
+    BoardHandouts,
     BoardNotes,
     BoardSheetWindows,
     StateMenu,
@@ -125,6 +129,7 @@ interface SheetSource {
     StatesTip,
     HitPointFigure,
     PanelResizer,
+    FadingText,
   ],
   providers: [
     BoardSelection,
@@ -235,6 +240,13 @@ interface SheetSource {
         (noteOpened)="notes()?.open($event)"
         (noteRevealChange)="notes()?.setRevealed($event.id, $event.revealed)"
         (noteDeleteRequested)="notes()?.delete($event)"
+        [handouts]="store.board()?.handouts ?? []"
+        [unreadHandouts]="handoutReads.unread()"
+        (handoutOpened)="handouts()?.open($event)"
+        (handoutAdded)="handouts()?.add()"
+        (handoutRevealChange)="handouts()?.setRevealed($event.id, $event.revealed)"
+        (handoutOpenForPlayers)="handouts()?.openForPlayers($event)"
+        (handoutDeleteRequested)="handouts()?.delete($event)"
       >
         <app-panel-resizer
           side="left"
@@ -359,10 +371,22 @@ interface SheetSource {
             }
           </div>
         }
-        @if (undo.undoNotice() || placing.placedNotice() || store.statesEnded().length) {
+        @if (
+          undo.undoNotice() ||
+          placing.placedNotice() ||
+          store.statesEnded().length ||
+          handouts()?.notice?.text()
+        ) {
           <div class="board-notices">
             @for (ended of store.statesEnded(); track ended.id) {
               <div class="board-notice floating state-ended" role="status">{{ ended.text }}</div>
+            }
+            @if (handouts()?.notice; as handoutNotice) {
+              @if (handoutNotice.text(); as text) {
+                <div class="board-notice floating" role="status" [appFadingText]="handoutNotice">
+                  {{ text }}
+                </div>
+              }
             }
             @if (undo.undoNotice(); as notice) {
               <div class="board-notice floating" role="status">
@@ -498,6 +522,14 @@ interface SheetSource {
       [mapId]="store.activeMapId()"
       [isGm]="store.seesAsGm()"
       (deleted)="undo.deleted($event.undoId, $event.label + ' deleted')"
+    />
+
+    <app-board-handouts
+      [handouts]="store.board()?.handouts ?? []"
+      [isGm]="store.seesAsGm()"
+      [participants]="store.board()?.participants ?? []"
+      [covered]="layout.covered()"
+      (deleted)="undo.deletedOffMap($event.undoId, $event.label + ' deleted')"
     />
 
     <app-board-sheet-windows
@@ -654,6 +686,8 @@ export class BoardPage implements BoardView {
   protected readonly toolbar = viewChild(BoardToolbar);
   /** The note windows, and deleting a note from the list. */
   protected readonly notes = viewChild(BoardNotes);
+  protected readonly handouts = viewChild(BoardHandouts);
+  protected readonly handoutReads = inject(HandoutReads);
   protected readonly sidePanel = viewChild(SidePanel);
 
   protected readonly selection = inject(BoardSelection);

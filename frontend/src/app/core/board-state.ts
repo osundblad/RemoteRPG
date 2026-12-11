@@ -5,6 +5,7 @@ import {
   MapContentEvent,
   BoardSnapshot,
   Floor,
+  Handout,
   MapInfo,
   MapObject,
   MapState,
@@ -90,6 +91,9 @@ const CAMPAIGN_TYPES: Record<CampaignEvent['type'], true> = {
   SKILLS_CHANGED: true,
   GEAR_CHANGED: true,
   SHEET_LAYOUT_CHANGED: true,
+  HANDOUT_UPDATED: true,
+  HANDOUT_OPENED: true,
+  HANDOUT_REMOVED: true,
   PARTICIPANT_JOINED: true,
   PARTICIPANT_CONNECTED: true,
   PARTICIPANT_AWAY: true,
@@ -212,6 +216,14 @@ function applyCampaignEvent(state: BoardState, event: CampaignEvent): BoardState
         ...state,
         sheetLayout: event.sheetLayout ?? null,
         sheetPanelLayout: event.sheetPanelLayout ?? null,
+      };
+    case 'HANDOUT_UPDATED':
+    case 'HANDOUT_OPENED':
+      return { ...state, handouts: upsert<Handout>(state.handouts ?? [], event.handout) };
+    case 'HANDOUT_REMOVED':
+      return {
+        ...state,
+        handouts: (state.handouts ?? []).filter((h) => h.id !== event.handoutId),
       };
     case 'PARTICIPANT_JOINED':
       return {

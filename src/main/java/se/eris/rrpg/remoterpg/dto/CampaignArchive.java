@@ -50,7 +50,8 @@ import java.util.UUID;
  * {@code campaignImageId} is the id of the campaign's picture among {@code images}, null without one and missing from
  * archives made before campaigns had a picture. {@code tests} is how the tests rolled from the sheets are rolled and
  * judged, missing (the defaults) from archives made before sheets could roll. {@code distances} is how long a square
- * is and how its diagonals count, missing (the defaults) from archives made before the ruler.
+ * is and how its diagonals count, missing (the defaults) from archives made before the ruler. {@code handouts} are the
+ * campaign's handouts, missing (none) from archives made before handouts.
  */
 public record CampaignArchive(
         int formatVersion,
@@ -81,7 +82,8 @@ public record CampaignArchive(
         Integer thickWallThickness,
         UUID campaignImageId,
         TestRules tests,
-        Distances distances) {
+        Distances distances,
+        List<HandoutEntry> handouts) {
 
     public static final int FORMAT_VERSION = 1;
 
@@ -323,6 +325,14 @@ public record CampaignArchive(
     /** {@code points} is a flat list of the corners; the floors are in the order they are stacked, bottom first. */
     public record FloorEntry(String name, List<Double> points, UUID imageId, double tileSquares, double rotation,
                              double offsetX, double offsetY, double softEdge, double opacity, Instant createdAt) {
+    }
+
+    /**
+     * A handout. {@code imageId} is the id of its picture among the archive's images, null for none. Whom it is for,
+     * when that is not every player, stays behind with the players (who are not archived).
+     */
+    public record HandoutEntry(String title, String playerText, String gmText, UUID imageId, boolean revealed,
+                               boolean toAll, Instant shownAt, Instant createdAt) {
     }
 
     public record NoteEntry(String title, String playerText, String gmText, double x, double y, boolean revealed,

@@ -22,7 +22,10 @@ import se.eris.rrpg.remoterpg.domain.WallThickness;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
+import se.eris.rrpg.remoterpg.dto.AddHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
+import se.eris.rrpg.remoterpg.dto.HandoutDto;
+import se.eris.rrpg.remoterpg.dto.UpdateHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.BackgroundColorCommand;
 import se.eris.rrpg.remoterpg.dto.HatchingCommand;
 import se.eris.rrpg.remoterpg.dto.HatchingColorCommand;
@@ -98,6 +101,7 @@ import se.eris.rrpg.remoterpg.service.HitLocations;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto;
 import se.eris.rrpg.remoterpg.dto.HitLocationTableDto;
 import se.eris.rrpg.remoterpg.dto.HitPointsDto;
+import se.eris.rrpg.remoterpg.service.HandoutCommands;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
@@ -183,6 +187,8 @@ class ArchiveTests {
     HitLocations hitLocations;
     @Autowired
     CampaignTests campaignTests;
+    @Autowired
+    HandoutCommands handoutCommands;
 
     private final ObjectMapper json = new ObjectMapper();
 
@@ -573,6 +579,39 @@ class ArchiveTests {
                 .containsExactlyInAnyOrder(tuple("Ogre", 2.0), tuple("Rat", 0.5));
         assertThat(board(snapshots, new ParticipantPrincipal(older.participantId(), older.sessionId(), Role.GM),
                 older.sessionId()).maps().getFirst().tokens()).extracting(TokenDto::size).containsOnly(1.0);
+    }
+
+    @Test
+    void handoutsComeBackWithTheirPictures_thoseForChosenPlayersHidden_andOlderArchivesHaveNone() throws IOException {
+        UUID portrait = TestImages.store(images, sessionId, gm.participantId(), "Portrait", ImageType.HANDOUT);
+        UUID letter = UUID.randomUUID();
+        handoutCommands.add(gm, sessionId, new AddHandoutCommand(letter, "Letter"));
+        handoutCommands.update(gm, sessionId, new UpdateHandoutCommand(letter, "Letter", "Dear Sir", "Forged",
+                portrait, true, true, List.of()));
+        UUID note = UUID.randomUUID();
+        handoutCommands.add(gm, sessionId, new AddHandoutCommand(note, "Note to Alice"));
+        handoutCommands.update(gm, sessionId, new UpdateHandoutCommand(note, "Note to Alice", "Meet me", "", null,
+                true, false, List.of(player.participantId())));
+        byte[] archive = export(sessionId);
+        byte[] before = rewrite(archive, campaign -> {
+            campaign.remove("handouts");
+            return campaign;
+        });
+
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
+        SessionInfo older = importArchive(new ByteArrayInputStream(before));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        List<HandoutDto> back = board(snapshots, newGm, imported.sessionId()).handouts();
+        assertThat(back).extracting(HandoutDto::title, HandoutDto::playerText, HandoutDto::gmText,
+                        HandoutDto::revealed, HandoutDto::toAll, HandoutDto::players)
+                .containsExactly(tuple("Letter", "Dear Sir", "Forged", true, true, List.of()),
+                        tuple("Note to Alice", "Meet me", "", false, false, List.of()));
+        assertThat(back.getFirst().imageId()).isNotEqualTo(portrait)
+                .isIn(imageNames(newGm, imported.sessionId()).keySet());
+        assertThat(back.getLast().imageId()).isNull();
+        assertThat(board(snapshots, new ParticipantPrincipal(older.participantId(), older.sessionId(), Role.GM),
+                older.sessionId()).handouts()).isEmpty();
     }
 
     @Test

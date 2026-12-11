@@ -31,6 +31,11 @@ export class CampaignImages {
     return firstValueFrom(this.campaignApi.sessionImages(this.store.requireSessionId(), 'OBJECT'));
   }
 
+  /** The campaign's handout pictures, for picking an existing picture for a handout. */
+  listHandoutImages(): Promise<ImageInfo[]> {
+    return firstValueFrom(this.campaignApi.sessionImages(this.store.requireSessionId(), 'HANDOUT'));
+  }
+
   /** The campaign's floor textures: those uploaded or from the library, and the app's own that have been made. */
   listFloorImages(): Promise<ImageInfo[]> {
     return firstValueFrom(this.campaignApi.sessionImages(this.store.requireSessionId(), 'FLOOR'));

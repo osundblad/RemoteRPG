@@ -17,6 +17,7 @@ import se.eris.rrpg.remoterpg.service.SheetRolls;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.FloorCommands;
+import se.eris.rrpg.remoterpg.service.HandoutCommands;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
@@ -61,7 +62,8 @@ class BoardMessageDragTests {
             mock(DrawingCommands.class), mock(UndoService.class), mock(MapService.class), mock(CampaignMembers.class),
             mock(PresenceService.class), publisher, mock(DiceRolls.class), mock(ParticipantSockets.class),
             drags, snapshots, unfinished, mock(GmViewRequests.class),
-            mock(CommandThrottles.class), mock(CombatTracker.class), mock(SheetRolls.class));
+            mock(CommandThrottles.class), mock(CombatTracker.class), mock(SheetRolls.class),
+            mock(HandoutCommands.class));
 
     private final UUID sessionId = UUID.randomUUID();
     private final UUID mapId = UUID.randomUUID();

@@ -59,6 +59,23 @@ describe('BoardUndo', () => {
     expect(undo.undoNotice()).toBeNull();
   });
 
+  it('offers to put back what was deleted on no map (a handout) from the notice only, not Ctrl+Z', () => {
+    const { undo, store } = setup();
+
+    undo.deletedOffMap('u1', 'Letter deleted');
+    expect(undo.undoNotice()?.text).toBe('Letter deleted');
+    expect(undo.undoLast()).toBe(false);
+    expect(store.restoreDeleted).not.toHaveBeenCalled();
+
+    undo.undoFromNotice();
+    expect(store.restoreDeleted).toHaveBeenCalledExactlyOnceWith('u1');
+    expect(undo.undoNotice()).toBeNull();
+
+    undo.deletedOffMap('u2', 'Map deleted');
+    vi.advanceTimersByTime(10_000);
+    expect(undo.undoNotice()).toBeNull();
+  });
+
   it('puts turned walls back exactly where they were, those still there', () => {
     const { undo, store, map } = setup();
     map.set({ ...map(), walls: [{ id: 'a' }] } as unknown as MapState);

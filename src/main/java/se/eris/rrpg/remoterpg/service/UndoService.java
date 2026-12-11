@@ -37,7 +37,8 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * Putting back what someone deleted (see {@link UndoStash}): tokens, objects, floors, notes, walls and drawings.
+ * Putting back what someone deleted (see {@link UndoStash}): tokens, objects, floors, notes, walls and drawings, and
+ * handouts, which are on no map.
  */
 @Service
 @Transactional
@@ -60,14 +61,16 @@ public class UndoService {
     private final TokenCache tokenCache;
     private final PlayState state;
     private final MapRoom room;
+    private final HandoutCommands handouts;
 
     public UndoService(BoardAccess access, TokenRepository tokens, StrokeRepository strokes,
                        WallRepository walls, NoteRepository notes,
                        MapObjectRepository objects, MapFloorRepository floors, FogService fog,
                        CharacterSheets sheets,
                        CampaignStateRepository states, ParticipantRepository participants, UndoStash undo,
-                       TokenCache tokenCache, PlayState state, MapRoom room) {
+                       TokenCache tokenCache, PlayState state, MapRoom room, HandoutCommands handouts) {
         this.tokenCache = tokenCache;
+        this.handouts = handouts;
         this.room = room;
         this.state = state;
         this.access = access;
@@ -101,6 +104,12 @@ public class UndoService {
     public List<BoardEvent> restore(ParticipantPrincipal actor, UUID sessionId, RestoreCommand cmd) {
         UndoStash.Deleted kept = undo.peek(cmd.undoId(), sessionId, actor.participantId());
         UUID mapId = kept.mapId();
+        if (mapId == null) {
+            // Handouts are on no map: the GM puts them back, while the campaign has room for them.
+            List<BoardEvent> events = handouts.putBack(actor, sessionId, kept.handouts);
+            forgetOnceSaved(cmd.undoId(), kept);
+            return events;
+        }
         requireMayPutBack(actor, sessionId, kept);
         Back back = whatComesBack(kept);
         requireRoomFor(actor, sessionId, mapId, back);

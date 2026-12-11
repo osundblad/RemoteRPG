@@ -1,0 +1,214 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.Handout;
+import se.eris.rrpg.remoterpg.domain.Participant;
+import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.dto.AddHandoutCommand;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.BoardEvent.Private;
+import se.eris.rrpg.remoterpg.dto.HandoutDto;
+import se.eris.rrpg.remoterpg.dto.OpenHandoutCommand;
+import se.eris.rrpg.remoterpg.dto.RemoveHandoutCommand;
+import se.eris.rrpg.remoterpg.dto.UpdateHandoutCommand;
+import se.eris.rrpg.remoterpg.repository.HandoutRepository;
+import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
+import se.eris.rrpg.remoterpg.security.Authorization;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import static se.eris.rrpg.remoterpg.service.BoardValidation.MAX_HANDOUTS_PER_CAMPAIGN;
+import static se.eris.rrpg.remoterpg.service.BoardValidation.handoutText;
+import static se.eris.rrpg.remoterpg.service.BoardValidation.handoutTitle;
+import static se.eris.rrpg.remoterpg.service.BoardValidation.requireNewId;
+
+/**
+ * The GM's handouts: made, changed, revealed, opened on the players' screens and deleted by the GM only. Each change
+ * comes as one event for the GM topic, with what each player it concerns gets of it privately (see
+ * {@link BoardEvent#privately()}): the handout without its GM text when they may read it, or its removal when they
+ * could and no longer can. Players never hear of a handout that is not for them.
+ */
+@Service
+@Transactional
+public class HandoutCommands {
+
+    private final HandoutRepository handouts;
+    private final ParticipantRepository participants;
+    private final BoardAccess access;
+    /** What was deleted lately, for its deleter to put back. */
+    private final UndoStash undo;
+
+    public HandoutCommands(HandoutRepository handouts, ParticipantRepository participants, BoardAccess access,
+                           UndoStash undo) {
+        this.handouts = handouts;
+        this.participants = participants;
+        this.access = access;
+        this.undo = undo;
+    }
+
+    /** Makes a new handout, hidden from the players. The client makes the id, so it can open the editor at once. */
+    public BoardEvent add(ParticipantPrincipal actor, UUID sessionId, AddHandoutCommand cmd) {
+        Authorization.requireGm(actor, sessionId);
+        if (cmd.id() == null) {
+            throw Errors.badRequest("Handout id is required");
+        }
+        requireNewId(handouts, cmd.id(), "Handout already exists");
+        requireRoom(sessionId, 1);
+        Handout handout = handouts.save(new Handout(cmd.id(), sessionId, handoutTitle(cmd.title())));
+        return changed(handout, Set.of());
+    }
+
+    /**
+     * Sets a handout's title, picture, texts, whether it is revealed and whom it is for. Revealing it marks it as just
+     * shown, so the players it is for find it at the top of their lists.
+     */
+    public BoardEvent update(ParticipantPrincipal actor, UUID sessionId, UpdateHandoutCommand cmd) {
+        Authorization.requireGm(actor, sessionId);
+        Handout handout = handout(sessionId, cmd.handoutId());
+        Set<UUID> before = readers(handout);
+        String title = handoutTitle(cmd.title());
+        String playerText = handoutText(cmd.playerText());
+        String gmText = handoutText(cmd.gmText());
+        access.requireImageOrNone(sessionId, cmd.imageId());
+        List<UUID> players = players(sessionId, cmd.players());
+        if (cmd.revealed() && !handout.isRevealed()) {
+            handout.setShownAt(Instant.now());
+        }
+        handout.setTitle(title);
+        handout.setPlayerText(playerText);
+        handout.setGmText(gmText);
+        handout.setImageId(cmd.imageId());
+        handout.setRevealed(cmd.revealed());
+        handout.setToAll(cmd.toAll());
+        handout.setPlayers(players);
+        return changed(handouts.save(handout), before);
+    }
+
+    /** Opens a handout on the screens of the players it is for, revealing it first if it is hidden. */
+    public BoardEvent open(ParticipantPrincipal actor, UUID sessionId, OpenHandoutCommand cmd) {
+        Authorization.requireGm(actor, sessionId);
+        Handout handout = handout(sessionId, cmd.handoutId());
+        handout.setRevealed(true);
+        handout.setShownAt(Instant.now());
+        handouts.save(handout);
+        HandoutDto shown = HandoutDto.from(handout).redacted();
+        List<Private> privately = readers(handout).stream()
+                .map(p -> new Private(p, BoardEvent.handoutOpened(shown, null)))
+                .toList();
+        return BoardEvent.handoutOpened(HandoutDto.from(handout), privately);
+    }
+
+    /** Deletes a handout, kept under the undo id for the GM to put back. */
+    public BoardEvent remove(ParticipantPrincipal actor, UUID sessionId, RemoveHandoutCommand cmd) {
+        Authorization.requireGm(actor, sessionId);
+        Handout handout = handout(sessionId, cmd.handoutId());
+        Set<UUID> before = readers(handout);
+        handouts.delete(handout);
+        undo.keep(cmd.undoId(), actor, sessionId, null, kept -> kept.handouts.add(handout));
+        return BoardEvent.handoutRemoved(handout.getId(), removedFor(handout.getId(), before));
+    }
+
+    /**
+     * Puts back deleted handouts that are still gone, as they were, for those they are for who are still in the
+     * campaign: GM only, and not past the campaign's limit. The events are those of making each again.
+     */
+    List<BoardEvent> putBack(ParticipantPrincipal actor, UUID sessionId, List<Handout> kept) {
+        Authorization.requireGm(actor, sessionId);
+        List<Handout> back = kept.stream().filter(h -> !handouts.existsById(h.getId())).toList();
+        requireRoom(sessionId, back.size());
+        Set<UUID> members = participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
+                .map(Participant::getId).collect(Collectors.toSet());
+        List<BoardEvent> events = new ArrayList<>();
+        for (Handout handout : back) {
+            handout.getPlayers().removeIf(p -> !members.contains(p));
+            handouts.insert(handout);
+            events.add(changed(handout, Set.of()));
+        }
+        return events;
+    }
+
+    /**
+     * The campaign's handouts as the actor gets them: all of them for the GM, unless {@code asPlayers}; otherwise
+     * those the actor may read, without what players do not get (for the GM as players: those revealed to every
+     * player).
+     */
+    @Transactional(readOnly = true)
+    public List<HandoutDto> visibleTo(ParticipantPrincipal actor, UUID sessionId, boolean asPlayers) {
+        List<Handout> all = handouts.findBySessionId(sessionId);
+        if (actor.isGm() && !asPlayers) {
+            return all.stream().map(HandoutDto::from).toList();
+        }
+        return all.stream()
+                .filter(h -> actor.isGm() ? h.isRevealed() && h.isToAll() : h.isFor(actor.participantId()))
+                .map(h -> HandoutDto.from(h).redacted())
+                .toList();
+    }
+
+    /**
+     * A handout changed: the GM gets it whole; each player who may read it now gets it without the GM text, and each
+     * of {@code before}, those who could read it, who no longer can, gets its removal.
+     */
+    BoardEvent changed(Handout handout, Set<UUID> before) {
+        Set<UUID> after = readers(handout);
+        HandoutDto shown = HandoutDto.from(handout).redacted();
+        List<Private> privately = new ArrayList<>();
+        after.forEach(p -> privately.add(new Private(p, BoardEvent.handoutUpdated(shown, null))));
+        before.stream().filter(p -> !after.contains(p))
+                .forEach(p -> privately.add(new Private(p, BoardEvent.handoutRemoved(handout.getId(), null))));
+        return BoardEvent.handoutUpdated(HandoutDto.from(handout), privately);
+    }
+
+    /** The removal of a handout for each of the players who could read it. */
+    private static List<Private> removedFor(UUID handoutId, Set<UUID> readers) {
+        return readers.stream().map(p -> new Private(p, BoardEvent.handoutRemoved(handoutId, null))).toList();
+    }
+
+    /** The campaign's players who may read the handout now, in the order they joined. */
+    Set<UUID> readers(Handout handout) {
+        if (!handout.isRevealed()) {
+            return Set.of();
+        }
+        return participants.findBySessionIdOrderByCreatedAt(handout.getSessionId()).stream()
+                .filter(p -> p.getRole() == Role.PLAYER && handout.isFor(p.getId()))
+                .map(Participant::getId)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /** The players a handout is to be for, once each: each must be one of the campaign's players. */
+    private List<UUID> players(UUID sessionId, List<UUID> chosen) {
+        if (chosen == null || chosen.isEmpty()) {
+            return new ArrayList<>();
+        }
+        Set<UUID> players = participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
+                .filter(p -> p.getRole() == Role.PLAYER)
+                .map(Participant::getId)
+                .collect(Collectors.toSet());
+        Set<UUID> once = new LinkedHashSet<>(chosen);
+        if (!players.containsAll(once)) {
+            throw Errors.badRequest("A handout can only be for the campaign's players");
+        }
+        return new ArrayList<>(once);
+    }
+
+    private void requireRoom(UUID sessionId, long more) {
+        if (more > 0 && handouts.countBySessionId(sessionId) + more > MAX_HANDOUTS_PER_CAMPAIGN) {
+            throw Errors.badRequest("Too many handouts");
+        }
+    }
+
+    /** The campaign's handout; 400 without an id, 404 when there is none. */
+    private Handout handout(UUID sessionId, UUID handoutId) {
+        if (handoutId == null) {
+            throw Errors.badRequest("Handout id is required");
+        }
+        return handouts.findIn(sessionId, handoutId).orElseThrow(() -> Errors.notFound("Handout not found"));
+    }
+}

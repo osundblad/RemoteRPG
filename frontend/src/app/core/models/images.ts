@@ -1,4 +1,4 @@
-export type ImageType = 'TOKEN' | 'BACKGROUND' | 'OBJECT' | 'FLOOR';
+export type ImageType = 'TOKEN' | 'BACKGROUND' | 'OBJECT' | 'FLOOR' | 'HANDOUT';
 
 /** Metadata about a stored image, without its bytes. */
 export interface ImageInfo {

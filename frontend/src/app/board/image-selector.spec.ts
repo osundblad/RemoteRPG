@@ -188,6 +188,22 @@ describe('ImageSelector', () => {
     );
   });
 
+  it("words a handout's picture as a handout's, not a token's", async () => {
+    const { fixture, el } = await setup((f) => {
+      f.componentRef.setInput('imageType', 'HANDOUT');
+      f.componentRef.setInput('clearable', true);
+    });
+    const label = (selector: string) => el.querySelector(selector)?.getAttribute('aria-label');
+    expect(label('input[type=file]')).toBe('Choose handout picture');
+    expect(label('input[type=search]')).toBe('Search campaign handout pictures');
+    expect(label('button.trash')).toBe('Remove picture');
+    (el.querySelector('button.trash') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.querySelector('[role=dialog]')?.textContent).toContain(
+      'The picture will be removed from this handout; its text stays.',
+    );
+  });
+
   it('shows no heading without a title', async () => {
     const { el } = await setup();
     expect(el.querySelector('.hint')).toBeNull();

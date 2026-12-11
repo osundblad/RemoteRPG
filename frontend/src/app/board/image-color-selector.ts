@@ -92,4 +92,5 @@ const PALETTE_FOR: Record<ImageType, PaletteId> = {
   TOKEN: 'token',
   OBJECT: 'object',
   FLOOR: 'object', // a floor has no color of its own
+  HANDOUT: 'object', // nor has a handout
 };

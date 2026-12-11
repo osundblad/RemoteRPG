@@ -8,7 +8,7 @@ import type { Tool } from './pixi/tools';
 import { SIDE_SECTIONS } from './panels/side-panel';
 import { ColorPalette } from './color-palette';
 import { BoardState } from '../core/board-state';
-import { Note, Token, Wall } from '../core/models';
+import { Handout, Note, Token, Wall } from '../core/models';
 import { BoardFloors } from '../pages/board/board-floors';
 import { SettingsService } from '../core/settings.service';
 import { provideBoardActions, providedBoardActions } from '../../testing/board-actions';
@@ -427,6 +427,7 @@ describe('BoardToolbar', () => {
       'Walls section',
       'Floors section',
       'Notes section',
+      'Handouts section',
       'Sheet section',
     ]);
     expect(title()).toBe('Play');
@@ -622,8 +623,9 @@ describe('BoardToolbar', () => {
       'Draw section',
       'Walls section',
       'Floors section',
-      'Sheet section',
       'Notes section',
+      'Sheet section',
+      'Handouts section',
     ];
     expect(stripLabels(root)).toEqual(order);
     expect(stripLabels(create(true, true).fixture.nativeElement)).toEqual(order);
@@ -780,6 +782,68 @@ describe('BoardToolbar', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  describe('Handouts section', () => {
+    const handout = (id: string, title: string): Handout => ({
+      id,
+      title,
+      playerText: '',
+      gmText: null,
+      imageId: null,
+      revealed: true,
+      toAll: true,
+      players: null,
+      shownAt: '2026-12-11T10:00:00Z',
+    });
+
+    it('lists the handouts after Notes, and tells the page what was done to them', () => {
+      const { fixture } = create(true, false);
+      fixture.componentRef.setInput('handouts', [handout('h1', 'Letter')]);
+      const toolbar = fixture.componentInstance;
+      const said: unknown[] = [];
+      toolbar.handoutOpened.subscribe((id) => said.push(['opened', id]));
+      toolbar.handoutAdded.subscribe(() => said.push(['added']));
+      toolbar.handoutRevealChange.subscribe((c) => said.push(['reveal', c]));
+      toolbar.handoutOpenForPlayers.subscribe((id) => said.push(['open for players', id]));
+      toolbar.handoutDeleteRequested.subscribe((id) => said.push(['delete', id]));
+      const root = fixture.nativeElement as HTMLElement;
+      const labels = stripLabels(root);
+      expect(labels.indexOf('Handouts section')).toBe(labels.indexOf('Notes section') + 1);
+
+      const buttons = open(fixture, 'Handouts');
+      buttons.find((b) => b.getAttribute('aria-label') === 'Add handout')!.click();
+      root.querySelector<HTMLElement>('.handout-list li')!.click();
+      root.querySelector<HTMLButtonElement>('[aria-label="Hide Letter"]')!.click();
+      root.querySelector<HTMLButtonElement>('[aria-label="Open Letter for players"]')!.click();
+      root.querySelector<HTMLButtonElement>('[aria-label="Delete Letter"]')!.click();
+
+      expect(said).toEqual([
+        ['added'],
+        ['opened', 'h1'],
+        ['reveal', { id: 'h1', revealed: false }],
+        ['open for players', 'h1'],
+        ['delete', 'h1'],
+      ]);
+    });
+
+    it('counts the handouts a player has not read on its icon, and marks them in the list', () => {
+      const { fixture } = create(false, false);
+      fixture.componentRef.setInput('handouts', [handout('h1', 'Letter'), handout('h2', 'Map')]);
+      fixture.componentRef.setInput('unreadHandouts', new Set(['h2']));
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      const icon = () => root.querySelector<HTMLButtonElement>('[aria-label="Handouts section"]')!;
+
+      expect(icon().querySelector('.badge')?.textContent).toBe('1');
+      expect(icon().title).toBe('Handouts (1 new)');
+      open(fixture, 'Handouts');
+      expect(root.querySelector('.handout-list li.unread .handout-title')?.textContent).toBe('Map');
+
+      fixture.componentRef.setInput('unreadHandouts', new Set());
+      fixture.detectChanges();
+      expect(icon().querySelector('.badge')).toBeNull();
+    });
   });
 
   describe('Notes section', () => {
@@ -1036,6 +1100,7 @@ describe('BoardToolbar', () => {
       'Play section',
       'Draw section',
       'Notes section',
+      'Handouts section',
       'Sheet section',
     ]);
     const buttons = [...play, ...open(fixture, 'Draw')];
@@ -1528,6 +1593,7 @@ describe('BoardToolbar', () => {
     expect(stripLabels(noDrawing.fixture.nativeElement)).toEqual([
       'Play section',
       'Notes section',
+      'Handouts section',
       'Sheet section',
     ]);
     expect(

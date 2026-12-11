@@ -18,6 +18,8 @@ import java.util.UUID;
  * the viewer may see, oldest first. {@code sheetLayout} is how the campaign's sheets are laid out, null for the
  * default layout, and {@code sheetPanelLayout} how the Sheet panel shows them, null for as the full sheet.
  * {@code fields} are the campaign's attributes, such as a race, which each sheet can have a value for.
+ * {@code handouts} are the campaign's handouts the viewer may read: all of them for the GM, without the GM text for
+ * players, in the order they were made.
  */
 public record BoardSnapshot(UUID sessionId, String sessionName, String joinCode, SessionSettings settings,
                             List<MapBoardDto> maps, List<ParticipantDto> participants,
@@ -25,5 +27,6 @@ public record BoardSnapshot(UUID sessionId, String sessionName, String joinCode,
                             List<CampaignStatDto> stats, List<CampaignSkillDto> skills,
                             boolean trackExperience, StatModifierStyle statModifierStyle, List<GearDto> gear,
                             List<DerivedValue> derivedValues, List<UUID> tablesProjectIds, List<RollDto> rolls,
-                            SheetLayoutNode sheetLayout, SheetLayoutNode sheetPanelLayout, List<SheetField> fields) {
+                            SheetLayoutNode sheetLayout, SheetLayoutNode sheetPanelLayout, List<SheetField> fields,
+                            List<HandoutDto> handouts) {
 }

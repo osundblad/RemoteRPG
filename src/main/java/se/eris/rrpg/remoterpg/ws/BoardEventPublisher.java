@@ -19,7 +19,8 @@ import java.util.function.Consumer;
 
 /**
  * Sends board events on two topics: the game master's topic gets everything, the players' topic only what
- * {@link PlayerFilter} lets through. Every event also tells {@link DragSnapshots} what it may have made out of date.
+ * {@link PlayerFilter} lets through, and the players an event concerns alone get what it has for them privately
+ * (handouts, on {@code /user/queue/handout}). Every event also tells {@link DragSnapshots} what it may have made out of date.
  */
 @Component
 public class BoardEventPublisher {
@@ -52,7 +53,14 @@ public class BoardEventPublisher {
         if (forPlayers != null) {
             template.convertAndSend(playersTopic(sessionId), forPlayers);
         }
+        if (event.privately() != null) {
+            event.privately().forEach(to -> template.convertAndSendToUser(to.participantId().toString(),
+                    HANDOUT_QUEUE, to.event()));
+        }
     }
+
+    /** The private queue a player gets the handouts they may read on. */
+    static final String HANDOUT_QUEUE = "/queue/handout";
 
     /** Publishes each event it is given in the campaign, as {@link #publish}: for {@code events.forEach(...)}. */
     public Consumer<BoardEvent> to(UUID sessionId) {

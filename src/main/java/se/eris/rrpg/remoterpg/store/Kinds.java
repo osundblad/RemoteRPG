@@ -8,6 +8,7 @@ import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.Handout;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
@@ -38,6 +39,8 @@ import se.eris.rrpg.remoterpg.store.Rows.CharacterStatRow;
 import se.eris.rrpg.remoterpg.store.Rows.FogStateRow;
 import se.eris.rrpg.remoterpg.store.Rows.GameMapRow;
 import se.eris.rrpg.remoterpg.store.Rows.GameSessionRow;
+import se.eris.rrpg.remoterpg.store.Rows.HandoutPlayerRow;
+import se.eris.rrpg.remoterpg.store.Rows.HandoutRow;
 import se.eris.rrpg.remoterpg.store.Rows.HitLocationRow;
 import se.eris.rrpg.remoterpg.store.Rows.HitLocationTableRow;
 import se.eris.rrpg.remoterpg.store.Rows.MapFloorRow;
@@ -459,6 +462,30 @@ public final class Kinds {
                 return n;
             });
 
+    public static final Kind<Handout> HANDOUT = new Kind<>("handout", Handout.class,
+            RowTable.of("handout", HandoutRow.class, "id"),
+            List.of(RowTable.child("handout_player", HandoutPlayerRow.class, "handout_id")), Policy.DELAYED,
+            "session_id", "session_id", Handout::getId, Handout::getSessionId, Handout::getSessionId,
+            h -> new Stored(new HandoutRow(h.getId(), h.getSessionId(), h.getTitle(), h.getPlayerText(), h.getGmText(),
+                    h.getImageId(), h.isRevealed(), h.isToAll(), micros(h.getShownAt()), micros(h.getCreatedAt())),
+                    List.of(map(h.getPlayers(), p -> new HandoutPlayerRow(h.getId(), p)))),
+            stored -> {
+                HandoutRow row = (HandoutRow) stored.row();
+                Handout h = new Handout();
+                h.setId(row.id());
+                h.setSessionId(row.sessionId());
+                h.setTitle(row.title());
+                h.setPlayerText(row.playerText());
+                h.setGmText(row.gmText());
+                h.setImageId(row.imageId());
+                h.setRevealed(row.revealed());
+                h.setToAll(row.toAll());
+                h.setPlayers(new ArrayList<>(map(stored.<HandoutPlayerRow>children(0), HandoutPlayerRow::participantId)));
+                h.setShownAt(row.shownAt());
+                h.setCreatedAt(row.createdAt());
+                return h;
+            });
+
     /** A map's fog state; its bitmaps are copied both ways, so what is kept never shares an array with an entity. */
     public static final Kind<FogState> FOG_STATE = new Kind<>("fog", FogState.class,
             RowTable.of("fog_state", FogStateRow.class, "map_id"), List.of(), Policy.DELAYED, null, "map_id",
@@ -477,7 +504,7 @@ public final class Kinds {
     /** Every kind, a thing's before those of the things that point at it. */
     public static final List<Kind<?>> ALL = List.of(GAME_SESSION, PARTICIPANT, GAME_MAP, CAMPAIGN_STATE,
             CAMPAIGN_SKILL, CAMPAIGN_STAT, CAMPAIGN_GEAR, HIT_LOCATION_TABLE, HIT_LOCATION, CHARACTER_SHEET, TOKEN,
-            WALL, MAP_OBJECT, MAP_FLOOR, STROKE, NOTE, FOG_STATE);
+            WALL, MAP_OBJECT, MAP_FLOOR, STROKE, NOTE, FOG_STATE, HANDOUT);
 
     /** The kind whose ids a thing of this kind is known by: the map's for the fog, which is kept per map. */
     public static Kind<?> idKind(Kind<?> kind) {

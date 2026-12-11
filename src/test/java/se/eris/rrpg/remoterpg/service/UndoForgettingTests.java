@@ -15,6 +15,7 @@ import se.eris.rrpg.remoterpg.repository.BackgroundDesignRepository;
 import se.eris.rrpg.remoterpg.repository.CampaignStateRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.HandoutRepository;
 import se.eris.rrpg.remoterpg.repository.ImageDataRepository;
 import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
@@ -97,7 +98,8 @@ class UndoForgettingTests {
         GameSessionRepository sessions = new GameSessionRepository(play.state(), mock(JdbcTemplate.class));
         ImageReferences references = new ImageReferences(maps, new TokenRepository(play.state()),
                 new MapObjectRepository(play.state()), new MapFloorRepository(play.state()),
-                mock(BackgroundDesignRepository.class), sessions);
+                mock(BackgroundDesignRepository.class), sessions, new HandoutRepository(play.state()),
+                mock(HandoutCommands.class));
         ImageService imageService = new ImageService(images, mock(ImageDataRepository.class), references, stash,
                 play.state(), maps, sessions, DataSize.ofGigabytes(1), mock(EntityManager.class));
         FloorCommands floors = new FloorCommands(mock(BoardAccess.class), new MapFloorRepository(play.state()), images,
@@ -121,7 +123,8 @@ class UndoForgettingTests {
                 new StrokeRepository(play.state()), new WallRepository(play.state()), new NoteRepository(play.state()),
                 new MapObjectRepository(play.state()), new MapFloorRepository(play.state()), mock(FogService.class),
                 mock(CharacterSheets.class), new CampaignStateRepository(play.state()),
-                new ParticipantRepository(play.state()), stash, new TokenCache(play.state()), play.state(), room());
+                new ParticipantRepository(play.state()), stash, new TokenCache(play.state()), play.state(), room(),
+                mock(HandoutCommands.class));
 
         play.inTransaction(() -> {
             assertThat(undo.restore(gm, campaign, new RestoreCommand(undoId))).hasSize(1);

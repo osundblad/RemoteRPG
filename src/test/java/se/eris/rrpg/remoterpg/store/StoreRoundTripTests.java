@@ -15,6 +15,7 @@ import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.Handout;
 import se.eris.rrpg.remoterpg.domain.GearEffects;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
@@ -41,6 +42,8 @@ import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.domain.WeaponStats;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto.Box;
 
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -201,6 +204,13 @@ class StoreRoundTripTests {
         line.setAuthorParticipantId(player.getId());
         Note note = new Note(UUID.randomUUID(), id, map.getId(), "Note", 1, 2);
         note.setGmText("Secret");
+        Handout letter = new Handout(UUID.randomUUID(), id, "Letter");
+        letter.setGmText("Forged");
+        letter.setImageId(UUID.randomUUID());
+        letter.setToAll(false);
+        letter.setPlayers(new ArrayList<>(List.of(player.getId())));
+        letter.setRevealed(true);
+        letter.setShownAt(Instant.parse("2026-12-11T18:00:00.123456789Z"));
         FogState fog = new FogState(map.getId(), new byte[]{1, 2, 3}, new byte[]{7}, new byte[0], new byte[]{9, 9});
         fog.setLitSight(new byte[]{8});
 
@@ -221,6 +231,7 @@ class StoreRoundTripTests {
             state.save(Kinds.MAP_FLOOR, planks);
             state.save(Kinds.STROKE, line);
             state.save(Kinds.NOTE, note);
+            state.save(Kinds.HANDOUT, letter);
             state.save(Kinds.FOG_STATE, fog);
         });
         assertReadBackAsKept(id);
@@ -245,6 +256,8 @@ class StoreRoundTripTests {
         assertReadBackAsKept(id);
         Token now = state.find(Kinds.TOKEN, id, hero.getId()).orElseThrow();
         assertThat(now.getOwnerParticipantId()).isNull();
+        assertThat(state.find(Kinds.HANDOUT, id, letter.getId()).orElseThrow().getPlayers())
+                .as("a player who leaves leaves the handouts' lists").isEmpty();
         assertThat(now.getWounds()).extracting(TokenWound::getName).containsExactly("Leg");
         assertThat(now.getStates()).extracting(TokenState::getStateId).containsExactly(stunned.getId());
         assertThat(state.find(Kinds.CHARACTER_SHEET, id, sheet.getCharacterId()).orElseThrow().getLocations())
