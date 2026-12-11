@@ -1,6 +1,5 @@
 import {
   afterNextRender,
-  booleanAttribute,
   Component,
   contentChildren,
   Directive,
@@ -32,12 +31,9 @@ type PopoverElement = HTMLElement & { showPopover?: () => void; hidePopover?: ()
  * (e.g. a page's import and export): {@code <app-menu label="Import / Export"><button appMenuItem (click)="…">…}.
  *
  * The items are the page's own buttons, marked {@link MenuItem}; plain elements with the class {@code menu-heading}
- * name a group of them, {@code <div role="separator"></div>} draws a line between groups, and a {@code menu-note} is a
- * muted line about them. Items that pick one of a few values say which is picked ({@code [menuChecked]}). With
- * {@code iconOnly} the button shows its icon alone, as the board's tool buttons do, its words being its accessible
- * name. Choosing an item closes the menu, as do Escape (which gives the focus back to the button), Tab and a click
- * outside it. Down on the button opens it at the first item; Up and Down go round the items, Home and End to the first
- * and the last.
+ * name a group of them, and {@code <div role="separator"></div>} draws a line between groups. Choosing an item closes
+ * the menu, as do Escape (which gives the focus back to the button), Tab and a click outside it. Down on the button
+ * opens it at the first item; Up and Down go round the items, Home and End to the first and the last.
  *
  * The open list lies above everything (a popover, in the browser's top layer), so a panel that scrolls, as the board's
  * tools do, does not cut it off: under its button, or above it when there is no room below, and inside the window,
@@ -50,33 +46,23 @@ type PopoverElement = HTMLElement & { showPopover?: () => void; hidePopover?: ()
   imports: [Icon],
   // The items, headings and separators are the page's elements, projected into the list: its styles must reach them.
   encapsulation: ViewEncapsulation.None,
-  host: { '[class.icon-only]': 'iconOnly()' },
   template: `
     <button
       #trigger
       type="button"
-      class="menu-trigger"
-      [class.small]="!iconOnly()"
-      [class.icon]="iconOnly()"
+      class="small menu-trigger"
       aria-haspopup="menu"
-      [attr.aria-label]="iconOnly() ? (buttonLabel() ?? label()) : null"
       [attr.aria-expanded]="open()"
       [attr.aria-controls]="panelId"
       [attr.title]="title()"
       (click)="toggle()"
       (keydown.arrowdown)="$event.preventDefault(); show()"
     >
-      @if (iconOnly()) {
-        @if (icon(); as name) {
-          <app-icon [name]="name" />
-        }
-      } @else {
-        @if (icon(); as name) {
-          <app-icon [name]="name" [size]="16" />
-        }
-        {{ label() }}
-        <app-icon class="menu-chevron" name="chevron-down" [size]="14" />
+      @if (icon(); as name) {
+        <app-icon [name]="name" [size]="16" />
       }
+      {{ label() }}
+      <app-icon class="menu-chevron" name="chevron-down" [size]="14" />
     </button>
     <div
       #panel
@@ -124,15 +110,7 @@ type PopoverElement = HTMLElement & { showPopover?: () => void; hidePopover?: ()
     app-menu .menu-panel[hidden] {
       display: none;
     }
-    /* The icon alone, in the middle of all the room it is given, however little. */
-    app-menu.icon-only .menu-trigger {
-      flex: 1;
-      min-width: 0;
-      justify-content: center;
-      padding-inline: 0;
-    }
-    app-menu [role='menuitem'],
-    app-menu [role='menuitemradio'] {
+    app-menu [role='menuitem'] {
       display: flex;
       align-items: center;
       gap: var(--space-sm);
@@ -146,26 +124,8 @@ type PopoverElement = HTMLElement & { showPopover?: () => void; hidePopover?: ()
       white-space: nowrap;
     }
     app-menu [role='menuitem']:hover:not(:disabled),
-    app-menu [role='menuitem']:focus-visible,
-    app-menu [role='menuitemradio']:hover:not(:disabled),
-    app-menu [role='menuitemradio']:focus-visible {
+    app-menu [role='menuitem']:focus-visible {
       background: var(--tint);
-    }
-    /* The picked value's check mark, and room for it on the others, so their words line up. */
-    app-menu [role='menuitemradio']::before {
-      content: '';
-      flex: 0 0 1rem;
-      text-align: center;
-    }
-    app-menu [role='menuitemradio'][aria-checked='true']::before {
-      content: '✓';
-      color: var(--accent);
-    }
-    app-menu .menu-note {
-      margin: var(--space-xs) 0 0;
-      padding: var(--space-2xs) var(--space-md);
-      color: var(--muted);
-      font-size: var(--text-xs);
     }
     app-menu [role='group'] {
       display: flex;
@@ -194,10 +154,6 @@ export class Menu {
   readonly icon = input<IconName | null>(null);
   /** The button's tooltip. */
   readonly title = input<string | null>(null);
-  /** Shows the icon alone on the button, the words being its accessible name (and the list's). */
-  readonly iconOnly = input(false, { transform: booleanAttribute });
-  /** With {@link iconOnly}, the button's accessible name when it says more than the list's, e.g. the value picked. */
-  readonly buttonLabel = input<string | null>(null);
   /** Which edge of the button the list lines up with: its right (the default, for a button at a bar's end) or left. */
   readonly align = input<'start' | 'end'>('end');
 
@@ -328,21 +284,12 @@ export class Menu {
 
 /**
  * One action of a {@link Menu}: {@code <button appMenuItem (click)="…">}. Reached by the arrow keys rather than Tab,
- * and choosing it closes the menu. One of a few values to pick from says whether it is the one picked
- * ({@code [menuChecked]}): a check mark before it, and a radio item for screen readers.
+ * and choosing it closes the menu.
  */
 @Directive({
   selector: 'button[appMenuItem]',
-  host: {
-    '[attr.role]': "menuChecked() === null ? 'menuitem' : 'menuitemradio'",
-    '[attr.aria-checked]': 'menuChecked()',
-    type: 'button',
-    tabindex: '-1',
-    '(click)': 'menu.close()',
-  },
+  host: { role: 'menuitem', type: 'button', tabindex: '-1', '(click)': 'menu.close()' },
 })
 export class MenuItem {
-  /** Whether this value is the one picked; null for an action rather than a value. */
-  readonly menuChecked = input<boolean | null>(null);
   protected readonly menu = inject(Menu);
 }

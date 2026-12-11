@@ -25,6 +25,7 @@ const ICONS: readonly SegmentOption<Size>[] = [
       (picked)="picks.push($event)"
     />
     <app-segmented-control label="Walls" [options]="icons" [value]="'S'" />
+    <app-segmented-control label="Fitted" fitWords [options]="words" [value]="'S'" />
   `,
 })
 class Host {
@@ -94,6 +95,16 @@ describe('SegmentedControl', () => {
     // Picking the one picked reports nothing.
     radios('Size')[2].click();
     expect(fixture.componentInstance.picks).toEqual(['L']);
+  });
+
+  it('makes the segments of equal width, or as wide as their words where asked', () => {
+    const { group } = render();
+    const basis = (label: string) =>
+      [...group(label).querySelectorAll('label.segment')].map((s) => getComputedStyle(s).flexBasis);
+    expect(group('Size').classList).not.toContain('fit-words');
+    expect(basis('Size')).toEqual(['0px', '0px', '0px']);
+    expect(group('Fitted').classList).toContain('fit-words');
+    expect(basis('Fitted')).toEqual(['auto', 'auto', 'auto']);
   });
 
   it('gives each control its own radio group, so the arrow keys keep to one', () => {

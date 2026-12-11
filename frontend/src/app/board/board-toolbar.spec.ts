@@ -168,10 +168,7 @@ describe('BoardToolbar', () => {
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     /** The buttons of the shown section, without the strip's. */
-    // The tools' buttons: not a menu's items, hidden in its list until it opens.
-    const buttons = [
-      ...root.querySelectorAll('.content button:not(.pin):not([role^=menuitem])'),
-    ] as HTMLButtonElement[];
+    const buttons = [...root.querySelectorAll('.content button:not(.pin)')] as HTMLButtonElement[];
     return { fixture, buttons };
   }
 
@@ -205,9 +202,7 @@ describe('BoardToolbar', () => {
       ),
     ];
     const moveButton = (root: HTMLElement) =>
-      [...root.querySelectorAll<HTMLButtonElement>('.view-tools button')].find((b) =>
-        b.textContent?.includes('Move'),
-      )!;
+      root.querySelector<HTMLButtonElement>('.play-row button[aria-label="Move"]')!;
 
     it("has no placement choice in Play, for the GM or players: it is the map's, under Map › Grid", () => {
       for (const isGm of [true, false]) {
@@ -232,57 +227,39 @@ describe('BoardToolbar', () => {
       }
     });
 
-    it('has the move distances after the ruler, None at first, picked from its menu and remembered', () => {
+    it('has move distances as a setting under the tools, Off at first, picked there and remembered', () => {
       for (const isGm of [true, false]) {
         // One settings service for both: as at first, for each.
         TestBed.inject(SettingsService).setMoveDistances('NONE');
         const { fixture } = create(isGm, false);
         const root = fixture.nativeElement as HTMLElement;
-        const row = root.querySelector('.view-tools')!;
-        const menu = row.querySelector('app-menu')!;
-        const trigger = menu.querySelector<HTMLButtonElement>('.menu-trigger')!;
-        const ruler = row.querySelector('button[aria-label="Ruler"]')!;
-        const fit = row.querySelector('button[aria-label="Fit view"]')!;
-        expect(ruler.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(menu.compareDocumentPosition(fit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        // The ruler's tooltip points to it, as it starts hidden.
-        expect(ruler.getAttribute('title')).toContain(
-          'The next button shows how far dragged PCs and NPCs go.',
+        const row = root.querySelector('.play-row')!;
+        const field = root.querySelector('.move-distances')!;
+        // Not among the tools, but right under them, with a heading of its own.
+        expect(row.querySelector('[aria-label="Move distances"]')).toBeNull();
+        expect(row.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(field.querySelector('span')?.textContent?.trim()).toBe('Move distances');
+        const control = field.querySelector('app-segmented-control[aria-label="Move distances"]')!;
+        expect(control.classList).toContain('fit-words');
+        const segments = [...control.querySelectorAll<HTMLElement>('label.segment')];
+        expect(segments.map((s) => s.textContent?.trim())).toEqual(['Off', 'Mine', 'All']);
+        expect(segments.every((s) => s.title.endsWith('Only on your screen.'))).toBe(true);
+        expect(segments[1].title).toContain('your own drags');
+        expect(control.querySelector('.segment.picked')?.textContent?.trim()).toBe('Off');
+        // The ruler's tooltip points to it.
+        expect(row.querySelector('[aria-label="Ruler"]')!.getAttribute('title')).toContain(
+          'Move distances, below, shows how far dragged PCs and NPCs go.',
         );
 
-        expect(trigger.getAttribute('aria-label')).toBe('Move distances: None');
-        expect(trigger.title).toContain('Move distances: none.');
-        expect(trigger.classList).not.toContain('active');
-        // The slashed icon: the move's line and the slash.
-        expect(trigger.querySelectorAll('svg line')).toHaveLength(2);
-
-        trigger.click();
-        fixture.detectChanges();
-        const items = [...menu.querySelectorAll<HTMLButtonElement>('[role=menuitemradio]')];
-        expect(items.map((i) => i.textContent?.trim())).toEqual([
-          'None',
-          'Own: my drags',
-          'All: every drag I see',
-        ]);
-        expect(items.map((i) => i.getAttribute('aria-checked'))).toEqual([
-          'true',
-          'false',
-          'false',
-        ]);
-        expect(menu.querySelector('.menu-note')?.textContent).toContain('Only on your screen.');
-
-        items[2].click();
+        segments[2].querySelector('input')!.click();
         fixture.detectChanges();
         expect(TestBed.inject(SettingsService).moveDistances()).toBe('ALL');
-        expect(trigger.getAttribute('aria-label')).toBe('Move distances: All');
-        expect(trigger.title).toContain('every drag you see');
-        expect(trigger.querySelectorAll('svg circle')).toHaveLength(4);
+        expect(control.querySelector('.segment.picked')?.textContent?.trim()).toBe('All');
         expect(JSON.parse(localStorage.getItem('rrpg.settings')!).moveDistances).toBe('ALL');
 
-        items[1].click();
+        segments[1].querySelector('input')!.click();
         fixture.detectChanges();
-        expect(trigger.getAttribute('aria-label')).toBe('Move distances: Own');
-        expect(trigger.title).toContain('only your own drags');
+        expect(TestBed.inject(SettingsService).moveDistances()).toBe('OWN');
       }
     });
 
@@ -290,7 +267,7 @@ describe('BoardToolbar', () => {
       for (const isGm of [true, false]) {
         const { fixture } = create(isGm, false);
         const root = fixture.nativeElement as HTMLElement;
-        const buttons = [...root.querySelectorAll<HTMLButtonElement>('.view-tools button')];
+        const buttons = [...root.querySelectorAll<HTMLButtonElement>('.play-row button')];
         const ruler = root.querySelector<HTMLButtonElement>('button[aria-label="Ruler"]')!;
         expect(buttons.indexOf(ruler)).toBe(1);
         expect(ruler.title).toContain('Ruler (T): drag to measure.');
@@ -777,9 +754,11 @@ describe('BoardToolbar', () => {
     localStorage.setItem('rrpg.playPinned', 'true');
     const { fixture } = create(true, false);
     const move = (fixture.nativeElement as HTMLElement).querySelector(
-      '.dock .view-tools button.grow',
+      '.dock .play-row button[aria-label="Move"]',
     ) as HTMLButtonElement;
-    expect(move.textContent?.trim()).toBe('Move');
+    // The pointer, as Play's own icon in the rail.
+    expect(move.querySelector('app-icon')).not.toBeNull();
+    expect(move.textContent?.trim()).toBe('');
     expect(move.title).toContain('Scroll to zoom');
     expect(move.title).toContain('Ctrl+Z');
     expect(move.title).toContain('add Shift to pull everyone there');
@@ -916,20 +895,18 @@ describe('BoardToolbar', () => {
   const labelled = (buttons: HTMLButtonElement[], text: string) =>
     buttons.find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === text);
 
-  it('puts the recalculate button right below Move, only for the GM', () => {
+  it('puts the recalculate button last in the row of tools, only for the GM', () => {
     const { fixture, buttons } = create(true, true);
-    expect(buttons[0].textContent).toContain('Move');
-    // Move, the ruler, the move distances and the Fit-view icon share the first row; Update FoW follows.
-    expect(buttons[1].getAttribute('aria-label')).toBe('Ruler');
-    expect(buttons[2].getAttribute('aria-label')).toBe('Move distances: None');
-    expect(buttons[3].getAttribute('aria-label')).toBe('Fit view');
-    expect(buttons[4].getAttribute('aria-label')).toBe('Update FoW');
-    const content = (fixture.nativeElement as HTMLElement).querySelector('.content')!;
-    const order = [...content.querySelectorAll('.view-tools, app-segmented-control, .fow-tools')];
-    expect(order.map((e) => e.getAttribute('aria-label') ?? e.className)).toEqual([
-      'tools view-tools',
-      'tools fow-tools',
+    // Move, the ruler, Fit view and Update FoW share one row of four, the move distances under it.
+    const row = (fixture.nativeElement as HTMLElement).querySelector('.content .play-row')!;
+    expect([...row.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Move',
+      'Ruler',
+      'Fit view',
+      'Update FoW',
     ]);
+    expect(buttons.slice(0, 4).every((b) => row.contains(b))).toBe(true);
+    expect(row.nextElementSibling?.classList).toContain('move-distances');
     expect(
       create(false, true).buttons.some((b) => b.getAttribute('aria-label') === 'Update FoW'),
     ).toBe(false);
@@ -958,7 +935,6 @@ describe('BoardToolbar', () => {
     expect(buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim())).toEqual([
       'Move',
       'Ruler',
-      'Move distances: None',
       'Fit view',
       'Update FoW',
     ]);
@@ -1556,7 +1532,7 @@ describe('BoardToolbar', () => {
     ]);
     expect(
       noDrawing.buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim()),
-    ).toEqual(['Move', 'Ruler', 'Move distances: None', 'Fit view']);
+    ).toEqual(['Move', 'Ruler', 'Fit view']);
 
     // Select lines, Draw, Line, Grid line, Erase drawings, Erase parts, Clear my drawings, Clear player drawings, the color
     // picker, five preset swatches and the seeded starting-color swatch.

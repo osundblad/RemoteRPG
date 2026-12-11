@@ -152,41 +152,6 @@ export const ICONS = {
   ruler: {
     paths: ['M3 17 17 3l4 4L7 21Z', 'M6.5 13.5 8 15', 'M10 10l2.5 2.5', 'M13.5 6.5 15 8'],
   },
-  /**
-   * What the board draws for a dragged PC/NPC: a dot where it started, a line, and the token as a ring. Shown with
-   * Own move distances; slashed for None, twice for All.
-   */
-  'move-distance': {
-    circles: [
-      { cx: 5, cy: 19, r: 2, fill: 'currentColor' },
-      { cx: 17, cy: 7, r: 3.5 },
-    ],
-    lines: [{ x1: 6.4, y1: 17.6, x2: 14.5, y2: 9.5 }],
-  },
-  /** The move distance slashed: no move distances shown. */
-  'move-distance-off': {
-    circles: [
-      { cx: 5, cy: 19, r: 2, fill: 'currentColor' },
-      { cx: 17, cy: 7, r: 3.5 },
-    ],
-    lines: [
-      { x1: 6.4, y1: 17.6, x2: 14.5, y2: 9.5 },
-      { x1: 4, y1: 4, x2: 20, y2: 20 },
-    ],
-  },
-  /** Two move distances side by side: everybody's drags show how far they went. */
-  'move-distance-all': {
-    circles: [
-      { cx: 3, cy: 15, r: 1.6, fill: 'currentColor' },
-      { cx: 11, cy: 7, r: 2.4 },
-      { cx: 11, cy: 21, r: 1.6, fill: 'currentColor' },
-      { cx: 19, cy: 13, r: 2.4 },
-    ],
-    lines: [
-      { x1: 4.2, y1: 13.8, x2: 9.3, y2: 8.7 },
-      { x1: 12.2, y1: 19.8, x2: 17.3, y2: 14.7 },
-    ],
-  },
   /** A pen over a wavy line: freehand drawing. */
   draw: {
     paths: [
