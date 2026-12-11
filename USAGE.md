@@ -1249,7 +1249,8 @@ When the campaign's tests have [difficulties](#tests-gm) or read a modifier, a *
 weapon or shown value (or **Shift+click**, or the menu key) opens a ring of them around the pointer, as the states
 ring opens around a token: a click on a difficulty rolls the test that way. Resting on one shows the modifiers −5 to
 +5 outside the ring, and a click on one rolls with it too. The arrow keys go round the ring, Enter rolls and Escape
-closes it. The log names what was not the default: **Lyssna 13, Svår, −2**.
+closes it. The log names what was not the default: **Lyssna 13, Svår, −2**. Without difficulties or a modifier,
+there is nothing to choose: a right-click (or Shift+click) rolls the test as a click does.
 
 The GM can also roll the random tables (see [Random tables](#random-tables-gm)) without leaving the board: open
 **Random tables** at the bottom of the Dice section, pick one of your tables or forms (grouped by project) and press

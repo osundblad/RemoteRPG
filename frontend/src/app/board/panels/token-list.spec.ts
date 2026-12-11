@@ -1043,15 +1043,16 @@ describe('TokenList', () => {
       ]);
       expect(providedBoardActions().sheetRoll).not.toHaveBeenCalled();
 
-      // Without a choice to make, a Shift+click rolls and a right-click is the browser's.
+      // Without a choice to make, a Shift+click or a right-click rolls, and the browser's menu stays shut.
       rings.offered.set(false);
       fixture.detectChanges();
       expect(value().title).toBe('Roll Svärd (60)');
       value().dispatchEvent(new MouseEvent('click', { shiftKey: true }));
       expect(providedBoardActions().sheetRoll).toHaveBeenLastCalledWith('pip', 'SKILL', 'Svärd');
-      const browsers = new MouseEvent('contextmenu', { cancelable: true });
-      value().dispatchEvent(browsers);
-      expect(browsers.defaultPrevented).toBe(false);
+      const plain = new MouseEvent('contextmenu', { cancelable: true });
+      value().dispatchEvent(plain);
+      expect(plain.defaultPrevented).toBe(true);
+      expect(providedBoardActions().sheetRoll).toHaveBeenCalledTimes(2);
     });
 
     it('shows a player only the values of their own PCs', () => {

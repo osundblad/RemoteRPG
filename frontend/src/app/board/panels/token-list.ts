@@ -881,7 +881,7 @@ export class TokenList {
 
   /**
    * A right-click (or Shift+click) on a shown value: opens the ring of difficulties at the pointer, as on the sheet.
-   * Without a choice to make, a right-click is the browser's and a Shift+click rolls.
+   * Without a choice to make (no difficulties, no modifier), it rolls as a click does.
    */
   protected chooseShown(token: Token, label: string, event: MouseEvent): void {
     const entry = this.shownEntry();
@@ -890,9 +890,8 @@ export class TokenList {
     }
     const kind = entry.kind === 'stat' ? 'STAT' : 'SKILL';
     const name = entry.kind === 'stat' ? entry.statId : entry.name;
-    if (this.rings.openFor({ tokenId: token.id, kind, name, label, ...ringPoint(event) })) {
-      event.preventDefault();
-    } else if (event.type === 'click') {
+    event.preventDefault();
+    if (!this.rings.openFor({ tokenId: token.id, kind, name, label, ...ringPoint(event) })) {
       this.rollShown(token);
     }
   }
