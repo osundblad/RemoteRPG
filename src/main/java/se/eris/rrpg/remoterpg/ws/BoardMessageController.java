@@ -1,6 +1,8 @@
 package se.eris.rrpg.remoterpg.ws;
 
 import se.eris.rrpg.remoterpg.dto.MeasureCommand;
+import se.eris.rrpg.remoterpg.dto.TemplateClearCommand;
+import se.eris.rrpg.remoterpg.dto.TemplateCommand;
 import se.eris.rrpg.remoterpg.dto.MapScaleCommand;
 import se.eris.rrpg.remoterpg.dto.MapTokenSnapCommand;
 import org.slf4j.Logger;
@@ -926,6 +928,29 @@ public class BoardMessageController {
                         @Payload MeasureCommand cmd, ParticipantPrincipal actor) {
         BoardEvent event = drawingCommands.measure(actor, sessionId, mapId, cmd);
         if (throttles.measure(actor.participantId(), cmd.isEnded() || cmd.cleared())) {
+            publisher.publish(sessionId, event);
+        }
+    }
+
+    /**
+     * Somebody places an area template, or takes theirs away; sent on to those who may see it, never stored. A placed
+     * one is sent again now and then while its placer is on the board, for those who came later.
+     */
+    @MessageMapping("/session/{sessionId}/map/{mapId}/template")
+    public void template(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                         @Payload TemplateCommand cmd, ParticipantPrincipal actor) {
+        BoardEvent event = drawingCommands.template(actor, sessionId, mapId, cmd);
+        if (throttles.template(actor.participantId(), cmd.isEnded() || cmd.cleared())) {
+            publisher.publish(sessionId, event);
+        }
+    }
+
+    /** A game master takes away another's area template; sent on to those who saw it. */
+    @MessageMapping("/session/{sessionId}/map/{mapId}/template/clear")
+    public void clearTemplate(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                              @Payload TemplateClearCommand cmd, ParticipantPrincipal actor) {
+        BoardEvent event = drawingCommands.clearTemplate(actor, sessionId, mapId, cmd);
+        if (throttles.template(actor.participantId(), true)) {
             publisher.publish(sessionId, event);
         }
     }

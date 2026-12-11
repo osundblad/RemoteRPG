@@ -108,6 +108,45 @@ describe('TableCommands', () => {
     ]);
   });
 
+  it('places a template on the map given, takes it away with none, and asks to take away another’s', async () => {
+    const { sent } = await boardSession();
+    const table = TestBed.inject(TableCommands);
+    const placed = {
+      shape: 'CONE' as const,
+      originX: 70,
+      originY: 105,
+      originSize: 1,
+      originTokenId: 'orc',
+      towardX: 350,
+      towardY: 105,
+      size: 4,
+    };
+
+    table.template('m2', placed, false, false);
+    table.template('m1', null, true, true);
+    table.clearTemplate('m1', 'p-bo', true);
+
+    expect(sent).toEqual([
+      { destination: 'map/m2/template', body: { ...placed, ended: false, shown: false } },
+      {
+        destination: 'map/m1/template',
+        body: {
+          shape: null,
+          originX: null,
+          originY: null,
+          originSize: null,
+          originTokenId: null,
+          towardX: null,
+          towardY: null,
+          size: null,
+          ended: true,
+          shown: true,
+        },
+      },
+      { destination: 'map/m1/template/clear', body: { participantId: 'p-bo', shown: true } },
+    ]);
+  });
+
   it('asks for the GM’s view, answers with it, and puts back what was deleted', async () => {
     const { sent } = await boardSession();
     const table = TestBed.inject(TableCommands);

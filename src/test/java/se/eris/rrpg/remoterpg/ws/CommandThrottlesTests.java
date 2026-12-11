@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** A participant's pings, rolls and measures closer together than their intervals do not go out. */
+/** A participant's pings, rolls, measures and templates closer together than their intervals do not go out. */
 class CommandThrottlesTests {
 
     private final AtomicLong now = new AtomicLong(1_000_000);
@@ -68,11 +68,29 @@ class CommandThrottlesTests {
     }
 
     @Test
+    void aTemplateIsThrottledAsAMeasureIs_butCountedApartFromMeasures() {
+        assertThat(throttles.template(alice, false)).isTrue();
+        assertThat(throttles.template(alice, false)).isFalse();
+        assertThat(throttles.template(bob, false)).isTrue();
+        assertThat(throttles.template(alice, true)).isTrue();
+        assertThat(throttles.template(alice, true)).isFalse();
+        // Measuring right after placing a template loses neither.
+        assertThat(throttles.measure(alice, false)).isTrue();
+        assertThat(throttles.measure(alice, true)).isTrue();
+
+        now.addAndGet(CommandThrottles.MEASURE_END_INTERVAL_MS);
+        assertThat(throttles.template(alice, false)).isTrue();
+        assertThat(throttles.template(alice, true)).isTrue();
+    }
+
+    @Test
     void timesOlderThanAMinuteAreForgotten() {
         throttles.ping(alice);
         throttles.roll(alice);
         throttles.measure(alice, false);
         throttles.measure(alice, true);
+        throttles.template(alice, false);
+        throttles.template(alice, true);
         now.addAndGet(CommandThrottles.FORGET_AFTER_MS);
         throttles.ping(bob);
         now.addAndGet(1);

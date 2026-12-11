@@ -48,11 +48,12 @@ describe('CampaignDistancesEditor', () => {
     return { board, root, size, unit, type, diagonal, pick, button, problem, settle };
   }
 
-  it('shows the defaults of a campaign that has none: squares of 1.5 m, each diagonal counting 1', () => {
+  it('shows the defaults of a campaign that has none: squares of 1.5 m, each diagonal counting 1, cones of 53°', () => {
     const { size, unit, diagonal, button } = create();
 
     expect([size().value, unit().value]).toEqual(['1.5', 'm']);
     expect(diagonal('Each diagonal counts 1').checked).toBe(true);
+    expect(diagonal('Cones of 53°').checked).toBe(true);
     expect(button('Save').disabled).toBe(true);
   });
 
@@ -63,19 +64,32 @@ describe('CampaignDistancesEditor', () => {
     expect([...list.options].map((o) => o.value)).toEqual(['ft', 'm', 'yd', 'mi', 'km']);
   });
 
-  it('saves the square typed, its unit trimmed, and the diagonals picked', async () => {
+  it('saves the square typed, its unit trimmed, the diagonals and the cones picked', async () => {
     const { size, unit, type, pick, button, settle } = create();
 
     type(size(), '5');
     type(unit(), ' ft ');
     pick('Diagonals alternate 1, 2, 1');
+    pick('Cones of 90°');
     button('Save').click();
     await settle();
 
     expect(saveDistances).toHaveBeenCalledWith({
       square: { size: 5, unit: 'ft' },
       diagonals: 'ALTERNATE',
+      cones: 'DEGREES_90',
     });
+  });
+
+  it('says that alternate diagonals usually go with cones of 90°', () => {
+    const { root, pick } = create();
+    const hint = () => root.querySelector('.diagonals .hint')?.textContent?.trim() ?? null;
+    expect(hint()).toBeNull();
+
+    pick('Diagonals alternate 1, 2, 1');
+    expect(hint()).toBe('Alternate diagonals usually go with 90° cones.');
+    pick('Cones of 90°');
+    expect(hint()).toBeNull();
   });
 
   it('saves a square without a unit, counted in squares only', async () => {
@@ -88,6 +102,7 @@ describe('CampaignDistancesEditor', () => {
     expect(saveDistances).toHaveBeenCalledWith({
       square: { size: 1.5, unit: '' },
       diagonals: 'EACH_COUNTS_ONE',
+      cones: 'DEGREES_53',
     });
   });
 
@@ -116,6 +131,7 @@ describe('CampaignDistancesEditor', () => {
     const { board, size, unit, type, diagonal, button, settle } = create({
       square: { size: 1, unit: 'm' },
       diagonals: 'TRUE_DISTANCE',
+      cones: 'DEGREES_53',
     });
     expect(diagonal('True distance').checked).toBe(true);
 
@@ -125,11 +141,14 @@ describe('CampaignDistancesEditor', () => {
     expect(size().value).toBe('1');
 
     board.set({
-      settings: { distances: { square: { size: 5, unit: 'ft' }, diagonals: 'ALTERNATE' } },
+      settings: {
+        distances: { square: { size: 5, unit: 'ft' }, diagonals: 'ALTERNATE', cones: 'DEGREES_90' },
+      },
     });
     await settle();
     expect([size().value, unit().value]).toEqual(['5', 'ft']);
     expect(diagonal('Diagonals alternate 1, 2, 1').checked).toBe(true);
+    expect(diagonal('Cones of 90°').checked).toBe(true);
   });
 
   it('says why the server refused the distances', async () => {

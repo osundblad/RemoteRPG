@@ -332,6 +332,12 @@ interface SheetSource {
         [measuresPrivate]="store.isGm()"
         [othersDrags]="store.othersDrags()"
         (measured)="tableCommands.measure($event.mapId, $event.line, $event.ended, $event.shown)"
+        (templated)="
+          tableCommands.template($event.mapId, $event.placed, $event.ended, $event.shown)
+        "
+        (templateCleared)="
+          tableCommands.clearTemplate($event.mapId, $event.participantId, $event.shown)
+        "
         [placementAreas]="editedAreas()"
         (placementAreaChanged)="placing.setPlacementArea($event.kind, $event.area)"
         [campaignStates]="store.board()?.states ?? []"

@@ -291,8 +291,9 @@ export type CampaignSettingsFile =
  * the cards drawn (left out when 1) and keep card are written only when the values are drawn (value: cards). Tests
  * (left out when they are the defaults) have every setting, a blank target meaning none; a level's success is left
  * out when the level only marks the roll. Distances (left out when they are the defaults, squares of 1.5 m with each
- * diagonal counting 1) have the square's length and unit (just a number: squares only) and how diagonals count: each
- * counts 1, alternate (1, 2, 1) or true distance.
+ * diagonal counting 1, cones of 53°) have the square's length and unit (just a number: squares only), how diagonals
+ * count (each counts 1, alternate (1, 2, 1) or true distance) and, when they are not 53°, the cones' angle in degrees
+ * (90).
  */
 export function campaignSettingsToYaml(
   stats: readonly CampaignStat[],

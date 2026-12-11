@@ -3,19 +3,21 @@ package se.eris.rrpg.remoterpg.domain;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 /**
- * How a campaign counts distances on its maps, as the ruler and the moves of tokens show them: how long a square is
- * (a map may have a scale of its own, see {@link MapRules#scale()}) and how a step along a diagonal counts. Kept with
+ * How a campaign counts distances on its maps, as the ruler, the moves of tokens and the area templates show them: how
+ * long a square is (a map may have a scale of its own, see {@link MapRules#scale()}), how a step along a diagonal
+ * counts, and how wide a cone template is. Kept with
  * the campaign's other rules ({@link CampaignRules#distances()}). An option that is missing gets its default here, so
  * none is ever null.
  *
  * @param square    how long a square is (default {@link SquareScale#DEFAULT}, 1.5 m)
  * @param diagonals how a step along a diagonal counts (default {@link Diagonals#EACH_COUNTS_ONE})
+ * @param cones     how wide a cone template is (default {@link Cones#DEGREES_53})
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record Distances(SquareScale square, Diagonals diagonals) {
+public record Distances(SquareScale square, Diagonals diagonals, Cones cones) {
 
-    /** Squares of 1.5 m, a step along a diagonal counting as one square. */
-    public static final Distances DEFAULT = new Distances(null, null);
+    /** Squares of 1.5 m, a step along a diagonal counting as one square, cones as wide as they are long. */
+    public static final Distances DEFAULT = new Distances(null, null, null);
 
     /** How a step from one square to a square beside it along a diagonal counts. */
     public enum Diagonals {
@@ -27,8 +29,17 @@ public record Distances(SquareScale square, Diagonals diagonals) {
         TRUE_DISTANCE
     }
 
+    /** How wide a cone template is, at its end. */
+    public enum Cones {
+        /** As wide as it is long (D&amp;D 5E): about 53°. */
+        DEGREES_53,
+        /** A quarter of a circle (D&amp;D 3.5, Pathfinder). */
+        DEGREES_90
+    }
+
     public Distances {
         square = square == null ? SquareScale.DEFAULT : square;
         diagonals = diagonals == null ? Diagonals.EACH_COUNTS_ONE : diagonals;
+        cones = cones == null ? Cones.DEGREES_53 : cones;
     }
 }

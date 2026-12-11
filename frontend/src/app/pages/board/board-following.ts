@@ -4,13 +4,16 @@ import { BoardCanvas } from '../../board/board-canvas';
 import { pingColor } from '../../board/ping-color';
 import { BoardStore } from '../../core/board.store';
 import { TableCommands } from '../../core/commands/table-commands';
-import { GmView, Measure, Ping } from '../../core/models';
+import { AreaTemplate, GmView, Measure, Ping } from '../../core/models';
 
 /** How long a map's tab blinks after a ping on it while another map was shown. */
 const PINGED_TAB_MS = 6000;
 
 /** The parts of the board's canvas that following pings and the GM's view moves and draws on. */
-export type FollowedCanvas = Pick<BoardCanvas, 'getView' | 'showView' | 'showPing' | 'showMeasure'>;
+export type FollowedCanvas = Pick<
+  BoardCanvas,
+  'getView' | 'showView' | 'showPing' | 'showMeasure' | 'showTemplate' | 'dropMyTemplate'
+>;
 
 /**
  * Pings, measures and the GM's view, as the others send them: a ping pulses on the shown map, a GM's pull brings the
@@ -75,6 +78,30 @@ export class BoardFollowing {
     this.store.incomingMeasure
       .pipe(takeUntilDestroyed(destroyRef))
       .subscribe(({ mapId, measure }) => this.showMeasure(mapId, measure));
+    this.store.incomingTemplate
+      .pipe(takeUntilDestroyed(destroyRef))
+      .subscribe(({ mapId, template }) => this.showTemplate(mapId, template));
+  }
+
+  /**
+   * Someone places an area template: shown in their color with their name. The viewer's own is drawn as it goes; it
+   * goes here only when a game master took it away.
+   */
+  private showTemplate(mapId: string, template: AreaTemplate): void {
+    const me = this.store.me()?.participantId;
+    if (template.participantId === me) {
+      if (template.shape === null && template.clearedBy && template.clearedBy !== me) {
+        this.canvas().dropMyTemplate();
+      }
+      return;
+    }
+    const who = this.store.board()?.participants.find((p) => p.id === template.participantId);
+    this.canvas().showTemplate(
+      mapId,
+      template,
+      pingColor(template.participantId, who?.role),
+      who?.displayName ?? '',
+    );
   }
 
   /** Someone measures with the ruler: shown in their color with their name. The viewer's own is drawn as it goes. */

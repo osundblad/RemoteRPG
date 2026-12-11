@@ -10,7 +10,8 @@ import java.util.UUID;
 import java.util.function.LongSupplier;
 
 /**
- * How often a participant may ping a map, measure with the ruler and roll dice, so holding a key or clicking fast
+ * How often a participant may ping a map, measure with the ruler, place area templates and roll dice, so holding a
+ * key or clicking fast
  * cannot flood the table or the dice log. Kept in this server's memory (see "One instance" in CLAUDE.md).
  */
 @Component
@@ -38,6 +39,10 @@ public class CommandThrottles {
     private final MinInterval<UUID> measures;
     /** When each participant's ended or taken away measure last went out. */
     private final MinInterval<UUID> measureEnds;
+    /** When each participant's area template being placed last went out. */
+    private final MinInterval<UUID> templates;
+    /** When each participant's placed or taken away area template last went out (a GM's taking away another's too). */
+    private final MinInterval<UUID> templateEnds;
 
     @Autowired
     public CommandThrottles() {
@@ -49,6 +54,8 @@ public class CommandThrottles {
         this.rolls = new MinInterval<>(ROLL_INTERVAL_MS, clock);
         this.measures = new MinInterval<>(MEASURE_INTERVAL_MS, clock);
         this.measureEnds = new MinInterval<>(MEASURE_END_INTERVAL_MS, clock);
+        this.templates = new MinInterval<>(MEASURE_INTERVAL_MS, clock);
+        this.templateEnds = new MinInterval<>(MEASURE_END_INTERVAL_MS, clock);
     }
 
     /** Whether the participant's ping goes out: not sooner than {@link #PING_INTERVAL_MS} after the last. */
@@ -63,6 +70,15 @@ public class CommandThrottles {
      */
     public boolean measure(UUID participantId, boolean ends) {
         return ends ? measureEnds.allow(participantId) : measures.allow(participantId);
+    }
+
+    /**
+     * Whether the participant's area template goes out, as a measure does (see {@link #measure}) but counted apart
+     * from their measures: one being placed not sooner than {@link #MEASURE_INTERVAL_MS} after the last, a placed or
+     * taken away one not sooner than {@link #MEASURE_END_INTERVAL_MS}.
+     */
+    public boolean template(UUID participantId, boolean ends) {
+        return ends ? templateEnds.allow(participantId) : templates.allow(participantId);
     }
 
     /** Refuses the participant's roll with 429 when it comes sooner than {@link #ROLL_INTERVAL_MS} after the last. */
@@ -82,10 +98,13 @@ public class CommandThrottles {
         rolls.forgetOlderThan(FORGET_AFTER_MS);
         measures.forgetOlderThan(FORGET_AFTER_MS);
         measureEnds.forgetOlderThan(FORGET_AFTER_MS);
+        templates.forgetOlderThan(FORGET_AFTER_MS);
+        templateEnds.forgetOlderThan(FORGET_AFTER_MS);
     }
 
     /** How many participants are remembered, for tests. */
     int remembered() {
-        return pings.size() + rolls.size() + measures.size() + measureEnds.size();
+        return pings.size() + rolls.size() + measures.size() + measureEnds.size() + templates.size()
+                + templateEnds.size();
     }
 }

@@ -4,7 +4,7 @@ import { SquareScaleFields } from '../board/square-scale-fields';
 import { squareProblem } from '../core/distances-file';
 import { BoardStore } from '../core/board.store';
 import { CampaignCommands } from '../core/commands/campaign-commands';
-import { Diagonals, Distances, SquareScale } from '../core/models';
+import { Cones, Diagonals, Distances, SquareScale } from '../core/models';
 import { SaveBar } from '../ui/save-bar';
 import { SaveRun } from '../ui/save-run';
 import { SegmentedControl, SegmentOption } from '../ui/segmented-control';
@@ -32,15 +32,31 @@ export const DIAGONAL_CHOICES: readonly SegmentOption<Diagonals>[] = [
   },
 ];
 
+/** How wide a cone template may be, as the Distances section offers them. */
+export const CONE_CHOICES: readonly SegmentOption<Cones>[] = [
+  {
+    value: 'DEGREES_53',
+    label: 'Cones of 53°',
+    text: '53°',
+    title: 'As wide as it is long (D&D 5e)',
+  },
+  {
+    value: 'DEGREES_90',
+    label: 'Cones of 90°',
+    text: '90°',
+    title: 'A quarter of a circle (D&D 3.5, Pathfinder)',
+  },
+];
+
 /** What a saved draft sends: the unit trimmed. */
 function cleaned(distances: Distances): Distances {
   return { ...distances, square: { ...distances.square, unit: distances.square.unit.trim() } };
 }
 
 /**
- * The campaign's distances, as the ruler and a dragged token show them: how long a square is ("1 square = 1.5 m") and
- * how diagonal steps count. A map of another scale has its own square in the Map panel. Edited as a draft and saved for
- * the whole campaign.
+ * The campaign's distances, as the ruler, a dragged token and the area templates show them: how long a square is ("1
+ * square = 1.5 m"), how diagonal steps count, and how wide a cone is. A map of another scale has its own square in the
+ * Map panel. Edited as a draft and saved for the whole campaign.
  */
 @Component({
   selector: 'app-campaign-distances-editor',
@@ -65,6 +81,18 @@ function cleaned(distances: Distances): Distances {
         [value]="distances.diagonals"
         (picked)="update({ diagonals: $event })"
       />
+    </div>
+    <div class="diagonals">
+      <span id="cones-label">Cones</span>
+      <app-segmented-control
+        label="Cones"
+        [options]="coneChoices"
+        [value]="distances.cones"
+        (picked)="update({ cones: $event })"
+      />
+      @if (distances.diagonals === 'ALTERNATE' && distances.cones === 'DEGREES_53') {
+        <span class="hint">Alternate diagonals usually go with 90° cones.</span>
+      }
     </div>
     <app-save-bar
       [dirty]="dirty()"
@@ -98,6 +126,7 @@ export class CampaignDistancesEditor {
   private readonly campaignCommands = inject(CampaignCommands);
 
   protected readonly diagonalChoices = DIAGONAL_CHOICES;
+  protected readonly coneChoices = CONE_CHOICES;
 
   private readonly distances = new CampaignDraft<Distances>(() =>
     distancesOf(this.board.board()?.settings.distances),

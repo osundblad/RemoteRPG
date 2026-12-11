@@ -9,7 +9,7 @@ import {
 } from 'pixi.js';
 import { fetchPicture } from '../core/picture-fetch';
 import { DEFAULT_ERASE_COLORS, EraseColors } from '../core/settings.service';
-import type { Measure, WallCap, WallThickness } from '../core/models';
+import type { AreaTemplate, Measure, WallCap, WallThickness } from '../core/models';
 // Pixi compiles shader code with new Function unless this is loaded; the Content-Security-Policy forbids that.
 import 'pixi.js/unsafe-eval';
 import { Bounds } from './board-growth';
@@ -34,6 +34,8 @@ import { ObjectLayer } from './pixi/object-layer';
 import { PingHold } from './pixi/ping-hold';
 import { PingLayer } from './pixi/ping-layer';
 import { Ruler } from './pixi/ruler';
+import { MY_TEMPLATE, TemplateContext, TemplateLayer } from './pixi/template-layer';
+import { TemplateTool } from './pixi/template-tool';
 import { SegmentTool } from './pixi/segment-tool';
 import { StrokeLayer } from './pixi/stroke-layer';
 import { TokenLayer } from './pixi/token-layer';
@@ -133,6 +135,8 @@ export class PixiBoard {
   private readonly pings: PingLayer;
   private readonly measures: MeasureLayer;
   private readonly ruler: Ruler;
+  private readonly templateLayer: TemplateLayer;
+  private readonly templateTool: TemplateTool;
   /** The next tool change keeps the viewer's measure: the held ruler key let go of gives the tool back. */
   private keepMeasure = false;
   private readonly pingHold: PingHold;
@@ -154,6 +158,7 @@ export class PixiBoard {
    */
   private readonly renderScheduler = new RenderScheduler(() => {
     this.pings.draw();
+    this.templateLayer.draw();
     this.measures.draw();
     this.app.render();
   });
@@ -217,11 +222,23 @@ export class PixiBoard {
       () => this.ruler.showToPlayers(),
     );
     this.ruler = new Ruler(board, this.measures);
+    this.templateLayer = new TemplateLayer(
+      this.view,
+      this.renderScheduler,
+      () => this.mapId,
+      () => this.templateContext(),
+      {
+        showMine: () => this.templateTool.showToPlayers(),
+        clear: (key) => this.clearTemplateOf(key),
+      },
+    );
+    this.templateTool = new TemplateTool(board, this.templateLayer, this.measures);
     this.pingHold = new PingHold(board, (press) => this.pointer.pingFromHold(press));
     this.keys = new ModifierKeys(host, this.viewer, {
       shiftChanged: () => {
         this.eraser.draw();
         this.segments.redraw();
+        this.pointer.shiftChanged();
       },
       altChanged: (alt) => this.pointer.altChanged(alt),
     });
@@ -244,6 +261,8 @@ export class PixiBoard {
       strokeDrag: new StrokeDrag(board, this.preview, this.strokes),
       ruler: this.ruler,
       measures: this.measures,
+      templates: this.templateTool,
+      templateLayer: this.templateLayer,
       updateOverhead: () => this.updateOverhead(),
     });
   }
@@ -496,6 +515,56 @@ export class PixiBoard {
     });
   }
 
+  /**
+   * Shows another's area template on the map shown, in their color with their name, or takes it away (no shape). One
+   * for another map is left: it shows when it is said again after that map is shown.
+   */
+  showTemplate(mapId: string, template: AreaTemplate, color: string, name: string): void {
+    const { shape, originX, originY, towardX, towardY, size } = template;
+    if (
+      shape === null ||
+      originX === null ||
+      originY === null ||
+      towardX === null ||
+      towardY === null ||
+      size === null
+    ) {
+      this.templateLayer.remove(template.participantId);
+      return;
+    }
+    if (mapId !== this.mapId) {
+      return;
+    }
+    this.templateLayer.set(template.participantId, {
+      mapId,
+      template: {
+        shape,
+        origin: {
+          x: originX,
+          y: originY,
+          ...(template.originSize ? { size: template.originSize } : {}),
+          ...(template.originTokenId ? { tokenId: template.originTokenId } : {}),
+        },
+        toward: { x: towardX, y: towardY },
+        size,
+      },
+      ended: template.ended,
+      shown: template.shown,
+      color,
+      name,
+    });
+  }
+
+  /** Takes the viewer's area template away, being placed or placed (Escape with a shape in hand). Whether there was one. */
+  clearTemplate(): boolean {
+    return this.pointer.clearTemplate();
+  }
+
+  /** A game master took the viewer's area template away, and told everybody: it goes, with nothing more said. */
+  dropMyTemplate(): void {
+    this.pointer.dropTemplate();
+  }
+
   /** Takes the viewer's measure away, under way or let go of (Escape). Whether there was one. */
   clearMeasure(): boolean {
     return this.pointer.clearMeasure();
@@ -609,12 +678,15 @@ export class PixiBoard {
     // The map may be hidden from the viewer now: a word of a measure on it would be refused.
     this.ruler.forget();
     this.measures.dropAll();
+    this.templateTool.forget();
+    this.templateLayer.dropAll();
     this.mapId = null;
     this.lastState = null;
     this.hatching.sync(null);
     this.world.visible = false;
     this.pings.layer.visible = false;
     this.measures.layer.visible = false;
+    this.templateLayer.layer.visible = false;
     this.requestRender();
   }
 
@@ -625,6 +697,12 @@ export class PixiBoard {
     this.world.visible = true;
     this.pings.layer.visible = true;
     this.measures.layer.visible = true;
+    this.templateLayer.layer.visible = true;
+    // In a fight, the area templates go when the turn passes: everybody's, as each browser sees the turn pass.
+    if (this.lastState?.mapId === state.mapId && this.lastState.turn !== state.turn) {
+      this.templateTool.clear();
+      this.templateLayer.dropOthers();
+    }
     this.lastState = state;
     const viewer = this.viewer;
     viewer.isGm = state.isGm;
@@ -685,6 +763,8 @@ export class PixiBoard {
     this.pings.destroy();
     this.ruler.forget();
     this.measures.destroy();
+    this.templateTool.forget();
+    this.templateLayer.destroy();
     this.pingHold.cancel();
     this.keys.destroy();
     this.canvasMoves.destroy();
@@ -715,8 +795,10 @@ export class PixiBoard {
     if (this.mapId !== null) {
       this.pointer.finishDrags(); // while mapId is still the map they are on
       this.ruler.clear(); // the viewer's measure goes from the map it is on
+      this.templateTool.clear(); // and so does their template
     }
     this.measures.dropOthers();
+    this.templateLayer.dropOthers();
     this.mapId = mapId;
     this.pingHold.cancel();
     this.pointer.reset();
@@ -751,6 +833,7 @@ export class PixiBoard {
       this.light.layer,
       this.fog.layer,
       this.hatching.layer,
+      this.templateLayer.fill,
       this.tokens.layer,
       this.tokens.names,
       this.tokens.landing,
@@ -779,11 +862,13 @@ export class PixiBoard {
       this.floorEditor.layer,
       this.pings.layer,
       this.measures.layer,
+      this.templateLayer.fill,
+      this.templateLayer.layer,
     ].forEach(markUi);
     // Under the interactive stage every visible shape catches the pointer; the preview only draws, so presses go
     // through to the objects and tokens beneath.
     this.preview.eventMode = 'none';
-    app.stage.addChild(world, this.measures.layer, this.pings.layer);
+    app.stage.addChild(world, this.templateLayer.layer, this.measures.layer, this.pings.layer);
     // Pixi gets the graphics back after the browser took them away, but only draws again when asked.
     app.canvas.addEventListener('webglcontextrestored', this.onContextRestored);
     this.keys.listen();
@@ -810,6 +895,33 @@ export class PixiBoard {
     this.hatching.fitToZoom();
     this.turning.updateHandle();
     this.requestRender();
+  }
+
+  /** The viewer's template, or (a GM) another's, taken away with the × on its plate. */
+  private clearTemplateOf(key: string): void {
+    if (key === MY_TEMPLATE) {
+      this.templateTool.clear();
+      return;
+    }
+    const template = this.templateLayer.get(key);
+    if (template) {
+      this.callbacks.clearTemplate(template.mapId, key, template.shown);
+      this.templateLayer.remove(key);
+    }
+  }
+
+  /** How distances count on the map shown, and the tokens shown, for the templates drawn; none without a map. */
+  private templateContext(): TemplateContext | null {
+    const state = this.lastState;
+    if (!state) {
+      return null;
+    }
+    return {
+      square: state.square,
+      rules: { diagonals: state.diagonals, coneDegrees: state.coneDegrees },
+      gm: state.measuresPrivate,
+      tokens: state.tokens,
+    };
   }
 
   /** How distances count on the map shown, and the tokens being dragged, for the measures drawn; none without a map. */

@@ -19,6 +19,7 @@ import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.store.JsonColumn;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
 import java.util.UUID;
@@ -69,38 +70,52 @@ class DistanceTests {
     }
 
     @Test
-    void aCampaignCountsSquaresOfOneAndAHalfMetres_eachDiagonalAsOne_untilTheGmSaysOtherwise() {
+    void aCampaignCountsSquaresOfOneAndAHalfMetres_eachDiagonalAsOne_conesAsWideAsLong_untilTheGmSaysOtherwise() {
         assertThat(board(snapshots, player, sessionId).settings().distances()).isEqualTo(Distances.DEFAULT);
         assertThat(Distances.DEFAULT.square()).isEqualTo(new SquareScale(1.5, "m"));
         assertThat(Distances.DEFAULT.diagonals()).isEqualTo(Distances.Diagonals.EACH_COUNTS_ONE);
+        assertThat(Distances.DEFAULT.cones()).isEqualTo(Distances.Cones.DEGREES_53);
+    }
+
+    @Test
+    void distancesSavedBeforeCones_haveConesAsWideAsLong() {
+        String saved = """
+                {"distances": {"square": {"size": 5, "unit": "ft"}, "diagonals": "ALTERNATE"}}""";
+
+        assertThat(JsonColumn.RULES.read(saved).distances()).isEqualTo(new Distances(new SquareScale(5.0, "ft"),
+                Distances.Diagonals.ALTERNATE, Distances.Cones.DEGREES_53));
     }
 
     @Test
     void theGmSetsTheCampaignsDistances_forEverybody_orTheDefaultsAgain() {
-        Distances feet = new Distances(new SquareScale(5.0, " ft "), Distances.Diagonals.ALTERNATE);
+        Distances feet = new Distances(new SquareScale(5.0, " ft "), Distances.Diagonals.ALTERNATE,
+                Distances.Cones.DEGREES_90);
 
         BoardEvent event = boardSettings.updateDistances(gm, sessionId, feet);
 
         assertThat(event.type()).isEqualTo(EventType.SETTINGS_CHANGED);
-        Distances stored = new Distances(new SquareScale(5.0, "ft"), Distances.Diagonals.ALTERNATE);
+        Distances stored = new Distances(new SquareScale(5.0, "ft"), Distances.Diagonals.ALTERNATE,
+                Distances.Cones.DEGREES_90);
         assertThat(event.settings().distances()).isEqualTo(stored);
         assertThat(filter.forPlayers(event)).isEqualTo(event);
         assertThat(board(snapshots, player, sessionId).settings().distances()).isEqualTo(stored);
 
         // What is left out is the default's; nothing at all is the defaults.
-        assertThat(boardSettings.updateDistances(gm, sessionId, new Distances(null, Distances.Diagonals.TRUE_DISTANCE))
-                .settings().distances()).isEqualTo(new Distances(SquareScale.DEFAULT, Distances.Diagonals.TRUE_DISTANCE));
+        assertThat(boardSettings.updateDistances(gm, sessionId, new Distances(null, Distances.Diagonals.TRUE_DISTANCE,
+                        null))
+                .settings().distances()).isEqualTo(new Distances(SquareScale.DEFAULT, Distances.Diagonals.TRUE_DISTANCE,
+                        Distances.Cones.DEGREES_53));
         assertThat(boardSettings.updateDistances(gm, sessionId, null).settings().distances())
                 .isEqualTo(Distances.DEFAULT);
         // A blank unit counts the squares.
-        assertThat(boardSettings.updateDistances(gm, sessionId, new Distances(new SquareScale(1.0, " "), null))
+        assertThat(boardSettings.updateDistances(gm, sessionId, new Distances(new SquareScale(1.0, " "), null, null))
                 .settings().distances().square().unit()).isEmpty();
     }
 
     @ParameterizedTest
     @ValueSource(doubles = {0, -1.5, 100_001, Double.NaN, Double.POSITIVE_INFINITY})
     void aSquareIsLongerThanNothing_andNotEndless(double size) {
-        refused(() -> boardSettings.updateDistances(gm, sessionId, new Distances(new SquareScale(size, "m"), null)),
+        refused(() -> boardSettings.updateDistances(gm, sessionId, new Distances(new SquareScale(size, "m"), null, null)),
                 HttpStatus.BAD_REQUEST, "A square must be longer than 0 and at most 100000");
         refused(() -> maps.setScale(gm, sessionId, land, new MapScaleCommand(new SquareScale(size, "km"))),
                 HttpStatus.BAD_REQUEST, "A square must be longer than 0 and at most 100000");
@@ -109,9 +124,9 @@ class DistanceTests {
     @Test
     void aUnitIsAShortWord() {
         assertThat(boardSettings.updateDistances(gm, sessionId, new Distances(new SquareScale(1.0, "x".repeat(12)),
-                null)).settings().distances().square().unit()).hasSize(12);
+                null, null)).settings().distances().square().unit()).hasSize(12);
         refused(() -> boardSettings.updateDistances(gm, sessionId,
-                        new Distances(new SquareScale(1.0, "x".repeat(13)), null)),
+                        new Distances(new SquareScale(1.0, "x".repeat(13)), null, null)),
                 HttpStatus.BAD_REQUEST, "A unit may be at most 12 characters");
     }
 

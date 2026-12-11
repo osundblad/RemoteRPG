@@ -215,6 +215,44 @@ export const NOTE_BUTTON: ToolButton = {
 };
 
 /**
+ * The area templates of the Play section, in the order shown: each takes up the ruler's drag in its shape. Their
+ * titles say how each is placed; what they share (sizes, Escape, who sees them) is said once, by the row.
+ */
+export const TEMPLATE_BUTTONS: readonly ToolButton[] = [
+  {
+    tool: 'circle-area',
+    label: 'Circle',
+    icon: 'area-circle',
+    title:
+      'Circle: drag from its centre, on a corner of the grid, out to its radius. Pressed on a PC or NPC, it grows out from its squares',
+    hint: 'drag from the centre to the radius.',
+  },
+  {
+    tool: 'cone-area',
+    label: 'Cone',
+    icon: 'area-cone',
+    title:
+      'Cone: drag from its point, on a corner of the grid or the middle of a side, toward where it reaches. Pressed on a PC or NPC, it starts at the edge of its squares',
+    hint: 'drag from its point to where it reaches.',
+  },
+  {
+    tool: 'square-area',
+    label: 'Square',
+    icon: 'area-square',
+    title: 'Square: drag from one corner to the opposite one',
+    hint: 'drag from corner to corner.',
+  },
+  {
+    tool: 'line-area',
+    label: 'Line area (lightning bolt)',
+    icon: 'area-line',
+    title:
+      'Line area (lightning bolt): a square wide, dragged from where it starts to where it reaches. Pressed on a PC or NPC, it starts at the edge of its squares',
+    hint: 'drag from where it starts to where it reaches.',
+  },
+];
+
+/**
  * The GM's choices of where everybody's tokens land on the map shown, in the Map panel's Grid group, in a few words: the
  * setting is the map's, picked when the map is made ready rather than all session. Tokens follow the pointer freely while dragged whichever is picked; it limits only
  * where they land.
@@ -278,6 +316,7 @@ export function toolDisplay(tool: Tool): ToolDisplay {
     WALL_SELECT,
     ...FLOOR_BUTTONS,
     NOTE_BUTTON,
+    ...TEMPLATE_BUTTONS,
   ].find((b) => b.tool === tool);
   if (!button) {
     return MOVE_DISPLAY;

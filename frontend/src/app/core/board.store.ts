@@ -24,6 +24,7 @@ import {
   GmView,
   Handout,
   Measure,
+  AreaTemplate,
   Ping,
   MapState,
   Participant,
@@ -138,6 +139,10 @@ export class BoardStore {
   /** Each word of a measure with the ruler on any map, as it comes (the viewer's own too); the page shows the others'. */
   readonly incomingMeasure: Observable<{ mapId: string; measure: Measure }> =
     this.measures.asObservable();
+  private readonly templates = new Subject<{ mapId: string; template: AreaTemplate }>();
+  /** Each word of an area template on any map, as it comes (the viewer's own too); the page shows the others'. */
+  readonly incomingTemplate: Observable<{ mapId: string; template: AreaTemplate }> =
+    this.templates.asObservable();
   /**
    * The tokens others are dragging now, by id: where each stood when its drag started, so the distance it went shows
    * to everybody who sees the drag. A drag goes from here with its drop, or after {@link OTHERS_DRAG_MS} without a step.
@@ -648,6 +653,7 @@ export class BoardStore {
     if (
       event.type !== 'PING' &&
       event.type !== 'MEASURED' &&
+      event.type !== 'TEMPLATE_PLACED' &&
       this.changesViewedMap(event, source)
     ) {
       this.reloadViewedMap(event);
@@ -663,6 +669,10 @@ export class BoardStore {
     }
     if (event.type === 'MEASURED') {
       this.measures.next({ mapId: event.mapId, measure: event.measure });
+      return;
+    }
+    if (event.type === 'TEMPLATE_PLACED') {
+      this.templates.next({ mapId: event.mapId, template: event.template });
       return;
     }
     if (event.type === 'HANDOUT_OPENED') {

@@ -83,7 +83,9 @@ describe('BoardActions', () => {
     expect(actions.square()).toEqual({ size: 1.5, unit: 'm' });
 
     store.board.set({
-      settings: { distances: { square: { size: 5, unit: 'ft' }, diagonals: 'ALTERNATE' } },
+      settings: {
+        distances: { square: { size: 5, unit: 'ft' }, diagonals: 'ALTERNATE', cones: 'DEGREES_53' },
+      },
     });
     store.activeMap.set({ scale: null });
     expect(actions.square()).toEqual({ size: 5, unit: 'ft' });

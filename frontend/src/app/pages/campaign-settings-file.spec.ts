@@ -236,13 +236,16 @@ describe('CampaignSettingsFile', () => {
 
   it('replaces the distances after the tests, the defaults when the file has none', async () => {
     const { upload, button, settle } = create();
-    await upload('stats:\n  SMI: Smidighet\ndistances:\n  square: 5 ft\n  diagonals: alternate\n');
+    await upload(
+      'stats:\n  SMI: Smidighet\ndistances:\n  square: 5 ft\n  diagonals: alternate\n  cones: 90\n',
+    );
     button('Replace').click();
     await settle();
 
     expect(saveDistances).toHaveBeenCalledWith({
       square: { size: 5, unit: 'ft' },
       diagonals: 'ALTERNATE',
+      cones: 'DEGREES_90',
     });
     expect(saveDistances.mock.invocationCallOrder[0]).toBeGreaterThan(
       saveTests.mock.invocationCallOrder[0],
@@ -257,6 +260,7 @@ describe('CampaignSettingsFile', () => {
     expect(saveDistances).toHaveBeenLastCalledWith({
       square: { size: 1.5, unit: 'm' },
       diagonals: 'EACH_COUNTS_ONE',
+      cones: 'DEGREES_53',
     });
   });
 

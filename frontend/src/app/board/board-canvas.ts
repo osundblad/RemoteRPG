@@ -12,12 +12,15 @@ import {
   viewChild,
 } from '@angular/core';
 import {
+  AreaTemplate,
   CampaignState,
+  coneDegrees,
   Floor,
   ImageUrlBuilder,
   Glow,
   MapState,
   Measure,
+  PlacedTemplate,
   PlacementArea,
   SessionInfo,
   SessionSettings,
@@ -299,6 +302,15 @@ export class BoardCanvas implements OnDestroy {
     ended: boolean;
     shown: boolean;
   }>();
+  /** The viewer places an area template on a map, or took theirs away (none placed). */
+  readonly templated = output<{
+    mapId: string;
+    placed: PlacedTemplate | null;
+    ended: boolean;
+    shown: boolean;
+  }>();
+  /** A GM takes away another's area template with the × on its plate. */
+  readonly templateCleared = output<{ mapId: string; participantId: string; shown: boolean }>();
   readonly noteHovered = output<NoteHover>();
   /** Shift+click on a PC or NPC: show its states menu, centred on the token (viewport coordinates). */
   readonly statesRequested = output<{ tokenId: string; clientX: number; clientY: number }>();
@@ -425,6 +437,8 @@ export class BoardCanvas implements OnDestroy {
         tokenSnap: tokenSnapOf(map, settings),
         square: squareOf(map, settings.distances),
         diagonals: distancesOf(settings.distances).diagonals,
+        coneDegrees: coneDegrees(distancesOf(settings.distances).cones),
+        turn: map.combat?.current ?? null,
         measureColor,
         measuresPrivate,
         othersDrags,
@@ -641,6 +655,21 @@ export class BoardCanvas implements OnDestroy {
     this.pixi?.showMeasure(mapId, measure, color, name);
   }
 
+  /** Shows another's area template on the map shown, in their color with their name, or takes it away. */
+  showTemplate(mapId: string, template: AreaTemplate, color: string, name: string): void {
+    this.pixi?.showTemplate(mapId, template, color, name);
+  }
+
+  /** Takes the viewer's area template away (Escape with a shape in hand). Whether there was one. */
+  clearTemplate(): boolean {
+    return this.pixi?.clearTemplate() ?? false;
+  }
+
+  /** A game master took the viewer's area template away: it goes, with nothing more said. */
+  dropMyTemplate(): void {
+    this.pixi?.dropMyTemplate();
+  }
+
   /** Takes the viewer's measure away (Escape). Whether there was one. */
   clearMeasure(): boolean {
     return this.pixi?.clearMeasure() ?? false;
@@ -717,6 +746,10 @@ export class BoardCanvas implements OnDestroy {
         pictureChanged: (size) => this.picture.set(size),
         ping: (x, y, pull) => this.pinged.emit({ x, y, pull }),
         measure: (mapId, line, ended, shown) => this.measured.emit({ mapId, line, ended, shown }),
+        template: (mapId, placed, ended, shown) =>
+          this.templated.emit({ mapId, placed, ended, shown }),
+        clearTemplate: (mapId, participantId, shown) =>
+          this.templateCleared.emit({ mapId, participantId, shown }),
         placementAreaChanged: (kind, area) => this.placementAreaChanged.emit({ kind, area }),
         hoverToken: (tokenId, x, y, radius, badge) => {
           if (!tokenId) {

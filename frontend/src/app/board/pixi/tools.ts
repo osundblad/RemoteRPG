@@ -1,8 +1,12 @@
-import { WallKind } from '../../core/models';
+import { TemplateShape, WallKind } from '../../core/models';
 
 export type Tool =
   | 'select'
   | 'ruler'
+  | 'circle-area'
+  | 'cone-area'
+  | 'square-area'
+  | 'line-area'
   | 'line-select'
   | 'pen'
   | 'line'
@@ -23,6 +27,19 @@ export type Tool =
   | 'floor-fill'
   | 'floor-edit'
   | 'note';
+
+/** The area template tools, by the shape each places. */
+const TEMPLATE_TOOLS: Partial<Record<Tool, TemplateShape>> = {
+  'circle-area': 'CIRCLE',
+  'cone-area': 'CONE',
+  'square-area': 'SQUARE',
+  'line-area': 'LINE',
+};
+
+/** The shape of area template a tool places, or null for a tool that places none. */
+export function templateShapeOf(tool: Tool): TemplateShape | null {
+  return TEMPLATE_TOOLS[tool] ?? null;
+}
 
 /** Whether a line, wall or door point snaps to the grid unless Alt is held; Line is the other way round. */
 export function snapsToGridByDefault(tool: Tool): boolean {

@@ -77,6 +77,7 @@ export function distancesOf(distances: Distances | null | undefined): Distances 
   return {
     square: distances?.square ?? DEFAULT_DISTANCES.square,
     diagonals: distances?.diagonals ?? DEFAULT_DISTANCES.diagonals,
+    cones: distances?.cones ?? DEFAULT_DISTANCES.cones,
   };
 }
 

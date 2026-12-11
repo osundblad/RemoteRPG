@@ -105,6 +105,7 @@ describe('BoardShortcuts', () => {
       pointerOnBoard: vi.fn<() => { x: number; y: number } | null>(() => ({ x: 400, y: 300 })),
       viewCenter: vi.fn(() => ({ x: 100, y: 100 })),
       clearMeasure: vi.fn(() => false),
+      clearTemplate: vi.fn(() => false),
       measureStarts: vi.fn(() => 0),
       keepMeasureOnToolChange: vi.fn(),
     };
@@ -511,6 +512,28 @@ describe('BoardShortcuts', () => {
 
     shortcuts.onKeydown(key('keydown', { key: 'Escape' }));
     expect(canvas.endWallChain).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes the area template away with Escape only while a shape is in hand, before the measure', () => {
+    const { shortcuts, canvas, tool } = setup();
+    canvas.clearTemplate.mockReturnValue(true);
+    canvas.clearMeasure.mockReturnValue(true);
+
+    shortcuts.onKeydown(key('keydown', { key: 'Escape' }));
+    expect(canvas.clearTemplate).not.toHaveBeenCalled(); // the Move tool: the measure only
+    expect(canvas.clearMeasure).toHaveBeenCalledTimes(1);
+
+    tool.set('cone-area');
+    const escape = key('keydown', { key: 'Escape' });
+    shortcuts.onKeydown(escape);
+    expect(escape.defaultPrevented).toBe(true);
+    expect(canvas.clearTemplate).toHaveBeenCalledTimes(1);
+    expect(canvas.clearMeasure).toHaveBeenCalledTimes(1);
+
+    // None left: the measure goes next.
+    canvas.clearTemplate.mockReturnValue(false);
+    shortcuts.onKeydown(key('keydown', { key: 'Escape' }));
+    expect(canvas.clearMeasure).toHaveBeenCalledTimes(2);
   });
 
   describe('the ruler key', () => {
