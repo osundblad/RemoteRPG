@@ -51,7 +51,7 @@ import { WallDrag } from './pixi/wall-drag';
 import { DEFAULT_WALL_WIDTHS } from './pixi/wall-shapes';
 import { RenderScheduler } from './render-scheduler';
 import { TextureCache } from './texture-cache';
-import { DEFAULT_FADED_NAME_OPACITY } from '../core/settings.service';
+import { DEFAULT_FADED_NAME_OPACITY, MoveDistances } from '../core/settings.service';
 
 export type { BoardCallbacks, RenderState } from './pixi/board-api';
 export { TOKEN_IMAGE_SIZE } from './pixi/board-api';
@@ -109,6 +109,7 @@ export class PixiBoard {
     rotateHeld: false,
     pingOnHold: true,
     fadedNameOpacity: DEFAULT_FADED_NAME_OPACITY,
+    moveDistances: 'NONE',
     shiftHeld: false,
   };
   private readonly textures = new TextureCache();
@@ -381,6 +382,14 @@ export class PixiBoard {
   /** Whether a press held still pings; an Alt+click does either way. */
   setPingOnHold(ping: boolean): void {
     this.viewer.pingOnHold = ping;
+  }
+
+  /** Which dragged PCs/NPCs show how far they went: none, the viewer's own, or every one the viewer sees. */
+  setMoveDistances(shown: MoveDistances): void {
+    if (shown !== this.viewer.moveDistances) {
+      this.viewer.moveDistances = shown;
+      this.requestRender();
+    }
   }
 
   /** How strongly a PC/NPC name partly covered by another shows, behind it, from 0 (left out) to 1. */
@@ -813,7 +822,7 @@ export class PixiBoard {
       square: state.square,
       diagonals: state.diagonals,
       private: state.measuresPrivate,
-      moves: this.tokens.moves(state.othersDrags),
+      moves: this.tokens.moves(state.othersDrags, this.viewer.moveDistances),
     };
   }
 

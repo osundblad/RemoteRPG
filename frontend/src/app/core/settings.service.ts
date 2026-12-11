@@ -176,10 +176,18 @@ const STORED_PALETTE: Record<PaletteId, keyof StoredSettings> = {
 export type SelectionFollow = 'open' | 'ifOpen' | 'never';
 const SELECTION_FOLLOWS: readonly SelectionFollow[] = ['open', 'ifOpen', 'never'];
 
+/**
+ * Which dragged PCs/NPCs show how far they went on this screen (a dot where each started, a line and the distance):
+ * none, the viewer's own drags, or every drag the viewer sees.
+ */
+export type MoveDistances = 'NONE' | 'OWN' | 'ALL';
+export const MOVE_DISTANCES: readonly MoveDistances[] = ['NONE', 'OWN', 'ALL'];
+
 interface StoredSettings {
   shortcuts?: Partial<Record<ActionId, string>>;
   selectionFollow?: SelectionFollow;
   pingOnHold?: boolean;
+  moveDistances?: MoveDistances;
   paletteColors?: string[];
   wallPaletteColors?: string[];
   backgroundPaletteColors?: string[];
@@ -259,6 +267,11 @@ export class SettingsService {
       : 'open',
   );
   private readonly pingOnHoldState = signal(this.stored.pingOnHold !== false);
+  private readonly moveDistancesState = signal<MoveDistances>(
+    MOVE_DISTANCES.includes(this.stored.moveDistances as MoveDistances)
+      ? (this.stored.moveDistances as MoveDistances)
+      : 'NONE',
+  );
   private readonly fadedNameOpacityState = signal(
     normalizeFadedNameOpacity(this.stored.fadedNameOpacity),
   );
@@ -280,6 +293,8 @@ export class SettingsService {
   readonly selectionFollow = this.selectionFollowState.asReadonly();
   /** Whether pressing and holding on the board pings; Alt+click does either way. */
   readonly pingOnHold = this.pingOnHoldState.asReadonly();
+  /** Which dragged PCs/NPCs show how far they went on this screen; none until the user picks. */
+  readonly moveDistances = this.moveDistancesState.asReadonly();
   /** How strongly partly covered PC/NPC names show on the board (see {@link DEFAULT_FADED_NAME_OPACITY}). */
   readonly fadedNameOpacity = this.fadedNameOpacityState.asReadonly();
   /** The dice the GM added as buttons to the Dice section, in the order added. */
@@ -374,6 +389,11 @@ export class SettingsService {
     this.persist();
   }
 
+  setMoveDistances(shown: MoveDistances): void {
+    this.moveDistancesState.set(shown);
+    this.persist();
+  }
+
   /** From 0 (partly covered names left out) to 1; kept within those, in hundredths. */
   setFadedNameOpacity(opacity: number): void {
     this.fadedNameOpacityState.set(normalizeFadedNameOpacity(opacity));
@@ -395,6 +415,7 @@ export class SettingsService {
       customDice: [...this.customDiceState()],
       selectionFollow: this.selectionFollowState(),
       pingOnHold: this.pingOnHoldState(),
+      moveDistances: this.moveDistancesState(),
       fadedNameOpacity: this.fadedNameOpacityState(),
     } satisfies StoredSettings);
   }

@@ -10,6 +10,7 @@ import { ColorPalette } from './color-palette';
 import { BoardState } from '../core/board-state';
 import { Note, Token, Wall } from '../core/models';
 import { BoardFloors } from '../pages/board/board-floors';
+import { SettingsService } from '../core/settings.service';
 import { provideBoardActions, providedBoardActions } from '../../testing/board-actions';
 import { floor } from '../../testing/pixi-board';
 
@@ -167,7 +168,10 @@ describe('BoardToolbar', () => {
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     /** The buttons of the shown section, without the strip's. */
-    const buttons = [...root.querySelectorAll('.content button:not(.pin)')] as HTMLButtonElement[];
+    // The tools' buttons: not a menu's items, hidden in its list until it opens.
+    const buttons = [
+      ...root.querySelectorAll('.content button:not(.pin):not([role^=menuitem])'),
+    ] as HTMLButtonElement[];
     return { fixture, buttons };
   }
 
@@ -225,6 +229,60 @@ describe('BoardToolbar', () => {
         fixture.detectChanges();
         expect(moveButton(root).title).toContain(` Alt+click${rest}`);
         expect(moveButton(root).title).not.toContain('Hold or');
+      }
+    });
+
+    it('has the move distances after the ruler, None at first, picked from its menu and remembered', () => {
+      for (const isGm of [true, false]) {
+        // One settings service for both: as at first, for each.
+        TestBed.inject(SettingsService).setMoveDistances('NONE');
+        const { fixture } = create(isGm, false);
+        const root = fixture.nativeElement as HTMLElement;
+        const row = root.querySelector('.view-tools')!;
+        const menu = row.querySelector('app-menu')!;
+        const trigger = menu.querySelector<HTMLButtonElement>('.menu-trigger')!;
+        const ruler = row.querySelector('button[aria-label="Ruler"]')!;
+        const fit = row.querySelector('button[aria-label="Fit view"]')!;
+        expect(ruler.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(menu.compareDocumentPosition(fit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        // The ruler's tooltip points to it, as it starts hidden.
+        expect(ruler.getAttribute('title')).toContain(
+          'The next button shows how far dragged PCs and NPCs go.',
+        );
+
+        expect(trigger.getAttribute('aria-label')).toBe('Move distances: None');
+        expect(trigger.title).toContain('Move distances: none.');
+        expect(trigger.classList).not.toContain('active');
+        // The slashed icon: the move's line and the slash.
+        expect(trigger.querySelectorAll('svg line')).toHaveLength(2);
+
+        trigger.click();
+        fixture.detectChanges();
+        const items = [...menu.querySelectorAll<HTMLButtonElement>('[role=menuitemradio]')];
+        expect(items.map((i) => i.textContent?.trim())).toEqual([
+          'None',
+          'Own: my drags',
+          'All: every drag I see',
+        ]);
+        expect(items.map((i) => i.getAttribute('aria-checked'))).toEqual([
+          'true',
+          'false',
+          'false',
+        ]);
+        expect(menu.querySelector('.menu-note')?.textContent).toContain('Only on your screen.');
+
+        items[2].click();
+        fixture.detectChanges();
+        expect(TestBed.inject(SettingsService).moveDistances()).toBe('ALL');
+        expect(trigger.getAttribute('aria-label')).toBe('Move distances: All');
+        expect(trigger.title).toContain('every drag you see');
+        expect(trigger.querySelectorAll('svg circle')).toHaveLength(4);
+        expect(JSON.parse(localStorage.getItem('rrpg.settings')!).moveDistances).toBe('ALL');
+
+        items[1].click();
+        fixture.detectChanges();
+        expect(trigger.getAttribute('aria-label')).toBe('Move distances: Own');
+        expect(trigger.title).toContain('only your own drags');
       }
     });
 
@@ -861,10 +919,11 @@ describe('BoardToolbar', () => {
   it('puts the recalculate button right below Move, only for the GM', () => {
     const { fixture, buttons } = create(true, true);
     expect(buttons[0].textContent).toContain('Move');
-    // Move, the ruler and the Fit-view icon share the first row; Update FoW follows.
+    // Move, the ruler, the move distances and the Fit-view icon share the first row; Update FoW follows.
     expect(buttons[1].getAttribute('aria-label')).toBe('Ruler');
-    expect(buttons[2].getAttribute('aria-label')).toBe('Fit view');
-    expect(buttons[3].getAttribute('aria-label')).toBe('Update FoW');
+    expect(buttons[2].getAttribute('aria-label')).toBe('Move distances: None');
+    expect(buttons[3].getAttribute('aria-label')).toBe('Fit view');
+    expect(buttons[4].getAttribute('aria-label')).toBe('Update FoW');
     const content = (fixture.nativeElement as HTMLElement).querySelector('.content')!;
     const order = [...content.querySelectorAll('.view-tools, app-segmented-control, .fow-tools')];
     expect(order.map((e) => e.getAttribute('aria-label') ?? e.className)).toEqual([
@@ -899,6 +958,7 @@ describe('BoardToolbar', () => {
     expect(buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim())).toEqual([
       'Move',
       'Ruler',
+      'Move distances: None',
       'Fit view',
       'Update FoW',
     ]);
@@ -1496,7 +1556,7 @@ describe('BoardToolbar', () => {
     ]);
     expect(
       noDrawing.buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim()),
-    ).toEqual(['Move', 'Ruler', 'Fit view']);
+    ).toEqual(['Move', 'Ruler', 'Move distances: None', 'Fit view']);
 
     // Select lines, Draw, Line, Grid line, Erase drawings, Erase parts, Clear my drawings, Clear player drawings, the color
     // picker, five preset swatches and the seeded starting-color swatch.

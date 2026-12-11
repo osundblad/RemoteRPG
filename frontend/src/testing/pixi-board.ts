@@ -111,6 +111,7 @@ export function fakeBoard(
       rotateHeld: false,
       pingOnHold: true,
       fadedNameOpacity: 0.3,
+      moveDistances: 'ALL',
       shiftHeld: false,
       ...viewer,
     },

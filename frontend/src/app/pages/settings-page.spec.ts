@@ -189,7 +189,7 @@ describe('SettingsPage', () => {
   it('puts the PC/NPC and object palettes on the tokens tab', () => {
     const { fixture, root, open, settings } = create(true);
     open('Tokens');
-    expect(headings(root)).toEqual(['PC/NPC palette', 'Object palette']);
+    expect(headings(root)).toEqual(['PC/NPC palette', 'Move distances', 'Object palette']);
     pickColor(
       fixture,
       root.querySelector('[aria-label="PC/NPC palette color 1"]') as HTMLButtonElement,
@@ -233,10 +233,35 @@ describe('SettingsPage', () => {
     }
   });
 
-  it('shows players only the PC/NPC palette on the tokens tab', () => {
+  it('picks which move distances show on the tokens tab, for players too; None at first', () => {
+    for (const isGm of [true, false]) {
+      const { fixture, root, open, settings } = create(isGm);
+      open('Tokens');
+      const group = [...root.querySelectorAll('fieldset')].find((f) =>
+        f.querySelector('legend')?.textContent?.includes('Move distances'),
+      )!;
+      expect(group.textContent).toContain('A dragged PC or NPC shows how far it went');
+      const radios = [...group.querySelectorAll<HTMLInputElement>('input[type=radio]')];
+      expect(radios.map((r) => r.closest('label')?.textContent?.trim())).toEqual([
+        'None',
+        'Own: when I drag a PC or NPC',
+        'All: every drag I see',
+      ]);
+      expect(radios.map((r) => r.checked)).toEqual([true, false, false]);
+
+      radios[1].click();
+      fixture.detectChanges();
+      expect(settings.moveDistances()).toBe('OWN');
+      expect(JSON.parse(localStorage.getItem('rrpg.settings')!).moveDistances).toBe('OWN');
+      TestBed.resetTestingModule();
+      localStorage.clear();
+    }
+  });
+
+  it('shows players only the PC/NPC palette on the tokens tab, besides the move distances', () => {
     const { root, open } = create(false);
     open('Tokens');
-    expect(headings(root)).toEqual(['PC/NPC palette']);
+    expect(headings(root)).toEqual(['PC/NPC palette', 'Move distances']);
   });
 
   it('shows the GM the walls shortcut but not the player-only one', () => {

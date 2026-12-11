@@ -129,7 +129,8 @@ icon then hides the section shown above it, leaving Dice alone in the panel, and
 The pin icon by its heading (filled while pinned) makes Dice a section like the others, and pins it again from its
 section. The pin is remembered in your browser.
 
-**Play** on the left is pinned the same way, at the top: Move, Fit view and **Update FoW** stay in view above
+**Play** on the left is pinned the same way, at the top: Move, the ruler, the move distances, Fit view and
+**Update FoW** stay in view above
 whichever left section you pick (a PC's sheet, say, which selecting a PC brings up below it), and clicking its icon
 hides that section again, leaving Play alone; the pin icon by its
 heading makes it a section like the others. On a narrow screen opening one panel
@@ -1212,7 +1213,11 @@ line.
   to show it to them. Nobody gets measures from a map hidden from them.
 - **A dragged PC or NPC** shows how far it went: a dot in the square it started in, a thin line to it, and the
   distance above it, counted from that square to the one it lands in, as the ruler counts, so the two always agree.
-  Everybody who sees the drag sees it.
+  It is off at first: the move-distances button after the **Ruler** in the Play section (also on the **Tokens** tab
+  of the settings page) chooses **None**, **Own** (only your own drags) or **All** (every drag you see). It is your
+  own choice, kept in this browser, and changes nothing for the others: hiding them does not hide your drags'
+  distances from anyone. The GM's **Player view** shows them as the GM chose. An NPC coming out of the fog shows only
+  the part of its move the players could see.
 
 Measures are not undone with Ctrl+Z, and are left out of the hand-drawn picture and the map files. How long a square
 is, and how diagonal steps count, the GM sets for the campaign under [Distances](#distances-gm), and for a map of

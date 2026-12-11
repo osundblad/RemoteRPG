@@ -32,6 +32,7 @@ import {
   DEFAULT_ERASE_COLORS,
   DEFAULT_FADED_NAME_OPACITY,
   EraseColors,
+  MoveDistances,
 } from '../core/settings.service';
 import { Bounds } from './board-growth';
 import { PixiBoard, Tool, TOKEN_IMAGE_SIZE } from './pixi-board';
@@ -214,6 +215,8 @@ export class BoardCanvas implements OnDestroy {
   readonly selectedObjectIds = input<ReadonlySet<string>>(new Set());
   /** Whether pressing and holding pings, as the user chose on the settings page. */
   readonly pingOnHold = input(true);
+  /** The user's choice: which dragged PCs/NPCs show how far they went. */
+  readonly moveDistances = input<MoveDistances>('NONE');
   /** How strongly a PC/NPC name partly covered by another shows, behind it, as the user chose (0 to 1). */
   readonly fadedNameOpacity = input(DEFAULT_FADED_NAME_OPACITY);
   /** The campaign's states, for the badges on the tokens. */
@@ -514,6 +517,13 @@ export class BoardCanvas implements OnDestroy {
       const pingOnHold = this.pingOnHold();
       if (this.ready() && this.pixi) {
         this.pixi.setPingOnHold(pingOnHold);
+      }
+    });
+
+    effect(() => {
+      const moveDistances = this.moveDistances();
+      if (this.ready() && this.pixi) {
+        this.pixi.setMoveDistances(moveDistances);
       }
     });
 

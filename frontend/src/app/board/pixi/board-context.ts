@@ -1,6 +1,6 @@
 import type { Application, Texture } from 'pixi.js';
 import type { TokenSnap, WallCap, WallThickness } from '../../core/models';
-import type { EraseColors } from '../../core/settings.service';
+import type { EraseColors, MoveDistances } from '../../core/settings.service';
 import type { TextureCache } from '../texture-cache';
 import type { BoardCallbacks, RenderState } from './board-api';
 import type { Tool } from './tools';
@@ -55,6 +55,8 @@ export interface Viewer {
   pingOnHold: boolean;
   /** The user's choice: how strongly a PC/NPC name partly covered by another shows, behind it (0 to 1). */
   fadedNameOpacity: number;
+  /** The user's choice: which dragged PCs/NPCs show how far they went (none, the user's own, or all). */
+  moveDistances: MoveDistances;
   /** Shift is held: whole erasers erase parts and the other way round, and a held press pulls views along. */
   shiftHeld: boolean;
 }
