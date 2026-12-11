@@ -42,7 +42,8 @@ const FLASH_MS = 900;
   host: { '(document:keydown.escape)': 'closeZoom()' },
   template: `
     <app-floating-window
-      [class.flash]="flashing()"
+      [class.flash-a]="flashing() && flash() % 2 === 1"
+      [class.flash-b]="flashing() && flash() % 2 === 0"
       [style.width.px]="width()"
       [name]="name()"
       closeLabel="Close handout"
@@ -286,11 +287,26 @@ const FLASH_MS = 900;
     .md img {
       max-width: 100%;
     }
-    /* Opened again for the players: the window stands out for a moment (FLASH_MS). */
-    .flash {
-      animation: handout-flash 900ms ease-out;
+    /*
+     * Opened again for the players: the window stands out for a moment (FLASH_MS). Each opening takes the other of two
+     * animations drawn alike, as a new animation starts over where the same one would run on.
+     */
+    .flash-a {
+      animation: handout-flash-a 900ms ease-out;
     }
-    @keyframes handout-flash {
+    .flash-b {
+      animation: handout-flash-b 900ms ease-out;
+    }
+    @keyframes handout-flash-a {
+      0%,
+      40% {
+        box-shadow: 0 0 0 4px var(--accent);
+      }
+      100% {
+        box-shadow: none;
+      }
+    }
+    @keyframes handout-flash-b {
       0%,
       40% {
         box-shadow: 0 0 0 4px var(--accent);
@@ -396,9 +412,7 @@ export class HandoutWindow {
         return;
       }
       untracked(() => {
-        this.flashing.set(false);
-        // A frame without the class first, so a second flash in a row runs the animation again.
-        requestAnimationFrame(() => this.flashing.set(true));
+        this.flashing.set(true);
         clearTimeout(flashTimer);
         flashTimer = setTimeout(() => this.flashing.set(false), FLASH_MS);
       });
