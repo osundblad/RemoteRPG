@@ -215,6 +215,9 @@ export class MeasureLayer {
   readonly layer = new Container();
   private readonly measures = new Map<string, MeasureView>();
   private readonly moves: MoveView[] = [];
+  /** The dot where a measure pressed now would start, while the ruler is in hand; drawn under the measures. */
+  private readonly aimDot = new Graphics();
+  private aim: { at: BoardPoint; color: string } | null = null;
 
   /**
    * @param scheduler draws the board again, for a measure that went
@@ -231,6 +234,25 @@ export class MeasureLayer {
   ) {
     // Only the eye takes a press; the rest lets it through to the board.
     this.layer.eventMode = 'passive';
+    this.aimDot.eventMode = 'none';
+    this.layer.addChild(this.aimDot);
+  }
+
+  /** Where the ruler's dot is, on the map shown, or null for none. */
+  aimAt(): BoardPoint | null {
+    return this.aim?.at ?? null;
+  }
+
+  /** Puts the dot where a measure pressed now would start, in the viewer's color, or (null) takes it away. */
+  setAim(at: BoardPoint | null, color: string): void {
+    const same = at
+      ? this.aim?.at.x === at.x && this.aim.at.y === at.y && this.aim.color === color
+      : this.aim === null;
+    if (same) {
+      return;
+    }
+    this.aim = at ? { at: { x: at.x, y: at.y }, color } : null;
+    this.scheduler.request();
   }
 
   /** The measure of this key ({@link MY_MEASURE} or another's participant id), if one is shown. */
@@ -301,6 +323,7 @@ export class MeasureLayer {
   /** Takes every measure away: no map is shown, or the board is gone. */
   dropAll(): void {
     [...this.measures.keys()].forEach((key) => this.remove(key));
+    this.setAim(null, '');
   }
 
   /** Whether a press landed on the eye of a plate, which is the eye's to answer. */
@@ -321,6 +344,7 @@ export class MeasureLayer {
       }
     }
     this.drawMoves(context);
+    this.drawAim(context);
   }
 
   /** Stops the timers, as the board is destroyed: they would come back to a board that is gone. */
@@ -330,6 +354,24 @@ export class MeasureLayer {
         clearTimeout(view.removal);
       }
     }
+  }
+
+  /** A ring with a dark casing, as wide as a line's end dot, where a measure pressed now would start. */
+  private drawAim(context: MeasureContext | null): void {
+    const aim = this.aim;
+    this.aimDot.visible = !!aim && !!context;
+    if (!aim || !context) {
+      return;
+    }
+    const at = this.view.toScreen(new Point(aim.at.x, aim.at.y));
+    const color = parseColor(aim.color).color;
+    this.aimDot
+      .clear()
+      .circle(at.x, at.y, 6)
+      .fill({ color, alpha: 0.25 })
+      .stroke({ width: 4, color: CASING, alpha: 0.55 })
+      .circle(at.x, at.y, 6)
+      .stroke({ width: 2, color });
   }
 
   private drawMeasure(key: string, view: MeasureView, context: MeasureContext): void {

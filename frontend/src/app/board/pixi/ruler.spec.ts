@@ -64,16 +64,42 @@ describe('Ruler', () => {
     expect(ruler.starts()).toBe(1);
   });
 
-  it('goes to the middle of a token in sight, and anywhere with Alt, at once when Alt changes', () => {
+  it("goes to a token's square, the one nearest the other end for a token on a corner, and anywhere with Alt", () => {
+    // The orc stands on a corner (Half grid), between four squares.
     const { ruler, layer } = setup();
 
     ruler.start({ x: 150, y: 200 }, false);
-    expect(layer.get(MY_MEASURE)?.line).toMatchObject({ fromX: 140, fromY: 210 });
     ruler.follow({ x: 333, y: 444 }, true);
-    expect(layer.get(MY_MEASURE)?.line).toMatchObject({ toX: 333, toY: 444 });
+    expect(layer.get(MY_MEASURE)?.line).toEqual({ fromX: 175, fromY: 245, toX: 333, toY: 444 });
+
+    ruler.follow({ x: 20, y: 30 }, true);
+    expect(layer.get(MY_MEASURE)?.line).toEqual({ fromX: 105, fromY: 175, toX: 20, toY: 30 });
 
     ruler.altChanged(false);
-    expect(layer.get(MY_MEASURE)?.line).toMatchObject({ toX: 315, toY: 455 });
+    expect(layer.get(MY_MEASURE)?.line).toEqual({ fromX: 105, fromY: 175, toX: 35, toY: 35 });
+  });
+
+  it('shows a dot where a measure pressed would start, until one starts, following Alt', () => {
+    const { ruler, layer } = setup();
+
+    ruler.aim({ x: 10, y: 20 }, false);
+    expect(layer.aimAt()).toEqual({ x: 35, y: 35 });
+    ruler.altChanged(true);
+    expect(layer.aimAt()).toEqual({ x: 10, y: 20 });
+    ruler.aim({ x: 150, y: 200 }, false); // on the orc
+    expect(layer.aimAt()).toEqual({ x: 175, y: 245 });
+
+    ruler.start({ x: 150, y: 200 }, false);
+    expect(layer.aimAt()).toBeNull();
+    ruler.aim({ x: 400, y: 400 }, false); // measuring: no dot
+    expect(layer.aimAt()).toBeNull();
+    ruler.end();
+
+    ruler.aim({ x: 10, y: 20 }, false);
+    ruler.stopAim();
+    expect(layer.aimAt()).toBeNull();
+    ruler.altChanged(true); // nothing to follow
+    expect(layer.aimAt()).toBeNull();
   });
 
   it('sends the end at most every 40 ms, and the latest one when the pointer stops', () => {

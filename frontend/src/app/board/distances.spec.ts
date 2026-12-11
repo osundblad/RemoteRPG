@@ -6,7 +6,8 @@ import {
   lengthText,
   measureSquares,
   movedSquares,
-  rulerPoint,
+  placeEnds,
+  rulerEnd,
   squareOf,
   squaresBetween,
   squaresText,
@@ -89,21 +90,56 @@ describe('distances', () => {
     expect(squareOf({ scale: { size: 1, unit: 'km' } }, feet)).toEqual({ size: 1, unit: 'km' });
   });
 
-  describe('rulerPoint', () => {
+  describe('a ruler end', () => {
     const tokens = [
       { x: 100, y: 100 },
       { x: 130, y: 100 },
     ];
+    const end = (x: number, y: number, free = false) => ({ x, y, free });
 
-    it('goes on the middle of the square, or of the nearest token under the pointer', () => {
-      expect(rulerPoint({ x: 10, y: 80 }, tokens, false, 70, 28)).toEqual({ x: 35, y: 105 });
-      expect(rulerPoint({ x: 112, y: 104 }, tokens, false, 70, 28)).toEqual({ x: 100, y: 100 });
-      expect(rulerPoint({ x: 120, y: 100 }, tokens, false, 70, 28)).toEqual({ x: 130, y: 100 });
-      expect(rulerPoint({ x: -10, y: -80 }, [], false, 70, 28)).toEqual({ x: -35, y: -105 });
+    it('is picked on the middle of the nearest token under the pointer, else where the pointer is', () => {
+      expect(rulerEnd({ x: 112, y: 104 }, tokens, false, 28)).toEqual(end(100, 100));
+      expect(rulerEnd({ x: 120, y: 100 }, tokens, false, 28)).toEqual(end(130, 100));
+      expect(rulerEnd({ x: 10, y: 80 }, tokens, false, 28)).toEqual(end(10, 80));
+      expect(rulerEnd({ x: 112, y: 104 }, tokens, true, 28)).toEqual(end(112, 104, true));
     });
 
-    it('goes where the pointer is, measured freely', () => {
-      expect(rulerPoint({ x: 112, y: 104 }, tokens, true, 70, 28)).toEqual({ x: 112, y: 104 });
+    it('goes on the middle of its square, a token off the middle of its square too: whole squares', () => {
+      // A token placed freely, at 100,100, stands in the square whose middle is 105,105.
+      expect(placeEnds(end(100, 100), end(250, 30), 70)).toEqual([
+        { x: 105, y: 105 },
+        { x: 245, y: 35 },
+      ]);
+      expect(placeEnds(end(-10, -80), end(-10, -80), 70)[0]).toEqual({ x: -35, y: -105 });
+    });
+
+    it('stays where it is when measured freely, the other still on its square', () => {
+      expect(placeEnds(end(100, 100, true), end(250, 30), 70)).toEqual([
+        { x: 100, y: 100 },
+        { x: 245, y: 35 },
+      ]);
+    });
+
+    it('on a grid line, is in the square on it nearest the other end', () => {
+      // A token on Half grid between two squares, measured to a square on its right, then on its left.
+      expect(placeEnds(end(70, 35), end(245, 35), 70)[0]).toEqual({ x: 105, y: 35 });
+      expect(placeEnds(end(70, 35), end(-105, 35), 70)[0]).toEqual({ x: 35, y: 35 });
+      // On a corner, nearest along both.
+      expect(placeEnds(end(70, 70), end(-100, 300), 70)[0]).toEqual({ x: 35, y: 105 });
+      // Next to it: the same square, no way.
+      expect(
+        measureSquares(...placeEnds(end(70, 35), end(100, 35), 70), 'EACH_COUNTS_ONE', 70),
+      ).toBe(0);
+    });
+
+    it('with the other on a grid line too, goes the same way, keeping the squares between them', () => {
+      expect(placeEnds(end(70, 35), end(210, 35), 70)).toEqual([
+        { x: 105, y: 35 },
+        { x: 245, y: 35 },
+      ]);
+      expect(
+        measureSquares(...placeEnds(end(70, 35), end(140, 35), 70), 'EACH_COUNTS_ONE', 70),
+      ).toBe(1);
     });
   });
 
@@ -112,5 +148,30 @@ describe('distances', () => {
     // On a corner (Half grid) or anywhere in its square, the same.
     expect(movedSquares({ x: 70, y: 70 }, { x: 140, y: 210 }, 'EACH_COUNTS_ONE', 70)).toBe(2);
     expect(movedSquares({ x: 1, y: 1 }, { x: 69, y: 69 }, 'TRUE_DISTANCE', 70)).toBe(0);
+  });
+
+  it('counts half a square on Half grid the same either way', () => {
+    expect(movedSquares({ x: 35, y: 35 }, { x: 70, y: 35 }, 'EACH_COUNTS_ONE', 70)).toBe(0);
+    expect(movedSquares({ x: 35, y: 35 }, { x: 0, y: 35 }, 'EACH_COUNTS_ONE', 70)).toBe(0);
+    expect(movedSquares({ x: 35, y: 35 }, { x: 140, y: 35 }, 'EACH_COUNTS_ONE', 70)).toBe(1);
+    expect(movedSquares({ x: 35, y: 35 }, { x: -70, y: 35 }, 'EACH_COUNTS_ONE', 70)).toBe(1);
+  });
+
+  // The ruler from a token to a spot says what a drag of the token to that spot does, however tokens are placed.
+  it.each([
+    ['Free', { x: 52, y: 61 }, { x: 260, y: 130 }],
+    ['Half grid', { x: 70, y: 35 }, { x: 210, y: 140 }],
+    ['Half grid, to a square on the left', { x: 70, y: 35 }, { x: -35, y: 105 }],
+    ['Grid', { x: 35, y: 105 }, { x: 315, y: 35 }],
+  ])('and the ruler agree on %s', (_placement, token, spot) => {
+    for (const diagonals of ['EACH_COUNTS_ONE', 'ALTERNATE', 'TRUE_DISTANCE'] as const) {
+      const ruler = measureSquares(
+        ...placeEnds({ ...token, free: false }, { ...spot, free: false }, 70),
+        diagonals,
+        70,
+      );
+      expect(movedSquares(token, spot, diagonals, 70)).toBe(ruler);
+      expect(Number.isInteger(ruler) || diagonals === 'TRUE_DISTANCE').toBe(true);
+    }
   });
 });

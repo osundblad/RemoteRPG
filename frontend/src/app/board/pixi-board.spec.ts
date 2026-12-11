@@ -1581,6 +1581,32 @@ describe('PixiBoard', () => {
       expect(board.measureStarts()).toBe(1);
     });
 
+    it('shows a dot where a measure would start while the ruler is in hand, at once when it is taken', async () => {
+      const { board, app, host } = await measuring();
+      const aim = () => measuresOf(board).aimAt();
+
+      app.stage.emit('globalpointermove', pointer(10, 20));
+      expect(aim()).toEqual({ x: 35, y: 35 });
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Alt', altKey: true }));
+      expect(aim()).toEqual({ x: 10, y: 20 });
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Alt' }));
+      expect(aim()).toEqual({ x: 35, y: 35 });
+
+      pressBoard(app, pointer(10, 20));
+      expect(aim()).toBeNull(); // the measure's own end shows it now
+      app.stage.emit('pointerup', pointer(10, 20));
+
+      board.setTool('select');
+      expect(aim()).toBeNull();
+      app.stage.emit('globalpointermove', pointer(80, 20));
+      expect(aim()).toBeNull();
+      board.setTool('ruler');
+      expect(aim()).toEqual({ x: 105, y: 35 });
+
+      host.dispatchEvent(new Event('pointerleave'));
+      expect(aim()).toBeNull();
+    });
+
     it('measures freely with Alt rather than pinging, and snaps again when Alt is let go of', async () => {
       const { board, app, callbacks } = await measuring();
 

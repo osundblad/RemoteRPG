@@ -193,6 +193,13 @@ export class BoardPointer {
       this.parts.ruler.end();
       this.mode = 'none';
     }
+    // The ruler taken shows its dot at once (the held ruler key, say); another tool takes it away.
+    const pointer = this.eraser.pointerOnBoard;
+    if (this.viewer.tool === 'ruler' && pointer) {
+      this.parts.ruler.aim(pointer, false);
+    } else {
+      this.parts.ruler.stopAim();
+    }
   }
 
   /** Takes the viewer's measure away, under way or let go of (Escape). Whether there was one. */
@@ -493,7 +500,8 @@ export class BoardPointer {
       return; // the fingers zoom and pan (onTouchMove)
     }
     // Tracked with every tool, so a held eraser key shows what it would erase before the pointer moves again.
-    this.eraser.pointerOnBoard = this.view.toBoard(e.global);
+    const onBoard = this.view.toBoard(e.global);
+    this.eraser.pointerOnBoard = onBoard;
     this.viewer.shiftHeld = e.shiftKey;
     this.eraser.setAlt(e.altKey);
     if (this.eraser.active() && this.mode !== 'erase') {
@@ -510,6 +518,10 @@ export class BoardPointer {
       return;
     }
     const { tool, canDraw, isGm } = this.viewer;
+    // With the ruler in hand, a dot shows where a measure pressed here would start.
+    if (this.mode === 'none' && tool === 'ruler') {
+      this.parts.ruler.aim(onBoard, e.altKey);
+    }
     // While a wall chain is open the preview rubber-bands from the last point to the cursor, with no button held.
     if (this.mode === 'none' && isChainTool(tool) && this.segments.chaining) {
       this.segments.follow(e);
@@ -635,6 +647,7 @@ export class BoardPointer {
 
   private readonly onPointerLeave = (): void => {
     this.eraser.leave();
+    this.parts.ruler.stopAim();
   };
 
   /**
@@ -712,7 +725,7 @@ export class BoardPointer {
    * whether it took effect.
    */
   altChanged(alt: boolean): boolean {
-    if (this.mode === 'measure') {
+    if (this.mode === 'measure' || (this.mode === 'none' && this.viewer.tool === 'ruler')) {
       this.parts.ruler.altChanged(alt);
       return true;
     }

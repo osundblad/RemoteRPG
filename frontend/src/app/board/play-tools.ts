@@ -127,7 +127,7 @@ export class PlayTools {
   protected readonly rulerTitle = computed(() => {
     const key = this.settings.shortcuts().ruler;
     return [
-      `Ruler${key ? ` (${keyLabel(key)})` : ''}: drag to measure. The ends go to the middle of a square or a token;`,
+      `Ruler${key ? ` (${keyLabel(key)})` : ''}: drag to measure. The ends go to the middle of a square, or of a token's square;`,
       'hold Alt to measure freely.',
       key ? `Hold ${keyLabel(key)} and drag to measure with any tool.` : '',
       'Escape takes the measure away.',

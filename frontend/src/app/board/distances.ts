@@ -1,5 +1,4 @@
 import { DEFAULT_DISTANCES, Diagonals, Distances, SquareScale } from '../core/models/distances';
-import { snapToSquareCentres } from './geometry';
 
 /** A point on the board, in board pixels. */
 export interface BoardPoint {
@@ -88,22 +87,30 @@ export function squareOf(
   return map?.scale ?? distancesOf(distances).square;
 }
 
+/** A ruler's end as the pointer picks it: the middle of a token, or the pointer itself; {@code free} with Alt held. */
+export interface RulerEnd extends BoardPoint {
+  /** Kept where it is, rather than put on the middle of its square. */
+  free: boolean;
+}
+
+/** How near a grid line (in squares) a point counts as on it, as a token placed on Half grid is. */
+const ON_LINE = 0.001;
+
 /**
- * Where a ruler's end goes for a pointer at {@code point}: as it is with {@code free} (Alt held); else on the middle
- * of the token under it ({@code radius} pixels round its middle; the nearest of several), or on the middle of the
- * square it is in.
+ * Where a ruler's end is picked for a pointer at {@code point}: the middle of the token under it ({@code radius}
+ * pixels round its middle; the nearest of several), else the pointer itself. {@link placeEnds} then puts it on its
+ * square.
  */
-export function rulerPoint(
+export function rulerEnd(
   point: BoardPoint,
   tokens: readonly BoardPoint[],
   free: boolean,
-  square: number,
   radius: number,
-): BoardPoint {
+): RulerEnd {
   if (free) {
-    return { x: point.x, y: point.y };
+    return { x: point.x, y: point.y, free };
   }
-  let nearest: BoardPoint | null = null;
+  let nearest: BoardPoint = point;
   let nearestDistance = radius;
   for (const token of tokens) {
     const distance = Math.hypot(token.x - point.x, token.y - point.y);
@@ -112,12 +119,63 @@ export function rulerPoint(
       nearestDistance = distance;
     }
   }
-  return nearest ? { x: nearest.x, y: nearest.y } : snapToSquareCentres(point.x, point.y, square);
+  return { x: nearest.x, y: nearest.y, free };
+}
+
+/**
+ * Where the two ends of a measure go: each on the middle of the square it is in (a free one stays where it is), so a
+ * measure is whole squares. An end on a grid line (a token placed on Half grid) is in the square on that line nearest
+ * the other end, as a creature between squares is measured from the square nearest its target; when both are on
+ * lines, both go the same way, keeping the whole squares between them. The same for a token's drag (see
+ * {@link movedSquares}), so the ruler and a drag always agree.
+ */
+export function placeEnds(from: RulerEnd, to: RulerEnd, square: number): [BoardPoint, BoardPoint] {
+  const [fromX, toX] = placeAxis(from.x, from.free, to.x, to.free, square);
+  const [fromY, toY] = placeAxis(from.y, from.free, to.y, to.free, square);
+  return [
+    { x: fromX, y: fromY },
+    { x: toX, y: toY },
+  ];
+}
+
+/** {@link placeEnds} along one axis. */
+function placeAxis(
+  a: number,
+  aFree: boolean,
+  b: number,
+  bFree: boolean,
+  square: number,
+): [number, number] {
+  const aLine = !aFree && onLine(a, square);
+  const bLine = !bFree && onLine(b, square);
+  const place = (
+    value: number,
+    free: boolean,
+    line: boolean,
+    other: number,
+    otherLine: boolean,
+  ) => {
+    if (free) {
+      return value;
+    }
+    if (!line) {
+      return (Math.floor(value / square) + 0.5) * square;
+    }
+    const at = Math.round(value / square) * square;
+    return otherLine || other >= value ? at + square / 2 : at - square / 2;
+  };
+  return [place(a, aFree, aLine, b, bLine), place(b, bFree, bLine, a, aLine)];
+}
+
+function onLine(value: number, square: number): boolean {
+  const squares = value / square;
+  return Math.abs(squares - Math.round(squares)) < ON_LINE;
 }
 
 /**
  * How many squares a token went from where a drag of it started to where it lands: from the square it stood in to the
- * square it lands in, so a token that goes anywhere counts the squares it entered.
+ * square it lands in, put on their squares as the ruler's ends are ({@link placeEnds}), so a drag and the ruler from
+ * the token to the same spot say the same.
  */
 export function movedSquares(
   from: BoardPoint,
@@ -125,10 +183,6 @@ export function movedSquares(
   diagonals: Diagonals,
   square: number,
 ): number {
-  return measureSquares(
-    snapToSquareCentres(from.x, from.y, square),
-    snapToSquareCentres(to.x, to.y, square),
-    diagonals,
-    square,
-  );
+  const [a, b] = placeEnds({ ...from, free: false }, { ...to, free: false }, square);
+  return measureSquares(a, b, diagonals, square);
 }
