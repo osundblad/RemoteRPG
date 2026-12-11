@@ -1552,11 +1552,12 @@ test('Alt lands dragged tokens on half squares and snaps dragged objects, held f
   await expect.poll(async () => offGrid((await goblin()).x, 0, 35)).toBe(0);
   expect(offGrid((await goblin()).y, 0, 35)).toBe(0);
 
-  // The GM's Grid under Move: dragged without Alt, the token lands in the middle of a square.
-  await show(page, 'Play');
+  // The map's Grid placement, in Map › Grid: dragged without Alt, the token lands in the middle of a square.
+  await show(page, 'Map');
   const placement = page.getByRole('radiogroup', { name: 'Token placement' });
   await placement.getByText('Grid', { exact: true }).click();
   await expect(placement.getByRole('radio', { name: 'Grid', exact: true })).toBeChecked();
+  await show(page, 'Play');
   const placed = await goblin();
   const there = await centreOn(page, 'Goblin');
   await page.mouse.move(there.x, there.y);
