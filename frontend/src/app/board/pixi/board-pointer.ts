@@ -100,6 +100,11 @@ export class BoardPointer {
   /** A press on an object that is one of several selected: a drag moves them all, a click selects just it. */
   private groupPressId: string | null = null;
   private mode: Mode = 'none';
+  /**
+   * Whether the pointer is over a button on a measure's or template's plate (its eye or ×): a press there is the
+   * button's, so no dot shows where a measure or template would start, and the pointer is a hand.
+   */
+  private onPlateButton = false;
   /** Where the pointer last was (screen coordinates) while dragging or turning, to re-apply when Alt changes. */
   private dragPointer: Point | null = null;
   private destroyed = false;
@@ -364,15 +369,15 @@ export class BoardPointer {
    * not.
    */
   private readonly onAnyPress = (e: FederatedPointerEvent): void => {
-    if (
-      e.button === 0 &&
-      this.viewer.tool !== 'ruler' &&
-      !this.parts.measures.isEye(e.target) &&
-      !this.parts.templateLayer.isButton(e.target)
-    ) {
+    if (e.button === 0 && this.viewer.tool !== 'ruler' && !this.isPlateButton(e.target)) {
       this.parts.ruler.dropEnded();
     }
   };
+
+  /** Whether something the pointer is on is a button on a measure's or template's plate (an eye, a ×). */
+  private isPlateButton(target: unknown): boolean {
+    return this.parts.measures.isEye(target) || this.parts.templateLayer.isButton(target);
+  }
 
   private readonly onPointerDown = (e: FederatedPointerEvent): void => {
     if (this.mode === 'pinch') {
@@ -577,14 +582,27 @@ export class BoardPointer {
       return;
     }
     const { tool, canDraw, isGm } = this.viewer;
-    // With the ruler in hand, a dot shows where a measure pressed here would start.
+    const onButton = this.isPlateButton(e.target);
+    if (onButton !== this.onPlateButton) {
+      this.onPlateButton = onButton;
+      this.updateCursor();
+    }
+    // With the ruler in hand, a dot shows where a measure pressed here would start; none on a plate's button.
     if (this.mode === 'none' && tool === 'ruler') {
-      this.parts.ruler.aim(onBoard, e.altKey);
+      if (onButton) {
+        this.parts.ruler.stopAim();
+      } else {
+        this.parts.ruler.aim(onBoard, e.altKey);
+      }
     }
     // With a shape in hand, the dot shows where a template pressed here would start.
     const shape = templateShapeOf(tool);
     if (this.mode === 'none' && shape) {
-      this.parts.templates.aim(shape, onBoard, e.altKey);
+      if (onButton) {
+        this.parts.templates.stopAim();
+      } else {
+        this.parts.templates.aim(shape, onBoard, e.altKey);
+      }
     }
     // While a wall chain is open the preview rubber-bands from the last point to the cursor, with no button held.
     if (this.mode === 'none' && isChainTool(tool) && this.segments.chaining) {
@@ -715,6 +733,7 @@ export class BoardPointer {
   };
 
   private readonly onPointerLeave = (): void => {
+    this.onPlateButton = false;
     this.eraser.leave();
     this.parts.ruler.stopAim();
     this.parts.templates.stopAim();
@@ -748,10 +767,17 @@ export class BoardPointer {
     return doorAt(walls, this.view.toBoard(e.global), 10 / this.view.scale) ?? null;
   }
 
+  /**
+   * Sets the pointer's look for the tool in hand and what is under way. A plate's buttons get their hand here too,
+   * not from Pixi: Pixi only sets its cursors as the pointer moves onto and off things, and a hand set by it would be
+   * taken over by the tool's whenever this ran.
+   */
   updateCursor(): void {
     const { tool, canDraw, isGm } = this.viewer;
     let cursor = 'default';
-    if (this.mode === 'pan' || this.mode === 'wallDrag' || this.mode === 'strokeDrag') {
+    if (this.mode === 'none' && this.onPlateButton) {
+      cursor = 'pointer';
+    } else if (this.mode === 'pan' || this.mode === 'wallDrag' || this.mode === 'strokeDrag') {
       cursor = 'grabbing';
     } else if (
       this.mode === 'box' ||

@@ -1289,12 +1289,16 @@ The second row of the Play section places an area template, the area a spell or 
 - **Square**: from one corner to the opposite one.
 - **Line area**: a square wide, from where it starts to where it reaches; from a PC or NPC as a cone does.
 
-Sizes are whole squares, counted as the ruler counts them, so a template and the ruler always agree; hold **Alt** for
-any size, starting anywhere. **Shift** keeps a cone or line to the eight directions. A square is inside when the ruler
-counts it within the size (for a cone, also within its angle; for a line area, within its width), so with **Each counts
-1** a circle is a block of squares, and with **Alternate** or **True distance** something rounder. The squares inside
-are tinted in your color under the tokens, with their outline over the fog. Before you press, a dot shows where the
-template would start, or a ring round the PC or NPC it would start from.
+Sizes are whole squares, counted as the ruler counts them; hold **Alt** for any size, starting anywhere. **Shift**
+keeps a cone or line to the eight directions. A square is inside a cone when the ruler counts it within the size and at
+least half of it is within the cone's angle, or when the cone's middle runs through it, so a cone never misses the
+squares at its point. A line area is a square wide: it takes the squares whose middles it covers (along a grid line,
+the row below it or the column to its right). A circle with **Each counts 1** is measured straight, as with **True
+distance**, not as the ruler counts (that would make it a block of squares): it is round, taking the squares at least
+half inside it, as in D&D 5e. With **Alternate** it is an octagon, as the ruler counts. The squares inside are tinted
+in your color under the tokens, with their outline over the fog. Before you press, a dot shows where the template would
+start, or a ring round the PC or NPC it would start from; over the eye or **×** on a plate there is none, as a press
+there is the button's.
 
 The plate says what it is and how big, **Cone · 15 ft** with **3 squares**, and whom it catches: **2 PCs · 1 NPC**, or
 **Nobody inside**, counted again as tokens move. A PC or NPC is inside when any of its squares is, and gets a dashed

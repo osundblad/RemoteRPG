@@ -41,9 +41,22 @@ function area(template: Partial<Template> & Pick<Template, 'shape'>, rules = EAC
 
 describe('templateArea', () => {
   describe('a circle', () => {
-    it('catches what the ruler says is within its radius: a block, when each diagonal counts 1', () => {
-      // Round a grid corner, 2 squares: 4×4 squares, 3 m across in 1.5 m squares as a 3 m radius should be.
-      expect(picture(area({ shape: 'CIRCLE' }))).toEqual(['####', '####', '####', '####']);
+    it('is round when each diagonal counts 1: the squares at least half inside it, not a block', () => {
+      // Round a grid corner, 2 squares: the ruler counts the corner squares 2 away, but they are mostly outside.
+      expect(picture(area({ shape: 'CIRCLE' }))).toEqual(['.##.', '####', '####', '.##.']);
+      // 4 squares: as with true distance, where the ruler's count would make an 8×8 block.
+      const circle = area({ shape: 'CIRCLE', size: 4 });
+      expect(picture(circle)).toEqual(picture(area({ shape: 'CIRCLE', size: 4 }, TRUE)));
+      expect(picture(circle)).toEqual([
+        '..####..',
+        '.######.',
+        '########',
+        '########',
+        '########',
+        '########',
+        '.######.',
+        '..####..',
+      ]);
     });
 
     it('is an octagon when every other diagonal counts 2, and with true distance', () => {
@@ -112,6 +125,36 @@ describe('templateArea', () => {
       );
       expect(Math.max(...cone.squares.map((s) => s.col))).toBe(13);
     });
+
+    it('never misses the square at its point, from the middle of a side at any angle', () => {
+      const side = at(10, 10.5); // the middle of the left side of square (10, 10)
+      for (const degrees of [-60, -45, -30, -15, 15, 30, 45, 60]) {
+        const toward = {
+          x: side.x + Math.cos((degrees * Math.PI) / 180) * 5 * S,
+          y: side.y + Math.sin((degrees * Math.PI) / 180) * 5 * S,
+        };
+        for (const rules of [EACH, ALTERNATE, TRUE]) {
+          const cone = area({ shape: 'CONE', origin: side, toward, size: 4 }, rules);
+          expect(cone.keys.has('10,10'), `${degrees}° ${rules.diagonals}`).toBe(true);
+        }
+      }
+      // Pointing the other way, the square on the other side of it.
+      expect(
+        area({ shape: 'CONE', origin: side, toward: at(0, 7), size: 4 }).keys.has('9,10'),
+      ).toBe(true);
+    });
+
+    it('takes both squares at its point when it points along a grid line, as from a 2×2 token', () => {
+      const cone = area({ shape: 'CONE', origin: at(10, 10), toward: at(20, 10), size: 4 });
+      expect(cone.keys.has('10,9')).toBe(true);
+      expect(cone.keys.has('10,10')).toBe(true);
+      expect(picture(cone)).toEqual(['...#', '####', '####', '...#']);
+      // A 2×2 ogre's side has its middle on a grid corner: its breath starts right beside it.
+      const ogre = { ...at(11, 11), size: 2, tokenId: 'ogre' };
+      const breath = area({ shape: 'CONE', origin: ogre, toward: at(20, 11), size: 3 });
+      expect(breath.keys.has('12,10')).toBe(true);
+      expect(breath.keys.has('12,11')).toBe(true);
+    });
   });
 
   describe('a line area', () => {
@@ -129,6 +172,32 @@ describe('templateArea', () => {
     it('goes the way it points, and nowhere behind', () => {
       const line = area({ shape: 'LINE', origin: at(10, 10.5), toward: at(0, 10.5), size: 2 });
       expect(line.squares.map((s) => s.col).sort()).toEqual([8, 9]);
+    });
+
+    it('takes one row along a grid line, the one below, and as many squares as its size', () => {
+      // From a corner, and from the middle of a top side: never the half of two rows.
+      const fromCorner = area({ shape: 'LINE', origin: at(10, 10), toward: at(20, 10), size: 4 });
+      expect(fromCorner.squares).toEqual([0, 1, 2, 3].map((i) => ({ col: 10 + i, row: 10 })));
+      const fromSide = area({ shape: 'LINE', origin: at(10.5, 10), toward: at(20, 10), size: 4 });
+      expect(fromSide.squares).toEqual([1, 2, 3, 4].map((i) => ({ col: 10 + i, row: 10 })));
+      // Down a grid line: the column to the right.
+      const down = area({ shape: 'LINE', origin: at(10, 10), toward: at(10, 20), size: 3 });
+      expect(down.squares).toEqual([0, 1, 2].map((i) => ({ col: 10, row: 10 + i })));
+      for (const rules of [ALTERNATE, TRUE]) {
+        expect(
+          area({ shape: 'LINE', origin: at(10, 10), toward: at(20, 10), size: 4 }, rules).squares,
+        ).toHaveLength(4);
+      }
+    });
+
+    it('starts at its point at an angle, and leaves no gap along it', () => {
+      const side = at(10, 10.5);
+      const toward = { x: side.x + Math.cos(-Math.PI / 6) * 5 * S, y: side.y - 0.5 * 5 * S };
+      const line = area({ shape: 'LINE', origin: side, toward, size: 5 });
+      expect(line.keys.has('10,10')).toBe(true);
+      // A square in every column it crosses.
+      const cols = new Set(line.squares.map((s) => s.col));
+      expect([...cols].sort((a, b) => a - b)).toEqual([10, 11, 12, 13, 14]);
     });
 
     it('is as long as it really is with true distance', () => {
@@ -198,6 +267,12 @@ describe('templateSize', () => {
     expect(templateSize('CONE', dragon, at(14.5, 11.5), EACH, S, false)).toBe(2);
   });
 
+  it('sizes a circle as far as the pointer really is when each diagonal counts 1, as it is round', () => {
+    // Two and a half squares along a diagonal: the ruler counts 3, the circle reaches 3.5.
+    expect(templateSize('CIRCLE', at(10, 10), at(12.5, 12.5), EACH, S, false)).toBe(4);
+    expect(templateSize('CONE', at(10, 10), at(12.5, 12.5), EACH, S, false)).toBe(3);
+  });
+
   it('rounds true distance to whole squares, and takes it as it is with Alt', () => {
     expect(templateSize('CIRCLE', at(10, 10), at(12, 12), TRUE, S, false)).toBe(3);
     expect(templateSize('CIRCLE', at(10, 10), at(12, 10), EACH, S, true)).toBeCloseTo(2);
@@ -227,14 +302,14 @@ describe('tokensInside', () => {
     ({ id, type: 'NPC', ...at(x, y), size }) as Pick<Token, 'id' | 'type' | 'x' | 'y' | 'size'>;
 
   it('takes those with any square of their footprint in the area, but the one it starts from', () => {
-    const circle = area({ shape: 'CIRCLE', size: 2 }); // columns and rows 8 to 11
+    const circle = area({ shape: 'CIRCLE', size: 2 }); // columns and rows 8 to 11, less the corners
     const inside = tokensInside(
       circle,
       [
         token('orc', 9.5, 9.5),
         token('far', 15.5, 15.5),
-        // A 3×3 ogre whose corner square (11, 11) is in.
-        token('ogre', 12.5, 12.5, 3),
+        // A 3×3 ogre whose corner square (11, 10) is in.
+        token('ogre', 12.5, 11.5, 3),
         token('caster', 10.5, 10.5),
       ],
       'caster',

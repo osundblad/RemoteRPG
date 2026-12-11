@@ -171,10 +171,12 @@ export function eyeOf(
   return mine && view.ended ? 'button' : 'hidden';
 }
 
-/** Makes a part of the plate a round button: a press on it starts no measure, pan or ping beneath it. */
+/**
+ * Makes a part of the plate a round button: a press on it starts no measure, pan or ping beneath it. The board's
+ * pointer gives it a hand as the pointer comes onto it (BoardPointer.updateCursor).
+ */
 function button(part: Container, pressed: () => void): void {
   part.hitArea = new Circle(BUTTON_SIZE / 2, BUTTON_SIZE / 2, BUTTON_SIZE / 2 + 2);
-  part.cursor = 'pointer';
   part.on('pointerdown', (e: FederatedPointerEvent) => e.stopPropagation());
   part.on('pointertap', (e: FederatedPointerEvent) => {
     e.stopPropagation();

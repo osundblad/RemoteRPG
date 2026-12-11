@@ -16,6 +16,7 @@ import type { BoardCallbacks } from './pixi/board-api';
 import { GRID_SIZE } from './pixi/board-context';
 import type { Eraser } from './pixi/eraser';
 import { MeasureLayer, MY_MEASURE } from './pixi/measure-layer';
+import type { Plate } from './pixi/plate';
 import { MY_TEMPLATE, TemplateActions, TemplateLayer } from './pixi/template-layer';
 import type { NoteLayer } from './pixi/note-layer';
 import type { ObjectLayer } from './pixi/object-layer';
@@ -1946,6 +1947,52 @@ describe('PixiBoard', () => {
       board.dropMyTemplate();
       expect(templatesOf(board).get(MY_TEMPLATE)).toBeUndefined();
       expect(callbacks.template).not.toHaveBeenCalled();
+    });
+
+    it('shows no dot where the next would start over a plate’s ×, but a hand, and the × takes it away', async () => {
+      const { board, app, callbacks, drag } = await placing('circle-area');
+      const measures = (board as unknown as { measures: MeasureLayer }).measures;
+      drag([70, 70], [210, 70]);
+      const close = (
+        templatesOf(board) as unknown as { templates: Map<string, { plate: Plate }> }
+      ).templates.get(MY_TEMPLATE)!.plate.close;
+      const onClose = (x: number) => pointer(x, 300, { target: close });
+
+      app.stage.emit('globalpointermove', pointer(400, 300));
+      expect(measures.aimAt()).not.toBeNull();
+      expect(app.canvas.style.cursor).toBe('crosshair');
+
+      app.stage.emit('globalpointermove', onClose(401));
+      expect(measures.aimAt()).toBeNull();
+      expect(app.canvas.style.cursor).toBe('pointer');
+
+      // A press on it is its own (Pixi stops it there): it places nothing, and its tap takes the template away.
+      callbacks.template.mockClear();
+      app.stage.emit('pointerdowncapture', onClose(401));
+      app.stage.emit('globalpointermove', onClose(402));
+      close.emit('pointertap', onClose(402));
+      app.stage.emit('pointerup', onClose(402));
+      expect(callbacks.template).toHaveBeenCalledExactlyOnceWith('m1', null, true, false);
+      expect(templatesOf(board).get(MY_TEMPLATE)).toBeUndefined();
+      expect(measures.aimAt()).toBeNull();
+      expect(app.canvas.style.cursor).toBe('pointer');
+
+      app.stage.emit('globalpointermove', pointer(300, 300));
+      expect(measures.aimAt()).not.toBeNull();
+      expect(app.canvas.style.cursor).toBe('crosshair');
+    });
+
+    it('shows no dot over the eye on a measure’s plate with the ruler in hand either', async () => {
+      const { board, app } = await placing('ruler');
+      const measures = (board as unknown as { measures: MeasureLayer }).measures;
+      app.stage.emit('globalpointermove', pointer(400, 300));
+      expect(measures.aimAt()).not.toBeNull();
+      const eye = { eye: 'the eye' };
+      vi.spyOn(measures, 'isEye').mockImplementation((target) => target === eye);
+
+      app.stage.emit('globalpointermove', pointer(401, 300, { target: eye as never }));
+      expect(measures.aimAt()).toBeNull();
+      expect(app.canvas.style.cursor).toBe('pointer');
     });
   });
 
