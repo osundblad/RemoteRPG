@@ -224,7 +224,7 @@ export const TEMPLATE_BUTTONS: readonly ToolButton[] = [
     label: 'Circle',
     icon: 'area-circle',
     title:
-      'Circle: drag from its centre, on a corner of the grid, out to its radius. Pressed on a PC or NPC, it grows out from its squares',
+      'Circle: drag from its centre, on a corner of the grid, out to its radius. Pressed on a PC or NPC, it is round its middle and reaches its size beyond its edge',
     hint: 'drag from the centre to the radius.',
   },
   {
@@ -232,7 +232,7 @@ export const TEMPLATE_BUTTONS: readonly ToolButton[] = [
     label: 'Cone',
     icon: 'area-cone',
     title:
-      'Cone: drag from its point, on a corner of the grid or the middle of a side, toward where it reaches. Pressed on a PC or NPC, it starts at the edge of its squares',
+      'Cone: drag from its point, on a corner of the grid or the middle of a side, toward where it reaches. Pressed on a PC or NPC, it starts on its edge, the way you drag',
     hint: 'drag from its point to where it reaches.',
   },
   {
@@ -247,7 +247,7 @@ export const TEMPLATE_BUTTONS: readonly ToolButton[] = [
     label: 'Line area (lightning bolt)',
     icon: 'area-line',
     title:
-      'Line area (lightning bolt): a square wide, dragged from where it starts to where it reaches. Pressed on a PC or NPC, it starts at the edge of its squares',
+      'Line area (lightning bolt): a square wide, dragged from where it starts to where it reaches. Pressed on a PC or NPC, it starts on its edge, the way you drag',
     hint: 'drag from where it starts to where it reaches.',
   },
 ];
