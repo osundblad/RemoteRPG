@@ -1198,8 +1198,10 @@ from maps that are hidden from them.
 The **Ruler**, after **Move** in the Play section of the left menu (shortcut `T`), measures how far it is from one spot
 to another: drag from the one to the other. A line in your color follows the pointer, and a plate at its end says how
 far, **35 ft** with **7 squares** beside it (only the squares when the campaign gives no unit). The ends go to the
-middle of a square, or to the middle of a token under the pointer; hold **Alt** to measure freely. There are no
-waypoints: a measure is a straight line.
+middle of a square, a token under the pointer counting from the square it stands in, so a measure is whole squares; a
+token between squares (on **Half** grid) counts from the one of them nearest the other end. Before you press, a dot
+shows where the measure would start. Hold **Alt** to measure freely. There are no waypoints: a measure is a straight
+line.
 
 - **With any tool.** Hold `T` and drag to measure without putting down the tool in hand: let go of `T` and you have it
   back, with the measure still showing. A short press of `T` takes up the ruler and keeps it.
@@ -1209,7 +1211,8 @@ waypoints: a measure is a straight line.
   GM's are the GM's own: a slashed eye on the plate says the players do not see it. Press the eye on a finished measure
   to show it to them. Nobody gets measures from a map hidden from them.
 - **A dragged PC or NPC** shows how far it went: a dot in the square it started in, a thin line to it, and the
-  distance above it, counted from that square to the one it lands in. Everybody who sees the drag sees it.
+  distance above it, counted from that square to the one it lands in, as the ruler counts, so the two always agree.
+  Everybody who sees the drag sees it.
 
 Measures are not undone with Ctrl+Z, and are left out of the hand-drawn picture and the map files. How long a square
 is, and how diagonal steps count, the GM sets for the campaign under [Distances](#distances-gm), and for a map of

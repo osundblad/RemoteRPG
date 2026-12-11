@@ -274,6 +274,35 @@ describe('MeasureLayer', () => {
     expect(measures.get(MY_MEASURE)).toBeUndefined();
   });
 
+  it("draws the ruler's dot where a measure would start, under the measures, until it is taken away", () => {
+    const { measures, scheduler, setContext } = layer();
+    const dot = measures.layer.children[0];
+    measures.set(MY_MEASURE, measure({ name: '' }));
+    scheduler.request.mockClear();
+
+    measures.setAim({ x: 105, y: 35 }, '#3366ff');
+    expect(scheduler.request).toHaveBeenCalledTimes(1);
+    measures.setAim({ x: 105, y: 35 }, '#3366ff'); // where it is: nothing to draw again
+    expect(scheduler.request).toHaveBeenCalledTimes(1);
+    measures.draw();
+    expect(measures.aimAt()).toEqual({ x: 105, y: 35 });
+    expect(dot.visible).toBe(true);
+    expect(measures.layer.getChildIndex(dot)).toBe(0);
+
+    setContext(null); // no map shown
+    measures.draw();
+    expect(dot.visible).toBe(false);
+
+    setContext(CONTEXT);
+    measures.setAim(null, '');
+    measures.draw();
+    expect(dot.visible).toBe(false);
+
+    measures.setAim({ x: 105, y: 35 }, '#3366ff');
+    measures.dropAll();
+    expect(measures.aimAt()).toBeNull();
+  });
+
   it('stops its timers when the board is destroyed', () => {
     const { measures, scheduler } = layer();
     measures.set('p-alice', measure({ ended: true }));
