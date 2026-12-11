@@ -354,7 +354,9 @@ public class ArchiveService {
             handout.setImageId(entry.imageId() == null ? null : imageIds.get(entry.imageId()));
             handout.setToAll(entry.toAll());
             handout.setRevealed(entry.revealed() && entry.toAll());
-            handout.setShownAt(entry.shownAt());
+            if (entry.shownAt() != null) {
+                handout.markShown(entry.shownAt());
+            }
             if (entry.createdAt() != null) {
                 handout.setCreatedAt(entry.createdAt());
             }
