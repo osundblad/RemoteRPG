@@ -27,4 +27,23 @@ describe('App', () => {
     await expect(answer).resolves.toBe(true);
     expect(root.querySelector('[role=dialog]')).toBeNull();
   });
+
+  it("keeps the browser's menu shut on the app while it runs, but in text fields", () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const field = document.createElement('input');
+    document.body.append(field);
+    const rightClick = (target: Element) => {
+      const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      target.dispatchEvent(menu);
+      return menu.defaultPrevented;
+    };
+
+    expect(rightClick(fixture.nativeElement as HTMLElement)).toBe(true);
+    expect(rightClick(field)).toBe(false);
+    fixture.destroy();
+    expect(rightClick(document.body)).toBe(false);
+    field.remove();
+  });
 });

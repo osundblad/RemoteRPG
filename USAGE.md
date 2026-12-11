@@ -144,6 +144,10 @@ Your name at the right end of the top bar opens a menu with what is seldom neede
 board is connected nothing says so; when the connection is lost, **Reconnecting...** shows in the top bar until it
 is back.
 
+A right-click does what RemoteRPG gives it (the board's menus, the states ring, a roll from a sheet) or nothing: the
+browser's own menu opens only in text fields, on links and on text you selected first, for pasting, opening a link in
+a new tab or copying. **Shift+right-click** opens it anywhere.
+
 ### The PC/NPC panel
 
 ![The PC/NPC list: the NPC filter's eye (shown NPCs) and crossed-out eye (hidden ones), and a PC with the slashed eye of inactive vision](help/npc-filter.jpg "mock small")
