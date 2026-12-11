@@ -290,12 +290,17 @@ describe('CharacterSheetPanel', () => {
       expect(sheetRoll).toHaveBeenCalledTimes(1);
     });
 
-    it('leaves a right-click to the browser when the campaign offers no choice', async () => {
+    it("rolls at once on a right-click when the campaign offers no choice, keeping the browser's menu shut", async () => {
       const { root } = await create();
 
       expect(button(root, 'Broadsword').title).toBe('Roll Broadsword (55)');
-      expect(rightClick(button(root, 'Broadsword')).defaultPrevented).toBe(false);
-      expect(sheetRoll).not.toHaveBeenCalled();
+      expect(rightClick(button(root, 'Broadsword')).defaultPrevented).toBe(true);
+      rightClick(button(root, 'STR'));
+
+      expect(sheetRoll.mock.calls).toEqual([
+        ['t1', 'SKILL', 'Broadsword'],
+        ['t1', 'STAT', 's1'],
+      ]);
     });
   });
 

@@ -643,13 +643,12 @@ export class CharacterSheetPanel {
 
   /**
    * A right-click (or Shift+click) on a skill or stat: opens the ring of difficulties at the pointer, keeping the
-   * browser's menu from opening. Without a choice to make, a right-click is the browser's and a Shift+click rolls.
+   * browser's menu from opening. Without a choice to make (no difficulties, no modifier), it rolls as a click does.
    */
   protected choose(kind: 'SKILL' | 'STAT', { name, event }: RollChoiceAsked): void {
     const label = kind === 'STAT' ? (this.stats().find((s) => s.id === name)?.name ?? name) : name;
-    if (this.rings.openFor({ tokenId: this.token().id, kind, name, label, ...ringPoint(event) })) {
-      event.preventDefault();
-    } else if (event.type === 'click') {
+    event.preventDefault();
+    if (!this.rings.openFor({ tokenId: this.token().id, kind, name, label, ...ringPoint(event) })) {
       this.roll(kind, name);
     }
   }
