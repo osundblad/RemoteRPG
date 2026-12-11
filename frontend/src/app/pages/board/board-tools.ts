@@ -1,4 +1,4 @@
-import { computed, inject, linkedSignal, signal } from '@angular/core';
+import { computed, effect, inject, linkedSignal, signal } from '@angular/core';
 import { toolDisplay } from '../../board/tool-buttons';
 import { Tool } from '../../board/pixi-board';
 import { EraserTool, isEraser, otherEraser } from '../../board/pixi/tools';
@@ -6,7 +6,16 @@ import { BoardStore } from '../../core/board.store';
 import type { Stroke, Wall, WallCap, WallThickness } from '../../core/models';
 import { DrawingCommands } from '../../core/commands/drawing-commands';
 import { SettingsService } from '../../core/settings.service';
+import { readJson, writeJson } from '../../core/storage';
 import { BoardUndo } from './board-undo';
+
+/** Where this browser keeps the wall end picked last. */
+const WALL_CAP_KEY = 'rrpg.wallCap';
+const WALL_CAPS: readonly WallCap[] = ['BUTT', 'ROUND', 'SQUARE'];
+
+function isWallCap(value: unknown): value is WallCap {
+  return WALL_CAPS.includes(value as WallCap);
+}
 
 /** Tools only the GM's own view offers. */
 const GM_TOOLS: readonly Tool[] = [
@@ -93,8 +102,11 @@ export class BoardTools {
   readonly wallColor = signal(this.settings.wallPaletteColors()[0]);
   /** GM only: how thick new walls are drawn; thin, as walls were before they had a thickness, until another is picked. */
   readonly wallThickness = signal<WallThickness>('THIN');
-  /** GM only: how new walls' free ends are drawn; round, as walls were before they had ends of their own. */
-  readonly wallCap = signal<WallCap>('ROUND');
+  /**
+   * GM only: how new walls' free ends are drawn, as picked last in this browser; until one is picked, flat, half the
+   * wall's width past the end (square).
+   */
+  readonly wallCap = signal<WallCap>(readJson(WALL_CAP_KEY, isWallCap, 'SQUARE'));
   /** The ids of the walls selected with the wall select tool; none again whenever another tool is taken. */
   private readonly selectedWallIds = linkedSignal<Tool, readonly string[]>({
     source: () => this.tool(),
@@ -125,6 +137,19 @@ export class BoardTools {
   readonly selectedStrokeIdsShown = computed(() => this.selectedStrokes().map((s) => s.id));
   /** The drawings copied with the line select tool (Ctrl+C), to paste (Ctrl+V); none at first. */
   readonly copiedStrokes = signal<readonly Stroke[]>([]);
+
+  constructor() {
+    // A wall end picked is kept in this browser. The one read back is not written again, so the default stays the
+    // default until the GM picks one.
+    let kept = this.wallCap();
+    effect(() => {
+      const cap = this.wallCap();
+      if (cap !== kept) {
+        kept = cap;
+        writeJson(WALL_CAP_KEY, cap);
+      }
+    });
+  }
 
   /** A drawing clicked with the line select tool, as {@link selectWall} does with walls. */
   selectStroke(id: string | null, add: boolean): void {

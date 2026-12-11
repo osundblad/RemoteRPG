@@ -42,6 +42,30 @@ describe('BoardTools', () => {
     return { tools, store, undo, playersDraw, tokenSnap, viewAsPlayers };
   }
 
+  describe('the wall end', () => {
+    it("is flat, half the wall's width past the end, until one is picked in this browser", () => {
+      const { tools } = setup(true);
+      TestBed.tick();
+
+      expect(tools.wallCap()).toBe('SQUARE');
+      expect(localStorage.getItem('rrpg.wallCap')).toBeNull(); // the default is not kept as a pick
+    });
+
+    it('is kept in this browser once picked, for the next board', () => {
+      const { tools } = setup(true);
+      tools.wallCap.set('ROUND');
+      TestBed.tick();
+
+      expect(localStorage.getItem('rrpg.wallCap')).toBe('"ROUND"');
+      expect(TestBed.runInInjectionContext(() => new BoardTools()).wallCap()).toBe('ROUND');
+    });
+
+    it('is the default again when what is kept is no wall end', () => {
+      localStorage.setItem('rrpg.wallCap', '"ZIGZAG"');
+      expect(setup(true).tools.wallCap()).toBe('SQUARE');
+    });
+  });
+
   describe('the walls selected with the wall select tool', () => {
     function withWalls() {
       const made = setup(true);
