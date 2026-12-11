@@ -164,11 +164,11 @@ function rawSize(
   const row = Math.floor(p.y);
   const trueDistance = measuredStraight(rules.diagonals);
   if (shape === 'CIRCLE' && origin.size) {
-    const box = footprintBox(origin, square);
     if (free || trueDistance) {
-      const far = distanceToBox(p, box);
+      const far = Math.hypot(p.x - origin.x / square, p.y - origin.y / square) - origin.size / 2;
       return free ? far : Math.round(far);
     }
+    const box = footprintBox(origin, square);
     return squaresBetween(
       boxSteps(col, box.left, box.right),
       boxSteps(row, box.top, box.bottom),
@@ -190,7 +190,7 @@ function rawSize(
  * ruler counts it within the size instead (1, 2, 1...: Pathfinder's), so a circle is an octagon. A cone (its angle the
  * campaign's) also takes the squares its middle line runs through, so it never misses those at its point. A line area,
  * a square wide, takes the squares whose middles it covers (along a grid line, half of each row on either side: both).
- * A circle from a token grows out from its footprint, whose own squares it leaves out.
+ * An area from a PC or NPC never takes the squares the token stands on.
  */
 export function templateArea(
   template: Template,
@@ -215,10 +215,10 @@ export function templateArea(
           continue; // the token's own squares
         }
         const inside = trueDistance
-          ? covered(col, row, (x, y) =>
-              box
-                ? outside(x, y, box) && distanceToBox({ x, y }, box) <= size + EPS
-                : Math.hypot(x - point.x, y - point.y) <= size + EPS,
+          ? covered(
+              col,
+              row,
+              (x, y) => Math.hypot(x - point.x, y - point.y) <= radius(template) + EPS,
             )
           : steps(col, row, point, box, rules.diagonals) <= size + EPS;
         if (inside) {
@@ -231,8 +231,8 @@ export function templateArea(
   const apex =
     shape === 'SQUARE' ? { x: origin.x, y: origin.y } : apexOf(origin, template.toward, square);
   const a = { x: apex.x / square, y: apex.y / square };
-  const dx = template.toward.x / square - a.x;
-  const dy = template.toward.y / square - a.y;
+  const dx = template.toward.x - origin.x;
+  const dy = template.toward.y - origin.y;
   if (shape === 'SQUARE') {
     const x1 = dx >= 0 ? a.x : a.x - size;
     const y1 = dy >= 0 ? a.y : a.y - size;
@@ -252,9 +252,9 @@ export function templateArea(
     }
     return result(squares, apex);
   }
-  const length = Math.hypot(dx, dy);
-  const ux = length > EPS ? dx / length : 1;
-  const uy = length > EPS ? dy / length : 0;
+  const { ux, uy } = heading(template);
+  // The token it starts from stands on its own squares, which are not in it.
+  const box = origin.size ? footprintBox(origin, square) : null;
   const cosHalf = Math.cos(halfAngle(rules.coneDegrees));
   const withinAngle = (x: number, y: number) => {
     const vx = x - a.x;
@@ -289,7 +289,8 @@ export function templateArea(
         squaresBetween(pointSteps(a.x, col), pointSteps(a.y, row), rules.diagonals) <= size + EPS;
       const inside =
         shape === 'CONE' ? covered(col, row, withinAngle) || onAxis(col, row) : onLine(col, row);
-      if (near && inside) {
+      const own = box && col >= box.left && col <= box.right && row >= box.top && row <= box.bottom;
+      if (near && inside && !own) {
         add(col, row);
       }
     }
@@ -298,29 +299,34 @@ export function templateArea(
 }
 
 /**
- * Where a cone or line area has its point: where it was pressed, or, from a token, on the edge of its footprint the
- * way it points (the middle of a side, or a corner when it points nearer a diagonal).
+ * Where a cone or line area has its point: where it was pressed, or, from a PC or NPC, on its edge the way it points:
+ * half its squares across from its middle (half a square for a token of one square, one for one of 2×2), wherever the
+ * token stands and whatever the map snaps to.
  */
 export function apexOf(origin: TemplateOrigin, toward: BoardPoint, square: number): BoardPoint {
   if (!origin.size) {
     return { x: origin.x, y: origin.y };
   }
-  const box = footprintBox(origin, square);
-  const cx = ((box.left + box.right + 1) / 2) * square;
-  const cy = ((box.top + box.bottom + 1) / 2) * square;
+  const { ux, uy } = heading({ origin, toward });
   const half = (origin.size / 2) * square;
-  const angle = Math.atan2(toward.y - cy, toward.x - cx);
-  // Eight ways round: the sides' middles and the corners.
-  const eighth = Math.round(angle / (Math.PI / 4));
-  const sx = Math.round(Math.cos(eighth * (Math.PI / 4)));
-  const sy = Math.round(Math.sin(eighth * (Math.PI / 4)));
-  return { x: cx + sx * half, y: cy + sy * half };
+  return { x: origin.x + ux * half, y: origin.y + uy * half };
+}
+
+/**
+ * Which way a cone or line area points, as a unit step: from where it was pressed (a PC's or NPC's middle) toward the
+ * point it reaches; to the right when the two are one.
+ */
+export function heading(template: Pick<Template, 'origin' | 'toward'>): { ux: number; uy: number } {
+  const dx = template.toward.x - template.origin.x;
+  const dy = template.toward.y - template.origin.y;
+  const length = Math.hypot(dx, dy);
+  return length > EPS ? { ux: dx / length, uy: dy / length } : { ux: 1, uy: 0 };
 }
 
 /**
  * An area's real shape, as the points round its edge in board pixels: a circle round its centre (from a PC or NPC,
- * round its footprint, the corners rounded), a cone from its point at the campaign's angle, a square from corner to
- * corner, a line area a square wide from its point. It is the outline drawn; where tokens are not put on the squares,
+ * round its middle, as far beyond its edge as its size), a cone from its point at the campaign's angle, a square from
+ * corner to corner, a line area a square wide from its point. It is the outline drawn; where tokens are not put on the squares,
  * a PC or NPC is inside when it overlaps it ({@link tokensTouched}).
  */
 export function templateShape(
@@ -331,21 +337,7 @@ export function templateShape(
   const { shape, origin } = template;
   const reach = template.size * square;
   if (shape === 'CIRCLE') {
-    if (!origin.size) {
-      return arc(origin, reach, 0, 2 * Math.PI, CIRCLE_POINTS);
-    }
-    const box = footprintBox(origin, square);
-    const left = box.left * square;
-    const top = box.top * square;
-    const right = (box.right + 1) * square;
-    const bottom = (box.bottom + 1) * square;
-    const quarter = CIRCLE_POINTS / 4;
-    return [
-      ...arc({ x: right, y: bottom }, reach, 0, Math.PI / 2, quarter),
-      ...arc({ x: left, y: bottom }, reach, Math.PI / 2, Math.PI, quarter),
-      ...arc({ x: left, y: top }, reach, Math.PI, 1.5 * Math.PI, quarter),
-      ...arc({ x: right, y: top }, reach, 1.5 * Math.PI, 2 * Math.PI, quarter),
-    ];
+    return arc(origin, radius(template) * square, 0, 2 * Math.PI, CIRCLE_POINTS);
   }
   const apex =
     shape === 'SQUARE' ? { x: origin.x, y: origin.y } : apexOf(origin, template.toward, square);
@@ -361,14 +353,13 @@ export function templateShape(
       { x, y: y + reach },
     ];
   }
-  const angle = Math.hypot(dx, dy) > EPS ? Math.atan2(dy, dx) : 0;
+  const { ux, uy } = heading(template);
   if (shape === 'CONE') {
+    const angle = Math.atan2(uy, ux);
     const half = halfAngle(rules.coneDegrees);
     const steps = Math.max(4, Math.ceil((CIRCLE_POINTS * half) / Math.PI));
     return [apex, ...arc(apex, reach, angle - half, angle + half, steps)];
   }
-  const ux = Math.cos(angle);
-  const uy = Math.sin(angle);
   const hx = (-uy * LINE_WIDTH * square) / 2;
   const hy = (ux * LINE_WIDTH * square) / 2;
   return [
@@ -413,6 +404,14 @@ export function tokensInside<T extends Pick<Token, 'id' | 'x' | 'y' | 'size'>>(
         area.keys.has(squareKey(Math.floor(centre.x / square), Math.floor(centre.y / square))),
       ),
   );
+}
+
+/**
+ * How far a circle reaches from its centre, in squares: its size, and from a PC or NPC half the token's squares across
+ * besides, as it reaches its size beyond the token's edge.
+ */
+function radius(template: Template): number {
+  return template.size + (template.origin.size ?? 0) / 2;
 }
 
 /**
@@ -541,16 +540,6 @@ function steps(
         diagonals,
       )
     : squaresBetween(pointSteps(point.x, col), pointSteps(point.y, row), diagonals);
-}
-
-function distanceToBox(p: BoardPoint, box: Box): number {
-  const dx = Math.max(box.left - p.x, 0, p.x - (box.right + 1));
-  const dy = Math.max(box.top - p.y, 0, p.y - (box.bottom + 1));
-  return Math.hypot(dx, dy);
-}
-
-function outside(x: number, y: number, box: Box): boolean {
-  return x < box.left || x > box.right + 1 || y < box.top || y > box.bottom + 1;
 }
 
 /** Whether at least half of a square is inside a shape, tried at points spread evenly over it. */
