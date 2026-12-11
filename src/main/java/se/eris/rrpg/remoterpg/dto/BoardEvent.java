@@ -36,7 +36,8 @@ import java.util.UUID;
 public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenId, boolean settled, StrokeDto stroke,
                          UUID strokeId, List<StrokeDto> strokes, ParticipantDto participant, SessionSettings settings, WallDto wall,
                          UUID wallId, FogUpdate fogUpdate, List<GlowDto> glows, MapDto map, GmView gmView,
-                         NoteDto note, UUID noteId, PingDto ping, MeasureDto measure, MapObjectDto object,
+                         NoteDto note, UUID noteId, PingDto ping, MeasureDto measure, TemplateDto template,
+                         MapObjectDto object,
                          UUID objectId,
                          FloorDto floor, UUID floorId,
                          List<CampaignStateDto> states, HitPointsDto hitPoints, List<CampaignStatDto> stats,
@@ -270,6 +271,14 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
     /** Somebody measures with the ruler on a map, or takes a measure away; shown a while and never stored. */
     public static BoardEvent measured(UUID mapId, MeasureDto measure) {
         return of(EventType.MEASURED, mapId).measure(measure).build();
+    }
+
+    /**
+     * Somebody places an area template on a map, or one is taken away; it stays while its placer is on the board, and
+     * is never stored.
+     */
+    public static BoardEvent templatePlaced(UUID mapId, TemplateDto template) {
+        return of(EventType.TEMPLATE_PLACED, mapId).template(template).build();
     }
 
     /** The fight on a map changed, started ({@code combat} is the fight) or is over (null). */

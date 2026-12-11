@@ -52,13 +52,27 @@ describe('distances in a settings file', () => {
     expect(sameDistances(DEFAULT_DISTANCES, { ...DEFAULT_DISTANCES, diagonals: 'ALTERNATE' })).toBe(
       false,
     );
+    expect(sameDistances(DEFAULT_DISTANCES, { ...DEFAULT_DISTANCES, cones: 'DEGREES_90' })).toBe(
+      false,
+    );
   });
 
   it('leave the defaults out of the file', () => {
     expect(distancesEntry(DEFAULT_DISTANCES)).toBeNull();
-    expect(distancesEntry({ square: { size: 1, unit: 'm' }, diagonals: 'TRUE_DISTANCE' })).toEqual({
+    expect(
+      distancesEntry({
+        square: { size: 1, unit: 'm' },
+        diagonals: 'TRUE_DISTANCE',
+        cones: 'DEGREES_53',
+      }),
+    ).toEqual({
       square: '1 m',
       diagonals: 'true distance',
+    });
+    expect(distancesEntry({ ...DEFAULT_DISTANCES, cones: 'DEGREES_90' })).toEqual({
+      square: '1.5 m',
+      diagonals: 'each counts 1',
+      cones: 90,
     });
   });
 });

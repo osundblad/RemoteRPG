@@ -16,6 +16,9 @@ import se.eris.rrpg.remoterpg.dto.PlaceStrokesCommand;
 import se.eris.rrpg.remoterpg.dto.Points;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.StyleStrokesCommand;
+import se.eris.rrpg.remoterpg.dto.TemplateClearCommand;
+import se.eris.rrpg.remoterpg.dto.TemplateCommand;
+import se.eris.rrpg.remoterpg.dto.TemplateDto;
 import se.eris.rrpg.remoterpg.repository.StrokeRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
@@ -34,6 +37,13 @@ import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
 @Service
 @Transactional
 public class DrawingCommands {
+
+    /** The most squares an area template reaches (its radius, length or side), as the browsers allow. */
+    static final int MAX_TEMPLATE_SQUARES = 100;
+    /** The fewest squares an area template reaches, placed freely with Alt. */
+    static final double MIN_TEMPLATE_SQUARES = 0.1;
+    /** The widest footprint an area template starts from, in squares across: a token of size 4. */
+    static final int MAX_TEMPLATE_ORIGIN = 4;
 
     private final BoardAccess access;
     private final StrokeRepository strokes;
@@ -297,6 +307,47 @@ public class DrawingCommands {
         }
         return BoardEvent.measured(mapId, new MeasureDto(actor.participantId(), coordinate(cmd.fromX()),
                 coordinate(cmd.fromY()), coordinate(cmd.toX()), coordinate(cmd.toY()), cmd.isEnded(), shown));
+    }
+
+    /**
+     * Somebody places an area template on a map they may see, or takes theirs away. Like a measure, a player's is
+     * shown to everybody and a game master's only to the game masters unless they show it, decided by who they are.
+     * The token it starts from is only named, never looked at: the browsers look it up among the tokens they have.
+     */
+    @Transactional(readOnly = true)
+    public BoardEvent template(ParticipantPrincipal actor, UUID sessionId, UUID mapId, TemplateCommand cmd) {
+        access.mapFor(actor, sessionId, mapId);
+        boolean shown = !actor.isGm() || cmd.isShown();
+        if (cmd.cleared()) {
+            return BoardEvent.templatePlaced(mapId, TemplateDto.cleared(actor.participantId(), shown, null));
+        }
+        Integer originSize = cmd.originSize();
+        if (originSize != null && (originSize < 1 || originSize > MAX_TEMPLATE_ORIGIN)) {
+            throw Errors.badRequest("A template starts from a footprint of 1 to " + MAX_TEMPLATE_ORIGIN + " squares");
+        }
+        Double size = cmd.size();
+        if (size == null || !Double.isFinite(size) || size < MIN_TEMPLATE_SQUARES || size > MAX_TEMPLATE_SQUARES) {
+            throw Errors.badRequest("A template is " + MIN_TEMPLATE_SQUARES + " to " + MAX_TEMPLATE_SQUARES
+                    + " squares");
+        }
+        return BoardEvent.templatePlaced(mapId, new TemplateDto(actor.participantId(), cmd.shape(),
+                coordinate(cmd.originX()), coordinate(cmd.originY()), originSize, cmd.originTokenId(),
+                coordinate(cmd.towardX()), coordinate(cmd.towardY()), round(size), cmd.isEnded(), shown, null));
+    }
+
+    /**
+     * A game master takes away another's area template on a map, one a player left behind, say. The players hear of
+     * it when they saw it.
+     */
+    @Transactional(readOnly = true)
+    public BoardEvent clearTemplate(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                    TemplateClearCommand cmd) {
+        access.gmMap(actor, sessionId, mapId);
+        if (cmd.participantId() == null) {
+            throw Errors.badRequest("Whose template is missing");
+        }
+        return BoardEvent.templatePlaced(mapId, TemplateDto.cleared(cmd.participantId(), cmd.isShown(),
+                actor.participantId()));
     }
 
     /** A point's coordinate of a measure, rounded; one missing (a measure half given) is refused. */

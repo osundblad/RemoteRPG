@@ -93,6 +93,43 @@ export interface Measure {
   shown: boolean;
 }
 
+/** The shapes of an area template: a circle, a cone, a square and a line area a square wide. */
+export type TemplateShape = 'CIRCLE' | 'CONE' | 'SQUARE' | 'LINE';
+
+/**
+ * Somebody's area template on a map: its shape, where it starts (board pixels), the footprint it starts from (the
+ * token's squares across and id; null for a point), the point it points or reaches toward, and its radius, length or
+ * side in squares. Without a shape (all the rest null) it is taken away; {@code clearedBy} then names the game master
+ * who took away another's. {@code ended} once the placer let go of it; {@code shown} when everybody sees it (a
+ * player's always, a game master's once shown).
+ */
+export interface AreaTemplate {
+  participantId: string;
+  shape: TemplateShape | null;
+  originX: number | null;
+  originY: number | null;
+  originSize: number | null;
+  originTokenId: string | null;
+  towardX: number | null;
+  towardY: number | null;
+  size: number | null;
+  ended: boolean;
+  shown: boolean;
+  clearedBy?: string | null;
+}
+
+/** An area template as its placer sends it: see {@link AreaTemplate}. */
+export interface PlacedTemplate {
+  shape: TemplateShape;
+  originX: number;
+  originY: number;
+  originSize: number | null;
+  originTokenId: string | null;
+  towardX: number;
+  towardY: number;
+  size: number;
+}
+
 /** Where the GM is looking: a map and the view onto it, shared with a player who asks to follow. */
 export interface GmView {
   mapId: string;
@@ -285,6 +322,11 @@ export interface MeasureEvent extends MapEventOf<'MEASURED'> {
   measure: Measure;
 }
 
+/** Someone places an area template on a map, or one was taken away. */
+export interface TemplateEvent extends MapEventOf<'TEMPLATE_PLACED'> {
+  template: AreaTemplate;
+}
+
 /**
  * A handout made or changed, or opened on the players' screens: as it is now. A player gets those they may read,
  * privately; the GM every one.
@@ -368,6 +410,7 @@ export type BoardEvent =
   | GmViewEvent
   | PingEvent
   | MeasureEvent
+  | TemplateEvent
   | Rolled;
 
 export type BoardEventType = BoardEvent['type'];

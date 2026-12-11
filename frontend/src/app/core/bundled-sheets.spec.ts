@@ -53,21 +53,29 @@ describe.each([
     text: dragonbaneSettings,
     preset: 'dod1987',
     tests: 'dod1985',
-    distances: { square: { size: 1.5, unit: 'm' }, diagonals: 'EACH_COUNTS_ONE' },
+    distances: {
+      square: { size: 1.5, unit: 'm' },
+      diagonals: 'EACH_COUNTS_ONE',
+      cones: 'DEGREES_53',
+    },
   },
   {
     system: 'Dungeons & Dragons 5E',
     text: dndSettings,
     preset: 'dnd5e',
     tests: 'dnd5e',
-    distances: { square: { size: 5, unit: 'ft' }, diagonals: 'EACH_COUNTS_ONE' },
+    distances: {
+      square: { size: 5, unit: 'ft' },
+      diagonals: 'EACH_COUNTS_ONE',
+      cones: 'DEGREES_53',
+    },
   },
   {
     system: 'RuneQuest',
     text: runequestSettings,
     preset: 'runequest',
     tests: 'runequest',
-    distances: { square: { size: 1, unit: 'm' }, diagonals: 'TRUE_DISTANCE' },
+    distances: { square: { size: 1, unit: 'm' }, diagonals: 'TRUE_DISTANCE', cones: 'DEGREES_53' },
   },
 ])('the bundled campaign settings of $system', ({ text, preset, tests, distances }) => {
   it('read without anything left out', () => {

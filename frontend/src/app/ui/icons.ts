@@ -152,6 +152,28 @@ export const ICONS = {
   ruler: {
     paths: ['M3 17 17 3l4 4L7 21Z', 'M6.5 13.5 8 15', 'M10 10l2.5 2.5', 'M13.5 6.5 15 8'],
   },
+  /** A circle round the dot it grows from: a circle area template. */
+  'area-circle': {
+    circles: [
+      { cx: 12, cy: 12, r: 8.5 },
+      { cx: 12, cy: 12, r: 1.6, fill: 'currentColor' },
+    ],
+  },
+  /** A cone widening from the dot at its point: a cone area template. */
+  'area-cone': {
+    paths: ['M4 12 19 4.5a17 17 0 0 1 0 15Z'],
+    circles: [{ cx: 4, cy: 12, r: 1.6, fill: 'currentColor' }],
+  },
+  /** A square from the dot at its corner: a square area template. */
+  'area-square': {
+    paths: ['M5 5h14v14H5Z'],
+    circles: [{ cx: 5, cy: 5, r: 1.6, fill: 'currentColor' }],
+  },
+  /** A long narrow band from the dot at its end: a line area template (a lightning bolt). */
+  'area-line': {
+    paths: ['M4 9h16v6H4Z'],
+    circles: [{ cx: 4, cy: 12, r: 1.6, fill: 'currentColor' }],
+  },
   /** A pen over a wavy line: freehand drawing. */
   draw: {
     paths: [

@@ -43,7 +43,11 @@ describe('CampaignApiService', () => {
   it("saves how long the campaign's squares are and how diagonals count, and gives what was stored", () => {
     const { api, http } = setup();
     const saved: unknown[] = [];
-    const distances = { square: { size: 5, unit: ' ft' }, diagonals: 'ALTERNATE' as const };
+    const distances = {
+      square: { size: 5, unit: ' ft' },
+      diagonals: 'ALTERNATE' as const,
+      cones: 'DEGREES_90' as const,
+    };
 
     api.saveDistances('s1', distances).subscribe((d) => saved.push(d));
 

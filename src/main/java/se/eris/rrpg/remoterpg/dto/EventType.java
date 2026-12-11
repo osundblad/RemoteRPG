@@ -57,6 +57,8 @@ public enum EventType {
     PING,
     /** Somebody measures with the ruler, or a measure is taken away; never stored. */
     MEASURED,
+    /** Somebody places an area template, or one is taken away; never stored. */
+    TEMPLATE_PLACED,
     ROLLED,
     /** The fight on a map changed: it comes whole, or null once it is over. */
     COMBAT_UPDATED,

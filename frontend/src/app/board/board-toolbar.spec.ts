@@ -14,6 +14,9 @@ import { SettingsService } from '../core/settings.service';
 import { provideBoardActions, providedBoardActions } from '../../testing/board-actions';
 import { floor } from '../../testing/pixi-board';
 
+/** The area templates' buttons, under Play's tools for everybody. */
+const TEMPLATE_LABELS = ['Circle', 'Cone', 'Square', 'Line area (lightning bolt)'];
+
 describe('modifierHint', () => {
   it('words Alt as free placement for the tools that snap to the grid, and Ctrl by what they snap to', () => {
     expect(modifierHint('grid-line', 'lines')).toBe(
@@ -280,6 +283,36 @@ describe('BoardToolbar', () => {
         expect(fixture.componentInstance.tool()).toBe('ruler');
         expect(ruler.classList).toContain('active');
         expect(ruler.getAttribute('aria-pressed')).toBe('true');
+      }
+    });
+
+    it('has the four area templates in a row under the tools, each taking up its shape, saying what they share', () => {
+      for (const isGm of [true, false]) {
+        const { fixture } = create(isGm, false);
+        const root = fixture.nativeElement as HTMLElement;
+        const row = root.querySelector('.tools.templates')!;
+        const buttons = [...row.querySelectorAll<HTMLButtonElement>('button')];
+        expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+          'Circle',
+          'Cone',
+          'Square',
+          'Line area (lightning bolt)',
+        ]);
+        expect(
+          root.querySelector('.play-row')!.compareDocumentPosition(row) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        const cone = buttons[1];
+        expect(cone.title).toContain('Cone: drag from its point');
+        expect(cone.title).toContain('hold Alt for any size');
+        expect(cone.title).toContain('the turn passes in a fight');
+        expect(cone.title.includes('press the eye')).toBe(isGm);
+
+        cone.click();
+        fixture.detectChanges();
+        expect(fixture.componentInstance.tool()).toBe('cone-area');
+        expect(cone.getAttribute('aria-pressed')).toBe('true');
+        expect(root.querySelector('button[aria-label="Ruler"]')!.classList).not.toContain('active');
       }
     });
 
@@ -961,7 +994,7 @@ describe('BoardToolbar', () => {
 
   it('puts the recalculate button last in the row of tools, only for the GM', () => {
     const { fixture, buttons } = create(true, true);
-    // Move, the ruler, Fit view and Update FoW share one row of four, the move distances under it.
+    // Move, the ruler, Fit view and Update FoW share one row of four, the templates and the move distances under it.
     const row = (fixture.nativeElement as HTMLElement).querySelector('.content .play-row')!;
     expect([...row.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual([
       'Move',
@@ -970,7 +1003,8 @@ describe('BoardToolbar', () => {
       'Update FoW',
     ]);
     expect(buttons.slice(0, 4).every((b) => row.contains(b))).toBe(true);
-    expect(row.nextElementSibling?.classList).toContain('move-distances');
+    expect(row.nextElementSibling?.classList).toContain('templates');
+    expect(row.nextElementSibling?.nextElementSibling?.classList).toContain('move-distances');
     expect(
       create(false, true).buttons.some((b) => b.getAttribute('aria-label') === 'Update FoW'),
     ).toBe(false);
@@ -1001,6 +1035,7 @@ describe('BoardToolbar', () => {
       'Ruler',
       'Fit view',
       'Update FoW',
+      ...TEMPLATE_LABELS,
     ]);
     expect(labelled(buttons, 'Reset FoW')).toBeUndefined();
   });
@@ -1598,7 +1633,7 @@ describe('BoardToolbar', () => {
     ]);
     expect(
       noDrawing.buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim()),
-    ).toEqual(['Move', 'Ruler', 'Fit view']);
+    ).toEqual(['Move', 'Ruler', 'Fit view', ...TEMPLATE_LABELS]);
 
     // Select lines, Draw, Line, Grid line, Erase drawings, Erase parts, Clear my drawings, Clear player drawings, the color
     // picker, five preset swatches and the seeded starting-color swatch.

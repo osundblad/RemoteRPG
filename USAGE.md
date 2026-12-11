@@ -130,8 +130,8 @@ icon then hides the section shown above it, leaving Dice alone in the panel, and
 The pin icon by its heading (filled while pinned) makes Dice a section like the others, and pins it again from its
 section. The pin is remembered in your browser.
 
-**Play** on the left is pinned the same way, at the top: its tools (Move, the ruler, Fit view and **Update FoW**) and
-**Move distances** stay in view above
+**Play** on the left is pinned the same way, at the top: its tools (Move, the ruler, Fit view and **Update FoW**), the
+[area templates](#area-templates) and **Move distances** stay in view above
 whichever left section you pick (a PC's sheet, say, which selecting a PC brings up below it), and clicking its icon
 hides that section again, leaving Play alone; the pin icon by its
 heading makes it a section like the others. On a narrow screen opening one panel
@@ -954,6 +954,7 @@ have not seen).
 |-----------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Move a token                            | Drag it (Move tool). Players can drag the tokens they control. A token follows the pointer while dragged and lands where it is let go. **Token placement** in the **Grid** group under **Map** sets where everybody's tokens land on that map, each map its own: **Free** (anywhere, the default), **Half** (half grid: the middle, a corner or an edge of a square) or **Grid** (the middle of a square). A map that had none of its own before each map had one keeps the campaign's. While tokens snap (Half or Grid), the one dragging sees a ring where the token will land, and it lands on the ring when let go (the others see it move, then land); everybody sees a grid after the Move icon in the top bar while Move is in hand. In Free, hold Alt while dragging (before or after you press) to land a token on half squares, like walls and grid lines, the ring showing where; while tokens snap, Alt changes nothing for them. With Alt, objects snap as they are dragged, with their edges on grid lines or halfway between them (when turned by whole quarter turns; a round object snaps its centre to half squares, like a token), and turn in whole 15° steps. The turn keys (Q and E by default) also turn to the next whole 15°, so 12° becomes 15°, then 30°. A short Alt+click without moving pings.   |
 | Measure a distance                      | Take the **Ruler** (shortcut `T`) and drag; or hold `T` and drag with any tool. See [Measuring distances](#measuring-distances). |
+| Show the area of a spell                | Take **Circle**, **Cone**, **Square** or **Line area** under the tools in the Play section and drag. See [Area templates](#area-templates). |
 | Undo                                    | **Ctrl+Z** (**Cmd+Z** on a Mac) undoes what you did last on the shown map, then what you did before that (up to 30 steps): a move or turn of a token or object goes back, a drawing, wall or floor you made is erased, a floor you changed is as it was, and what you deleted (a PC or NPC with its sheet, objects, a floor, a note, a sweep of the eraser over drawings, parts of them or walls, cleared drawings) comes back as it was. After deleting something, a notice at the bottom of the board offers **Undo** for ten seconds. The server keeps what was deleted for 30 minutes (until it restarts); only the one who deleted it can put it back. Deleting a map cannot be undone. |
 | Pan the board                           | Drag the background, or hold the right/middle mouse button anywhere; on a touch screen, drag with one finger or two. |
 | Zoom                                    | Mouse wheel / trackpad scroll; on a touch screen, pinch with two fingers (moving them together also pans). |
@@ -1276,14 +1277,51 @@ is, and how diagonal steps count, the GM sets for the campaign under [Distances]
 another scale under **Scale** in the Map panel (see [Maps](#maps)). The vision and light fields show their length beside
 the squares, such as **Vision (squares) · 9 m**.
 
+### Area templates
+
+The second row of the Play section places an area template, the area a spell or a dragon's breath covers: **Circle**,
+**Cone**, **Square** and **Line area (lightning bolt)**. Take one and drag, as with the ruler:
+
+- **Circle**: from its centre, on a corner of the grid, out to its radius. Pressed on a PC or NPC, it grows out from
+  the squares the token stands on, and leaves them out: "everyone within 10 ft of the dragon".
+- **Cone**: from its point, on a corner of the grid or the middle of a square's side, toward where it reaches. Pressed
+  on a PC or NPC, it starts at the edge of its squares, the way you drag.
+- **Square**: from one corner to the opposite one.
+- **Line area**: a square wide, from where it starts to where it reaches; from a PC or NPC as a cone does.
+
+Sizes are whole squares, counted as the ruler counts them, so a template and the ruler always agree; hold **Alt** for
+any size, starting anywhere. **Shift** keeps a cone or line to the eight directions. A square is inside when the ruler
+counts it within the size (for a cone, also within its angle; for a line area, within its width), so with **Each counts
+1** a circle is a block of squares, and with **Alternate** or **True distance** something rounder. The squares inside
+are tinted in your color under the tokens, with their outline over the fog. Before you press, a dot shows where the
+template would start, or a ring round the PC or NPC it would start from.
+
+The plate says what it is and how big, **Cone · 15 ft** with **3 squares**, and whom it catches: **2 PCs · 1 NPC**, or
+**Nobody inside**, counted again as tokens move. A PC or NPC is inside when any of its squares is, and gets a dashed
+white ring. Everybody counts only the PCs and NPCs they can see, so an NPC hidden from the players is neither marked nor
+counted on their screens. The PC or NPC a template starts from never counts.
+
+- **How long it stays.** Everybody has one template, apart from their measure. It stays until you place another, press
+  the **×** on its plate, press **Escape** with a shape in hand, show another map or leave. In a fight, every template
+  goes when the turn passes.
+- **Who sees it.** A player's templates are seen by everybody on that map, with the player's name on the plate. The
+  GM's are the GM's own until the eye on its plate is pressed, as for measures; **Player view** does not show them to
+  the players. The GM has the **×** on everybody's templates, to take away one a player left behind. Somebody who comes
+  in later gets the templates there within a few seconds.
+
+Templates are not undone with Ctrl+Z, not stored, and left out of the hand-drawn picture and the map files. How wide a
+cone is, the GM sets under [Distances](#distances-gm).
+
 ### Distances (GM)
 
 The **Distances** section of the **Campaign** page says how long a square of the board is in the game: **1 square =
 1.5 m** by default. The unit is free text, with **ft**, **m**, **yd**, **mi** and **km** offered; left empty, the
 ruler counts squares only. **Diagonals** says how a diagonal step counts: **Each counts 1** (the default, as most
 grid games count: D&D 5e, Dragonbane), **Alternate 1, 2, 1** (every other diagonal step counts two, as D&D 3.5 and
-Pathfinder) or **True distance** (as far as it really is, about 1.4 squares a step). **Save** saves them for
-everybody. A map of another scale, a land or a ship's deck, can have its own square under **Scale** in the Map panel.
+Pathfinder) or **True distance** (as far as it really is, about 1.4 squares a step). **Cones** says how wide a cone
+[area template](#area-templates) is: **53°** (as wide as it is long, the default: D&D 5e) or **90°** (a quarter of a
+circle: D&D 3.5, Pathfinder); with **Alternate** diagonals and 53° cones, a hint says that those games use 90°.
+**Save** saves them for everybody. A map of another scale, a land or a ship's deck, can have its own square under **Scale** in the Map panel.
 
 Vision and light stay stored in squares, so changing the distances changes how far nobody sees. The bundled systems
 come with their game's: Drakar & Demoner 1.5 m, D&D 5E 5 ft (each diagonal 1), RuneQuest 1 m (true distance). In the
@@ -1293,6 +1331,7 @@ settings file:
 distances:
   square: 5 ft
   diagonals: alternate   # each counts 1, alternate or true distance
+  cones: 90              # 53 (the default) or 90
 ```
 
 ### Rolling dice

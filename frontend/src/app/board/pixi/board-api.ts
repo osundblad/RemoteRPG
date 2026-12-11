@@ -6,6 +6,7 @@ import {
   Glow,
   MapObject,
   Note,
+  PlacedTemplate,
   PlacementArea,
   SquareScale,
   Stroke,
@@ -195,6 +196,15 @@ export interface BoardCallbacks {
    * away (null); {@code ended} once let go of, {@code shown} when a GM shows theirs to the players.
    */
   measure(mapId: string, line: MeasureLine | null, ended: boolean, shown: boolean): void;
+
+  /**
+   * The viewer places an area template on a map, or takes theirs away (null); {@code ended} once let go of,
+   * {@code shown} when a GM shows theirs to the players.
+   */
+  template(mapId: string, placed: PlacedTemplate | null, ended: boolean, shown: boolean): void;
+
+  /** GM: takes away another's area template on a map; {@code shown} when the players saw it. */
+  clearTemplate(mapId: string, participantId: string, shown: boolean): void;
 }
 
 /** A measure with the ruler, from one point to another, in board pixels. */
@@ -281,6 +291,13 @@ export interface RenderState {
   square: SquareScale;
   /** How the campaign counts diagonal steps. */
   diagonals: Diagonals;
+  /** How wide the campaign's cone templates are, in degrees. */
+  coneDegrees: number;
+  /**
+   * The entry whose turn it is in the map's fight, as the viewer knows it (null: no fight, between rounds, or a turn
+   * the viewer may not know of). When it changes, the area templates go.
+   */
+  turn: string | null;
   /** The viewer's color, that of their pings, for their measures. */
   measureColor: string;
   /** Whether the viewer's measures are a game master's (by the real role): the players see them once shown. */

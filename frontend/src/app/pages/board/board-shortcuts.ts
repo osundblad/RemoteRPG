@@ -5,6 +5,7 @@ import { heldEraserFor } from '../../board/tool-buttons';
 import { nextRotationStep } from '../../board/geometry';
 import { arrowStep } from '../../board/grid-step';
 import { Tool } from '../../board/pixi-board';
+import { templateShapeOf } from '../../board/pixi/tools';
 import { BoardCommands } from './board-commands';
 import type { BoardTools } from './board-tools';
 import { isTyping } from '../../board/typing';
@@ -54,6 +55,7 @@ export interface ShortcutTarget {
     | 'pointerOnBoard'
     | 'viewCenter'
     | 'clearMeasure'
+    | 'clearTemplate'
     | 'measureStarts'
     | 'keepMeasureOnToolChange'
   >;
@@ -213,10 +215,13 @@ export class BoardShortcuts {
       event.preventDefault();
       return;
     }
-    // Escape always takes the viewer's measure away first, then ends wall, line and floor drawing, regardless of the
-    // configured shortcut, then editing the placement areas, and then lets go of the objects or the floor selected.
+    // Escape always takes the viewer's measure away first (with a shape in hand, their area template before it), then
+    // ends wall, line and floor drawing, regardless of the configured shortcut, then editing the placement areas, and
+    // then lets go of the objects or the floor selected.
     if (event.key === 'Escape') {
-      if (this.board.canvas().clearMeasure()) {
+      if (templateShapeOf(this.board.tool()) && this.board.canvas().clearTemplate()) {
+        event.preventDefault();
+      } else if (this.board.canvas().clearMeasure()) {
         event.preventDefault();
       } else if (this.board.canvas().endWallChain()) {
         event.preventDefault();

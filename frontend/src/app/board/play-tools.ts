@@ -4,7 +4,7 @@ import { keyLabel, MoveDistances, SettingsService } from '../core/settings.servi
 import { Icon } from '../ui/icon';
 import { SegmentedControl, SegmentOption } from '../ui/segmented-control';
 import { Tool } from './pixi-board';
-import { SNAP_HINTS } from './tool-buttons';
+import { SNAP_HINTS, TEMPLATE_BUTTONS } from './tool-buttons';
 
 /** The user's choices of which dragged PCs and NPCs show how far they went, as the Play section's setting says them. */
 export const MOVE_DISTANCE_CHOICES: readonly SegmentOption<MoveDistances>[] = [
@@ -36,8 +36,9 @@ export function isTouchScreen(): boolean {
 
 /**
  * The Play section: its tools in one row of four equal buttons, Move, the ruler, Fit view and, for the GM, Update FoW
- * (while the fog does not follow the PCs by itself); under them a setting, the user's own, of which dragged PCs and NPCs
- * show how far they went (Move distances). Where tokens land is the map's, set in the Map panel's Grid group. The
+ * (while the fog does not follow the PCs by itself); a second row of the four area templates, each the ruler's drag in
+ * a shape; under them a setting, the user's own, of which dragged PCs and NPCs show how far they went (Move
+ * distances). Where tokens land is the map's, set in the Map panel's Grid group. The
  * toolbar shows them in the Play section, or pinned above the section shown.
  */
 @Component({
@@ -81,6 +82,20 @@ export function isTouchScreen(): boolean {
           title="Recalculate the field of vision and explored areas from where the PCs stand now"
         >
           <app-icon name="update-fog" />
+        </button>
+      }
+    </div>
+    <div class="tools templates">
+      @for (button of templateButtons; track button.tool) {
+        <button
+          type="button"
+          [attr.aria-label]="button.label"
+          [class.active]="tool() === button.tool"
+          [attr.aria-pressed]="tool() === button.tool"
+          (click)="tool.set(button.tool)"
+          [title]="button.title + '. ' + templatesTitle()"
+        >
+          <app-icon [name]="button.icon" />
         </button>
       }
     </div>
@@ -136,6 +151,21 @@ export class PlayTools {
   private readonly touchScreen = isTouchScreen();
 
   protected readonly moveDistanceChoices = MOVE_DISTANCE_CHOICES;
+  protected readonly templateButtons = TEMPLATE_BUTTONS;
+
+  /** What the area templates share, said after each one's own title. */
+  protected readonly templatesTitle = computed(() =>
+    [
+      'Sizes are whole squares, counted as the ruler counts; hold Alt for any size. Shift keeps a cone or line to eight directions.',
+      'The PCs and NPCs inside are marked and counted.',
+      'It stays until you place another, press × on it, press Escape with a shape in hand, or the turn passes in a fight.',
+      this.isGm()
+        ? 'Players do not see your templates: press the eye on one to show it to them. You can take away anybody’s with its ×.'
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
+  );
 
   /** What the ruler does, with the key that takes it (and, held, measures in any tool). */
   protected readonly rulerTitle = computed(() => {

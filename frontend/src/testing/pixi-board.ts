@@ -237,6 +237,8 @@ export function renderState(fields: Partial<RenderState> = {}): RenderState {
     tokenSnap: 'FREE',
     square: { size: 1.5, unit: 'm' },
     diagonals: 'EACH_COUNTS_ONE',
+    coneDegrees: 53,
+    turn: null,
     measureColor: '#ff8800',
     measuresPrivate: true,
     othersDrags: new Map(),

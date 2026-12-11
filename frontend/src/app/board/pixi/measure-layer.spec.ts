@@ -83,7 +83,7 @@ function eyeOf(measures: MeasureLayer): Container {
   const plate = measures.layer.children.find(
     (child) => child instanceof Container && child.children.some((part) => part instanceof Text),
   ) as Container;
-  return plate.children.at(-1) as Container;
+  return plate.children.at(-2) as Container; // the eye, before the ×
 }
 
 describe('MeasureLayer', () => {

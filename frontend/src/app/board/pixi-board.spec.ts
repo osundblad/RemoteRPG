@@ -11,10 +11,12 @@ import {
   token,
   wall,
 } from '../../testing/pixi-board';
+import type { AreaTemplate } from '../core/models';
 import type { BoardCallbacks } from './pixi/board-api';
 import { GRID_SIZE } from './pixi/board-context';
 import type { Eraser } from './pixi/eraser';
 import { MeasureLayer, MY_MEASURE } from './pixi/measure-layer';
+import { MY_TEMPLATE, TemplateActions, TemplateLayer } from './pixi/template-layer';
 import type { NoteLayer } from './pixi/note-layer';
 import type { ObjectLayer } from './pixi/object-layer';
 import type { TokenLayer } from './pixi/token-layer';
@@ -1286,19 +1288,23 @@ describe('PixiBoard', () => {
     expect(tokensOf(board).views.get('orc')!.selection.visible).toBe(false);
   });
 
-  it("draws the map's hatching over the fog, as the walls are, but under the tokens", async () => {
+  it("draws the map's hatching over the fog, as the walls are, and the templates' tint over it, under the tokens", async () => {
     const { board } = await makeBoard();
     const layers = board as unknown as {
       fog: { layer: Container };
       hatching: { layer: Container };
+      templateLayer: { fill: Container };
       tokens: { layer: Container };
     };
     const world = layers.hatching.layer.parent!;
     expect(world.getChildIndex(layers.hatching.layer)).toBe(
       world.getChildIndex(layers.fog.layer) + 1,
     );
-    expect(world.getChildIndex(layers.tokens.layer)).toBe(
+    expect(world.getChildIndex(layers.templateLayer.fill)).toBe(
       world.getChildIndex(layers.hatching.layer) + 1,
+    );
+    expect(world.getChildIndex(layers.tokens.layer)).toBe(
+      world.getChildIndex(layers.templateLayer.fill) + 1,
     );
   });
 
@@ -1786,6 +1792,160 @@ describe('PixiBoard', () => {
       expect(render).not.toHaveBeenCalled();
       board.setMoveDistances('NONE');
       expect(moves()).toEqual([]);
+    });
+  });
+
+  describe('placing area templates', () => {
+    /** The board's templates shown. */
+    const templatesOf = (board: PixiBoard) =>
+      (board as unknown as { templateLayer: TemplateLayer }).templateLayer;
+
+    /** A press on the board, as Pixi hands it: to the stage's capture first, then to the stage. */
+    const pressBoard = (app: { stage: Container }, at: FederatedPointerEvent) => {
+      app.stage.emit('pointerdowncapture', { ...at, target: app.stage } as FederatedPointerEvent);
+      app.stage.emit('pointerdown', at);
+    };
+
+    /** Bo's placed cone on a map, four squares long from the middle of a square's left side. */
+    const bosCone = (fields: Partial<AreaTemplate> = {}): AreaTemplate => ({
+      participantId: 'p-bo',
+      shape: 'CONE',
+      originX: 70,
+      originY: 105,
+      originSize: null,
+      originTokenId: null,
+      towardX: 490,
+      towardY: 105,
+      size: 4,
+      ended: true,
+      shown: true,
+      ...fields,
+    });
+
+    async function placing(tool: Tool = 'cone-area') {
+      const made = await makeBoard();
+      const state = renderState({ tokens: [orc] });
+      made.board.render(state);
+      made.naturalSize();
+      made.board.setTool(tool);
+      /** Presses, drags and lets go of the board. */
+      const drag = (from: [number, number], to: [number, number]) => {
+        pressBoard(made.app, pointer(...from));
+        vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 1000);
+        made.app.stage.emit('globalpointermove', pointer(...to));
+        made.app.stage.emit('pointerup', pointer(...to));
+      };
+      return { ...made, state, drag };
+    }
+
+    it('places the shape in hand with a drag, keeping it once let go of and when another tool is taken', async () => {
+      const { board, app, callbacks, drag } = await placing();
+      expect(app.canvas.style.cursor).toBe('crosshair');
+
+      drag([72, 103], [350, 105]);
+
+      expect(callbacks.template).toHaveBeenLastCalledWith(
+        'm1',
+        {
+          shape: 'CONE',
+          originX: 70,
+          originY: 105,
+          originSize: null,
+          originTokenId: null,
+          towardX: 350,
+          towardY: 105,
+          size: 5,
+        },
+        true,
+        false,
+      );
+      expect(templatesOf(board).get(MY_TEMPLATE)?.ended).toBe(true);
+      expect(board.isBusy()).toBe(false);
+      expect(callbacks.measure).not.toHaveBeenCalled();
+
+      board.setTool('ruler');
+      expect(templatesOf(board).get(MY_TEMPLATE)).toBeDefined();
+    });
+
+    it('takes every template away when the turn changes in a fight on the map shown', async () => {
+      const { board, callbacks, state, drag } = await placing('circle-area');
+      drag([70, 70], [210, 70]);
+      board.showTemplate('m1', bosCone(), '#00ff00', 'Bo');
+
+      board.render({ ...state });
+      expect(templatesOf(board).keys()).toHaveLength(2); // the same turn: nothing
+
+      board.render({ ...state, turn: 'entry-1' });
+      expect(callbacks.template).toHaveBeenLastCalledWith('m1', null, true, false);
+      expect(templatesOf(board).keys()).toEqual([]);
+    });
+
+    it("takes the viewer's from a map left, and the others' too; none without a map, unsaid", async () => {
+      const { board, callbacks, drag } = await placing();
+      drag([70, 105], [350, 105]);
+      board.showTemplate('m1', bosCone(), '#00ff00', 'Bo');
+
+      board.render(renderState({ mapId: 'm2' }));
+      expect(callbacks.template).toHaveBeenLastCalledWith('m1', null, true, false);
+      expect(templatesOf(board).keys()).toEqual([]);
+
+      drag([70, 105], [350, 105]);
+      callbacks.template.mockClear();
+      board.clear();
+      expect(templatesOf(board).keys()).toEqual([]);
+      expect(callbacks.template).not.toHaveBeenCalled();
+    });
+
+    it("shows another's on the map shown, until taken away; a GM's × takes it away for everybody", async () => {
+      const { board, callbacks } = await placing();
+
+      board.showTemplate('m2', bosCone(), '#00ff00', 'Bo');
+      expect(templatesOf(board).get('p-bo')).toBeUndefined();
+      board.showTemplate('m1', bosCone(), '#00ff00', 'Bo');
+      expect(templatesOf(board).get('p-bo')).toEqual({
+        mapId: 'm1',
+        template: {
+          shape: 'CONE',
+          origin: { x: 70, y: 105 },
+          toward: { x: 490, y: 105 },
+          size: 4,
+        },
+        ended: true,
+        shown: true,
+        color: '#00ff00',
+        name: 'Bo',
+      });
+      board.showTemplate('m1', bosCone({ shape: null, originX: null }), '#00ff00', 'Bo');
+      expect(templatesOf(board).get('p-bo')).toBeUndefined();
+
+      board.showTemplate('m1', bosCone({ originSize: 1, originTokenId: 'orc' }), '#00ff00', 'Bo');
+      expect(templatesOf(board).get('p-bo')?.template.origin).toEqual({
+        x: 70,
+        y: 105,
+        size: 1,
+        tokenId: 'orc',
+      });
+      (templatesOf(board) as unknown as { actions: TemplateActions }).actions.clear('p-bo');
+      expect(callbacks.clearTemplate).toHaveBeenCalledExactlyOnceWith('m1', 'p-bo', true);
+      expect(templatesOf(board).get('p-bo')).toBeUndefined();
+    });
+
+    it("takes the viewer's away with Escape, mid-drag too, and forgets it unsaid when a GM took it", async () => {
+      const { board, app, callbacks, drag } = await placing('square-area');
+      expect(board.clearTemplate()).toBe(false);
+
+      pressBoard(app, pointer(70, 70));
+      expect(board.isBusy()).toBe(true);
+      expect(board.clearTemplate()).toBe(true);
+      expect(board.isBusy()).toBe(false);
+      expect(callbacks.template).toHaveBeenLastCalledWith('m1', null, true, false);
+      app.stage.emit('pointerup', pointer(70, 70));
+
+      drag([70, 70], [210, 210]);
+      callbacks.template.mockClear();
+      board.dropMyTemplate();
+      expect(templatesOf(board).get(MY_TEMPLATE)).toBeUndefined();
+      expect(callbacks.template).not.toHaveBeenCalled();
     });
   });
 

@@ -1240,7 +1240,8 @@ class ArchiveTests {
 
     @Test
     void theDistancesComeBackWithTheCampaign_theDefaultsFromAnArchiveMadeBeforeThem() throws IOException {
-        Distances feet = new Distances(new SquareScale(5.0, "ft"), Distances.Diagonals.ALTERNATE);
+        Distances feet = new Distances(new SquareScale(5.0, "ft"), Distances.Diagonals.ALTERNATE,
+                Distances.Cones.DEGREES_90);
         boardSettings.updateDistances(gm, sessionId, feet);
         maps.setScale(gm, sessionId, mapId, new MapScaleCommand(new SquareScale(1.0, "mi")));
         byte[] archive = export(sessionId);

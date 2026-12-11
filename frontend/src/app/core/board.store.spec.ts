@@ -533,6 +533,34 @@ describe('BoardStore', () => {
       expect(seen).toEqual(['m1@105', 'm2@245']);
     });
 
+    it('hands on every area template as it comes, from the topic of the view shown, without reloading', async () => {
+      const { store, connected, event, playersEvent } = setup(() => of(snapshot('m1', 'm2')));
+      await connected();
+      const seen: string[] = [];
+      store.incomingTemplate.subscribe(({ mapId, template }) =>
+        seen.push(`${mapId}@${template.size}`),
+      );
+      const template = (size: number) => ({
+        participantId: 'p-bo',
+        shape: 'CIRCLE' as const,
+        originX: 70,
+        originY: 70,
+        originSize: null,
+        originTokenId: null,
+        towardX: 70,
+        towardY: 70,
+        size,
+        ended: true,
+        shown: true,
+      });
+
+      event({ type: 'TEMPLATE_PLACED', mapId: 'm1', template: template(1) });
+      playersEvent({ type: 'TEMPLATE_PLACED', mapId: 'm1', template: template(2) });
+      event({ type: 'TEMPLATE_PLACED', mapId: 'm2', template: template(3) });
+
+      expect(seen).toEqual(['m1@1', 'm2@3']);
+    });
+
     it('does not hand an old ping to a page that starts listening later', async () => {
       const { store, connected, event } = setup(() => of(snapshot('m1')));
       await connected();

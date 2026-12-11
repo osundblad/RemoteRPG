@@ -9,9 +9,11 @@ import {
   isWallTool,
   otherEraser,
   snapsToGridByDefault,
+  templateShapeOf,
   Tool,
   wallKindOfTool,
 } from './tools';
+import { toolDisplay } from '../tool-buttons';
 
 const ALL: Tool[] = [
   'select',
@@ -94,5 +96,17 @@ describe('tools', () => {
     expect(wallKindOfTool('window')).toBe('WINDOW');
     expect(wallKindOfTool('wall')).toBe('WALL');
     expect(wallKindOfTool('circle-wall')).toBe('WALL');
+  });
+
+  it('names the shape of area template each template tool places, and none for the others', () => {
+    expect(templateShapeOf('circle-area')).toBe('CIRCLE');
+    expect(templateShapeOf('cone-area')).toBe('CONE');
+    expect(templateShapeOf('square-area')).toBe('SQUARE');
+    expect(templateShapeOf('line-area')).toBe('LINE');
+    expect(where((tool) => templateShapeOf(tool) !== null)).toEqual([]);
+    expect(templateShapeOf('ruler')).toBeNull();
+    // The top bar names the shape in hand.
+    expect(toolDisplay('cone-area')).toEqual({ label: 'Cone', icon: 'area-cone', color: null });
+    expect(toolDisplay('line-area').label).toBe('Line area (lightning bolt)');
   });
 });

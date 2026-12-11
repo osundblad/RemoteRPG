@@ -9,7 +9,7 @@ import { provideBoardStore } from '../../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GmView, Measure, Participant, Ping, SessionInfo } from '../../core/models';
+import { AreaTemplate, GmView, Measure, Participant, Ping, SessionInfo } from '../../core/models';
 import { GM_PING_COLOR, pingColor } from '../../board/ping-color';
 import { BoardFollowing, FollowedCanvas } from './board-following';
 
@@ -29,6 +29,7 @@ function storeDouble(role: 'GM' | 'PLAYER') {
     publishGmView: vi.fn(),
     incomingPing: new Subject<{ mapId: string; ping: Ping }>(),
     incomingMeasure: new Subject<{ mapId: string; measure: Measure }>(),
+    incomingTemplate: new Subject<{ mapId: string; template: AreaTemplate }>(),
     incomingGmView: new Subject<GmView>(),
   };
   return store;
@@ -41,6 +42,8 @@ describe('BoardFollowing', () => {
     showView: vi.fn(),
     showPing: vi.fn(),
     showMeasure: vi.fn(),
+    showTemplate: vi.fn(),
+    dropMyTemplate: vi.fn(),
   } satisfies FollowedCanvas;
 
   function setup(role: 'GM' | 'PLAYER' = 'PLAYER') {
@@ -85,6 +88,68 @@ describe('BoardFollowing', () => {
       ['m1', measure(gwen.id), GM_PING_COLOR, 'Gwen'],
       ['m1', measure('p-gone'), pingColor('p-gone', undefined), ''],
     ]);
+  });
+
+  describe('area templates', () => {
+    const cone = (participantId: string): AreaTemplate => ({
+      participantId,
+      shape: 'CONE',
+      originX: 70,
+      originY: 105,
+      originSize: null,
+      originTokenId: null,
+      towardX: 490,
+      towardY: 105,
+      size: 4,
+      ended: true,
+      shown: true,
+    });
+    const cleared = (participantId: string, clearedBy: string | null): AreaTemplate => ({
+      ...cone(participantId),
+      shape: null,
+      originX: null,
+      originY: null,
+      towardX: null,
+      towardY: null,
+      size: null,
+      clearedBy,
+    });
+
+    it("shows the others' in their color with their name, and not the viewer's own coming back", () => {
+      const { store } = setup('PLAYER');
+
+      store.incomingTemplate.next({ mapId: 'm1', template: cone(gwen.id) });
+      store.incomingTemplate.next({ mapId: 'm1', template: cone(bo.id) });
+      store.incomingTemplate.next({ mapId: 'm1', template: cleared(bo.id, null) });
+
+      expect(canvas.showTemplate.mock.calls).toEqual([
+        ['m1', cone(gwen.id), GM_PING_COLOR, 'Gwen'],
+      ]);
+      expect(canvas.dropMyTemplate).not.toHaveBeenCalled();
+    });
+
+    it("lets go of the viewer's own when a game master took it away", () => {
+      const { store } = setup('PLAYER');
+
+      store.incomingTemplate.next({ mapId: 'm1', template: cleared(bo.id, gwen.id) });
+
+      expect(canvas.dropMyTemplate).toHaveBeenCalledTimes(1);
+      expect(canvas.showTemplate).not.toHaveBeenCalled();
+    });
+
+    it("passes on a game master's taking away of another's, for the canvas to take it away", () => {
+      const { store } = setup('GM');
+
+      store.incomingTemplate.next({ mapId: 'm1', template: cleared(bo.id, gwen.id) });
+
+      expect(canvas.showTemplate).toHaveBeenCalledWith(
+        'm1',
+        cleared(bo.id, gwen.id),
+        expect.any(String),
+        'Bo',
+      );
+      expect(canvas.dropMyTemplate).not.toHaveBeenCalled();
+    });
   });
 
   it('gives the viewer the color of their pings for their measures, by their real role', () => {

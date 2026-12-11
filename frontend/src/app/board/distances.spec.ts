@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Distances } from '../core/models';
 import {
   distanceLabel,
   distancesOf,
@@ -83,9 +84,18 @@ describe('distances', () => {
     expect(distancesOf(undefined)).toEqual({
       square: { size: 1.5, unit: 'm' },
       diagonals: 'EACH_COUNTS_ONE',
+      cones: 'DEGREES_53',
     });
-    const feet = { square: { size: 5, unit: 'ft' }, diagonals: 'ALTERNATE' as const };
+    const feet = {
+      square: { size: 5, unit: 'ft' },
+      diagonals: 'ALTERNATE' as const,
+      cones: 'DEGREES_90' as const,
+    };
     expect(distancesOf(feet)).toEqual(feet);
+    // A server from before cones.
+    expect(distancesOf({ square: feet.square, diagonals: 'ALTERNATE' } as Distances).cones).toBe(
+      'DEGREES_53',
+    );
     expect(squareOf(null, feet)).toEqual({ size: 5, unit: 'ft' });
     expect(squareOf({ scale: null }, undefined)).toEqual({ size: 1.5, unit: 'm' });
     expect(squareOf({ scale: { size: 1, unit: 'km' } }, feet)).toEqual({ size: 1, unit: 'km' });

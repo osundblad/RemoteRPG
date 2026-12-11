@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { GmView, SheetRollKind } from '../models';
+import { GmView, PlacedTemplate, SheetRollKind } from '../models';
 import { BoardStore } from '../board.store';
 
 /**
@@ -80,6 +80,29 @@ export class TableCommands {
   ): void {
     const points = line ?? { fromX: null, fromY: null, toX: null, toY: null };
     this.store.sendToMap('measure', { ...points, ended, shown }, mapId);
+  }
+
+  /**
+   * Places an area template on a map, or (null) takes the viewer's away. {@code ended} once let go of. A player's is
+   * shown to everybody; a GM's only with {@code shown}, which the server decides by the real role.
+   */
+  template(mapId: string, placed: PlacedTemplate | null, ended: boolean, shown: boolean): void {
+    const fields = placed ?? {
+      shape: null,
+      originX: null,
+      originY: null,
+      originSize: null,
+      originTokenId: null,
+      towardX: null,
+      towardY: null,
+      size: null,
+    };
+    this.store.sendToMap('template', { ...fields, ended, shown }, mapId);
+  }
+
+  /** GM: takes away another's area template on a map; the players hear of it when they saw it ({@code shown}). */
+  clearTemplate(mapId: string, participantId: string, shown: boolean): void {
+    this.store.sendToMap('template/clear', { participantId, shown }, mapId);
   }
 
   /** A player asks to jump to where the GM is looking. The GM answers with {@link publishGmView}. */

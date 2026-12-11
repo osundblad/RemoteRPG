@@ -899,38 +899,79 @@ describe('campaign settings files', () => {
     });
 
     it.each([
-      [{ square: { size: 5, unit: 'ft' }, diagonals: 'EACH_COUNTS_ONE' }, '5 ft', 'each counts 1'],
-      [{ square: { size: 1, unit: 'm' }, diagonals: 'TRUE_DISTANCE' }, '1 m', 'true distance'],
-      [{ square: { size: 1.5, unit: 'm' }, diagonals: 'ALTERNATE' }, '1.5 m', 'alternate'],
-      [{ square: { size: 2, unit: '' }, diagonals: 'EACH_COUNTS_ONE' }, '2', 'each counts 1'],
+      [
+        { square: { size: 5, unit: 'ft' }, diagonals: 'EACH_COUNTS_ONE', cones: 'DEGREES_53' },
+        '5 ft',
+        'each counts 1',
+      ],
+      [
+        { square: { size: 1, unit: 'm' }, diagonals: 'TRUE_DISTANCE', cones: 'DEGREES_53' },
+        '1 m',
+        'true distance',
+      ],
+      [
+        { square: { size: 1.5, unit: 'm' }, diagonals: 'ALTERNATE', cones: 'DEGREES_53' },
+        '1.5 m',
+        'alternate',
+      ],
+      [
+        { square: { size: 2, unit: '' }, diagonals: 'EACH_COUNTS_ONE', cones: 'DEGREES_53' },
+        '2',
+        'each counts 1',
+      ],
     ] satisfies [Distances, string, string][])(
       'write %o as a square and a word for the diagonals, and read it back',
       (distances, square, diagonals) => {
         const text = write(distances);
 
         expect(text).toContain(`distances:\n  square: ${square}\n  diagonals: ${diagonals}\n`);
+        expect(text).not.toContain('cones');
         expect(read(text)).toMatchObject({ distances, ignored: [] });
       },
     );
+
+    it('write cones that are not 53° in degrees, and read them back, with or without the degree sign', () => {
+      const quarter: Distances = {
+        square: { size: 5, unit: 'ft' },
+        diagonals: 'ALTERNATE',
+        cones: 'DEGREES_90',
+      };
+      const text = write(quarter);
+
+      expect(text).toContain('distances:\n  square: 5 ft\n  diagonals: alternate\n  cones: 90\n');
+      expect(read(text)).toMatchObject({ distances: quarter, ignored: [] });
+      expect(read('distances:\n  cones: 90°\n').distances.cones).toBe('DEGREES_90');
+      expect(read('distances:\n  cones: 53\n').distances).toEqual(DEFAULT_DISTANCES);
+      // Only the cones differ from the defaults: still written.
+      expect(write({ ...DEFAULT_DISTANCES, cones: 'DEGREES_90' })).toContain('cones: 90');
+    });
 
     it('read a comma as a decimal point and a bare number as squares only, in any case', () => {
       const file = read(['distances:', '  square: 1,5 m', '  diagonals: True Distance'].join('\n'));
       expect(file.distances).toEqual({
         square: { size: 1.5, unit: 'm' },
         diagonals: 'TRUE_DISTANCE',
+        cones: 'DEGREES_53',
       });
       expect(read('distances:\n  square: 3\n').distances.square).toEqual({ size: 3, unit: '' });
     });
 
     it('fill in the defaults for what is left out or cannot be used, and say what that was', () => {
       const file = read(
-        ['distances:', '  square: far', '  diagonals: sideways', '  hexes: true'].join('\n'),
+        [
+          'distances:',
+          '  square: far',
+          '  diagonals: sideways',
+          '  cones: 60',
+          '  hexes: true',
+        ].join('\n'),
       );
       expect(file.distances).toEqual(DEFAULT_DISTANCES);
       expect(file.ignored).toEqual([
         'distances hexes',
         'distances square far',
         'distances diagonals sideways',
+        'distances cones 60',
       ]);
       expect(read('distances:\n  square: 0 m\n').ignored).toEqual(['distances square 0 m']);
       expect(read('distances:\n  square: 1 kilometers away\n').ignored).toEqual([
@@ -943,6 +984,7 @@ describe('campaign settings files', () => {
       expect(read('distances:\n  diagonals: alternate\n').distances).toEqual({
         square: DEFAULT_DISTANCES.square,
         diagonals: 'ALTERNATE',
+        cones: 'DEGREES_53',
       });
     });
   });

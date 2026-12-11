@@ -15,6 +15,8 @@ import { ObjectLayer } from './object-layer';
 import { HeldPress, PING_HOLD_SLOP_PX, PingHold, Press } from './ping-hold';
 import { MeasureLayer } from './measure-layer';
 import { Ruler } from './ruler';
+import { TemplateLayer } from './template-layer';
+import { TemplateTool } from './template-tool';
 import { AreaLayer } from './area-layer';
 import { rectangleSegments, Segment } from '../geometry';
 import { circleOf, ellipseOf, WALL_SNAP } from './segment-points';
@@ -31,6 +33,7 @@ import {
   isFloorTool,
   isLineTool,
   isWallTool,
+  templateShapeOf,
   Tool,
   wallKindOfTool,
 } from './tools';
@@ -54,6 +57,7 @@ export type Mode =
   | 'wallDrag'
   | 'strokeDrag'
   | 'measure'
+  | 'template'
   | 'pinch';
 
 /** The pieces of the board the pointer works: its layers and tools, and what draws the pictures over the tokens. */
@@ -75,6 +79,9 @@ export interface PointerParts {
   /** The viewer's measuring with the ruler, and the measures shown. */
   ruler: Ruler;
   measures: MeasureLayer;
+  /** The viewer's placing of area templates, and the templates shown. */
+  templates: TemplateTool;
+  templateLayer: TemplateLayer;
   /** The pictures over the tokens follow their objects (see PixiBoard). */
   updateOverhead: () => void;
 }
@@ -188,17 +195,52 @@ export class BoardPointer {
       this.parts.strokeDrag.cancel();
       this.mode = 'none';
     }
-    // The ruler key let go of while still measuring: the measure ends where it got to.
+    // The ruler key let go of while still measuring: the measure ends where it got to; a template likewise.
     if (this.mode === 'measure') {
       this.parts.ruler.end();
       this.mode = 'none';
     }
-    // The ruler taken shows its dot at once (the held ruler key, say); another tool takes it away.
+    if (this.mode === 'template') {
+      this.parts.templates.end();
+      this.mode = 'none';
+    }
+    // The ruler or a shape taken shows its dot at once (the held ruler key, say); another tool takes it away.
     const pointer = this.eraser.pointerOnBoard;
+    const shape = templateShapeOf(this.viewer.tool);
+    this.parts.ruler.stopAim();
+    this.parts.templates.stopAim();
     if (this.viewer.tool === 'ruler' && pointer) {
       this.parts.ruler.aim(pointer, false);
-    } else {
-      this.parts.ruler.stopAim();
+    } else if (shape && pointer) {
+      this.parts.templates.aim(shape, pointer, false);
+    }
+  }
+
+  /**
+   * Takes the viewer's area template away, being placed or placed (Escape with a shape in hand). Whether there was
+   * one.
+   */
+  clearTemplate(): boolean {
+    if (this.mode === 'template') {
+      this.mode = 'none';
+      this.updateCursor();
+    }
+    return this.parts.templates.clear();
+  }
+
+  /** A game master took the viewer's template away: a placing under way ends, and the template goes. */
+  dropTemplate(): void {
+    if (this.mode === 'template') {
+      this.mode = 'none';
+      this.updateCursor();
+    }
+    this.parts.templates.forget();
+  }
+
+  /** Shift pressed or let go of: a cone or line being placed, or the dot, keeps to eight directions or not. */
+  shiftChanged(): void {
+    if (this.mode === 'template' || (this.mode === 'none' && templateShapeOf(this.viewer.tool))) {
+      this.parts.templates.modifiersChanged();
     }
   }
 
@@ -265,6 +307,9 @@ export class BoardPointer {
       } else if (this.mode === 'measure') {
         this.parts.ruler.clear();
         this.mode = 'none';
+      } else if (this.mode === 'template') {
+        this.parts.templates.clear();
+        this.mode = 'none';
       }
       this.pingHold.cancel();
       this.eraser.dropClick();
@@ -319,7 +364,12 @@ export class BoardPointer {
    * not.
    */
   private readonly onAnyPress = (e: FederatedPointerEvent): void => {
-    if (e.button === 0 && this.viewer.tool !== 'ruler' && !this.parts.measures.isEye(e.target)) {
+    if (
+      e.button === 0 &&
+      this.viewer.tool !== 'ruler' &&
+      !this.parts.measures.isEye(e.target) &&
+      !this.parts.templateLayer.isButton(e.target)
+    ) {
       this.parts.ruler.dropEnded();
     }
   };
@@ -333,6 +383,15 @@ export class BoardPointer {
     if (e.button === 0 && this.viewer.tool === 'ruler') {
       this.mode = 'measure';
       this.parts.ruler.start(this.view.toBoard(e.global), e.altKey);
+      this.updateCursor();
+      this.requestRender();
+      return;
+    }
+    // With a shape in hand, a press places a template, as the ruler measures: Alt sizes it freely.
+    const shape = templateShapeOf(this.viewer.tool);
+    if (e.button === 0 && shape) {
+      this.mode = 'template';
+      this.parts.templates.start(shape, this.view.toBoard(e.global), e.altKey);
       this.updateCursor();
       this.requestRender();
       return;
@@ -522,6 +581,11 @@ export class BoardPointer {
     if (this.mode === 'none' && tool === 'ruler') {
       this.parts.ruler.aim(onBoard, e.altKey);
     }
+    // With a shape in hand, the dot shows where a template pressed here would start.
+    const shape = templateShapeOf(tool);
+    if (this.mode === 'none' && shape) {
+      this.parts.templates.aim(shape, onBoard, e.altKey);
+    }
     // While a wall chain is open the preview rubber-bands from the last point to the cursor, with no button held.
     if (this.mode === 'none' && isChainTool(tool) && this.segments.chaining) {
       this.segments.follow(e);
@@ -577,6 +641,9 @@ export class BoardPointer {
       case 'measure':
         this.parts.ruler.follow(this.view.toBoard(e.global), e.altKey);
         break;
+      case 'template':
+        this.parts.templates.follow(this.view.toBoard(e.global), e.altKey);
+        break;
       default:
         break;
     }
@@ -631,6 +698,8 @@ export class BoardPointer {
       this.floorEditor.endDrag();
     } else if (this.mode === 'measure') {
       this.parts.ruler.end();
+    } else if (this.mode === 'template') {
+      this.parts.templates.end();
     } else if (this.mode === 'areaDrag') {
       const moved = this.areas.endDrag();
       if (moved) {
@@ -648,6 +717,7 @@ export class BoardPointer {
   private readonly onPointerLeave = (): void => {
     this.eraser.leave();
     this.parts.ruler.stopAim();
+    this.parts.templates.stopAim();
   };
 
   /**
@@ -683,7 +753,13 @@ export class BoardPointer {
     let cursor = 'default';
     if (this.mode === 'pan' || this.mode === 'wallDrag' || this.mode === 'strokeDrag') {
       cursor = 'grabbing';
-    } else if (this.mode === 'box' || this.mode === 'measure' || tool === 'ruler') {
+    } else if (
+      this.mode === 'box' ||
+      this.mode === 'measure' ||
+      this.mode === 'template' ||
+      tool === 'ruler' ||
+      templateShapeOf(tool)
+    ) {
       cursor = 'crosshair';
     } else if (
       ((tool === 'pen' || isLineTool(tool)) && canDraw) ||
@@ -727,6 +803,10 @@ export class BoardPointer {
   altChanged(alt: boolean): boolean {
     if (this.mode === 'measure' || (this.mode === 'none' && this.viewer.tool === 'ruler')) {
       this.parts.ruler.altChanged(alt);
+      return true;
+    }
+    if (this.mode === 'template' || (this.mode === 'none' && templateShapeOf(this.viewer.tool))) {
+      this.parts.templates.modifiersChanged(alt);
       return true;
     }
     const marked = this.eraser.setAlt(alt);
