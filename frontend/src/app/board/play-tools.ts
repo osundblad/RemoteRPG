@@ -145,7 +145,9 @@ export class PlayTools {
    */
   protected readonly moveTitle = computed(() =>
     [
-      `Move tokens. ${SNAP_HINTS[this.tokenSnap()]}`,
+      `Move tokens. ${SNAP_HINTS[this.tokenSnap()]}${
+        this.isGm() ? ' Shift+Left and Shift+Right switch between Free, Half and Grid.' : ''
+      }`,
       `${this.pingOnHold() ? 'Hold or Alt+click' : 'Alt+click'} to ping${
         this.isGm() ? '; add Shift to pull everyone there' : ''
       }.`,

@@ -48,6 +48,7 @@ import {
   WALL_PART_ERASER,
   WALL_SELECT,
   WALL_TOOLS,
+  SNAP_CHOICES,
 } from './tool-buttons';
 import { FLYOUT_PANEL_STYLES } from './panels/flyout-panel-styles';
 
@@ -810,9 +811,10 @@ export class BoardToolbar {
 
   /**
    * An arrow key while a draw, wall or floor tool is in hand: takes the neighbouring tool of its grid, as laid out in the
-   * toolbar (the clear buttons are skipped), or with Shift the neighbouring swatch of its palette (floors have none). False when no
-   * such tool is in hand, or when the focus is on a slider or radio button (which the arrows move), so the key is
-   * left alone.
+   * toolbar (the clear buttons are skipped), or with Shift the neighbouring swatch of its palette (floors have none).
+   * With the GM's Move in hand, Shift with left or right takes the neighbouring token placement (Free, Half, Grid), as
+   * the colors are stepped. False when no such tool is in hand, or when the focus is on a slider or radio button (which
+   * the arrows move), so the key is left alone.
    */
   arrowKey(dx: -1 | 0 | 1, dy: -1 | 0 | 1, shift: boolean): boolean {
     // The key press went to the focused element, which may use the arrows itself.
@@ -820,6 +822,13 @@ export class BoardToolbar {
       return false;
     }
     const tool = this.tool();
+    if (tool === 'select') {
+      if (!this.isGm() || !shift || dx === 0) {
+        return false;
+      }
+      this.stepTokenSnap(dx);
+      return true;
+    }
     const drawing = this.canDraw() && this.drawButtons().some((b) => b.tool === tool);
     const building = this.isGm() && this.wallButtons.some((b) => b.tool === tool);
     const flooring = this.isGm() && isFloorTool(tool);
@@ -848,6 +857,15 @@ export class BoardToolbar {
     }
     this.focusToolButton();
     return true;
+  }
+
+  /** The token placement left (-1) or right (1) of the one in use, as laid out under Move; none past the ends. */
+  private stepTokenSnap(dx: -1 | 1): void {
+    const snaps = SNAP_CHOICES.map((choice) => choice.value);
+    const next = snaps[snaps.indexOf(this.tokenSnap()) + dx];
+    if (next) {
+      this.actions.updateSettings({ tokenSnap: next });
+    }
   }
 
   private stepColor(drawing: boolean, dx: -1 | 0 | 1, dy: -1 | 0 | 1): void {

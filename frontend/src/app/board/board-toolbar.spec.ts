@@ -1257,6 +1257,44 @@ describe('BoardToolbar', () => {
       expect(title(walls, 'Erase wall parts')).toContain('Hold Shift for Erase walls');
     });
 
+    it("step the GM's token placement under Move with Shift and left or right, as the colors", () => {
+      const { fixture } = create(true, false);
+      const toolbar = fixture.componentInstance;
+      const actions = providedBoardActions();
+      actions.updateSettings.mockImplementation((change) => {
+        fixture.componentRef.setInput('tokenSnap', change.tokenSnap); // as the server echoes it
+      });
+
+      expect(toolbar.arrowKey(1, 0, true)).toBe(true);
+      expect(toolbar.arrowKey(1, 0, true)).toBe(true);
+      expect(toolbar.arrowKey(1, 0, true)).toBe(true); // Grid is the last: nothing past it
+      expect(toolbar.arrowKey(-1, 0, true)).toBe(true);
+      expect(actions.updateSettings.mock.calls.map(([change]) => change)).toEqual([
+        { tokenSnap: 'HALF' },
+        { tokenSnap: 'GRID' },
+        { tokenSnap: 'HALF' },
+      ]);
+      expect(toolbar.tool()).toBe('select');
+
+      // Without Shift, up and down, and for players the arrows are left alone.
+      expect(toolbar.arrowKey(1, 0, false)).toBe(false);
+      expect(toolbar.arrowKey(0, 1, true)).toBe(false);
+      const player = create(false, false).fixture.componentInstance;
+      expect(player.arrowKey(1, 0, true)).toBe(false);
+      expect(actions.updateSettings).toHaveBeenCalledTimes(3);
+    });
+
+    it('tell the GM under Move that Shift and the arrows switch the placement', () => {
+      const move = (isGm: boolean) =>
+        [
+          ...(create(isGm, false).fixture.nativeElement as HTMLElement).querySelectorAll('button'),
+        ].find((b) => b.textContent?.trim() === 'Move')!.title;
+      expect(move(true)).toContain(
+        'Shift+Left and Shift+Right switch between Free, Half and Grid.',
+      );
+      expect(move(false)).not.toContain('Shift+Left');
+    });
+
     it('do nothing without a draw or wall tool in hand, or the right to use it', () => {
       const gm = create(true, true).fixture.componentInstance;
       expect(gm.arrowKey(1, 0, false)).toBe(false); // Move
