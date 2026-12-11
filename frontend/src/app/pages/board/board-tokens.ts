@@ -1,7 +1,13 @@
 import { inject, Injectable } from '@angular/core';
 import { TokenMove } from '../../board/board-canvas';
 import { freeSpots, Spot } from '../../board/free-spots';
-import { areaSpots, placementAreas, tokenKind, tokenRect } from '../../board/placement-areas';
+import {
+  areaSpots,
+  placementAreas,
+  tokenFootprint,
+  tokenKind,
+  tokenRect,
+} from '../../board/placement-areas';
 import { normalizeDegrees } from '../../board/pixi-board';
 import { BoardStore } from '../../core/board.store';
 import { CampaignImages } from '../../core/commands/campaign-images';
@@ -124,7 +130,7 @@ export class BoardTokens {
       ? areaSpots(
           placementAreas(map)[tokenKind(token.type)],
           map,
-          labels.map(() => ({ width: 1, height: 1 })),
+          labels.map(() => tokenFootprint(token.size)),
           map.tokens.map(tokenRect),
         )
       : freeSpots(this.view().viewCenter(), labels.length, [], SPREAD);
@@ -150,6 +156,7 @@ export class BoardTokens {
           ownerParticipantId: token.ownerParticipantId,
           imageId,
           sheet: token.sheet ?? null,
+          size: token.size ?? null,
         },
         map?.id,
       );
@@ -177,14 +184,10 @@ export class BoardTokens {
         .map((id, i) => ({ token: sources.get(id), i }))
         .filter(({ token }) => token && tokenKind(token.type) === kind)
         .map(({ i }) => i);
-      const spots = areaSpots(
-        areas[kind],
-        map,
-        indexes.map(() => ({ width: 1, height: 1 })),
-        occupied,
-      );
+      const sizes = indexes.map((i) => sources.get(ids[i])!.size);
+      const spots = areaSpots(areas[kind], map, sizes.map(tokenFootprint), occupied);
       indexes.forEach((index, n) => (positions[index] = spots[n]));
-      occupied.push(...spots.map(tokenRect)); // the areas may overlap
+      occupied.push(...spots.map((spot, n) => tokenRect({ ...spot, size: sizes[n] }))); // the areas may overlap
       this.placing.announce(
         kind,
         indexes.map((i) => sources.get(ids[i])!.label),
@@ -219,6 +222,11 @@ export class BoardTokens {
   /** Reuses an already stored token image as the token's picture (no re-upload). */
   setTokenImage(tokenId: string, imageId: string): void {
     this.changeToken(tokenId, { imageId });
+  }
+
+  /** A new size: the server keeps the top left of its footprint where it was, so it grows to the right and down. */
+  setTokenSize(tokenId: string, size: number): void {
+    this.changeToken(tokenId, { size });
   }
 
   clearTokenPicture(tokenId: string): void {
@@ -259,7 +267,7 @@ export class BoardTokens {
 }
 
 /** The fields of a token that {@link tokenUpdate} changes. */
-export type TokenChange = Partial<Pick<UpdateTokenCommand, 'label' | 'color' | 'imageId'>>;
+export type TokenChange = Partial<Pick<UpdateTokenCommand, 'label' | 'color' | 'imageId' | 'size'>>;
 
 /**
  * The update that applies a change to the token with this id, its other fields as they are in `tokens`; null when it

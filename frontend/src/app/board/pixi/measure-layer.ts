@@ -10,7 +10,7 @@ import {
 import { parseColor } from '../geometry';
 import { RenderScheduler } from '../render-scheduler';
 import type { MeasureLine } from './board-api';
-import { GRID_SIZE, TOKEN_RADIUS } from './board-context';
+import { GRID_SIZE, tokenRadius } from './board-context';
 import { Viewport } from './viewport';
 
 /** How long a measure stays once let go of, unless taken away sooner (by its measurer's next press, say). */
@@ -47,6 +47,8 @@ export interface TokenMoveLine {
   from: BoardPoint;
   at: BoardPoint;
   lands: BoardPoint;
+  /** The token's size in squares across (missing: 1): one of more than a square shows its outline where it started. */
+  size?: number;
 }
 
 /** What drawing the measures takes from the board at the time it is drawn. */
@@ -217,7 +219,7 @@ export class MeasureLayer {
   private readonly moves: MoveView[] = [];
   /** The dot where a measure pressed now would start, while the ruler is in hand; drawn under the measures. */
   private readonly aimDot = new Graphics();
-  private aim: { at: BoardPoint; color: string } | null = null;
+  private aim: { at: BoardPoint; color: string; radius: number } | null = null;
 
   /**
    * @param scheduler draws the board again, for a measure that went
@@ -244,14 +246,17 @@ export class MeasureLayer {
   }
 
   /** Puts the dot where a measure pressed now would start, in the viewer's color, or (null) takes it away. */
-  setAim(at: BoardPoint | null, color: string): void {
+  setAim(at: BoardPoint | null, color: string, radius = 0): void {
     const same = at
-      ? this.aim?.at.x === at.x && this.aim.at.y === at.y && this.aim.color === color
+      ? this.aim?.at.x === at.x &&
+        this.aim.at.y === at.y &&
+        this.aim.color === color &&
+        this.aim.radius === radius
       : this.aim === null;
     if (same) {
       return;
     }
-    this.aim = at ? { at: { x: at.x, y: at.y }, color } : null;
+    this.aim = at ? { at: { x: at.x, y: at.y }, color, radius } : null;
     this.scheduler.request();
   }
 
@@ -356,7 +361,10 @@ export class MeasureLayer {
     }
   }
 
-  /** A ring with a dark casing, as wide as a line's end dot, where a measure pressed now would start. */
+  /**
+   * A ring with a dark casing, as wide as a line's end dot, where a measure pressed now would start; round the token
+   * of more than a square it would start on, whose nearest square to the other end it is measured from.
+   */
   private drawAim(context: MeasureContext | null): void {
     const aim = this.aim;
     this.aimDot.visible = !!aim && !!context;
@@ -365,6 +373,16 @@ export class MeasureLayer {
     }
     const at = this.view.toScreen(new Point(aim.at.x, aim.at.y));
     const color = parseColor(aim.color).color;
+    if (aim.radius > 0) {
+      const radius = aim.radius * this.view.scale + 4;
+      this.aimDot
+        .clear()
+        .circle(at.x, at.y, radius)
+        .stroke({ width: 4, color: CASING, alpha: 0.55 })
+        .circle(at.x, at.y, radius)
+        .stroke({ width: 2, color });
+      return;
+    }
     this.aimDot
       .clear()
       .circle(at.x, at.y, 6)
@@ -406,7 +424,10 @@ export class MeasureLayer {
     view.plate.placeAt(b.x + ux * PLATE_GAP, b.y + uy * PLATE_GAP, 0.5 - ux / 2, 0.5 - uy / 2);
   }
 
-  /** How far each token being dragged went: a dot where it started, a thin line to it, and a plate above it. */
+  /**
+   * How far each token being dragged went: a dot where it started (the outline of one of more than a square, which
+   * has no one square it stood in), a thin line to it, and a plate above it.
+   */
   private drawMoves(context: MeasureContext | null): void {
     const moves = context?.moves ?? [];
     let used = 0;
@@ -418,6 +439,8 @@ export class MeasureLayer {
       const view = this.moveView(used++);
       const a = this.view.toScreen(new Point(move.from.x, move.from.y));
       const b = this.view.toScreen(new Point(move.at.x, move.at.y));
+      const size = move.size ?? 1;
+      const radius = tokenRadius(size) * this.view.scale;
       view.graphics
         .clear()
         .moveTo(a.x, a.y)
@@ -425,12 +448,21 @@ export class MeasureLayer {
         .stroke({ width: 4, color: CASING, alpha: 0.4, cap: 'round' })
         .moveTo(a.x, a.y)
         .lineTo(b.x, b.y)
-        .stroke({ width: 2, color: MOVE_COLOR, alpha: 0.9, cap: 'round' })
-        .circle(a.x, a.y, 4)
-        .fill(MOVE_COLOR)
-        .stroke({ width: 2, color: CASING, alpha: 0.7 });
+        .stroke({ width: 2, color: MOVE_COLOR, alpha: 0.9, cap: 'round' });
+      if (size > 1) {
+        view.graphics
+          .circle(a.x, a.y, radius)
+          .stroke({ width: 4, color: CASING, alpha: 0.4 })
+          .circle(a.x, a.y, radius)
+          .stroke({ width: 2, color: MOVE_COLOR, alpha: 0.9 });
+      } else {
+        view.graphics
+          .circle(a.x, a.y, 4)
+          .fill(MOVE_COLOR)
+          .stroke({ width: 2, color: CASING, alpha: 0.7 });
+      }
       view.plate.update(distanceLabel(squares, context!.square), '', 'none');
-      view.plate.placeAt(b.x, b.y - TOKEN_RADIUS * this.view.scale - 6, 0.5, 1);
+      view.plate.placeAt(b.x, b.y - radius - 6, 0.5, 1);
       view.graphics.visible = true;
       view.plate.container.visible = true;
     }

@@ -180,7 +180,7 @@ class DragSnapshotsTests {
         publisher.publish(sessionId, tokenCommands.moveToken(alice, sessionId, mapId, step(110)));
 
         publisher.publish(sessionId, tokenCommands.updateToken(gm, sessionId, mapId,
-                new UpdateTokenCommand(pc, "Alicia", "#ff0000", null)));
+                new UpdateTokenCommand(pc, "Alicia", "#ff0000", null, null)));
 
         // The change is sent: the next position is checked and built again.
         assertThat(drags.relayToken(alice, sessionId, mapId, step(120))).isNull();

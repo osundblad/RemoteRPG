@@ -17,6 +17,7 @@ import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenState;
+import se.eris.rrpg.remoterpg.domain.TokenSize;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallCap;
@@ -161,7 +162,7 @@ class MapArchive {
                                 t.getCharacterId(), t.getRotation(), t.isActed(), t.getStates().stream()
                                 .map(s -> new TokenStateEntry(stateNames.get(s.getStateId()), s.getTurnsLeft(),
                                         s.getTurnOf()))
-                                .toList(), t.getDarkSight(), t.getLight(), t.getId()))
+                                .toList(), t.getDarkSight(), t.getLight(), t.getId(), t.getSize()))
                         .toList(),
                 walls.findByMapIdOrderByCreatedAt(mapId).stream()
                         .map(w -> new WallEntry(w.getId(), w.getX1(), w.getY1(), w.getX2(), w.getY2(), w.getKind(),
@@ -518,8 +519,10 @@ class MapArchive {
             BoardValidation.requireColor(entry.color());
             int visionRadius = BoardValidation.visionRadius(entry.visionRadius());
             BoardValidation.requireRotation(entry.rotation());
+            double size = BoardValidation.tokenSize(entry.size(), TokenSize.DEFAULT);
             Token token = new Token(sessionId, mapId, entry.type(), label, entry.x(), entry.y(), entry.color(), null,
                     imageId(entry.imageId(), imageIds));
+            token.setSize(size);
             token.setVisionRadius(visionRadius);
             token.setDarkSight(entry.darkSight() == null ? 0 : BoardValidation.darkSight(entry.darkSight()));
             token.setLight(BoardValidation.light(entry.light()));

@@ -87,6 +87,100 @@ describe('TokenLayer', () => {
     expect(alpha('alice')).toBe(1); // PCs are always known
   });
 
+  describe('sizes', () => {
+    const troll = token({ id: 'troll', label: 'Troll', x: 560, y: 210, size: 3 });
+
+    it('draw a token as wide as its size, its name, rings, notch and grip with it, anew when it changes', () => {
+      const { tokens } = layer();
+      tokens.sync(renderState({ tokens: [orc] }), null, null);
+      const small = tokens.views.get('orc')!;
+      expect(small.radius).toBe(28);
+      expect(small.name.y).toBe(210 + 28 + 4);
+
+      tokens.sync(renderState({ tokens: [{ ...orc, size: 3 }] }), null, null);
+      const big = tokens.views.get('orc')!;
+      expect(big).not.toBe(small);
+      expect(small.container.destroyed).toBe(true);
+      expect(big.radius).toBe(84);
+      expect(big.name.y).toBe(210 + 84 + 4);
+      expect(big.container.hitArea!.contains(80, 0)).toBe(true);
+      expect(big.container.hitArea!.contains(90, 0)).toBe(false);
+      expect(tokens.turnable('orc')!.top).toBe(-(84 + 9));
+
+      tokens.sync(renderState({ tokens: [{ ...orc, size: 0.5 }] }), null, null);
+      expect(tokens.views.get('orc')!.radius).toBe(14);
+      expect(tokens.views.get('orc')!.container.hitArea!.contains(20, 0)).toBe(false);
+    });
+
+    it('keep the badges their size, along a big rim, and just off a ½ token', () => {
+      const { tokens } = layer();
+      const stunned = { stateId: 'stunned', turnsLeft: null };
+      const campaignStates = [
+        { id: 'stunned', name: 'Stunned', icon: 'stunned', hasDuration: false, mayAct: true },
+      ];
+      const states = renderState({
+        tokens: [
+          { ...troll, states: [stunned] },
+          { ...orc, size: 0.5, states: [stunned] },
+        ],
+        statesEnabled: true,
+        campaignStates,
+      });
+
+      tokens.sync(states, null, null);
+
+      const distance = (id: string) => {
+        const [spot] = tokens.views.get(id)!.badgeSpots;
+        return Math.hypot(spot.x, spot.y);
+      };
+      expect(distance('troll')).toBeCloseTo(86);
+      expect(distance('orc')).toBeCloseTo(23);
+    });
+
+    it('show the GM a big NPC undimmed while the middle of any of its squares is in view', () => {
+      const { tokens } = layer();
+      const fog = { isVisibleAt: (x: number) => x < 500 } as unknown as FogMask;
+
+      // The troll's squares' middles are 490, 560 and 630 across; at one square, only 560.
+      tokens.sync(renderState({ tokens: [troll, { ...troll, id: 'small', size: 1 }] }), fog, null);
+
+      expect(tokens.views.get('troll')!.container.alpha).toBe(1);
+      expect(tokens.views.get('small')!.container.alpha).toBe(0.45);
+    });
+
+    it('tell the board how big the token under the pointer is, for its card', () => {
+      const { tokens, callbacks } = layer();
+      tokens.sync(renderState({ tokens: [troll] }), null, null);
+
+      tokens.hover('troll');
+
+      expect(callbacks.hoverToken).toHaveBeenLastCalledWith('troll', 560, 210, 84, null);
+    });
+
+    it('land a big token on the grid on a corner, its squares tinted under the ring', () => {
+      const { tokens, callbacks } = layer({ tokenSnap: 'GRID' });
+      const ogre = token({ id: 'ogre', x: 140, y: 140, size: 2 });
+      tokens.sync(renderState({ tokens: [ogre, orc] }), null, null);
+
+      tokens.startDrag('ogre', tokens.views.get('ogre')!.container, press(140, 140));
+      tokens.dragTo(new Point(200, 230), false);
+      expect(tokens.landing.position).toMatchObject({ x: 210, y: 210 });
+      expect(tokens.landing.getLocalBounds().width).toBeGreaterThan(2 * 70 - 3);
+      // Its drag's distance knows its size, to outline where it started.
+      expect(tokens.moves(new Map(), 'OWN')).toEqual([
+        { from: { x: 140, y: 140 }, at: { x: 200, y: 230 }, lands: { x: 210, y: 210 }, size: 2 },
+      ]);
+      tokens.endDrag();
+      expect(callbacks.moveToken).toHaveBeenLastCalledWith('ogre', 210, 210, 0, true, 'm1');
+
+      // A token of one square: the ring alone.
+      tokens.startDrag('orc', tokens.views.get('orc')!.container, press(140, 210));
+      tokens.dragTo(new Point(150, 228), false);
+      expect(tokens.landing.position).toMatchObject({ x: 175, y: 245 });
+      expect(tokens.landing.getLocalBounds().width).toBeLessThan(70);
+    });
+  });
+
   it('marks a token that has acted, only while turns are tracked', () => {
     const { tokens } = layer();
     const acted = { ...orc, acted: true };

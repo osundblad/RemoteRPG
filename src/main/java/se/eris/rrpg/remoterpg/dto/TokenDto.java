@@ -12,12 +12,12 @@ import java.util.UUID;
  * the token faces, clockwise in degrees. {@code acted} tells whether it has acted in the map's current turn, {@code states} which campaign states it is in.
  * {@code wounds} are the hit locations (or Total HP) of its character that are hurt, while hit points are tracked.
  * {@code weapons} are the weapons its character has on. {@code darkSight} is how far it sees in the dark, in squares, and
- * {@code light} the light it carries, null for none.
+ * {@code light} the light it carries, null for none. {@code size} is how many squares across it is (see TokenSize).
  */
 public record TokenDto(UUID id, TokenType type, String label, String description, double x, double y, String color,
                        UUID ownerParticipantId, UUID imageId, int visionRadius, boolean revealed, UUID characterId,
                        double rotation, boolean acted, List<TokenStateDto> states, List<WoundDto> wounds,
-                       List<WeaponDto> weapons, int darkSight, Light light) {
+                       List<WeaponDto> weapons, int darkSight, Light light, double size) {
 
     /** The token with its character's description (null: none), which tokens do not keep (see TokenCache). */
     public static TokenDto from(Token t, String description) {
@@ -26,7 +26,7 @@ public record TokenDto(UUID id, TokenType type, String label, String description
                 t.getOwnerParticipantId(), t.getImageId(), t.getVisionRadius(), t.isRevealed(), t.getCharacterId(),
                 t.getRotation(), t.isActed(), t.getStates().stream().map(TokenStateDto::from).toList(),
                 t.getWounds().stream().map(WoundDto::from).toList(),
-                t.getWeapons().stream().map(WeaponDto::from).toList(), t.getDarkSight(), t.getLight());
+                t.getWeapons().stream().map(WeaponDto::from).toList(), t.getDarkSight(), t.getLight(), t.getSize());
     }
 
     /**
@@ -40,12 +40,12 @@ public record TokenDto(UUID id, TokenType type, String label, String description
                 : states;
         return new TokenDto(id, type, label, description, x, y, color, ownerParticipantId, imageId, visionRadius,
                 revealed, null, rotation, acted, shown, wounds.stream().map(WoundDto::redacted).toList(),
-                weapons.stream().map(WeaponDto::redacted).toList(), darkSight, light);
+                weapons.stream().map(WeaponDto::redacted).toList(), darkSight, light, size);
     }
 
     /** The token at another place and angle, as relayed during a drag or turn. */
     public TokenDto placed(double x, double y, double rotation) {
         return new TokenDto(id, type, label, description, x, y, color, ownerParticipantId, imageId, visionRadius,
-                revealed, characterId, rotation, acted, states, wounds, weapons, darkSight, light);
+                revealed, characterId, rotation, acted, states, wounds, weapons, darkSight, light, size);
     }
 }

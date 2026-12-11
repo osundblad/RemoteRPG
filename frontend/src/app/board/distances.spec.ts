@@ -7,6 +7,7 @@ import {
   measureSquares,
   movedSquares,
   placeEnds,
+  RulerEnd,
   rulerEnd,
   squareOf,
   squaresBetween,
@@ -98,10 +99,31 @@ describe('distances', () => {
     const end = (x: number, y: number, free = false) => ({ x, y, free });
 
     it('is picked on the middle of the nearest token under the pointer, else where the pointer is', () => {
-      expect(rulerEnd({ x: 112, y: 104 }, tokens, false, 28)).toEqual(end(100, 100));
-      expect(rulerEnd({ x: 120, y: 100 }, tokens, false, 28)).toEqual(end(130, 100));
+      expect(rulerEnd({ x: 112, y: 104 }, tokens, false, 28)).toEqual({
+        ...end(100, 100),
+        size: 1,
+      });
+      expect(rulerEnd({ x: 120, y: 100 }, tokens, false, 28)).toEqual({
+        ...end(130, 100),
+        size: 1,
+      });
       expect(rulerEnd({ x: 10, y: 80 }, tokens, false, 28)).toEqual(end(10, 80));
       expect(rulerEnd({ x: 112, y: 104 }, tokens, true, 28)).toEqual(end(112, 104, true));
+    });
+
+    it("is picked anywhere on a big token's disc, which is as much wider as the token", () => {
+      const troll = { x: 140, y: 140, size: 3 };
+      const rat = { x: 400, y: 35, size: 0.5 };
+      expect(rulerEnd({ x: 210, y: 140 }, [troll, rat], false, 28)).toEqual({
+        ...end(140, 140),
+        size: 3,
+      });
+      expect(rulerEnd({ x: 230, y: 140 }, [troll, rat], false, 28)).toEqual(end(230, 140));
+      expect(rulerEnd({ x: 410, y: 35 }, [troll, rat], false, 28)).toEqual({
+        ...end(400, 35),
+        size: 0.5,
+      });
+      expect(rulerEnd({ x: 420, y: 35 }, [troll, rat], false, 28)).toEqual(end(420, 35));
     });
 
     it('goes on the middle of its square, a token off the middle of its square too: whole squares', () => {
@@ -141,6 +163,41 @@ describe('distances', () => {
         measureSquares(...placeEnds(end(70, 35), end(140, 35), 70), 'EACH_COUNTS_ONE', 70),
       ).toBe(1);
     });
+
+    describe('on a token of more than a square', () => {
+      // A 2 by 2 ogre on the grid corner (140, 140): its squares' middles are 105 and 175 each way.
+      const ogre = { ...end(140, 140), size: 2 };
+      const squares = (a: RulerEnd, b: RulerEnd) =>
+        measureSquares(...placeEnds(a, b, 70), 'EACH_COUNTS_ONE', 70);
+
+      it('is measured from its square nearest the other end', () => {
+        expect(placeEnds(ogre, end(455, 105), 70)).toEqual([
+          { x: 175, y: 105 },
+          { x: 455, y: 105 },
+        ]);
+        expect(placeEnds(end(-100, 300), ogre, 70)[1]).toEqual({ x: 105, y: 175 });
+        expect(squares(ogre, end(455, 105))).toBe(4);
+      });
+
+      it('between two, from the nearest two of their squares: side by side is one square', () => {
+        const troll = { ...end(525, 105), size: 3 }; // squares 455 to 595 across, 35 to 175 down
+        expect(placeEnds(ogre, troll, 70)).toEqual([
+          { x: 175, y: 105 },
+          { x: 455, y: 105 },
+        ]);
+        expect(squares(ogre, { ...end(280, 140), size: 2 })).toBe(1);
+      });
+
+      it('is no way from a spot it covers', () => {
+        expect(squares(ogre, end(150, 150))).toBe(0);
+        expect(squares(end(80, 200), ogre)).toBe(0);
+      });
+
+      it('on grid lines (Half grid), still from its nearest square', () => {
+        const giant = { ...end(140, 105), size: 3 }; // squares 70 to 210 across, on lines; 35 to 175 down
+        expect(placeEnds(giant, end(455, 105), 70)[0]).toEqual({ x: 245, y: 105 });
+      });
+    });
   });
 
   it('counts the squares a token went, from the square it stood in to the one it lands in', () => {
@@ -148,6 +205,11 @@ describe('distances', () => {
     // On a corner (Half grid) or anywhere in its square, the same.
     expect(movedSquares({ x: 70, y: 70 }, { x: 140, y: 210 }, 'EACH_COUNTS_ONE', 70)).toBe(2);
     expect(movedSquares({ x: 1, y: 1 }, { x: 69, y: 69 }, 'TRUE_DISTANCE', 70)).toBe(0);
+  });
+
+  it('counts the squares a bigger token went as those each of its squares went', () => {
+    expect(movedSquares({ x: 140, y: 140 }, { x: 280, y: 140 }, 'EACH_COUNTS_ONE', 70)).toBe(2);
+    expect(movedSquares({ x: 105, y: 105 }, { x: 105, y: 315 }, 'EACH_COUNTS_ONE', 70)).toBe(3);
   });
 
   it('counts half a square on Half grid the same either way', () => {

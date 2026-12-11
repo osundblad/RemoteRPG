@@ -1,4 +1,5 @@
 import { DEFAULT_DISTANCES, Diagonals, Distances, SquareScale } from '../core/models/distances';
+import { footprintSquares } from '../core/token-size';
 
 /** A point on the board, in board pixels. */
 export interface BoardPoint {
@@ -91,35 +92,47 @@ export function squareOf(
 export interface RulerEnd extends BoardPoint {
   /** Kept where it is, rather than put on the middle of its square. */
   free: boolean;
+  /**
+   * The size of the token it is the middle of, in squares across (see core/token-size); missing for the pointer. A
+   * token of more than a square is measured from its square nearest the other end.
+   */
+  size?: number;
+}
+
+/** A token as the ruler sees it: its middle, and its size in squares across (missing: 1). */
+export interface SizedPoint extends BoardPoint {
+  size?: number;
 }
 
 /** How near a grid line (in squares) a point counts as on it, as a token placed on Half grid is. */
 const ON_LINE = 0.001;
 
 /**
- * Where a ruler's end is picked for a pointer at {@code point}: the middle of the token under it ({@code radius}
- * pixels round its middle; the nearest of several), else the pointer itself. {@link placeEnds} then puts it on its
- * square.
+ * Where a ruler's end is picked for a pointer at {@code point}: the middle of the token under it (on its disc,
+ * {@code radius} pixels round its middle for a token of one square and as much more as it is bigger; the nearest
+ * middle of several), else the pointer itself. {@link placeEnds} then puts it on its square.
  */
 export function rulerEnd(
   point: BoardPoint,
-  tokens: readonly BoardPoint[],
+  tokens: readonly SizedPoint[],
   free: boolean,
   radius: number,
 ): RulerEnd {
   if (free) {
     return { x: point.x, y: point.y, free };
   }
-  let nearest: BoardPoint = point;
-  let nearestDistance = radius;
+  let nearest: SizedPoint | null = null;
+  let nearestDistance = Infinity;
   for (const token of tokens) {
     const distance = Math.hypot(token.x - point.x, token.y - point.y);
-    if (distance <= nearestDistance) {
+    if (distance <= radius * (token.size ?? 1) && distance <= nearestDistance) {
       nearest = token;
       nearestDistance = distance;
     }
   }
-  return { x: nearest.x, y: nearest.y, free };
+  return nearest
+    ? { x: nearest.x, y: nearest.y, free, size: nearest.size ?? 1 }
+    : { x: point.x, y: point.y, free };
 }
 
 /**
@@ -127,15 +140,50 @@ export function rulerEnd(
  * measure is whole squares. An end on a grid line (a token placed on Half grid) is in the square on that line nearest
  * the other end, as a creature between squares is measured from the square nearest its target; when both are on
  * lines, both go the same way, keeping the whole squares between them. The same for a token's drag (see
- * {@link movedSquares}), so the ruler and a drag always agree.
+ * {@link movedSquares}), so the ruler and a drag of a token of one square always agree. A token of more than a square
+ * is measured from the square of its footprint nearest the other end; between two such, from the nearest two.
  */
 export function placeEnds(from: RulerEnd, to: RulerEnd, square: number): [BoardPoint, BoardPoint] {
-  const [fromX, toX] = placeAxis(from.x, from.free, to.x, to.free, square);
-  const [fromY, toY] = placeAxis(from.y, from.free, to.y, to.free, square);
+  const [fromXs, toXs] = nearestSquares(from.x, from.size, to.x, to.size, square);
+  const [fromYs, toYs] = nearestSquares(from.y, from.size, to.y, to.size, square);
+  const [fromX, toX] = placeAxis(fromXs, from.free, toXs, to.free, square);
+  const [fromY, toY] = placeAxis(fromYs, from.free, toYs, to.free, square);
   return [
     { x: fromX, y: fromY },
     { x: toX, y: toY },
   ];
+}
+
+/**
+ * Along one axis, the middles of the squares of two ends' footprints nearest each other: for a token of more than a
+ * square, the one of its squares nearest the other end (both ends' nearest, when they are side by side along it); an
+ * end of one square, or none, stays where it is.
+ */
+function nearestSquares(
+  a: number,
+  aSize: number | undefined,
+  b: number,
+  bSize: number | undefined,
+  square: number,
+): [number, number] {
+  const aHalf = ((footprintSquares(aSize ?? 1) - 1) / 2) * square;
+  const bHalf = ((footprintSquares(bSize ?? 1) - 1) / 2) * square;
+  if (a + aHalf < b - bHalf) {
+    return [a + aHalf, b - bHalf];
+  }
+  if (b + bHalf < a - aHalf) {
+    return [a - aHalf, b + bHalf];
+  }
+  // Overlapping along this axis: as near the other's middle as the footprint goes, and the other as near that.
+  const nearestTo = (middle: number, half: number, target: number) =>
+    middle -
+    half +
+    Math.round(
+      (Math.min(Math.max(target, middle - half), middle + half) - (middle - half)) / square,
+    ) *
+      square;
+  const at = nearestTo(a, aHalf, b);
+  return [at, nearestTo(b, bHalf, at)];
 }
 
 /** {@link placeEnds} along one axis. */
@@ -175,7 +223,7 @@ function onLine(value: number, square: number): boolean {
 /**
  * How many squares a token went from where a drag of it started to where it lands: from the square it stood in to the
  * square it lands in, put on their squares as the ruler's ends are ({@link placeEnds}), so a drag and the ruler from
- * the token to the same spot say the same.
+ * a token of one square to the same spot say the same. A bigger token went as far as each of its squares did.
  */
 export function movedSquares(
   from: BoardPoint,

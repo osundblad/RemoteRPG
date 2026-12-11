@@ -18,7 +18,7 @@ import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 public final class FogCalculator {
 
     /** A PC that sees: where it stands, in map pixels, how far it sees, in squares, and how far of that in the dark. */
-    public record Eye(double x, double y, int radiusSquares, int darkSquares) {
+    public record Eye(double x, double y, double radiusSquares, double darkSquares) {
     }
 
     /**
@@ -62,11 +62,11 @@ public final class FogCalculator {
                 // It sees nothing, not even its own spot, as a PC without vision is not an eye at all (see FogService).
                 continue;
             }
-            double radius = (double) eye.radiusSquares() * SQUARE;
+            double radius = eye.radiusSquares() * SQUARE;
             if (lit == null) {
                 look(scene, eye.x(), eye.y(), radius, visible, seenWalls, seenObjects, views);
             } else {
-                double dark = Math.min(radius, (double) eye.darkSquares() * SQUARE);
+                double dark = Math.min(radius, eye.darkSquares() * SQUARE);
                 if (dark > 0) {
                     look(scene, eye.x(), eye.y(), dark, visible, seenWalls, seenObjects, views);
                 }

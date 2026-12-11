@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.TokenSize;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TokenWeapon;
@@ -33,6 +34,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
 
 /**
@@ -78,7 +80,7 @@ public class TokenCommands {
     /**
      * The GM can add any token. When the GM allows it, a player can add PC tokens for themselves: the type, owner,
      * and picture are then decided by the server, not by the command. A sheet in the command becomes the new
-     * character's sheet, at full HP.
+     * character's sheet, at full HP. Without a size it is 1 square across.
      */
     public BoardEvent addToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId, AddTokenCommand cmd) {
         GameMap map = access.mapFor(actor, sessionId, mapId);
@@ -104,10 +106,12 @@ public class TokenCommands {
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
         requireColor(cmd.color());
+        double size = tokenSize(cmd.size(), TokenSize.DEFAULT);
         room.requireTokenRoom(mapId, 1);
         TokenSnap snap = snapOf(map);
-        Token token = new Token(sessionId, mapId, type, label, snap.snap(cmd.x()), snap.snap(cmd.y()), cmd.color(),
-                owner, imageId);
+        Token token = new Token(sessionId, mapId, type, label, snap.snap(cmd.x(), size), snap.snap(cmd.y(), size),
+                cmd.color(), owner, imageId);
+        token.setSize(size);
         token.setDescription(sheets.create(actor, sessionId, token.getCharacterId(), cmd.sheet(), cmd.description()));
         token.getWeapons().addAll(sheets.weapons(token.getCharacterId()));
         token = tokens.save(token);
@@ -121,15 +125,21 @@ public class TokenCommands {
     static final double COPY_SPREAD = 80;
 
     /**
-     * Where the {@code i}th of {@code count} copies goes when they are spread from (x, y): side by side to the right,
-     * in rows as wide as fit before the edge of where anything can be placed, the rows going down, or up when they
-     * would pass the bottom edge.
+     * Where the {@code i}th of {@code count} copies goes when they are spread from (x, y), {@code step} apart: side by
+     * side to the right, in rows as wide as fit before the edge of where anything can be placed, the rows going down,
+     * or up when they would pass the bottom edge.
      */
-    static SpotDto spread(double x, double y, int i, int count) {
-        int perRow = (int) Math.max(1, Math.floor((MAX_COORDINATE - x) / COPY_SPREAD) + 1);
+    static SpotDto spread(double x, double y, int i, int count, double step) {
+        int perRow = (int) Math.max(1, Math.floor((MAX_COORDINATE - x) / step) + 1);
         int rows = (count + perRow - 1) / perRow;
-        double down = y + (rows - 1) * COPY_SPREAD <= MAX_COORDINATE ? COPY_SPREAD : -COPY_SPREAD;
-        return new SpotDto(x + (i % perRow) * COPY_SPREAD, y + (double) (i / perRow) * down);
+        double down = y + (rows - 1) * step <= MAX_COORDINATE ? step : -step;
+        return new SpotDto(x + (i % perRow) * step, y + (double) (i / perRow) * down);
+    }
+
+    /** How far apart copies of these tokens are spread: {@link #COPY_SPREAD} for 1 square, more for bigger ones. */
+    static double spreadStep(List<Token> copied) {
+        int across = copied.stream().mapToInt(t -> TokenSize.across(t.getSize())).max().orElse(1);
+        return COPY_SPREAD + (across - 1) * SQUARE;
     }
 
     /**
@@ -168,13 +178,16 @@ public class TokenCommands {
                 .toList();
         room.requireTokenRoom(mapId, sources.size());
         TokenSnap snap = snapOf(map);
+        double step = spreadStep(sources);
         List<BoardEvent> events = new ArrayList<>();
         for (int i = 0; i < sources.size(); i++) {
             Token source = sources.get(i);
-            SpotDto spot = positions == null ? spread(cmd.x(), cmd.y(), i, sources.size())
+            SpotDto spot = positions == null ? spread(cmd.x(), cmd.y(), i, sources.size(), step)
                     : positions.get(ids.indexOf(source.getId()));
-            Token copy = new Token(sessionId, mapId, source.getType(), source.getLabel(), snap.snap(spot.x()),
-                    snap.snap(spot.y()), source.getColor(), source.getOwnerParticipantId(), source.getImageId());
+            double size = source.getSize();
+            Token copy = new Token(sessionId, mapId, source.getType(), source.getLabel(), snap.snap(spot.x(), size),
+                    snap.snap(spot.y(), size), source.getColor(), source.getOwnerParticipantId(), source.getImageId());
+            copy.setSize(size);
             copy.setCharacterId(source.getCharacterId());
             copy.setDescription(source.getDescription());
             copy.setRotation(source.getRotation());
@@ -204,8 +217,8 @@ public class TokenCommands {
         double rotation = cmd.rotation() == null ? token.getRotation() : rotation(cmd.rotation());
         // Only where it lands is snapped: a position under way is relayed as it is, so the drag glides for everybody.
         TokenSnap snap = cmd.done() ? snapOf(map) : TokenSnap.FREE;
-        double x = snap.snap(cmd.x());
-        double y = snap.snap(cmd.y());
+        double x = snap.snap(cmd.x(), token.getSize());
+        double y = snap.snap(cmd.y(), token.getSize());
         if (cmd.done()) {
             boolean moved = token.getX() != x || token.getY() != y;
             token.setX(x);
@@ -267,11 +280,12 @@ public class TokenCommands {
     }
 
     /**
-     * Renames a token and sets its color and picture. The GM may edit any token; a player only a token they own. The
-     * description is its character's, set with the sheet.
+     * Renames a token and sets its color, picture and size. The GM may edit any token; a player only a token they own.
+     * The description is its character's, set with the sheet. A new size keeps the top left of its footprint where it
+     * was (see {@link TokenSize#resized}), put down as the map places tokens.
      */
     public BoardEvent updateToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UpdateTokenCommand cmd) {
-        access.mapFor(actor, sessionId, mapId);
+        GameMap map = access.mapFor(actor, sessionId, mapId);
         Token token = token(mapId, cmd.tokenId());
         if (!actor.isGm() && !BoardAccess.controls(actor, token)) {
             throw Errors.forbidden("You can only edit your own token");
@@ -279,10 +293,23 @@ public class TokenCommands {
         String label = tokenLabel(cmd.label());
         requireColor(cmd.color());
         access.requireImageOrNone(sessionId, cmd.imageId());
+        double size = tokenSize(cmd.size(), token.getSize());
         token.setLabel(label);
         token.setColor(cmd.color());
         token.setImageId(cmd.imageId());
-        return BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token)));
+        boolean resized = size != token.getSize();
+        if (resized) {
+            TokenSnap snap = snapOf(map);
+            token.setX(onBoard(snap.snap(TokenSize.resized(token.getX(), token.getSize(), size), size)));
+            token.setY(onBoard(snap.snap(TokenSize.resized(token.getY(), token.getSize(), size), size)));
+            token.setSize(size);
+        }
+        BoardEvent event = BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token)));
+        // A PC sees, and a light shines, further from a bigger token, and it stands somewhere else.
+        if (resized && token.affectsVision()) {
+            fog.autoRecalculate(mapId);
+        }
+        return event;
     }
 
     /** The GM may remove any token; a player only one they own, and only while players may add tokens. */

@@ -103,7 +103,7 @@ class BoardCacheSpringTests {
     /** Whether the players see the goblin's square, once the automatic recalculations are done. */
     private boolean goblinSeen() {
         AwaitFog.done(fog);
-        return fog.context(mapId).tokenVisible(TokenType.NPC, true, 420, 210);
+        return fog.context(mapId).tokenVisible(TokenType.NPC, true, 420, 210, 1);
     }
 
     @BeforeEach

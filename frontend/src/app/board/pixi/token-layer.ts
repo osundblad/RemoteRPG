@@ -10,6 +10,7 @@ import {
 } from 'pixi.js';
 import { Token } from '../../core/models';
 import type { MoveDistances } from '../../core/settings.service';
+import { footprintCentres, footprintSquares, sizeOf } from '../../core/token-size';
 import { IconName, iconSvg } from '../../ui/icons';
 import { FogMask } from '../fog-mask';
 import { initials, parseColor, tokenDrop } from '../geometry';
@@ -27,7 +28,7 @@ import {
   DRAG_SEND_INTERVAL_MS,
   GRID_SIZE,
   SELECTION_COLOR,
-  TOKEN_RADIUS,
+  tokenRadius,
 } from './board-context';
 import type { TokenMoveLine } from './measure-layer';
 import { markUi } from './picture';
@@ -39,10 +40,14 @@ const TURN_RING_COLOR = 0xffc83d;
 const TURN_RING_WIDTH = 4;
 const TURN_RING_GAP = 11;
 const NEXT_RING_ALPHA = 0.4;
-/** The ring where a dragged token will land: as wide as the token, in the selection's color, faintly filled. */
+/**
+ * The ring where a dragged token will land: as wide as the token, in the selection's color, faintly filled; a token of
+ * more than a square has the squares it will cover tinted too.
+ */
 const LANDING_RING_WIDTH = 3;
 const LANDING_RING_ALPHA = 0.8;
 const LANDING_FILL_ALPHA = 0.15;
+const LANDING_SQUARES_ALPHA = 0.12;
 
 /**
  * How a token that has acted this turn is shown: its face darkened, a tick in the corner. Darkened, not faded: a
@@ -64,11 +69,20 @@ const WOUND_BADGE_COLOR = 0x9b1c1c;
 /** Degrees clockwise from the right: the first badge sits at the lower left, the next ones further up. */
 const STATE_BADGE_FIRST_ANGLE = 145;
 const STATE_BADGE_STEP = 40;
-/** How far below a token's centre its name starts, in board pixels. */
-const NAME_OFFSET = TOKEN_RADIUS + 4;
+/**
+ * The least distance of the badges from a token's centre, less their 2 pixels out: those of a ½ token sit just off its
+ * disc, rather than on top of each other.
+ */
+const MIN_BADGE_RING = 21;
+/** How far below a token's rim its name starts, in board pixels. */
+const NAME_GAP = 4;
+/** The initials on a token of one square; smaller on a ½ token, larger on bigger ones up to twice this. */
+const INITIALS_FONT_SIZE = 20;
 
 export interface TokenView {
   container: Container;
+  /** The radius of its disc, which grows with its size (see {@link tokenRadius}). */
+  radius: number;
   /** The disc, picture and initials, turned the way the token faces; the name below stays upright. */
   face: Container;
   /** Marks the way a turned token faces, also when its picture does not show it. */
@@ -136,12 +150,9 @@ export class TokenLayer {
    * follows the pointer freely, and lands on this ring when let go. Above the other tokens and their names, beneath the
    * dragged token; only the one dragging sees it, and pictures of the board leave it out.
    */
-  readonly landing = markUi(
-    new Graphics()
-      .circle(0, 0, TOKEN_RADIUS)
-      .fill({ color: SELECTION_COLOR, alpha: LANDING_FILL_ALPHA })
-      .stroke({ width: LANDING_RING_WIDTH, color: SELECTION_COLOR, alpha: LANDING_RING_ALPHA }),
-  );
+  readonly landing = markUi(new Graphics());
+  /** The size of token the {@link landing} ring is drawn for, to draw it anew only when that changes. */
+  private landingSize = 0;
   readonly views = new Map<string, TokenView>();
   private drag: {
     id: string;
@@ -189,7 +200,7 @@ export class TokenLayer {
     for (const token of state.tokens) {
       seen.add(token.id);
       let view = this.views.get(token.id);
-      const signature = `${token.type}|${token.label}|${token.color}|${token.imageId ?? ''}`;
+      const signature = `${token.type}|${token.label}|${token.color}|${token.imageId ?? ''}|${sizeOf(token)}`;
       if (!view || view.signature !== signature) {
         view?.container.destroy({ children: true });
         view?.name.destroy();
@@ -198,11 +209,16 @@ export class TokenLayer {
         this.layer.addChild(view.container);
       }
       view.token = token;
-      // The game master sees every token, but dims the ones the players cannot see.
+      // The game master sees every token, but dims the ones the players cannot see: as the server tells, those of
+      // which not the centre of a single square of their footprint is in view.
       view.container.alpha =
         state.isGm &&
         token.type === 'NPC' &&
-        (!token.revealed || (fog && !fog.isVisibleAt(token.x, token.y)))
+        (!token.revealed ||
+          (fog &&
+            !footprintCentres(token.x, token.y, sizeOf(token), GRID_SIZE).some((c) =>
+              fog.isVisibleAt(c.x, c.y),
+            )))
           ? 0.45
           : 1;
       const acted = state.turnsEnabled && token.acted;
@@ -282,7 +298,7 @@ export class TokenLayer {
     const views = [...this.views.values()].sort((a, b) => rank(a) - rank(b));
     const boxes: NameBox[] = views.map((view) => {
       const { x, y } = view.container.position;
-      const top = y + NAME_OFFSET;
+      const top = y + view.radius + NAME_GAP;
       const half = view.name.width / 2;
       return {
         id: view.token.id,
@@ -296,7 +312,7 @@ export class TokenLayer {
     views.forEach((view) => {
       const id = view.token.id;
       const { name, container } = view;
-      name.position.set(container.x, container.y + NAME_OFFSET);
+      name.position.set(container.x, container.y + view.radius + NAME_GAP);
       // Partly covered ones as strongly as the user chose; at 0 they are left out.
       const { fadedNameOpacity } = this.board.viewer;
       name.visible = shown.has(id) || (faded.has(id) && fadedNameOpacity > 0);
@@ -383,7 +399,7 @@ export class TokenLayer {
           radius: STATE_BADGE_RADIUS * scale,
         }
       : null;
-    this.board.callbacks.hoverToken(id, centre.x, centre.y, TOKEN_RADIUS * scale, badge);
+    this.board.callbacks.hoverToken(id, centre.x, centre.y, view.radius * scale, badge);
   }
 
   /** The badge under the pointer, from the token's centre; null when none is (or the one counting the rest is). */
@@ -518,11 +534,13 @@ export class TokenLayer {
       return moves;
     }
     const drag = this.drag;
-    if (drag && this.views.has(drag.id)) {
+    const dragged = drag ? this.views.get(drag.id) : undefined;
+    if (drag && dragged) {
       moves.push({
         from: { x: drag.startX, y: drag.startY },
         at: { x: drag.x, y: drag.y },
         lands: this.landingOf(drag),
+        size: sizeOf(dragged.token),
       });
     }
     if (shown === 'OWN') {
@@ -532,7 +550,7 @@ export class TokenLayer {
       const view = this.views.get(id);
       if (view && id !== drag?.id) {
         const at = { x: view.token.x, y: view.token.y };
-        moves.push({ from, at, lands: at });
+        moves.push({ from, at, lands: at, size: sizeOf(view.token) });
       }
     }
     return moves;
@@ -548,8 +566,13 @@ export class TokenLayer {
    * Where the dragged token lands: where the GM's token snap lets it, from where the pointer has it; where tokens go
    * anywhere, on the nearest half square while Alt is held, like walls and lines. Kept on the board.
    */
-  private landingOf(drag: { x: number; y: number; alt: boolean }): { x: number; y: number } {
-    const spot = tokenDrop(drag.x, drag.y, this.board.viewer.tokenSnap, drag.alt, GRID_SIZE);
+  private landingOf(drag: { id: string; x: number; y: number; alt: boolean }): {
+    x: number;
+    y: number;
+  } {
+    const token = this.views.get(drag.id)?.token;
+    const size = token ? sizeOf(token) : 1;
+    const spot = tokenDrop(drag.x, drag.y, this.board.viewer.tokenSnap, drag.alt, GRID_SIZE, size);
     const { view } = this.board;
     return { x: Math.round(view.clampX(spot.x)), y: Math.round(view.clampY(spot.y)) };
   }
@@ -560,9 +583,39 @@ export class TokenLayer {
     const snapping = !!drag && (this.board.viewer.tokenSnap !== 'FREE' || drag.alt);
     this.landing.visible = snapping;
     if (drag && snapping) {
+      const token = this.views.get(drag.id)?.token;
+      this.drawLanding(token ? sizeOf(token) : 1);
       const spot = this.landingOf(drag);
       this.landing.position.set(spot.x, spot.y);
     }
+  }
+
+  /** Draws the landing ring for a token of this size: its disc, and for one of more than a square its squares. */
+  private drawLanding(size: number): void {
+    if (size === this.landingSize) {
+      return;
+    }
+    this.landingSize = size;
+    const across = footprintSquares(size);
+    this.landing.clear();
+    if (across > 1) {
+      const half = (across * GRID_SIZE) / 2;
+      for (let i = 0; i < across; i++) {
+        for (let j = 0; j < across; j++) {
+          this.landing.rect(
+            -half + i * GRID_SIZE + 1,
+            -half + j * GRID_SIZE + 1,
+            GRID_SIZE - 2,
+            GRID_SIZE - 2,
+          );
+        }
+      }
+      this.landing.fill({ color: SELECTION_COLOR, alpha: LANDING_SQUARES_ALPHA });
+    }
+    this.landing
+      .circle(0, 0, tokenRadius(size))
+      .fill({ color: SELECTION_COLOR, alpha: LANDING_FILL_ALPHA })
+      .stroke({ width: LANDING_RING_WIDTH, color: SELECTION_COLOR, alpha: LANDING_RING_ALPHA });
   }
 
   /** The token with this id as something to turn, or null when there is none. */
@@ -577,7 +630,7 @@ export class TokenLayer {
       container: token.container,
       turned: token.face,
       rotation: token.token.rotation ?? 0,
-      top: -(TOKEN_RADIUS + 9),
+      top: -(token.radius + 9),
       movable: this.canDrag(token.token),
     };
   }
@@ -590,6 +643,8 @@ export class TokenLayer {
 
   private createView(token: Token, signature: string, state: RenderState): TokenView {
     const { color, alpha } = parseColor(token.color);
+    const size = sizeOf(token);
+    const radius = tokenRadius(size);
     const container = new Container();
     container.interactiveChildren = false;
     const face = new Container();
@@ -597,16 +652,17 @@ export class TokenLayer {
 
     const rim = token.type === 'PC' ? 0xffffff : 0x1a1a1a;
     const body = new Graphics()
-      .circle(0, 0, TOKEN_RADIUS)
+      .circle(0, 0, radius)
       .fill({ color, alpha })
-      .stroke({ width: 4, color: rim, alpha: 0.95 });
+      // As thick on every token of a square or more; thinner on a ½ token, whose disc would be mostly rim.
+      .stroke({ width: Math.min(4, radius / 7), color: rim, alpha: 0.95 });
     face.addChild(body);
 
     const initialsText = new Text({
       text: initials(token.label),
       style: {
         fontFamily: 'system-ui, sans-serif',
-        fontSize: 20,
+        fontSize: INITIALS_FONT_SIZE * Math.min(size, 2),
         fontWeight: '700',
         fill: 0xffffff,
         stroke: { color: 0x000000, width: 3 },
@@ -616,12 +672,12 @@ export class TokenLayer {
     face.addChild(initialsText);
 
     if (token.imageId) {
-      this.addImage(face, state.tokenImageUrl(token.imageId), initialsText);
+      this.addImage(face, state.tokenImageUrl(token.imageId), initialsText, radius);
     }
 
     // A notch on the rim at the top of the face, so it points the way the token is turned.
     const pointer = new Graphics()
-      .poly([0, -TOKEN_RADIUS - 9, -7, -TOKEN_RADIUS + 1, 7, -TOKEN_RADIUS + 1])
+      .poly([0, -radius - 9, -7, -radius + 1, 7, -radius + 1])
       .fill({ color: rim, alpha: 0.95 })
       .stroke({ width: 1.5, color: token.type === 'PC' ? 0x1a1a1a : 0xffffff, alpha: 0.8 });
     face.addChild(pointer);
@@ -645,7 +701,7 @@ export class TokenLayer {
     this.names.addChild(name); // placed under the token by arrangeNames
 
     const selection = markUi(
-      new Graphics().circle(0, 0, TOKEN_RADIUS + 6).stroke({ width: 3, color: SELECTION_COLOR }),
+      new Graphics().circle(0, 0, radius + 6).stroke({ width: 3, color: SELECTION_COLOR }),
     );
     selection.visible = token.id === this.board.viewer.selectedId;
     // Under the face, so the pointer on the rim is drawn over the ring.
@@ -653,13 +709,13 @@ export class TokenLayer {
 
     // Outside the selection's ring, so both show on the token whose turn it is and that is selected.
     const turnRing = new Graphics()
-      .circle(0, 0, TOKEN_RADIUS + TURN_RING_GAP)
+      .circle(0, 0, radius + TURN_RING_GAP)
       .stroke({ width: TURN_RING_WIDTH, color: TURN_RING_COLOR });
     turnRing.visible = false;
     container.addChildAt(turnRing, 0);
 
     // A green tick in the top right corner once the token has acted this turn; it stays put when the token turns.
-    const corner = TOKEN_RADIUS * Math.SQRT1_2;
+    const corner = radius * Math.SQRT1_2;
     const actedBadge = new Graphics()
       .circle(0, 0, ACTED_BADGE_RADIUS)
       .fill({ color: 0x2e9e4f })
@@ -696,6 +752,7 @@ export class TokenLayer {
     });
     const view: TokenView = {
       container,
+      radius,
       face,
       pointer,
       name,
@@ -709,7 +766,7 @@ export class TokenLayer {
       badgeSpots: [],
     };
     // The disc and its badges, which stick out over the rim.
-    const disc = new Circle(0, 0, TOKEN_RADIUS);
+    const disc = new Circle(0, 0, radius);
     container.hitArea = {
       contains: (x: number, y: number) =>
         disc.contains(x, y) ||
@@ -749,7 +806,7 @@ export class TokenLayer {
     const badges = overflow ? shown.slice(0, MAX_STATE_BADGES - 1) : shown;
     const place = (index: number): { x: number; y: number } => {
       const angle = ((STATE_BADGE_FIRST_ANGLE + index * STATE_BADGE_STEP) * Math.PI) / 180;
-      const distance = TOKEN_RADIUS + 2;
+      const distance = Math.max(view.radius, MIN_BADGE_RING) + 2;
       return { x: Math.cos(angle) * distance, y: Math.sin(angle) * distance };
     };
     view.badgeSpots = badges.map((b, index) => ({ key: b.key, ...place(index) }));
@@ -827,7 +884,7 @@ export class TokenLayer {
     });
   }
 
-  private addImage(container: Container, url: string, initialsText: Text): void {
+  private addImage(container: Container, url: string, initialsText: Text, radius: number): void {
     this.board
       .loadTexture(url)
       .then((texture) => {
@@ -836,8 +893,8 @@ export class TokenLayer {
         }
         const sprite = new Sprite(texture);
         sprite.anchor.set(0.5);
-        sprite.scale.set((TOKEN_RADIUS * 2) / Math.min(texture.width, texture.height));
-        const mask = new Graphics().circle(0, 0, TOKEN_RADIUS - 2).fill(0xffffff);
+        sprite.scale.set((radius * 2) / Math.min(texture.width, texture.height));
+        const mask = new Graphics().circle(0, 0, radius - 2).fill(0xffffff);
         sprite.mask = mask;
         container.addChildAt(mask, 1);
         container.addChildAt(sprite, 2);

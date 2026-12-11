@@ -247,12 +247,13 @@ or how hurt Total HP is); elsewhere on the PC/NPC, its whole card.
 - **+ PC / + NPC:** the buttons below the list clear the selection and open the add form with that type, with the
   cursor in the name. The button stays pressed while its form is open and stays open after adding, for the next one;
   press it again or **Cancel** to close the form. Selecting a token also closes it. Players who may add PC tokens get **+ PC** only.
-- **Add a token (GM):** pick the type (PC or NPC), a name, the controlling player right below it (for PCs), a color
-  and an optional picture, then **Add to board** (or press Enter in the name). To start from a sheet file
+- **Add a token (GM):** pick the type (PC or NPC), a name, its **Size (squares)** right below it, the controlling
+  player (for PCs), a color and an optional picture, then **Add to board** (or press Enter in the name). To start from a sheet file
   instead (its type, name, stats, skills and hit points), use **+ From file** beside **+ PC** and **+ NPC**. New PCs go on a free square of the map's
   **PCs** placement area and new NPCs on one of its **NPCs** area (see **Placement areas** under [Maps](#maps)), never on top of a
-  token already there; a full area goes on in the rows next to it. When that is out of view, a notice at the bottom of
-  the board says where they went, with **Show** to go there; adding more while it shows counts them in the same notice. Players, when allowed, only get a name and color; their token is a PC
+  token already there; a full area goes on in the rows next to it. A big token takes as many free squares as it covers:
+  the areas a map starts with are two squares high, so a 3 or 4 reaches into the rows beside them. When that is out of view, a notice at the bottom of
+  the board says where they went, with **Show** to go there; adding more while it shows counts them in the same notice. Players, when allowed, only get a name, size and color; their token is a PC
   assigned to them. New tokens start with the first color of the **Token palette**, and the color picker offers
   its five colors; change them on the **Tokens** tab of the settings page (the GM also finds the
   **Object palette** for objects there). Token, object, drawing and wall colors, and their palettes, can be
@@ -269,13 +270,22 @@ or how hurt Total HP is); elsewhere on the PC/NPC, its whole card.
   nothing to copy; press it again to close). The **Copy from other maps** box takes the place of the token details or 
   the add form: tick tokens that live on other maps and press **Copy to this map**. A token already on this map is not 
   offered again (a copy stays the same character as its original, even when either is renamed, and has its owner:
-  giving one to a player gives them all). Copies keep the look, owner, picture and description of the original;
+  giving one to a player gives them all). Copies keep the look, size, owner, picture and description of the original;
   copied NPCs start hidden from the players.
   Copied PCs go to the PCs placement area and copied NPCs to the NPCs area.
-- **Edit a PC/NPC (GM):** press its pencil to change its **Name**, **Description**, **Color** and **Image** (or
-  **Remove image**), the controlling player and, on maps with fog of war, vision (PCs).
+- **Edit a PC/NPC (GM):** press its pencil to change its **Name**, **Description**, **Color**, **Image** (or
+  **Remove image**) and **Size**, the controlling player and, on maps with fog of war, vision (PCs).
 - **Edit your own PC (player):** press the pencil on a PC you control to change its **Name**, **Description**,
-  **Color** and **Image**. The owner and vision stay with the GM.
+  **Color**, **Image** and **Size**. The owner and vision stay with the GM.
+- **Size:** **Size (squares)**, in the add form and the editor, makes a PC/NPC **½**, **1** (the default), **2**, **3**
+  or **4** squares across; resting the pointer on one says how wide it is, such as **2 × 2 squares · 3 m across**. A
+  new size keeps the token's top left corner where it was, so it grows to the right and down, and going back to the
+  old size puts it back where it stood. On **Grid** placement a token of 2 or 4 lands on a grid corner and one of ½,
+  1 or 3 in the middle of a square, so it always covers whole squares; while you drag a big one, the squares it will
+  cover are shaded under the landing ring. A ½ token is drawn small but still takes its square. Its badges keep their
+  size along its rim. A big NPC shows for the players once part of it is in view, and a big PC sees from its edge
+  (see [Fog of war](#fog-of-war)); the ruler counts from its nearest square (see
+  [Measuring distances](#measuring-distances)).
 - **Descriptions** are written in Markdown (`**bold**`, `*italic*`, `- lists`, `[links](https://...)`) and are
   shown to everybody who can see the token. Pictures from other websites are not shown (they would tell that site
   who is looking), and neither are inline styles or forms. Descriptions written before they became public (when they
@@ -969,7 +979,11 @@ map tab) to hide the board from the players:
   squares unless the GM changes it in the Fog of war box, for example less for a dark dungeon lit by torches. Walls
   and closed doors and windows block the view; open ones do not.
 - **Explored** is everything the PCs have ever seen. Explored areas stay on the players' map, dimmed, and so do
-  the drawings in them. NPC tokens are only shown while they stand in the field of vision.
+  the drawings in them. NPC tokens are only shown while they stand in the field of vision: the middle of a square they
+  cover, so a big NPC shows once part of it is in view.
+- **Big PCs** see from their edge: a PC bigger than a square sees as far beyond its rim as one of a square does
+  beyond its own (half a square further for each square it is wider), and so does its dark sight. A light carried by
+  a big PC or NPC shines from its edge too.
 - The GM sees everything, with the players' fog drawn as a light shade and hidden NPC tokens dimmed.
 
 Walls, doors, secret doors and windows all block the view (doors and windows only while closed). Each is drawn in the
@@ -1200,8 +1214,10 @@ The **Ruler**, after **Move** in the Play section of the left menu (shortcut `T`
 to another: drag from the one to the other. A line in your color follows the pointer, and a plate at its end says how
 far, **35 ft** with **7 squares** beside it (only the squares when the campaign gives no unit). The ends go to the
 middle of a square, a token under the pointer counting from the square it stands in, so a measure is whole squares; a
-token between squares (on **Half** grid) counts from the one of them nearest the other end. Before you press, a dot
-shows where the measure would start. Hold **Alt** to measure freely. There are no waypoints: a measure is a straight
+token between squares (on **Half** grid) counts from the one of them nearest the other end. A token of more than a
+square counts from the one of its squares nearest the other end (between two such, from the nearest two: side by side
+is one square). Before you press, a dot shows where the measure would start, or a ring round a token of more than a
+square. Hold **Alt** to measure freely. There are no waypoints: a measure is a straight
 line.
 
 - **With any tool.** Hold `T` and drag to measure without putting down the tool in hand: let go of `T` and you have it
@@ -1211,8 +1227,9 @@ line.
 - **Who sees it.** A player's measures are seen by everybody on that map, with the player's name on the plate. The
   GM's are the GM's own: a slashed eye on the plate says the players do not see it. Press the eye on a finished measure
   to show it to them. Nobody gets measures from a map hidden from them.
-- **A dragged PC or NPC** shows how far it went: a dot in the square it started in, a thin line to it, and the
-  distance above it, counted from that square to the one it lands in, as the ruler counts, so the two always agree. It
+- **A dragged PC or NPC** shows how far it went: a dot in the square it started in (the outline of one of more than a
+  square), a thin line to it, and the distance above it, counted from that square to the one it lands in, as the ruler
+  counts, so the two always agree (a bigger token: as far as each of its squares went). It
   is off at first: **Move distances**, under the tools in the Play section (also on the **Tokens** tab of the settings
   page), is **Off**, **Mine** (only your own drags) or **All** (every drag you see). It is your own choice, kept in
   this browser, and changes nothing for the others: hiding them does not hide your drags' distances from anyone. The

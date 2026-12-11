@@ -2,7 +2,7 @@ import { MapObject } from '../../core/models';
 import { Bounds } from '../board-growth';
 import { boundsOf, pointsOf } from '../floor-geometry';
 import type { RenderState } from './board-api';
-import { GRID_SIZE, NOTE_HEIGHT, NOTE_WIDTH, TOKEN_RADIUS } from './board-context';
+import { GRID_SIZE, NOTE_HEIGHT, NOTE_WIDTH, tokenRadius } from './board-context';
 
 /** Half the width and height of the box around an object as it is turned, in board pixels. */
 export function rotatedHalfExtents(object: MapObject): { halfWidth: number; halfHeight: number } {
@@ -34,12 +34,8 @@ export function contentBoundsOf(
       : { minX, minY, maxX, maxY };
   };
   for (const token of state.tokens) {
-    add(
-      token.x - TOKEN_RADIUS,
-      token.y - TOKEN_RADIUS,
-      token.x + TOKEN_RADIUS,
-      token.y + TOKEN_RADIUS,
-    );
+    const radius = tokenRadius(token.size);
+    add(token.x - radius, token.y - radius, token.x + radius, token.y + radius);
   }
   for (const note of state.notes) {
     add(

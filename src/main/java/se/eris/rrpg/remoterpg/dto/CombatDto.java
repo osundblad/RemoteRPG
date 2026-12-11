@@ -35,10 +35,10 @@ public record CombatDto(Combat.Stage stage, UUID current, List<Entry> entries, I
     }
 
     /** What the players' view of a fight needs to know of a token in it. */
-    public record Seen(UUID id, TokenType type, boolean revealed, double x, double y) {
+    public record Seen(UUID id, TokenType type, boolean revealed, double x, double y, double size) {
 
         static Seen of(TokenDto token) {
-            return new Seen(token.id(), token.type(), token.revealed(), token.x(), token.y());
+            return new Seen(token.id(), token.type(), token.revealed(), token.x(), token.y(), token.size());
         }
     }
 
@@ -85,7 +85,7 @@ public record CombatDto(Combat.Stage stage, UUID current, List<Entry> entries, I
             }
             boolean pc = e.seen().stream().anyMatch(t -> t.type() == TokenType.PC);
             boolean inView = knownTokens.stream().anyMatch(t -> known.tokenVisible(t.type(), t.revealed(), t.x(),
-                    t.y()));
+                    t.y(), t.size()));
             boolean valueShown = pc || (!npcValuesGmOnly && inView);
             shown.add(new Entry(e.id(), knownTokens.stream().map(Seen::id).toList(), null,
                     valueShown ? e.value() : null, !valueShown && e.value() != null, valueShown ? e.card() : null,

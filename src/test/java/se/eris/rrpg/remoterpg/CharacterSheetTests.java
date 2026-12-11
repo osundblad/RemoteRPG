@@ -899,7 +899,7 @@ class CharacterSheetTests {
         List<UUID> orcs = new ArrayList<>();
         for (int i = 1; i <= 3; i++) {
             orcs.add(tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc " + i, null,
-                    200 + i * 70, 35, "#00ff00", null, null, orcSheet(5))).token().id());
+                    200 + i * 70, 35, "#00ff00", null, null, orcSheet(5), null)).token().id());
         }
         trackHitPoints(true, true);
         sheets.setCurrentHp(gm, sessionId, orcs.get(1), new SetCurrentHpRequest(null, 1));
@@ -908,7 +908,7 @@ class CharacterSheetTests {
         assertThat(sheets.get(gm, sessionId, orcs.get(1)).total().current()).isEqualTo(1);
         assertThat(sheets.get(gm, sessionId, orcs.get(2)).skills()).hasSize(2);
         UUID odd = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Odd", null, 35, 105,
-                "#00ff00", null, null, Dtos.sheetInput(map("LUCK", 1), null, null))).token().id();
+                "#00ff00", null, null, Dtos.sheetInput(map("LUCK", 1), null, null), null)).token().id();
         assertThat(sheets.get(gm, sessionId, odd).stats()).isEmpty();
     }
 

@@ -156,7 +156,7 @@ class UndoTests {
                     70, 140, "#00ff00", null, null, Dtos.sheetInput(Map.of(), Map.of("Dodge", 30),
                     new SheetInput.Hp(12, Map.of()), null, null,
                     List.of(Dtos.sheetInputGear("Hide", true, 2, null, null, null)),
-                    List.of(Dtos.sheetInputGear("Club", false, null, null, null, null, "1D6", 8, 5)), null)))
+                    List.of(Dtos.sheetInputGear("Club", false, null, null, null, null, "1D6", 8, 5)), null), null))
                     .token().id();
             UUID undoId = UUID.randomUUID();
 
@@ -272,7 +272,7 @@ class UndoTests {
             hitLocations.update(gm, sessionId, Dtos.hitPoints(true, true, true, List.of(humanoid, beast), false, false));
             UUID wolf = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Wolf", null, 35,
                     35, "#777777", null, null, Dtos.sheetInput(Map.of("STR", 13, "CON", 14), Map.of(),
-                    new SheetInput.Hp(10, Map.of("2", 3), null, null, "Beast")))).token().id();
+                    new SheetInput.Hp(10, Map.of("2", 3), null, null, "Beast")), null)).token().id();
             assertThat(characterSheets.get(gm, sessionId, wolf).locations()).hasSize(1);
             UUID undoId = UUID.randomUUID();
             tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(wolf, undoId));
@@ -297,7 +297,7 @@ class UndoTests {
             CampaignStateDto prone = state(1);
             UUID pc = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Pip", null, 10, 10,
                     "#ff0000", player.participantId(), null, Dtos.sheetInput(Map.of("CON", 14), Map.of(),
-                    new SheetInput.Hp(10, Map.of())))).token().id();
+                    new SheetInput.Hp(10, Map.of())), null)).token().id();
             setState(pc, prone);
             UUID undoId = UUID.randomUUID();
             tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(pc, undoId));

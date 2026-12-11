@@ -177,7 +177,7 @@ public class BoardSnapshots {
                 map.getScale(),
                 map.getTokenSnap(),
                 onMap.stream()
-                        .filter(t -> seesAll || known.tokenVisible(t.type(), t.revealed(), t.x(), t.y()))
+                        .filter(t -> seesAll || known.tokenVisible(t.type(), t.revealed(), t.x(), t.y(), t.size()))
                         .map(t -> seesAll ? t : t.redacted(map.isStateTurnsGmOnly())).toList(),
                 caches.strokes().onMap(map.getSessionId(), mapId).stream()
                         .filter(s -> known.strokeVisible(s.playerDrawn(), s.points()))

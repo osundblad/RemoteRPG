@@ -1,4 +1,5 @@
 import { MapInfo, MapObject, PlacementArea, Token, TokenType } from '../core/models';
+import { footprintSquares, sizeOf } from '../core/token-size';
 import { SQUARE_PX } from './board-growth';
 import { Spot } from './free-spots';
 
@@ -104,14 +105,16 @@ export interface Rect {
   height: number;
 }
 
-/** The square a token stands on, around its centre. */
-export function tokenRect(token: Pick<Token, 'x' | 'y'>): Rect {
-  return {
-    x: token.x - SQUARE_PX / 2,
-    y: token.y - SQUARE_PX / 2,
-    width: SQUARE_PX,
-    height: SQUARE_PX,
-  };
+/** The squares a token stands on (its footprint), around its centre. */
+export function tokenRect(token: Pick<Token, 'x' | 'y' | 'size'>): Rect {
+  const width = footprintSquares(sizeOf(token)) * SQUARE_PX;
+  return { x: token.x - width / 2, y: token.y - width / 2, width, height: width };
+}
+
+/** The squares a token of this size takes, to put it down: a ½ token still takes its one square. */
+export function tokenFootprint(size: number | null | undefined): Footprint {
+  const across = footprintSquares(size ?? 1);
+  return { width: across, height: across };
 }
 
 /** The box an object covers, turned as it is, around its centre. */

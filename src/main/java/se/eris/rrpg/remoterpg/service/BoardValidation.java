@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.SquareScale;
+import se.eris.rrpg.remoterpg.domain.TokenSize;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.repository.MapPlayRepository;
 import se.eris.rrpg.remoterpg.repository.PlayRepository;
@@ -301,10 +302,26 @@ public final class BoardValidation {
         return normalized < 0 ? normalized + 360 : normalized;
     }
 
+    /** A coordinate moved back within where anything can be placed, if it was outside. */
+    static double onBoard(double value) {
+        return Math.clamp(value, -MAX_COORDINATE, MAX_COORDINATE);
+    }
+
     static void requireCoordinate(double value) {
         if (!Double.isFinite(value) || Math.abs(value) > MAX_COORDINATE) {
             throw Errors.badRequest("Coordinate out of range");
         }
+    }
+
+    /** A token's size (see {@link TokenSize}): {@code orElse} when not given; refused when not one of the sizes. */
+    static double tokenSize(Double size, double orElse) {
+        if (size == null) {
+            return orElse;
+        }
+        if (!TokenSize.valid(size)) {
+            throw Errors.badRequest("Size must be 0.5, 1, 2, 3 or 4");
+        }
+        return size;
     }
 
     /** Trims a description and caps it at 2000 characters (the database column limit). */

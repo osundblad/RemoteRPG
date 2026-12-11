@@ -35,7 +35,7 @@ public final class Dtos {
 
     public static AddTokenCommand addToken(TokenType type, String label, String description, double x,
                                                   double y, String color, UUID ownerParticipantId, UUID imageId) {
-        return new AddTokenCommand(type, label, description, x, y, color, ownerParticipantId, imageId, null);
+        return new AddTokenCommand(type, label, description, x, y, color, ownerParticipantId, imageId, null, null);
     }
 
     public static AddWallCommand addWall(double x1, double y1, double x2, double y2, WallKind kind) {

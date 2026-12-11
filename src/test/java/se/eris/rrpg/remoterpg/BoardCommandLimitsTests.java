@@ -128,7 +128,7 @@ class BoardCommandLimitsTests {
             refused(() -> tokenCommands.assignOwner(gm, sessionId, mapId, new AssignOwnerCommand(null, null)),
                     HttpStatus.BAD_REQUEST, why);
             refused(() -> tokenCommands.updateToken(gm, sessionId, mapId,
-                    new UpdateTokenCommand(null, "Orc", "#000000", null)),
+                    new UpdateTokenCommand(null, "Orc", "#000000", null, null)),
                     HttpStatus.BAD_REQUEST, why);
             refused(() -> tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(null, null)),
                     HttpStatus.BAD_REQUEST, why);

@@ -8,8 +8,13 @@ import type { Viewport } from './viewport';
 
 /** Pixels per board square. */
 export const GRID_SIZE = 70;
-/** A token's radius, in board pixels. */
+/** The radius of a token of one square, in board pixels. */
 export const TOKEN_RADIUS = 28;
+
+/** The radius of the disc of a token {@code size} squares across, in board pixels: 0.4 of its width. */
+export function tokenRadius(size = 1): number {
+  return TOKEN_RADIUS * size;
+}
 /** A note's booklet, in board pixels. */
 export const NOTE_WIDTH = 30;
 export const NOTE_HEIGHT = 38;

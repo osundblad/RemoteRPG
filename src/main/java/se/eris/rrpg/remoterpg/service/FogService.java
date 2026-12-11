@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.TokenSize;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.FloorDto;
@@ -366,8 +367,7 @@ public class FogService {
         seenWalls.retain(board.walls().stream().map(WallDto::id).collect(Collectors.toSet())); // forget deleted walls
         List<FogCalculator.Eye> eyes = board.tokens().stream()
                 .filter(token -> token.type() == TokenType.PC && token.visionRadius() > 0)
-                .map(token -> new FogCalculator.Eye(token.x(), token.y(), token.visionRadius(),
-                        Math.max(token.darkSight(), map.ambientVision(token.visionRadius()))))
+                .map(token -> eye(token, map))
                 .toList();
         FogCalculator.Seen seen = FogCalculator.see(board.walls(), board.objects(), eyes,
                 map.isDark() ? lamps(board.objects(), board.tokens()) : null, visible, seenWalls);
@@ -383,6 +383,17 @@ public class FogService {
         FogContext after = new FogContext(true, visible, explored, seenWalls, base64(seen.sight()),
                 base64(seen.litSight()));
         publish(map, before, after, board);
+    }
+
+    /**
+     * Where a PC looks from and how far it sees, all of it and in the dark: from its centre, as far beyond its edge as
+     * a PC of one square sees beyond its own (see {@link TokenSize#extraReach}). Seeing nothing stays nothing.
+     */
+    static FogCalculator.Eye eye(TokenDto token, GameMap map) {
+        double extra = TokenSize.extraReach(token.size());
+        int dark = Math.max(token.darkSight(), map.ambientVision(token.visionRadius()));
+        int vision = token.visionRadius();
+        return new FogCalculator.Eye(token.x(), token.y(), vision > 0 ? vision + extra : 0, dark > 0 ? dark + extra : 0);
     }
 
     /** A map's walls, tokens, objects, drawings and floors, as a recalculation read them. */
@@ -458,7 +469,7 @@ public class FogService {
                 caches.strokes().onMap(sessionId, mapId), caches.floors().onMap(sessionId, mapId));
         // Fog updates are only sent to players, who never see the character id.
         Change<TokenDto> tokenChange = change(board.tokens(), before, after,
-                (fog, token) -> fog.tokenVisible(token.type(), token.revealed(), token.x(), token.y()),
+                (fog, token) -> fog.tokenVisible(token.type(), token.revealed(), token.x(), token.y(), token.size()),
                 token -> token.redacted(hideStateTurns), TokenDto::id);
         // The players' own drawings, and every drawing without fog, are seen whatever the fog: nothing to tell.
         List<StrokeDto> fogged = !before.enabled() && !after.enabled() ? List.of()

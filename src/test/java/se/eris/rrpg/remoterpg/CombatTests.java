@@ -146,7 +146,7 @@ class CombatTests {
     private UUID add(TokenType type, String label, Integer agi, int str, UUID owner) {
         return tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(type, label, null, 35, 35,
                 "#ff0000", owner, null, agi == null ? null : Dtos.sheetInput(Map.of("AGI", agi, "STR", str), null,
-                        null))).token().id();
+                        null), null)).token().id();
     }
 
     private void rules(InitiativeRules rules) {

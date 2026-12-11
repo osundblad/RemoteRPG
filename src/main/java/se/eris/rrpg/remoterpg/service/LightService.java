@@ -10,6 +10,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.Light;
+import se.eris.rrpg.remoterpg.domain.TokenSize;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.GlowDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
@@ -87,17 +88,20 @@ public class LightService {
                 "Working out the light on map {} failed");
     }
 
-    /** The lights that are lit: of the objects that shine, hidden or not, and those that tokens carry. */
+    /**
+     * The lights that are lit: of the objects that shine, hidden or not, and those that tokens carry, which shine as far
+     * beyond a big token's edge as beyond one of one square (see {@link TokenSize#extraReach}).
+     */
     static List<Shining> lit(List<MapObjectDto> objects, List<TokenDto> tokens) {
         List<Shining> lit = new ArrayList<>();
-        objects.forEach(o -> add(lit, o.light(), o.x(), o.y()));
-        tokens.forEach(t -> add(lit, t.light(), t.x(), t.y()));
+        objects.forEach(o -> add(lit, o.light(), o.x(), o.y(), 0));
+        tokens.forEach(t -> add(lit, t.light(), t.x(), t.y(), TokenSize.extraReach(t.size())));
         return lit;
     }
 
-    private static void add(List<Shining> lit, Light light, double x, double y) {
+    private static void add(List<Shining> lit, Light light, double x, double y, double extraSquares) {
         if (light != null && light.lit()) {
-            lit.add(new Shining(new Lamp(x, y, light.range() * SQUARE, light.shadows()), light));
+            lit.add(new Shining(new Lamp(x, y, (light.range() + extraSquares) * SQUARE, light.shadows()), light));
         }
     }
 
