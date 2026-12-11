@@ -1443,7 +1443,8 @@ test('an object needs no image: it is a plain shape', async ({ page }) => {
   await show(page, 'Objects');
   await page.getByRole('button', { name: 'New object' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Pillar');
-  await page.getByLabel('Circle', { exact: true }).check();
+  // The object's shape, not the Circle area template of the Play section.
+  await page.getByRole('radio', { name: 'Circle', exact: true }).check();
   await page.getByRole('button', { name: 'Add to board' }).click();
 
   const object = async () => (await snapshotOf(page)).maps[0].objects[0];

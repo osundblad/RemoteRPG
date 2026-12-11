@@ -156,7 +156,7 @@ export class PlayTools {
   /** What the area templates share, said after each one's own title. */
   protected readonly templatesTitle = computed(() =>
     [
-      'Sizes are whole squares, counted as the ruler counts; hold Alt for any size. Shift keeps a cone or line to eight directions.',
+      'Sizes are whole squares, as far as the pointer is; hold Alt for any size. Shift keeps a cone or line to eight directions.',
       'The PCs and NPCs inside are marked and counted.',
       'It stays until you place another, press × on it, press Escape with a shape in hand, or the turn passes in a fight.',
       this.isGm()
