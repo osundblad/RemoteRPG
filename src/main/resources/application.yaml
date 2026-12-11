@@ -79,6 +79,13 @@ rrpg:
   public-url: ${RRPG_PUBLIC_URL:}
   # Extra allowed WebSocket origins (patterns). Same-origin is always allowed.
   allowed-origins: ${RRPG_ALLOWED_ORIGINS:}
+  discord:
+    # Whether GMs may connect their campaigns to Discord channels, which the server then posts to (a session starting,
+    # handouts, away players' turns): false for a server that must not reach the internet, say.
+    enabled: ${RRPG_DISCORD_ENABLED:true}
+    # Discord's API, which every message is posted through, whatever host a GM's webhook link names (the tests point
+    # it elsewhere).
+    api-url: https://discord.com/api/v10
   auth:
     # Off by default: anyone can run a game (development and tests need no sign-in set up).
     # The prod profile turns this on and wires the sign-ins (see application-prod.yaml).

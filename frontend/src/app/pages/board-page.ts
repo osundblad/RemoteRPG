@@ -13,7 +13,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { BoardCanvas, NoteHover } from '../board/board-canvas';
 import { Bounds } from '../board/board-growth';
 import { BoardHeader } from '../board/board-header';
@@ -45,6 +45,7 @@ import { HitPointFigure } from '../board/hit-point-figure';
 import { errorText } from '../core/api-error';
 import { BoardStore } from '../core/board.store';
 import { HandoutReads } from '../core/handout-reads';
+import { DiscordChannel } from '../core/discord-channel.service';
 import { FadingText } from '../ui/fading-text';
 import { CampaignCommands } from '../core/commands/campaign-commands';
 import { MapCommands } from '../core/commands/map-commands';
@@ -130,6 +131,7 @@ interface SheetSource {
     HitPointFigure,
     PanelResizer,
     FadingText,
+    RouterLink,
   ],
   providers: [
     BoardSelection,
@@ -375,7 +377,8 @@ interface SheetSource {
           undo.undoNotice() ||
           placing.placedNotice() ||
           store.statesEnded().length ||
-          handouts()?.notice?.text()
+          handouts()?.notice?.text() ||
+          (store.isGm() && discord.stoppedNotice())
         ) {
           <div class="board-notices">
             @for (ended of store.statesEnded(); track ended.id) {
@@ -387,6 +390,21 @@ interface SheetSource {
                   {{ text }}
                 </div>
               }
+            }
+            @if (store.isGm() && discord.stoppedNotice()) {
+              <div class="board-notice floating" role="alert">
+                Discord posts stopped: the channel's webhook was deleted in Discord.
+                <a routerLink="/campaign">Fix it on the Campaign page</a>
+                <button
+                  type="button"
+                  class="small"
+                  aria-label="Dismiss"
+                  title="Dismiss"
+                  (click)="discord.dismissStopped()"
+                >
+                  ×
+                </button>
+              </div>
             }
             @if (undo.undoNotice(); as notice) {
               <div class="board-notice floating" role="status">
@@ -688,6 +706,8 @@ export class BoardPage implements BoardView {
   protected readonly notes = viewChild(BoardNotes);
   protected readonly handouts = viewChild(BoardHandouts);
   protected readonly handoutReads = inject(HandoutReads);
+  /** GM: the campaign's Discord channel, for the People box's Announce and the notice that posting stopped. */
+  protected readonly discord = inject(DiscordChannel);
   protected readonly sidePanel = viewChild(SidePanel);
 
   protected readonly selection = inject(BoardSelection);
@@ -799,6 +819,13 @@ export class BoardPage implements BoardView {
   });
 
   constructor() {
+    effect(() => {
+      // GM: the campaign's Discord channel is loaded with the board (again in another campaign).
+      const sessionId = this.store.me()?.sessionId;
+      if (sessionId && this.store.isGm() && this.discord.settings() === null) {
+        untracked(() => void this.discord.load().catch(() => undefined));
+      }
+    });
     effect(() => {
       const { selected } = this.sheetSource();
       const pinned = this.pinnedToken();

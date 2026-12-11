@@ -14,6 +14,7 @@ import { MapTabs } from '../board/map-tabs';
 import { SidePanel } from '../board/panels/side-panel';
 import { floor } from '../../testing/pixi-board';
 import { provideApi } from '../../testing/api';
+import { discordSettings } from '../../testing/discord';
 
 import { BoardSocketService, ConnectionState, SocketHandlers } from '../core/board-socket.service';
 import { BoardStore } from '../core/board.store';
@@ -907,6 +908,46 @@ describe('BoardPage wiring', () => {
       expect(socket.sent.at(-1)).toContain('undo/restore');
     });
   });
+  describe('Discord', () => {
+    it("offers the GM to announce the session in the People box once the campaign's channel is connected", async () => {
+      const { fixture, root, button } = await setup({ discord: () => of(discordSettings()) });
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      button('People').click();
+      fixture.detectChanges();
+
+      expect(root.querySelector('app-discord-announce button')?.textContent?.trim()).toBe(
+        'Announce on Discord',
+      );
+      expect(root.textContent).not.toContain('Discord posts stopped');
+    });
+
+    it('tells the GM on the board that Discord stopped taking messages, until it is dismissed', async () => {
+      const discord = vi.fn(() => of(discordSettings({ stoppedAt: '2026-12-11T20:30:00Z' })));
+      const { fixture, root, button } = await setup({ discord });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const notice = () =>
+        [...root.querySelectorAll('.board-notice')].find((n) =>
+          n.textContent?.includes('Discord posts stopped'),
+        );
+
+      expect(discord).toHaveBeenCalledWith('s1');
+      expect(notice()?.querySelector('a')?.getAttribute('href')).toBe('/campaign');
+      button('Dismiss').click();
+      fixture.detectChanges();
+      expect(notice()).toBeUndefined();
+    });
+
+    it('asks nothing about Discord for a player', async () => {
+      const discord = vi.fn(() => of(discordSettings()));
+      await setup({ discord }, {}, { ...gm, participantId: 'p-cara', role: 'PLAYER' });
+
+      expect(discord).not.toHaveBeenCalled();
+    });
+  });
+
   describe('handouts', () => {
     const letter: Handout = {
       id: 'h1',

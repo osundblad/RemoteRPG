@@ -4,7 +4,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardStore } from '../core/board.store';
-import { SessionInfo, SessionSettings } from '../core/models';
+import { DiscordChannel } from '../core/discord-channel.service';
+import { DiscordSettings, SessionInfo, SessionSettings } from '../core/models';
 import { ConfirmService } from '../ui/confirm';
 import { unsavedChangesGuard } from '../ui/unsaved-drafts';
 import { CampaignPage } from './campaign-page';
@@ -23,8 +24,12 @@ describe('CampaignPage', () => {
     sessionStorage.clear();
   });
 
+  /** The campaign's Discord channel as the page has heard of it; null until it has. */
+  let discord: WritableSignal<DiscordSettings | null>;
+
   function create() {
     const navigate = vi.fn(async () => true);
+    discord = signal(null);
     TestBed.configureTestingModule({
       providers: [
         ...provideBoardStore({
@@ -33,13 +38,21 @@ describe('CampaignPage', () => {
           me: signal(null),
         }),
         provideRouter([]),
+        // Never answers: the Discord section's own spec loads it.
+        {
+          provide: DiscordChannel,
+          useValue: { settings: discord, load: () => new Promise(() => undefined) },
+        },
       ],
     });
     vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(navigate);
     const fixture = TestBed.createComponent(CampaignPage);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
-    const folds = () => [...root.querySelectorAll<HTMLDetailsElement>('details.fold')];
+    // The rules' folds; the Discord channel's has a test of its own.
+    const folds = () => [
+      ...root.querySelectorAll<HTMLDetailsElement>('details.fold:not(.discord)'),
+    ];
     return { fixture, root, folds, navigate };
   }
 
@@ -74,6 +87,7 @@ describe('CampaignPage', () => {
     expect(character.querySelector('h2')?.textContent?.trim()).toBe('Character');
     expect(headings(character, 'h3')).toEqual(['Attributes', 'Derived values', 'Skills', 'Stats']);
     expect(headings(root, 'h2')).toEqual([
+      'Discord',
       'Distances',
       'Gear',
       'Hit points',
@@ -112,6 +126,38 @@ describe('CampaignPage', () => {
       false,
       false,
     ]);
+  });
+
+  it("has the campaign's Discord channel after its files, saying in its heading how it is", () => {
+    const { fixture, root } = create();
+    const fold = () => root.querySelector<HTMLDetailsElement>('details.fold.discord');
+    const status = () => fold()?.querySelector('.fold-status')?.textContent?.trim();
+    expect(fold()?.previousElementSibling?.classList).toContain('files');
+    expect(fold()?.querySelector('app-campaign-discord-editor')).not.toBeNull();
+    expect(status()).toBe('');
+    const settings = {
+      available: true,
+      connected: false,
+      stoppedAt: null,
+      options: { handouts: true, turnPings: true },
+      mentioned: [],
+      written: [],
+    } as unknown as DiscordSettings;
+
+    discord.set(settings);
+    fixture.detectChanges();
+    expect(status()).toBe('not connected');
+    discord.set({ ...settings, connected: true });
+    fixture.detectChanges();
+    expect(status()).toBe('connected');
+    discord.set({ ...settings, connected: true, stoppedAt: '2026-12-11T20:00:00Z' });
+    fixture.detectChanges();
+    expect(status()).toBe('⚠ stopped');
+    expect(fold()?.querySelector('.fold-status')?.classList).toContain('stopped');
+
+    discord.set({ ...settings, available: false });
+    fixture.detectChanges();
+    expect(fold()).toBeNull();
   });
 
   it('opens again with the sections it was left with, in this browser tab', () => {

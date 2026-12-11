@@ -99,7 +99,8 @@ The left and right panels each show one section at a time, picked with the icons
 left Play, Draw, Walls (GM), Notes, Handouts and Sheet, on the right Rules (GM), Map (GM), PCs/NPCs, Objects and Dice.
 Who is in the game is behind **People** in the top bar: the button says how many are connected (2/3: two of three),
 and opens a box with everybody in the game, each with a dot for their connection, and for the GM the invite link and
-invitation code above them. Escape or a click elsewhere closes it.
+invitation code above them (and **Announce on Discord**, once the campaign has a Discord channel: see
+[Discord](#discord-gm)). Escape or a click elsewhere closes it.
 Click an icon to show its section, and the shown section's icon again to hide the panel. The panels lie over the edges
 of the board, so the map stays where it is as they open, close or are resized: what they cover is still there, a pan
 away. **Fit view**, a double-click on a row of a list (which centres the board on it), the view the players follow and
@@ -1217,6 +1218,8 @@ new again; what was read is kept in your browser). Click a handout to read it ag
 the middle of the board, sized to its picture; it waits until you let go of what you are dragging, never takes the
 keyboard from you, and, already open, flashes and comes to the front. Click the picture to see it whole; a click or Esc
 closes it. A player who is not on the board when a handout is opened gets no window, only the mark in Handouts.
+With a [Discord](#discord-gm) channel connected, opening a handout for all the players also posts its title in the
+channel.
 
 Handouts go into the campaign archive with their pictures. One for chosen players comes back from an archive hidden, as
 those players are not in the new campaign.
@@ -1388,6 +1391,46 @@ The campaign's **Picture**, also on the Campaign page, is shown with it under **
 everybody in it: **Use the picture of a map** picks one of its maps' pictures, and **Or another picture** uploads
 one, or takes one of the campaign's or the image library's; the trash can takes it away. Players see it even when
 it is the picture of a map they have not been shown. Without one, the campaign shows a die.
+
+### Discord (GM)
+
+Connect your group's Discord channel, and the game posts there: that the session is starting, handouts, and whose turn
+it is when that player is away. The **Discord** section is on the Campaign page, after Files; its heading says whether
+a channel is connected, also while it is folded. (It is not there when the server has Discord turned off.)
+
+To connect a channel you need its *webhook*, a link that lets the game post in it:
+
+1. In Discord, open the channel's settings (the gear by its name), then **Integrations › Webhooks › New Webhook**. No
+   Integrations there? Ask whoever runs the Discord server to make one and send you its link privately.
+2. Name it after your campaign if you like, and press **Copy Webhook URL**.
+3. Paste it in the section and press **Connect**.
+
+The game asks Discord about the link before it keeps it, and says why when Discord does not know it (it was deleted,
+or cut short when copying). To post in a thread of the channel, add `?thread_id=` and the thread's id to the link.
+Anyone with the link can post in the channel,
+so the game keeps it on the server: players never see it, the section never shows it again, and it is not in campaign
+files (a campaign imported from one has no channel).
+
+Once connected, the section says which webhook the game posts as, and when it last posted or why its last try failed.
+**Send test message** posts one saying what will be posted, **Change link** takes another link in place of this one,
+and **Disconnect** posts nothing more and forgets the link. When Discord answers that the webhook was deleted, the game
+stops posting: the section says so in red, and the GM gets a notice on the board until they dismiss it (**Fix it on the
+Campaign page** leads there). Paste a new link to post again. When Discord does not answer, or asks to wait, the game tries again for a
+while (a few seconds for a test or an announcement, minutes for the rest) before it gives up on that message.
+
+What is posted:
+
+- **The session's start**: **Announce on Discord** in the board's People box posts that the campaign is starting, with
+  a link to the game, and mentions the players who are not on the board yet. Afterwards the button says **Posted in
+  Discord** for a few minutes, so nobody posts it twice.
+- **Handouts** (tick to post): when you **Open for players** a handout for all the players, its title is posted with a
+  link to the game. Its picture and text stay in the game, and a handout for chosen players is not posted.
+- **Turns** (tick to post): in a fight, when it has been a PC's turn for 10 seconds and its player is away from the
+  board (their tab in the background, or gone), the turn is posted with the round, mentioning the player. Only while a
+  session is on (some player is on the board), once for each turn of a round, and never for NPCs.
+
+A player who signs in with Discord is *mentioned* (Discord pings them); the others' names are written instead. The
+section lists who is which. Rolls are not posted.
 
 ### Admin tools (admin)
 

@@ -87,6 +87,8 @@ export class BoardStore {
    * to 0 so a board page made later (after Settings, say) does not answer an old ask.
    */
   readonly gmViewRequested = signal(0);
+  /** Counts the changes of the campaign's Discord channel told the GM, so what shows it loads it again. */
+  readonly discordChanged = signal(0);
   /**
    * GM: the players who joined the campaign for the first time while this board was open, until the GM gives them a PC
    * or puts the notice away. Someone coming back (a reload, a rejoin link) is already known and is not listed.
@@ -627,6 +629,10 @@ export class BoardStore {
       // The GM gets a public roll on both board topics; the log takes each roll once.
       this.addRolls([event.roll]);
       this.rolledLive(event.roll.id);
+      return;
+    }
+    if (event.type === 'DISCORD_CHANGED') {
+      this.discordChanged.update((n) => n + 1);
       return;
     }
     if (event.type === 'GM_VIEW_REQUEST') {

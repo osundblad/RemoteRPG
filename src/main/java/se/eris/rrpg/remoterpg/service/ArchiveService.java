@@ -388,7 +388,7 @@ public class ArchiveService {
                 archive.trackExperience(), archive.statModifierStyle(), derivedValues(archive), null,
                 hitPoints == null ? null : hitPoints.hitRollsInLog(), fields(archive), null, initiative(archive),
                 archive.mediumWallThickness(), archive.thickWallThickness(), null, tests(archive),
-                distances(archive)));
+                distances(archive), null));
         List<HitLocationTableDto> tableList = hitLocationTables(hitPoints);
         session.setOwnerUserId(userId);
         sessions.save(session);
