@@ -38,6 +38,14 @@ export function endsInNumber(name: string): boolean {
   return NUMBERED.test(name.trim());
 }
 
+/** A sheet as the library keeps it: without experience, as the NPCs added from a creature start without any. */
+export function creatureSheet(sheet: SheetInput): SheetInput {
+  const fresh = { ...sheet };
+  delete fresh.experience;
+  delete fresh.heldExperience;
+  return fresh;
+}
+
 /** The library name of a token: its name without its number ("Orc 3" is an Orc). */
 export function libraryName(label: string): string {
   const name = label.trim();

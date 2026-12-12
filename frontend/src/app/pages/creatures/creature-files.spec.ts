@@ -41,14 +41,19 @@ const file = (name: string, text: string) => ({ name, bytes: utf8.encode(text) }
 describe('creature files', () => {
   it('read a sheet file as a creature named without its number, with its look', async () => {
     const read = await readCreatureFiles([
-      file('orc.yaml', 'type: NPC\nname: Orc 3\nsize: 2\ncolor: "#556B2F"\nstats:\n  STR: 12\n'),
+      file(
+        'orc.yaml',
+        'type: NPC\nname: Orc 3\nsize: 2\ncolor: "#556B2F"\nstats:\n  STR: 12\n' +
+          'skills:\n  Axe: { value: 40, experience: 2, held: 1 }\n',
+      ),
       file('Cave troll.yml', 'type: PC\nstats:\n  STR: 20\n'),
     ]);
     expect(read).toEqual({
       creatures: [
         {
           name: 'Orc',
-          sheet: { stats: { STR: 12 }, skills: {}, hp: { total: null, locations: {} } },
+          // Without the experience: the NPCs added from a creature start without any.
+          sheet: { stats: { STR: 12 }, skills: { Axe: 40 }, hp: { total: null, locations: {} } },
           size: 2,
           color: '#556b2f',
           picture: null,
