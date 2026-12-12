@@ -13,6 +13,7 @@ import {
   ImageInfo,
   ImagesDeleted,
 } from '../../core/models';
+import { NOTICE_FADE_MS, NOTICE_SHOWN_MS } from '../../core/notice-time';
 import { ConfirmService } from '../../ui/confirm';
 import { CampaignPicturesPage } from './campaign-pictures-page';
 
@@ -147,7 +148,10 @@ async function openFolders(root: HTMLElement, settle: () => Promise<void>) {
 }
 
 describe('CampaignPicturesPage', () => {
-  afterEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.useRealTimers();
+    localStorage.clear();
+  });
 
   it('names the campaign with its pictures in numbers, and opens the first kind there are pictures of', async () => {
     const { root, text, tabs, campaignPictures } = await render();
@@ -313,6 +317,34 @@ describe('CampaignPicturesPage', () => {
       expect(text(root.querySelector('.saved'))).toBe('Deleted 1 picture.');
       await searchFor('');
       expect(cards()).toEqual(['Bat']);
+    });
+
+    it('says how many went in passing: the notice goes by itself, but not while the pointer is on it', async () => {
+      const { root, fixture, chooseTab, setUnusedOnly, button, settle } = await render();
+      await chooseTab('Tokens');
+      await setUnusedOnly(true);
+      button('Delete 2 unused')!.click();
+      await settle();
+      vi.useFakeTimers();
+      const notice = () => root.querySelector('p[role=status]');
+
+      confirmIn(root, 'Delete 2 pictures');
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+      expect(notice()?.textContent?.trim()).toBe('Deleted 2 pictures.');
+
+      notice()!.dispatchEvent(new Event('mouseenter'));
+      await vi.advanceTimersByTimeAsync(NOTICE_SHOWN_MS * 2);
+      fixture.detectChanges();
+      expect(notice()).not.toBeNull();
+
+      notice()!.dispatchEvent(new Event('mouseleave'));
+      await vi.advanceTimersByTimeAsync(NOTICE_SHOWN_MS - NOTICE_FADE_MS);
+      fixture.detectChanges();
+      expect(notice()?.classList).toContain('fading-away');
+      await vi.advanceTimersByTimeAsync(NOTICE_FADE_MS);
+      fixture.detectChanges();
+      expect(notice()).toBeNull();
     });
 
     it('deletes once while the deletion is under way', async () => {
