@@ -109,7 +109,10 @@ All five phases below are built.
   tokens and backgrounds, a player for their token, within the player limits. Deleting a library picture leaves the
   copies.
 - **Random-table projects:** owned by an approved user; private or public (read-only for every other approved user).
-  A campaign that uses a project can roll on it regardless.
+  A campaign that uses a project can roll on it regardless. Linking one to a campaign takes a GM who can read it, and
+  then gives every GM of the campaign the use of it, whoever owns it: they list its tables and forms and fill in its
+  forms (`/api/sessions/{id}/table-projects`, which the library creatures that roll a form use), and the derived values
+  roll on its tables for everybody.
 
 ## Enforcement
 

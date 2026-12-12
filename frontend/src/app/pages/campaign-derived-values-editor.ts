@@ -1,26 +1,16 @@
-import { Component, computed, ElementRef, inject, signal, viewChildren } from '@angular/core';
+import { Component, computed, ElementRef, inject, viewChildren } from '@angular/core';
 import { BoardStore } from '../core/board.store';
 import { CampaignCommands } from '../core/commands/campaign-commands';
-import { GeneratorApiService } from '../core/generator-api.service';
 import { DERIVED_SECTIONS, DerivedSection, DerivedValue } from '../core/models';
 import { Icon } from '../ui/icon';
 import { SaveBar } from '../ui/save-bar';
-import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
-import { CampaignDraft, CampaignListDraft } from './campaign-draft';
+import { CampaignListDraft } from './campaign-draft';
 import { MAX_STAT_NAME } from './campaign-stats-editor';
 import { SaveRun } from '../ui/save-run';
 import { valueOf } from '../ui/dom-events';
 
 /** The server takes at most this many derived values. */
 export const MAX_DERIVED_VALUES = 20;
-/** Derived values roll on the tables of at most this many projects; the server's limit. */
-export const MAX_TABLES_PROJECTS = 10;
-
-/** A table project to choose under Tables from. */
-interface ProjectChoice {
-  id: string;
-  name: string;
-}
 
 const SECTION_LABELS: Record<DerivedSection, string> = {
   stats: 'Stats',
@@ -32,73 +22,21 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
 };
 
 /**
- * GM: the values every sheet shows worked out from its stats, and the table projects (in order) their formulas may
- * roll on. Edited as a draft and saved for the whole campaign, apart from the stats.
+ * GM: the values every sheet shows worked out from its stats, which may roll the tables of the campaign's table
+ * projects. Edited as a draft and saved for the whole campaign, apart from the stats.
  */
 @Component({
   selector: 'app-campaign-derived-values-editor',
-  imports: [ReorderRow, ReorderHandle, SaveBar, Icon],
+  imports: [SaveBar, Icon],
   template: `
     <p class="hint">
       Shown on every sheet, at the end of a section (with None only where a text says
       <code>{{ reference }}</code> or the sheet layout places it), worked out from the sheet's stats
       as they are now (with temporary changes and gear): <code>{{ example }}</code>. Read stats as
       <code>$ABBR</code> and attributes by their key; <code>cond ? a : b</code> chooses, and
-      <code>$[table value=$STY+$STO]</code> rolls a table of the projects below as forms do (a range
-      table: a sheet's values roll no dice). Of tables with the same name, the one of the project
-      highest up counts.
+      <code>$[table value=$STY+$STO]</code> rolls a table of the campaign's table projects (under
+      Table projects) as forms do (a range table: a sheet's values roll no dice).
     </p>
-    <div class="tables" role="group" aria-label="Tables from">
-      <span>Tables from</span>
-      <ul class="plain-list tables-list" aria-label="Tables projects">
-        @for (id of tablesDraft(); track $index; let i = $index) {
-          <li
-            [appReorderRow]="tablesReorder"
-            [reorderIndex]="i"
-            [reorderCount]="tablesDraft().length"
-          >
-            <app-reorder-handle [label]="'Move ' + projectName(id)" />
-            <select
-              class="name"
-              aria-label="Tables project"
-              title="A table project whose tables the derived values may roll on"
-              (change)="setTables(i, valueOf($event))"
-            >
-              @if (!id) {
-                <option value="" selected>Choose a project...</option>
-              }
-              @for (group of choicesFor(i); track group.label) {
-                <optgroup [label]="group.label">
-                  @for (project of group.projects; track project.id) {
-                    <option [value]="project.id" [selected]="project.id === id">
-                      {{ project.name }}
-                    </option>
-                  }
-                </optgroup>
-              }
-            </select>
-            <button
-              type="button"
-              class="trash"
-              [attr.aria-label]="'Remove ' + projectName(id)"
-              title="Remove from the list"
-              (click)="removeTables(i)"
-            >
-              <app-icon name="trash" [size]="16" />
-            </button>
-          </li>
-        } @empty {
-          <li class="empty">None</li>
-        }
-      </ul>
-      <button
-        type="button"
-        [disabled]="tablesDraft().length >= maxTablesProjects"
-        (click)="addTables()"
-      >
-        Add tables project
-      </button>
-    </div>
     <ul class="plain-list derived">
       @for (value of derivedDraft(); track $index; let i = $index) {
         <li>
@@ -159,19 +97,6 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
     </app-save-bar>
   `,
   styles: `
-    .tables {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: var(--space-xs);
-      margin: 0 0 var(--space-md);
-    }
-    .tables-list {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-xs);
-      align-self: stretch;
-    }
     .hint {
       margin: 0 0 var(--space-sm);
     }
@@ -206,18 +131,6 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
 export class CampaignDerivedValuesEditor {
   private readonly board = inject(BoardStore);
   private readonly campaignCommands = inject(CampaignCommands);
-  private readonly generator = inject(GeneratorApiService);
-
-  constructor() {
-    this.generator.myProjects().subscribe({
-      next: (mine) => this.ownProjects.set(mine.projects),
-      error: () => this.ownProjects.set([]),
-    });
-    this.generator.searchPublic('').subscribe({
-      next: (found) => this.publicProjects.set(found),
-      error: () => this.publicProjects.set([]),
-    });
-  }
 
   protected readonly maxName = MAX_STAT_NAME;
   protected readonly maxDerived = MAX_DERIVED_VALUES;
@@ -232,77 +145,10 @@ export class CampaignDerivedValuesEditor {
   );
   /** The derived values being edited; starts again from the saved ones whenever they change. */
   protected readonly derivedDraft = this.derived.draft;
-  protected readonly maxTablesProjects = MAX_TABLES_PROJECTS;
-  /** The tables projects as saved and as chosen. */
-  private readonly tables = new CampaignDraft<string[]>(
-    () => this.board.board()?.tablesProjectIds ?? [],
-    (ids) => [...ids],
-  );
-  /** The tables projects being chosen, in order; starts again from the saved ones whenever they change. */
-  protected readonly tablesDraft = this.tables.draft;
-  /** The GM's own table projects (none without a sign-in). */
-  private readonly ownProjects = signal<readonly ProjectChoice[]>([]);
-  /** Other game masters' public table projects. */
-  private readonly publicProjects = signal<readonly ProjectChoice[]>([]);
-
-  /** A listed project's name; one linked by someone else and not public is not among the choices. */
-  protected projectName(id: string): string {
-    if (!id) {
-      return 'tables project';
-    }
-    return (
-      [...this.ownProjects(), ...this.publicProjects()].find((p) => p.id === id)?.name ??
-      'A linked project (not yours)'
-    );
-  }
-
-  /**
-   * The projects row {@code index} can be set to, by group: the GM's own and public ones not chosen in another row,
-   * and the row's own project when it is neither.
-   */
-  protected choicesFor(index: number): { label: string; projects: readonly ProjectChoice[] }[] {
-    const list = this.tablesDraft();
-    const current = list[index];
-    const elsewhere = new Set(list.filter((_, i) => i !== index));
-    const own = this.ownProjects().filter((p) => !elsewhere.has(p.id));
-    const ownIds = new Set(this.ownProjects().map((p) => p.id));
-    const shared = this.publicProjects().filter((p) => !ownIds.has(p.id) && !elsewhere.has(p.id));
-    const groups = [
-      { label: 'Your projects', projects: own },
-      { label: 'Public projects', projects: shared },
-    ];
-    if (current && ![...own, ...shared].some((p) => p.id === current)) {
-      groups.push({
-        label: 'Linked',
-        projects: [{ id: current, name: 'A linked project (not yours)' }],
-      });
-    }
-    return groups.filter((g) => g.projects.length);
-  }
-
-  /** Adds a row to choose a project in. */
-  protected addTables(): void {
-    this.tablesDraft.update((list) => [...list, '']);
-    this.saveRun.error.set(null);
-  }
-
-  protected setTables(index: number, id: string): void {
-    this.tablesDraft.update((list) => list.map((p, i) => (i === index ? id : p)));
-    this.saveRun.error.set(null);
-  }
-
-  protected removeTables(index: number): void {
-    this.tablesDraft.update((list) => list.filter((_, i) => i !== index));
-  }
-
-  protected readonly tablesReorder = new RowReorder(
-    'application/x-rrpg-tables-project',
-    (from, to) => this.tablesDraft.update((list) => moveItem(list, from, to)),
-  );
   private readonly derivedNameInputs = viewChildren<ElementRef<HTMLInputElement>>('derivedName');
   protected readonly saveRun = new SaveRun();
 
-  protected readonly dirty = computed(() => this.tables.dirty() || this.derived.dirty());
+  protected readonly dirty = this.derived.dirty;
 
   /** Why the draft cannot be saved, or null. */
   protected readonly problem = computed(() => {
@@ -319,9 +165,6 @@ export class CampaignDerivedValuesEditor {
         return `${name} needs a formula.`;
       }
       derivedNames.add(name.toLowerCase());
-    }
-    if (this.tablesDraft().includes('')) {
-      return 'Choose a project in every row of Tables from.';
     }
     return null;
   });
@@ -345,11 +188,13 @@ export class CampaignDerivedValuesEditor {
 
   protected revert(): void {
     this.derived.revert();
-    this.tables.revert();
     this.saveRun.error.set(null);
   }
 
-  /** Saves the derived values and their tables projects; the campaign's stats stay as they are saved. */
+  /**
+   * Saves the derived values with the campaign's table projects as saved (the same list, so projects being chosen under
+   * Table projects stay as they are); the campaign's stats stay as they are saved.
+   */
   protected async save(): Promise<void> {
     await this.saveRun.run(
       () =>
@@ -361,7 +206,7 @@ export class CampaignDerivedValuesEditor {
             section: d.section,
             formula: d.formula.trim(),
           })),
-          this.tablesDraft(),
+          (this.board.board()?.tablesProjectIds ?? []) as string[],
         ),
       'Could not save the derived values.',
     );

@@ -2,8 +2,8 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { BoardStore } from './board.store';
 import { CampaignApiService } from './campaign-api.service';
-import { creatureFrom } from './creatures';
-import { Creature, CreatureChanges } from './models';
+import { creatureFrom, npcForms } from './creatures';
+import { CampaignTableProject, Creature, CreatureChanges, CreatureForm } from './models';
 
 /** How many creatures the add form remembers as used lately, per campaign and browser. */
 const RECENT = 12;
@@ -19,6 +19,9 @@ export class CreatureLibrary {
   private readonly api = inject(CampaignApiService);
   private readonly read = signal<{ sessionId: string; creatures: Creature[] } | null>(null);
   private readonly recentIds = signal<{ sessionId: string; ids: string[] } | null>(null);
+  private readonly readProjects = signal<{ key: string; projects: CampaignTableProject[] } | null>(
+    null,
+  );
 
   /** The campaign's creatures, by name, as last read or saved; none before they are read. */
   readonly creatures = computed(() => {
@@ -35,6 +38,39 @@ export class CreatureLibrary {
     const kept = this.recentIds();
     return kept && kept.sessionId === sessionId ? kept.ids : readRecent(sessionId);
   });
+
+  /**
+   * The table projects linked to the campaign, with their tables and forms, as last read; none before they are read
+   * or once the campaign links others.
+   */
+  readonly projects = computed(() => {
+    const read = this.readProjects();
+    return read && read.key === this.projectsKey() ? read.projects : [];
+  });
+
+  /** The NPC forms of the campaign's table projects, which the add form offers as rolled each time. */
+  readonly forms = computed(() => npcForms(this.projects()));
+
+  /** The campaign and its linked projects, in order: what the projects read are for. */
+  private readonly projectsKey = computed(
+    () => `${this.store.me()?.sessionId}:${(this.store.board()?.tablesProjectIds ?? []).join(',')}`,
+  );
+
+  /** Reads the campaign's table projects again (GM). */
+  async loadProjects(): Promise<CampaignTableProject[]> {
+    const key = this.projectsKey();
+    const projects = await firstValueFrom(this.api.tableProjects(this.store.requireSessionId()));
+    this.readProjects.set({ key, projects });
+    return projects;
+  }
+
+  /**
+   * Rolls a form of a table project linked to the campaign {@code times} times (GM): the texts it made, or rejects
+   * with the server's error.
+   */
+  roll(form: CreatureForm, times: number): Promise<string[]> {
+    return firstValueFrom(this.api.rollTableForm(this.store.requireSessionId(), form, times));
+  }
 
   /** Reads the library again (GM). */
   async load(): Promise<Creature[]> {

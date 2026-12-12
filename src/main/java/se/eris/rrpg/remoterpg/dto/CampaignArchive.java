@@ -339,9 +339,12 @@ public record CampaignArchive(
 
     /**
      * A creature of the library: its sheet as a sheet file gives it, and its tokens' size in squares, color and
-     * picture ({@code imageId} among the archive's images, null: none).
+     * picture ({@code imageId} among the archive's images, null: none). {@code form} is the form of a table project it
+     * rolls in place of the sheet, null for none and missing from archives made before creatures could; the project
+     * is not in the archive, and the campaign made from it links to none, so its GM links the project again.
      */
-    public record CreatureEntry(String name, SheetInput sheet, Double size, String color, UUID imageId) {
+    public record CreatureEntry(String name, SheetInput sheet, Double size, String color, UUID imageId,
+                                CreatureForm form) {
     }
 
     public record NoteEntry(String title, String playerText, String gmText, double x, double y, boolean revealed,

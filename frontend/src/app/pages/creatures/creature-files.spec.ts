@@ -34,6 +34,7 @@ const orc: Creature = {
   size: 2,
   color: '#556b2f',
   imageId: 'img-orc',
+  form: null,
 };
 
 const file = (name: string, text: string) => ({ name, bytes: utf8.encode(text) });
@@ -57,6 +58,7 @@ describe('creature files', () => {
           size: 2,
           color: '#556b2f',
           picture: null,
+          form: null,
         },
         {
           name: 'Cave troll',
@@ -64,6 +66,7 @@ describe('creature files', () => {
           size: null,
           color: null,
           picture: null,
+          form: null,
         },
       ],
       ignored: [],
@@ -126,6 +129,28 @@ describe('creature files', () => {
     expect(text).toContain('Axe: 40');
     expect(text).not.toContain('picture');
     expect(creatureYaml(orc, context, 'Orc.png')).toContain('color: "#556b2f"\npicture: Orc.png\n');
+  });
+
+  it('write and read the name of the form a creature rolls, which is not left out', async () => {
+    const orch: Creature = {
+      ...orc,
+      name: 'Orch',
+      sheet: { stats: {}, skills: {}, hp: { total: null, locations: {} } },
+      form: { projectId: 'p1', name: 'orch normal.yaml' },
+    };
+    const text = creatureYaml(orch, context);
+    expect(text).toMatch(/\nform: "orch normal.yaml"\n$/);
+    expect(creatureYaml(orc, context)).not.toContain('form');
+
+    const read = await readCreatureFiles([
+      file('orch.yaml', text),
+      file('troll.yaml', "type: NPC\nname: Troll\nform: 'troll'\n"),
+    ]);
+    expect(read.creatures.map((c) => [c.name, c.form])).toEqual([
+      ['Orch', 'orch normal.yaml'],
+      ['Troll', 'troll'],
+    ]);
+    expect(read.ignored).toEqual([]);
   });
 
   it('write the library as an archive that reads back as the same creatures, with their pictures', async () => {

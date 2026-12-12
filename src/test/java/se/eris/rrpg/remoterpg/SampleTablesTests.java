@@ -89,7 +89,9 @@ class SampleTablesTests {
                             ? List.of("En ensam vilsen orch")
                             : List.of(orcs + " orch scouter", orcs + " orch krigare",
                                     orcs + " orch krigare och en ledare"));
-                    assertThat(roll.made()).allSatisfy(m -> assertThat(m.text()).startsWith("type: NPC\nname: Orc")
+                    assertThat(roll.made()).allSatisfy(m -> assertThat(m.text())
+                            .startsWith(m.form().equals("orch normal.yaml") ? "type: NPC\nname: Orch\n"
+                                    : "type: NPC\nname: Orchledare\n")
                             .doesNotContain("${", "$["));
                     assertThat(roll.made()).hasSize((int) orcs + (roll.result().endsWith("och en ledare") ? 1 : 0));
                 });

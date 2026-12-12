@@ -116,6 +116,7 @@ export class CreatureSaving {
       size: token.size ?? 1,
       color: token.color,
       imageId: token.imageId ?? null,
+      form: null,
     };
   }
 }

@@ -28,6 +28,7 @@ import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.domain.WallCap;
 import se.eris.rrpg.remoterpg.domain.WallThickness;
+import se.eris.rrpg.remoterpg.dto.CreatureForm;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto.Box;
 import se.eris.rrpg.remoterpg.store.Kind.Policy;
 import se.eris.rrpg.remoterpg.store.Rows.CampaignCreatureRow;
@@ -215,7 +216,9 @@ public final class Kinds {
             "session_id", "session_id", CampaignCreature::getId, CampaignCreature::getSessionId,
             CampaignCreature::getSessionId,
             c -> Stored.of(new CampaignCreatureRow(c.getId(), c.getSessionId(), c.getName(),
-                    JsonColumn.SHEET_INPUT.write(c.getSheet()), c.getSize(), c.getColor(), c.getImageId())),
+                    JsonColumn.SHEET_INPUT.write(c.getSheet()), c.getSize(), c.getColor(), c.getImageId(),
+                    c.getForm() == null ? null : c.getForm().projectId(),
+                    c.getForm() == null ? null : c.getForm().name())),
             stored -> {
                 CampaignCreatureRow row = (CampaignCreatureRow) stored.row();
                 CampaignCreature c = new CampaignCreature();
@@ -226,6 +229,7 @@ public final class Kinds {
                 c.setSize(row.size());
                 c.setColor(row.color());
                 c.setImageId(row.imageId());
+                c.setForm(row.formProjectId() == null ? null : new CreatureForm(row.formProjectId(), row.formName()));
                 return c;
             });
 

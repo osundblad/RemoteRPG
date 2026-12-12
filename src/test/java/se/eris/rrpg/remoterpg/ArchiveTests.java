@@ -25,6 +25,8 @@ import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
 import se.eris.rrpg.remoterpg.dto.AddHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.CreatureDto;
+import se.eris.rrpg.remoterpg.dto.CreatureForm;
+import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.dto.HandoutDto;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.UpdateCreaturesRequest;
@@ -83,6 +85,7 @@ import se.eris.rrpg.remoterpg.service.WallCommands;
 import se.eris.rrpg.remoterpg.service.CampaignStates;
 import se.eris.rrpg.remoterpg.service.CampaignTests;
 import se.eris.rrpg.remoterpg.service.CampaignCreatures;
+import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.CampaignGears;
 import se.eris.rrpg.remoterpg.service.CampaignSkills;
 import se.eris.rrpg.remoterpg.dto.GearDto;
@@ -195,6 +198,8 @@ class ArchiveTests {
     HandoutCommands handoutCommands;
     @Autowired
     CampaignCreatures campaignCreatures;
+    @Autowired
+    GeneratorService generator;
 
     private final ObjectMapper json = new ObjectMapper();
 
@@ -626,8 +631,8 @@ class ArchiveTests {
         SheetInput sheet = new SheetInput(Map.of("STY", 14), Map.of("Lyssna", 4), new SheetInput.Hp(12, null), null,
                 null, null, null, "A brute", null);
         campaignCreatures.update(gm, sessionId, new UpdateCreaturesRequest(List.of(
-                new CreatureDto(null, "Orc", sheet, 2.0, "#556b2f", portrait),
-                new CreatureDto(null, "Cultist", null, null, "#880000", null)), null));
+                new CreatureDto(null, "Orc", sheet, 2.0, "#556b2f", portrait, null),
+                new CreatureDto(null, "Cultist", null, null, "#880000", null, null)), null));
         byte[] archive = export(sessionId);
         byte[] before = rewrite(archive, campaign -> {
             campaign.remove("creatures");
@@ -647,6 +652,28 @@ class ArchiveTests {
                 .isIn(imageNames(newGm, imported.sessionId()).keySet());
         assertThat(campaignCreatures.list(new ParticipantPrincipal(older.participantId(), older.sessionId(), Role.GM),
                 older.sessionId())).isEmpty();
+    }
+
+    /**
+     * A creature that rolls a form keeps it in the campaign file: the campaign made from it links to no table project
+     * (the file leaves the links out), so its GM links the project again to roll the form.
+     */
+    @Test
+    void aCreaturesFormGoesWithTheCampaign_thoughTheNewCampaignLinksToNoProject() throws IOException {
+        String owner = "archive-" + UUID.randomUUID() + "@example.com";
+        UUID project = generator.create(gm, owner, new GeneratorProjectRequest("Monsters", "", false)).id();
+        campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(board(snapshots, gm, sessionId).stats(), null,
+                List.of(), List.of(project)), owner);
+        CreatureForm form = new CreatureForm(project, "orch normal.yaml");
+        campaignCreatures.update(gm, sessionId, new UpdateCreaturesRequest(List.of(
+                new CreatureDto(null, "Orch", null, null, "#556b2f", null, form)), null));
+
+        SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        assertThat(board(snapshots, newGm, imported.sessionId()).tablesProjectIds()).isEmpty();
+        assertThat(campaignCreatures.list(newGm, imported.sessionId()))
+                .extracting(CreatureDto::name, CreatureDto::form).containsExactly(tuple("Orch", form));
     }
 
     @Test

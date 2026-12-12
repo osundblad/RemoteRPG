@@ -1,0 +1,44 @@
+package se.eris.rrpg.remoterpg.web;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import se.eris.rrpg.remoterpg.dto.CampaignTablesProjectDto;
+import se.eris.rrpg.remoterpg.dto.GeneratorFormRollRequest;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.CampaignTables;
+
+import java.util.List;
+import java.util.UUID;
+
+/** The table projects the campaign links to, which its GMs use whoever owns them (see {@link CampaignTables}). */
+@RestController
+@RequestMapping("/api/sessions/{sessionId}/table-projects")
+public class CampaignTablesController {
+
+    private final CampaignTables tables;
+
+    public CampaignTablesController(CampaignTables tables) {
+        this.tables = tables;
+    }
+
+    /** GM: the linked projects, in the campaign's order, with the names of their tables and their forms. */
+    @GetMapping
+    public List<CampaignTablesProjectDto> projects(@PathVariable UUID sessionId, ParticipantPrincipal actor) {
+        return tables.projects(actor, sessionId);
+    }
+
+    /**
+     * GM: a form of a linked project filled in {@code times} times, as the generator fills it in. Rolling is bounded in
+     * time (see RollBudget), so it may take the campaign's turn as every change made over HTTP does.
+     */
+    @PostMapping("/{projectId}/forms/{name}/roll")
+    public List<String> rollForm(@PathVariable UUID sessionId, @PathVariable UUID projectId, @PathVariable String name,
+                                 @RequestBody(required = false) GeneratorFormRollRequest body,
+                                 ParticipantPrincipal actor) {
+        return tables.rollForm(actor, sessionId, projectId, name, body);
+    }
+}

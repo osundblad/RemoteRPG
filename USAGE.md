@@ -522,11 +522,10 @@ derived values:
     formula: "$STY + $STO <= 16 ? '-T4' : $STY + $STO <= 25 ? '' : $STY + $STO <= 30 ? '+T4' : '+T6'"
 ```
 
-A formula can also roll a table, as forms do. Under **Tables from**, **Add tables project** and choose one of your table
-projects or a public one, as many as you need; their tables are then available as `$[table params]`, e.g. with a range
-table `skadebonus` that looks up `value`. Drag the projects (or Alt+Up/Down on the handle) to order them: when two
-have a table with the same name, the one of the project highest up is used, so a project of house rules above the
-system's tables replaces just the tables it has:
+A formula can also roll a table, as forms do: the tables of the campaign's [table projects](#table-projects-gm) are
+available as `$[table params]`, e.g. with a range table `skadebonus` that looks up `value`. When two projects have a
+table with the same name, the one of the project highest up is used, so a project of house rules above the system's
+tables replaces just the tables it has:
 
 ```yaml
 formula: "text($[skadebonus value=$STY+$STO])"
@@ -543,7 +542,7 @@ The stats count as the sheet shows them now: with a temporary change (− and + 
 lowering STY lowers the bonus at once. A formula cannot roll dice, and neither can the tables it rolls (a range table,
 or a table of one row, rolls none), so a sheet shows the same value every time. A sheet without a stat the formula
 reads shows `–`; rest the pointer on it to see why. Derived values go with the campaign settings file and the
-campaign archive; the tables projects do not (add them again after importing an archive). Changing a table of one
+campaign archive; the links to the table projects do not (link them again after importing an archive). Changing a table of one
 of the projects sends the sheets, and the weapons their tokens show, again with the new values. A change that works
 out many sheets at once (such as that, or changing the stats) has 2 seconds for all their tables together; the values
 past that show `–` ("Not worked out: the campaign's sheets took too long together"), and those sheets' tokens keep the
@@ -552,6 +551,17 @@ weapons they showed until the sheet changes again.
 A derived value whose section is **None** (`section: none`) is shown in no section. It is still worked out: text can use
 it by `{name}` (see below), and a sheet layout that places it on its own shows it. It is left off the sheet, not kept
 secret from the players.
+
+### Table projects (GM)
+
+**Table projects** on the Campaign page links random-table projects to the campaign, your own or public ones, up to
+10: **Add table project**, choose one, drag the projects (or Alt+Up/Down on the handle) to order them, and **Save**.
+Linking a project lets every GM of the campaign use it, whoever owns it and whether or not it is public:
+[derived values](#derived-values-gm) roll its tables, and its NPC forms (forms whose first line is `type: NPC`) are
+offered in the [creature library](#creature-library-gm) and in **+ NPC**, rolled anew for each NPC. When two projects
+have a table of the same name that a derived value rolls, the section warns that only the one highest up is rolled. A
+linked project that its owner deletes stays in the list until it is removed, and its forms are no longer offered. The
+links go with neither the campaign settings file nor the campaign archive: link the projects again after importing one.
 
 Text on a sheet can use a derived value with `{name}`: a weapon's damage, the name of a skill, weapon or piece of
 gear, or the description. The sheet shows that character's value in its place, worked out each time it is shown, so
@@ -846,6 +856,17 @@ is. The chip's × adds plain NPCs instead (the look stays to change or keep). Th
 board**, so pressing it again adds more, numbered on; typing another name drops it. What the sheet has that the
 campaign no longer has (a stat, a hit location, an attribute) is named under **Left out** and not added.
 
+**Rolled each time:** an NPC can also be rolled from a form, so that each one gets its own stats, HP and gear, as
+Drakar & Demoner's orcs do. Under the creatures, the list of **+ NPC** offers the NPC forms of the campaign's
+[table projects](#table-projects-gm) as **Rolled each time**: a die, the form's name with the name it gives its NPCs
+(`orch normal → Orch`), and its project. Picking one empties **Name**: left empty, each NPC is named as the form names
+it (Orch 1, Orch 2), or type a name for them all. Picking it also rolls a sample, which shows what is wrong with the
+form, if anything (with **Edit in Tables** to fix it), and takes the size and color the form gives. **Add to board**
+rolls the form once for every NPC (**Count**, or the range in the name) and adds them, each with its own sheet and the
+description it rolled unless **Description** is filled in; a line under the button says what was added (`Added Orch
+×3, rolled from orch normal · HP 9–14`). Only the list picks a form, never typing its name; the chip's × goes back to
+plain NPCs. The bundled Drakar & Demoner forms **orch normal** and **orch ledare** roll an Orch and an Orchledare.
+
 **Campaign › Creatures** lists the library by name, with each creature's picture and a line such as `2×2 · HP 18 ·
 3 weapons · 4 skills`; **Doesn't fit** marks one whose sheet has something the campaign no longer has. The search box
 shows the creatures whose name has the text in it. Click a creature to open it: change its name, size, picture,
@@ -859,6 +880,16 @@ without a size makes it 1 square, one without a color or picture keeps the creat
 Drakar & Demoner campaign **Add Drakar & Demoner creatures** adds the monsters that come with RemoteRPG (those the
 library does not have yet). Nothing is kept until **Save**; Save sends only what changed, so a creature saved from
 the board meanwhile stays.
+
+Below the creatures, **Rolled each time** lists the NPC forms no creature rolls (or says how to get some). Open one to
+**Roll a sample** (then **Roll again**) and see the NPC on the campaign's sheet: **Save this one to library** keeps
+that NPC as a creature with its own sheet, and **Keep in library** keeps the form as a creature that rolls it, with a
+name, picture, color and description of its own (its summary says `rolls orch normal`). A creature's **Sheet** is
+**Its own** or **Rolls a form**, with the form to roll (its own sheet is kept meanwhile, for going back). It is added
+from **+ NPC** like any other (its chip says **library, rolled each time**), each NPC rolled anew with the creature's
+name and look, and its description unless that is empty. Its downloaded file names the form (`form: "orch
+normal.yaml"`), which uploading finds by name in the campaign's table projects; a campaign that lacks it keeps the
+creature with the file's sheet and says so.
 
 A sheet file gives the look of new tokens and creatures made from it after its name, all optional:
 

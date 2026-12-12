@@ -292,6 +292,7 @@ describe('BoardPage wiring', () => {
       size: 1,
       color: '#000000',
       imageId: null,
+      form: null,
     };
     const saved: unknown[] = [];
     const { fixture, root, dialogs, confirm } = await setup({

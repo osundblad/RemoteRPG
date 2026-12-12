@@ -235,7 +235,8 @@ export function emptySheet(id: string): CharacterSheet {
 
 /**
  * A file's values as a sheet of the campaign, at full health, e.g. a library creature's to show or download: what
- * the campaign has no stat or hit location for is left out. It has no derived values, which the server works out.
+ * the campaign has no stat or hit location for is left out. It has no derived values, which the server works out. Its
+ * gear, which a file gives without ids, is numbered after {@code id}, so the sheet's lists tell the items apart.
  */
 export function sheetOfInput(input: SheetInput, id: string, context: DraftContext): CharacterSheet {
   const d = draftOfInput(input, draftOfSheet(emptySheet(id)), context);
@@ -249,7 +250,10 @@ export function sheetOfInput(input: SheetInput, id: string, context: DraftContex
       return max === null ? [] : [{ locationId, max, current: max }];
     }),
   };
-  return sheetOfDraft(d, saved, context);
+  const sheet = sheetOfDraft(d, saved, context);
+  return sheet.gear
+    ? { ...sheet, gear: sheet.gear.map((g, i) => (g.id ? g : { ...g, id: `${id}-gear-${i}` })) }
+    : sheet;
 }
 
 /**

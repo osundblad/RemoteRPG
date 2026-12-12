@@ -32,7 +32,12 @@ export interface CreatureFile {
   size: number | null;
   color: string | null;
   picture: CreaturePicture | null;
+  /** The name of the form the creature rolls (its file's {@code form}), found in the campaign's table projects. */
+  form: string | null;
 }
+
+/** A creature file's {@code form}: the name of the form it rolls, on a line of its own, maybe in quotes. */
+const FORM_LINE = /^form:[ \t]*(.*?)[ \t]*$/m;
 
 /** What {@link readCreatureFiles} found: the creatures, what of them was left out, and the files that could not be read. */
 export interface CreatureFilesRead {
@@ -135,6 +140,8 @@ function readOne(
     result.problems.push(`${label}: ${read.problems.join(', ')}`);
     return;
   }
+  const formText = FORM_LINE.exec(text)?.[1] ?? '';
+  const form = formText.replace(/^(["'])(.*)\1$/, '$2').trim() || null;
   const name = libraryName(read.name ?? fallbackName);
   let picture: CreaturePicture | null = null;
   if (read.look.picture) {
@@ -147,34 +154,41 @@ function readOne(
       );
     }
   }
-  result.ignored.push(...read.ignored.map((left) => `${name}: ${left}`));
+  result.ignored.push(
+    ...read.ignored.filter((left) => left !== 'form').map((left) => `${name}: ${left}`),
+  );
   result.creatures.push({
     name,
     sheet: creatureSheet(read.sheet),
     size: read.look.size ?? null,
     color: read.look.color ?? null,
     picture,
+    form,
   });
 }
 
 /**
- * The creature as a sheet file of the campaign, with its size and color, and the name of its picture in a ZIP
- * archive ({@code picture}, when it goes with it).
+ * The creature as a sheet file of the campaign, with its size and color, the name of its picture in a ZIP archive
+ * ({@code picture}, when it goes with it), and the name of the form it rolls ({@code form}, found again by name in
+ * the table projects of the campaign it is uploaded to).
  */
 export function creatureYaml(
   creature: Creature,
   context: CreatureContext,
   picture?: string,
 ): string {
-  return sheetToYaml(
-    'NPC',
-    creature.name,
-    sheetOfInput(creature.sheet, 'creature', context),
-    context.stats,
-    context.skills,
-    context.hitPoints,
-    context.fields,
-    { size: creature.size, color: creature.color, ...(picture ? { picture } : {}) },
+  const form = creature.form ? `form: ${JSON.stringify(creature.form.name)}\n` : '';
+  return (
+    sheetToYaml(
+      'NPC',
+      creature.name,
+      sheetOfInput(creature.sheet, 'creature', context),
+      context.stats,
+      context.skills,
+      context.hitPoints,
+      context.fields,
+      { size: creature.size, color: creature.color, ...(picture ? { picture } : {}) },
+    ) + form
   );
 }
 

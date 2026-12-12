@@ -554,4 +554,17 @@ export interface NewToken {
    * PCs are added one at a time.
    */
   count?: number;
+  /**
+   * NPCs rolled from a form, one each, in order; then as many are added, each with its own sheet. {@code label} names
+   * them all when it is not empty, else each gets the name it rolled (numbered as Add to Map numbers them), and
+   * {@code description} describes them all when it is not null, else each has the one it rolled.
+   */
+  rolled?: readonly RolledNpc[];
+}
+
+/** An NPC a form made: its sheet, and the name and description it rolled (null: none). */
+export interface RolledNpc {
+  name: string | null;
+  sheet: SheetInput;
+  description: string | null;
 }

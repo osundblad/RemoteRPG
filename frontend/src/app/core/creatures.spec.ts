@@ -7,15 +7,19 @@ import {
   creatureSheet,
   creatureSummary,
   endsInNumber,
+  formChoices,
+  formLabel,
   libraryName,
+  npcForms,
+  sameForm,
   typedCreatureName,
 } from './creatures';
-import { CampaignStat, Creature, HitPoints, SheetInput } from './models';
+import { CampaignStat, CampaignTableProject, Creature, HitPoints, SheetInput } from './models';
 
 const empty: SheetInput = { stats: {}, skills: {}, hp: { total: null, locations: {} } };
 
 function creature(name: string, id: string | null = name, more: Partial<Creature> = {}): Creature {
-  return { id, name, sheet: empty, size: 1, color: '#123456', imageId: null, ...more };
+  return { id, name, sheet: empty, size: 1, color: '#123456', imageId: null, form: null, ...more };
 }
 
 const stats: CampaignStat[] = [{ id: 's1', name: 'Strength', abbreviation: 'STR' }];
@@ -58,6 +62,7 @@ describe('creatures', () => {
       size: 1,
       color: '#000000',
       imageId: null,
+      form: null,
     });
   });
 
@@ -158,5 +163,87 @@ describe('creatures', () => {
       creatureMisfits({ ...sheet, hp: { ...sheet.hp, table: 'Bird' } }, stats, hitPoints, []),
     ).toEqual(['table Bird', 'LUCK', 'Tail']);
     expect(creatureMisfits({ ...empty, stats: { str: 1 } }, stats, hitPoints, [])).toEqual([]);
+  });
+
+  describe('rolled from forms', () => {
+    const orch = { projectId: 'p1', name: 'orch normal.yaml' };
+    const projects: CampaignTableProject[] = [
+      {
+        id: 'p1',
+        name: 'Drakar & Demoner',
+        tables: ['skadebonus'],
+        forms: [
+          { name: 'orch normal.yaml', content: 'type: NPC\nname: Orch\nstats:\n  STY: ${3T6}\n' },
+          { name: 'bandit.yaml', content: '# A bandit\ntype: NPC\nname: "${$[namn]}"\n' },
+          { name: 'hero.yaml', content: 'type: PC\nname: Hero\n' },
+          { name: 'loot.txt', content: 'Gold: ${2T6}\n' },
+          { name: 'guard.yaml', content: "type: NPC\nname: 'Vakt'\n" },
+        ],
+      },
+      { id: 'p2', name: null, tables: [], forms: [] },
+      {
+        id: 'p3',
+        name: 'Husregler',
+        tables: [],
+        forms: [{ name: 'troll.yml', content: 'type: NPC\nstats: {}\n' }],
+      },
+    ];
+
+    it("offer the NPC forms of the campaign's projects, with the name they give as plain text", () => {
+      expect(npcForms(projects)).toEqual([
+        { form: orch, project: 'Drakar & Demoner', label: 'orch normal', rolledName: 'Orch' },
+        {
+          form: { projectId: 'p1', name: 'bandit.yaml' },
+          project: 'Drakar & Demoner',
+          label: 'bandit',
+          rolledName: null,
+        },
+        {
+          form: { projectId: 'p1', name: 'guard.yaml' },
+          project: 'Drakar & Demoner',
+          label: 'guard',
+          rolledName: 'Vakt',
+        },
+        {
+          form: { projectId: 'p3', name: 'troll.yml' },
+          project: 'Husregler',
+          label: 'troll',
+          rolledName: null,
+        },
+      ]);
+      expect(formLabel('orch normal.yaml')).toBe('orch normal');
+      expect(formLabel('guard')).toBe('guard');
+    });
+
+    it('tell the same form by project and name', () => {
+      expect(sameForm(orch, { ...orch })).toBe(true);
+      expect(sameForm(orch, { ...orch, projectId: 'p3' })).toBe(false);
+      expect(sameForm(orch, { ...orch, name: 'orch ledare.yaml' })).toBe(false);
+      expect(sameForm(orch, null)).toBe(false);
+      expect(sameForm(null, null)).toBe(false);
+    });
+
+    it('offer the forms no creature rolls, whose label or rolled name holds what is typed', () => {
+      const forms = npcForms(projects);
+      const labels = (typed: string, creatures: Creature[] = []) =>
+        formChoices(forms, creatures, typed).map((f) => f.label);
+      expect(labels('')).toEqual(['orch normal', 'bandit', 'guard', 'troll']);
+      expect(labels('ORCH')).toEqual(['orch normal']);
+      expect(labels('vak')).toEqual(['guard']);
+      expect(labels('orch [2-4]')).toEqual(['orch normal']);
+      expect(labels('', [creature('Orch', 'c1', { form: orch })])).toEqual([
+        'bandit',
+        'guard',
+        'troll',
+      ]);
+    });
+
+    it('sum up a creature that rolls a form by its size and form', () => {
+      expect(creatureSummary(creature('Orch', 'c1', { form: orch }))).toBe('rolls orch normal');
+      expect(creatureSummary(creature('Orch', 'c1', { form: orch, size: 2 }))).toBe(
+        '2×2 · rolls orch normal',
+      );
+      expect(creatureFrom({ ...creature('Orch'), form: orch }).form).toEqual(orch);
+    });
   });
 });

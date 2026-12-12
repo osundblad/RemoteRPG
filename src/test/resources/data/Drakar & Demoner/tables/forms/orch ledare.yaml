@@ -1,5 +1,5 @@
 type: NPC
-name: Orc leader
+name: Orchledare
 stats:
   STY: ${sty=nd(4,6)+3}
   SMI: ${smi=nd(2,6)+3}

@@ -27,10 +27,14 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.Dtos;
+import se.eris.rrpg.remoterpg.dto.GeneratorFormRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.CampaignStats;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
+import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
@@ -173,6 +177,7 @@ class RoutesHttpTests {
                         "GET /api/sessions/{sessionId}/sheet-layout/others",
             "GET /api/sessions/{sessionId}/sheets",
             "GET /api/sessions/{sessionId}/stats",
+            "GET /api/sessions/{sessionId}/table-projects",
             "GET /api/sessions/{sessionId}/tokens/{tokenId}/sheet",
             "POST /api/sessions/{sessionId}/discord/announce",
             "POST /api/sessions/{sessionId}/discord/test",
@@ -186,6 +191,7 @@ class RoutesHttpTests {
             "POST /api/sessions/{sessionId}/maps/{mapId}/vtt/import",
             "POST /api/sessions/{sessionId}/members",
             "POST /api/sessions/{sessionId}/participants/{participantId}/rejoin-key",
+            "POST /api/sessions/{sessionId}/table-projects/{projectId}/forms/{name}/roll",
             "PUT /api/sessions/{sessionId}/creatures",
             "PUT /api/sessions/{sessionId}/discord",
             "PUT /api/sessions/{sessionId}/discord/options",
@@ -244,6 +250,10 @@ class RoutesHttpTests {
     CampaignOrder order;
     @Autowired
     RequestsInFlight requestsInFlight;
+    @Autowired
+    GeneratorService generator;
+    @Autowired
+    CampaignStats campaignStats;
 
     private final ObjectMapper json = new ObjectMapper();
     /** A server administrator's Google sign-in, which every URL rule lets through. */
@@ -303,7 +313,7 @@ class RoutesHttpTests {
     @Test
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
-        assertThat(ROUTES).hasSize(124).containsAll(OPEN);
+        assertThat(ROUTES).hasSize(126).containsAll(OPEN);
     }
 
     /**
@@ -460,6 +470,55 @@ class RoutesHttpTests {
             assertThat(library).hasSize(1);
             assertThat(library.get(0).get("name").asString()).isEqualTo("Orc");
             assertThat(library.get(0).get("size").asDouble()).isEqualTo(1);
+        }
+
+        /**
+         * The table projects the campaign links to are its GMs': a player neither lists them nor rolls their forms. A
+         * GM (of a campaign of their own here, so the shared one keeps no creature) lists them, rolls a form, and
+         * saves a creature that rolls it, as the app reads them.
+         */
+        @Test
+        void isRefusedTheLinkedTableProjects_whichItsGameMastersUse() throws Exception {
+            String path = "/api/sessions/" + gm.sessionId() + "/table-projects";
+            assertRefused(MockMvcRequestBuilders.get(path).cookie(player.cookies()),
+                    "Only the game master can do that");
+            assertRefused(json(MockMvcRequestBuilders.post(path + "/" + UUID.randomUUID() + "/forms/rat.yaml/roll"),
+                    "{\"times\":2}").cookie(player.cookies()), "Only the game master can do that");
+
+            Login own = createCampaign();
+            ParticipantPrincipal ownGm = own.principal(Role.GM);
+            String owner = "routes-" + UUID.randomUUID() + "@example.com";
+            UUID project = generator.create(ownGm, owner, new GeneratorProjectRequest("Monsters", "", false)).id();
+            generator.createForm(ownGm, owner, project, new GeneratorFormRequest("rat nest.yaml", "name: Rat ${1+1}"));
+            campaignStats.update(ownGm, own.sessionId(), Dtos.updateCampaignStats(board(snapshots, ownGm,
+                    own.sessionId()).stats(), null, List.of(), List.of(project)), owner);
+            String ownPath = "/api/sessions/" + own.sessionId();
+
+            JsonNode listed = json.readTree(mvc.perform(MockMvcRequestBuilders.get(ownPath + "/table-projects")
+                    .cookie(own.cookies())).andReturn().getResponse().getContentAsString());
+            assertThat(listed).hasSize(1);
+            assertThat(listed.get(0).get("id").asString()).isEqualTo(project.toString());
+            assertThat(listed.get(0).get("name").asString()).isEqualTo("Monsters");
+            assertThat(listed.get(0).get("tables")).isEmpty();
+            assertThat(listed.get(0).get("forms")).hasSize(1);
+            assertThat(listed.get(0).get("forms").get(0).get("name").asString()).isEqualTo("rat nest.yaml");
+            assertThat(listed.get(0).get("forms").get(0).get("content").asString()).isEqualTo("name: Rat ${1+1}");
+
+            MvcResult rolled = mvc.perform(json(MockMvcRequestBuilders.post(ownPath
+                    + "/table-projects/{projectId}/forms/{name}/roll", project, "rat nest.yaml"), "{\"times\":2}")
+                    .with(xsrfToken()).cookie(own.cookies())).andReturn();
+            assertThat(rolled.getResponse().getStatus()).as(rolled.getResponse().getContentAsString()).isEqualTo(200);
+            assertThat(json.readTree(rolled.getResponse().getContentAsString())).extracting(JsonNode::asString)
+                    .containsExactly("name: Rat 2", "name: Rat 2");
+
+            String orch = "{\"saved\":[{\"name\":\"Rat\",\"color\":\"#556b2f\",\"form\":{\"projectId\":\""
+                    + project + "\",\"name\":\"rat nest.yaml\"}}],\"removed\":[]}";
+            MvcResult saved = mvc.perform(json(MockMvcRequestBuilders.put(ownPath + "/creatures"), orch)
+                    .with(xsrfToken()).cookie(own.cookies())).andReturn();
+            assertThat(saved.getResponse().getStatus()).as(saved.getResponse().getContentAsString()).isEqualTo(200);
+            JsonNode form = json.readTree(saved.getResponse().getContentAsString()).get(0).get("form");
+            assertThat(form.get("projectId").asString()).isEqualTo(project.toString());
+            assertThat(form.get("name").asString()).isEqualTo("rat nest.yaml");
         }
 
         @Test

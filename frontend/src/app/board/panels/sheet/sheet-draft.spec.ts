@@ -353,4 +353,26 @@ describe('a sheet file as a sheet', () => {
     expect(sheet.total).toEqual({ max: 11, current: 11 });
     expect(sheet.locations).toEqual([{ locationId: 'l1', max: 3, current: 3, ap: 0 }]);
   });
+
+  it('numbers the gear, which a file gives without ids, so the lists of the sheet tell the items apart', () => {
+    const sheet = sheetOfInput(
+      {
+        stats: {},
+        skills: {},
+        hp: { total: null, locations: {} },
+        weapons: [
+          { name: 'Kortsvärd', damage: '1T6+1' },
+          { name: 'Slunga', damage: '1T6' },
+        ],
+        gear: [{ name: 'Rope' }],
+      },
+      'sample-1',
+      context,
+    );
+    expect(sheet.gear?.map((g) => [g.name, g.id])).toEqual([
+      ['Rope', 'sample-1-gear-0'],
+      ['Kortsvärd', 'sample-1-gear-1'],
+      ['Slunga', 'sample-1-gear-2'],
+    ]);
+  });
 });
