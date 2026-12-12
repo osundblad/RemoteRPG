@@ -10,6 +10,11 @@ const NUMBER_ROOM = 5;
 /** A name with a number at its end, as numbered here or typed: "Orc 4". */
 const NUMBERED = /^(.*\S)\s+(\d{1,4})$/;
 
+/** The name without the number at its end: "Orc 4" is "Orc"; a name without one stays as it is. */
+export function withoutNumber(name: string): string {
+  return NUMBERED.exec(name.trim())?.[1] ?? name.trim();
+}
+
 /**
  * The names, numbered where several of them are the same or one is taken already: three "Orc" become "Orc 1", "Orc 2"
  * and "Orc 3", or "Orc 5" and on when "Orc 4" is the highest taken; an "Orc" without a number counts as the first. A

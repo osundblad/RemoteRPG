@@ -18,6 +18,7 @@ import { CampaignImages } from '../core/commands/campaign-images';
 import { CreatureLibrary } from '../core/creature-library';
 import {
   creatureMisfits,
+  creatureSheet,
   creatureSummary,
   endsInNumber,
   MAX_CREATURE_NAME,
@@ -701,10 +702,7 @@ export class CampaignCreaturesEditor {
 
   /** Done in Edit sheet: the form's values become the creature's sheet. */
   protected takeSheet(editing: SheetEditing): void {
-    const sheet = inputOf(editing.draft, editing.saved, this.context());
-    // A library creature holds no experience: its NPCs start without any.
-    delete sheet.experience;
-    delete sheet.heldExperience;
+    const sheet = creatureSheet(inputOf(editing.draft, editing.saved, this.context()));
     this.patch(editing.key, { sheet });
     this.editing.set(null);
     const row = this.draft().find((r) => r.key === editing.key);
@@ -767,6 +765,7 @@ export class CampaignCreaturesEditor {
   /**
    * Puts creatures read from files in the list, uploading their pictures: one with a name the list has replaces its
    * sheet and look ({@code 'replace'}) or is passed over ({@code 'keep'}); the rest are added while there is room.
+   * The pictures go up first and the list is changed after, as it is then, so what the GM changes meanwhile stays.
    */
   private async merge(
     incoming: readonly CreatureFile[],
@@ -774,14 +773,35 @@ export class CampaignCreaturesEditor {
     same: 'replace' | 'keep',
     from: string[],
   ): Promise<void> {
+    const key = (name: string) => name.trim().toLowerCase();
+    const imageIds = new Map<CreatureFile, string>();
+    // The names the list will have, so pictures go up only for the creatures that will be added or replaced.
+    const planned = new Set(this.draft().map((r) => key(r.creature.name)));
+    for (const file of incoming) {
+      const known = planned.has(key(file.name));
+      if (known ? same === 'keep' : planned.size >= MAX_CREATURES) {
+        continue;
+      }
+      planned.add(key(file.name));
+      if (file.picture) {
+        try {
+          const picture = new File(
+            [file.picture.bytes.slice().buffer as ArrayBuffer],
+            file.picture.name,
+            { type: file.picture.type },
+          );
+          imageIds.set(file, await this.campaignImages.uploadImage(picture, 'TOKEN'));
+        } catch (e) {
+          ignored.push(`${file.name}: ${uploadFailure('picture', e)}`);
+        }
+      }
+    }
     let added = 0;
     let replaced = 0;
     let kept = 0;
     const rows = [...this.draft()];
     for (const file of incoming) {
-      const at = rows.findIndex(
-        (r) => r.creature.name.trim().toLowerCase() === file.name.toLowerCase(),
-      );
+      const at = rows.findIndex((r) => key(r.creature.name) === key(file.name));
       if (at >= 0 && same === 'keep') {
         kept++;
         continue;
@@ -790,29 +810,15 @@ export class CampaignCreaturesEditor {
         ignored.push(`${file.name} (at most ${MAX_CREATURES} creatures)`);
         continue;
       }
-      let imageId: string | null = null;
-      if (file.picture) {
-        try {
-          const picture = new File(
-            [file.picture.bytes.slice().buffer as ArrayBuffer],
-            file.picture.name,
-            {
-              type: file.picture.type,
-            },
-          );
-          imageId = await this.campaignImages.uploadImage(picture, 'TOKEN');
-        } catch (e) {
-          ignored.push(`${file.name}: ${uploadFailure('picture', e)}`);
-        }
-      }
       const before = at >= 0 ? rows[at].creature : null;
       const creature: Creature = {
         id: before?.id ?? null,
         name: before?.name ?? file.name,
         sheet: file.sheet,
-        size: file.size ?? before?.size ?? 1,
+        // A sheet file leaves out size 1, so a file without a size is a creature of 1 square.
+        size: file.size ?? 1,
         color: file.color ?? before?.color ?? this.settings.tokenPaletteColors()[0],
-        imageId: imageId ?? before?.imageId ?? null,
+        imageId: imageIds.get(file) ?? before?.imageId ?? null,
       };
       if (at >= 0) {
         rows[at] = { ...rows[at], creature };

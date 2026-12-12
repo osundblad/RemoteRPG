@@ -13,7 +13,7 @@ import { BoardStore } from '../../core/board.store';
 import { CampaignImages } from '../../core/commands/campaign-images';
 import { TokenCommands } from '../../core/commands/token-commands';
 import { ImportableToken, MapState, NewToken, Token, UpdateTokenCommand } from '../../core/models';
-import { numberNames } from '../../core/number-names';
+import { numberNames, withoutNumber } from '../../core/number-names';
 import { expandRange, isRange } from '../../core/range-names';
 import { mayRemoveToken } from '../../core/token-rules';
 import { uploadFailure } from '../../core/upload-failure';
@@ -177,7 +177,8 @@ export class BoardTokens {
   /**
    * The names of NPCs to add: those of a range in the name as they are, or {@code count} of the name numbered on from
    * the map's (and those added lately), as random-table forms number theirs: a lone Orc stays Orc, and three after an
-   * Orc 4 are Orc 5 to Orc 7.
+   * Orc 4 are Orc 5 to Orc 7. A name ending in a number is the first's, the others numbered on after it: three Orc 3
+   * are Orc 3, Orc 4 and Orc 5.
    */
   private npcNames(map: MapState | null, label: string, count: number): string[] {
     const range = expandRange(label);
@@ -187,8 +188,9 @@ export class BoardTokens {
     const now = Date.now();
     this.lately = this.lately.filter((l) => now - l.at < LATELY_MS);
     const many = Math.max(1, Math.min(MAX_COUNT, Math.floor(count)));
+    const others = withoutNumber(label);
     const names = numberNames(
-      Array.from({ length: many }, () => ({ name: label })),
+      Array.from({ length: many }, (_, i) => ({ name: i === 0 ? label : others })),
       [
         ...(map?.tokens.flatMap((t) => t.label ?? []) ?? []),
         ...this.lately.filter((l) => l.mapId === map?.id).map((l) => l.name),
