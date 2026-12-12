@@ -1,5 +1,6 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { TabPanel, Tabs } from '../ui/tabs';
+import { Toast, ToastMessage } from '../ui/toast';
 import { downloadBlob, downloadText, safeFileName } from '../core/download';
 import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -43,9 +44,6 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
   { id: 'raw', label: 'Raw' },
 ];
 
-/** How long what an upload added or replaced stays shown, fading in and out included. */
-const NOTICE_MS = 2500;
-
 /**
  * GM: one random table project. Its name and description in the header ({@link GeneratorProjectHeader}); the tables
  * and forms on the left, with the Upload button ({@link GeneratorUpload}); the selected one in the editor (read only
@@ -68,6 +66,7 @@ const NOTICE_MS = 2500;
     GeneratorTableRawEditor,
     GeneratorUpload,
     Icon,
+    Toast,
   ],
   host: { '(window:focus)': 'onFocus()' },
   template: `
@@ -76,9 +75,7 @@ const NOTICE_MS = 2500;
     @if (error(); as message) {
       <p class="problem" role="alert">{{ message }}</p>
     }
-    @for (n of notices(); track n.id) {
-      <p class="banner success toast" role="status">{{ n.text }}</p>
-    }
+    <app-toast [message]="notice" />
 
     <div class="layout">
       <aside class="tables" aria-label="Tables and forms">
@@ -88,7 +85,7 @@ const NOTICE_MS = 2500;
               [projectId]="projectId"
               [afterUpload]="afterUpload"
               [(uploading)]="uploading"
-              (notice)="showNotice($event)"
+              (notice)="notice.show($event)"
               (problem)="error.set($event)"
             />
           }
@@ -376,31 +373,6 @@ const NOTICE_MS = 2500;
         white-space: pre-wrap;
         font-family: inherit;
       }
-      /* What an upload added or replaced, shown for a while over the page. */
-      .toast {
-        position: fixed;
-        top: 4rem;
-        left: 50%;
-        z-index: var(--z-window);
-        max-width: min(40rem, calc(100vw - 2rem));
-        border: 1px solid var(--border-strong);
-        box-shadow: var(--shadow-dialog);
-        transform: translateX(-50%);
-        pointer-events: none;
-        animation:
-          toast-in 150ms ease-out,
-          toast-out 150ms ease-in ${NOTICE_MS - 150}ms forwards;
-      }
-      @keyframes toast-in {
-        from {
-          opacity: 0;
-        }
-      }
-      @keyframes toast-out {
-        to {
-          opacity: 0;
-        }
-      }
       .layout {
         flex: 1;
         min-height: 0;
@@ -508,14 +480,8 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
   protected readonly tables = signal<GeneratorTableSummary[]>([]);
   protected readonly forms = signal<GeneratorFormSummary[]>([]);
   protected readonly error = signal<string | null>(null);
-  /** Each notice gets an id of its own, so a new one is a new element and fades in again. */
-  private readonly notice = signal<{ id: number; text: string } | null>(null);
-  protected readonly notices = computed(() => {
-    const n = this.notice();
-    return n ? [n] : [];
-  });
-  private noticeTimer?: ReturnType<typeof setTimeout>;
-  private noticeId = 0;
+  /** What an upload added or replaced, shown for a few seconds over the page; the tables are in the list after that. */
+  protected readonly notice = new ToastMessage();
 
   /** The open table or form; form names have a dot, table names never. */
   protected readonly selected = signal<string | null>(null);
@@ -592,6 +558,7 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
 
   constructor() {
     this.drafts.track(this.dirty);
+    inject(DestroyRef).onDestroy(() => this.notice.stop());
   }
 
   ngOnInit(): void {
@@ -894,7 +861,7 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
     this.error.set(null);
     try {
       const result = await firstValueFrom(this.api.addSamples(this.projectId, name));
-      this.showNotice(result.added.length ? `Added ${result.added.join(', ')}.` : null);
+      this.notice.show(result.added.length ? `Added ${result.added.join(', ')}.` : null);
       if (result.errors.length || result.toFix.length) {
         this.error.set([...result.errors, ...result.toFix].join('\n'));
       }
@@ -989,15 +956,6 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
     this.savedForm.set(null);
     this.formDraft.set(null);
     this.formNameDraft.set('');
-  }
-
-  /** Shows what an upload did for a few seconds; the tables are in the list after that. */
-  protected showNotice(text: string | null): void {
-    clearTimeout(this.noticeTimer);
-    this.notice.set(text ? { id: ++this.noticeId, text } : null);
-    if (text) {
-      this.noticeTimer = setTimeout(() => this.notice.set(null), NOTICE_MS);
-    }
   }
 
   private show(table: GeneratorTable): void {
