@@ -7,6 +7,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardActions } from '../../pages/board/board-actions';
+import { CreatureSaving } from '../creature-saving';
 import {
   CampaignStat,
   CharacterSheet,
@@ -789,6 +790,69 @@ describe('CharacterSheetPanel', () => {
     ]);
     expect(root.querySelector('legend')?.textContent?.trim()).toBe('Edit Orc 1 (NPC)');
     expect(root.querySelector('button.corner')).toBeNull();
+  });
+
+  it("saves the GM's NPC to the creature library, as the form has it while it is open", async () => {
+    isGm.set(true);
+    const saveToken = vi.fn(async () => undefined);
+    TestBed.overrideProvider(CreatureSaving, { useValue: { saveToken } });
+    const { root, fixture, settle } = await create();
+    const files = () =>
+      [...root.querySelectorAll('.actions.files button')].map((b) => b.textContent?.trim());
+    const save = () =>
+      [...root.querySelectorAll<HTMLButtonElement>('.actions.files button')].find(
+        (b) => b.textContent?.trim() === 'Save to library',
+      );
+    expect(files()).toEqual(['Download', 'Upload', 'Save to library']);
+    save()!.click();
+    expect(saveToken).toHaveBeenLastCalledWith(token, sheet());
+
+    fixture.componentRef.setInput('editing', true);
+    await settle();
+    const strength = root.querySelector('input[aria-label="Strength"]') as HTMLInputElement;
+    strength.value = '15';
+    strength.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    save()!.click();
+    const [, shown] = saveToken.mock.lastCall! as unknown as [Token, CharacterSheet];
+    expect(shown.stats).toContainEqual({ statId: 's1', value: 15 });
+
+    fixture.componentRef.setInput('token', { ...token, type: 'PC' });
+    await settle();
+    expect(save()).toBeUndefined();
+    fixture.componentRef.setInput('token', token);
+    isGm.set(false);
+    await settle();
+    expect(save()).toBeUndefined();
+  });
+
+  it("downloads the sheet with the token's size and color, for new tokens made from the file", async () => {
+    const { root, settle, fixture } = await create();
+    fixture.componentRef.setInput('token', { ...token, size: 2, color: '#556b2f' });
+    await settle();
+    let blob: Blob | null = null;
+    const createObjectURL = URL.createObjectURL;
+    const revokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn((b: Blob) => {
+      blob = b;
+      return 'blob:sheet';
+    });
+    URL.revokeObjectURL = vi.fn();
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+    try {
+      [...root.querySelectorAll<HTMLButtonElement>('.actions.files button')]
+        .find((b) => b.textContent?.trim() === 'Download')!
+        .click();
+      const text = await blob!.text();
+      expect(text).toContain('name: Orc 1\nsize: 2\ncolor: "#556b2f"\n');
+      expect(text).not.toContain('picture');
+    } finally {
+      URL.createObjectURL = createObjectURL;
+      URL.revokeObjectURL = revokeObjectURL;
+      click.mockRestore();
+    }
   });
 
   describe('editing', () => {

@@ -18,6 +18,7 @@ import {
 import { groupComments } from './skill-groups';
 import { entryAsWritten, readYamlMap, WRITTEN_NUMBERS, WrittenNumber } from './yaml-map';
 import { flowEntries, gearEntry, gearValues } from './gear-yaml';
+import { TOKEN_SIZES } from './token-size';
 
 /** The highest stat, skill or max HP value a sheet may have. */
 export const MAX_SHEET_VALUE = 999;
@@ -25,17 +26,37 @@ export const MAX_SHEET_VALUE = 999;
 export const MAX_EXPERIENCE = 2_147_483_647;
 
 /**
- * A sheet file read: the type and name it gives the character (if any), the sheet, and the entries left out because
- * they could not be used; or, when it is not a sheet file at all, why.
+ * The look a sheet file gives the tokens made from it: how many squares across, the color, and the name of a picture
+ * file beside it in a ZIP archive. Each is missing when the file has none (or one that cannot be used).
+ */
+export interface SheetLook {
+  size?: number;
+  color?: string;
+  picture?: string;
+}
+
+/**
+ * A sheet file read: the type and name it gives the character (if any), the sheet, the look of new tokens made from
+ * it, and the entries left out because they could not be used; or, when it is not a sheet file at all, why.
  */
 export type SheetFile =
-  | { ok: true; type: TokenType | null; name: string | null; sheet: SheetInput; ignored: string[] }
+  | {
+      ok: true;
+      type: TokenType | null;
+      name: string | null;
+      sheet: SheetInput;
+      look: SheetLook;
+      ignored: string[];
+    }
   | { ok: false; problems: string[] };
 
 /** {@code fields} is what files called the attributes before. */
 const KEYS = [
   'type',
   'name',
+  'size',
+  'color',
+  'picture',
   'description',
   'attributes',
   'fields',
@@ -55,6 +76,9 @@ const LOCATION_KEYS = ['name', 'hp', 'ap'];
  * <pre>
  * type: NPC
  * name: Orc
+ * size: 2
+ * color: "#556b2f"
+ * picture: Orc.png
  * description: Guards the **gate**
  * attributes:
  *   hand: left
@@ -90,7 +114,9 @@ const LOCATION_KEYS = ['name', 'hp', 'ap'];
  * it says {@code on: false}; its armor points are at every location (or Total HP), or by hit location number with
  * {@code all} for every location. Weapons are gear with damage, the skill they are used with (by the name of one of
  * the sheet's skills), a max durability and a type (melee, thrown or ranged); what is left of the durability is kept on
- * the sheet, like current HP, and not written. Every campaign stat and skill, and
+ * the sheet, like current HP, and not written. {@code size}, {@code color} and {@code picture} are the look of new
+ * tokens made from the file (a picture names a file beside it in a ZIP archive); a token's own sheet file gives its
+ * size and color, and uploading it onto a token leaves the token's look as it is. Every campaign stat and skill, and
  * Total HP and the hit locations the campaign uses, are listed, those without a value left empty (read back as not
  * set), so the file is also a template to fill in. The campaign's skills come first, in its order with its groups as
  * comments, then the sheet's other skills. A skill with experience has its value and experience, and the experience
@@ -105,10 +131,21 @@ export function sheetToYaml(
   skills: readonly CampaignSkill[],
   hitPoints: HitPoints,
   fields: readonly SheetField[] = [],
+  look: SheetLook = {},
 ): string {
   const statValues = new Map(sheet.stats.map((s) => [s.statId, s.value]));
   const locationMax = new Map(sheet.locations.map((l) => [l.locationId, l.max]));
-  const file: Record<string, unknown> = { type, name, description: sheet.description || null };
+  const file: Record<string, unknown> = { type, name };
+  if (look.size !== undefined && look.size !== 1) {
+    file['size'] = look.size;
+  }
+  if (look.color) {
+    file['color'] = look.color;
+  }
+  if (look.picture) {
+    file['picture'] = look.picture;
+  }
+  file['description'] = sheet.description || null;
   if (fields.length) {
     // Every attribute of the campaign, empty when the sheet has no value, as the stats are: the file is a template too.
     file['attributes'] = new Map(
@@ -231,6 +268,7 @@ export function sheetFromYaml(text: string): SheetFile {
   if (file['name'] !== undefined && file['name'] !== null) {
     name = String(file['name']).trim() || null;
   }
+  const look = lookOf(file, ignored);
   // Left empty, it takes the description away; a file without it keeps the one there is.
   let description: string | null = null;
   if ('description' in file) {
@@ -340,8 +378,33 @@ export function sheetFromYaml(text: string): SheetFile {
       ...(description !== null ? { description } : {}),
       ...(fieldValues !== null ? { fields: fieldValues } : {}),
     },
+    look,
     ignored,
   };
+}
+
+/** The look of new tokens a sheet file gives: a size there is, a color as #rrggbb or #rrggbbaa, a picture's name. */
+function lookOf(file: Record<string, unknown>, ignored: string[]): SheetLook {
+  const look: SheetLook = {};
+  const size = file['size'];
+  if (typeof size === 'number' && (TOKEN_SIZES as readonly number[]).includes(size)) {
+    look.size = size;
+  } else if (size !== undefined && size !== null) {
+    ignored.push(`size ${shown(size)}`);
+  }
+  const color = file['color'];
+  if (typeof color === 'string' && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(color.trim())) {
+    look.color = color.trim().toLowerCase();
+  } else if (color !== undefined && color !== null) {
+    ignored.push(`color ${shown(color)}`);
+  }
+  const picture = file['picture'];
+  if (typeof picture === 'string' && picture.trim()) {
+    look.picture = picture.trim();
+  } else if (picture !== undefined && picture !== null) {
+    ignored.push(`picture ${shown(picture)}`);
+  }
+  return look;
 }
 
 /**

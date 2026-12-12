@@ -1,3 +1,8 @@
+/** Whether the names are those of a range such as "Orc [2-5]", rather than the one name given. */
+export function isRange(names: readonly string[], given: string): boolean {
+  return names.length > 1 || names[0] !== given.trim();
+}
+
 /**
  * Expands a name like "Orc [2-5]" into ["Orc 2", "Orc 3", "Orc 4", "Orc 5"]. Returns the original label (trimmed)
  * when there is no valid ascending range. The count is capped so a huge range cannot flood the board.

@@ -67,6 +67,22 @@ describe('AddToMap', () => {
     ]);
   });
 
+  it("gives an NPC the size and color of its form's look, on whole free squares, naming a picture it cannot have", () => {
+    const { adder, store } = setup();
+    const color = TestBed.inject(SettingsService).tokenPaletteColors()[0];
+
+    const added = adder.add([
+      made('NPC', 'type: NPC\nname: Ogre\nsize: 2\ncolor: "#112233"\npicture: Ogre.png\n'),
+      made('NPC', 'type: NPC\nname: Rat\n'),
+    ])!;
+
+    expect(store.addToken.mock.calls.map(([t]) => [t.label, t.size, t.color, t.x, t.y])).toEqual([
+      ['Ogre', 2, '#112233', 2 * 70, 19 * 70], // the orc stands on the first square
+      ['Rat', null, color, 3 * 70 + 35, 18 * 70 + 35], // beside the ogre, not under it
+    ]);
+    expect(added.problems).toEqual([{ index: 0, added: true, details: ['picture Ogre.png'] }]);
+  });
+
   it('adds objects side by side, in their own color or that of new objects', () => {
     const { adder, store } = setup();
     const color = TestBed.inject(SettingsService).objectPaletteColors()[0];

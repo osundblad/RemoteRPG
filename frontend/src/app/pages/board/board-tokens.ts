@@ -13,7 +13,8 @@ import { BoardStore } from '../../core/board.store';
 import { CampaignImages } from '../../core/commands/campaign-images';
 import { TokenCommands } from '../../core/commands/token-commands';
 import { ImportableToken, MapState, NewToken, Token, UpdateTokenCommand } from '../../core/models';
-import { expandRange } from '../../core/range-names';
+import { numberNames } from '../../core/number-names';
+import { expandRange, isRange } from '../../core/range-names';
 import { mayRemoveToken } from '../../core/token-rules';
 import { uploadFailure } from '../../core/upload-failure';
 import { mapOfMove } from './board-commands';
@@ -24,6 +25,12 @@ import { lazyBoardView } from './board-view';
 
 /** How far apart new tokens are put, in board pixels, so they do not land on top of each other (see freeSpots). */
 const SPREAD = 80;
+/** The longest name a token may have, as the server allows. */
+const MAX_LABEL = 50;
+/** How long an NPC added counts as on its map before the server has told of it, for numbering the next ones. */
+const LATELY_MS = 10_000;
+/** The most NPCs one add makes, as a range does. */
+export const MAX_COUNT = 50;
 
 /**
  * What the board page does to tokens: adds them (one per number of an NPC's range, in the map's PC or NPC area),
@@ -40,6 +47,8 @@ export class BoardTokens {
   private readonly selection = inject(BoardSelection);
   private readonly undo = inject(BoardUndo);
   private readonly view = lazyBoardView();
+  /** The NPCs added lately, by map, which the map may not hold yet. */
+  private lately: { mapId: string; name: string; at: number }[] = [];
 
   /**
    * The GM may mark any PC or NPC as acted or in a state; a player only the ones they control. A GM viewing the board
@@ -120,12 +129,13 @@ export class BoardTokens {
   }
 
   async addToken(token: NewToken): Promise<void> {
-    // A GM naming an NPC "Orc [2-5]" adds one token per number in the range. Each goes on a free square of the map's
-    // PC or NPC area, so new tokens neither land on top of those there nor in the middle of the play (where a PC
-    // would see what the players should not yet). Where they go is decided now: another map may be shown by the time
-    // the picture is uploaded.
+    // A GM naming an NPC "Orc [2-5]" adds one token per number in the range, and a count adds that many numbered on
+    // from those of the map. Each goes on a free square of the map's PC or NPC area, so new tokens neither land on top
+    // of those there nor in the middle of the play (where a PC would see what the players should not yet). Where they
+    // go is decided now: another map may be shown by the time the picture is uploaded.
     const map = this.store.activeMap();
-    const labels = token.type === 'NPC' ? expandRange(token.label) : [token.label];
+    const labels =
+      token.type === 'NPC' ? this.npcNames(map, token.label, token.count ?? 1) : [token.label];
     const spots = map
       ? areaSpots(
           placementAreas(map)[tokenKind(token.type)],
@@ -162,6 +172,33 @@ export class BoardTokens {
       );
     });
     this.placing.announce(tokenKind(token.type), labels, spots);
+  }
+
+  /**
+   * The names of NPCs to add: those of a range in the name as they are, or {@code count} of the name numbered on from
+   * the map's (and those added lately), as random-table forms number theirs: a lone Orc stays Orc, and three after an
+   * Orc 4 are Orc 5 to Orc 7.
+   */
+  private npcNames(map: MapState | null, label: string, count: number): string[] {
+    const range = expandRange(label);
+    if (isRange(range, label)) {
+      return range;
+    }
+    const now = Date.now();
+    this.lately = this.lately.filter((l) => now - l.at < LATELY_MS);
+    const many = Math.max(1, Math.min(MAX_COUNT, Math.floor(count)));
+    const names = numberNames(
+      Array.from({ length: many }, () => ({ name: label })),
+      [
+        ...(map?.tokens.flatMap((t) => t.label ?? []) ?? []),
+        ...this.lately.filter((l) => l.mapId === map?.id).map((l) => l.name),
+      ],
+      MAX_LABEL,
+    );
+    if (map) {
+      this.lately.push(...names.map((name) => ({ mapId: map.id, name, at: now })));
+    }
+    return names;
   }
 
   /**

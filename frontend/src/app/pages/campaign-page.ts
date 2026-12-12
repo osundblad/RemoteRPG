@@ -6,6 +6,7 @@ import { HasUnsavedChanges, UnsavedDrafts } from '../ui/unsaved-drafts';
 import { CampaignDerivedValuesEditor } from './campaign-derived-values-editor';
 import { CampaignFieldsEditor } from './campaign-fields-editor';
 import { CampaignGearEditor } from './campaign-gear-editor';
+import { CampaignCreaturesEditor } from './campaign-creatures-editor';
 import { CampaignInitiativeEditor } from './campaign-initiative-editor';
 import { CampaignTestsEditor } from './campaign-tests-editor';
 import { CampaignDistancesEditor } from './campaign-distances-editor';
@@ -33,6 +34,7 @@ type Fold =
   | 'initiative'
   | 'tests'
   | 'distances'
+  | 'creatures'
   | 'skills'
   | 'gear'
   | 'layout'
@@ -46,6 +48,7 @@ const FOLDS: readonly Fold[] = [
   'initiative',
   'tests',
   'distances',
+  'creatures',
   'skills',
   'gear',
   'layout',
@@ -78,6 +81,7 @@ function storeOpen(open: readonly Fold[]): void {
   imports: [
     PageHeader,
     CampaignGearEditor,
+    CampaignCreaturesEditor,
     CampaignNameEditor,
     CampaignPictureEditor,
     CampaignPicturesLink,
@@ -222,6 +226,22 @@ function storeOpen(open: readonly Fold[]): void {
             </details>
           </div>
         </section>
+        <details
+          class="fold"
+          [open]="open().has('creatures')"
+          (toggle)="setOpen('creatures', $event)"
+        >
+          <summary class="heading">
+            <h2>Creatures</h2>
+            <app-info-tip
+              (click)="$event.preventDefault()"
+              tipId="creatures-info"
+              label="About creatures"
+              text="NPCs kept with their sheet and look, to add again from + NPC on the board: typing a creature's name there, or picking it from the book, adds it with its sheet, numbered on from those on the map. Each NPC gets its own copy, which changing the library leaves as it is. Only the GM sees the library."
+            />
+          </summary>
+          <app-campaign-creatures-editor />
+        </details>
         <details
           class="fold"
           [open]="open().has('distances')"

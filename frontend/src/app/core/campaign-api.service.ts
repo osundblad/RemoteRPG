@@ -6,6 +6,8 @@ import {
   CampaignSkill,
   CampaignStat,
   CampaignState,
+  Creature,
+  CreatureChanges,
   DerivedValue,
   DiscordOptions,
   DiscordPostResult,
@@ -339,6 +341,19 @@ export class CampaignApiService {
   /** GM: saves the campaign's whole library of gear, in order, and returns it as stored. */
   saveCampaignGear(sessionId: string, gear: Gear[]): Observable<Gear[]> {
     return this.http.put<Gear[]>(`/api/sessions/${sessionId}/gear`, { gear });
+  }
+
+  /**
+   * GM: the campaign's creature library, by name, as the server sends it (what a sheet leaves out is null: see
+   * {@code creatureFrom}, which the library maps them with, outside the code every page loads).
+   */
+  creatures(sessionId: string): Observable<Creature[]> {
+    return this.http.get<Creature[]>(`/api/sessions/${sessionId}/creatures`);
+  }
+
+  /** GM: adds, changes and removes creatures of the library, and returns the library as stored. */
+  saveCreatures(sessionId: string, changes: CreatureChanges): Observable<Creature[]> {
+    return this.http.put<Creature[]>(`/api/sessions/${sessionId}/creatures`, changes);
   }
 
   /** GM: the campaign's Discord channel, without its link, which only the server knows. */

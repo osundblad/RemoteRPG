@@ -9,6 +9,7 @@ import { BoardMenus, withoutTurns } from './board-menus';
 import { TokenCommands } from '../../core/commands/token-commands';
 import { TurnCommands } from '../../core/commands/turn-commands';
 import { BoardSelection } from './board-selection';
+import { CreatureSaving } from '../../board/creature-saving';
 
 const poisoned: TokenState = { stateId: 's1', turnsLeft: 3 } as TokenState;
 
@@ -51,6 +52,7 @@ describe('BoardMenus', () => {
       selectToken: vi.fn(),
     };
     const tokenCommands = { setTokenRevealed: vi.fn() };
+    const creatureSaving = { saveToken: vi.fn(async () => undefined) };
     const commands = {
       mayMark: vi.fn(() => true),
       restackObjects: vi.fn(),
@@ -65,10 +67,11 @@ describe('BoardMenus', () => {
         { provide: BoardObjects, useValue: commands },
         { provide: BoardTokens, useValue: commands },
         { provide: TokenCommands, useValue: tokenCommands },
+        { provide: CreatureSaving, useValue: creatureSaving },
       ],
     });
     const menus = TestBed.runInInjectionContext(() => new BoardMenus());
-    return { menus, map, store, selection, commands, tokenCommands };
+    return { menus, map, store, selection, commands, tokenCommands, creatureSaving };
   }
 
   it('shows the turns left on states only to those told them, keeping the same list while nothing changes', () => {
@@ -256,13 +259,23 @@ describe('BoardMenus', () => {
       expect(tokenCommands.setTokenRevealed).toHaveBeenLastCalledWith('orc', false);
     });
 
+    it('saves the NPC to the creature library', () => {
+      const { menus, map, tokenCommands, creatureSaving } = setup(true);
+      menus.openTokenMenu('orc', 1, 2);
+      menus.tokenMenuChosen('library');
+      expect(creatureSaving.saveToken).toHaveBeenCalledWith(map().tokens[0]);
+      expect(tokenCommands.setTokenRevealed).not.toHaveBeenCalled();
+    });
+
     it('closes when the NPC goes, choosing then doing nothing', () => {
-      const { menus, map, tokenCommands } = setup(true);
+      const { menus, map, tokenCommands, creatureSaving } = setup(true);
       menus.openTokenMenu('orc', 1, 2);
       map.update((m) => ({ ...m, tokens: [] }));
       expect(menus.tokenMenuToken()).toBeNull();
       menus.tokenMenuChosen('reveal');
+      menus.tokenMenuChosen('library');
       expect(tokenCommands.setTokenRevealed).not.toHaveBeenCalled();
+      expect(creatureSaving.saveToken).not.toHaveBeenCalled();
     });
 
     it('hides the tip of the PC/NPC under the pointer while it is open', () => {
