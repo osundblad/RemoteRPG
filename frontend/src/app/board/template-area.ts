@@ -1,16 +1,36 @@
 import type { Diagonals, TemplateShape, Token } from '../core/models';
 import { footprintCentres, footprintSquares, sizeOf } from '../core/token-size';
-import { BoardPoint, SizedPoint, squaresBetween } from './distances';
-import { distanceToSegment } from './geometry';
+import {
+  BoardPoint,
+  measureSquares,
+  placeEnds,
+  RulerEnd,
+  rulerEnd,
+  SizedPoint,
+  squaresBetween,
+} from './distances';
+import { distanceToSegment, Segment } from './geometry';
 
-/** The shapes in the order the Play section offers them. */
-export const TEMPLATE_SHAPES: readonly TemplateShape[] = ['CIRCLE', 'CONE', 'SQUARE', 'LINE'];
+/** The shapes in the order the Play section offers them: the line of fire first, used every round. */
+export const TEMPLATE_SHAPES: readonly TemplateShape[] = [
+  'LINE_OF_FIRE',
+  'CIRCLE',
+  'CONE',
+  'SQUARE',
+  'LINE',
+];
 
 /** A cone's angle when the campaign gives none: as wide as it is long, as D&D 5e's. */
 export const DEFAULT_CONE_DEGREES = 53;
 
 /** The most squares an area may reach (radius, length or side), as the server takes it. */
 export const MAX_TEMPLATE_SQUARES = 100;
+
+/**
+ * The longest line of fire, in squares, as the server takes it: across the largest map from corner to corner, however
+ * diagonals count.
+ */
+export const MAX_LINE_OF_FIRE_SQUARES = 300;
 
 /** Points tried across and down each square, to tell whether at least half of it is covered. */
 const SAMPLES = 6;
@@ -19,6 +39,8 @@ const EPS = 1e-6;
 const LINE_WIDTH = 1;
 /** How long a stretch of a cone's middle line a square must hold to count, in squares: not a corner touched. */
 const MIN_CROSSING = 1e-3;
+/** How near (board pixels) two crossings of walls are one: where a line passes the corner two walls share. */
+const SAME_CROSSING = 1;
 /** Points round a whole circle, as an area's real shape is drawn; a cone's arc or a rounded corner has its share. */
 const CIRCLE_POINTS = 96;
 
@@ -49,9 +71,12 @@ export interface TemplateRules {
 export interface Template {
   shape: TemplateShape;
   origin: TemplateOrigin;
-  /** A point the area points toward (a cone or line), or the corner a square reaches toward; unused by a circle. */
+  /**
+   * A point the area points toward (a cone or line), the corner a square reaches toward, or where a line of fire ends;
+   * unused by a circle.
+   */
   toward: BoardPoint;
-  /** Its radius (circle), length (cone, line) or side (square), in squares. */
+  /** Its radius (circle), length (cone, line, line of fire) or side (square), in squares. */
   size: number;
 }
 
@@ -79,8 +104,9 @@ interface Box {
 
 /**
  * Where an area pressed at {@code point} starts: on a PC's or NPC's disc (but for a square), its footprint; with Alt,
- * the pointer itself; else the nearest grid corner (a circle, a square), or the nearest grid corner or middle of a
- * square's side (a cone, a line area: from a side's middle one points straight along a row or column).
+ * the pointer itself; else the nearest grid corner (a circle, a square), the nearest grid corner or middle of a
+ * square's side (a cone, a line area: from a side's middle one points straight along a row or column), or the middle
+ * of the square under it (a line of fire, as the ruler's ends).
  */
 export function templateOrigin(
   shape: TemplateShape,
@@ -111,6 +137,12 @@ export function templateOrigin(
         ...(nearest.id ? { tokenId: nearest.id } : {}),
       };
     }
+  }
+  if (shape === 'LINE_OF_FIRE') {
+    return {
+      x: (Math.floor(point.x / square) + 0.5) * square,
+      y: (Math.floor(point.y / square) + 0.5) * square,
+    };
   }
   const step = shape === 'CONE' || shape === 'LINE' ? square / 2 : square;
   let x = Math.round(point.x / step) * step;
@@ -199,6 +231,9 @@ export function templateArea(
 ): TemplateArea {
   const { shape, origin, size } = template;
   const squares: GridSquare[] = [];
+  if (shape === 'LINE_OF_FIRE') {
+    return result(squares, origin); // a thin line covers no squares: it catches whom it touches
+  }
   const add = (col: number, row: number) => squares.push({ col, row });
   const trueDistance = measuredStraight(rules.diagonals);
   if (shape === 'CIRCLE') {
@@ -326,7 +361,7 @@ export function heading(template: Pick<Template, 'origin' | 'toward'>): { ux: nu
 /**
  * An area's real shape, as the points round its edge in board pixels: a circle round its centre (from a PC or NPC,
  * round its middle, as far beyond its edge as its size), a cone from its point at the campaign's angle, a square from
- * corner to corner, a line area a square wide from its point. It is the outline drawn; where tokens are not put on the squares,
+ * corner to corner, a line area a square wide from its point; a line of fire, its two ends. It is the outline drawn; where tokens are not put on the squares,
  * a PC or NPC is inside when it overlaps it ({@link tokensTouched}).
  */
 export function templateShape(
@@ -336,6 +371,12 @@ export function templateShape(
 ): BoardPoint[] {
   const { shape, origin } = template;
   const reach = template.size * square;
+  if (shape === 'LINE_OF_FIRE') {
+    return [
+      { x: origin.x, y: origin.y },
+      { x: template.toward.x, y: template.toward.y },
+    ];
+  }
   if (shape === 'CIRCLE') {
     return arc(origin, radius(template) * square, 0, 2 * Math.PI, CIRCLE_POINTS);
   }
@@ -540,6 +581,119 @@ function steps(
         diagonals,
       )
     : squaresBetween(pointSteps(point.x, col), pointSteps(point.y, row), diagonals);
+}
+
+/**
+ * Where a line of fire from {@code origin} ends for a pointer at {@code pointer}, and how long it is: on the middle of
+ * the PC or NPC under the pointer (one the placer sees, not the one it starts from), else on the middle of the square
+ * under it, or with Alt on the pointer itself. Its length is what the ruler measures between the two, the campaign's
+ * diagonals counting, at most {@link MAX_LINE_OF_FIRE_SQUARES}.
+ */
+export function lineOfFireTo(
+  origin: TemplateOrigin,
+  pointer: BoardPoint,
+  tokens: readonly (SizedPoint & { id?: string })[],
+  free: boolean,
+  diagonals: Diagonals,
+  radius: number,
+  square: number,
+): { toward: BoardPoint; size: number } {
+  const end = rulerEnd(
+    pointer,
+    tokens.filter((token) => !origin.tokenId || token.id !== origin.tokenId),
+    free,
+    radius,
+  );
+  const start: RulerEnd = {
+    x: origin.x,
+    y: origin.y,
+    free,
+    ...(origin.size ? { size: origin.size } : {}),
+  };
+  const [from, to] = placeEnds(start, end, square);
+  // A token's middle as it is; any other end on the middle of its square, as the ruler counts it.
+  const toward = end.size === undefined ? to : { x: end.x, y: end.y };
+  const size = Math.min(MAX_LINE_OF_FIRE_SQUARES, measureSquares(from, to, diagonals, square));
+  return { toward, size };
+}
+
+/** Whom a line of fire catches: the PC or NPC it ends on, and those in the way. */
+export interface LineOfFireCatch<T> {
+  target: T | null;
+  inTheWay: T[];
+}
+
+/**
+ * Whom a line of fire catches of the PCs and NPCs shown ({@code radius} the disc of a token of one square): its
+ * target, the one whose disc its end lies on (the nearest middle of several), and those in the way, whose discs it
+ * touches between its ends. The one it starts from never counts, and neither do those standing where it starts or ends
+ * (a rider on a mount, a swarm round its target), whose discs hold one of its ends.
+ */
+export function lineOfFireCatch<T extends Pick<Token, 'id' | 'x' | 'y' | 'size'>>(
+  template: Template,
+  tokens: readonly T[],
+  radius: number,
+): LineOfFireCatch<T> {
+  const from = template.origin;
+  const to = template.toward;
+  const others = tokens.filter((token) => token.id !== from.tokenId);
+  const reach = (token: T) => radius * sizeOf(token);
+  const holds = (token: T, point: BoardPoint) =>
+    Math.hypot(token.x - point.x, token.y - point.y) <= reach(token) + EPS;
+  let target: T | null = null;
+  for (const token of others) {
+    if (
+      holds(token, to) &&
+      (!target ||
+        Math.hypot(token.x - to.x, token.y - to.y) < Math.hypot(target.x - to.x, target.y - to.y))
+    ) {
+      target = token;
+    }
+  }
+  const inTheWay = others.filter(
+    (token) =>
+      token !== target &&
+      !holds(token, from) &&
+      !holds(token, to) &&
+      distanceToSegment(token.x, token.y, from.x, from.y, to.x, to.y) < reach(token),
+  );
+  return { target, inTheWay };
+}
+
+/**
+ * Where a line from {@code from} to {@code to} crosses the walls given (those that block the view, the caller picks),
+ * in order from its start; where it passes the corner two walls share, once.
+ */
+export function wallCrossings(
+  from: BoardPoint,
+  to: BoardPoint,
+  walls: readonly Segment[],
+): BoardPoint[] {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const found: { t: number; at: BoardPoint }[] = [];
+  for (const wall of walls) {
+    const wx = wall.x2 - wall.x1;
+    const wy = wall.y2 - wall.y1;
+    const denominator = dx * wy - dy * wx;
+    if (Math.abs(denominator) < EPS) {
+      continue; // along the wall, or no line at all: it crosses nothing there
+    }
+    const t = ((wall.x1 - from.x) * wy - (wall.y1 - from.y) * wx) / denominator;
+    const u = ((wall.x1 - from.x) * dy - (wall.y1 - from.y) * dx) / denominator;
+    if (t >= -EPS && t <= 1 + EPS && u >= -EPS && u <= 1 + EPS) {
+      found.push({ t, at: { x: from.x + t * dx, y: from.y + t * dy } });
+    }
+  }
+  found.sort((a, b) => a.t - b.t);
+  const crossings: BoardPoint[] = [];
+  for (const { at } of found) {
+    const last = crossings[crossings.length - 1];
+    if (!last || Math.hypot(at.x - last.x, at.y - last.y) > SAME_CROSSING) {
+      crossings.push(at);
+    }
+  }
+  return crossings;
 }
 
 /** Whether at least half of a square is inside a shape, tried at points spread evenly over it. */

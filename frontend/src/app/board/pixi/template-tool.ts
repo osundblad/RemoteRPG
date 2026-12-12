@@ -1,6 +1,7 @@
 import type { PlacedTemplate, TemplateShape } from '../../core/models';
 import { BoardPoint } from '../distances';
 import {
+  lineOfFireTo,
   Template,
   TemplateOrigin,
   templateOrigin,
@@ -40,7 +41,8 @@ interface Placing {
  * The viewer's placing of area templates, with one of the shapes in hand: the ruler's drag in that shape, from where
  * it is pressed (a corner of the grid, the middle of a side for a cone or line, or the footprint of the PC or NPC
  * pressed on) to where it is let go of, in whole squares as the campaign counts them (any size with Alt; Shift keeps a
- * cone or line to eight directions). Shown in the {@link TemplateLayer} and sent to the others as it goes, at most
+ * cone or line to eight directions). A line of fire goes from the middle of a square or a PC or NPC to the middle of
+ * another, as long as the ruler measures it. Shown in the {@link TemplateLayer} and sent to the others as it goes, at most
  * every {@link DRAG_SEND_INTERVAL_MS}. Before a press, the ruler's dot shows where a template would start. Let go of,
  * the template stays, said again every {@link TEMPLATE_KEEP_ALIVE_MS}, until the viewer places another, takes it away
  * (its ×, or Escape with a shape in hand) or the turn passes. A game master's is theirs only until they press its eye.
@@ -210,6 +212,23 @@ export class TemplateTool {
   /** The template as the pointer has it now: Shift keeps a cone or line to the eight directions. */
   private templateOf(placing: Placing): Template {
     const { shape, origin } = placing;
+    if (shape === 'LINE_OF_FIRE') {
+      const line = lineOfFireTo(
+        origin,
+        placing.pointer,
+        this.tokens(),
+        placing.free,
+        this.rules().diagonals,
+        TOKEN_RADIUS,
+        GRID_SIZE,
+      );
+      return {
+        shape,
+        origin,
+        toward: { x: rounded(line.toward.x), y: rounded(line.toward.y) },
+        size: rounded(line.size),
+      };
+    }
     let toward = placing.pointer;
     if (this.board.viewer.shiftHeld && (shape === 'CONE' || shape === 'LINE')) {
       const dx = toward.x - origin.x;

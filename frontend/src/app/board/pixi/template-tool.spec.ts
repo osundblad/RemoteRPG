@@ -224,6 +224,50 @@ describe('TemplateTool', () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
+  it('places a line of fire from the PC or NPC pressed on to the one aimed at, as long as the ruler measures, Shift or not', () => {
+    const archer = token({ id: 'archer', type: 'PC', x: 35, y: 35 });
+    const { tool, sent, viewer } = setup({
+      tokens: [archer, token({ id: 'orc', x: 175, y: 245 })],
+    });
+
+    tool.start('LINE_OF_FIRE', { x: 40, y: 30 }, false);
+    vi.advanceTimersByTime(DRAG_SEND_INTERVAL_MS);
+    viewer.shiftHeld = true; // keeps cones and lines to eight ways, not a line of fire
+    tool.follow({ x: 182, y: 250 }, false);
+    tool.end();
+
+    // From square (0, 0) to square (2, 3): 3 squares, each diagonal counting 1.
+    expect(sent).toHaveBeenLastCalledWith(
+      'm1',
+      {
+        shape: 'LINE_OF_FIRE',
+        originX: 35,
+        originY: 35,
+        originSize: 1,
+        originTokenId: 'archer',
+        towardX: 175,
+        towardY: 245,
+        size: 3,
+      },
+      true,
+      false,
+    );
+  });
+
+  it('starts and ends a line of fire on the middles of squares where there is no PC or NPC', () => {
+    const { tool, layer } = setup();
+
+    tool.start('LINE_OF_FIRE', { x: 300, y: 330 }, false);
+    tool.follow({ x: 590, y: 300 }, false);
+
+    expect(layer.get(MY_TEMPLATE)?.template).toEqual({
+      shape: 'LINE_OF_FIRE',
+      origin: { x: 315, y: 315 },
+      toward: { x: 595, y: 315 },
+      size: 4,
+    });
+  });
+
   it('shows the dot where a template pressed would start, ringing the PC or NPC it would start from', () => {
     const { tool, measures, aimRadius } = setup();
 

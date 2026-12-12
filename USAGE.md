@@ -1289,9 +1289,20 @@ the squares, such as **Vision (squares) · 9 m**.
 
 ### Area templates
 
-The second row of the Play section places an area template, the area a spell or a dragon's breath covers: **Circle**,
-**Cone**, **Square** and **Line area (lightning bolt)**. Take one and drag, as with the ruler:
+The second row of the Play section places a template: first the **Line of fire**, for a shot, then an area a spell or a
+dragon's breath covers: **Circle**, **Cone**, **Square** and **Line area (lightning bolt)**. Take one and drag, as with
+the ruler:
 
+- **Line of fire**: a thin line from the shooter to the target, to see whether a missile can reach a PC or NPC and who
+  is in the way. Pressed on a PC or NPC, it starts at the token's middle; let go of on another, it ends at that one's
+  middle, its **target**, marked with corner ticks in your color. Elsewhere its ends go to the middle of a square, or
+  with **Alt** where you press and let go. It is as long as the ruler measures between the two. Every PC and NPC whose
+  disc it touches on the way is **in the way**, with a dashed white ring, on every map whatever its Token placement;
+  those standing where it starts or ends (a rider on a mount, a swarm round its target) are not. An **×** marks each
+  wall, closed door or closed window it crosses that you know of, so players only see the walls of places they have
+  explored. Objects (pillars, barrels) do not count. Its plate says **Line of fire · 45 ft** with **9 squares**, then
+  **Goblin · 1 PC · 1 NPC in the way · crosses a wall**, or **No PCs or NPCs in the way**; the GM's says which of them
+  the players do not see, **(1 hidden)**. It takes your one template, so placing it takes away your circle or cone.
 - **Circle**: from its centre, on a corner of the grid, out to its radius. Pressed on a PC or NPC, it is a circle round
   the token's middle that reaches its size beyond the token's edge, and leaves the token's squares out: "everyone
   within 10 ft of the dragon".
@@ -1302,13 +1313,13 @@ The second row of the Play section places an area template, the area a spell or 
 - **Square**: from one corner to the opposite one.
 - **Line area**: a square wide, from where it starts to where it reaches; from a PC or NPC as a cone does.
 
-Sizes are whole squares, as far as the pointer is, so the shape reaches it; with **Alternate** diagonals they are
-counted as the ruler counts them (1, 2, 1...). Hold **Alt** for any size, starting anywhere. **Shift** keeps a cone or
-line to the eight directions. Before you press, a dot shows where the template would start, or a ring round the PC or
+An area's size is whole squares, as far as the pointer is, so the shape reaches it; with **Alternate** diagonals it is
+counted as the ruler counts (1, 2, 1...). Hold **Alt** for any size, starting anywhere. **Shift** keeps a cone or line
+area to the eight directions. Before you press, a dot shows where the template would start, or a ring round the PC or
 NPC it would start from.
 
-The template is drawn as its real shape, outlined in your color over the fog. What is inside depends on the map's
-**Token placement** (**Map** › **Grid**):
+An area is drawn as its real shape, outlined in your color over the fog. What is inside depends on the map's **Token
+placement** (**Map** › **Grid**):
 
 - **Grid**: the squares inside are tinted under the tokens, and a PC or NPC is inside when any of its squares is. A
   square is inside when at least half of it is inside the shape, as in D&D 5e, so a circle is round; with **Alternate**
@@ -1318,8 +1329,8 @@ The template is drawn as its real shape, outlined in your color over the fog. Wh
   covers half of the row on either side, so it takes both; from the middle of a square's side it takes just that row.
 - **Free** or **Half**: the shape itself is tinted, and a PC or NPC is inside when the shape overlaps its disc.
 
-The plate says what it is and how big, **Cone · 15 ft** with **3 squares**, and whom it catches: **2 PCs · 1 NPC**, or
-**Nobody inside**, counted again as tokens move. A PC or NPC inside gets a dashed white ring. Everybody counts only the
+The plate says what it is and how big, **Cone · 15 ft** with **3 squares** (a line area's **Line area · 30 ft**), and
+whom it catches: **2 PCs · 1 NPC**, or **Nobody inside**, counted again as tokens move. A PC or NPC inside gets a dashed white ring. Everybody counts only the
 PCs and NPCs they can see, so an NPC hidden from the players is neither marked nor counted on their screens. The PC or
 NPC a template starts from never counts. The plate is in front of the board: a press on it does nothing there, and no
 dot shows over it; its eye and **×** are buttons.

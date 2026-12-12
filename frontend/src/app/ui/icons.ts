@@ -152,6 +152,14 @@ export const ICONS = {
   ruler: {
     paths: ['M3 17 17 3l4 4L7 21Z', 'M6.5 13.5 8 15', 'M10 10l2.5 2.5', 'M13.5 6.5 15 8'],
   },
+  /** A hairline from a dot to a reticle: a line of fire, from the shooter to the target. */
+  'line-of-fire': {
+    paths: ['M5.2 18.8 11.8 12.2', 'M15 2v2.5', 'M15 13.5V16', 'M8 9h2.5', 'M19.5 9H22'],
+    circles: [
+      { cx: 15, cy: 9, r: 4.5 },
+      { cx: 4, cy: 20, r: 1.6, fill: 'currentColor' },
+    ],
+  },
   /** A circle round the dot it grows from: a circle area template. */
   'area-circle': {
     circles: [

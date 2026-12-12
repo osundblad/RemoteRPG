@@ -10,11 +10,12 @@ import {
   updateRenderGroupTransforms,
 } from 'pixi.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fakeBoard, token } from '../../../testing/pixi-board';
+import { fakeBoard, token, wall } from '../../../testing/pixi-board';
 import { RenderScheduler } from '../render-scheduler';
 import { LIVE_MEASURE_MS } from './measure-layer';
 import {
   insideText,
+  lineOfFireText,
   MY_TEMPLATE,
   PLACED_TEMPLATE_MS,
   TemplateContext,
@@ -36,6 +37,7 @@ const CONTEXT: TemplateContext = {
   grid: true,
   gm: true,
   tokens: TOKENS,
+  walls: [],
 };
 
 /** A template layer over the board of the tests, at its natural size from the top left corner, showing map m1. */
@@ -68,6 +70,34 @@ function circle(fields: Partial<TemplateShown> = {}): TemplateShown {
     ...fields,
   };
 }
+
+/**
+ * A line of fire placed by Alice from an archer in square (0, 1) to a goblin in square (5, 1), past the orc and the PC
+ * of {@link TOKENS}: 5 squares.
+ */
+function lineOfFire(fields: Partial<TemplateShown> = {}): TemplateShown {
+  return {
+    mapId: 'm1',
+    template: {
+      shape: 'LINE_OF_FIRE',
+      origin: { x: 35, y: 105, size: 1, tokenId: 'archer' },
+      toward: { x: 385, y: 105 },
+      size: 5,
+    },
+    ended: true,
+    shown: true,
+    color: '#3366ff',
+    name: 'Alice',
+    ...fields,
+  };
+}
+
+/** The archer and the goblin of {@link lineOfFire}, with the tokens of {@link TOKENS}. */
+const SHOOTING = [
+  ...TOKENS,
+  token({ id: 'archer', type: 'PC', x: 35, y: 105 }),
+  token({ id: 'goblin', x: 385, y: 105 }),
+];
 
 /** Whether a piece of the layer shows: it and every container it lies in. */
 function showing(node: Container): boolean {
@@ -323,6 +353,101 @@ describe('TemplateLayer', () => {
       expect(showing(buttonsOf(player.templates).close)).toBe(false);
       expect(showing(buttonsOf(player.templates).eye)).toBe(false);
     });
+  });
+});
+
+describe('a line of fire', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('names its target, counts those in the way, and the walls it crosses that the viewer knows', () => {
+    const { templates } = layer({
+      tokens: SHOOTING,
+      walls: [
+        wall({ id: 'w', x1: 245, y1: 70, x2: 245, y2: 140 }),
+        wall({ id: 'shut', kind: 'DOOR', x1: 315, y1: 70, x2: 315, y2: 140 }),
+        wall({ id: 'open', kind: 'DOOR', doorOpen: true, x1: 280, y1: 70, x2: 280, y2: 140 }),
+        wall({ id: 'aside', x1: 0, y1: 300, x2: 700, y2: 300 }),
+      ],
+    });
+    templates.set('p-alice', lineOfFire());
+
+    templates.draw();
+
+    expect(plates(templates)).toEqual([
+      [
+        'Line of fire · 25 ft',
+        '5 squares',
+        'goblin · 1 PC · 1 NPC in the way · crosses 2 walls',
+        'Alice',
+      ],
+    ]);
+    // A thin line tints nothing.
+    expect((templates.fill.children[0] as Graphics).getLocalBounds().width).toBe(0);
+  });
+
+  it('tints nothing where the viewer’s last template did', () => {
+    const { templates } = layer({ tokens: SHOOTING });
+    templates.set(MY_TEMPLATE, circle());
+    templates.draw();
+    const fill = templates.fill.children[0] as Graphics;
+    expect(fill.getLocalBounds().width).toBeGreaterThan(0);
+
+    templates.set(MY_TEMPLATE, lineOfFire());
+    templates.draw();
+
+    expect(fill.getLocalBounds().width).toBe(0);
+  });
+
+  it('tells a game master which of those in the way the players do not see', () => {
+    const hidden = SHOOTING.map((t) => (t.id === 'orc' ? { ...t, revealed: false } : t));
+    for (const gm of [true, false]) {
+      const { templates } = layer({ tokens: hidden, gm });
+      templates.set('p-alice', lineOfFire());
+      templates.draw();
+      expect(plates(templates)[0][2]).toBe(
+        gm ? 'goblin · 1 PC · 1 NPC in the way (1 hidden)' : 'goblin · 1 PC · 1 NPC in the way',
+      );
+    }
+  });
+
+  it('calls a line area by its whole name on its plate, beside the line of fire', () => {
+    const { templates } = layer();
+    templates.set(
+      'p-alice',
+      circle({
+        template: { shape: 'LINE', origin: { x: 70, y: 70 }, toward: { x: 700, y: 70 }, size: 3 },
+      }),
+    );
+    templates.draw();
+    expect(plates(templates)[0][0]).toBe('Line area · 15 ft');
+  });
+});
+
+describe('lineOfFireText', () => {
+  const pc = { type: 'PC' as const, label: 'Pip', revealed: true };
+  const npc = { type: 'NPC' as const, label: 'Orc', revealed: true };
+
+  it('names the target and counts the rest, never saying that nothing is in the way', () => {
+    expect(lineOfFireText({ target: null, inTheWay: [] }, 0, false)).toBe(
+      'No PCs or NPCs in the way',
+    );
+    expect(lineOfFireText({ target: npc, inTheWay: [] }, 1, false)).toBe(
+      'Orc · no PCs or NPCs in the way · crosses a wall',
+    );
+    expect(lineOfFireText({ target: null, inTheWay: [pc, pc, npc] }, 3, false)).toBe(
+      '2 PCs · 1 NPC in the way · crosses 3 walls',
+    );
+  });
+
+  it('marks for a game master a target the players do not see', () => {
+    const lurker = { ...npc, revealed: false };
+    expect(lineOfFireText({ target: lurker, inTheWay: [] }, 0, true)).toBe(
+      'Orc (hidden) · no PCs or NPCs in the way',
+    );
+    expect(lineOfFireText({ target: lurker, inTheWay: [] }, 0, false)).toBe(
+      'Orc · no PCs or NPCs in the way',
+    );
   });
 });
 

@@ -215,10 +215,18 @@ export const NOTE_BUTTON: ToolButton = {
 };
 
 /**
- * The area templates of the Play section, in the order shown: each takes up the ruler's drag in its shape. Their
- * titles say how each is placed; what they share (sizes, Escape, who sees them) is said once, by the row.
+ * The area templates of the Play section, in the order shown, the line of fire first: each takes up the ruler's drag in
+ * its shape. Their titles say how each is placed; what they share (Escape, who sees them) is said once, by the row.
  */
 export const TEMPLATE_BUTTONS: readonly ToolButton[] = [
+  {
+    tool: 'line-of-fire',
+    label: 'Line of fire',
+    icon: 'line-of-fire',
+    title:
+      'Line of fire: drag from the shooter to the target. It names the target and counts the PCs and NPCs in the way, and marks the walls it crosses that you know of',
+    hint: 'drag from the shooter to the target.',
+  },
   {
     tool: 'circle-area',
     label: 'Circle',
