@@ -33,6 +33,8 @@ import { SketchWindow } from '../board/sketch-window';
 import { SketchOptionsDialog } from '../board/sketch-options-dialog';
 import type { SketchOptions } from '../board/sketch-options';
 import { JoinNotices, PcGiven } from '../board/join-notices';
+import { CreatureClashDialog } from '../board/creature-clash-dialog';
+import { CreatureSaving } from '../board/creature-saving';
 import {
   dismissGettingStarted,
   GettingStarted,
@@ -115,6 +117,7 @@ interface SheetSource {
     BoardHeader,
     GettingStarted,
     JoinNotices,
+    CreatureClashDialog,
     TurnNotice,
     ErrorBanner,
     MapTabs,
@@ -481,6 +484,8 @@ interface SheetSource {
       />
     }
 
+    <app-creature-clash-dialog />
+
     @if (menus.tokenMenuToken(); as token) {
       <app-token-menu
         [tokenLabel]="token.label"
@@ -677,6 +682,8 @@ export class BoardPage implements BoardView {
   protected readonly handoutReads = inject(HandoutReads);
   /** GM: the campaign's Discord channel, for the People box's Announce and the notice that posting stopped. */
   protected readonly discord = inject(DiscordChannel);
+  /** Save to library (GM): its dialog and its notice. */
+  protected readonly creatureSaving = inject(CreatureSaving);
   protected readonly sidePanel = viewChild(SidePanel);
 
   protected readonly selection = inject(BoardSelection);

@@ -24,7 +24,10 @@ import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
 import se.eris.rrpg.remoterpg.dto.AddHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
+import se.eris.rrpg.remoterpg.dto.CreatureDto;
 import se.eris.rrpg.remoterpg.dto.HandoutDto;
+import se.eris.rrpg.remoterpg.dto.SheetInput;
+import se.eris.rrpg.remoterpg.dto.UpdateCreaturesRequest;
 import se.eris.rrpg.remoterpg.dto.UpdateHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.BackgroundColorCommand;
 import se.eris.rrpg.remoterpg.dto.HatchingCommand;
@@ -79,6 +82,7 @@ import se.eris.rrpg.remoterpg.service.TurnTracker;
 import se.eris.rrpg.remoterpg.service.WallCommands;
 import se.eris.rrpg.remoterpg.service.CampaignStates;
 import se.eris.rrpg.remoterpg.service.CampaignTests;
+import se.eris.rrpg.remoterpg.service.CampaignCreatures;
 import se.eris.rrpg.remoterpg.service.CampaignGears;
 import se.eris.rrpg.remoterpg.service.CampaignSkills;
 import se.eris.rrpg.remoterpg.dto.GearDto;
@@ -189,6 +193,8 @@ class ArchiveTests {
     CampaignTests campaignTests;
     @Autowired
     HandoutCommands handoutCommands;
+    @Autowired
+    CampaignCreatures campaignCreatures;
 
     private final ObjectMapper json = new ObjectMapper();
 
@@ -612,6 +618,35 @@ class ArchiveTests {
         assertThat(back.getLast().imageId()).isNull();
         assertThat(board(snapshots, new ParticipantPrincipal(older.participantId(), older.sessionId(), Role.GM),
                 older.sessionId()).handouts()).isEmpty();
+    }
+
+    @Test
+    void theCreatureLibraryComesBackWithItsPictures_andOlderArchivesHaveNone() throws IOException {
+        UUID portrait = TestImages.store(images, sessionId, gm.participantId(), "Orc", ImageType.TOKEN);
+        SheetInput sheet = new SheetInput(Map.of("STY", 14), Map.of("Lyssna", 4), new SheetInput.Hp(12, null), null,
+                null, null, null, "A brute", null);
+        campaignCreatures.update(gm, sessionId, new UpdateCreaturesRequest(List.of(
+                new CreatureDto(null, "Orc", sheet, 2.0, "#556b2f", portrait),
+                new CreatureDto(null, "Cultist", null, null, "#880000", null)), null));
+        byte[] archive = export(sessionId);
+        byte[] before = rewrite(archive, campaign -> {
+            campaign.remove("creatures");
+            return campaign;
+        });
+
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
+        SessionInfo older = importArchive(new ByteArrayInputStream(before));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        List<CreatureDto> back = campaignCreatures.list(newGm, imported.sessionId());
+        assertThat(back).extracting(CreatureDto::name, CreatureDto::sheet, CreatureDto::size, CreatureDto::color)
+                .containsExactly(tuple("Cultist", new SheetInput(null, null, null, null, null, null, null, null, null),
+                        1.0, "#880000"), tuple("Orc", sheet, 2.0, "#556b2f"));
+        assertThat(back.getFirst().imageId()).isNull();
+        assertThat(back.getLast().imageId()).isNotEqualTo(portrait)
+                .isIn(imageNames(newGm, imported.sessionId()).keySet());
+        assertThat(campaignCreatures.list(new ParticipantPrincipal(older.participantId(), older.sessionId(), Role.GM),
+                older.sessionId())).isEmpty();
     }
 
     @Test

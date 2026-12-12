@@ -6,7 +6,7 @@ import { displayTableName, MadeKind } from '../core/generator';
 import { AddObjectCommand, AddTokenCommand, MapState } from '../core/models';
 import { objectFromYaml } from '../core/object-yaml';
 import { numberNames } from '../core/number-names';
-import { expandRange } from '../core/range-names';
+import { expandRange, isRange } from '../core/range-names';
 import { SettingsService } from '../core/settings.service';
 import { sheetFromYaml } from '../core/sheet-yaml';
 import { Spot } from './free-spots';
@@ -16,6 +16,7 @@ import {
   PlacementKind,
   placementAreas,
   tokenKind,
+  tokenFootprint,
   tokenRect,
 } from './placement-areas';
 
@@ -104,10 +105,11 @@ export class AddToMap {
       const spots = areaSpots(
         areas[tokenKind(type)],
         map,
-        ofType.map(() => ({ width: 1, height: 1 })),
+        ofType.map((t) => tokenFootprint(t.size ?? 1)),
         occupied,
       );
-      occupied.push(...spots.map(tokenRect)); // the areas may overlap
+      // the areas may overlap
+      occupied.push(...spots.map((spot, i) => tokenRect({ ...spot, size: ofType[i].size ?? 1 })));
       ofType.forEach(({ asGiven: _, ...token }, i) =>
         this.tokenCommands.addToken({ ...token, ...spots[i] }, map.id),
       );
@@ -179,13 +181,16 @@ export class AddToMap {
         type,
         label,
         description: read.sheet.description || null,
-        color: this.settings.tokenPaletteColors()[0],
+        color: read.look.color ?? this.settings.tokenPaletteColors()[0],
         ownerParticipantId: null,
         imageId: null,
         sheet: read.sheet,
+        size: read.look.size ?? null,
       });
     }
-    return { added: true, details: read.ignored };
+    // A picture is named as a file beside the sheet in a ZIP archive, which a form's text has not.
+    const picture = read.look.picture ? [`picture ${read.look.picture}`] : [];
+    return { added: true, details: [...read.ignored, ...picture] };
   }
 
   /** Reads an object, or one per number of a range in its name. */
@@ -215,11 +220,6 @@ export class AddToMap {
     }
     return { added: true, details: read.ignored };
   }
-}
-
-/** Whether the names are those of a range such as "Orc [2-5]", rather than the one name given. */
-function isRange(names: readonly string[], given: string): boolean {
-  return names.length > 1 || names[0] !== given.trim();
 }
 
 /** What something made by a form is called when it has no name: the form's name, without its ending. */

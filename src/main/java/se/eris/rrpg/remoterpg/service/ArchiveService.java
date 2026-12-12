@@ -14,6 +14,8 @@ import se.eris.rrpg.remoterpg.domain.Distances;
 import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.GearEntry;
+import se.eris.rrpg.remoterpg.dto.CampaignArchive.CreatureEntry;
+import se.eris.rrpg.remoterpg.dto.CreatureDto;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.HandoutEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.ImageEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.MapEntry;
@@ -94,6 +96,7 @@ public class ArchiveService {
     private final SheetArchive sheetArchive;
     private final SheetLayouts sheetLayouts;
     private final HandoutRepository handouts;
+    private final CampaignCreatures campaignCreatures;
     private final JsonMapper json;
     private final JsonMapper json5;
 
@@ -103,8 +106,10 @@ public class ArchiveService {
                           CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
                           CharacterSheets characterSheets, SheetArchive sheetArchive,
                           CampaignSkills campaignSkills, CampaignGears campaignGears,
-                          JsonMapper json, SheetLayouts sheetLayouts, HandoutRepository handouts) {
+                          JsonMapper json, SheetLayouts sheetLayouts, HandoutRepository handouts,
+                          CampaignCreatures campaignCreatures) {
         this.mapArchive = mapArchive;
+        this.campaignCreatures = campaignCreatures;
         this.handouts = handouts;
         this.sheetLayouts = sheetLayouts;
         this.campaignGears = campaignGears;
@@ -278,6 +283,9 @@ public class ArchiveService {
                 handouts.findBySessionId(sessionId).stream()
                         .map(h -> new HandoutEntry(h.getTitle(), h.getPlayerText(), h.getGmText(), h.getImageId(),
                                 h.isRevealed(), h.isToAll(), h.getShownAt(), h.getCreatedAt()))
+                        .toList(),
+                campaignCreatures.list(sessionId).stream()
+                        .map(c -> new CreatureEntry(c.name(), c.sheet(), c.size(), c.color(), c.imageId()))
                         .toList());
 
         ZipOutputStream zip = new ZipOutputStream(out);
@@ -329,6 +337,7 @@ public class ArchiveService {
         }
         Map<String, CampaignState> states = importLists(sessionId, archive);
         importHandouts(sessionId, archive, imageIds);
+        importCreatures(sessionId, archive, imageIds);
         // Copies of a character live on different maps, so their new character ids are shared across the maps.
         Map<UUID, UUID> characterIds = new HashMap<>();
         Map<UUID, String> descriptions = new LinkedHashMap<>();
@@ -336,6 +345,14 @@ public class ArchiveService {
         importSheets(sessionId, archive, characterIds, descriptions);
         characterSheets.refreshWounds(sessionId);
         return SessionService.info(session, gm);
+    }
+
+    /** The archive's creature library, with their pictures' new ids (none for a picture the archive does not hold). */
+    private void importCreatures(UUID sessionId, CampaignArchive archive, Map<UUID, UUID> imageIds) {
+        campaignCreatures.addAll(sessionId, ArchiveFile.listOf(archive.creatures()).stream()
+                .map(entry -> entry == null ? null : new CreatureDto(null, entry.name(), entry.sheet(), entry.size(),
+                        entry.color(), entry.imageId() == null ? null : imageIds.get(entry.imageId())))
+                .toList());
     }
 
     /**

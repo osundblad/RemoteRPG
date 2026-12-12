@@ -1,6 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { ImportableToken, NewToken, Participant } from '../../core/models';
+import { signal } from '@angular/core';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { BoardStore } from '../../core/board.store';
+import { CreatureLibrary } from '../../core/creature-library';
+import { Creature, ImportableToken, NewToken, Participant } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
 import { AddTokenPanel } from './add-token-panel';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
@@ -122,8 +125,12 @@ describe('AddTokenPanel', () => {
         ),
       ];
       const name = root.querySelector('input[aria-label=Name]') as HTMLInputElement;
-      // Right under the name: the next field there is.
-      expect(name.closest('label')!.nextElementSibling!.contains(segments[0])).toBe(true);
+      // Right under the name (and the Count of the GM's NPCs): the next field there is.
+      let next = name.closest('.field')!.nextElementSibling!;
+      if (next.matches('.count')) {
+        next = next.nextElementSibling!;
+      }
+      expect(next.contains(segments[0])).toBe(true);
       const add = (label: string) => {
         name.value = label;
         name.dispatchEvent(new Event('input'));
@@ -225,9 +232,10 @@ describe('AddTokenPanel', () => {
     fixture.componentRef.setInput('start', { mode: 'PC' });
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
-    const labels = [...root.querySelectorAll('fieldset > label.field')].map(
-      (l) => l.textContent?.trim().split(/\s/)[0],
-    );
+    // The name's field holds the creature library's button too, so it is no label.
+    const labels = [...root.querySelectorAll('fieldset > .field')]
+      .filter((f) => f.matches('label') || f.querySelector('input[aria-label=Name]'))
+      .map((l) => l.textContent?.trim().split(/\s/)[0]);
     expect(labels.slice(0, 3)).toEqual(['Name', 'Controlled', 'Description']);
     const order = [...root.querySelectorAll('app-image-color-selector, .actions')].map(
       // The buttons' own class, not the one that keeps them in sight.
@@ -372,5 +380,278 @@ describe('AddTokenPanel', () => {
       );
       expect(broken.add.disabled).toBe(true);
     });
+  });
+
+  describe('the creature library', () => {
+    const orc: Creature = {
+      id: 'c1',
+      name: 'Orc',
+      sheet: {
+        stats: { STR: 12, LUCK: 2 },
+        skills: { Axe: 40 },
+        hp: { total: 11, locations: {} },
+        description: 'Smelly',
+      },
+      size: 2,
+      color: '#556b2f',
+      imageId: 'img-orc',
+    };
+    const plain = { stats: {}, skills: {}, hp: { total: null, locations: {} } };
+    const wolf: Creature = { ...orc, id: 'c2', name: 'Wolf', sheet: plain, size: 1 };
+    const ogre: Creature = { ...orc, id: 'c3', name: 'Ogre', sheet: plain, size: 3 };
+
+    function adding(
+      creatures = [orc, wolf, ogre],
+      options: { recent?: string[]; isGm?: boolean } = {},
+    ) {
+      const library = {
+        creatures: signal(creatures),
+        recent: signal(options.recent ?? []),
+        load: vi.fn(async () => creatures),
+        used: vi.fn(),
+      };
+      TestBed.overrideProvider(CreatureLibrary, { useValue: library });
+      TestBed.overrideProvider(BoardStore, {
+        useValue: {
+          board: signal({
+            stats: [{ id: 's1', name: 'Strength', abbreviation: 'STR' }],
+            hitPoints: { enabled: false, tables: [] },
+            fields: [],
+          }),
+        },
+      });
+      const fixture = TestBed.createComponent(AddTokenPanel);
+      fixture.componentRef.setInput('isGm', options.isGm ?? true);
+      fixture.componentRef.setInput('players', [alice]);
+      fixture.componentRef.setInput('start', { mode: 'NPC' });
+      fixture.detectChanges();
+      const emitted: NewToken[] = [];
+      providedBoardActions().addToken.mockImplementation(async (t) => void emitted.push(t));
+      const root = fixture.nativeElement as HTMLElement;
+      const name = root.querySelector('input[aria-label=Name]') as HTMLInputElement;
+      const type = (text: string) => {
+        name.value = text;
+        name.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+      const key = (k: string) => {
+        name.dispatchEvent(new KeyboardEvent('keydown', { key: k, cancelable: true }));
+        fixture.detectChanges();
+      };
+      const options_ = () =>
+        [...root.querySelectorAll('li[role=option]')].map((li) =>
+          li.querySelector('.name')?.textContent?.trim(),
+        );
+      const book = () =>
+        root.querySelector('button[aria-label="Creature library"]') as HTMLButtonElement | null;
+      const chip = () => root.querySelector('.chip')?.textContent?.replace('×', '').trim() ?? null;
+      const count = () => root.querySelector('.count input') as HTMLInputElement | null;
+      const add = () => {
+        (
+          [...root.querySelectorAll('button')].find(
+            (b) => b.textContent?.trim() === 'Add to board',
+          ) as HTMLButtonElement
+        ).click();
+        fixture.detectChanges();
+      };
+      return {
+        fixture,
+        root,
+        library,
+        emitted,
+        name,
+        type,
+        key,
+        options: options_,
+        book,
+        chip,
+        count,
+        add,
+      };
+    }
+
+    it('reads the library as the GM opens the form for NPCs, and offers it from the book', () => {
+      const { root, library, book, options, fixture } = adding([orc, wolf, ogre], {
+        recent: ['c2'],
+      });
+      expect(library.load).toHaveBeenCalled();
+      expect(root.querySelector('[role=listbox]')).toBeNull(); // not on focus: only the book opens it
+
+      book()!.click();
+      fixture.detectChanges();
+      expect(options()).toEqual(['Wolf', 'Ogre', 'Orc']); // used lately first
+      expect(root.querySelector('li.active')).toBeNull();
+      expect([...root.querySelectorAll('li[role=option]')].at(-1)?.textContent).toContain(
+        '2×2 · HP 11 · 1 skill',
+      );
+      book()!.click();
+      fixture.detectChanges();
+      expect(root.querySelector('[role=listbox]')).toBeNull();
+    });
+
+    it('marks a creature with the arrows and picks it with Enter: its name, sheet, look and description', () => {
+      const { root, book, key, name, chip, fixture } = adding();
+      book()!.click();
+      fixture.detectChanges();
+      key('ArrowDown');
+      key('ArrowDown');
+      key('ArrowDown');
+      key('ArrowUp');
+      expect(root.querySelector('li.active .name')?.textContent?.trim()).toBe('Orc');
+      expect(name.getAttribute('aria-activedescendant')).toBe('creature-choices-1');
+      key('Enter');
+
+      expect(name.value).toBe('Orc');
+      expect(chip()).toBe('Sheet: Orc (library)');
+      expect(root.querySelector('[role=listbox]')).toBeNull();
+      expect(root.querySelector('.segment.picked')!.textContent!.trim()).toBe('2');
+      expect((root.querySelector('textarea') as HTMLTextAreaElement).value).toBe('Smelly');
+      expect(root.textContent).toContain(
+        'The players see the description once the NPC is revealed.',
+      );
+      expect(root.textContent).toContain('Left out: LUCK.');
+    });
+
+    it('lists the creatures holding what is typed, and adds the name as typed on Enter with none marked', () => {
+      const { emitted, type, key, options, chip } = adding();
+      type('o');
+      expect(options()).toEqual(['Ogre', 'Orc', 'Wolf']);
+      type('wo');
+      expect(options()).toEqual(['Wolf']);
+      expect(chip()).toBeNull();
+      key('Enter');
+      expect(emitted).toMatchObject([{ label: 'wo', sheet: null, count: 1 }]);
+    });
+
+    it('picks a creature whose whole name is typed, also with a range, and drops it for another name', () => {
+      const { type, chip, count, key, root } = adding();
+      type('orc');
+      expect(chip()).toBe('Sheet: Orc (library)');
+      type('Orc [2-4]');
+      expect(chip()).toBe('Sheet: Orc (library)');
+      expect(count()!.disabled).toBe(true);
+      expect(count()!.value).toBe('3');
+      expect(count()!.closest('label')!.title).toBe('The range in the name sets how many');
+      type('Orcs');
+      expect(chip()).toBeNull();
+      expect(count()!.disabled).toBe(false);
+      key('Escape');
+      expect(root.querySelector('[role=listbox]')).toBeNull();
+    });
+
+    it("adds the creature's NPCs with their own copies of its sheet, and keeps it picked to add more", () => {
+      const { emitted, type, count, add, library, name, chip, fixture } = adding();
+      type('Orc');
+      count()!.value = '3';
+      count()!.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      add();
+      add();
+      expect(emitted).toEqual([
+        expect.objectContaining({
+          type: 'NPC',
+          label: 'Orc',
+          description: 'Smelly',
+          sheet: orc.sheet,
+          size: 2,
+          color: '#556b2f',
+          imageId: 'img-orc',
+          count: 3,
+        }),
+        expect.objectContaining({ label: 'Orc', sheet: orc.sheet, count: 3 }),
+      ]);
+      expect(library.used).toHaveBeenCalledWith('c1');
+      expect(name.value).toBe('Orc');
+      expect(chip()).toBe('Sheet: Orc (library)');
+    });
+
+    it("adds a plain NPC once the chip's × drops the sheet, until another name is typed", () => {
+      const { root, emitted, type, add, chip, fixture } = adding();
+      type('Orc');
+      (
+        root.querySelector('button[aria-label="Drop the library sheet"]') as HTMLButtonElement
+      ).click();
+      fixture.detectChanges();
+      expect(chip()).toBeNull();
+      type('Orc ');
+      expect(chip()).toBeNull(); // the same name: still dropped
+      add();
+      expect(emitted).toMatchObject([{ label: 'Orc', sheet: null, size: 2 }]); // its look stays
+      type('Or');
+      type('Orc');
+      expect(chip()).toBe('Sheet: Orc (library)');
+    });
+
+    it('keeps the count from 1 to 50', () => {
+      const { count, fixture, type, add, emitted } = adding();
+      for (const [typed, kept] of [
+        ['0', 1],
+        ['80', 50],
+        ['x', 1],
+        ['7.6', 7],
+      ] as const) {
+        type('Rat'); // a plain NPC's name goes once it is added
+        count()!.value = typed;
+        count()!.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        add();
+        expect(emitted.at(-1)!.count).toBe(kept);
+      }
+      expect(emitted).toHaveLength(4);
+      for (const t of emitted) {
+        expect(t.label).toBe('Rat');
+      }
+    });
+
+    it('says when the library is empty, and how to fill it', () => {
+      const { book, root, fixture } = adding([]);
+      book()!.click();
+      fixture.detectChanges();
+      expect(root.querySelector('li.none')?.textContent).toContain(
+        'No creatures yet. Right-click an NPC on the map and choose Save to library',
+      );
+    });
+
+    it('offers the library only to the GM adding NPCs', () => {
+      const gm = adding();
+      gm.fixture.componentRef.setInput('start', { mode: 'PC' });
+      gm.fixture.detectChanges();
+      expect(gm.book()).toBeNull();
+      expect(gm.count()).toBeNull();
+      gm.type('Orc');
+      expect(gm.chip()).toBeNull();
+
+      TestBed.resetTestingModule();
+      provideBoardActions();
+      const player = adding([orc], { isGm: false });
+      expect(player.book()).toBeNull();
+      expect(player.library.load).not.toHaveBeenCalled();
+    });
+  });
+
+  it("takes the size and color of a sheet file's look, naming a picture it cannot have", async () => {
+    const fixture = TestBed.createComponent(AddTokenPanel);
+    fixture.componentRef.setInput('isGm', true);
+    fixture.componentRef.setInput('players', [alice]);
+    fixture.componentRef.setInput('start', {
+      mode: 'IMPORT',
+      file: new File(
+        ['type: NPC\nname: Troll\nsize: 3\ncolor: "#112233"\npicture: Troll.png\n'],
+        'troll.yaml',
+      ),
+    });
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    const emitted: NewToken[] = [];
+    providedBoardActions().addToken.mockImplementation(async (t) => void emitted.push(t));
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.textContent).toContain('Left out: picture Troll.png (not in this file).');
+    (
+      [...root.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === 'Add to board',
+      ) as HTMLButtonElement
+    ).click();
+    expect(emitted).toMatchObject([{ label: 'Troll', size: 3, color: '#112233' }]);
   });
 });

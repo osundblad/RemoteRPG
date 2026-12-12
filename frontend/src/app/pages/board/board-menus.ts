@@ -3,6 +3,7 @@ import { TokenHover } from '../../board/board-canvas';
 import { ObjectMenuChoice, stackEnds } from '../../board/object-menu';
 import { totalHpWound, WOUND_BADGE } from '../../board/state-badges';
 import { StateChange, TurnOf } from '../../board/state-menu';
+import { CreatureSaving } from '../../board/creature-saving';
 import { TokenMenuChoice } from '../../board/token-menu';
 import { controllerName, fightEntryNames, shownStates } from '../../board/token-states';
 import { BoardStore } from '../../core/board.store';
@@ -28,6 +29,7 @@ export class BoardMenus {
   private readonly store = inject(BoardStore);
   private readonly turnCommands = inject(TurnCommands);
   private readonly tokenCommands = inject(TokenCommands);
+  private readonly creatureSaving = inject(CreatureSaving);
   private readonly selection = inject(BoardSelection);
   private readonly objects = inject(BoardObjects);
   private readonly tokens = inject(BoardTokens);
@@ -222,11 +224,13 @@ export class BoardMenus {
     }
   }
 
-  /** Shows the NPC of the menu to the players, or hides it from them, as it is not. */
+  /** Shows the NPC of the menu to the players, or hides it from them, as it is not; or saves it to the library. */
   tokenMenuChosen(choice: TokenMenuChoice): void {
     const token = this.tokenMenuToken();
     if (token && choice === 'reveal') {
       this.tokenCommands.setTokenRevealed(token.id, !token.revealed);
+    } else if (token && choice === 'library') {
+      void this.creatureSaving.saveToken(token);
     }
   }
 

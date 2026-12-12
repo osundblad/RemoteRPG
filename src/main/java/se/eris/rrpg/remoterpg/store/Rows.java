@@ -43,6 +43,10 @@ public final class Rows {
                                   String weaponStats) {
     }
 
+    public record CampaignCreatureRow(UUID id, UUID sessionId, String name, String sheet, double size, String color,
+                                      UUID imageId) {
+    }
+
     public record HitLocationTableRow(UUID id, UUID sessionId, String name, String rolls, int sortOrder,
                                       Double totalBoxX, Double totalBoxY, Double totalBoxW, Double totalBoxH,
                                       Double rollBoxX, Double rollBoxY, Double rollBoxW, Double rollBoxH) {
