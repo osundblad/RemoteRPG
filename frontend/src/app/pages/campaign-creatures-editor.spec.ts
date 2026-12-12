@@ -2,14 +2,23 @@ import dragonbaneSettings from '../../../../src/test/resources/data/Drakar & Dem
   loader: 'text',
 };
 import { HttpErrorResponse } from '@angular/common/http';
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardStore } from '../../testing/board-store';
 import { campaignSettingsFromYaml } from '../core/campaign-settings-yaml';
 import { CreatureLibrary } from '../core/creature-library';
+import { npcForms } from '../core/creatures';
 import { readZipBytes } from '../core/gear-files';
-import { CampaignStat, Creature, CreatureChanges, HitPoints } from '../core/models';
+import {
+  CampaignStat,
+  CampaignTableProject,
+  Creature,
+  CreatureChanges,
+  CreatureForm,
+  HitPoints,
+} from '../core/models';
 import { SettingsService } from '../core/settings.service';
 import { zip } from '../objects/zip-writer';
 import { STATE_ICONS } from '../ui/icons';
@@ -36,6 +45,7 @@ const orc: Creature = {
   size: 2,
   color: '#556b2f',
   imageId: 'img-orc',
+  form: null,
 };
 const wolf: Creature = {
   id: 'c2',
@@ -44,6 +54,7 @@ const wolf: Creature = {
   size: 1,
   color: '#777777',
   imageId: null,
+  form: null,
 };
 const utf8 = new TextEncoder();
 
@@ -55,11 +66,24 @@ describe('CampaignCreaturesEditor', () => {
     campaignStats = stats,
     loadError: unknown = null,
     campaignHitPoints = hitPoints,
+    tables: { projects?: CampaignTableProject[]; rolls?: (form: CreatureForm) => string } = {},
   ) {
     const stored = signal(creatures);
+    const projects = signal(tables.projects ?? []);
     let nextId = 0;
     const library = {
       creatures: stored,
+      projects,
+      forms: computed(() => npcForms(projects())),
+      loadProjects: vi.fn(async () => projects()),
+      roll: vi.fn(async (form: CreatureForm, times: number) =>
+        Array.from({ length: times }, () => {
+          if (!tables.rolls) {
+            throw new Error('No rolls');
+          }
+          return tables.rolls(form);
+        }),
+      ),
       load: vi.fn(async () => {
         if (loadError) {
           throw loadError;
@@ -91,12 +115,14 @@ describe('CampaignCreaturesEditor', () => {
             fields: [],
             gear: [],
             settings: {},
+            tablesProjectIds: (tables.projects ?? []).map((p) => p.id),
           }),
           imageUrl: (id: string) => `/images/${id}`,
           uploadImage,
           listTokenImages: vi.fn(async () => []),
         }),
         { provide: CreatureLibrary, useValue: library },
+        provideRouter([]),
       ],
     });
     const fixture = TestBed.createComponent(CampaignCreaturesEditor);
@@ -312,6 +338,7 @@ describe('CampaignCreaturesEditor', () => {
         size: 1,
         color: TestBed.inject(SettingsService).tokenPaletteColors()[0],
         imageId: null,
+        form: null,
       },
     ]);
     expect(library.save.mock.calls[0][0].saved[0].sheet).not.toHaveProperty('heldExperience');
@@ -462,5 +489,188 @@ describe('CampaignCreaturesEditor', () => {
     const entries = await readZipBytes(new Uint8Array(await blobs[1].arrayBuffer()));
     expect([...entries.keys()]).toEqual(['Orc.yaml', 'Orc.png', 'Wolf.yaml']);
     expect([...entries.get('Orc.png')!]).toEqual([...png]);
+  });
+
+  describe('forms rolled each time', () => {
+    const orchForm = { projectId: 'p1', name: 'orch normal.yaml' };
+    const projects: CampaignTableProject[] = [
+      {
+        id: 'p1',
+        name: 'Drakar & Demoner',
+        tables: [],
+        forms: [
+          { name: 'orch normal.yaml', content: 'type: NPC\nname: Orch\n' },
+          { name: 'orch ledare.yaml', content: 'type: NPC\nname: Orchledare\n' },
+        ],
+      },
+    ];
+    let rolled = 0;
+    /** The form filled in: the i-th roll has STR 10 + i. */
+    const orch = () => `type: NPC\nname: Orch\nsize: 2\nstats:\n  STR: ${10 + rolled++}\n`;
+    const withForms = (
+      creatures: Creature[] = [orc, wolf],
+      rolls: (() => string) | undefined = orch,
+    ) => {
+      rolled = 0;
+      return create(creatures, stats, null, hitPoints, { projects, rolls });
+    };
+    const formRows = (root: HTMLElement) => [
+      ...root.querySelectorAll<HTMLElement>('ul[aria-label="Forms rolled each time"] > li'),
+    ];
+    const formRow = (root: HTMLElement, label: string) =>
+      formRows(root).find((li) => li.querySelector('.name')?.textContent?.trim() === label)!;
+    const segment = (root: HTMLElement, label: string) =>
+      root.querySelector<HTMLInputElement>(`.details input[type=radio][aria-label="${label}"]`)!;
+    const formSelect = (root: HTMLElement) =>
+      [...root.querySelectorAll<HTMLLabelElement>('.details label.field')]
+        .find((l) => l.textContent?.trim().startsWith('Form'))
+        ?.querySelector('select') as HTMLSelectElement | undefined;
+
+    it("lists the campaign's NPC forms, and keeps one in the library as a creature that rolls it", async () => {
+      const { root, library, names, row, button, settle } = await withForms();
+      expect(library.loadProjects).toHaveBeenCalled();
+      expect(root.querySelector('section.rolled .hint')?.textContent).toContain(
+        "The NPC forms of the campaign's table projects, rolled anew for each NPC added",
+      );
+      expect(formRows(root).map((li) => li.querySelector('.more')?.textContent?.trim())).toEqual([
+        '→ Orch · Drakar & Demoner',
+        '→ Orchledare · Drakar & Demoner',
+      ]);
+
+      formRow(root, 'orch normal').querySelector<HTMLButtonElement>('button.summary')!.click();
+      await settle();
+      expect(formRow(root, 'orch normal').querySelector('a')?.getAttribute('href')).toBe(
+        '/generator/p1',
+      );
+      button('Keep in library')!.click();
+      await settle();
+      expect(names()).toEqual(['Orc', 'Wolf', 'Orch']);
+      expect(row('Orch').querySelector('.more')?.textContent?.trim()).toBe('rolls orch normal');
+      expect(segment(root, 'Rolls a form').checked).toBe(true);
+      expect(formSelect(root)?.selectedOptions[0].textContent?.trim()).toBe('orch normal → Orch');
+      expect(formRows(root).map((li) => li.querySelector('.name')?.textContent?.trim())).toEqual([
+        'orch ledare',
+      ]);
+
+      button('Save')!.click();
+      await settle();
+      expect(library.save.mock.calls[0][0].saved).toEqual([
+        expect.objectContaining({ id: null, name: 'Orch', form: orchForm, size: 1 }),
+      ]);
+    });
+
+    it('rolls a sample of a form, again, and saves the one rolled as a creature of its own', async () => {
+      const { root, library, names, row, button, settle } = await withForms();
+      formRow(root, 'orch normal').querySelector<HTMLButtonElement>('button.summary')!.click();
+      await settle();
+      button('Roll a sample')!.click();
+      await settle();
+      expect(library.roll).toHaveBeenCalledWith(orchForm, 1);
+      expect(
+        formRow(root, 'orch normal').querySelector('app-character-sheet-panel'),
+      ).not.toBeNull();
+      button('Roll again')!.click();
+      await settle();
+      expect(library.roll).toHaveBeenCalledTimes(2);
+
+      button('Save this one to library')!.click();
+      await settle();
+      expect(names()).toEqual(['Orc', 'Wolf', 'Orch']);
+      button('Save')!.click();
+      await settle();
+      // The second roll, as its own sheet and not rolled again; the size the form gave.
+      expect(library.save.mock.calls[0][0].saved).toEqual([
+        expect.objectContaining({
+          name: 'Orch',
+          form: null,
+          size: 2,
+          sheet: expect.objectContaining({ stats: { STR: 11 } }),
+        }),
+      ]);
+      expect(row('Orch').querySelector('.more')?.textContent?.trim()).toBe('2×2');
+    });
+
+    it('says what is wrong with a form when its sample cannot be rolled', async () => {
+      const { root, button, settle } = await withForms([orc], () => '- a list');
+      formRow(root, 'orch ledare').querySelector<HTMLButtonElement>('button.summary')!.click();
+      await settle();
+      button('Roll a sample')!.click();
+      await settle();
+      expect(root.querySelector('.sample [role=alert]')?.textContent).toContain(
+        'The file must list',
+      );
+      expect(button('Save this one to library')).toBeUndefined();
+    });
+
+    it('switches a creature between its own sheet and rolling a form, keeping its sheet', async () => {
+      const { root, library, open, button, settle, fixture } = await withForms();
+      await open('Wolf');
+      expect(segment(root, 'Its own sheet').checked).toBe(true);
+      expect(root.querySelector('.details app-character-sheet-panel')).not.toBeNull();
+
+      segment(root, 'Rolls a form').dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(formSelect(root)?.value).toBe('p1/orch normal.yaml'); // the first one
+      expect(button('Edit sheet')).toBeUndefined();
+      expect(button('Download creature')).toBeDefined();
+      formSelect(root)!.value = 'p1/orch ledare.yaml';
+      formSelect(root)!.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      button('Save')!.click();
+      await settle();
+      expect(library.save.mock.calls[0][0].saved).toEqual([
+        expect.objectContaining({
+          name: 'Wolf',
+          form: { projectId: 'p1', name: 'orch ledare.yaml' },
+          sheet: wolf.sheet,
+        }),
+      ]);
+
+      await open('Wolf');
+      segment(root, 'Its own sheet').dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(formSelect(root)).toBeUndefined();
+      expect(button('Edit sheet')).toBeDefined();
+    });
+
+    it('finds the form an uploaded file names in the linked projects, by its name', async () => {
+      const { root, upload, button, settle, library } = await withForms([orc]);
+      await upload([
+        new File(['type: NPC\nname: Orch\nform: "orch normal.yaml"\n'], 'orch.yaml'),
+        new File(['type: NPC\nname: Chief\nform: Orch Ledare\n'], 'chief.yaml'),
+        new File(['type: NPC\nname: Dragon\nform: dragon\nstats:\n  STR: 30\n'], 'dragon.yaml'),
+      ]);
+      expect(root.querySelector('.notice')?.textContent).toContain(
+        "Left out: Dragon: form dragon (not in the campaign's table projects).",
+      );
+      button('Save')!.click();
+      await settle();
+      expect(
+        library.save.mock.calls[0][0].saved.map((c: Creature) => [c.name, c.form?.name ?? null]),
+      ).toEqual([
+        ['Chief', 'orch ledare.yaml'],
+        ['Dragon', null],
+        ['Orch', 'orch normal.yaml'],
+      ]);
+    });
+
+    it('says to link a project, and that creatures rolling a form need theirs linked again', async () => {
+      const unlinked: Creature = { ...wolf, form: orchForm };
+      const { root, open } = await create([orc, unlinked]);
+      expect(root.querySelector('section.rolled .hint')?.textContent).toContain(
+        'The creatures that roll a form need their table projects linked again under Table projects',
+      );
+      await open('Wolf');
+      expect(formSelect(root)?.selectedOptions[0].textContent?.trim()).toBe(
+        "orch normal (not in the campaign's table projects)",
+      );
+      TestBed.resetTestingModule();
+
+      const plain = await create([orc]);
+      expect(plain.root.querySelector('section.rolled .hint')?.textContent).toContain(
+        'link a project under Table projects.',
+      );
+      expect(plain.root.querySelector('ul[aria-label="Forms rolled each time"]')).toBeNull();
+    });
   });
 });

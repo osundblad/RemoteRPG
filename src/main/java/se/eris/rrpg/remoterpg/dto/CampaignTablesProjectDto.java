@@ -1,0 +1,21 @@
+package se.eris.rrpg.remoterpg.dto;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * A table project the campaign links to, as its GMs see it whoever owns it: its {@code name}, the names of its
+ * {@code tables} and its {@code forms} with their text, each by name. A project that is gone has a null name and
+ * neither tables nor forms.
+ */
+public record CampaignTablesProjectDto(UUID id, String name, List<String> tables, List<Form> forms) {
+
+    /** The project as listed once it is gone. */
+    public static CampaignTablesProjectDto gone(UUID id) {
+        return new CampaignTablesProjectDto(id, null, List.of(), List.of());
+    }
+
+    /** A form: its stored {@code name}, with its extension, and its {@code content} as written. */
+    public record Form(String name, String content) {
+    }
+}

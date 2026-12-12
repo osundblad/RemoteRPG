@@ -11,14 +11,18 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import {
   Creature,
+  CreatureForm,
   ImportableToken,
   NewTokenMode,
   Participant,
+  RolledNpc,
   SheetInput,
   TokenType,
 } from '../../core/models';
+import { errorText } from '../../core/api-error';
 import { BoardStore } from '../../core/board.store';
 import { CreatureLibrary } from '../../core/creature-library';
 import {
@@ -26,6 +30,9 @@ import {
   creatureMisfits,
   creatureNamed,
   creatureSummary,
+  formChoices,
+  formLabel,
+  NpcForm,
   typedCreatureName,
 } from '../../core/creatures';
 import { expandRange, isRange } from '../../core/range-names';
@@ -62,10 +69,15 @@ export interface NewTokenStart {
  * text, and the book lists them all, those used lately first. A creature picked, or one whose name is typed in full,
  * comes with its sheet and fills in its look and description; its chip's × drops the sheet. Count adds several NPCs,
  * numbered on from those of the map. After adding, a creature stays picked, so Add to board adds more of it.
+ *
+ * Under the creatures the list offers the NPC forms of the campaign's table projects, rolled each time: picking one
+ * rolls a sample (showing what is wrong with the form, if anything), and each Add rolls the form once per NPC, each
+ * named as the form names it unless a name is typed. A library creature that rolls a form is added the same way, with
+ * its name and look.
  */
 @Component({
   selector: 'app-add-token-panel',
-  imports: [Icon, ImageColorSelector, InfoTip, SegmentedControl, StickyActions],
+  imports: [Icon, ImageColorSelector, InfoTip, RouterLink, SegmentedControl, StickyActions],
   template: `
     @if (copying()) {
       <fieldset class="import">
@@ -122,7 +134,7 @@ export interface NewTokenStart {
               <app-info-tip
                 tipId="npc-range-info"
                 label="About adding NPCs"
-                text='A name the creature library has (the book lists them) adds that creature, with its sheet and look. Count adds several, numbered on from those on the map (Orc 5, Orc 6); a name like "Orc [2-5]" adds Orc 2 to Orc 5.'
+                text='A name the creature library has (the book lists them) adds that creature, with its sheet and look; a form of the campaign&apos;s table projects (rolled each time, under the creatures) rolls a new NPC for each one added. Count adds several, numbered on from those on the map (Orc 5, Orc 6); a name like "Orc [2-5]" adds Orc 2 to Orc 5.'
               />
             }
           </span>
@@ -140,6 +152,7 @@ export interface NewTokenStart {
                 listShown() && highlighted() >= 0 ? listId + '-' + highlighted() : null
               "
               [value]="label()"
+              [placeholder]="namePlaceholder()"
               [attr.aria-describedby]="isGm() && type() === 'NPC' ? 'npc-range-info' : null"
               (input)="nameTyped(valueOf($event))"
               (keydown)="nameKey($event)"
@@ -167,6 +180,9 @@ export interface NewTokenStart {
                 [id]="listId"
                 aria-label="Creature library"
               >
+                @if (formOptions().length) {
+                  <li class="group" role="presentation">Library</li>
+                }
                 @for (c of choices(); track c.id; let i = $index) {
                   <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the options are picked from the keyboard in the name field (arrows and Enter) -->
                   <li
@@ -194,14 +210,64 @@ export interface NewTokenStart {
                     }}
                   </li>
                 }
+                @if (formOptions().length) {
+                  <li class="group" role="presentation">Rolled each time</li>
+                  @for (
+                    f of formOptions();
+                    track f.form.projectId + '/' + f.form.name;
+                    let j = $index
+                  ) {
+                    @let i = choices().length + j;
+                    <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the options are picked from the keyboard in the name field (arrows and Enter) -->
+                    <li
+                      role="option"
+                      [id]="listId + '-' + i"
+                      [class.active]="i === highlighted()"
+                      [attr.aria-selected]="i === highlighted()"
+                      title="Each Add rolls new NPCs from this form"
+                      (mousedown)="$event.preventDefault()"
+                      (click)="pickForm(f)"
+                    >
+                      <span class="picture die"><app-icon name="dice" [size]="14" /></span>
+                      <span class="name form-name ellipsis">{{ f.label }}</span>
+                      <span class="more rolled ellipsis"
+                        >{{ f.rolledName ? '→ ' + f.rolledName + ' · ' : '' }}{{ f.project }}</span
+                      >
+                    </li>
+                  }
+                }
               </ul>
             }
           </div>
         </div>
+        @if (form(); as f) {
+          <p class="picked">
+            <span class="chip" title="Each Add rolls new NPCs from this form"
+              ><app-icon name="dice" [size]="14" /> Rolled each time: {{ f.label }} ({{
+                f.project
+              }})
+              <button
+                type="button"
+                class="drop"
+                aria-label="Drop the form"
+                title="Add a plain NPC, without rolling the form"
+                (click)="dropForm()"
+              >
+                ×
+              </button>
+            </span>
+          </p>
+        }
+        @if (rollProblem(); as problem) {
+          <p class="problem" role="alert">
+            {{ problem.text }}
+            <a [routerLink]="['/generator', problem.form.projectId]">Edit in Tables</a>
+          </p>
+        }
         @if (creature(); as c) {
           <p class="picked">
-            <span class="chip"
-              >Sheet: {{ c.name }} (library)
+            <span class="chip" [title]="c.form ? 'Each Add rolls new NPCs from its form' : ''"
+              >Sheet: {{ c.name }} ({{ c.form ? 'library, rolled each time' : 'library' }})
               <button
                 type="button"
                 class="drop"
@@ -230,7 +296,7 @@ export interface NewTokenStart {
               [value]="rangeCount() ?? count()"
               [disabled]="!!rangeCount()"
               (input)="countTyped(valueOf($event))"
-              (keydown.enter)="canSubmit() && submit()"
+              (keydown.enter)="canSubmit() && !adding() && submit()"
             />
           </label>
         }
@@ -272,6 +338,8 @@ export interface NewTokenStart {
         </label>
         @if (creature() && description().trim()) {
           <p class="hint">The players see the description once the NPC is revealed.</p>
+        } @else if (rolledForm() && !description().trim()) {
+          <p class="hint">Left empty, each NPC has the description its form rolls.</p>
         }
         <app-image-color-selector
           imageType="TOKEN"
@@ -294,10 +362,18 @@ export interface NewTokenStart {
         }
         <div class="actions" appStickyActions>
           <button type="button" (click)="cancelled.emit()">Cancel</button>
-          <button type="button" class="primary" [disabled]="!canSubmit()" (click)="submit()">
-            Add to board
+          <button
+            type="button"
+            class="primary"
+            [disabled]="!canSubmit() || adding()"
+            (click)="submit()"
+          >
+            {{ adding() ? 'Rolling...' : 'Add to board' }}
           </button>
         </div>
+        @if (added(); as text) {
+          <p class="hint" role="status">{{ text }}</p>
+        }
       </fieldset>
     }
   `,
@@ -365,6 +441,26 @@ export interface NewTokenStart {
     .choices li.none {
       color: var(--muted);
       cursor: default;
+    }
+    .choices li.group {
+      padding-block: var(--space-2xs);
+      color: var(--muted);
+      font-size: var(--text-sm);
+      cursor: default;
+    }
+    /* A form's name is shown whole; what it names its NPCs and its project give way first. */
+    .choices .name.form-name {
+      flex: 0 1 auto;
+    }
+    .choices .more.rolled {
+      flex: 1 1 0;
+      min-width: 0;
+      text-align: right;
+    }
+    .choices .die {
+      display: grid;
+      place-items: center;
+      background: var(--panel-sunken);
     }
     .choices .picture {
       flex: none;
@@ -500,6 +596,20 @@ export class AddTokenPanel {
   protected readonly count = signal(1);
   /** The picture the creature picked came with, shown in the picture field until another is chosen. */
   protected readonly creatureImageId = signal<string | null>(null);
+  /** The form picked from the list: each Add rolls it once for every NPC; null: none. */
+  protected readonly form = signal<NpcForm | null>(null);
+  /** The form the NPCs are rolled from: the one picked, or that of the creature picked; null: none. */
+  protected readonly rolledForm = computed<CreatureForm | null>(
+    () => this.form()?.form ?? this.creature()?.form ?? null,
+  );
+  /** What went wrong rolling the form (its sample or an Add), with the form to edit in Tables; null: nothing. */
+  protected readonly rollProblem = signal<{ text: string; form: CreatureForm } | null>(null);
+  /** Whether Add is rolling the form. */
+  protected readonly adding = signal(false);
+  /** What the last Add rolled, or null. */
+  protected readonly added = signal<string | null>(null);
+  /** Bumped by each pick and drop, so a sample rolled for a form picked before is dropped. */
+  private sampling = 0;
   /** Whether the name field offers the library: the GM adding NPCs, not from a sheet file. */
   protected readonly libraryShown = computed(
     () => this.isGm() && this.type() === 'NPC' && !this.importing(),
@@ -509,6 +619,24 @@ export class AddTokenPanel {
   protected readonly choices = computed(() =>
     creatureChoices(this.library.creatures(), this.label(), this.library.recent()).slice(0, 50),
   );
+  /**
+   * The NPC forms for what is typed, rolled each time: those of the campaign's table projects that no creature rolls;
+   * all of them while a form is picked (its name field is only a name for the NPCs).
+   */
+  protected readonly formOptions = computed(() =>
+    formChoices(
+      this.library.forms(),
+      this.library.creatures(),
+      this.form() ? '' : this.label(),
+    ).slice(0, 50),
+  );
+  /** How many options the list has: the creatures, then the forms. */
+  private readonly optionCount = computed(() => this.choices().length + this.formOptions().length);
+  /** The name field's placeholder: the name the picked form gives its NPCs, when one is picked. */
+  protected readonly namePlaceholder = computed(() => {
+    const form = this.form();
+    return form ? (form.rolledName ?? `Named by ${form.label}`) : '';
+  });
   /** How many a range in the name adds ("Orc [2-5]": 4), which then sets the count; null without one. */
   protected readonly rangeCount = computed(() => {
     const names = expandRange(this.label());
@@ -559,6 +687,9 @@ export class AddTokenPanel {
       untracked(() => {
         this.clearSheet();
         this.creature.set(null);
+        this.form.set(null);
+        this.rollProblem.set(null);
+        this.added.set(null);
         this.creatureImageId.set(null);
         this.dropped.set(null);
         this.listOpen.set(false);
@@ -571,7 +702,10 @@ export class AddTokenPanel {
     // The library is read as the GM opens the form for NPCs, so typing a creature's name finds it.
     effect(() => {
       if (this.start() && this.libraryShown()) {
-        untracked(() => void this.library.load().catch(() => undefined));
+        untracked(() => {
+          void this.library.load().catch(() => undefined);
+          void this.library.loadProjects().catch(() => undefined);
+        });
       }
     });
   }
@@ -595,12 +729,13 @@ export class AddTokenPanel {
     } else if (!named) {
       this.creature.set(null);
     }
-    this.listOpen.set(!!typed && this.choices().length > 0);
+    // With a form picked the name is the NPCs' own; a form is never picked by typing its name.
+    this.listOpen.set(!!typed && !this.form() && this.optionCount() > 0);
   }
 
   /** Arrows mark a creature of the list, Enter picks the one marked or adds, Escape closes the list. */
   protected nameKey(event: KeyboardEvent): void {
-    const count = this.choices().length;
+    const count = this.optionCount();
     if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && this.libraryShown()) {
       event.preventDefault();
       this.listOpen.set(true);
@@ -611,13 +746,19 @@ export class AddTokenPanel {
         );
       }
     } else if (event.key === 'Enter') {
-      const marked = this.listShown() ? this.choices()[this.highlighted()] : undefined;
-      if (marked) {
+      const i = this.listShown() ? this.highlighted() : -1;
+      const creature = i >= 0 ? this.choices()[i] : undefined;
+      const form = i >= 0 ? this.formOptions()[i - this.choices().length] : undefined;
+      if (creature || form) {
         event.preventDefault();
-        this.pick(marked);
-      } else if (this.canSubmit()) {
+        if (creature) {
+          this.pick(creature);
+        } else {
+          this.pickForm(form!);
+        }
+      } else if (this.canSubmit() && !this.adding()) {
         this.listOpen.set(false);
-        this.submit();
+        void this.submit();
       }
     } else if (event.key === 'Escape' && this.listShown()) {
       event.stopPropagation();
@@ -632,6 +773,7 @@ export class AddTokenPanel {
     this.highlighted.set(-1);
     if (open) {
       void this.library.load().catch(() => undefined);
+      void this.library.loadProjects().catch(() => undefined);
     }
     this.nameInput()?.nativeElement.focus();
   }
@@ -646,6 +788,92 @@ export class AddTokenPanel {
     this.nameInput()?.nativeElement.focus();
   }
 
+  /**
+   * Picks a form of the list: the name field empties, to name the NPCs or leave them named as the form names them, and
+   * a sample is rolled, showing what is wrong with the form and taking the look it gives.
+   */
+  protected pickForm(form: NpcForm): void {
+    this.creature.set(null);
+    this.dropped.set(null);
+    this.form.set(form);
+    this.label.set('');
+    this.description.set('');
+    this.image = null;
+    this.imageId = null;
+    this.creatureImageId.set(null);
+    this.listOpen.set(false);
+    this.highlighted.set(-1);
+    this.added.set(null);
+    this.nameInput()?.nativeElement.focus();
+    void this.sample(form.form);
+  }
+
+  /** The form chip's ×: back to adding plain NPCs. */
+  protected dropForm(): void {
+    this.sampling++;
+    this.form.set(null);
+    this.rollProblem.set(null);
+  }
+
+  /** Rolls the form once, without adding anything: shows what is wrong with it, and takes the size and color it gives. */
+  private async sample(form: CreatureForm): Promise<void> {
+    const sampling = ++this.sampling;
+    this.rollProblem.set(null);
+    const rolled = await this.rollNpcs(form, 1);
+    if (sampling !== this.sampling) {
+      return; // another form or creature picked, or the form dropped
+    }
+    if ('problem' in rolled) {
+      this.rollProblem.set({ text: rolled.problem, form });
+      return;
+    }
+    if (!this.form()) {
+      return; // a creature of the library, whose look stays
+    }
+    const look = rolled.looks[0];
+    if (look?.size !== undefined) {
+      this.size.set(look.size);
+    }
+    if (look?.color) {
+      this.color.set(look.color);
+    }
+  }
+
+  /**
+   * Rolls the form {@code times} times and reads the NPCs it made, or what went wrong: the server's error, or what is
+   * wrong with the first text that is not a sheet.
+   */
+  private async rollNpcs(
+    form: CreatureForm,
+    times: number,
+  ): Promise<
+    { npcs: RolledNpc[]; looks: { size?: number; color?: string }[] } | { problem: string }
+  > {
+    let texts: string[];
+    try {
+      texts = await this.library.roll(form, times);
+    } catch (e) {
+      return { problem: errorText(e, 'Could not roll the form.') };
+    }
+    const npcs: RolledNpc[] = [];
+    const looks: { size?: number; color?: string }[] = [];
+    for (const text of texts) {
+      const read = sheetFromYaml(text);
+      if (!read.ok) {
+        return {
+          problem: `${formLabel(form.name)} did not make a sheet: ${read.problems.join(', ')}.`,
+        };
+      }
+      npcs.push({
+        name: read.name,
+        sheet: read.sheet,
+        description: read.sheet.description ?? null,
+      });
+      looks.push(read.look);
+    }
+    return { npcs, looks };
+  }
+
   /** The chip's ×: the NPCs are added without the creature's sheet; its look stays to change or keep. */
   protected dropCreature(): void {
     this.dropped.set(typedCreatureName(this.label()).toLowerCase());
@@ -658,8 +886,11 @@ export class AddTokenPanel {
     this.count.set(Number.isFinite(value) ? Math.max(1, Math.min(MAX_COUNT, value)) : 1);
   }
 
-  /** Takes the creature's sheet, size, color, picture and description. */
+  /** Takes the creature's sheet, size, color, picture and description; one that rolls a form rolls a sample. */
   private takeLook(creature: Creature): void {
+    this.sampling++;
+    this.form.set(null);
+    this.rollProblem.set(null);
     this.creature.set(creature);
     this.size.set(creature.size);
     this.color.set(creature.color);
@@ -667,6 +898,9 @@ export class AddTokenPanel {
     this.imageId = creature.imageId;
     this.creatureImageId.set(creature.imageId);
     this.description.set(creature.sheet.description ?? '');
+    if (creature.form) {
+      void this.sample(creature.form);
+    }
   }
 
   /** Forgets the sheet file, its problems and what it left out. */
@@ -718,32 +952,52 @@ export class AddTokenPanel {
 
   /** Whether Add to board (or Enter in the name) adds: a name is typed, and an import has read its sheet. */
   protected readonly canSubmit = computed(
-    () => !!this.label().trim() && (!this.importing() || !!this.sheet()),
+    () => (!!this.label().trim() || !!this.form()) && (!this.importing() || !!this.sheet()),
   );
 
   /**
    * Adds the token, or the NPCs: each with its own copy of the creature's sheet when one is picked, which then stays
-   * picked (with its name and look) for adding more of it.
+   * picked (with its name and look) for adding more of it. A form picked, or that of the creature picked, is rolled
+   * once for every NPC first, which then each get the sheet they rolled.
    */
-  protected submit(): void {
+  protected async submit(): Promise<void> {
     const gm = this.isGm();
-    const creature = gm && this.type() === 'NPC' ? this.creature() : null;
+    const npc = gm && this.type() === 'NPC';
+    const creature = npc ? this.creature() : null;
+    const form = npc ? this.rolledForm() : null;
+    const count = npc ? (this.rangeCount() ?? this.count()) : 1;
+    let rolled: RolledNpc[] | undefined;
+    if (form) {
+      this.adding.set(true);
+      this.rollProblem.set(null);
+      const made = await this.rollNpcs(form, count).finally(() => this.adding.set(false));
+      if ('problem' in made) {
+        this.rollProblem.set({ text: made.problem, form });
+        return;
+      }
+      rolled = made.npcs;
+    }
+    const label = this.label().trim();
     void this.actions.addToken({
       type: gm ? this.type() : 'PC',
-      label: this.label().trim(),
+      label,
       description: this.description().trim() || null,
       color: this.color(),
       ownerParticipantId:
         gm && this.type() === 'PC' && this.ownerChoice() ? this.ownerChoice() : null,
       image: gm ? this.image : null,
       imageId: gm ? this.imageId : null,
-      sheet: creature ? creature.sheet : this.sheet(),
+      sheet: creature && !form ? creature.sheet : this.sheet(),
       size: this.size(),
-      count: gm && this.type() === 'NPC' ? this.count() : 1,
+      count,
+      ...(rolled ? { rolled } : {}),
     });
-    if (creature) {
+    if (rolled && form) {
+      this.added.set(addedText(label, rolled, formLabel(form.name)));
+    }
+    if (creature || this.form()) {
       // A picture file chosen stays for the next ones too: the campaign keeps a file it has already only once.
-      if (creature.id) {
+      if (creature?.id) {
         this.library.used(creature.id);
       }
       return;
@@ -755,4 +1009,16 @@ export class AddTokenPanel {
     this.creatureImageId.set(null);
     this.resetKey.update((n) => n + 1);
   }
+}
+
+/** What an Add that rolled a form added: "Added Orch ×3, rolled from orch normal · HP 9–14". */
+export function addedText(label: string, rolled: readonly RolledNpc[], form: string): string {
+  const names = [...new Set(rolled.map((r) => label || r.name?.trim() || 'NPC'))];
+  const who = names.length === 1 ? names[0] : `${rolled.length} NPCs`;
+  const many = names.length === 1 && rolled.length > 1 ? ` ×${rolled.length}` : '';
+  const hp = rolled.flatMap((r) => (r.sheet.hp.total === null ? [] : [r.sheet.hp.total]));
+  const low = Math.min(...hp);
+  const high = Math.max(...hp);
+  const hpText = !hp.length ? '' : low === high ? ` · HP ${low}` : ` · HP ${low}–${high}`;
+  return `Added ${who}${many}, rolled from ${form}${hpText}.`;
 }

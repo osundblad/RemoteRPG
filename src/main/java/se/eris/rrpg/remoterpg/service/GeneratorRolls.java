@@ -76,8 +76,23 @@ public class GeneratorRolls {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<String> rollForm(ParticipantPrincipal actor, String owner, UUID projectId, String name,
                                  GeneratorFormRollRequest request) {
-        GeneratorProject project = GeneratorService.readable(projects, actor, owner, projectId);
-        GeneratorForm form = GeneratorService.findForm(forms, projectId, name);
+        return fill(GeneratorService.readable(projects, actor, owner, projectId), name, request);
+    }
+
+    /**
+     * The form of a project a campaign links to filled in as {@link #rollForm} fills it in, whoever owns the project:
+     * linking it gave the campaign's GMs the use of it (see {@link CampaignTables}, which checks the link). 404 when
+     * the project is gone.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public List<String> rollLinkedForm(UUID projectId, String name, GeneratorFormRollRequest request) {
+        return fill(projects.findById(projectId).orElseThrow(() -> Errors.notFound("No such project")), name,
+                request);
+    }
+
+    /** The project's form filled in {@code times} times, each with rolls of its own; 404 when it has no such form. */
+    private List<String> fill(GeneratorProject project, String name, GeneratorFormRollRequest request) {
+        GeneratorForm form = GeneratorService.findForm(forms, project.getId(), name);
         int times = rollTimes(request == null ? null : request.times());
         List<Table> models = parsed.models(project);
         // Every tag of every time the form is filled in draws on one budget: a request has a bound however it is made.

@@ -1,4 +1,13 @@
-import { CampaignStat, Creature, HitPoints, SheetField, SheetInput } from './models';
+import { madeKind } from './generator';
+import {
+  CampaignStat,
+  CampaignTableProject,
+  Creature,
+  CreatureForm,
+  HitPoints,
+  SheetField,
+  SheetInput,
+} from './models';
 import { sheetTable, withoutUnknownNames } from './sheet-yaml';
 
 /** The longest name a creature may have, as the server allows: room is left for the number of its tokens. */
@@ -19,6 +28,7 @@ export function creatureFrom(raw: Creature): Creature {
     ...raw,
     size: raw.size ?? 1,
     imageId: raw.imageId ?? null,
+    form: raw.form ?? null,
     sheet: {
       ...withoutNulls(sheet),
       stats: sheet.stats ?? {},
@@ -99,6 +109,9 @@ export function creatureSummary(creature: Creature): string {
   if (creature.size !== 1) {
     parts.push(creature.size === 0.5 ? '½ square' : `${creature.size}×${creature.size}`);
   }
+  if (creature.form) {
+    return [...parts, `rolls ${formLabel(creature.form.name)}`].join(' · ');
+  }
   if (creature.sheet.hp.total !== null) {
     parts.push(`HP ${creature.sheet.hp.total}`);
   }
@@ -126,4 +139,67 @@ export function creatureMisfits(
   const table = sheetTable(sheet, hitPoints);
   const known = withoutUnknownNames(table.sheet, stats, table.table?.locations ?? [], fields);
   return [...table.ignored, ...known.ignored];
+}
+
+/** An NPC form of a table project linked to the campaign, as the library offers it. */
+export interface NpcForm {
+  form: CreatureForm;
+  /** The project's name. */
+  project: string;
+  /** The form's name without its extension: "orch normal". */
+  label: string;
+  /** The name the NPCs it makes get, when the form gives it as plain text ("Orch"); null when it rolls one. */
+  rolledName: string | null;
+}
+
+/** The NPC forms of the campaign's table projects, in the projects' order (those gone are left out). */
+export function npcForms(projects: readonly CampaignTableProject[]): NpcForm[] {
+  return projects.flatMap((project) =>
+    project.name === null
+      ? []
+      : project.forms
+          .filter((f) => madeKind(f.name, f.content) === 'NPC')
+          .map((f) => ({
+            form: { projectId: project.id, name: f.name },
+            project: project.name!,
+            label: formLabel(f.name),
+            rolledName: rolledName(f.content),
+          })),
+  );
+}
+
+/** A form's name without its extension: "orch normal.yaml" is "orch normal". */
+export function formLabel(name: string): string {
+  return name.replace(/\.[^./]+$/, '');
+}
+
+/** Whether the two name the same form. */
+export function sameForm(a: CreatureForm | null, b: CreatureForm | null): boolean {
+  return !!a && !!b && a.projectId === b.projectId && a.name === b.name;
+}
+
+/** The name a form gives on its own line ("name: Orch"), when it is plain text and not rolled. */
+function rolledName(content: string): string | null {
+  const line = /^name:[ \t]*(.*?)[ \t]*$/m.exec(content)?.[1] ?? '';
+  const name = line.replace(/^(["'])(.*)\1$/, '$2').trim();
+  return name && !/[$#{}[\]]/.test(name) ? name : null;
+}
+
+/**
+ * The forms offered as rolled each time for what is typed: the NPC forms no creature of the library rolls, whose
+ * label or rolled name holds the text (ignoring case and a range); all of them with nothing typed.
+ */
+export function formChoices(
+  forms: readonly NpcForm[],
+  creatures: readonly Creature[],
+  typed: string,
+): NpcForm[] {
+  const text = typedCreatureName(typed).toLowerCase();
+  return forms.filter(
+    (f) =>
+      !creatures.some((c) => sameForm(c.form, f.form)) &&
+      (!text ||
+        f.label.toLowerCase().includes(text) ||
+        !!f.rolledName?.toLowerCase().includes(text)),
+  );
 }

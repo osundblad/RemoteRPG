@@ -13,7 +13,7 @@ import { BoardStore } from '../../core/board.store';
 import { CampaignImages } from '../../core/commands/campaign-images';
 import { TokenCommands } from '../../core/commands/token-commands';
 import { ImportableToken, MapState, NewToken, Token, UpdateTokenCommand } from '../../core/models';
-import { numberNames, withoutNumber } from '../../core/number-names';
+import { numberNames, ToName, withoutNumber } from '../../core/number-names';
 import { expandRange, isRange } from '../../core/range-names';
 import { mayRemoveToken } from '../../core/token-rules';
 import { uploadFailure } from '../../core/upload-failure';
@@ -134,8 +134,16 @@ export class BoardTokens {
     // of those there nor in the middle of the play (where a PC would see what the players should not yet). Where they
     // go is decided now: another map may be shown by the time the picture is uploaded.
     const map = this.store.activeMap();
+    const rolled = token.type === 'NPC' ? token.rolled : undefined;
     const labels =
-      token.type === 'NPC' ? this.npcNames(map, token.label, token.count ?? 1) : [token.label];
+      token.type !== 'NPC'
+        ? [token.label]
+        : rolled && !token.label.trim()
+          ? this.numbered(
+              map,
+              rolled.map((r) => ({ name: r.name?.trim() || 'NPC' })),
+            )
+          : this.npcNames(map, token.label, rolled?.length ?? token.count ?? 1);
     const spots = map
       ? areaSpots(
           placementAreas(map)[tokenKind(token.type)],
@@ -158,14 +166,14 @@ export class BoardTokens {
         {
           type: token.type,
           label,
-          description: token.description,
+          description: token.description ?? rolled?.[i]?.description ?? null,
           x: spots[i].x,
           y: spots[i].y,
           color: token.color,
           // The server assigns players' own tokens to them whatever is sent here.
           ownerParticipantId: token.ownerParticipantId,
           imageId,
-          sheet: token.sheet ?? null,
+          sheet: rolled?.[i]?.sheet ?? token.sheet ?? null,
           size: token.size ?? null,
         },
         map?.id,
@@ -185,12 +193,20 @@ export class BoardTokens {
     if (isRange(range, label)) {
       return range;
     }
-    const now = Date.now();
-    this.lately = this.lately.filter((l) => now - l.at < LATELY_MS);
     const many = Math.max(1, Math.min(MAX_COUNT, Math.floor(count)));
     const others = withoutNumber(label);
-    const names = numberNames(
+    return this.numbered(
+      map,
       Array.from({ length: many }, (_, i) => ({ name: i === 0 ? label : others })),
+    );
+  }
+
+  /** The names numbered on from the map's NPCs and those added lately (see {@link numberNames}). */
+  private numbered(map: MapState | null, toName: ToName[]): string[] {
+    const now = Date.now();
+    this.lately = this.lately.filter((l) => now - l.at < LATELY_MS);
+    const names = numberNames(
+      toName.slice(0, MAX_COUNT),
       [
         ...(map?.tokens.flatMap((t) => t.label ?? []) ?? []),
         ...this.lately.filter((l) => l.mapId === map?.id).map((l) => l.name),

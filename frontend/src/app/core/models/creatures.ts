@@ -15,6 +15,28 @@ export interface Creature {
   color: string;
   /** Its tokens' picture, one of the campaign's; null: none. */
   imageId: string | null;
+  /**
+   * The form it rolls for each NPC instead of giving them {@link sheet}, from a table project linked to the campaign;
+   * null: its sheet. An NPC rolled from it takes the creature's name and look.
+   */
+  form: CreatureForm | null;
+}
+
+/** A form of a table project linked to the campaign: the project and the form's name, with its extension. */
+export interface CreatureForm {
+  projectId: string;
+  name: string;
+}
+
+/**
+ * A table project linked to the campaign, as the campaign's GMs may read it whoever owns it: its name (null: it is
+ * gone), its tables' names, and its forms' text.
+ */
+export interface CampaignTableProject {
+  id: string;
+  name: string | null;
+  tables: string[];
+  forms: { name: string; content: string }[];
 }
 
 /**

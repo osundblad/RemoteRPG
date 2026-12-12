@@ -7,6 +7,7 @@ import se.eris.rrpg.remoterpg.domain.GeneratorForm;
 import se.eris.rrpg.remoterpg.domain.GeneratorProject;
 import se.eris.rrpg.remoterpg.domain.GeneratorTable;
 import se.eris.rrpg.remoterpg.domain.Participant;
+import se.eris.rrpg.remoterpg.dto.CampaignTablesProjectDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormSummaryDto;
@@ -422,6 +423,23 @@ public class GeneratorService {
     @Transactional(readOnly = true)
     public String projectName(ParticipantPrincipal actor, String owner, UUID projectId) {
         return readable(actor, owner, projectId).getName();
+    }
+
+    // ---- for campaigns: the projects they link to
+
+    /**
+     * A project a campaign links to, with the names of its tables and its forms, whoever owns it: linking it gave the
+     * campaign's GMs the use of it (see {@link CampaignTables}). Listed as gone when there is no such project.
+     */
+    @Transactional(readOnly = true)
+    public CampaignTablesProjectDto linkedProject(UUID projectId) {
+        return projects.findById(projectId)
+                .map(project -> new CampaignTablesProjectDto(project.getId(), project.getName(),
+                        tables.findNamesByProjectId(projectId).stream().sorted().toList(),
+                        forms.findByProjectIdOrderByNameAsc(projectId).stream()
+                                .map(f -> new CampaignTablesProjectDto.Form(f.getName(), f.getContent()))
+                                .toList()))
+                .orElseGet(() -> CampaignTablesProjectDto.gone(projectId));
     }
 
     // ---- helpers

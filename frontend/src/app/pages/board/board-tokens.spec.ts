@@ -154,6 +154,46 @@ describe('BoardTokens', () => {
     expect(added()).toEqual(['Orc 1', 'Orc 2']);
   });
 
+  it('adds the NPCs a form rolled, each with its sheet, named as rolled unless a name is given', async () => {
+    const { tokens, store } = setup();
+    const sheet = (total: number) => ({ stats: {}, skills: {}, hp: { total, locations: {} } });
+    const rolled = [
+      { name: 'Orch', sheet: sheet(9), description: 'Grim' },
+      { name: 'Orch', sheet: sheet(14), description: null },
+      { name: null, sheet: sheet(11), description: 'Lost' },
+    ];
+    const added = () =>
+      store.addToken.mock.calls.map(([t]) => [t.label, t.sheet?.hp.total, t.description]);
+
+    // Without a name, each is named as it rolled (numbered as Add to Map numbers them), with its description.
+    await tokens.addToken({ ...newNpc, label: ' ', description: null, image: null, rolled });
+    expect(added()).toEqual([
+      ['Orch 1', 9, 'Grim'],
+      ['Orch 2', 14, null],
+      ['NPC', 11, 'Lost'],
+    ]);
+
+    // A name and a description given go to them all; the count is how many rolled.
+    store.addToken.mockClear();
+    await tokens.addToken({
+      ...newNpc,
+      label: 'Guard',
+      description: 'On watch',
+      image: null,
+      count: 1,
+      rolled: rolled.slice(0, 2),
+    });
+    expect(added()).toEqual([
+      ['Guard 1', 9, 'On watch'],
+      ['Guard 2', 14, 'On watch'],
+    ]);
+
+    // A PC takes none of it.
+    store.addToken.mockClear();
+    await tokens.addToken({ ...newNpc, type: 'PC', label: 'Aria', image: null, rolled });
+    expect(added()).toEqual([['Aria', undefined, newNpc.description]]);
+  });
+
   it('adds at most 50 NPCs at once, and forgets those added lately after a while', async () => {
     vi.useFakeTimers();
     try {

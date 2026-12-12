@@ -97,6 +97,7 @@ describe('CampaignPage', () => {
       'Initiative',
       'Sheet layout',
       'States',
+      'Table projects',
       'Tests',
     ]);
     expect(root.querySelector('app-campaign-settings-file')).not.toBeNull();
@@ -111,11 +112,12 @@ describe('CampaignPage', () => {
     expect(folds()[8].querySelector('app-campaign-initiative-editor')).not.toBeNull();
     expect(folds()[9].querySelector('a')?.getAttribute('href')).toBe('/campaign/sheet-designer');
     expect(folds()[10].querySelector('app-campaign-states-editor')).not.toBeNull();
-    expect(folds()[11].querySelector('app-campaign-tests-editor')).not.toBeNull();
+    expect(folds()[11].querySelector('app-campaign-table-projects-editor')).not.toBeNull();
+    expect(folds()[12].querySelector('app-campaign-tests-editor')).not.toBeNull();
     expect(folds()[9].querySelector('.hint + a.button')?.textContent?.trim()).toBe(
       'Sheet designer',
     );
-    expect(folds().map((d) => d.open)).toEqual(Array(12).fill(false));
+    expect(folds().map((d) => d.open)).toEqual(Array(13).fill(false));
     (folds()[8].querySelector('summary') as HTMLElement).click();
     expect(folds().map((d) => d.open)).toEqual([
       false,
@@ -127,6 +129,7 @@ describe('CampaignPage', () => {
       false,
       false,
       true,
+      false,
       false,
       false,
       false,
@@ -178,7 +181,21 @@ describe('CampaignPage', () => {
       create()
         .folds()
         .map((d) => d.open),
-    ).toEqual([false, false, true, false, true, false, true, false, false, false, false, false]);
+    ).toEqual([
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
     expect(localStorage.getItem('rrpg.campaignView')).toBeNull();
   });
 

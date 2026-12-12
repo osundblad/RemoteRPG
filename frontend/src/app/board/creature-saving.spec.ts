@@ -119,6 +119,7 @@ describe('CreatureSaving', () => {
             size: 2,
             color: '#556b2f',
             imageId: 'img',
+            form: null,
           },
         ],
         removed: [],

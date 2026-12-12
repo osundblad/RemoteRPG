@@ -1,5 +1,5 @@
 type: NPC
-name: Orc
+name: Orch
 stats:
   STY: ${sty=nd(4,6)}
   SMI: ${smi=nd(2,6)+3}

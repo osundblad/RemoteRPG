@@ -19,6 +19,7 @@ import { RouterLink } from '@angular/router';
 import { CampaignSkillsEditor } from './campaign-skills-editor';
 import { CampaignStatesEditor } from './campaign-states-editor';
 import { CampaignStatsEditor } from './campaign-stats-editor';
+import { CampaignTableProjectsEditor } from './campaign-table-projects-editor';
 import { HitLocationsEditor } from './hit-locations-editor';
 import { SECTION_HEADING_STYLES } from './page-styles';
 import { CampaignDiscordEditor } from './campaign-discord-editor';
@@ -38,6 +39,7 @@ type Fold =
   | 'skills'
   | 'gear'
   | 'layout'
+  | 'tables'
   | 'discord';
 const FOLDS: readonly Fold[] = [
   'states',
@@ -52,6 +54,7 @@ const FOLDS: readonly Fold[] = [
   'skills',
   'gear',
   'layout',
+  'tables',
   'discord',
 ];
 
@@ -91,6 +94,7 @@ function storeOpen(open: readonly Fold[]): void {
     CampaignStatesEditor,
     CampaignSkillsEditor,
     CampaignStatsEditor,
+    CampaignTableProjectsEditor,
     CampaignDerivedValuesEditor,
     CampaignFieldsEditor,
     CampaignInitiativeEditor,
@@ -191,7 +195,7 @@ function storeOpen(open: readonly Fold[]): void {
                   (click)="$event.preventDefault()"
                   tipId="derived-values-info"
                   label="About derived values"
-                  text="Values every PC and NPC sheet shows, worked out from its stats, such as a damage bonus. A formula can roll the tables of the projects listed under Tables from; sheet text can show a value with {name}."
+                  text="Values every PC and NPC sheet shows, worked out from its stats, such as a damage bonus. A formula can roll the tables of the campaign's table projects; sheet text can show a value with {name}."
                 />
               </summary>
               <app-campaign-derived-values-editor />
@@ -330,6 +334,18 @@ function storeOpen(open: readonly Fold[]): void {
             />
           </summary>
           <app-campaign-states-editor />
+        </details>
+        <details class="fold" [open]="open().has('tables')" (toggle)="setOpen('tables', $event)">
+          <summary class="heading">
+            <h2>Table projects</h2>
+            <app-info-tip
+              (click)="$event.preventDefault()"
+              tipId="table-projects-info"
+              label="About table projects"
+              text="Random-table projects linked to the campaign: derived values roll their tables, and their NPC forms are offered in the creature library and + NPC, rolled anew for each NPC. Linking a project lets every GM of the campaign roll it. A campaign file doesn't carry the links: link the projects again after importing one."
+            />
+          </summary>
+          <app-campaign-table-projects-editor />
         </details>
         <details class="fold" [open]="open().has('tests')" (toggle)="setOpen('tests', $event)">
           <summary class="heading">

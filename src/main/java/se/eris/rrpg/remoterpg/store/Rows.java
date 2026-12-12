@@ -43,8 +43,9 @@ public final class Rows {
                                   String weaponStats) {
     }
 
+    /** A library creature: {@code formProjectId} and {@code formName} are the form it rolls, both null for none. */
     public record CampaignCreatureRow(UUID id, UUID sessionId, String name, String sheet, double size, String color,
-                                      UUID imageId) {
+                                      UUID imageId, UUID formProjectId, String formName) {
     }
 
     public record HitLocationTableRow(UUID id, UUID sessionId, String name, String rolls, int sortOrder,

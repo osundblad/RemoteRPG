@@ -6,8 +6,10 @@ import {
   CampaignSkill,
   CampaignStat,
   CampaignState,
+  CampaignTableProject,
   Creature,
   CreatureChanges,
+  CreatureForm,
   DerivedValue,
   DiscordOptions,
   DiscordPostResult,
@@ -354,6 +356,19 @@ export class CampaignApiService {
   /** GM: adds, changes and removes creatures of the library, and returns the library as stored. */
   saveCreatures(sessionId: string, changes: CreatureChanges): Observable<Creature[]> {
     return this.http.put<Creature[]>(`/api/sessions/${sessionId}/creatures`, changes);
+  }
+
+  /** GM: the table projects linked to the campaign, in order, with their tables' names and their forms. */
+  tableProjects(sessionId: string): Observable<CampaignTableProject[]> {
+    return this.http.get<CampaignTableProject[]>(`/api/sessions/${sessionId}/table-projects`);
+  }
+
+  /** GM: rolls a form of a table project linked to the campaign, {@code times} times: the texts it made. */
+  rollTableForm(sessionId: string, form: CreatureForm, times: number): Observable<string[]> {
+    return this.http.post<string[]>(
+      `/api/sessions/${sessionId}/table-projects/${form.projectId}/forms/${encodeURIComponent(form.name)}/roll`,
+      { times },
+    );
   }
 
   /** GM: the campaign's Discord channel, without its link, which only the server knows. */

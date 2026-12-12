@@ -342,7 +342,8 @@ button.fold:focus-visible {
     opacity: 1;
   }
 }
-button.small {
+button.small,
+a.button.small {
   padding: var(--space-xs) var(--space-sm);
   font-size: var(--text-sm);
 }

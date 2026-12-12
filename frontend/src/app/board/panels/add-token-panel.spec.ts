@@ -1,11 +1,20 @@
 import { TestBed } from '@angular/core/testing';
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardStore } from '../../core/board.store';
 import { CreatureLibrary } from '../../core/creature-library';
-import { Creature, ImportableToken, NewToken, Participant } from '../../core/models';
+import { npcForms } from '../../core/creatures';
+import {
+  CampaignTableProject,
+  Creature,
+  CreatureForm,
+  ImportableToken,
+  NewToken,
+  Participant,
+} from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
-import { AddTokenPanel } from './add-token-panel';
+import { provideRouter } from '@angular/router';
+import { AddTokenPanel, addedText } from './add-token-panel';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 
 const alice: Participant = {
@@ -395,6 +404,7 @@ describe('AddTokenPanel', () => {
       size: 2,
       color: '#556b2f',
       imageId: 'img-orc',
+      form: null,
     };
     const plain = { stats: {}, skills: {}, hp: { total: null, locations: {} } };
     const wolf: Creature = { ...orc, id: 'c2', name: 'Wolf', sheet: plain, size: 1 };
@@ -402,14 +412,33 @@ describe('AddTokenPanel', () => {
 
     function adding(
       creatures = [orc, wolf, ogre],
-      options: { recent?: string[]; isGm?: boolean } = {},
+      options: {
+        recent?: string[];
+        isGm?: boolean;
+        projects?: CampaignTableProject[];
+        rolls?: (form: CreatureForm, i: number) => string;
+      } = {},
     ) {
+      const projects = signal(options.projects ?? []);
+      let rolled = 0;
       const library = {
         creatures: signal(creatures),
         recent: signal(options.recent ?? []),
         load: vi.fn(async () => creatures),
         used: vi.fn(),
+        projects,
+        forms: computed(() => npcForms(projects())),
+        loadProjects: vi.fn(async () => projects()),
+        roll: vi.fn(async (form: CreatureForm, times: number) =>
+          Array.from({ length: times }, () => {
+            if (!options.rolls) {
+              throw new Error('No rolls');
+            }
+            return options.rolls(form, rolled++);
+          }),
+        ),
       };
+      TestBed.configureTestingModule({ providers: [provideRouter([])] });
       TestBed.overrideProvider(CreatureLibrary, { useValue: library });
       TestBed.overrideProvider(BoardStore, {
         useValue: {
@@ -614,6 +643,191 @@ describe('AddTokenPanel', () => {
       expect(root.querySelector('li.none')?.textContent).toContain(
         'No creatures yet. Right-click an NPC on the map and choose Save to library',
       );
+    });
+
+    describe('forms rolled each time', () => {
+      const orchForm = { projectId: 'p1', name: 'orch normal.yaml' };
+      const projects: CampaignTableProject[] = [
+        {
+          id: 'p1',
+          name: 'Drakar & Demoner',
+          tables: [],
+          forms: [
+            { name: 'orch normal.yaml', content: 'type: NPC\nname: Orch\n' },
+            { name: 'bandit.yaml', content: 'type: NPC\nname: ${$[namn]}\n' },
+          ],
+        },
+      ];
+      /** A sheet as the form fills it in: the i-th roll has STR 10 + i and 9 + i HP. */
+      const orch = (_: unknown, i: number) =>
+        `type: NPC\nname: Orch\nsize: 2\nstats:\n  STR: ${10 + i}\nhp:\n  total: ${9 + i}\n`;
+      const settle = async (fixture: { detectChanges(): void }) => {
+        await new Promise((resolve) => setTimeout(resolve));
+        fixture.detectChanges();
+      };
+      const pickForm = (made: ReturnType<typeof adding>, label: string) => {
+        if (!made.root.querySelector('[role=listbox]')) {
+          made.book()!.click();
+          made.fixture.detectChanges();
+        }
+        const option = [...made.root.querySelectorAll<HTMLElement>('li[role=option]')].find((li) =>
+          li.querySelector('.name')?.textContent?.trim().startsWith(label),
+        )!;
+        option.click();
+        made.fixture.detectChanges();
+      };
+
+      it("offers the linked projects' NPC forms under the creatures, never picked by typing their name", () => {
+        const { root, library, book, options, type, chip, fixture } = adding([orc], { projects });
+        expect(library.loadProjects).toHaveBeenCalled();
+        book()!.click();
+        fixture.detectChanges();
+        expect([...root.querySelectorAll('li.group')].map((g) => g.textContent?.trim())).toEqual([
+          'Library',
+          'Rolled each time',
+        ]);
+        expect(options()).toEqual(['Orc', 'orch normal', 'bandit']);
+        expect(
+          [...root.querySelectorAll('li[role=option] .more')].slice(1).map((m) => m.textContent),
+        ).toEqual(['→ Orch · Drakar & Demoner', 'Drakar & Demoner']);
+
+        type('Orch');
+        expect(options()).toEqual(['orch normal']); // by the name it gives
+        expect(chip()).toBeNull();
+        expect(library.roll).not.toHaveBeenCalled();
+      });
+
+      it('leaves out a form a creature of the library rolls, which adds it instead', async () => {
+        const chief: Creature = {
+          ...wolf,
+          id: 'c9',
+          name: 'Orch',
+          form: orchForm,
+          imageId: 'img-orch',
+        };
+        const made = adding([chief], { projects, rolls: orch });
+        made.book()!.click();
+        made.fixture.detectChanges();
+        expect(made.options()).toEqual(['Orch', 'bandit']);
+
+        made.type('Orch');
+        expect(made.chip()).toBe('Sheet: Orch (library, rolled each time)');
+        expect(made.library.roll).toHaveBeenCalledWith(orchForm, 1); // the sample
+        await settle(made.fixture);
+        made.add();
+        await settle(made.fixture);
+        expect(made.library.roll).toHaveBeenLastCalledWith(orchForm, 1);
+        expect(made.emitted).toMatchObject([
+          {
+            label: 'Orch',
+            imageId: 'img-orch',
+            sheet: null,
+            rolled: [{ name: 'Orch', sheet: { stats: { STR: 11 }, hp: { total: 10 } } }],
+          },
+        ]);
+        expect(made.library.used).toHaveBeenCalledWith('c9');
+        expect(made.chip()).toBe('Sheet: Orch (library, rolled each time)'); // to add more
+      });
+
+      it('picks a form: a sample is rolled, the name is for the NPCs, and each Add rolls them anew', async () => {
+        const made = adding([orc], { projects, rolls: orch });
+        const { root, name, chip, count, library, emitted, fixture } = made;
+        made.type('orch'); // no creature's name: the list offers the form
+        pickForm(made, 'orch normal');
+        expect(name.value).toBe('');
+        expect(name.placeholder).toBe('Orch');
+        expect(chip()).toBe('Rolled each time: orch normal (Drakar & Demoner)');
+        expect(root.querySelector('.chip')?.getAttribute('title')).toBe(
+          'Each Add rolls new NPCs from this form',
+        );
+        expect(library.roll).toHaveBeenCalledWith(orchForm, 1);
+        await settle(fixture);
+        expect(root.querySelector('.segment.picked')!.textContent!.trim()).toBe('2'); // its size
+        expect(root.textContent).toContain(
+          'Left empty, each NPC has the description its form rolls.',
+        );
+
+        count()!.value = '3';
+        count()!.dispatchEvent(new Event('input'));
+        made.add();
+        expect(root.textContent).toContain('Rolling...');
+        await settle(fixture);
+        expect(library.roll).toHaveBeenLastCalledWith(orchForm, 3);
+        expect(emitted).toMatchObject([
+          {
+            type: 'NPC',
+            label: '',
+            count: 3,
+            size: 2,
+            rolled: [
+              { name: 'Orch', sheet: { stats: { STR: 11 } } },
+              { name: 'Orch', sheet: { stats: { STR: 12 } } },
+              { name: 'Orch', sheet: { stats: { STR: 13 } } },
+            ],
+          },
+        ]);
+        expect(root.querySelector('p[role=status]')?.textContent?.trim()).toBe(
+          'Added Orch ×3, rolled from orch normal · HP 10–12.',
+        );
+        expect(chip()).toBe('Rolled each time: orch normal (Drakar & Demoner)');
+
+        made.type('Guard'); // a name of their own, which picks no creature
+        expect(chip()).toBe('Rolled each time: orch normal (Drakar & Demoner)');
+        expect(root.querySelector('[role=listbox]')).toBeNull();
+        made.add();
+        await settle(fixture);
+        expect(emitted[1]).toMatchObject({ label: 'Guard', count: 3 });
+        expect(emitted[1].rolled).toHaveLength(3);
+
+        (root.querySelector('button[aria-label="Drop the form"]') as HTMLButtonElement).click();
+        fixture.detectChanges();
+        expect(chip()).toBeNull();
+        made.add();
+        expect(emitted[2]).toMatchObject({ label: 'Guard', sheet: null });
+        expect(emitted[2].rolled).toBeUndefined();
+      });
+
+      it('says what is wrong with a form, with a link to it in Tables, and adds nothing', async () => {
+        const broken = adding([orc], { projects, rolls: () => '- a list' });
+        pickForm(broken, 'bandit');
+        await settle(broken.fixture);
+        const alert = () => broken.root.querySelector('p.problem[role=alert]');
+        expect(alert()?.textContent).toContain('bandit did not make a sheet: The file must list');
+        expect(alert()?.querySelector('a')?.getAttribute('href')).toBe('/generator/p1');
+        broken.add();
+        await settle(broken.fixture);
+        expect(broken.emitted).toEqual([]);
+        expect(alert()).not.toBeNull();
+      });
+
+      it('says when the server could not roll a form', async () => {
+        const failing = adding([orc], { projects });
+        pickForm(failing, 'orch normal');
+        await settle(failing.fixture);
+        expect(failing.root.querySelector('p.problem[role=alert]')?.textContent).toContain(
+          'Could not roll the form.',
+        );
+        failing.add();
+        await settle(failing.fixture);
+        expect(failing.emitted).toEqual([]);
+      });
+
+      it('sums up what an Add rolled', () => {
+        const npc = (name: string | null, total: number | null) => ({
+          name,
+          sheet: { stats: {}, skills: {}, hp: { total, locations: {} } },
+          description: null,
+        });
+        expect(addedText('', [npc('Orch', 9)], 'orch normal')).toBe(
+          'Added Orch, rolled from orch normal · HP 9.',
+        );
+        expect(addedText('', [npc('Ulf', 9), npc('Bo', 9)], 'bandit')).toBe(
+          'Added 2 NPCs, rolled from bandit · HP 9.',
+        );
+        expect(addedText('Guard', [npc(null, null), npc(null, null)], 'bandit')).toBe(
+          'Added Guard ×2, rolled from bandit.',
+        );
+      });
     });
 
     it('offers the library only to the GM adding NPCs', () => {
