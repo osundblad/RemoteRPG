@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { expandRange } from './range-names';
+import { expandRange, isRange } from './range-names';
+
+describe('isRange', () => {
+  it('tells the names of a range from the one name given', () => {
+    expect(isRange(expandRange('Orc [2-5]'), 'Orc [2-5]')).toBe(true);
+    expect(isRange(expandRange('Orc [3-3]'), 'Orc [3-3]')).toBe(true); // one name, but not the one given
+    expect(isRange(expandRange('Goblin'), ' Goblin ')).toBe(false);
+  });
+});
 
 describe('expandRange', () => {
   it('expands an ascending [n-m] range into one name per number', () => {

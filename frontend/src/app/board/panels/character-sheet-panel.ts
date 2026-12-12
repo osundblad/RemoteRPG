@@ -57,6 +57,7 @@ import {
 } from '../../core/sheet-yaml';
 import { tableOf } from '../../core/hit-tables';
 import { BoardActions } from '../../pages/board/board-actions';
+import { CreatureSaving } from '../creature-saving';
 import { DescriptionView } from '../description-view';
 import { Stepper } from '../../ui/stepper';
 import { errorText } from '../../core/api-error';
@@ -529,6 +530,17 @@ function hpKeyOf(row: HpRow): string {
           >
             <app-icon name="import" [size]="14" /> Upload
           </button>
+          @if (isGm() && token().type === 'NPC') {
+            <button
+              type="button"
+              class="small"
+              title="Keep this NPC's sheet and look in the creature library (Campaign › Creatures), with max HP, to add again from + NPC"
+              [disabled]="!sheet()"
+              (click)="saveToLibrary()"
+            >
+              <app-icon name="creatures" [size]="14" /> Save to library
+            </button>
+          }
         </div>
       }
     </fieldset>
@@ -586,6 +598,7 @@ function hpKeyOf(row: HpRow): string {
 export class CharacterSheetPanel {
   /** Loads and saves the sheet, and tells of changes to it made elsewhere. */
   private readonly actions = inject(BoardActions);
+  private readonly creatureSaving = inject(CreatureSaving);
   private readonly rings = inject(DifficultyRings);
 
   readonly token = input.required<Token>();
@@ -1043,8 +1056,22 @@ export class CharacterSheetPanel {
       this.skills(),
       this.hitPoints(),
       this.fields(),
+      { size: token.size ?? 1, color: token.color },
     );
     downloadText(sheetFileName(token.label), text);
+  }
+
+  /** GM: keeps the NPC in the creature library, its sheet as Download gives it (the form's while it is open). */
+  protected saveToLibrary(): void {
+    const saved = this.sheet();
+    if (!saved) {
+      return;
+    }
+    const d = this.draft();
+    void this.creatureSaving.saveToken(
+      this.token(),
+      d ? sheetOfDraft(d, saved, this.draftContext()) : saved,
+    );
   }
 
   protected async upload(files: File[]): Promise<void> {

@@ -176,7 +176,8 @@ touch screen, while it is selected):
 - **Eye (GM, NPCs only):** reveal the NPC to the players, or hide it again. New NPCs start hidden: players see
   neither the token on the board nor its row in their list, and the GM sees it dimmed. With fog of war on, a revealed
   NPC still only shows for the players while it is in their PCs' field of vision. The GM can also right-click the NPC
-  on the map (without dragging, which pans), which selects it, for **Show to players** or **Hide from players**.
+  on the map (without dragging, which pans), which selects it, for **Show to players** or **Hide from players**, or
+  **Save to library** (see [Creature library](#creature-library-gm)).
 - **Pencil:** open the token's editor below the list (and select the token). The GM gets it on every token, a player
   on the PCs they control. The pencil on the top right of the selected token's card, or a double-click on its name
   there, opens it too. Every change is saved as you make it; press **Done** (where the card's pencil was), press
@@ -189,7 +190,10 @@ pressed, and the add-token form while one of the buttons below opens it. For a P
 every one, a player their own PCs), **Sheet** opens its sheet in the **Sheet** section on the left, the one place sheets
 are shown: stats, skills, hit points, gear and weapons, laid out as the campaign's [panel layout](#sheet-layout-gm)
 says. What needs no form is changed right there: current HP and Heal, the − and + of stats, experience, gear and
-weapons on and off, weapons' durability; **Download** and **Upload** take the sheet as a file. A click on a stat's
+weapons on and off, weapons' durability; **Download** and **Upload** take the sheet as a file. A downloaded file also
+holds the token's size and color, which a PC/NPC made from it with **+ From file** takes; uploading a file onto a
+PC/NPC changes only its sheet. For an NPC the GM also gets **Save to library**, which keeps it in the
+[creature library](#creature-library-gm) to add again. A click on a stat's
 name, a skill's name or a weapon that is on rolls it in the Dice log (see [Rolling from a sheet](#rolling-from-a-sheet)). The section's heading
 is the PC/NPC's name, with two buttons: the window button opens the **full sheet** in a window of its own over the
 board, as the campaign's full layout lays it out; drag it by its title, resize it by its corner, and open several to
@@ -250,7 +254,9 @@ or how hurt Total HP is); elsewhere on the PC/NPC, its whole card.
   press it again or **Cancel** to close the form. Selecting a token also closes it. Players who may add PC tokens get **+ PC** only.
 - **Add a token (GM):** pick the type (PC or NPC), a name, its **Size (squares)** right below it, the controlling
   player (for PCs), a color and an optional picture, then **Add to board** (or press Enter in the name). To start from a sheet file
-  instead (its type, name, stats, skills and hit points), use **+ From file** beside **+ PC** and **+ NPC**. New PCs go on a free square of the map's
+  instead (its type, name, stats, skills and hit points, and the size and color it gives), use **+ From file** beside
+  **+ PC** and **+ NPC**; a file's picture comes only with a ZIP archive under Campaign › Creatures, so the form names it
+  under **Left out**. For an NPC the GM's name field also offers the [creature library](#creature-library-gm). New PCs go on a free square of the map's
   **PCs** placement area and new NPCs on one of its **NPCs** area (see **Placement areas** under [Maps](#maps)), never on top of a
   token already there; a full area goes on in the rows next to it. A big token takes as many free squares as it covers:
   the areas a map starts with are two squares high, so a 3 or 4 reaches into the rows beside them. When that is out of view, a notice at the bottom of
@@ -263,10 +269,13 @@ or how hurt Total HP is); elsewhere on the PC/NPC, its whole card.
   map background are always solid. Every color in the app, the object generator's too, is chosen with the same picker: a swatch
   showing the color (nothing written over it), which opens the palette's colors, a color area, a hue slider and a hex
   field.
-- **Add several NPCs at once (GM):** put a range like `[1-12]` in an NPC's name, for example `Orc [2-5]`, to add
-  one token per number: Orc 2, Orc 3, Orc 4 and Orc 5. They are spread out so they do not land on top of each
-  other. Ascending ranges up to 50 wide only; anything else is treated as a plain name. To exclude the numbers from the
-  name add a `!` before the range, for example `Orc[!1-3]`, to add all the NPCs with the name `Orc`.
+- **Add several NPCs at once (GM):** set **Count** under the name (1 to 50) to add that many, numbered on from the NPCs
+  of that name on the map: three Orcs on a map with Orc 4 are Orc 5, Orc 6 and Orc 7. A lone NPC keeps its name as
+  typed, and the next one added becomes Orc 2. Or put a range like `[1-12]` in an NPC's name, for example `Orc [2-5]`,
+  to add one token per number: Orc 2, Orc 3, Orc 4 and Orc 5 (a range sets how many, so **Count** is greyed out). They
+  are spread out so they do not land on top of each other. Ascending ranges up to 50 wide only; anything else is
+  treated as a plain name. To exclude the numbers from the name add a `!` before the range, for example `Orc[!1-3]`,
+  to add all the NPCs with the name `Orc`.
 - **Copy PCs/NPCs from other maps (GM):** press **+ From map** (after **+ NPC**; greyed out when other maps have
   nothing to copy; press it again to close). The **Copy from other maps** box takes the place of the token details or
   the add form: tick tokens that live on other maps and press **Copy to this map**. A token already on this map is not
@@ -803,6 +812,51 @@ weapons** there take YAML files and ZIP archives too; a name the sheet already h
 weapons are listed the same way as the library's: a line each (with a weapon's durability left, e.g. `3/12`, and "off"
 for a piece that is off) that opens when clicked, and boxes to remove several at once. A piece downloaded from a sheet
 is written as in the library, without whether it is on or how much durability is left.
+
+### Creature library (GM)
+
+The creature library keeps NPCs with their sheet and look (size, color, picture, description), to add again and
+again: the orcs of a campaign are filled in once. Only the GM sees it; it goes with the campaign file, not with the
+Game System file. A campaign keeps up to 200 creatures.
+
+**Saving one:** right-click an NPC on the map and choose **Save to library**, or press **Save to library** beside
+**Download** on its sheet (the form's values when **Edit sheet** is open). It is saved under its name without its
+number (Orc 3 is saved as Orc) and at full health: max HP, weapons at full durability, gear on or off as it was;
+states and wounds stay with the token. When the library has a creature of that name, a dialog asks whether to
+**Replace** it, **Save as…** another name, or **Cancel**. A creature's name can't end in a number, as the NPCs made
+from it are numbered after it. A notice at the bottom of the board says where it went.
+
+**Adding one:** in the **+ NPC** form, typing in **Name** lists the creatures whose name has the text in it, and the
+book at the end of the field lists them all, those used lately first. Pick one with a click, or with the arrow keys
+and Enter; Enter with none marked adds the name as typed. Typing a creature's whole name picks it too, also with a
+range (`Orc [2-5]`). A picked creature fills in the size, color, picture and description, and shows **Sheet: Orc
+(library)** under the name: each NPC added gets its own copy of the sheet, which changing the library leaves as it
+is. The chip's × adds plain NPCs instead (the look stays to change or keep). The creature stays picked after **Add to
+board**, so pressing it again adds more, numbered on; typing another name drops it. What the sheet has that the
+campaign no longer has (a stat, a hit location, an attribute) is named under **Left out** and not added.
+
+**Campaign › Creatures** lists the library by name, with each creature's picture and a line such as `2×2 · HP 18 ·
+3 weapons · 4 skills`; **Doesn't fit** marks one whose sheet has something the campaign no longer has. The search box
+shows the creatures whose name has the text in it. Click a creature to open it: change its name, size, picture,
+color and description, see its sheet as the campaign's full sheet shows it, press **Edit sheet** to change the sheet
+in the same form as on the board (**Done** takes it), or **Download creature** for a sheet file with its size and
+color. **New creature** starts one without a sheet. Tick creatures to **Delete** several; **Select all** ticks all
+those the search shows. **Upload creatures** reads sheet files (a PC's file makes a creature too) and ZIP archives of
+them with their pictures beside them; a creature with a name the library has replaces its sheet and look.
+**Download library** saves every creature as such a ZIP archive, to upload again here or in another campaign. In a
+Drakar & Demoner campaign **Add Drakar & Demoner creatures** adds the monsters that come with RemoteRPG (those the
+library does not have yet). Nothing is kept until **Save**; Save sends only what changed, so a creature saved from
+the board meanwhile stays.
+
+A sheet file gives the look of new tokens and creatures made from it after its name, all optional:
+
+```yaml
+type: NPC
+name: Orc
+size: 2           # squares across: 0.5, 1, 2, 3 or 4
+color: "#556b2f"  # #rrggbb or #rrggbbaa
+picture: Orc.png  # a picture beside the file in a ZIP archive
+```
 
 ### The Objects panel
 

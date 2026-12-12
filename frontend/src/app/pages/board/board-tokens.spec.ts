@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MapState, Token } from '../../core/models';
 import { importableTokens, tokenUpdate } from './board-tokens';
 import { base, newNpc, setupBoardCommands as setup } from '../../../testing/board-commands';
@@ -110,6 +110,51 @@ describe('BoardTokens', () => {
       { x: 35, y: 18 * 70 + 35 },
       { x: 35, y: 35 },
     ]);
+  });
+
+  it('numbers NPCs on from those of the map and those added lately, keeping a lone one as named', async () => {
+    const { tokens, store, maps, shownMap } = setup();
+    const add = (label: string, count?: number) =>
+      tokens.addToken({ ...newNpc, label, image: null, count });
+    const added = () => store.addToken.mock.calls.map(([t]) => t.label);
+
+    await add('Orc');
+    await add('Orc'); // the first is not on the map yet: it counts all the same
+    await add('Orc', 3);
+    expect(added()).toEqual(['Orc', 'Orc 2', 'Orc 3', 'Orc 4', 'Orc 5']);
+
+    store.addToken.mockClear();
+    maps.update(([first, ...rest]) => [
+      { ...first, tokens: [...first.tokens, { ...base, id: 'w', label: 'Wolf 4' }] },
+      ...rest,
+    ]);
+    await add('Wolf', 2);
+    await add('Rat [2-3]', 5); // a range sets how many
+    await add('Bat', 0);
+    await add('Orc 9'); // a number of its own stays
+    expect(added()).toEqual(['Wolf 5', 'Wolf 6', 'Rat 2', 'Rat 3', 'Bat', 'Orc 9']);
+
+    store.addToken.mockClear();
+    shownMap.set('m2'); // another map numbers its own
+    await add('Orc', 2);
+    expect(added()).toEqual(['Orc 1', 'Orc 2']);
+  });
+
+  it('adds at most 50 NPCs at once, and forgets those added lately after a while', async () => {
+    vi.useFakeTimers();
+    try {
+      const { tokens, store } = setup();
+      await tokens.addToken({ ...newNpc, label: 'Rat', image: null, count: 80 });
+      expect(store.addToken).toHaveBeenCalledTimes(50);
+      expect(store.addToken.mock.lastCall![0].label).toBe('Rat 50');
+
+      store.addToken.mockClear();
+      vi.advanceTimersByTime(10_001); // by now the server has told of those on the map
+      await tokens.addToken({ ...newNpc, label: 'Rat', image: null });
+      expect(store.addToken.mock.lastCall![0].label).toBe('Rat');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('puts a big new NPC on whole free squares of its area, sending its size', async () => {

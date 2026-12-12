@@ -549,4 +549,9 @@ export interface NewToken {
   sheet?: SheetInput | null;
   /** How many squares across each token added is; left out, 1. */
   size?: number;
+  /**
+   * How many NPCs to add, numbered on from those of the map (left out: 1); a range in the name sets it instead, and
+   * PCs are added one at a time.
+   */
+  count?: number;
 }

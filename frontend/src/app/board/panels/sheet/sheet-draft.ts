@@ -228,6 +228,30 @@ export function sheetOfDraft(
   };
 }
 
+/** A sheet with no values, for a character that has none yet (e.g. a creature of the library being made). */
+export function emptySheet(id: string): CharacterSheet {
+  return { characterId: id, tokenIds: [id], stats: [], skills: [], total: null, locations: [] };
+}
+
+/**
+ * A file's values as a sheet of the campaign, at full health, e.g. a library creature's to show or download: what
+ * the campaign has no stat or hit location for is left out. It has no derived values, which the server works out.
+ */
+export function sheetOfInput(input: SheetInput, id: string, context: DraftContext): CharacterSheet {
+  const d = draftOfInput(input, draftOfSheet(emptySheet(id)), context);
+  // As saved with the input's hit points, so a Total HP or hit location the campaign does not track is kept too.
+  const total = sheetValue(d.total);
+  const saved: CharacterSheet = {
+    ...emptySheet(id),
+    total: total === null ? null : { max: total, current: total },
+    locations: Object.entries(d.locations).flatMap(([locationId, text]) => {
+      const max = sheetValue(text);
+      return max === null ? [] : [{ locationId, max, current: max }];
+    }),
+  };
+  return sheetOfDraft(d, saved, context);
+}
+
 /**
  * A file's values as the form's, matched to the campaign's stats and hit locations. A file without held experience
  * leaves what the form held in the skills it still has.

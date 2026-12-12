@@ -18,6 +18,7 @@ import { discordSettings } from '../../testing/discord';
 
 import { BoardSocketService, ConnectionState, SocketHandlers } from '../core/board-socket.service';
 import { BoardStore } from '../core/board.store';
+import { CreatureSaving } from '../board/creature-saving';
 import { SettingsService } from '../core/settings.service';
 import { BoardEvent, BoardSnapshot, Handout, SessionInfo } from '../core/models';
 import { setTabParticipant } from '../core/tab-login';
@@ -266,6 +267,39 @@ describe('BoardPage wiring', () => {
     setTabParticipant(null);
     localStorage.clear();
     sessionStorage.clear();
+  });
+
+  it('shows what came of a Save to library, and asks before replacing a creature of the name', async () => {
+    const orc = {
+      id: 'c1',
+      name: 'Orc',
+      sheet: { stats: {}, skills: {}, hp: { total: null, locations: {} } },
+      size: 1,
+      color: '#000000',
+      imageId: null,
+    };
+    const saved: unknown[] = [];
+    const { fixture, root, dialogs, confirm } = await setup({
+      saveCreatures: (_sessionId: string, changes: unknown) => {
+        saved.push(changes);
+        return of([orc]);
+      },
+    });
+    const saving = TestBed.inject(CreatureSaving);
+
+    saving.clash.set({ creature: { ...orc, id: null }, existing: orc });
+    fixture.detectChanges();
+    expect(dialogs()).toContain('Replace Orc in the library?');
+    confirm('Replace');
+    await new Promise((resolve) => setTimeout(resolve)); // the library saved
+    fixture.detectChanges();
+
+    expect(saved).toEqual([{ saved: [orc], removed: [] }]);
+    expect(dialogs()).not.toContain('Replace Orc');
+    expect(root.querySelector('.board-notices')?.textContent).toContain(
+      'Saved Orc to the creature library (Campaign › Creatures).',
+    );
+    saving.notice.clear();
   });
 
   it("centres the board's view on a PC/NPC from the side panel's list", async () => {

@@ -13,6 +13,7 @@ record ListNoun(String one, String many, String label) {
     static final ListNoun SKILL = new ListNoun("skill and group", "skills", "Skill and group");
     static final ListNoun STATE = new ListNoun("state", "states", "State");
     static final ListNoun GEAR = new ListNoun("piece of gear", "pieces of gear", "Gear");
+    static final ListNoun CREATURE = new ListNoun("creature", "creatures", "Creature");
     static final ListNoun TABLE = new ListNoun("hit location table", "hit location tables", "Hit location table");
     static final ListNoun LOCATION = new ListNoun("hit location", "hit locations", "Hit location");
     static final ListNoun ROLL = new ListNoun("hit roll", "hit rolls", "Hit roll");

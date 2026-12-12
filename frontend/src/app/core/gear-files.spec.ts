@@ -3,7 +3,15 @@ import closeYaml from '../../../../src/test/resources/data/Drakar & Demoner/gear
 };
 import { beforeAll, describe, expect, it } from 'vitest';
 import { deflatedZip, oneFileEach } from '../../testing/zip';
-import { fileData, gearMatches, mergeByName, readGearFiles, readZip } from './gear-files';
+import {
+  fileData,
+  gearMatches,
+  mergeByName,
+  readGearFiles,
+  readZip,
+  readZipBytes,
+} from './gear-files';
+import { zip } from '../objects/zip-writer';
 import { CampaignStat, Gear } from './models';
 
 const stats: CampaignStat[] = [{ id: 's1', name: 'Charisma', abbreviation: 'CHA' }];
@@ -32,6 +40,18 @@ describe('readZip', () => {
       'Stridsyxa: { damage: "1T8+2{skadebonus}"',
     );
     expect(entries.get('närstridsvapen/knogjärn-stålhätta.yaml')).toContain('Knogjärn/stålhätta');
+  });
+
+  it('reads the entries as they are with readZipBytes, pictures too', async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 255, 128]);
+    const archive = zip([
+      { path: 'Orc.yaml', data: utf8.encode('name: Orc\n') },
+      { path: 'Orc.png', data: png },
+    ]);
+    const entries = await readZipBytes(archive);
+    expect([...entries.keys()]).toEqual(['Orc.yaml', 'Orc.png']);
+    expect([...entries.get('Orc.png')!]).toEqual([...png]);
+    expect((await readZip(archive)).get('Orc.yaml')).toBe('name: Orc\n');
   });
 
   it('refuses what is not an archive', async () => {

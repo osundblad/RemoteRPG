@@ -523,6 +523,15 @@ export const ICONS = {
     ],
     circles: [{ cx: 9, cy: 7, r: 4 }],
   },
+  /** A closed book with claw marks: the creature library of NPCs to add again. */
+  creatures: {
+    paths: [
+      'M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20',
+      'M10 6.5 9 11',
+      'M13 6.5 12 11',
+      'M16 6.5 15 11',
+    ],
+  },
   /** An open book: the rules of the game. */
   rules: {
     paths: [

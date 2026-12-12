@@ -5,6 +5,7 @@ import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.BackgroundDesign;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.CampaignCreature;
 import se.eris.rrpg.remoterpg.domain.Handout;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
@@ -14,6 +15,7 @@ import se.eris.rrpg.remoterpg.dto.MapDto;
 import se.eris.rrpg.remoterpg.repository.BackgroundDesignRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.CampaignCreatureRepository;
 import se.eris.rrpg.remoterpg.repository.HandoutRepository;
 import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
@@ -28,7 +30,8 @@ import java.util.UUID;
 
 /**
  * Everything of a campaign that shows one of its pictures by its id: the maps' backgrounds, the tokens, the objects (and
- * their overhead pictures), the floors, the handouts, and the campaign's own picture; and the background designs, which keep the
+ * their overhead pictures), the floors, the handouts, the creature library and the campaign's own picture; and the
+ * background designs, which keep the
  * picture they made last. None of these has a foreign key to the picture, so this is the one place that knows them all:
  * whether a picture is still used, before it is deleted, and pointing them all at another picture, when duplicates
  * are merged. Maps, tokens, objects and floors are read from the play state, as the transaction sees it (the tokens',
@@ -46,11 +49,13 @@ public class ImageReferences {
     private final GameSessionRepository sessions;
     private final HandoutRepository handouts;
     private final HandoutCommands handoutCommands;
+    private final CampaignCreatureRepository creatures;
 
     public ImageReferences(GameMapRepository maps, TokenRepository tokens, MapObjectRepository objects,
                            MapFloorRepository floors, BackgroundDesignRepository designs,
                            GameSessionRepository sessions, HandoutRepository handouts,
-                           HandoutCommands handoutCommands) {
+                           HandoutCommands handoutCommands, CampaignCreatureRepository creatures) {
+        this.creatures = creatures;
         this.handouts = handouts;
         this.handoutCommands = handoutCommands;
         this.maps = maps;
@@ -62,11 +67,12 @@ public class ImageReferences {
     }
 
     /** What of a campaign shows a picture, by kind. */
-    public record Uses(long maps, long tokens, long objects, long floors, long handouts, boolean campaign) {
+    public record Uses(long maps, long tokens, long objects, long floors, long handouts, long creatures,
+                       boolean campaign) {
 
         /** Whether anything shows it. */
         public boolean any() {
-            return maps + tokens + objects + floors + handouts > 0 || campaign;
+            return maps + tokens + objects + floors + handouts + creatures > 0 || campaign;
         }
 
         /**
@@ -80,6 +86,7 @@ public class ImageReferences {
             count(parts, objects, "object");
             count(parts, floors, "floor");
             count(parts, handouts, "handout");
+            count(parts, creatures, "library creature");
             if (parts.isEmpty()) {
                 return "Used as the campaign's picture: choose another first";
             }
@@ -88,7 +95,7 @@ public class ImageReferences {
             }
             String what = parts.size() == 1 ? parts.getFirst()
                     : String.join(", ", parts.subList(0, parts.size() - 1)) + " and " + parts.getLast();
-            boolean one = maps + tokens + objects + floors + handouts + (campaign ? 1 : 0) == 1;
+            boolean one = maps + tokens + objects + floors + handouts + creatures + (campaign ? 1 : 0) == 1;
             return "Used by " + what + ": change or delete " + (one ? "it" : "them") + " first";
         }
 
@@ -108,6 +115,7 @@ public class ImageReferences {
                 objects.findAllBySessionId(sessionId).stream().filter(o -> shows(o, imageId)).count(),
                 floors.countByImageId(sessionId, imageId),
                 handouts.findBySessionId(sessionId).stream().filter(h -> imageId.equals(h.getImageId())).count(),
+                creatures.findBySessionId(sessionId).stream().filter(c -> imageId.equals(c.getImageId())).count(),
                 imageId.equals(session.getRules().campaignImageId()));
     }
 
@@ -177,6 +185,13 @@ public class ImageReferences {
             if (to != null) {
                 handout.setImageId(to);
                 events.add(handoutCommands.changed(handouts.save(handout), handoutCommands.readers(handout)));
+            }
+        }
+        for (CampaignCreature creature : creatures.findBySessionId(sessionId)) {
+            UUID to = to(replaced, creature.getImageId());
+            if (to != null) {
+                creature.setImageId(to);
+                creatures.save(creature);
             }
         }
         GameSession session = sessions.require(sessionId);

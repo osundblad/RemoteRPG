@@ -9,6 +9,7 @@ import se.eris.rrpg.remoterpg.domain.MapRules;
 import se.eris.rrpg.remoterpg.domain.RollRange;
 import se.eris.rrpg.remoterpg.domain.SheetData;
 import se.eris.rrpg.remoterpg.domain.WeaponStats;
+import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
 import tools.jackson.databind.JavaType;
 import tools.jackson.databind.json.JsonMapper;
@@ -49,6 +50,10 @@ public final class JsonColumn<T> {
     public static final JsonColumn<MapRules> MAP_RULES = withDefault(MapRules.class, MapRules.DEFAULT);
     /** A map's fight; null (no fight) stays null. */
     public static final JsonColumn<Combat> COMBAT = nullable(Combat.class);
+
+    /** A library creature's sheet, as a sheet file gives it; never written as null, and null or blank is empty. */
+    public static final JsonColumn<SheetInput> SHEET_INPUT = withDefault(SheetInput.class,
+            new SheetInput(null, null, null, null, null, null, null, null, null));
 
     /** A hit location table's hit rolls; none is written as an empty list. */
     public static final JsonColumn<List<HitRoll>> HIT_ROLLS = listOf(HitRoll.class);

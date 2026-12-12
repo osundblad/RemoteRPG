@@ -12,9 +12,11 @@ import {
   draftOfSheet,
   editedLocations,
   editsTotal,
+  emptySheet,
   inputOf,
   SheetDraft,
   sheetOfDraft,
+  sheetOfInput,
 } from './sheet-draft';
 
 const stats: CampaignStat[] = [
@@ -302,5 +304,53 @@ describe('draftOfInput', () => {
     expect(read().weapons).toEqual([
       expect.objectContaining({ name: 'Sword', damage: '1D10', durability: 3, durabilityMax: 20 }),
     ]);
+  });
+});
+
+describe('a sheet file as a sheet', () => {
+  it('starts a character without values', () => {
+    expect(emptySheet('x')).toEqual({
+      characterId: 'x',
+      tokenIds: ['x'],
+      stats: [],
+      skills: [],
+      total: null,
+      locations: [],
+    });
+  });
+
+  it("is the campaign's sheet at full health, leaving out what the campaign has not", () => {
+    const sheet = sheetOfInput(
+      {
+        stats: { str: 12, LUCK: 3 },
+        skills: { Axe: 40 },
+        hp: { total: 11, table: 'Beast', locations: { '1': 4, Tail: 2 }, locationAp: { Legs: 1 } },
+        description: 'Grumpy',
+      },
+      'creature-1',
+      context,
+    );
+    expect(sheet).toMatchObject({
+      characterId: 'creature-1',
+      tokenIds: ['creature-1'],
+      stats: [{ statId: 's1', value: 12 }],
+      skills: [{ name: 'Axe', value: 40, experience: 0, heldExperience: null }],
+      total: { max: 11, current: 11 },
+      locations: [{ locationId: 'b1', max: 4, current: 4, ap: 1 }],
+      tableId: 'beast',
+      description: 'Grumpy',
+    });
+    expect(sheet.values).toBeUndefined(); // the server works them out
+  });
+
+  it("keeps the hit points the input has where the campaign doesn't track them", () => {
+    const untracked = { ...hitPoints, enabled: false, totalHpUsed: false, hitLocationsUsed: false };
+    const sheet = sheetOfInput(
+      { stats: {}, skills: {}, hp: { total: 11, locations: { Head: 3 } } },
+      'creature-1',
+      { ...context, hitPoints: untracked },
+    );
+    expect(sheet.total).toEqual({ max: 11, current: 11 });
+    expect(sheet.locations).toEqual([{ locationId: 'l1', max: 3, current: 3, ap: 0 }]);
   });
 });

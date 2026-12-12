@@ -1,0 +1,117 @@
+import { inject, Injectable, signal } from '@angular/core';
+import { BoardStore } from '../core/board.store';
+import { SheetCommands } from '../core/commands/sheet-commands';
+import { errorText } from '../core/api-error';
+import { CreatureLibrary } from '../core/creature-library';
+import { creatureNamed, libraryName, MAX_CREATURE_NAME } from '../core/creatures';
+import { FadingMessage } from '../core/fading-message';
+import { CharacterSheet, Creature, Token } from '../core/models';
+import { sheetFromYaml, sheetToYaml } from '../core/sheet-yaml';
+
+/** A creature to save under a name the library has already: replace that one, or save it under another name. */
+export interface CreatureClash {
+  creature: Creature;
+  existing: Creature;
+}
+
+/**
+ * Save to library (GM): keeps a PC's or NPC's sheet and look in the campaign's creature library, under its name
+ * without its number ("Orc 3" is saved as Orc). The sheet is saved as Download writes it, at full health: max HP
+ * only, weapons at full durability, gear on or off as it is; states and wounds stay with the token. When the library
+ * has a creature of that name, {@link clash} asks whether to replace it or save under another name.
+ */
+@Injectable({ providedIn: 'root' })
+export class CreatureSaving {
+  private readonly store = inject(BoardStore);
+  private readonly sheets = inject(SheetCommands);
+  private readonly library = inject(CreatureLibrary);
+
+  /** The creature waiting for an answer about the one of its name, shown as a dialog on the board. */
+  readonly clash = signal<CreatureClash | null>(null);
+  /** What came of the last save, at the foot of the board. */
+  readonly notice = new FadingMessage();
+
+  /**
+   * Saves the token as a creature: with its sheet as the panel shows it, or as the server has it when not given
+   * (from the token's menu on the board).
+   */
+  async saveToken(token: Token, sheet?: CharacterSheet | null): Promise<void> {
+    try {
+      const shown = sheet ?? (await this.sheets.loadSheet(token.id));
+      const creature = this.creatureOf(token, shown);
+      const existing = creatureNamed(await this.library.load(), creature.name);
+      if (existing) {
+        this.clash.set({ creature, existing });
+        return;
+      }
+      await this.write(creature);
+    } catch (e) {
+      this.notice.show(errorText(e, `Could not save ${libraryName(token.label)} to the library.`));
+    }
+  }
+
+  /** Replaces the library's creature of the same name with the one waiting. */
+  replace(): Promise<void> {
+    const clash = this.clash();
+    this.clash.set(null);
+    return clash ? this.write({ ...clash.creature, id: clash.existing.id }) : Promise.resolve();
+  }
+
+  /** Saves the creature waiting under another name; rejects with why the name is not taken, the dialog staying. */
+  async saveAs(name: string): Promise<void> {
+    const clash = this.clash();
+    if (!clash) {
+      return;
+    }
+    const creature = { ...clash.creature, name: name.trim() };
+    await this.library.save({ saved: [creature], removed: [] });
+    this.clash.set(null);
+    this.saved(creature.name);
+  }
+
+  /** Drops the creature waiting. */
+  cancel(): void {
+    this.clash.set(null);
+  }
+
+  private async write(creature: Creature): Promise<void> {
+    try {
+      await this.library.save({ saved: [creature], removed: [] });
+      this.saved(creature.name);
+    } catch (e) {
+      this.notice.show(errorText(e, `Could not save ${creature.name} to the library.`));
+    }
+  }
+
+  private saved(name: string): void {
+    this.notice.show(`Saved ${name} to the creature library (Campaign › Creatures).`);
+  }
+
+  /** The token as a creature: its sheet written as a sheet file and read back, so as Download gives it. */
+  private creatureOf(token: Token, sheet: CharacterSheet): Creature {
+    const board = this.store.board();
+    // A token's name may be longer than a creature's: the end is cut off.
+    const name = libraryName(token.label).slice(0, MAX_CREATURE_NAME).trim();
+    const read = board
+      ? sheetFromYaml(
+          sheetToYaml(
+            token.type,
+            name,
+            sheet,
+            board.stats,
+            board.skills,
+            board.hitPoints,
+            board.fields ?? [],
+          ),
+        )
+      : null;
+    return {
+      id: null,
+      name,
+      sheet: read?.ok ? read.sheet : { stats: {}, skills: {}, hp: { total: null, locations: {} } },
+      size: token.size ?? 1,
+      color: token.color,
+      imageId: token.imageId ?? null,
+    };
+  }
+}

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.store;
 
+import se.eris.rrpg.remoterpg.domain.CampaignCreature;
 import se.eris.rrpg.remoterpg.domain.CampaignGear;
 import se.eris.rrpg.remoterpg.domain.CampaignSkill;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
@@ -29,6 +30,7 @@ import se.eris.rrpg.remoterpg.domain.WallCap;
 import se.eris.rrpg.remoterpg.domain.WallThickness;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto.Box;
 import se.eris.rrpg.remoterpg.store.Kind.Policy;
+import se.eris.rrpg.remoterpg.store.Rows.CampaignCreatureRow;
 import se.eris.rrpg.remoterpg.store.Rows.CampaignGearRow;
 import se.eris.rrpg.remoterpg.store.Rows.CampaignSkillRow;
 import se.eris.rrpg.remoterpg.store.Rows.CampaignStatRow;
@@ -205,6 +207,26 @@ public final class Kinds {
                 g.setSortOrder(row.sortOrder());
                 g.setWeapon(JsonColumn.WEAPON.read(row.weaponStats()));
                 return g;
+            });
+
+    /** The creature library's NPCs, written in the committing transaction as the gear library is. */
+    public static final Kind<CampaignCreature> CAMPAIGN_CREATURE = new Kind<>("creature", CampaignCreature.class,
+            RowTable.of("campaign_creature", CampaignCreatureRow.class, "id"), List.of(), Policy.IMMEDIATE,
+            "session_id", "session_id", CampaignCreature::getId, CampaignCreature::getSessionId,
+            CampaignCreature::getSessionId,
+            c -> Stored.of(new CampaignCreatureRow(c.getId(), c.getSessionId(), c.getName(),
+                    JsonColumn.SHEET_INPUT.write(c.getSheet()), c.getSize(), c.getColor(), c.getImageId())),
+            stored -> {
+                CampaignCreatureRow row = (CampaignCreatureRow) stored.row();
+                CampaignCreature c = new CampaignCreature();
+                c.setId(row.id());
+                c.setSessionId(row.sessionId());
+                c.setName(row.name());
+                c.setSheet(JsonColumn.SHEET_INPUT.read(row.sheet()));
+                c.setSize(row.size());
+                c.setColor(row.color());
+                c.setImageId(row.imageId());
+                return c;
             });
 
     public static final Kind<HitLocationTable> HIT_LOCATION_TABLE = new Kind<>("hit location table",
@@ -503,8 +525,8 @@ public final class Kinds {
 
     /** Every kind, a thing's before those of the things that point at it. */
     public static final List<Kind<?>> ALL = List.of(GAME_SESSION, PARTICIPANT, GAME_MAP, CAMPAIGN_STATE,
-            CAMPAIGN_SKILL, CAMPAIGN_STAT, CAMPAIGN_GEAR, HIT_LOCATION_TABLE, HIT_LOCATION, CHARACTER_SHEET, TOKEN,
-            WALL, MAP_OBJECT, MAP_FLOOR, STROKE, NOTE, FOG_STATE, HANDOUT);
+            CAMPAIGN_SKILL, CAMPAIGN_STAT, CAMPAIGN_GEAR, CAMPAIGN_CREATURE, HIT_LOCATION_TABLE, HIT_LOCATION,
+            CHARACTER_SHEET, TOKEN, WALL, MAP_OBJECT, MAP_FLOOR, STROKE, NOTE, FOG_STATE, HANDOUT);
 
     /** The kind whose ids a thing of this kind is known by: the map's for the fog, which is kept per map. */
     public static Kind<?> idKind(Kind<?> kind) {

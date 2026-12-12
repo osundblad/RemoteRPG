@@ -51,7 +51,8 @@ import java.util.UUID;
  * archives made before campaigns had a picture. {@code tests} is how the tests rolled from the sheets are rolled and
  * judged, missing (the defaults) from archives made before sheets could roll. {@code distances} is how long a square
  * is and how its diagonals count, missing (the defaults) from archives made before the ruler. {@code handouts} are the
- * campaign's handouts, missing (none) from archives made before handouts.
+ * campaign's handouts, missing (none) from archives made before handouts. {@code creatures} is the creature library,
+ * missing (none) from archives made before it.
  */
 public record CampaignArchive(
         int formatVersion,
@@ -83,7 +84,8 @@ public record CampaignArchive(
         UUID campaignImageId,
         TestRules tests,
         Distances distances,
-        List<HandoutEntry> handouts) {
+        List<HandoutEntry> handouts,
+        List<CreatureEntry> creatures) {
 
     public static final int FORMAT_VERSION = 1;
 
@@ -333,6 +335,13 @@ public record CampaignArchive(
      */
     public record HandoutEntry(String title, String playerText, String gmText, UUID imageId, boolean revealed,
                                boolean toAll, Instant shownAt, Instant createdAt) {
+    }
+
+    /**
+     * A creature of the library: its sheet as a sheet file gives it, and its tokens' size in squares, color and
+     * picture ({@code imageId} among the archive's images, null: none).
+     */
+    public record CreatureEntry(String name, SheetInput sheet, Double size, String color, UUID imageId) {
     }
 
     public record NoteEntry(String title, String playerText, String gmText, double x, double y, boolean revealed,

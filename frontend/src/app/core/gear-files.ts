@@ -28,6 +28,16 @@ export async function fileData(files: Iterable<File>): Promise<GearFileData[]> {
 
 /** The entries of a ZIP archive by name, as text: stored or deflated, the methods archives use. */
 export async function readZip(bytes: Uint8Array): Promise<Map<string, string>> {
+  const utf8 = new TextDecoder();
+  const files = new Map<string, string>();
+  for (const [name, content] of await readZipBytes(bytes)) {
+    files.set(name, utf8.decode(content));
+  }
+  return files;
+}
+
+/** The entries of a ZIP archive by name, as they are (e.g. pictures): stored or deflated. */
+export async function readZipBytes(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let end = bytes.length - 22;
   while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) {
@@ -38,7 +48,7 @@ export async function readZip(bytes: Uint8Array): Promise<Map<string, string>> {
   }
   const count = view.getUint16(end + 10, true);
   let entry = view.getUint32(end + 16, true);
-  const files = new Map<string, string>();
+  const files = new Map<string, Uint8Array>();
   const utf8 = new TextDecoder();
   for (let i = 0; i < count; i++) {
     if (view.getUint32(entry, true) !== 0x02014b50) {
@@ -69,7 +79,7 @@ export async function readZip(bytes: Uint8Array): Promise<Map<string, string>> {
               }).pipeThrough(new DecompressionStream('deflate-raw')),
             ).arrayBuffer(),
           );
-    files.set(name, utf8.decode(content));
+    files.set(name, content);
     entry += 46 + nameLength + extraLength + commentLength;
   }
   return files;

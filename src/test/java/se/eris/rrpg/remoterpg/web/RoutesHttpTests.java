@@ -160,6 +160,7 @@ class RoutesHttpTests {
             "GET /api/sessions/{sessionId}/maps/{mapId}/background-design",
             "PUT /api/sessions/{sessionId}/maps/{mapId}/background-design",
             "GET /api/sessions/{sessionId}/board",
+            "GET /api/sessions/{sessionId}/creatures",
             "GET /api/sessions/{sessionId}/discord",
             "GET /api/sessions/{sessionId}/images",
             "GET /api/sessions/{sessionId}/images/{imageId}",
@@ -182,6 +183,7 @@ class RoutesHttpTests {
             "POST /api/sessions/{sessionId}/maps/{mapId}/vtt/import",
             "POST /api/sessions/{sessionId}/members",
             "POST /api/sessions/{sessionId}/participants/{participantId}/rejoin-key",
+            "PUT /api/sessions/{sessionId}/creatures",
             "PUT /api/sessions/{sessionId}/discord",
             "PUT /api/sessions/{sessionId}/discord/options",
             "PUT /api/sessions/{sessionId}/distances",
@@ -298,7 +300,7 @@ class RoutesHttpTests {
     @Test
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
-        assertThat(ROUTES).hasSize(119).containsAll(OPEN);
+        assertThat(ROUTES).hasSize(121).containsAll(OPEN);
     }
 
     /**
@@ -434,6 +436,27 @@ class RoutesHttpTests {
             assertThat(mvc.perform(MockMvcRequestBuilders.post(newJoinCode).with(xsrfToken())
                     .cookie(gm.cookies()))
                     .andReturn().getResponse().getStatus()).isEqualTo(200);
+        }
+
+        /** The creature library is the GM's: a player neither reads nor changes it, the GM does both. */
+        @Test
+        void isRefusedTheCreatureLibrary_whichItsGameMasterKeeps() throws Exception {
+            String creatures = "/api/sessions/" + gm.sessionId() + "/creatures";
+            String orc = "{\"saved\":[{\"name\":\"Orc\",\"color\":\"#556b2f\"}],\"removed\":[]}";
+
+            assertRefused(MockMvcRequestBuilders.get(creatures).cookie(player.cookies()),
+                    "Only the game master can do that");
+            assertRefused(json(MockMvcRequestBuilders.put(creatures), orc).cookie(player.cookies()),
+                    "Only the game master can do that");
+
+            MvcResult saved = mvc.perform(json(MockMvcRequestBuilders.put(creatures), orc).with(xsrfToken())
+                    .cookie(gm.cookies())).andReturn();
+            assertThat(saved.getResponse().getStatus()).isEqualTo(200);
+            JsonNode library = json.readTree(mvc.perform(MockMvcRequestBuilders.get(creatures).cookie(gm.cookies()))
+                    .andReturn().getResponse().getContentAsString());
+            assertThat(library).hasSize(1);
+            assertThat(library.get(0).get("name").asString()).isEqualTo("Orc");
+            assertThat(library.get(0).get("size").asDouble()).isEqualTo(1);
         }
 
         @Test

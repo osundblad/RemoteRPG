@@ -36,6 +36,17 @@ describe('TokenMenu', () => {
     expect(closed()).toBe(2);
   });
 
+  it('saves the NPC to the creature library, under its reveal choice', () => {
+    const { root, item, chosen, closed } = create();
+    expect([...root.querySelectorAll('[role=menuitem]')].map((b) => b.textContent?.trim())).toEqual(
+      ['Show to players', 'Save to library'],
+    );
+    expect(item('Save to library')!.title).toContain('Campaign › Creatures');
+    item('Save to library')!.click();
+    expect(chosen).toEqual(['library']);
+    expect(closed()).toBe(1);
+  });
+
   it('closes on Escape and on a press beside it', () => {
     const { root, closed } = create();
     root
@@ -57,7 +68,7 @@ describe('TokenMenu', () => {
     fixture.componentRef.setInput('x', 990);
     fixture.componentRef.setInput('y', 590);
     fixture.detectChanges();
-    expect([menu.style.left, menu.style.top]).toEqual(['810px', '556px']);
+    expect([menu.style.left, menu.style.top]).toEqual(['810px', '516px']);
   });
 
   it('is named after the NPC, and its item takes the focus', async () => {

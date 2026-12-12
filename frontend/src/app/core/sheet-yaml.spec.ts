@@ -103,6 +103,7 @@ describe('sheet files', () => {
         hp: { total: 15, locations: { '1': 4, '7': 5 } },
         description: 'Guards the **gate**\n\n- smelly',
       },
+      look: {},
       ignored: [],
     });
   });
@@ -248,6 +249,7 @@ describe('sheet files', () => {
         hp: { total: null, locations: {} },
         description: '',
       },
+      look: {},
       ignored: [],
     });
     const noHp = sheetToYaml('PC', 'Me', empty, [], [], { ...hitPoints, enabled: false });
@@ -260,6 +262,7 @@ describe('sheet files', () => {
       type: null,
       name: 'Pip',
       sheet: { stats: { str: 9 }, skills: {}, hp: { total: null, locations: {} } },
+      look: {},
       ignored: [],
     });
   });
@@ -273,6 +276,7 @@ describe('sheet files', () => {
       type: null,
       name: null,
       sheet: { stats: { POW: 12 }, skills: {}, hp: { total: null, locations: {} } },
+      look: {},
       ignored: ['spells', 'type DRAGON', 'CON 2.5', 'hp arms', 'total -1'],
     });
     expect(sheetFromYaml('stats: lots\n')).toMatchObject({ ok: true, ignored: ['stats'] });
@@ -285,6 +289,49 @@ describe('sheet files', () => {
       problems: ['The file must list type, name, stats, skills and hp.'],
     });
     expect(sheetFromYaml('stats: [unclosed').ok).toBe(false);
+  });
+
+  it('read the look of new tokens, leaving out a size there is not and a color that is no color', () => {
+    const read = sheetFromYaml(
+      'name: Troll\nsize: 2\ncolor: "#556B2F"\npicture: trolls/Troll.png\nstats:\n',
+    );
+    expect(read).toMatchObject({
+      ok: true,
+      look: { size: 2, color: '#556b2f', picture: 'trolls/Troll.png' },
+      ignored: [],
+    });
+    expect(sheetFromYaml('size: 0.5\ncolor: "#11223344"\n')).toMatchObject({
+      look: { size: 0.5, color: '#11223344' },
+    });
+    expect(sheetFromYaml('size: 5\ncolor: green\npicture: [a]\n')).toMatchObject({
+      look: {},
+      ignored: ['size 5', 'color green', 'picture ["a"]'],
+    });
+    expect(sheetFromYaml('size:\ncolor:\npicture:\n')).toMatchObject({ look: {}, ignored: [] });
+  });
+
+  it('write the look after the name: a size other than 1, the color, and a picture only when given', () => {
+    const sheet: CharacterSheet = {
+      characterId: 'c',
+      tokenIds: ['t'],
+      stats: [],
+      skills: [],
+      total: null,
+      locations: [],
+    };
+    const off = { ...hitPoints, enabled: false };
+    expect(sheetToYaml('NPC', 'Troll', sheet, [], [], off, [], { size: 2, color: '#556b2f' })).toBe(
+      'type: NPC\nname: Troll\nsize: 2\ncolor: "#556b2f"\ndescription:\nstats:\nskills:\nhp:\n',
+    );
+    const text = sheetToYaml('NPC', 'Rat', sheet, [], [], off, [], {
+      size: 1,
+      color: '#000000',
+      picture: 'Rat.png',
+    });
+    expect(text).toBe(
+      'type: NPC\nname: Rat\ncolor: "#000000"\npicture: Rat.png\ndescription:\nstats:\nskills:\nhp:\n',
+    );
+    expect(sheetFromYaml(text)).toMatchObject({ look: { color: '#000000', picture: 'Rat.png' } });
   });
 
   it('refuse a file that uses its aliases too often, instead of throwing', () => {
