@@ -23,12 +23,64 @@ export interface ImageInfo {
   dataId?: string;
 }
 
+/** What of a campaign shows one of its pictures. */
+export type PictureUseKind =
+  'BACKGROUND' | 'TOKEN' | 'OBJECT' | 'OVERHEAD' | 'FLOOR' | 'HANDOUT' | 'CAMPAIGN';
+
+/**
+ * One thing of a campaign that shows one of its pictures: a map's background, a token, an object (or its picture over
+ * the tokens, `OVERHEAD`), a floor's texture, a handout, or the campaign's own picture.
+ */
+export interface PictureUse {
+  kind: PictureUseKind;
+  /** Which thing it is (the map, for a background); null for the campaign's picture. */
+  id: string | null;
+  /** The thing's name (the map's, for a background); null for the campaign's picture. */
+  name: string | null;
+  /** The map it is on; null for a handout, the campaign's picture, and a thing of no known map. */
+  mapId: string | null;
+  mapName: string | null;
+  /** Whether the players have not been shown the map. */
+  mapHidden: boolean;
+}
+
+/** A campaign's picture as its Pictures page shows it: its size in pixels, and what shows it. */
+export interface CampaignPicture extends ImageInfo {
+  /** In pixels; null when the server cannot read the picture's header. */
+  width: number | null;
+  height: number | null;
+  /** Everything of the campaign that shows it, map by map, then handouts and the campaign; empty when unused. */
+  uses: PictureUse[];
+}
+
+/** A campaign's pictures, newest first, with its name. */
+export interface CampaignPictures {
+  campaignName: string;
+  pictures: CampaignPicture[];
+}
+
+/**
+ * A campaign's pictures in numbers: how many, how many nothing shows (not counting the floor textures that come with
+ * the app), and the bytes they take up.
+ */
+export interface PicturesSummary {
+  count: number;
+  unused: number;
+  bytes: number;
+}
+
+/** What became of pictures asked to be deleted at once: those gone, and those kept as something shows them. */
+export interface ImagesDeleted {
+  deleted: string[];
+  kept: string[];
+}
+
 /** A picture in the server-wide image library, without its bytes. */
 export interface LibraryImage {
   id: string;
   name: string;
   contentType: string;
-  /** In pixels; null when the server could not measure it (WebP). */
+  /** In pixels; null when the server could not measure it (WebP, uploaded before it read their size). */
   width: number | null;
   height: number | null;
   labels: { id: string; name: string }[];

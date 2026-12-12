@@ -168,7 +168,7 @@ class PlayRepositoryTests {
         board.readOnly(() -> {
             assertThat(floors.maxStackOrder(map.getId())).isEqualTo(7);
             assertThat(floors.maxStackOrder(UUID.randomUUID())).isZero();
-            assertThat(floors.countByImageId(campaign, texture)).isEqualTo(2);
+            assertThat(floors.findAllBySessionId(campaign)).filteredOn(f -> texture.equals(f.getImageId())).hasSize(2);
             assertThat(objects.maxStackOrder(map.getId())).isEqualTo(4);
             assertThat(objects.maxStackOrder(other.getId())).isZero();
             assertThat(strokes.countByMapIdAndPlayerDrawnTrue(map.getId())).isOne();

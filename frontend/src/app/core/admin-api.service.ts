@@ -7,9 +7,12 @@ import {
   AdminUser,
   BackupDestination,
   BackupStatus,
+  CampaignPictures,
   ImageImportResult,
   ImageInfo,
+  ImagesDeleted,
   ImageType,
+  PicturesSummary,
   SessionInfo,
   UserStatus,
 } from './models';
@@ -107,9 +110,27 @@ export class AdminApiService {
     return this.http.post<SessionInfo>('/api/admin/sessions/import', body);
   }
 
-  /** Every image of a campaign, for the admin page. The server permits game masters only. */
-  adminSessionImages(sessionId: string): Observable<ImageInfo[]> {
-    return this.http.get<ImageInfo[]>(`/api/admin/sessions/${sessionId}/images`);
+  /**
+   * A campaign's pictures for its Pictures page, each with its width and height and what of the campaign shows it,
+   * and the campaign's name. The server permits the campaign's game master and admins only.
+   */
+  campaignPictures(sessionId: string): Observable<CampaignPictures> {
+    return this.http.get<CampaignPictures>(`/api/admin/sessions/${sessionId}/pictures`);
+  }
+
+  /** A campaign's pictures in numbers, for the Campaign page. The server permits game masters only. */
+  picturesSummary(sessionId: string): Observable<PicturesSummary> {
+    return this.http.get<PicturesSummary>(`/api/admin/sessions/${sessionId}/pictures/summary`);
+  }
+
+  /**
+   * Deletes those of the pictures that nothing of the campaign shows, and says which went and which were kept (as
+   * something shows them by now, or they come with the app). The server permits game masters only.
+   */
+  deleteUnusedImages(sessionId: string, ids: readonly string[]): Observable<ImagesDeleted> {
+    return this.http.post<ImagesDeleted>(`/api/admin/sessions/${sessionId}/images/delete-unused`, {
+      ids,
+    });
   }
 
   /**

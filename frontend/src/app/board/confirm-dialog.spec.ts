@@ -1,6 +1,26 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { ConfirmDialog } from './confirm-dialog';
+
+/** A dialog with content of its own under the message. */
+@Component({
+  imports: [ConfirmDialog],
+  template: `
+    <app-confirm-dialog
+      [open]="true"
+      heading="Delete 2 pictures?"
+      message="They go."
+      confirmLabel="Delete"
+    >
+      <ul class="going">
+        <li>Orc</li>
+        <li>Bat</li>
+      </ul>
+    </app-confirm-dialog>
+  `,
+})
+class WithContent {}
 
 describe('ConfirmDialog', () => {
   function create(open: boolean) {
@@ -43,6 +63,21 @@ describe('ConfirmDialog', () => {
     (root.querySelector('[role=dialog]') as HTMLElement).click();
 
     expect(events).toEqual(['cancelled', 'cancelled', 'cancelled']);
+  });
+
+  it('shows content given to it under the message, before the buttons', () => {
+    const fixture = TestBed.createComponent(WithContent);
+    fixture.detectChanges();
+    const dialog = (fixture.nativeElement as HTMLElement).querySelector('[role=dialog]')!;
+
+    const going = dialog.querySelector('ul.going')!;
+    expect(going.textContent).toBe('OrcBat');
+    expect(dialog.querySelector('p')!.compareDocumentPosition(going)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(going.compareDocumentPosition(dialog.querySelector('button')!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 
   it('focuses Cancel first, so Enter does not confirm by accident', () => {

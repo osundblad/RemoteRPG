@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.dto.AddHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
 import se.eris.rrpg.remoterpg.dto.BackgroundDesignDto;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
@@ -17,12 +18,15 @@ import se.eris.rrpg.remoterpg.dto.FloorCommand;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.ImageImportResult;
 import se.eris.rrpg.remoterpg.dto.LibraryImageDto;
+import se.eris.rrpg.remoterpg.dto.RemoveHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
+import se.eris.rrpg.remoterpg.dto.UpdateHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
 import se.eris.rrpg.remoterpg.repository.BackgroundDesignRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.HandoutRepository;
 import se.eris.rrpg.remoterpg.repository.ImageDataRepository;
 import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
@@ -34,6 +38,7 @@ import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignPicture;
 import se.eris.rrpg.remoterpg.service.FloorCommands;
+import se.eris.rrpg.remoterpg.service.HandoutCommands;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.LibraryService;
 import se.eris.rrpg.remoterpg.service.MapService;
@@ -108,6 +113,10 @@ class ImageSharingTests {
     BackgroundDesignRepository designRepository;
     @Autowired
     UndoService undo;
+    @Autowired
+    HandoutCommands handouts;
+    @Autowired
+    HandoutRepository handoutRepository;
 
     UUID sessionId;
     ParticipantPrincipal gm;
@@ -148,6 +157,15 @@ class ImageSharingTests {
     private void setPictures(UUID objectId, UUID imageId, UUID overheadImageId) {
         objects.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Tree", imageId, 1, 1, false,
                 true, false, false, null, null, null, null, overheadImageId, null, null));
+    }
+
+    /** A handout with the picture, deleted at once with the undo id {@code undoId}. */
+    private UUID deletedHandout(UUID imageId, UUID undoId) {
+        UUID handoutId = handouts.add(gm, sessionId, new AddHandoutCommand(UUID.randomUUID(), "Letter")).handout().id();
+        handouts.update(gm, sessionId, new UpdateHandoutCommand(handoutId, "Letter", "", "", imageId, false, true,
+                List.of()));
+        handouts.remove(gm, sessionId, new RemoveHandoutCommand(handoutId, undoId));
+        return handoutId;
     }
 
     private UUID floor(UUID texture) {
@@ -352,6 +370,19 @@ class ImageSharingTests {
         }
 
         @Test
+        void aHandoutDeletedLately_comesBackWithoutIt() {
+            UUID letter = upload("letter.png", picture(1), ImageType.HANDOUT);
+            UUID undoId = UUID.randomUUID();
+            UUID handoutId = deletedHandout(letter, undoId);
+
+            images.delete(sessionId, letter);
+            undo.restore(gm, sessionId, new RestoreCommand(undoId));
+
+            assertThat(handoutRepository.findById(handoutId)).get()
+                    .satisfies(handout -> assertThat(handout.getImageId()).isNull());
+        }
+
+        @Test
         void deletingTheCampaign_deletesItsBytes_andNoOtherCampaigns() {
             upload("goblin.png", picture(1), ImageType.TOKEN);
             TestCampaign other = TestCampaign.create(sessions, snapshots, "Other pictures");
@@ -436,6 +467,20 @@ class ImageSharingTests {
             undo.restore(gm, sessionId, new RestoreCommand(undoId));
 
             assertThat(tokenRepository.findById(tokenId)).get().extracting(t -> t.getImageId()).isEqualTo(goblin);
+        }
+
+        @Test
+        void aHandoutDeletedLately_comesBackWithThePictureKept() {
+            UUID letter = upload("letter.png", picture(1), ImageType.HANDOUT);
+            UUID letterAgain = duplicateOf(letter, "letter.png", picture(1), ImageType.HANDOUT);
+            UUID undoId = UUID.randomUUID();
+            UUID handoutId = deletedHandout(letterAgain, undoId);
+
+            images.mergeDuplicates(sessionId);
+            undo.restore(gm, sessionId, new RestoreCommand(undoId));
+
+            assertThat(handoutRepository.findById(handoutId)).get().extracting(h -> h.getImageId())
+                    .isEqualTo(letter);
         }
     }
 }

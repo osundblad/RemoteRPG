@@ -4,6 +4,7 @@ import { Modal, ModalActions } from '../ui/modal';
 /**
  * A modal confirmation dialog. Shown while {@link open} is true; the parent decides what confirming does.
  * Cancel is focused first so that a stray Enter never destroys anything; Escape and a click outside cancel.
+ * Content given to it goes under the message, e.g. pictures of what is about to be deleted.
  */
 @Component({
   selector: 'app-confirm-dialog',
@@ -12,6 +13,7 @@ import { Modal, ModalActions } from '../ui/modal';
     @if (open()) {
       <app-modal [heading]="heading()" (cancelled)="cancelled.emit()">
         <p>{{ message() }}</p>
+        <ng-content />
         <app-modal-actions>
           <button type="button" #cancel (click)="cancelled.emit()">Cancel</button>
           <button type="button" class="danger" (click)="confirmed.emit()">

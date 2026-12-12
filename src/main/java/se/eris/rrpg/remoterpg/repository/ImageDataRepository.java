@@ -6,6 +6,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import se.eris.rrpg.remoterpg.domain.ImageData;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -29,6 +31,18 @@ public interface ImageDataRepository extends JpaRepository<ImageData, UUID> {
     @Query("select d.sha256 from ImageData d, StoredImage i where i.id = :imageId and i.sessionId = :sessionId"
             + " and d.id = i.dataId")
     Optional<byte[]> sha256Of(@Param("imageId") UUID imageId, @Param("sessionId") UUID sessionId);
+
+    /**
+     * The first {@code length} bytes of each of these, with how many there are in all: id, size and the bytes in each
+     * row. Postgres reads no more of a stored picture than that, however large it is.
+     */
+    @Query(value = "select id, size, substring(data from 1 for :length) from image_data where id in (:ids)",
+            nativeQuery = true)
+    List<Object[]> startsOf(@Param("ids") Collection<UUID> ids, @Param("length") int length);
+
+    /** The bytes with this id. */
+    @Query("select d.data from ImageData d where d.id = :id")
+    Optional<byte[]> bytesById(@Param("id") UUID id);
 
     /** How many bytes these are, without reading them. */
     @Query("select d.size from ImageData d where d.id = :id")

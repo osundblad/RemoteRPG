@@ -25,11 +25,6 @@ public class MapFloorRepository extends MapPlayRepository<MapFloor> {
         return onMap(mapId, STACKED);
     }
 
-    /** How many of the campaign's floors, on any of its maps, have this picture as their texture. */
-    public long countByImageId(UUID sessionId, UUID imageId) {
-        return allInCampaign(sessionId).stream().filter(f -> imageId.equals(f.getImageId())).count();
-    }
-
     /** The highest stack order on the map; 0 with no floors. */
     public int maxStackOrder(UUID mapId) {
         return allOnMap(mapId).stream().mapToInt(MapFloor::getStackOrder).max().orElse(0);

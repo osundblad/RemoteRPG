@@ -11,6 +11,7 @@ import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.MapDto;
+import se.eris.rrpg.remoterpg.dto.PictureUse;
 import se.eris.rrpg.remoterpg.repository.BackgroundDesignRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
@@ -20,18 +21,22 @@ import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Everything of a campaign that shows one of its pictures by its id: the maps' backgrounds, the tokens, the objects (and
  * their overhead pictures), the floors, the handouts, and the campaign's own picture; and the background designs, which keep the
  * picture they made last. None of these has a foreign key to the picture, so this is the one place that knows them all:
- * whether a picture is still used, before it is deleted, and pointing them all at another picture, when duplicates
- * are merged. Maps, tokens, objects and floors are read from the play state, as the transaction sees it (the tokens',
+ * whether a picture is still used, before it is deleted, which things show each picture, for the Pictures page, and
+ * pointing them all at another picture, when duplicates are merged. Maps, tokens, objects and floors are read from the play state, as the transaction sees it (the tokens',
  * objects' and floors' rows reach the database seconds later).
  */
 @Service
@@ -63,6 +68,22 @@ public class ImageReferences {
 
     /** What of a campaign shows a picture, by kind. */
     public record Uses(long maps, long tokens, long objects, long floors, long handouts, boolean campaign) {
+
+        /** Counted from the things that show the picture: an object showing it twice (also over the tokens) once. */
+        static Uses of(List<PictureUse> uses) {
+            return new Uses(
+                    count(uses, PictureUse.Kind.BACKGROUND),
+                    count(uses, PictureUse.Kind.TOKEN),
+                    uses.stream().filter(use -> use.kind() == PictureUse.Kind.OBJECT
+                            || use.kind() == PictureUse.Kind.OVERHEAD).map(PictureUse::id).distinct().count(),
+                    count(uses, PictureUse.Kind.FLOOR),
+                    count(uses, PictureUse.Kind.HANDOUT),
+                    count(uses, PictureUse.Kind.CAMPAIGN) > 0);
+        }
+
+        private static long count(List<PictureUse> uses, PictureUse.Kind kind) {
+            return uses.stream().filter(use -> use.kind() == kind).count();
+        }
 
         /** Whether anything shows it. */
         public boolean any() {
@@ -101,14 +122,64 @@ public class ImageReferences {
 
     /** What of the campaign shows the picture now, as the transaction sees it (which takes the campaign's turn). */
     public Uses uses(UUID sessionId, UUID imageId) {
+        return Uses.of(all(sessionId).getOrDefault(imageId, List.of()));
+    }
+
+    /**
+     * Everything of the campaign that shows one of its pictures, by the picture's id (a picture nothing shows is not
+     * there), as the transaction sees it: in the order of the maps (a background before what is on the map), then the
+     * handouts and the campaign's picture.
+     */
+    public Map<UUID, List<PictureUse>> all(UUID sessionId) {
         GameSession session = sessions.require(sessionId);
-        return new Uses(
-                maps.findBySessionIdAndMapImageId(sessionId, imageId).size(),
-                tokens.findAllBySessionId(sessionId).stream().filter(t -> imageId.equals(t.getImageId())).count(),
-                objects.findAllBySessionId(sessionId).stream().filter(o -> shows(o, imageId)).count(),
-                floors.countByImageId(sessionId, imageId),
-                handouts.findBySessionId(sessionId).stream().filter(h -> imageId.equals(h.getImageId())).count(),
-                imageId.equals(session.getRules().campaignImageId()));
+        List<GameMap> mapList = maps.findBySessionIdOrderBySortOrder(sessionId);
+        Map<UUID, GameMap> mapsById = mapList.stream().collect(Collectors.toMap(GameMap::getId, Function.identity()));
+        Map<UUID, List<PictureUse>> all = new HashMap<>();
+        for (GameMap map : mapList) {
+            add(all, map.getMapImageId(), onMap(PictureUse.Kind.BACKGROUND, map.getId(), map.getName(), map));
+        }
+        for (Token token : tokens.findAllBySessionId(sessionId)) {
+            add(all, token.getImageId(),
+                    onMap(PictureUse.Kind.TOKEN, token.getId(), token.getLabel(), mapsById.get(token.getMapId())));
+        }
+        for (MapObject object : objects.findAllBySessionId(sessionId)) {
+            GameMap map = mapsById.get(object.getMapId());
+            add(all, object.getImageId(), onMap(PictureUse.Kind.OBJECT, object.getId(), object.getName(), map));
+            add(all, object.getOverheadImageId(),
+                    onMap(PictureUse.Kind.OVERHEAD, object.getId(), object.getName(), map));
+        }
+        for (MapFloor floor : floors.findAllBySessionId(sessionId)) {
+            add(all, floor.getImageId(),
+                    onMap(PictureUse.Kind.FLOOR, floor.getId(), floor.getName(), mapsById.get(floor.getMapId())));
+        }
+        for (Handout handout : handouts.findBySessionId(sessionId)) {
+            add(all, handout.getImageId(),
+                    new PictureUse(PictureUse.Kind.HANDOUT, handout.getId(), handout.getTitle(), null, null, false));
+        }
+        add(all, session.getRules().campaignImageId(),
+                new PictureUse(PictureUse.Kind.CAMPAIGN, null, null, null, null, false));
+        Map<UUID, Integer> mapOrder = new HashMap<>();
+        for (GameMap map : mapList) {
+            mapOrder.put(map.getId(), mapOrder.size());
+        }
+        Comparator<PictureUse> order = Comparator
+                .comparing((PictureUse use) -> use.mapId() == null ? Integer.MAX_VALUE
+                        : mapOrder.getOrDefault(use.mapId(), Integer.MAX_VALUE - 1))
+                .thenComparing(PictureUse::kind);
+        all.values().forEach(uses -> uses.sort(order));
+        return all;
+    }
+
+    /** A thing on a map that shows a picture; with no map known when its map is not the campaign's. */
+    private static PictureUse onMap(PictureUse.Kind kind, UUID id, String name, GameMap map) {
+        return map == null ? new PictureUse(kind, id, name, null, null, false)
+                : new PictureUse(kind, id, name, map.getId(), map.getName(), !map.isRevealed());
+    }
+
+    private static void add(Map<UUID, List<PictureUse>> all, UUID imageId, PictureUse use) {
+        if (imageId != null) {
+            all.computeIfAbsent(imageId, id -> new ArrayList<>()).add(use);
+        }
     }
 
     /**
@@ -200,10 +271,6 @@ public class ImageReferences {
     /** The picture {@code replaced} maps {@code imageId} to; null when it maps it nowhere. */
     private static UUID to(Map<UUID, UUID> replaced, UUID imageId) {
         return imageId == null ? null : replaced.get(imageId);
-    }
-
-    private static boolean shows(MapObject object, UUID imageId) {
-        return imageId.equals(object.getImageId()) || imageId.equals(object.getOverheadImageId());
     }
 
     /** The background designs of the campaign's maps. */

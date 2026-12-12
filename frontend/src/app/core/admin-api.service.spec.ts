@@ -42,6 +42,19 @@ describe('AdminApiService', () => {
     expect(api.exportSessionUrl('s1')).toBe('/api/admin/sessions/s1/export?participant=p1');
   });
 
+  it("reads a campaign's pictures and their numbers, and deletes the unused ones given", () => {
+    const { api, http } = setup();
+
+    api.campaignPictures('s1').subscribe();
+    expect(http.expectOne('/api/admin/sessions/s1/pictures').request.method).toBe('GET');
+    api.picturesSummary('s1').subscribe();
+    expect(http.expectOne('/api/admin/sessions/s1/pictures/summary').request.method).toBe('GET');
+    api.deleteUnusedImages('s1', ['i1', 'i2']).subscribe();
+    const request = http.expectOne('/api/admin/sessions/s1/images/delete-unused');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ ids: ['i1', 'i2'] });
+  });
+
   it('imports pictures into a campaign as the kind given', () => {
     const { api, http } = setup();
     const file = new File(['png'], 'orc.png');

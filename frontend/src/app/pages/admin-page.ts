@@ -11,7 +11,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { apiError } from '../core/api-error';
@@ -23,13 +23,12 @@ import { CampaignImport } from '../core/campaign-import';
 import { Icon } from '../ui/icon';
 import { InlineEdit } from '../ui/inline-edit';
 import { PageHeader } from '../ui/page-header';
-import { CampaignImages } from './campaign-images';
 import { BOXED_TABLE_STYLES } from './page-styles';
 import { FadingText } from '../ui/fading-text';
 
 /**
- * GM-only overview, export, import and deletion of every campaign stored by this installation; a campaign's images
- * open under its row ({@link CampaignImages}).
+ * GM-only overview, export, import and deletion of every campaign stored by this installation; a campaign's pictures
+ * open on a page of their own, the Pictures page (`pictures/campaign-pictures-page.ts`).
  */
 @Component({
   selector: 'app-admin-page',
@@ -42,7 +41,7 @@ import { FadingText } from '../ui/fading-text';
     ConfirmDialog,
     Icon,
     InlineEdit,
-    CampaignImages,
+    RouterLink,
   ],
   host: { '(window:resize)': 'onResize()' },
   template: `
@@ -116,7 +115,7 @@ import { FadingText } from '../ui/fading-text';
                 <th>Invitation code</th>
                 <th>Participants</th>
                 <th>Maps</th>
-                <th>Images</th>
+                <th>Pictures</th>
                 <th>Created</th>
                 <th><span class="sr-only">Actions</span></th>
               </tr>
@@ -163,10 +162,12 @@ import { FadingText } from '../ui/fading-text';
                   <td>{{ session.participantCount }}</td>
                   <td>{{ session.mapCount }}</td>
                   <td>
-                    <button type="button" class="link" (click)="toggleImages(session.id)">
-                      {{ session.imageCount }}
-                      {{ expandedId() === session.id ? '(hide)' : '(manage)' }}
-                    </button>
+                    <a
+                      [routerLink]="['/admin/pictures', session.id]"
+                      [title]="'See, rename and delete the pictures of ' + session.name"
+                      >{{ session.imageCount }}
+                      {{ session.imageCount === 1 ? 'picture' : 'pictures' }}</a
+                    >
                   </td>
                   <td>{{ session.createdAt | date: 'yyyy-MM-dd HH:mm' }}</td>
                   <td>
@@ -213,13 +214,6 @@ import { FadingText } from '../ui/fading-text';
                     </div>
                   </td>
                 </tr>
-                @if (expandedId() === session.id) {
-                  <tr class="images-row">
-                    <td [attr.colspan]="signedInAdmin() ? 9 : 8">
-                      <app-campaign-images [sessionId]="session.id" [countChanged]="countChanged" />
-                    </td>
-                  </tr>
-                }
               }
             </tbody>
           </table>
@@ -268,9 +262,6 @@ import { FadingText } from '../ui/fading-text';
         display: inline-flex;
         align-items: center;
         gap: var(--space-sm);
-      }
-      table.measuring .images-row {
-        display: none;
       }
       table.compact .actions .label {
         display: none;
@@ -328,10 +319,6 @@ import { FadingText } from '../ui/fading-text';
         font-weight: 600;
         vertical-align: middle;
       }
-      tr.images-row td {
-        white-space: normal;
-        background: var(--tint-hover);
-      }
     `,
   ],
 })
@@ -370,9 +357,6 @@ export class AdminPage implements OnInit {
   protected readonly savingOwner = signal(false);
   protected readonly opening = signal(false);
   protected readonly currentSessionId = computed(() => this.store.me()?.sessionId ?? null);
-
-  /** The campaign whose images are shown, or null when none is expanded. */
-  protected readonly expandedId = signal<string | null>(null);
 
   async ngOnInit(): Promise<void> {
     // Until the server has said who the caller is (or when it cannot be asked), everything is offered: the server
@@ -446,11 +430,9 @@ export class AdminPage implements OnInit {
     const compact = table.classList.contains('compact');
     const width = table.style.width;
     table.classList.remove('compact');
-    table.classList.add('measuring');
     table.style.width = 'max-content';
     const needed = table.getBoundingClientRect().width;
     table.style.width = width;
-    table.classList.remove('measuring');
     table.classList.toggle('compact', compact);
     this.compactActions.set(needed > wrap.clientWidth);
   }
@@ -519,19 +501,4 @@ export class AdminPage implements OnInit {
       this.deleting.set(false);
     }
   }
-
-  /** Shows the images of a campaign under its row, or hides them when they are shown. */
-  protected toggleImages(sessionId: string): void {
-    this.expandedId.update((open) => (open === sessionId ? null : sessionId));
-  }
-
-  /**
-   * Counts the pictures a campaign gained (imported) or lost (deleted, merged) in its row, also when its images were
-   * hidden meanwhile.
-   */
-  protected readonly countChanged = (sessionId: string, change: number): void => {
-    this.sessions.update((all) =>
-      all.map((s) => (s.id === sessionId ? { ...s, imageCount: s.imageCount + change } : s)),
-    );
-  };
 }

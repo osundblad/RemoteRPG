@@ -86,6 +86,14 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/admin-page').then((m) => m.AdminPage),
     canActivate: [requireGmOrAdmin],
   },
+  // A campaign's pictures, for its GM or an admin (who need not be in it); another campaign is another page.
+  {
+    path: 'admin/pictures/:campaignId',
+    loadComponent: () =>
+      import('./pages/pictures/campaign-pictures-page').then((m) => m.CampaignPicturesPage),
+    canActivate: [requireGmOrAdmin],
+    data: NEW_PAGE_PER_PARAMS,
+  },
   // Admins need not be in a campaign; the server lets only admins see the users.
   {
     path: 'admin/users',

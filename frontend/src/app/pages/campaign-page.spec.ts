@@ -59,17 +59,19 @@ describe('CampaignPage', () => {
   const headings = (root: Element, level: 'h2' | 'h3') =>
     [...root.querySelectorAll(`summary ${level}`)].map((h) => h.textContent?.trim());
 
-  it("keeps the campaign's files together: the game system file and the whole campaign", () => {
+  it("keeps the campaign's files together: the game system file, the whole campaign and its pictures", () => {
     const { root } = create();
     const rows = [...root.querySelectorAll('.files .file-row')];
     expect(rows.map((r) => r.querySelector('h3')?.textContent?.trim())).toEqual([
       'Game System',
       'Whole campaign',
+      'Pictures',
     ]);
     const labels = (row: Element) =>
       [...row.querySelectorAll('button, a')].map((b) => b.textContent?.trim());
     expect(labels(rows[0])).toEqual(['Download System', 'Upload System']);
     expect(rows[1].querySelector('app-campaign-archive')).not.toBeNull();
+    expect(rows[2].querySelector('app-campaign-pictures-link')).not.toBeNull();
   });
 
   it('has the name and the rules every sheet follows, apart from the personal settings', () => {
