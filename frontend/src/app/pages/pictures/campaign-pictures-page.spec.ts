@@ -13,8 +13,8 @@ import {
   ImageInfo,
   ImagesDeleted,
 } from '../../core/models';
-import { NOTICE_FADE_MS, NOTICE_SHOWN_MS } from '../../core/notice-time';
 import { ConfirmService } from '../../ui/confirm';
+import { TOAST_MS } from '../../ui/toast';
 import { CampaignPicturesPage } from './campaign-pictures-page';
 
 const ORC = picture('orc', 'Orc', { folder: 'Monsters', size: 2048, width: 300, height: 200 });
@@ -314,37 +314,28 @@ describe('CampaignPicturesPage', () => {
       await settle();
 
       expect(deleteUnusedImages).toHaveBeenCalledWith('c1', ['orc']);
-      expect(text(root.querySelector('.saved'))).toBe('Deleted 1 picture.');
+      expect(text(root.querySelector('.toast'))).toBe('Deleted 1 picture.');
       await searchFor('');
       expect(cards()).toEqual(['Bat']);
     });
 
-    it('says how many went in passing: the notice goes by itself, but not while the pointer is on it', async () => {
+    it('says how many went in a toast over the top of the page, gone after a few seconds', async () => {
       const { root, fixture, chooseTab, setUnusedOnly, button, settle } = await render();
       await chooseTab('Tokens');
       await setUnusedOnly(true);
       button('Delete 2 unused')!.click();
       await settle();
       vi.useFakeTimers();
-      const notice = () => root.querySelector('p[role=status]');
+      const toast = () => root.querySelector('app-toast p.toast[role=status]');
 
       confirmIn(root, 'Delete 2 pictures');
       await vi.advanceTimersByTimeAsync(0);
       fixture.detectChanges();
-      expect(notice()?.textContent?.trim()).toBe('Deleted 2 pictures.');
+      expect(toast()?.textContent?.trim()).toBe('Deleted 2 pictures.');
 
-      notice()!.dispatchEvent(new Event('mouseenter'));
-      await vi.advanceTimersByTimeAsync(NOTICE_SHOWN_MS * 2);
+      await vi.advanceTimersByTimeAsync(TOAST_MS);
       fixture.detectChanges();
-      expect(notice()).not.toBeNull();
-
-      notice()!.dispatchEvent(new Event('mouseleave'));
-      await vi.advanceTimersByTimeAsync(NOTICE_SHOWN_MS - NOTICE_FADE_MS);
-      fixture.detectChanges();
-      expect(notice()?.classList).toContain('fading-away');
-      await vi.advanceTimersByTimeAsync(NOTICE_FADE_MS);
-      fixture.detectChanges();
-      expect(notice()).toBeNull();
+      expect(toast()).toBeNull();
     });
 
     it('deletes once while the deletion is under way', async () => {
@@ -387,7 +378,7 @@ describe('CampaignPicturesPage', () => {
       confirmIn(root, 'Delete 2 pictures');
       await settle();
 
-      expect(text(root.querySelector('.saved'))).toBe(
+      expect(text(root.querySelector('.toast'))).toBe(
         'Deleted 1 picture. 1 is now used and was kept.',
       );
       expect(campaignPictures).toHaveBeenCalledTimes(2);
@@ -524,7 +515,7 @@ describe('CampaignPicturesPage', () => {
 
       expect(mergeDuplicateImages).toHaveBeenCalledWith('c1');
       expect(campaignPictures).toHaveBeenCalledTimes(2);
-      expect(text(root.querySelector('.saved'))).toBe('Merged 1 duplicate picture.');
+      expect(text(root.querySelector('.toast'))).toBe('Merged 1 duplicate picture.');
     });
   });
 
@@ -538,7 +529,7 @@ describe('CampaignPicturesPage', () => {
 
     expect(importImages).toHaveBeenCalledWith('c1', expect.any(File));
     expect(campaignPictures).toHaveBeenCalledTimes(2);
-    expect(text(root.querySelector('.saved'))).toBe(
+    expect(text(root.querySelector('.toast'))).toBe(
       'Imported 1 token picture; 2 were already there; skipped 1 file that is not an image.',
     );
   });

@@ -6,18 +6,17 @@ import { ConfirmDialog } from '../../board/confirm-dialog';
 import { AdminApiService } from '../../core/admin-api.service';
 import { apiError, errorText } from '../../core/api-error';
 import { THUMBNAIL_SIZE } from '../../core/api-urls';
-import { FadingMessage } from '../../core/fading-message';
 import { CampaignPicture, ImageType } from '../../core/models';
 import { readString, write } from '../../core/storage';
 import { ConfirmService } from '../../ui/confirm';
 import { checkedOf, valueOf } from '../../ui/dom-events';
-import { FadingText } from '../../ui/fading-text';
 import { FileButton } from '../../ui/file-button';
 import { fileSize } from '../../ui/file-size';
 import { Icon } from '../../ui/icon';
 import { BackLink, PageHeader } from '../../ui/page-header';
 import { RetryingPicture } from '../../ui/retrying-picture';
 import { TabItem, TabPanel, Tabs } from '../../ui/tabs';
+import { Toast, ToastMessage } from '../../ui/toast';
 import { PictureDetails } from './picture-details';
 import {
   byFolder,
@@ -68,7 +67,6 @@ function isImageType(value: string | null): value is ImageType {
   selector: 'app-campaign-pictures-page',
   imports: [
     ConfirmDialog,
-    FadingText,
     FileButton,
     Icon,
     NgTemplateOutlet,
@@ -77,10 +75,12 @@ function isImageType(value: string | null): value is ImageType {
     RetryingPicture,
     TabPanel,
     Tabs,
+    Toast,
   ],
   template: `
     <main class="page">
       <app-page-header heading="Pictures" [subtitle]="subtitle()" [back]="back" />
+      <app-toast [message]="notice" />
 
       @if (loading()) {
         <p class="empty" role="status">Loading pictures...</p>
@@ -159,9 +159,6 @@ function isImageType(value: string | null): value is ImageType {
               </button>
             }
           </div>
-          @if (notice.text(); as text) {
-            <p class="saved" role="status" [appFadingText]="notice">{{ text }}</p>
-          }
           @if (problem(); as message) {
             <p class="problem" role="alert">{{ message }}</p>
           }
@@ -306,7 +303,6 @@ function isImageType(value: string | null): value is ImageType {
       align-items: center;
       gap: var(--space-sm);
     }
-    .saved,
     .problem {
       margin-top: var(--space-sm);
     }
@@ -453,8 +449,8 @@ export class CampaignPicturesPage {
   protected readonly deleting = signal(false);
   /** Whether the unused pictures shown are being deleted. */
   protected readonly deletingUnused = signal(false);
-  /** What the last merge, import or deletion of the unused did, told in passing: it goes by itself. */
-  protected readonly notice = new FadingMessage();
+  /** What the last merge, import or deletion of the unused did, shown for a few seconds over the page. */
+  protected readonly notice = new ToastMessage();
   /** Why the last merge, import or deletion of the unused failed. */
   protected readonly problem = signal<string | null>(null);
   /** Why the last rename or deletion of the selected picture failed, shown in the side pane. */
