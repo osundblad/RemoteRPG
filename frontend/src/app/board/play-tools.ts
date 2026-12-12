@@ -41,6 +41,13 @@ export function isTouchScreen(): boolean {
  * distances). Where tokens land is the map's, set in the Map panel's Grid group. The
  * toolbar shows them in the Play section, or pinned above the section shown.
  */
+/** How an area template's size goes, in its button's title. */
+const AREA_SIZES =
+  'Sizes are whole squares, as far as the pointer is; hold Alt for any size. Shift keeps a cone or line area to eight directions.';
+/** Where a line of fire's ends go, in its button's title. */
+const LINE_OF_FIRE_ENDS =
+  'Its ends go to the middle of a token or a square; hold Alt to place them freely.';
+
 @Component({
   selector: 'app-play-tools',
   imports: [Icon, SegmentedControl],
@@ -86,14 +93,14 @@ export function isTouchScreen(): boolean {
       }
     </div>
     <div class="tools templates">
-      @for (button of templateButtons; track button.tool) {
+      @for (button of templateButtons(); track button.tool) {
         <button
           type="button"
           [attr.aria-label]="button.label"
           [class.active]="tool() === button.tool"
           [attr.aria-pressed]="tool() === button.tool"
           (click)="tool.set(button.tool)"
-          [title]="button.title + '. ' + templatesTitle()"
+          [title]="button.title"
         >
           <app-icon [name]="button.icon" />
         </button>
@@ -133,6 +140,11 @@ export function isTouchScreen(): boolean {
       align-items: center;
       justify-content: center;
     }
+
+    /* The templates, five of them: five equal buttons, a little narrower than the other rows'. */
+    .templates button {
+      flex-basis: calc((100% - 4 * var(--space-xs)) / 5);
+    }
   `,
 })
 export class PlayTools {
@@ -151,21 +163,29 @@ export class PlayTools {
   private readonly touchScreen = isTouchScreen();
 
   protected readonly moveDistanceChoices = MOVE_DISTANCE_CHOICES;
-  protected readonly templateButtons = TEMPLATE_BUTTONS;
-
-  /** What the area templates share, said after each one's own title. */
-  protected readonly templatesTitle = computed(() =>
-    [
-      'Sizes are whole squares, as far as the pointer is; hold Alt for any size. Shift keeps a cone or line to eight directions.',
-      'The PCs and NPCs inside are marked and counted.',
+  /**
+   * The templates' buttons, each titled with its own words, how an area's size goes (not a line of fire's, which ends
+   * where it is aimed), and what they all share.
+   */
+  protected readonly templateButtons = computed(() => {
+    const shared = [
+      'The PCs and NPCs caught are marked and counted.',
       'It stays until you place another, press × on it, press Escape with a shape in hand, or the turn passes in a fight.',
       this.isGm()
         ? 'Players do not see your templates: press the eye on one to show it to them. You can take away anybody’s with its ×.'
         : '',
-    ]
-      .filter(Boolean)
-      .join(' '),
-  );
+    ];
+    return TEMPLATE_BUTTONS.map((button) => ({
+      ...button,
+      title: [
+        `${button.title}.`,
+        button.tool === 'line-of-fire' ? LINE_OF_FIRE_ENDS : AREA_SIZES,
+        ...shared,
+      ]
+        .filter(Boolean)
+        .join(' '),
+    }));
+  });
 
   /** What the ruler does, with the key that takes it (and, held, measures in any tool). */
   protected readonly rulerTitle = computed(() => {

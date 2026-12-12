@@ -1,19 +1,23 @@
 import { Container, Graphics, Point } from 'pixi.js';
-import type { SquareScale, TemplateShape, Token } from '../../core/models';
+import type { SquareScale, TemplateShape, Token, Wall } from '../../core/models';
 import { sizeOf } from '../../core/token-size';
 import { BoardPoint, distanceLabel } from '../distances';
 import { parseColor } from '../geometry';
 import { RenderScheduler } from '../render-scheduler';
 import {
   apexOf,
+  LineOfFireCatch,
+  lineOfFireCatch,
   Template,
   templateArea,
   TemplateRules,
   templateShape,
   tokensInside,
   tokensTouched,
+  wallCrossings,
 } from '../template-area';
 import { GRID_SIZE, TOKEN_RADIUS, tokenRadius } from './board-context';
+import { blocksView } from './fog-edges';
 import { LIVE_MEASURE_MS } from './measure-layer';
 import { eyeOf, Plate, PlatePart } from './plate';
 import { Viewport } from './viewport';
@@ -35,13 +39,19 @@ const SQUARES_ALPHA = 0.12;
 const PLATE_GAP = 14;
 /** The dashes round a PC or NPC inside an area. */
 const MARK_DASHES = 12;
+/** How far (screen pixels) a line of fire's target mark lies beyond the target's disc, and the mark at a bare end. */
+const TARGET_GAP = 6;
+const BARE_TARGET = 8;
+/** Half the width (screen pixels) of the × where a line of fire crosses a wall. */
+const WALL_MARK = 5;
 
-/** The shapes' names, on their plates. */
+/** The shapes' names, on their plates: a line area's says so, beside the line of fire. */
 const SHAPE_NAMES: Record<TemplateShape, string> = {
+  LINE_OF_FIRE: 'Line of fire',
   CIRCLE: 'Circle',
   CONE: 'Cone',
   SQUARE: 'Square',
-  LINE: 'Line',
+  LINE: 'Line area',
 };
 
 /** An area template on a map, as it is shown: whose it is, where it lies, and whether it is placed and shown. */
@@ -72,6 +82,11 @@ export interface TemplateContext {
   gm: boolean;
   /** The PCs and NPCs the viewer sees on the map, to mark and count those inside. */
   tokens: readonly Token[];
+  /**
+   * The walls, doors and windows the viewer knows on the map (a player those of explored places, unfound secret doors
+   * as walls), for a line of fire to mark those it crosses.
+   */
+  walls: readonly Wall[];
 }
 
 /** What the layer's plates do when pressed. */
@@ -258,6 +273,10 @@ export class TemplateLayer {
   private drawTemplate(key: string, view: TemplateView, context: TemplateContext): void {
     const color = parseColor(view.color).color;
     const { template } = view;
+    if (template.shape === 'LINE_OF_FIRE') {
+      this.drawLineOfFire(key, view, context, color);
+      return;
+    }
     const drawnFor = JSON.stringify([template, context.rules, context.grid, view.color]);
     if (!view.drawn || view.drawnFor !== drawnFor) {
       view.drawn = this.workOut(view, context, color);
@@ -292,6 +311,113 @@ export class TemplateLayer {
       },
     );
     this.placePlate(view, points);
+  }
+
+  /**
+   * A line of fire: a thin line in its placer's color with the dark casing, from a dot where it starts on a point (none
+   * on a PC or NPC) to its target, marked with corner ticks (a bare end gets them too, smaller). A dashed white ring goes
+   * round each PC and NPC in the way, an × where it crosses a wall the viewer knows, and the plate says it all.
+   */
+  private drawLineOfFire(
+    key: string,
+    view: TemplateView,
+    context: TemplateContext,
+    color: number,
+  ): void {
+    const { template } = view;
+    view.fill.clear(); // it tints nothing, though the viewer's last template may have
+    view.drawn = null;
+    view.drawnFor = '';
+    const from = this.view.toScreen(new Point(template.origin.x, template.origin.y));
+    const to = this.view.toScreen(new Point(template.toward.x, template.toward.y));
+    const outline = view.outline.clear();
+    outline.moveTo(from.x, from.y).lineTo(to.x, to.y);
+    outline.stroke({ width: 5, color: CASING, alpha: 0.55, cap: 'round' });
+    outline.moveTo(from.x, from.y).lineTo(to.x, to.y);
+    outline.stroke({ width: 2.5, color, cap: 'round' });
+    if (!template.origin.size) {
+      outline.circle(from.x, from.y, 4).fill(color).stroke({ width: 2, color: CASING, alpha: 0.7 });
+    }
+    const caught = lineOfFireCatch(template, context.tokens, TOKEN_RADIUS);
+    for (const token of caught.inTheWay) {
+      this.markInside(outline, token);
+    }
+    if (caught.target) {
+      const at = this.view.toScreen(new Point(caught.target.x, caught.target.y));
+      const reach = tokenRadius(sizeOf(caught.target)) * this.view.scale + TARGET_GAP;
+      this.markTarget(outline, at, reach, color);
+    } else {
+      this.markTarget(outline, to, BARE_TARGET, color);
+    }
+    const crossings = wallCrossings(
+      template.origin,
+      template.toward,
+      context.walls.filter(blocksView),
+    );
+    for (const crossing of crossings) {
+      this.markWall(outline, this.view.toScreen(new Point(crossing.x, crossing.y)));
+    }
+    const label = distanceLabel(template.size, context.square);
+    const mine = key === MY_TEMPLATE;
+    view.plate.update(
+      { length: `${SHAPE_NAMES.LINE_OF_FIRE} · ${label.length}`, squares: label.squares },
+      {
+        name: view.name,
+        eye: eyeOf(mine, view, context.gm),
+        detail: lineOfFireText(caught, crossings.length, context.gm),
+        close: view.ended && (mine || context.gm),
+      },
+    );
+    // Beyond its end, on the side it points, as a line area's.
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const length = Math.hypot(dx, dy);
+    const ux = length > 0 ? dx / length : 1;
+    const uy = length > 0 ? dy / length : 0;
+    view.plate.placeAt(
+      to.x + ux * (PLATE_GAP + BARE_TARGET),
+      to.y + uy * (PLATE_GAP + BARE_TARGET),
+      0.5 - ux / 2,
+      0.5 - uy / 2,
+    );
+  }
+
+  /** Four corner ticks round a line of fire's target, {@code reach} out from its middle, in the placer's color. */
+  private markTarget(graphics: Graphics, at: BoardPoint, reach: number, color: number): void {
+    const tick = Math.max(4, reach * 0.45);
+    const ticks = () => {
+      for (const [sx, sy] of [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ]) {
+        const x = at.x + sx * reach;
+        const y = at.y + sy * reach;
+        graphics
+          .moveTo(x, y - sy * tick)
+          .lineTo(x, y)
+          .lineTo(x - sx * tick, y);
+      }
+    };
+    ticks();
+    graphics.stroke({ width: 5, color: CASING, alpha: 0.6, join: 'round', cap: 'round' });
+    ticks();
+    graphics.stroke({ width: 2.5, color, join: 'round', cap: 'round' });
+  }
+
+  /** A white × with a dark casing where a line of fire crosses a wall. */
+  private markWall(graphics: Graphics, at: BoardPoint): void {
+    const cross = () =>
+      graphics
+        .moveTo(at.x - WALL_MARK, at.y - WALL_MARK)
+        .lineTo(at.x + WALL_MARK, at.y + WALL_MARK)
+        .moveTo(at.x + WALL_MARK, at.y - WALL_MARK)
+        .lineTo(at.x - WALL_MARK, at.y + WALL_MARK);
+    cross();
+    graphics.stroke({ width: 5, color: CASING, alpha: 0.7, cap: 'round' });
+    cross();
+    graphics.stroke({ width: 2.5, color: 0xffffff, cap: 'round' });
   }
 
   /**
@@ -373,13 +499,43 @@ export class TemplateLayer {
   }
 }
 
-/** Whom an area catches, as its plate says it: "2 PCs · 1 NPC", "1 PC", or "Nobody inside". */
-export function insideText(inside: readonly Pick<Token, 'type'>[]): string {
-  const pcs = inside.filter((token) => token.type === 'PC').length;
-  const npcs = inside.length - pcs;
-  const parts = [
+/**
+ * What a line of fire's plate says of whom it catches and the walls it crosses: "Goblin · 1 PC · 1 NPC in the way ·
+ * crosses a wall", "Goblin · no PCs or NPCs in the way", or "No PCs or NPCs in the way" with no target; never that
+ * nothing is in the way, as it does not look at objects. A game master's says which of them the players do not see.
+ */
+export function lineOfFireText(
+  caught: LineOfFireCatch<Pick<Token, 'type' | 'label' | 'revealed'>>,
+  walls: number,
+  gm: boolean,
+): string {
+  const hidden = (token: Pick<Token, 'type' | 'revealed'>) =>
+    gm && token.type !== 'PC' && !token.revealed;
+  const target = caught.target
+    ? `${caught.target.label || 'Target'}${hidden(caught.target) ? ' (hidden)' : ''}`
+    : '';
+  const counted = insideCount(caught.inTheWay);
+  const unseen = caught.inTheWay.filter(hidden).length;
+  const way = counted
+    ? `${counted} in the way${unseen ? ` (${unseen} hidden)` : ''}`
+    : `${target ? 'no' : 'No'} PCs or NPCs in the way`;
+  const crossed = walls ? (walls === 1 ? 'crosses a wall' : `crosses ${walls} walls`) : '';
+  return [target, way, crossed].filter(Boolean).join(' · ');
+}
+
+/** "2 PCs · 1 NPC", "1 PC", or nothing for nobody. */
+function insideCount(tokens: readonly Pick<Token, 'type'>[]): string {
+  const pcs = tokens.filter((token) => token.type === 'PC').length;
+  const npcs = tokens.length - pcs;
+  return [
     pcs ? `${pcs} ${pcs === 1 ? 'PC' : 'PCs'}` : '',
     npcs ? `${npcs} ${npcs === 1 ? 'NPC' : 'NPCs'}` : '',
-  ].filter(Boolean);
-  return parts.length ? parts.join(' · ') : 'Nobody inside';
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** Whom an area catches, as its plate says it: "2 PCs · 1 NPC", "1 PC", or "Nobody inside". */
+export function insideText(inside: readonly Pick<Token, 'type'>[]): string {
+  return insideCount(inside) || 'Nobody inside';
 }

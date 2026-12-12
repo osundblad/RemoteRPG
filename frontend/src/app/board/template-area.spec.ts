@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { Diagonals, Token } from '../core/models';
 import {
   apexOf,
+  lineOfFireCatch,
+  lineOfFireTo,
+  MAX_LINE_OF_FIRE_SQUARES,
   MAX_TEMPLATE_SQUARES,
   Template,
   TemplateArea,
@@ -11,6 +14,7 @@ import {
   templateSize,
   tokensInside,
   tokensTouched,
+  wallCrossings,
 } from './template-area';
 
 const S = 70;
@@ -459,5 +463,177 @@ describe('tokensInside', () => {
       S,
     );
     expect(inside.map((t) => t.id)).toEqual(['orc', 'ogre']);
+  });
+});
+
+describe('a line of fire', () => {
+  /** A token's disc, as on the board: 0.4 of a square across from its middle for a token of one square. */
+  const RADIUS = 0.4 * S;
+  const token = (id: string, x: number, y: number, size = 1) => ({ id, ...at(x, y), size });
+  const archer = token('archer', 2.5, 2.5);
+  const shooter = { ...at(2.5, 2.5), size: 1, tokenId: 'archer' };
+  const goblin = token('goblin', 6.5, 4.5);
+
+  it('starts on the middle of the square pressed, or of the PC or NPC pressed on, or with Alt where it is pressed', () => {
+    expect(templateOrigin('LINE_OF_FIRE', at(3.2, 4.9), [archer], false, RADIUS, S)).toEqual(
+      at(3.5, 4.5),
+    );
+    expect(templateOrigin('LINE_OF_FIRE', at(2.7, 2.4), [archer], false, RADIUS, S)).toEqual(
+      shooter,
+    );
+    expect(templateOrigin('LINE_OF_FIRE', at(3.2, 4.9), [archer], true, RADIUS, S)).toEqual(
+      at(3.2, 4.9),
+    );
+  });
+
+  it('ends on the middle of the PC or NPC aimed at, as long as the ruler measures', () => {
+    const tokens = [archer, goblin];
+    for (const [rules, length] of [
+      [EACH, 4],
+      [ALTERNATE, 5],
+      [TRUE, Math.hypot(4, 2)],
+    ] as const) {
+      const line = lineOfFireTo(shooter, at(6.6, 4.3), tokens, false, rules.diagonals, RADIUS, S);
+      expect(line.toward).toEqual(at(6.5, 4.5));
+      expect(line.size).toBeCloseTo(length);
+    }
+  });
+
+  it('ends on the middle of the square aimed at when no token is there, and on the pointer with Alt', () => {
+    const square = lineOfFireTo(
+      shooter,
+      at(8.3, 2.7),
+      [archer],
+      false,
+      'EACH_COUNTS_ONE',
+      RADIUS,
+      S,
+    );
+    expect(square).toEqual({ toward: at(8.5, 2.5), size: 6 });
+    const free = lineOfFireTo(shooter, at(8.3, 2.7), [archer], true, 'EACH_COUNTS_ONE', RADIUS, S);
+    expect(free.toward).toEqual(at(8.3, 2.7));
+    expect(free.size).toBeCloseTo(5.8);
+  });
+
+  it('never ends on the token it starts from, and is measured to a big one’s nearest square', () => {
+    // The pointer is on the archer's disc and, a little farther from its middle, on its mount's: the mount it is.
+    const mount = token('mount', 2.8, 2.5);
+    const own = lineOfFireTo(
+      shooter,
+      at(2.6, 2.6),
+      [archer, mount],
+      false,
+      'EACH_COUNTS_ONE',
+      RADIUS,
+      S,
+    );
+    expect(own.toward).toEqual(at(2.8, 2.5));
+    // A dragon of 2×2 on columns and rows 9 and 10: its middle on the grid corner between them, 7 squares off.
+    const dragon = token('dragon', 10, 10, 2);
+    const line = lineOfFireTo(
+      { ...at(2.5, 10.5), size: 1, tokenId: 'archer' },
+      at(10.3, 10.2),
+      [dragon],
+      false,
+      'EACH_COUNTS_ONE',
+      RADIUS,
+      S,
+    );
+    expect(line).toEqual({ toward: at(10, 10), size: 7 });
+  });
+
+  it('is at most as long as the largest map holds', () => {
+    const line = lineOfFireTo(
+      at(0.5, 0.5),
+      at(400.5, 0.5),
+      [],
+      false,
+      'EACH_COUNTS_ONE',
+      RADIUS,
+      S,
+    );
+    expect(line.size).toBe(MAX_LINE_OF_FIRE_SQUARES);
+  });
+
+  it('is its two ends, and covers no squares', () => {
+    const template: Template = {
+      shape: 'LINE_OF_FIRE',
+      origin: shooter,
+      toward: at(8.5, 2.5),
+      size: 6,
+    };
+    expect(templateShape(template, EACH, S)).toEqual([at(2.5, 2.5), at(8.5, 2.5)]);
+    const covered = templateArea(template, EACH, S);
+    expect(covered.squares).toEqual([]);
+    expect(covered.apex).toEqual(shooter);
+  });
+
+  describe('catches', () => {
+    const template: Template = {
+      shape: 'LINE_OF_FIRE',
+      origin: shooter,
+      toward: at(8.5, 2.5),
+      size: 6,
+    };
+
+    it('the PC or NPC it ends on, and those whose discs it touches on the way', () => {
+      const caught = lineOfFireCatch(
+        template,
+        [
+          archer,
+          token('target', 8.5, 2.5),
+          token('friend', 5.5, 2.8), // 0.3 off the line: its disc reaches 0.4
+          token('beside', 5.5, 2.95), // 0.45 off: clear of it
+          token('big', 5, 3.2, 2), // 0.7 off, but its disc reaches 0.8
+          token('behind', 10.5, 2.5), // past the target
+        ],
+        RADIUS,
+      );
+      expect(caught.target?.id).toBe('target');
+      expect(caught.inTheWay.map((t) => t.id)).toEqual(['friend', 'big']);
+    });
+
+    it('none in the way that stand where it starts or ends, and the nearest as the target', () => {
+      const caught = lineOfFireCatch(
+        template,
+        [
+          archer,
+          token('mount', 2.6, 2.5), // under the archer
+          token('swarm', 8.4, 2.6), // round the target
+          token('target', 8.5, 2.5),
+        ],
+        RADIUS,
+      );
+      expect(caught.target?.id).toBe('target');
+      expect(caught.inTheWay).toEqual([]);
+    });
+
+    it('no target when it ends on nobody', () => {
+      const caught = lineOfFireCatch(
+        { ...template, toward: at(8.5, 5.5) },
+        [archer, token('friend', 5.5, 4)],
+        RADIUS,
+      );
+      expect(caught.target).toBeNull();
+      expect(caught.inTheWay.map((t) => t.id)).toEqual(['friend']);
+    });
+  });
+
+  it('crosses the walls in its way, in order from its start, a corner two walls share once', () => {
+    const wall = (x1: number, y1: number, x2: number, y2: number) => ({ x1, y1, x2, y2 });
+    const crossings = wallCrossings({ x: 0, y: 0 }, { x: 10, y: 0 }, [
+      wall(7, -1, 7, 1),
+      wall(3, -1, 3, 1),
+      wall(5, 0, 5, -2), // two walls meeting on the line
+      wall(5, 0, 6, 2),
+      wall(12, -1, 12, 1), // beyond its end
+      wall(0, 1, 10, 1), // alongside
+      wall(4, 1, 4, 0.5), // short of it
+    ]);
+    expect(crossings).toEqual([
+      { x: 3, y: 0 },
+      { x: 5, y: 0 },
+      { x: 7, y: 0 },
+    ]);
   });
 });

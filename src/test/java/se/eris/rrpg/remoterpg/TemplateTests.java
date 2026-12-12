@@ -181,6 +181,27 @@ class TemplateTests {
     }
 
     @Test
+    void aLineOfFireReachesAcrossTheLargestMap_andMayBeNothingLong() {
+        for (double length : new double[]{0, 0.05, 150.5, 300}) {
+            BoardEvent event = drawingCommands.template(player, sessionId, mapId, lineOfFire(length));
+            assertThat(event.template().shape()).isEqualTo(TemplateShape.LINE_OF_FIRE);
+            assertThat(event.template().size()).isEqualTo(length);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = {-0.01, 300.01, Double.NaN, Double.NEGATIVE_INFINITY})
+    void aLineOfFireIsNoLongerThanTheLargestMapHolds(double length) {
+        refused(() -> drawingCommands.template(player, sessionId, mapId, lineOfFire(length)), HttpStatus.BAD_REQUEST,
+                "A line of fire is 0 to 300 squares long");
+    }
+
+    private static TemplateCommand lineOfFire(double length) {
+        return new TemplateCommand(TemplateShape.LINE_OF_FIRE, 105.0, 105.0, 1, null, 1225.0, 245.0, length, true,
+                false);
+    }
+
+    @Test
     void whatIsLeftOutIsNo() {
         BoardEvent event = drawingCommands.template(gm, sessionId, mapId, new TemplateCommand(TemplateShape.SQUARE,
                 0.0, 0.0, null, null, 70.0, 70.0, 1.0, null, null));

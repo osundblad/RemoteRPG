@@ -922,6 +922,7 @@ export class PixiBoard {
       grid: state.tokenSnap === 'GRID',
       gm: state.measuresPrivate,
       tokens: state.tokens,
+      walls: state.walls,
     };
   }
 

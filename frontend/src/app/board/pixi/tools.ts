@@ -3,6 +3,7 @@ import { TemplateShape, WallKind } from '../../core/models';
 export type Tool =
   | 'select'
   | 'ruler'
+  | 'line-of-fire'
   | 'circle-area'
   | 'cone-area'
   | 'square-area'
@@ -30,6 +31,7 @@ export type Tool =
 
 /** The area template tools, by the shape each places. */
 const TEMPLATE_TOOLS: Partial<Record<Tool, TemplateShape>> = {
+  'line-of-fire': 'LINE_OF_FIRE',
   'circle-area': 'CIRCLE',
   'cone-area': 'CONE',
   'square-area': 'SQUARE',

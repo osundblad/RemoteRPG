@@ -94,7 +94,7 @@ export interface Measure {
 }
 
 /** The shapes of an area template: a circle, a cone, a square and a line area a square wide. */
-export type TemplateShape = 'CIRCLE' | 'CONE' | 'SQUARE' | 'LINE';
+export type TemplateShape = 'LINE_OF_FIRE' | 'CIRCLE' | 'CONE' | 'SQUARE' | 'LINE';
 
 /**
  * Somebody's area template on a map: its shape, where it starts (board pixels), the footprint it starts from (the

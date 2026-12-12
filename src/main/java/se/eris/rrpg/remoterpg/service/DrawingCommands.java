@@ -19,6 +19,7 @@ import se.eris.rrpg.remoterpg.dto.StyleStrokesCommand;
 import se.eris.rrpg.remoterpg.dto.TemplateClearCommand;
 import se.eris.rrpg.remoterpg.dto.TemplateCommand;
 import se.eris.rrpg.remoterpg.dto.TemplateDto;
+import se.eris.rrpg.remoterpg.dto.TemplateShape;
 import se.eris.rrpg.remoterpg.repository.StrokeRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
@@ -42,6 +43,11 @@ public class DrawingCommands {
     static final int MAX_TEMPLATE_SQUARES = 100;
     /** The fewest squares an area template reaches, placed freely with Alt. */
     static final double MIN_TEMPLATE_SQUARES = 0.1;
+    /**
+     * The longest line of fire, in squares: across the largest map from corner to corner, however diagonals count
+     * (200 squares a side, the diagonal 300 when every other diagonal step counts 2). It may be as short as nothing.
+     */
+    static final int MAX_LINE_OF_FIRE_SQUARES = 300;
     /** The widest footprint an area template starts from, in squares across: a token of size 4. */
     static final int MAX_TEMPLATE_ORIGIN = 4;
 
@@ -326,7 +332,12 @@ public class DrawingCommands {
             throw Errors.badRequest("A template starts from a footprint of 1 to " + MAX_TEMPLATE_ORIGIN + " squares");
         }
         Double size = cmd.size();
-        if (size == null || !Double.isFinite(size) || size < MIN_TEMPLATE_SQUARES || size > MAX_TEMPLATE_SQUARES) {
+        if (cmd.shape() == TemplateShape.LINE_OF_FIRE) {
+            if (size == null || !Double.isFinite(size) || size < 0 || size > MAX_LINE_OF_FIRE_SQUARES) {
+                throw Errors.badRequest("A line of fire is 0 to " + MAX_LINE_OF_FIRE_SQUARES + " squares long");
+            }
+        } else if (size == null || !Double.isFinite(size) || size < MIN_TEMPLATE_SQUARES
+                || size > MAX_TEMPLATE_SQUARES) {
             throw Errors.badRequest("A template is " + MIN_TEMPLATE_SQUARES + " to " + MAX_TEMPLATE_SQUARES
                     + " squares");
         }

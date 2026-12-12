@@ -15,7 +15,7 @@ import { provideBoardActions, providedBoardActions } from '../../testing/board-a
 import { floor } from '../../testing/pixi-board';
 
 /** The area templates' buttons, under Play's tools for everybody. */
-const TEMPLATE_LABELS = ['Circle', 'Cone', 'Square', 'Line area (lightning bolt)'];
+const TEMPLATE_LABELS = ['Line of fire', 'Circle', 'Cone', 'Square', 'Line area (lightning bolt)'];
 
 describe('modifierHint', () => {
   it('words Alt as free placement for the tools that snap to the grid, and Ctrl by what they snap to', () => {
@@ -286,27 +286,33 @@ describe('BoardToolbar', () => {
       }
     });
 
-    it('has the four area templates in a row under the tools, each taking up its shape, saying what they share', () => {
+    it('has the line of fire and the four area templates in a row under the tools, each taking up its shape, saying what they share', () => {
       for (const isGm of [true, false]) {
         const { fixture } = create(isGm, false);
         const root = fixture.nativeElement as HTMLElement;
         const row = root.querySelector('.tools.templates')!;
         const buttons = [...row.querySelectorAll<HTMLButtonElement>('button')];
-        expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
-          'Circle',
-          'Cone',
-          'Square',
-          'Line area (lightning bolt)',
-        ]);
+        expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(TEMPLATE_LABELS);
         expect(
           root.querySelector('.play-row')!.compareDocumentPosition(row) &
             Node.DOCUMENT_POSITION_FOLLOWING,
         ).toBeTruthy();
-        const cone = buttons[1];
+        const cone = buttons[2];
         expect(cone.title).toContain('Cone: drag from its point');
         expect(cone.title).toContain('hold Alt for any size');
+        expect(cone.title).toContain('caught are marked and counted');
         expect(cone.title).toContain('the turn passes in a fight');
         expect(cone.title.includes('press the eye')).toBe(isGm);
+        // A line of fire ends where it is aimed: no size of its own.
+        const line = buttons[0];
+        expect(line.title).toContain('Line of fire: drag from the shooter to the target');
+        expect(line.title).toContain('hold Alt to place them freely');
+        expect(line.title).not.toContain('Sizes are whole squares');
+        expect(line.title).toContain('the turn passes in a fight');
+        expect(line.title.includes('press the eye')).toBe(isGm);
+        line.click();
+        fixture.detectChanges();
+        expect(fixture.componentInstance.tool()).toBe('line-of-fire');
 
         cone.click();
         fixture.detectChanges();
