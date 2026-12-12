@@ -132,7 +132,21 @@ describe('BoardTokens', () => {
     await add('Rat [2-3]', 5); // a range sets how many
     await add('Bat', 0);
     await add('Orc 9'); // a number of its own stays
-    expect(added()).toEqual(['Wolf 5', 'Wolf 6', 'Rat 2', 'Rat 3', 'Bat', 'Orc 9']);
+    await add('Goblin 3', 3); // and the others are numbered on after it
+    await add('Wolf 2', 2); // after the highest of that name
+    expect(added()).toEqual([
+      'Wolf 5',
+      'Wolf 6',
+      'Rat 2',
+      'Rat 3',
+      'Bat',
+      'Orc 9',
+      'Goblin 3',
+      'Goblin 4',
+      'Goblin 5',
+      'Wolf 2',
+      'Wolf 7',
+    ]);
 
     store.addToken.mockClear();
     shownMap.set('m2'); // another map numbers its own

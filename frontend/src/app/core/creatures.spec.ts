@@ -4,6 +4,7 @@ import {
   creatureFrom,
   creatureMisfits,
   creatureNamed,
+  creatureSheet,
   creatureSummary,
   endsInNumber,
   libraryName,
@@ -132,6 +133,18 @@ describe('creatures', () => {
       ),
     ).toBe('½ square · 2 weapons · 1 skill');
     expect(creatureSummary(creature('Ghost'))).toBe('No sheet values');
+  });
+
+  it('keep a sheet without its experience, the rest as it is', () => {
+    const sheet: SheetInput = {
+      ...empty,
+      skills: { Axe: 40 },
+      experience: { Axe: 2 },
+      heldExperience: { Axe: 1 },
+      description: 'Grumpy',
+    };
+    expect(creatureSheet(sheet)).toEqual({ ...empty, skills: { Axe: 40 }, description: 'Grumpy' });
+    expect(sheet.experience).toEqual({ Axe: 2 }); // the sheet given is left as it was
   });
 
   it("name what of a creature's sheet the campaign does not have", () => {

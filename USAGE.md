@@ -271,7 +271,8 @@ or how hurt Total HP is); elsewhere on the PC/NPC, its whole card.
   field.
 - **Add several NPCs at once (GM):** set **Count** under the name (1 to 50) to add that many, numbered on from the NPCs
   of that name on the map: three Orcs on a map with Orc 4 are Orc 5, Orc 6 and Orc 7. A lone NPC keeps its name as
-  typed, and the next one added becomes Orc 2. Or put a range like `[1-12]` in an NPC's name, for example `Orc [2-5]`,
+  typed, and the next one added becomes Orc 2. A name that ends in a number is the first's, and the others are
+  numbered on after it: three Goblin 3 are Goblin 3, Goblin 4 and Goblin 5. Or put a range like `[1-12]` in an NPC's name, for example `Orc [2-5]`,
   to add one token per number: Orc 2, Orc 3, Orc 4 and Orc 5 (a range sets how many, so **Count** is greyed out). They
   are spread out so they do not land on top of each other. Ascending ranges up to 50 wide only; anything else is
   treated as a plain name. To exclude the numbers from the name add a `!` before the range, for example `Orc[!1-3]`,
@@ -822,7 +823,7 @@ Game System file. A campaign keeps up to 200 creatures.
 **Saving one:** right-click an NPC on the map and choose **Save to library**, or press **Save to library** beside
 **Download** on its sheet (the form's values when **Edit sheet** is open). It is saved under its name without its
 number (Orc 3 is saved as Orc) and at full health: max HP, weapons at full durability, gear on or off as it was;
-states and wounds stay with the token. When the library has a creature of that name, a dialog asks whether to
+states, wounds and skill experience stay with the token (the NPCs added from it start without any). When the library has a creature of that name, a dialog asks whether to
 **Replace** it, **Save as…** another name, or **Cancel**. A creature's name can't end in a number, as the NPCs made
 from it are numbered after it. A notice at the bottom of the board says where it went.
 
@@ -842,7 +843,8 @@ color and description, see its sheet as the campaign's full sheet shows it, pres
 in the same form as on the board (**Done** takes it), or **Download creature** for a sheet file with its size and
 color. **New creature** starts one without a sheet. Tick creatures to **Delete** several; **Select all** ticks all
 those the search shows. **Upload creatures** reads sheet files (a PC's file makes a creature too) and ZIP archives of
-them with their pictures beside them; a creature with a name the library has replaces its sheet and look.
+them with their pictures beside them; a creature with a name the library has replaces its sheet and look (a file
+without a size makes it 1 square, one without a color or picture keeps the creature's).
 **Download library** saves every creature as such a ZIP archive, to upload again here or in another campaign. In a
 Drakar & Demoner campaign **Add Drakar & Demoner creatures** adds the monsters that come with RemoteRPG (those the
 library does not have yet). Nothing is kept until **Save**; Save sends only what changed, so a creature saved from
@@ -853,7 +855,7 @@ A sheet file gives the look of new tokens and creatures made from it after its n
 ```yaml
 type: NPC
 name: Orc
-size: 2           # squares across: 0.5, 1, 2, 3 or 4
+size: 2           # squares across: 0.5, 1 (when left out), 2, 3 or 4
 color: "#556b2f"  # #rrggbb or #rrggbbaa
 picture: Orc.png  # a picture beside the file in a ZIP archive
 ```

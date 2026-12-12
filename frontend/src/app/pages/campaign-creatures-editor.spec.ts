@@ -362,10 +362,36 @@ describe('CampaignCreaturesEditor', () => {
     button('Save')!.click();
     await settle();
     const { saved } = library.save.mock.calls[0][0];
+    // The file has no size, as a sheet file of 1 square has none: the 2-square Orc becomes 1.
     expect(saved.map((c: Creature) => [c.id, c.name, c.size, c.imageId, c.sheet.stats])).toEqual([
-      ['c1', 'Orc', 2, 'img-Orc.png', { STR: 15 }],
+      ['c1', 'Orc', 1, 'img-Orc.png', { STR: 15 }],
       [null, 'Rat', 0.5, null, {}],
     ]);
+  });
+
+  it('keeps what the GM changes while the pictures of an upload go up', async () => {
+    const { root, upload, uploadImage, button, settle, names } = await create();
+    let finish!: (id: string) => void;
+    uploadImage.mockImplementationOnce(() => new Promise<string>((resolve) => (finish = resolve)));
+    const archive = zip([
+      { path: 'Bat.yaml', data: utf8.encode('name: Bat\npicture: Bat.png\n') },
+      { path: 'Bat.png', data: new Uint8Array([0x89, 0x50, 0x4e, 0x47]) },
+    ]);
+    await upload([new File([archive.slice().buffer as ArrayBuffer], 'bats.zip')]);
+    expect(uploadImage).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('.notice')).toBeNull(); // the picture is still going up
+
+    root.querySelector<HTMLInputElement>('.row input[type=checkbox]')!.click();
+    await settle();
+    button('Delete')!.click();
+    await settle();
+    expect(names()).toEqual(['Wolf']);
+
+    finish('img-bat');
+    for (let i = 0; i < 20 && !root.querySelector('.notice'); i++) {
+      await settle();
+    }
+    expect(names()).toEqual(['Bat', 'Wolf']);
   });
 
   it('offers the Drakar & Demoner monsters only to a campaign with its stats, adding those it lacks', async () => {

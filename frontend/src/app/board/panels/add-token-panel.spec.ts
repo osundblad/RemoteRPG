@@ -575,8 +575,12 @@ describe('AddTokenPanel', () => {
       expect(chip()).toBeNull();
       type('Orc ');
       expect(chip()).toBeNull(); // the same name: still dropped
+      const removePicture = () => root.querySelector('app-image-selector button.trash');
+      expect(removePicture()).not.toBeNull(); // the creature's picture, shown to keep or change
       add();
-      expect(emitted).toMatchObject([{ label: 'Orc', sheet: null, size: 2 }]); // its look stays
+      expect(emitted).toMatchObject([{ label: 'Orc', sheet: null, size: 2, imageId: 'img-orc' }]); // its look stays
+      fixture.detectChanges();
+      expect(removePicture()).toBeNull(); // the next NPC has no picture, and none is shown
       type('Or');
       type('Orc');
       expect(chip()).toBe('Sheet: Orc (library)');

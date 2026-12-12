@@ -1,5 +1,5 @@
 import { DraftContext, sheetOfInput } from '../../board/panels/sheet/sheet-draft';
-import { libraryName } from '../../core/creatures';
+import { creatureSheet, libraryName } from '../../core/creatures';
 import { safeFileName } from '../../core/download';
 import { GearFileData, readZipBytes } from '../../core/gear-files';
 import { CampaignSkill, Creature, SheetInput } from '../../core/models';
@@ -150,7 +150,7 @@ function readOne(
   result.ignored.push(...read.ignored.map((left) => `${name}: ${left}`));
   result.creatures.push({
     name,
-    sheet: read.sheet,
+    sheet: creatureSheet(read.sheet),
     size: read.look.size ?? null,
     color: read.look.color ?? null,
     picture,

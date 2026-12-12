@@ -752,6 +752,7 @@ export class AddTokenPanel {
     this.description.set('');
     this.image = null;
     this.imageId = null;
+    this.creatureImageId.set(null);
     this.resetKey.update((n) => n + 1);
   }
 }

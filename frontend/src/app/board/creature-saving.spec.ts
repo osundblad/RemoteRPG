@@ -34,7 +34,7 @@ const sheet: CharacterSheet = {
   characterId: 'c',
   tokenIds: ['t1'],
   stats: [{ statId: 's1', value: 12 }],
-  skills: [{ name: 'Axe', value: 40 }],
+  skills: [{ name: 'Axe', value: 40, experience: 3, heldExperience: 1 }],
   total: { max: 10, current: 3 },
   locations: [],
   description: 'Grumpy',
@@ -115,6 +115,9 @@ describe('CreatureSaving', () => {
         removed: [],
       },
     ]);
+    // Without the Axe's experience: the NPCs added from it start without any.
+    expect(saved[0].saved[0].sheet).not.toHaveProperty('experience');
+    expect(saved[0].saved[0].sheet).not.toHaveProperty('heldExperience');
     expect(saving.notice.text()).toBe('Saved Orc to the creature library (Campaign › Creatures).');
   });
 

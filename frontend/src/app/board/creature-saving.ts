@@ -3,7 +3,7 @@ import { BoardStore } from '../core/board.store';
 import { SheetCommands } from '../core/commands/sheet-commands';
 import { errorText } from '../core/api-error';
 import { CreatureLibrary } from '../core/creature-library';
-import { creatureNamed, libraryName, MAX_CREATURE_NAME } from '../core/creatures';
+import { creatureNamed, creatureSheet, libraryName, MAX_CREATURE_NAME } from '../core/creatures';
 import { FadingMessage } from '../core/fading-message';
 import { CharacterSheet, Creature, Token } from '../core/models';
 import { sheetFromYaml, sheetToYaml } from '../core/sheet-yaml';
@@ -108,7 +108,9 @@ export class CreatureSaving {
     return {
       id: null,
       name,
-      sheet: read?.ok ? read.sheet : { stats: {}, skills: {}, hp: { total: null, locations: {} } },
+      sheet: read?.ok
+        ? creatureSheet(read.sheet)
+        : { stats: {}, skills: {}, hp: { total: null, locations: {} } },
       size: token.size ?? 1,
       color: token.color,
       imageId: token.imageId ?? null,
