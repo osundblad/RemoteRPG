@@ -1,0 +1,559 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { Observable, of, Subject, throwError } from 'rxjs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { provideApi } from '../../../testing/api';
+import { chooseFile } from '../../../testing/dom-helpers';
+import { picture, pictureUse } from '../../../testing/pictures';
+import {
+  CampaignPicture,
+  CampaignPictures,
+  ImageImportResult,
+  ImageInfo,
+  ImagesDeleted,
+} from '../../core/models';
+import { ConfirmService } from '../../ui/confirm';
+import { CampaignPicturesPage } from './campaign-pictures-page';
+
+const ORC = picture('orc', 'Orc', { folder: 'Monsters', size: 2048, width: 300, height: 200 });
+const GOBLIN = picture('goblin', 'Goblin', {
+  folder: 'Monsters',
+  uses: [pictureUse('TOKEN', 'Goblin 1', 'Cave'), pictureUse('TOKEN', 'Goblin 2', 'Cave')],
+});
+const BAT = picture('bat', 'Bat', { width: null, height: null, size: 500 });
+const CAVE = picture('cave', 'Cave', {
+  type: 'BACKGROUND',
+  uses: [pictureUse('BACKGROUND', 'Cave', 'Cave')],
+});
+const PLANKS = picture('planks', 'Planks', { type: 'FLOOR', builtin: 'planks@1' });
+const ALL = [ORC, GOBLIN, BAT, CAVE, PLANKS];
+
+interface Options {
+  pictures?: CampaignPicture[];
+  from?: string;
+  load?: () => Observable<CampaignPictures>;
+}
+
+async function render({ pictures = ALL, from, load }: Options = {}) {
+  const campaignPictures = vi.fn(
+    load ?? ((): Observable<CampaignPictures> => of({ campaignName: 'Lost Mines', pictures })),
+  );
+  const deleteUnusedImages = vi.fn(
+    (_id: string, ids: readonly string[]): Observable<ImagesDeleted> =>
+      of({ deleted: [...ids], kept: [] }),
+  );
+  const deleteImage = vi.fn((_id: string, _imageId: string): Observable<void> => of(undefined));
+  const renameImage = vi.fn((_id: string, imageId: string, name: string): Observable<ImageInfo> =>
+    of({ ...pictures.find((p) => p.id === imageId)!, name }),
+  );
+  const mergeDuplicateImages = vi.fn((): Observable<{ merged: number }> => of({ merged: 1 }));
+  const importImages = vi.fn((_id: string, _file: File): Observable<ImageImportResult> =>
+    of({ images: [picture('new', 'New')], skipped: 1, existing: 2 }),
+  );
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      {
+        provide: ActivatedRoute,
+        useValue: {
+          snapshot: {
+            paramMap: convertToParamMap({ campaignId: 'c1' }),
+            queryParamMap: convertToParamMap(from ? { from } : {}),
+          },
+        },
+      },
+      ...provideApi({
+        campaignPictures,
+        deleteUnusedImages,
+        deleteImage,
+        renameImage,
+        mergeDuplicateImages,
+        importImages,
+        adminImageUrl: (campaignId: string, imageId: string, size?: number) =>
+          `/img/${campaignId}/${imageId}/${size}`,
+      }),
+    ],
+  });
+  const fixture = TestBed.createComponent(CampaignPicturesPage);
+  const settle = async () => {
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+  await settle();
+  const root = fixture.nativeElement as HTMLElement;
+  const text = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g, ' ').trim();
+  const tabs = () => [...root.querySelectorAll('[role=tab]')].map((t) => text(t));
+  const chooseTab = async (label: string) => {
+    [...root.querySelectorAll<HTMLButtonElement>('[role=tab]')]
+      .find((t) => text(t)?.startsWith(label))!
+      .click();
+    await settle();
+  };
+  const cards = () =>
+    [...root.querySelectorAll('.cards li.card')].map((card) => text(card.querySelector('.name')));
+  const card = (name: string) =>
+    [...root.querySelectorAll('.cards li.card')].find(
+      (c) => text(c.querySelector('.name')) === name,
+    ) as HTMLElement;
+  const button = (label: string) =>
+    [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => text(b)?.startsWith(label));
+  const setUnusedOnly = async (on: boolean) => {
+    const box = root.querySelector('.check input') as HTMLInputElement;
+    box.checked = on;
+    box.dispatchEvent(new Event('change'));
+    await settle();
+  };
+  const searchFor = async (words: string) => {
+    const search = root.querySelector('input.search') as HTMLInputElement;
+    search.value = words;
+    search.dispatchEvent(new Event('input'));
+    await settle();
+  };
+  const select = async (name: string) => {
+    (card(name).querySelector('button.picture') as HTMLButtonElement).click();
+    await settle();
+  };
+  const pane = () => root.querySelector('aside.details') as HTMLElement;
+  return {
+    fixture,
+    root,
+    settle,
+    text,
+    tabs,
+    chooseTab,
+    cards,
+    card,
+    button,
+    setUnusedOnly,
+    searchFor,
+    select,
+    pane,
+    campaignPictures,
+    deleteUnusedImages,
+    deleteImage,
+    renameImage,
+    mergeDuplicateImages,
+    importImages,
+  };
+}
+
+/** Opens every folder shown, which start closed. */
+async function openFolders(root: HTMLElement, settle: () => Promise<void>) {
+  root.querySelectorAll('details.folder').forEach((d) => ((d as HTMLDetailsElement).open = true));
+  await settle();
+}
+
+describe('CampaignPicturesPage', () => {
+  afterEach(() => localStorage.clear());
+
+  it('names the campaign with its pictures in numbers, and opens the first kind there are pictures of', async () => {
+    const { root, text, tabs, campaignPictures } = await render();
+
+    expect(campaignPictures).toHaveBeenCalledWith('c1');
+    expect(text(root.querySelector('app-page-header p'))).toBe(
+      'Lost Mines: 5 pictures, 2 unused, 5.4 KB.',
+    );
+    expect(tabs()).toEqual([
+      'Backgrounds (1)',
+      'Tokens (3)',
+      'Objects (0)',
+      'Floors (1)',
+      'Handouts (0)',
+    ]);
+    expect(root.querySelector('[role=tab][aria-selected=true]')?.textContent).toContain(
+      'Backgrounds',
+    );
+  });
+
+  it('remembers the kind chosen for the next time', async () => {
+    const first = await render();
+    await first.chooseTab('Tokens');
+    TestBed.resetTestingModule();
+
+    const { root } = await render();
+
+    expect(root.querySelector('[role=tab][aria-selected=true]')?.textContent).toContain('Tokens');
+  });
+
+  it("shows each picture's pixels and size, and marks those nothing shows", async () => {
+    const { root, settle, chooseTab, card, text } = await render();
+    await chooseTab('Tokens');
+    await openFolders(root, settle);
+
+    expect(text(card('Orc').querySelector('.meta'))).toBe('300 × 200 · 2 KB');
+    expect(text(card('Bat').querySelector('.meta'))).toBe('500 B');
+    expect(card('Orc').querySelector('.unused')).not.toBeNull();
+    expect(card('Bat').querySelector('.unused')).not.toBeNull();
+    expect(card('Goblin').querySelector('.unused')).toBeNull();
+    expect(card('Orc').querySelector('button')?.getAttribute('aria-label')).toBe('Orc, unused');
+  });
+
+  it('never marks a floor texture that comes with the app as unused', async () => {
+    const { chooseTab, card } = await render();
+    await chooseTab('Floors');
+
+    expect(card('Planks').querySelector('.unused')).toBeNull();
+  });
+
+  it('puts the pictures in closed folders that say how many are unused, opened while searching', async () => {
+    const { root, chooseTab, cards, searchFor, text } = await render();
+    await chooseTab('Tokens');
+
+    expect(text(root.querySelector('details.folder summary'))).toBe('Monsters (2 · 1 unused)');
+    expect((root.querySelector('details.folder') as HTMLDetailsElement).open).toBe(false);
+    expect(cards()).toEqual(['Bat', 'Goblin', 'Orc']); // in the DOM, if folded
+
+    await searchFor('mon gob');
+
+    expect(cards()).toEqual(['Goblin']);
+    expect((root.querySelector('details.folder') as HTMLDetailsElement).open).toBe(true);
+  });
+
+  it('keeps the folders as they were opened by hand once a search is cleared', async () => {
+    const { root, chooseTab, searchFor } = await render();
+    await chooseTab('Tokens');
+    const folder = () => root.querySelector('details.folder') as HTMLDetailsElement;
+
+    await searchFor('orc');
+    expect(folder().open).toBe(true);
+    folder().dispatchEvent(new Event('toggle')); // as the browser does when the page opens it
+    await searchFor('');
+
+    expect(folder().open).toBe(false);
+  });
+
+  it('sorts by name, the newest or the largest', async () => {
+    const { root, settle, chooseTab, cards } = await render();
+    await chooseTab('Tokens');
+    const sort = root.querySelector('.sort select') as HTMLSelectElement;
+    sort.value = 'largest';
+    sort.dispatchEvent(new Event('change'));
+    await settle();
+
+    expect(cards()).toEqual(['Bat', 'Orc', 'Goblin']); // Bat in no folder comes first
+    expect(root.querySelector('details.folder li.card .name')?.textContent).toBe('Orc');
+  });
+
+  it('says so when there are none of a kind, or none match', async () => {
+    const { root, chooseTab, searchFor, text } = await render();
+    await chooseTab('Objects');
+    expect(text(root.querySelector('.cards .empty'))).toBe('No object pictures yet.');
+
+    await chooseTab('Tokens');
+    await searchFor('dragon');
+    expect(text(root.querySelector('.cards .empty'))).toBe('No token pictures match.');
+  });
+
+  describe('Unused only', () => {
+    it('shows only the unused, counts them on the tabs, and offers to delete them', async () => {
+      const { root, chooseTab, setUnusedOnly, cards, tabs, button, text } = await render();
+      await chooseTab('Tokens');
+      expect(button('Delete')).toBeUndefined();
+      expect(text(root.querySelector('.check'))).toBe('Unused only (2)');
+
+      await setUnusedOnly(true);
+
+      expect(cards()).toEqual(['Bat', 'Orc']);
+      expect(tabs()[1]).toBe('Tokens (2 unused)');
+      expect(tabs()[0]).toBe('Backgrounds (0 unused)');
+      expect(text(button('Delete'))).toBe('Delete 2 unused...');
+    });
+
+    it('asks first, with the pictures, how many of what and the bytes freed, Cancel first', async () => {
+      const { root, chooseTab, setUnusedOnly, button, settle, text, deleteUnusedImages } =
+        await render();
+      await chooseTab('Tokens');
+      await setUnusedOnly(true);
+
+      button('Delete 2 unused')!.click();
+      await settle();
+
+      const dialog = root.querySelector('app-confirm-dialog') as HTMLElement;
+      expect(text(dialog.querySelector('h2'))).toBe('Delete 2 unused pictures?');
+      expect(text(dialog.querySelector('p'))).toBe(
+        '2 token pictures will be deleted, freeing 2.5 KB. This cannot be undone. Download campaign on the Campaign page keeps a copy of everything.',
+      );
+      expect([...dialog.querySelectorAll('.going img')].map((i) => i.getAttribute('alt'))).toEqual([
+        'Bat',
+        'Orc',
+      ]);
+      expect(document.activeElement?.textContent?.trim()).toBe('Cancel');
+
+      [...dialog.querySelectorAll('button')].find((b) => text(b) === 'Cancel')!.click();
+      await settle();
+      expect(deleteUnusedImages).not.toHaveBeenCalled();
+      expect(root.querySelector('app-confirm-dialog h2')).toBeNull();
+    });
+
+    it('deletes exactly the unused shown, and says how many went', async () => {
+      const {
+        root,
+        chooseTab,
+        setUnusedOnly,
+        searchFor,
+        button,
+        settle,
+        text,
+        cards,
+        deleteUnusedImages,
+      } = await render();
+      await chooseTab('Tokens');
+      await setUnusedOnly(true);
+      await searchFor('orc');
+
+      button('Delete 1 unused')!.click();
+      await settle();
+      confirmIn(root, 'Delete 1 picture');
+      await settle();
+
+      expect(deleteUnusedImages).toHaveBeenCalledWith('c1', ['orc']);
+      expect(text(root.querySelector('.saved'))).toBe('Deleted 1 picture.');
+      await searchFor('');
+      expect(cards()).toEqual(['Bat']);
+    });
+
+    it('deletes once while the deletion is under way', async () => {
+      const { root, chooseTab, setUnusedOnly, button, settle, deleteUnusedImages } = await render();
+      const answer = new Subject<ImagesDeleted>();
+      deleteUnusedImages.mockReturnValue(answer);
+      await chooseTab('Tokens');
+      await setUnusedOnly(true);
+
+      button('Delete 2 unused')!.click();
+      await settle();
+      confirmIn(root, 'Delete 2 pictures');
+      await settle();
+
+      expect(button('Deleting...')?.disabled).toBe(true);
+      answer.next({ deleted: ['bat', 'orc'], kept: [] });
+      answer.complete();
+      await settle();
+      expect(deleteUnusedImages).toHaveBeenCalledTimes(1);
+      expect(button('Delete')).toBeUndefined(); // none unused are left
+    });
+
+    it('keeps those something shows by now, says so, and shows the pictures as they are now', async () => {
+      const {
+        root,
+        chooseTab,
+        setUnusedOnly,
+        button,
+        settle,
+        text,
+        campaignPictures,
+        deleteUnusedImages,
+      } = await render();
+      deleteUnusedImages.mockReturnValue(of({ deleted: ['bat'], kept: ['orc'] }));
+      await chooseTab('Tokens');
+      await setUnusedOnly(true);
+
+      button('Delete 2 unused')!.click();
+      await settle();
+      confirmIn(root, 'Delete 2 pictures');
+      await settle();
+
+      expect(text(root.querySelector('.saved'))).toBe(
+        'Deleted 1 picture. 1 is now used and was kept.',
+      );
+      expect(campaignPictures).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('the selected picture', () => {
+    it('shows what it is and where it is used, map by map, and why it cannot be deleted yet', async () => {
+      const { root, settle, chooseTab, select, pane, text } = await render();
+      await chooseTab('Tokens');
+      await openFolders(root, settle);
+      expect(text(pane())).toBe('Select a picture to see where it is used, rename or delete it.');
+
+      await select('Goblin');
+
+      expect(facts(pane())['Kind']).toBe('Token picture');
+      expect(text(pane().querySelector('.uses strong'))).toBe('Cave');
+      expect([...pane().querySelectorAll('.use-line')].map((line) => text(line))).toEqual([
+        '2 tokens: Goblin 1 and Goblin 2',
+      ]);
+      expect(text(pane().querySelector('.hint'))).toBe(
+        'Used by 2 tokens: change or delete them first.',
+      );
+      expect(pane().querySelector('button.danger')).toBeNull();
+      expect(card(root, 'Goblin').classList).toContain('selected');
+    });
+
+    it('shows the pixels, the kind of file and its size of one nothing shows, with Delete', async () => {
+      const { root, settle, chooseTab, select, pane, text } = await render();
+      await chooseTab('Tokens');
+      await openFolders(root, settle);
+
+      await select('Orc');
+
+      expect(facts(pane())).toEqual({
+        Folder: 'Monsters',
+        Kind: 'Token picture',
+        Pixels: '300 × 200',
+        File: 'PNG, 2 KB',
+        Added: '2026-12-01',
+      });
+      expect(text(pane())).toContain('Nowhere: no map, token, object, floor or handout shows it.');
+      expect(text(pane().querySelector('button.danger'))).toBe('Delete picture');
+    });
+
+    it('deletes it once asked', async () => {
+      const { root, settle, chooseTab, select, pane, cards, deleteImage } = await render();
+      vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      await chooseTab('Tokens');
+      await openFolders(root, settle);
+      await select('Orc');
+
+      (pane().querySelector('button.danger') as HTMLButtonElement).click();
+      await settle();
+
+      expect(deleteImage).toHaveBeenCalledWith('c1', 'orc');
+      expect(cards()).toEqual(['Bat', 'Goblin']);
+    });
+
+    it("shows the server's refusal in the pane, and the pictures as they are now", async () => {
+      const { root, settle, chooseTab, select, pane, text, deleteImage, campaignPictures } =
+        await render();
+      vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      deleteImage.mockReturnValue(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 409,
+              error: { message: 'Used by 1 token: change or delete it first' },
+            }),
+        ),
+      );
+      await chooseTab('Tokens');
+      await openFolders(root, settle);
+      await select('Orc');
+
+      (pane().querySelector('button.danger') as HTMLButtonElement).click();
+      await settle();
+
+      expect(text(pane().querySelector('.problem'))).toBe(
+        'Used by 1 token: change or delete it first',
+      );
+      expect(campaignPictures).toHaveBeenCalledTimes(2);
+    });
+
+    it('renames it with Enter, and puts the name back with Escape', async () => {
+      const {
+        root,
+        settle,
+        chooseTab,
+        select,
+        pane,
+        renameImage,
+        card: cardOf,
+        text,
+      } = await render();
+      await chooseTab('Tokens');
+      await openFolders(root, settle);
+      await select('Orc');
+      const field = pane().querySelector('.name input') as HTMLInputElement;
+
+      field.value = 'Orc chief';
+      field.dispatchEvent(new Event('input'));
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      field.dispatchEvent(new Event('blur'));
+      await settle();
+
+      expect(renameImage).toHaveBeenCalledTimes(1);
+      expect(renameImage).toHaveBeenCalledWith('c1', 'orc', 'Orc chief');
+      expect(text(cardOf('Orc chief').querySelector('.meta'))).toBe('300 × 200 · 2 KB');
+
+      field.value = 'Something else';
+      field.dispatchEvent(new Event('input'));
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await settle();
+      expect(field.value).toBe('Orc chief');
+    });
+  });
+
+  describe('merging duplicates', () => {
+    it('is offered only when there are duplicates, and merges them', async () => {
+      const twin = picture('twin', 'Orc', { folder: 'Monsters', dataId: 'data-orc' });
+      const none = await render();
+      expect(none.button('Merge duplicates')).toBeUndefined();
+      TestBed.resetTestingModule();
+
+      const { button, settle, root, text, mergeDuplicateImages, campaignPictures } = await render({
+        pictures: [...ALL, twin],
+      });
+      expect(text(button('Merge duplicates'))).toBe('Merge duplicates (1)');
+
+      button('Merge duplicates')!.click();
+      await settle();
+
+      expect(mergeDuplicateImages).toHaveBeenCalledWith('c1');
+      expect(campaignPictures).toHaveBeenCalledTimes(2);
+      expect(text(root.querySelector('.saved'))).toBe('Merged 1 duplicate picture.');
+    });
+  });
+
+  it('imports token images from a ZIP file on the Tokens tab only, and tells how many', async () => {
+    const { root, chooseTab, settle, text, importImages, campaignPictures } = await render();
+    expect(root.querySelector('input[type=file]')).toBeNull();
+    await chooseTab('Tokens');
+
+    chooseFile(root, 'monsters.zip');
+    await settle();
+
+    expect(importImages).toHaveBeenCalledWith('c1', expect.any(File));
+    expect(campaignPictures).toHaveBeenCalledTimes(2);
+    expect(text(root.querySelector('.saved'))).toBe(
+      'Imported 1 token picture; 2 were already there; skipped 1 file that is not an image.',
+    );
+  });
+
+  it('leads back to the Campaign page when opened from it, else to Game sessions', async () => {
+    const fromCampaign = await render({ from: 'campaign' });
+    expect(fromCampaign.root.querySelector('a.back')?.getAttribute('href')).toBe('/campaign');
+    TestBed.resetTestingModule();
+
+    const { root } = await render();
+    expect(root.querySelector('a.back')?.getAttribute('href')).toBe('/admin');
+  });
+
+  it("gives the server's reason when the pictures cannot be loaded", async () => {
+    const { root, text } = await render({
+      load: () =>
+        throwError(
+          () =>
+            new HttpErrorResponse({ status: 403, error: { message: 'Only an admin may manage' } }),
+        ),
+    });
+
+    expect(text(root.querySelector('.problem'))).toBe('Only an admin may manage');
+    expect(root.querySelector('[role=tab]')).toBeNull();
+  });
+});
+
+/** The facts of the side pane, by their labels. */
+function facts(pane: HTMLElement): Record<string, string> {
+  const labels = [...pane.querySelectorAll('dt')];
+  return Object.fromEntries(
+    labels.map((dt) => [
+      dt.textContent?.trim() ?? '',
+      dt.nextElementSibling?.textContent?.replace(/\s+/g, ' ').trim() ?? '',
+    ]),
+  );
+}
+
+/** Presses the button of the question before deleting the unused pictures. */
+function confirmIn(root: HTMLElement, label: string): void {
+  [...root.querySelectorAll<HTMLButtonElement>('app-confirm-dialog button')]
+    .find((b) => b.textContent?.trim() === label)!
+    .click();
+}
+
+function card(root: HTMLElement, name: string): HTMLElement {
+  return [...root.querySelectorAll('.cards li.card')].find(
+    (c) => c.querySelector('.name')?.textContent?.trim() === name,
+  ) as HTMLElement;
+}

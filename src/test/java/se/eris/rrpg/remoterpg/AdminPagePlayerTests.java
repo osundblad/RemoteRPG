@@ -10,6 +10,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.DeleteImagesRequest;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.RenameImageRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
@@ -21,6 +22,7 @@ import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.web.AdminSessionController;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -78,6 +80,12 @@ class AdminPagePlayerTests {
                 HttpStatus.FORBIDDEN, "Only an admin may manage");
         refused(() -> admin.mergeDuplicateImages(id, player, Principals.find(player)),
                 HttpStatus.FORBIDDEN, "Only an admin may manage");
+        refused(() -> admin.pictures(id, player, Principals.find(player)),
+                HttpStatus.FORBIDDEN, "Only an admin may manage");
+        refused(() -> admin.picturesSummary(id, player, Principals.find(player)),
+                HttpStatus.FORBIDDEN, "Only an admin may manage");
+        refused(() -> admin.deleteUnusedImages(id, new DeleteImagesRequest(List.of(image)), player,
+                Principals.find(player)), HttpStatus.FORBIDDEN, "Only an admin may manage");
         assertThat(admin.images(id, gm, Principals.find(gm))).hasSize(1);
         refused(() -> admin.enter(id, player, Principals.find(player), browser),
                 HttpStatus.FORBIDDEN, "Only the campaign's owner or a superadmin");
@@ -102,6 +110,12 @@ class AdminPagePlayerTests {
                 HttpStatus.FORBIDDEN, "Only an admin may manage");
         refused(() -> admin.mergeDuplicateImages(id, otherGm, Principals.find(otherGm)),
                 HttpStatus.FORBIDDEN, "Only an admin may manage");
+        refused(() -> admin.pictures(id, otherGm, Principals.find(otherGm)),
+                HttpStatus.FORBIDDEN, "Only an admin may manage");
+        refused(() -> admin.picturesSummary(id, otherGm, Principals.find(otherGm)),
+                HttpStatus.FORBIDDEN, "Only an admin may manage");
+        refused(() -> admin.deleteUnusedImages(id, new DeleteImagesRequest(List.of(image)), otherGm,
+                Principals.find(otherGm)), HttpStatus.FORBIDDEN, "Only an admin may manage");
         refused(() -> admin.enter(id, otherGm, Principals.find(otherGm), browser),
                 HttpStatus.FORBIDDEN, "Only the campaign's owner or a superadmin");
         refused(() -> admin.export(id, otherGm, Principals.find(otherGm), browser, new MockHttpServletResponse()),
@@ -118,6 +132,12 @@ class AdminPagePlayerTests {
                 Principals.find(gm)).name())
                 .isEqualTo("Cave");
         assertThat(admin.mergeDuplicateImages(campaign.sessionId(), gm, Principals.find(gm)).merged()).isZero();
+        UUID token = TestImages.store(imageService, campaign.sessionId(), campaign.participantId(), "orc",
+                ImageType.TOKEN);
+        assertThat(admin.pictures(campaign.sessionId(), gm, Principals.find(gm)).pictures()).hasSize(2);
+        assertThat(admin.picturesSummary(campaign.sessionId(), gm, Principals.find(gm)).unused()).isEqualTo(2);
+        assertThat(admin.deleteUnusedImages(campaign.sessionId(), new DeleteImagesRequest(List.of(token)), gm,
+                Principals.find(gm)).deleted()).containsExactly(token);
         admin.deleteImage(campaign.sessionId(), image, gm, Principals.find(gm));
         assertThat(admin.images(campaign.sessionId(), gm, Principals.find(gm))).isEmpty();
     }

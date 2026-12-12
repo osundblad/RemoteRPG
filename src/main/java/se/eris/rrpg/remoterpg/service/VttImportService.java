@@ -234,7 +234,7 @@ public class VttImportService {
 
     /**
      * How large the picture is drawn for its squares to be the board's. Worked out from the picture's own width, so one
-     * made smaller after it was exported fits too; from what the file says about it when that cannot be read (WebP).
+     * made smaller after it was exported fits too; from what the file says about it when that cannot be read.
      */
     private static double scale(VttFile file) {
         int[] size = ImageService.dimensions(file.image());

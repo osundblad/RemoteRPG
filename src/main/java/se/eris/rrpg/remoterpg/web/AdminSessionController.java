@@ -19,9 +19,13 @@ import org.springframework.web.multipart.MultipartFile;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
+import se.eris.rrpg.remoterpg.dto.CampaignPicturesDto;
+import se.eris.rrpg.remoterpg.dto.DeleteImagesRequest;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.ImageImportResult;
+import se.eris.rrpg.remoterpg.dto.ImagesDeleted;
 import se.eris.rrpg.remoterpg.dto.ImagesMerged;
+import se.eris.rrpg.remoterpg.dto.PicturesSummary;
 import se.eris.rrpg.remoterpg.dto.RenameImageRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetOwnerRequest;
@@ -31,6 +35,7 @@ import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.CampaignPictures;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.Thumbnails;
@@ -60,6 +65,7 @@ public class AdminSessionController {
     private final SessionService sessions;
     private final CampaignMembers members;
     private final ImageService images;
+    private final CampaignPictures pictures;
     private final ArchiveService archives;
     private final VttCampaigns vttCampaigns;
     private final Thumbnails thumbnails;
@@ -71,10 +77,12 @@ public class AdminSessionController {
     private final ParticipantSockets sockets;
 
     public AdminSessionController(SessionService sessions, CampaignMembers members, ImageService images,
-                                  ArchiveService archives, VttCampaigns vttCampaigns, Thumbnails thumbnails,
-                                  Authorization authorization, UserAccess users, Users userService,
-                                  SessionLogin logins, BoardEventPublisher publisher, ParticipantSockets sockets) {
+                                  CampaignPictures pictures, ArchiveService archives, VttCampaigns vttCampaigns,
+                                  Thumbnails thumbnails, Authorization authorization, UserAccess users,
+                                  Users userService, SessionLogin logins, BoardEventPublisher publisher,
+                                  ParticipantSockets sockets) {
         this.members = members;
+        this.pictures = pictures;
         this.logins = logins;
         this.publisher = publisher;
         this.sockets = sockets;
@@ -185,6 +193,36 @@ public class AdminSessionController {
                                  Optional<ParticipantPrincipal> login) {
         authorization.requireAdminOf(principal, login.orElse(null), sessionId);
         return images.list(sessionId);
+    }
+
+    /**
+     * The campaign's pictures for its Pictures page: each with its width and height and what of the campaign shows it,
+     * and the campaign's name.
+     */
+    @GetMapping("/{sessionId}/pictures")
+    public CampaignPicturesDto pictures(@PathVariable UUID sessionId, Principal principal,
+                                        Optional<ParticipantPrincipal> login) {
+        authorization.requireAdminOf(principal, login.orElse(null), sessionId);
+        return pictures.pictures(sessionId);
+    }
+
+    /** How many pictures the campaign has, how many nothing shows, and the bytes they take up, for the Campaign page. */
+    @GetMapping("/{sessionId}/pictures/summary")
+    public PicturesSummary picturesSummary(@PathVariable UUID sessionId, Principal principal,
+                                           Optional<ParticipantPrincipal> login) {
+        authorization.requireAdminOf(principal, login.orElse(null), sessionId);
+        return pictures.summary(sessionId);
+    }
+
+    /**
+     * Deletes those of the pictures that nothing of the campaign shows, and says which went and which were kept (as
+     * something shows them by now, or they come with the app).
+     */
+    @PostMapping("/{sessionId}/images/delete-unused")
+    public ImagesDeleted deleteUnusedImages(@PathVariable UUID sessionId, @Valid @RequestBody DeleteImagesRequest body,
+                                            Principal principal, Optional<ParticipantPrincipal> login) {
+        authorization.requireAdminOf(principal, login.orElse(null), sessionId);
+        return images.deleteAllUnused(sessionId, body.ids());
     }
 
     /** Adds every image in a ZIP archive to the campaign, keeping the archive's folders as the images' folders. */

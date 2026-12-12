@@ -1465,6 +1465,38 @@ everybody in it: **Use the picture of a map** picks one of its maps' pictures, a
 one, or takes one of the campaign's or the image library's; the trash can takes it away. Players see it even when
 it is the picture of a map they have not been shown. Without one, the campaign shows a die.
 
+### The campaign's pictures
+
+Every picture the campaign has uploaded stays with it until it is deleted, also when nothing shows it any more. The
+**Pictures** row under **Files** on the Campaign page says how many there are, how many are unused and how much room
+they take, and **Manage pictures** opens them on a page of their own (also from the **Pictures** column of
+**Game sessions**). **Campaign** at the top leads back.
+
+The page has a tab for each kind (**Backgrounds**, **Tokens**, **Objects**, **Floors**, **Handouts**), each with how
+many it has; it opens on the kind shown last. The pictures are shown as cards in their folders (click a folder to open
+it), each with its size in pixels and its file size. A picture nothing of the campaign shows (no map, token, object,
+floor or handout, nor the campaign's picture) is marked **Unused**. Textures that come with the app are never unused.
+**Search names and folders** finds the pictures with every word you type in their name or folder, and **Sort** orders
+them by **Name**, **Newest** or **Largest**.
+
+Click a picture to see it larger beside the cards, with its folder, kind, size in pixels, file type and size, and the
+day it was added; a picture whose file other pictures show too says how many (the campaign keeps each file once). Under
+**Where it is used** it lists, map by map, what shows it: the map's background, its tokens, objects, floors and the
+objects' pictures over the tokens, then the handouts and the campaign's picture. A map the players have not been shown
+is marked (hidden). Change the name in the box and press Enter (Escape puts it back). **Delete picture** is there only
+when nothing shows it; otherwise the pane says what does, to change or delete first.
+
+**Unused only** shows only the unused pictures of the tab; the tabs then count those. **Delete N unused...** deletes
+the unused pictures shown, after showing them and how much room it frees. Search first to delete fewer. Deleted
+pictures do not come back (**Download campaign** keeps a copy of everything); a picture something started to show in
+the meantime is kept, and the page says so.
+
+**Merge duplicates** joins the pictures that are the same picture more than once (the same file, name and kind, such as
+a token uploaded twice before files were kept once) into the oldest of them, and whatever showed the others shows it;
+it is there only when there are some, with how many would go. On the **Tokens** tab, **Import token images (zip)** adds
+every picture of a ZIP file (up to 100 MB), the folders in the file becoming picture folders, and says how many were
+already there.
+
 ### Discord (GM)
 
 Connect your group's Discord channel, and the game posts there: that the session is starting, handouts, and whose turn
@@ -1510,16 +1542,11 @@ section lists who is which. Rolls are not posted.
 Admins also find **Manage users** and **Game sessions** in the Game Master tools. Admins also find every campaign's
 download, and the import, on the **Game sessions** page.
 
-A campaign's **Images** column there tells how many pictures it has; **(manage)** shows them under its row, by type and
-folder, each with its size and its name to change. A campaign keeps a file once, however often it is uploaded: the
-same file uploaded again under its name is the picture it has, and under another name (or as another type) it is
-another picture marked **shared**, as are the others that show that file (hover it for how many). The trashcan deletes
-a picture, and its file with the last picture that shows it; while a map, token, object or floor shows the picture, or
-it is the campaign's picture, it is refused, saying which, until they show another. **Merge duplicates** joins the
-pictures that are the same picture more than once (the same file, name and type, such as a token uploaded twice
-before files were kept once) into the oldest of them, and whatever showed the others shows it; the count on the button
-says how many would go. **Import token images (zip)** adds every picture of a ZIP file, and says how many were already
-there.
+A campaign's **Pictures** column there tells how many pictures it has, and leads to its Pictures page (see
+[The campaign's pictures](#the-campaigns-pictures)), back to **Game sessions**. A campaign keeps a file once, however
+often it is uploaded: the same file uploaded again under its name is the picture it has, and under another name (or as
+another kind) it is another picture showing the same file. Deleting a picture deletes its file with the last picture
+that shows it.
 
 ## Maps
 

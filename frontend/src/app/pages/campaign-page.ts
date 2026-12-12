@@ -12,6 +12,7 @@ import { CampaignDistancesEditor } from './campaign-distances-editor';
 import { CampaignArchive } from './campaign-archive';
 import { CampaignNameEditor } from './campaign-name-editor';
 import { CampaignPictureEditor } from './campaign-picture-editor';
+import { CampaignPicturesLink } from './pictures/campaign-pictures-link';
 import { CampaignSettingsFile } from './campaign-settings-file';
 import { RouterLink } from '@angular/router';
 import { CampaignSkillsEditor } from './campaign-skills-editor';
@@ -79,6 +80,7 @@ function storeOpen(open: readonly Fold[]): void {
     CampaignGearEditor,
     CampaignNameEditor,
     CampaignPictureEditor,
+    CampaignPicturesLink,
     CampaignSettingsFile,
     RouterLink,
     CampaignArchive,
@@ -122,6 +124,10 @@ function storeOpen(open: readonly Fold[]): void {
               stays as it is.
             </p>
             <app-campaign-archive />
+          </div>
+          <div class="file-row">
+            <h3>Pictures</h3>
+            <app-campaign-pictures-link />
           </div>
         </section>
         @if (discord.settings()?.available !== false) {

@@ -217,10 +217,10 @@ public class UndoStash {
     }
 
     /**
-     * Lets go of a picture of the campaign, now that it is deleted. Its deleted tokens and objects that show it come back
-     * without it; its deleted floors with it as their texture are forgotten, as a floor cannot be without one. The rest
-     * of each deletion can still be put back; one left with nothing is forgotten, so undoing it is too late, as for one
-     * kept too long.
+     * Lets go of a picture of the campaign, now that it is deleted. Its deleted tokens, objects and handouts that show it
+     * come back without it; its deleted floors with it as their texture are forgotten, as a floor cannot be without one.
+     * The rest of each deletion can still be put back; one left with nothing is forgotten, so undoing it is too late,
+     * as for one kept too long.
      */
     public synchronized void forgetImage(UUID sessionId, UUID imageId) {
         byUndoId.values().removeIf(deleted -> {
@@ -236,13 +236,14 @@ public class UndoStash {
                     object.setOverheadImageId(null);
                 }
             }
+            deleted.handouts.stream().filter(h -> imageId.equals(h.getImageId())).forEach(h -> h.setImageId(null));
             return deleted.floors.removeIf(floor -> imageId.equals(floor.getImageId())) && deleted.isEmpty();
         });
     }
 
     /**
-     * Points the campaign's deleted tokens, objects and floors that show one of the pictures {@code replaced} maps at
-     * the one it maps it to, now that duplicates were merged: put back, they show the picture kept.
+     * Points the campaign's deleted tokens, objects, floors and handouts that show one of the pictures {@code replaced}
+     * maps at the one it maps it to, now that duplicates were merged: put back, they show the picture kept.
      */
     public synchronized void replaceImages(UUID sessionId, Map<UUID, UUID> replaced) {
         for (Deleted deleted : byUndoId.values()) {
@@ -258,6 +259,9 @@ public class UndoStash {
             }
             for (MapFloor floor : deleted.floors) {
                 floor.setImageId(ImageReferences.replacing(replaced, floor.getImageId()));
+            }
+            for (Handout handout : deleted.handouts) {
+                handout.setImageId(ImageReferences.replacing(replaced, handout.getImageId()));
             }
         }
     }

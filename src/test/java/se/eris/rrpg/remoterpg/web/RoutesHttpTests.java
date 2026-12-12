@@ -79,9 +79,12 @@ class RoutesHttpTests {
             "GET /api/admin/sessions/{sessionId}/export",
             "GET /api/admin/sessions/{sessionId}/images",
             "GET /api/admin/sessions/{sessionId}/images/{imageId}/data",
+            "GET /api/admin/sessions/{sessionId}/pictures",
+            "GET /api/admin/sessions/{sessionId}/pictures/summary",
             "PATCH /api/admin/sessions/{sessionId}/images/{imageId}",
             "POST /api/admin/sessions/import",
             "POST /api/admin/sessions/{sessionId}/enter",
+            "POST /api/admin/sessions/{sessionId}/images/delete-unused",
             "POST /api/admin/sessions/{sessionId}/images/import",
             "POST /api/admin/sessions/{sessionId}/images/merge-duplicates",
             "PUT /api/admin/sessions/{sessionId}/owner",
@@ -298,7 +301,7 @@ class RoutesHttpTests {
     @Test
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
-        assertThat(ROUTES).hasSize(119).containsAll(OPEN);
+        assertThat(ROUTES).hasSize(122).containsAll(OPEN);
     }
 
     /**

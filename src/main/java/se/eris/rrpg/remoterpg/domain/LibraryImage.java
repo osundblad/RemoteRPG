@@ -39,7 +39,7 @@ public class LibraryImage extends NewEntity {
     @Column(nullable = false)
     private byte[] data;
 
-    /** In pixels; null when the picture could not be measured (WebP, which the JDK cannot read). */
+    /** In pixels; null when the picture could not be measured (WebP, uploaded before the server read its size). */
     private Integer width;
     private Integer height;
 

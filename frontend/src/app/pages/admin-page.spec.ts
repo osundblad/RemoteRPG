@@ -3,19 +3,12 @@ import { provideBoardStore } from '../../testing/board-store';
 import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { Observable, of, Subject, throwError } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { ConfirmService } from '../ui/confirm';
 import { provideApi } from '../../testing/api';
 
 import { BoardStore } from '../core/board.store';
-import {
-  AdminSession,
-  AuthStatus,
-  ImageImportResult,
-  ImageInfo,
-  SessionInfo,
-} from '../core/models';
+import { AdminSession, AuthStatus, SessionInfo } from '../core/models';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { chooseFile } from '../../testing/dom-helpers';
 import { AdminPage } from './admin-page';
@@ -41,25 +34,6 @@ const currentCampaign: AdminSession = {
   gameMaster: 'Admin',
 };
 
-const images: ImageInfo[] = [
-  {
-    id: 'img-1',
-    name: 'Goblin',
-    type: 'TOKEN',
-    contentType: 'image/png',
-    createdAt: '',
-    folder: '',
-  },
-  {
-    id: 'img-2',
-    name: 'Cave',
-    type: 'BACKGROUND',
-    contentType: 'image/png',
-    createdAt: '',
-    folder: '',
-  },
-];
-
 const importedInfo: SessionInfo = {
   sessionId: 'session-3',
   sessionName: 'The Lost Mine',
@@ -81,23 +55,8 @@ async function render(
   const forgetSession = vi.fn();
   const deleteAdminSession = vi.fn(() => of(void 0));
   const setCampaignOwner = vi.fn((): Observable<void> => of(void 0));
-  const adminSessionImages = vi.fn((_sessionId: string) => of(images));
   const adminSessions = vi.fn(() => of(campaigns));
   const adminEnter = vi.fn((sessionId: string) => of({ ...importedInfo, sessionId }));
-  const renameImage = vi.fn((_sessionId: string, imageId: string, name: string) =>
-    of({ ...images.find((i) => i.id === imageId)!, name }),
-  );
-  const importImages = vi.fn(() =>
-    of({
-      images: [
-        { ...images[0], id: 'img-3', name: 'Orc' },
-        { ...images[0], id: 'img-4', name: 'Troll' },
-      ],
-      skipped: 0,
-      existing: 0,
-    }),
-  );
-  const deleteImage = vi.fn(() => of(undefined));
   const navigate = vi.fn(async () => true);
   const me = signal<SessionInfo | null>({
     sessionId: 'session-1',
@@ -117,10 +76,6 @@ async function render(
           authStatus instanceof Error ? throwError(() => authStatus) : of(authStatus),
         deleteAdminSession,
         setCampaignOwner,
-        adminSessionImages,
-        renameImage,
-        importImages,
-        deleteImage,
         adminImageUrl: (sessionId: string, imageId: string) => `/img/${sessionId}/${imageId}`,
         exportSessionUrl: (sessionId: string) => `/export/${sessionId}`,
         importSession,
@@ -141,11 +96,8 @@ async function render(
     root: fixture.nativeElement as HTMLElement,
     deleteAdminSession,
     setCampaignOwner,
-    adminSessionImages,
     adminSessions,
     adminEnter,
-    renameImage,
-    importImages,
     importSession,
     joinSession,
     enter,
@@ -511,98 +463,22 @@ describe('AdminPage', () => {
     expect(root.textContent).not.toContain('Could not import the campaign');
   });
 
-  it('shows the images of the campaign opened last, when an earlier one answers later', async () => {
-    const other: AdminSession = { ...campaign, id: 'session-3', name: 'The Sunken Keep' };
-    const { fixture, root, adminSessionImages } = await render([campaign, other]);
-    const slow = new Subject<ImageInfo[]>();
-    adminSessionImages.mockImplementation((sessionId: string) =>
-      sessionId === 'session-2' ? slow : of(images),
-    );
-    const manage = () =>
-      [...root.querySelectorAll('button')].filter((b) => b.textContent?.includes('(manage)'));
+  it('links the pictures of each campaign to their own page', async () => {
+    const { root } = await render();
 
-    manage()[0].click();
-    fixture.detectChanges();
-    manage()[0].click(); // now the only one: The Sunken Keep's
-    fixture.detectChanges();
-    await fixture.whenStable();
-    slow.next([{ ...images[0], id: 'from-first' }]);
-    slow.complete();
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    expect(root.querySelectorAll('tr.images-row')).toHaveLength(1);
-    expect(root.querySelectorAll('tr.images-row img.thumb')).toHaveLength(images.length);
-    expect(root.querySelector('tr.images-row')?.textContent).not.toContain('Loading images...');
-    expect(
-      [...root.querySelectorAll('tr.images-row img.thumb')].map((i) => i.getAttribute('src')),
-    ).toEqual(['/img/session-3/img-2', '/img/session-3/img-1']);
+    const link = root.querySelector(
+      'tbody a[href="/admin/pictures/session-2"]',
+    ) as HTMLAnchorElement;
+    expect(link.textContent?.trim()).toBe('7 pictures');
+    expect(link.title).toBe('See, rename and delete the pictures of The Lost Mine');
   });
 
-  it('counts the token images imported into a campaign in its row', async () => {
-    const { fixture, root } = await render();
-    (
-      [...root.querySelectorAll('button')].find((b) =>
-        b.textContent?.includes('(manage)'),
-      ) as HTMLButtonElement
-    ).click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    chooseFile(root.querySelector('tr.images-row')!, 'monsters.zip');
-    await fixture.whenStable();
-    fixture.detectChanges();
+  it('says one picture as one', async () => {
+    const { root } = await render([{ ...campaign, imageCount: 1 }]);
 
     expect(
-      root.querySelector('tbody tr button.link')?.textContent?.replace(/\s+/g, ' ').trim(),
-    ).toBe('9 (hide)');
-  });
-
-  it('counts a picture deleted from a campaign in its row', async () => {
-    const { fixture, root } = await render();
-    (
-      [...root.querySelectorAll('button')].find((b) =>
-        b.textContent?.includes('(manage)'),
-      ) as HTMLButtonElement
-    ).click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    (root.querySelector('tr.images-row button.trash') as HTMLButtonElement).click();
-    await fixture.whenStable();
-    TestBed.inject(ConfirmService).answer(true);
-    await new Promise((resolve) => setTimeout(resolve));
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    expect(
-      root.querySelector('tbody tr button.link')?.textContent?.replace(/\s+/g, ' ').trim(),
-    ).toBe('6 (hide)');
-  });
-
-  it('counts the token images imported into a campaign also when its images were hidden meanwhile', async () => {
-    const { fixture, root, importImages } = await render();
-    const slow = new Subject<ImageImportResult>();
-    importImages.mockReturnValue(slow);
-    const countButton = () => root.querySelector('tbody tr button.link') as HTMLButtonElement;
-    countButton().click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    chooseFile(root.querySelector('tr.images-row')!, 'monsters.zip');
-    fixture.detectChanges();
-    countButton().click(); // hides the images, ending the component that imports
-    fixture.detectChanges();
-    expect(root.querySelector('tr.images-row')).toBeNull();
-    slow.next({ images: [{ ...images[0], id: 'img-3', name: 'Orc' }], skipped: 0, existing: 0 });
-    slow.complete();
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    expect(countButton().textContent?.replace(/\s+/g, ' ').trim()).toBe('8 (manage)');
+      root.querySelector('tbody a[href="/admin/pictures/session-2"]')?.textContent?.trim(),
+    ).toBe('1 picture');
   });
 
   it('marks the current campaign and warns that deleting it removes the GM from the game', async () => {
@@ -664,122 +540,5 @@ describe('AdminPage', () => {
 
     expect(root.querySelector('.problem')?.textContent).toContain('A backup is running.');
     expect(root.textContent).toContain('The Lost Mine');
-  });
-
-  async function openImages(
-    root: HTMLElement,
-    fixture: { detectChanges: () => void; whenStable: () => Promise<unknown> },
-  ) {
-    (
-      [...root.querySelectorAll('button')].find((button) =>
-        button.textContent?.includes('(manage)'),
-      ) as HTMLButtonElement
-    ).click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-  }
-
-  /** The input and its Save button for the image whose current value matches the given name. */
-  function imageRow(root: HTMLElement, name: string) {
-    const input = [...root.querySelectorAll('tr.images-row li input')].find(
-      (el) => (el as HTMLInputElement).value === name,
-    ) as HTMLInputElement;
-    const save = input.parentElement?.querySelector('button') as HTMLButtonElement;
-    return { input, save };
-  }
-
-  it('groups images by type in independently foldable sections with previews', async () => {
-    const { fixture, root, adminSessionImages } = await render();
-    await openImages(root, fixture);
-
-    expect(adminSessionImages).toHaveBeenCalledWith('session-2');
-    const groups = [...root.querySelectorAll('tr.images-row details.group')];
-    expect(groups.map((g) => g.querySelector('summary')?.textContent?.trim())).toEqual([
-      'Backgrounds (1)',
-      'Tokens (1)',
-      'Objects (0)',
-      'Floors (0)',
-      'Handouts (0)',
-    ]);
-    // Each group can be folded on its own.
-    expect(groups.every((g) => (g as HTMLDetailsElement).open)).toBe(true);
-
-    // Every row has a thumbnail whose src points at the admin image bytes.
-    const thumbs = [...root.querySelectorAll('tr.images-row img.thumb')] as HTMLImageElement[];
-    expect(thumbs).toHaveLength(2);
-    expect(thumbs.some((img) => img.getAttribute('src') === '/img/session-2/img-2')).toBe(true);
-  });
-
-  it('shows a larger preview while a thumbnail is hovered', async () => {
-    const { fixture, root } = await render();
-    await openImages(root, fixture);
-
-    const thumb = root.querySelector('tr.images-row img.thumb') as HTMLImageElement;
-    thumb.dispatchEvent(new Event('mouseenter'));
-    fixture.detectChanges();
-
-    const overlay = root.querySelector('.preview-overlay') as HTMLElement;
-    expect(overlay).not.toBeNull();
-    expect(overlay.querySelector('img')?.getAttribute('src')).toBe(thumb.getAttribute('src'));
-
-    thumb.dispatchEvent(new Event('mouseleave'));
-    fixture.detectChanges();
-    expect(root.querySelector('.preview-overlay')).toBeNull();
-  });
-
-  it('renames an image and keeps the new name', async () => {
-    const { fixture, root, renameImage } = await render();
-    await openImages(root, fixture);
-
-    const { input, save } = imageRow(root, 'Goblin');
-    expect(save.disabled).toBe(true); // nothing changed yet
-
-    input.value = 'Hobgoblin';
-    input.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    expect(save.disabled).toBe(false);
-
-    save.click();
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    expect(renameImage).toHaveBeenCalledWith('session-2', 'img-1', 'Hobgoblin');
-    expect(imageRow(root, 'Hobgoblin').input.value).toBe('Hobgoblin');
-    expect(imageRow(root, 'Hobgoblin').save.disabled).toBe(true); // matches the saved name
-  });
-
-  it('names each image field after its image', async () => {
-    const { fixture, root } = await render();
-    await openImages(root, fixture);
-    expect(imageRow(root, 'Goblin').input.getAttribute('aria-label')).toBe('Name of Goblin');
-  });
-
-  it('says beside the image that a rename failed, keeping the list and the typed name', async () => {
-    const { fixture, root, renameImage } = await render();
-    renameImage.mockReturnValueOnce(throwError(() => new Error('offline')));
-    await openImages(root, fixture);
-
-    const { input, save } = imageRow(root, 'Goblin');
-    input.value = 'Hobgoblin';
-    input.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    save.click();
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    const row = imageRow(root, 'Hobgoblin').input.closest('li')!;
-    expect(row.querySelector('[role=alert]')?.textContent?.trim()).toBe(
-      'Could not rename the image.',
-    );
-    expect(root.querySelectorAll('tr.images-row img.thumb')).toHaveLength(2);
-    expect(imageRow(root, 'Cave').input.closest('li')!.querySelector('[role=alert]')).toBeNull();
-
-    // Trying again clears it once the rename goes through.
-    imageRow(root, 'Hobgoblin').save.click();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(root.querySelector('tr.images-row [role=alert]')).toBeNull();
-    expect(renameImage).toHaveBeenCalledTimes(2);
   });
 });

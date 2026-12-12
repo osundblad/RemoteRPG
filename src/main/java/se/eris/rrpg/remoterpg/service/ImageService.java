@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.ImageImportResult;
+import se.eris.rrpg.remoterpg.dto.ImagesDeleted;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ImageDataRepository;
@@ -25,11 +26,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -294,7 +298,7 @@ public class ImageService {
 
     /**
      * Refuses a picture wider or higher than {@link #MAX_SIDE}, read from its header. A picture whose size cannot be read
-     * (WebP, which the server never decodes, or a damaged file) is let through: the browser shows it or not.
+     * (a damaged file) is let through: the browser shows it or not.
      */
     static void requireSize(byte[] data, String what) {
         if (tooLarge(data)) {
@@ -307,10 +311,14 @@ public class ImageService {
         return size != null && (size[0] > MAX_SIDE || size[1] > MAX_SIDE);
     }
 
-    /** The width and height a picture's header gives, without decoding it; null when it cannot be read. */
+    /**
+     * The width and height a picture's header gives, without decoding it (WebP's read by {@link WebpHeader}, as Java
+     * has no reader for it); null when it cannot be read.
+     */
     public static int[] dimensions(byte[] data) {
         try {
-            return ImageReaders.read(data, reader -> new int[]{reader.getWidth(0), reader.getHeight(0)});
+            int[] size = ImageReaders.read(data, reader -> new int[]{reader.getWidth(0), reader.getHeight(0)});
+            return size != null ? size : WebpHeader.dimensions(data);
         } catch (IOException | RuntimeException e) {
             return null;
         }
@@ -398,6 +406,40 @@ public class ImageService {
         if (uses.any()) {
             throw Errors.conflict(uses.message());
         }
+        remove(image);
+    }
+
+    /**
+     * Deletes those of the campaign's pictures that nothing of it shows, for the Pictures page (the caller has checked
+     * who may), as {@link #delete} does one; keeps the others, those something shows by now and the textures that come
+     * with the app, rather than refusing them all. A picture the campaign does not have counts as deleted.
+     */
+    public ImagesDeleted deleteAllUnused(UUID sessionId, Collection<UUID> imageIds) {
+        sessions.require(sessionId);
+        Set<UUID> used = references.all(sessionId).keySet();
+        List<UUID> deleted = new ArrayList<>();
+        List<UUID> kept = new ArrayList<>();
+        for (UUID imageId : new LinkedHashSet<>(imageIds)) {
+            StoredImage image = images.findByIdAndSessionId(imageId, sessionId).orElse(null);
+            if (image != null && (image.getBuiltin() != null || used.contains(imageId))) {
+                kept.add(imageId);
+                continue;
+            }
+            if (image != null) {
+                remove(image);
+            }
+            deleted.add(imageId);
+        }
+        return new ImagesDeleted(deleted, kept);
+    }
+
+    /**
+     * Deletes a picture nothing shows, and its bytes when no other picture shows them; background designs that made it
+     * last let go of it, and things deleted lately that showed it come back without it, once the deletion is saved.
+     */
+    private void remove(StoredImage image) {
+        UUID sessionId = image.getSessionId();
+        UUID imageId = image.getId();
         references.release(sessionId, imageId);
         images.delete(image);
         entityManager.flush(); // the picture gone first, so its bytes are seen as unused
