@@ -1,15 +1,17 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../../board/confirm-dialog';
 import { AdminApiService } from '../../core/admin-api.service';
 import { apiError, errorText } from '../../core/api-error';
 import { THUMBNAIL_SIZE } from '../../core/api-urls';
+import { FadingMessage } from '../../core/fading-message';
 import { CampaignPicture, ImageType } from '../../core/models';
 import { readString, write } from '../../core/storage';
 import { ConfirmService } from '../../ui/confirm';
 import { checkedOf, valueOf } from '../../ui/dom-events';
+import { FadingText } from '../../ui/fading-text';
 import { FileButton } from '../../ui/file-button';
 import { fileSize } from '../../ui/file-size';
 import { Icon } from '../../ui/icon';
@@ -66,6 +68,7 @@ function isImageType(value: string | null): value is ImageType {
   selector: 'app-campaign-pictures-page',
   imports: [
     ConfirmDialog,
+    FadingText,
     FileButton,
     Icon,
     NgTemplateOutlet,
@@ -156,8 +159,8 @@ function isImageType(value: string | null): value is ImageType {
               </button>
             }
           </div>
-          @if (notice(); as text) {
-            <p class="saved" role="status">{{ text }}</p>
+          @if (notice.text(); as text) {
+            <p class="saved" role="status" [appFadingText]="notice">{{ text }}</p>
           }
           @if (problem(); as message) {
             <p class="problem" role="alert">{{ message }}</p>
@@ -450,8 +453,8 @@ export class CampaignPicturesPage {
   protected readonly deleting = signal(false);
   /** Whether the unused pictures shown are being deleted. */
   protected readonly deletingUnused = signal(false);
-  /** What the last merge, import or deletion of the unused did. */
-  protected readonly notice = signal<string | null>(null);
+  /** What the last merge, import or deletion of the unused did, told in passing: it goes by itself. */
+  protected readonly notice = new FadingMessage();
   /** Why the last merge, import or deletion of the unused failed. */
   protected readonly problem = signal<string | null>(null);
   /** Why the last rename or deletion of the selected picture failed, shown in the side pane. */
@@ -540,6 +543,7 @@ export class CampaignPicturesPage {
   });
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => this.notice.stop());
     void this.load(true);
   }
 
@@ -687,7 +691,7 @@ export class CampaignPicturesPage {
       return;
     }
     this.deletingUnused.set(true);
-    this.notice.set(null);
+    this.notice.clear();
     this.problem.set(null);
     try {
       const { deleted, kept } = await firstValueFrom(
@@ -700,12 +704,12 @@ export class CampaignPicturesPage {
       }
       const what = `Deleted ${deleted.length} ${deleted.length === 1 ? 'picture' : 'pictures'}`;
       if (kept.length > 0) {
-        this.notice.set(
+        this.notice.show(
           `${what}. ${kept.length} ${kept.length === 1 ? 'is' : 'are'} now used and ${kept.length === 1 ? 'was' : 'were'} kept.`,
         );
         await this.load();
       } else {
-        this.notice.set(`${what}.`);
+        this.notice.show(`${what}.`);
       }
     } catch (e) {
       this.problem.set(errorText(e, 'Could not delete the pictures.'));
@@ -720,12 +724,12 @@ export class CampaignPicturesPage {
       return;
     }
     this.merging.set(true);
-    this.notice.set(null);
+    this.notice.clear();
     this.problem.set(null);
     try {
       const { merged } = await firstValueFrom(this.adminApi.mergeDuplicateImages(this.campaignId));
       await this.load();
-      this.notice.set(`Merged ${merged} duplicate ${merged === 1 ? 'picture' : 'pictures'}.`);
+      this.notice.show(`Merged ${merged} duplicate ${merged === 1 ? 'picture' : 'pictures'}.`);
     } catch (e) {
       this.problem.set(errorText(e, 'Could not merge the duplicates.'));
     } finally {
@@ -740,7 +744,7 @@ export class CampaignPicturesPage {
       return;
     }
     this.importing.set(true);
-    this.notice.set(null);
+    this.notice.clear();
     this.problem.set(null);
     try {
       const result = await firstValueFrom(this.adminApi.importImages(this.campaignId, file));
@@ -752,7 +756,7 @@ export class CampaignPicturesPage {
         ? `; skipped ${result.skipped} ${result.skipped === 1 ? 'file that is' : 'files that are'} not an image`
         : '';
       await this.load();
-      this.notice.set(
+      this.notice.show(
         `Imported ${added} token ${added === 1 ? 'picture' : 'pictures'}${existing}${skipped}.`,
       );
     } catch (e) {
