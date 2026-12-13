@@ -153,4 +153,32 @@ class DiscordTextsTests {
         assertThat(DiscordTexts.listed(List.of("a", "b"))).isEqualTo("a and b");
         assertThat(DiscordTexts.listed(List.of("a", "b", "c"))).isEqualTo("a, b and c");
     }
+
+    @Test
+    void aRecapIsPostedWithItsTitleAndItsTextAsMarkdown() {
+        assertThat(DiscordTexts.recap("Recap of *Sun* 20 Dec", "We found the **crypt**.\n\n- a key", GAME))
+                .isEqualTo("📜 **Recap of \\*Sun\\* 20 Dec**\n\nWe found the **crypt**.\n\n- a key");
+    }
+
+    @Test
+    void aRecapWithoutTextLinksToTheGame() {
+        assertThat(DiscordTexts.recap("Recap of Sun 20 Dec", "  ", GAME))
+                .isEqualTo("📜 **Recap of Sun 20 Dec**\nRead it in the game: " + GAME);
+        assertThat(DiscordTexts.recap("Recap of Sun 20 Dec", null, null)).isEqualTo("📜 **Recap of Sun 20 Dec**");
+    }
+
+    @Test
+    void aLongRecapIsCutBetweenWordsToWhatAMessageHolds_withALinkToTheRest() {
+        String text = "word ".repeat(1000).strip();
+
+        String posted = DiscordTexts.recap("Recap", text, GAME);
+
+        assertThat(posted).hasSizeLessThanOrEqualTo(DiscordClient.MAX_CONTENT)
+                .hasSizeGreaterThan(DiscordClient.MAX_CONTENT - 20)
+                .startsWith("📜 **Recap**\n\nword word")
+                .endsWith(" word…\n\nRead the rest in the game: " + GAME);
+        assertThat(DiscordTexts.recap("Recap", "x".repeat(3000), null))
+                .hasSizeLessThanOrEqualTo(DiscordClient.MAX_CONTENT)
+                .endsWith("x…\n\nRead the rest in the game.");
+    }
 }

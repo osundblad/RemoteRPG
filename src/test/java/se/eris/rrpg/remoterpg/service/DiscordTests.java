@@ -45,6 +45,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -416,6 +417,40 @@ class DiscordTests {
 
             assertThat(postedBeforeATest()).isEmpty();
             assertThat(discord.settings(gm, sessionId).options()).isEqualTo(new DiscordOptions(false, true));
+        }
+
+        @Test
+        void aRecapIsPostedWithItsTextWhenFirstShownToEveryPlayer_once() throws Exception {
+            UUID recap = recap(true);
+
+            showRecap(recap, true);
+            showRecap(recap, false);
+            showRecap(recap, true);
+            publisher.publish(sessionId, open(recap));
+
+            assertThat(postedBeforeATest()).containsExactly("📜 **Recap of Sun 20 Dec**\n\nWe found the **crypt**.");
+        }
+
+        @Test
+        void aRecapIsNotPostedWhenTheGmUntickedIt_norWhenOpened() throws Exception {
+            UUID recap = recap(true);
+            handouts.update(gm, sessionId, new UpdateHandoutCommand(recap, "Recap of Sun 20 Dec", "Text", "", null,
+                    false, true, List.of(), false));
+
+            publisher.publish(sessionId, open(recap));
+            showRecap(recap(false), true);
+
+            assertThat(postedBeforeATest()).isEmpty();
+        }
+
+        private UUID recap(boolean post) {
+            return handouts.add(gm, sessionId, new AddHandoutCommand(UUID.randomUUID(), "Recap of Sun 20 Dec",
+                    Instant.parse("2026-12-20T18:00:00Z"), post)).handout().id();
+        }
+
+        private void showRecap(UUID recap, boolean revealed) {
+            publisher.publish(sessionId, handouts.update(gm, sessionId, new UpdateHandoutCommand(recap,
+                    "Recap of Sun 20 Dec", "We found the **crypt**.", "", null, revealed, true, List.of())));
         }
 
         private UUID handout(String title) {

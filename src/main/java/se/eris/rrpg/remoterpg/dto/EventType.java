@@ -75,5 +75,7 @@ public enum EventType {
     /** GM: the campaign's Discord channel was connected, disconnected or changed, or stopped taking messages. */
     DISCORD_CHANGED,
     /** The campaign's planned sessions changed: everybody's client asks for them again. */
-    SCHEDULE_CHANGED
+    SCHEDULE_CHANGED,
+    /** Rolls or fights of the campaign's logs were deleted or put back: everybody's client asks for them again. */
+    LOGS_CHANGED
 }

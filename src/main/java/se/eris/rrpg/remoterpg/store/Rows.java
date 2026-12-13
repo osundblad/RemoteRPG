@@ -121,7 +121,8 @@ public final class Rows {
     }
 
     public record HandoutRow(UUID id, UUID sessionId, String title, String playerText, String gmText, UUID imageId,
-                             boolean revealed, boolean toAll, Instant shownAt, Instant createdAt) {
+                             boolean revealed, boolean toAll, Instant shownAt, Instant createdAt, Instant recapOf,
+                             boolean discordPost) {
     }
 
     /** A player a handout is for. They keep no order of their own: they are shown in the order of the campaign's. */

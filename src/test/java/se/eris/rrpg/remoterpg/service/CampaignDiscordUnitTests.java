@@ -57,7 +57,7 @@ class CampaignDiscordUnitTests {
     }
 
     private static HandoutDto toAll() {
-        return new HandoutDto(UUID.randomUUID(), "Letter", "", "", null, true, true, List.of(), Instant.EPOCH);
+        return new HandoutDto(UUID.randomUUID(), "Letter", "", "", null, true, true, List.of(), Instant.EPOCH, null, false);
     }
 
     /** The handout's message, the campaign's channel connected. */

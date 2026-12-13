@@ -282,7 +282,7 @@ public class ArchiveService {
                 rules.distances(),
                 handouts.findBySessionId(sessionId).stream()
                         .map(h -> new HandoutEntry(h.getTitle(), h.getPlayerText(), h.getGmText(), h.getImageId(),
-                                h.isRevealed(), h.isToAll(), h.getShownAt(), h.getCreatedAt()))
+                                h.isRevealed(), h.isToAll(), h.getShownAt(), h.getCreatedAt(), h.getRecapOf()))
                         .toList(),
                 campaignCreatures.list(sessionId).stream()
                         .map(c -> new CreatureEntry(c.name(), c.form(), c.description(), c.size(), c.color(),
@@ -383,6 +383,7 @@ public class ArchiveService {
             if (entry.createdAt() != null) {
                 handout.setCreatedAt(entry.createdAt());
             }
+            handout.setRecapOf(entry.recapOf());
             handouts.save(handout);
         }
     }

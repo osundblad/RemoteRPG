@@ -8,18 +8,21 @@ import java.util.UUID;
 
 /**
  * A handout. Players get it {@link #redacted()}: without the GM text and without whom else it is for.
- * {@code shownAt} is when it was last revealed or opened for the players, null when it never was.
+ * {@code shownAt} is when it was last revealed or opened for the players, null when it never was. {@code recapOf} is,
+ * for a recap of a past session, when that session started; null for an ordinary handout. {@code discordPost} is, for a
+ * recap, whether its text is posted in the campaign's Discord channel when first shown to everybody (the GM's).
  */
 public record HandoutDto(UUID id, String title, String playerText, String gmText, UUID imageId, boolean revealed,
-                         boolean toAll, List<UUID> players, Instant shownAt) {
+                         boolean toAll, List<UUID> players, Instant shownAt, Instant recapOf, boolean discordPost) {
 
     public static HandoutDto from(Handout h) {
         return new HandoutDto(h.getId(), h.getTitle(), h.getPlayerText(), h.getGmText(), h.getImageId(),
-                h.isRevealed(), h.isToAll(), List.copyOf(h.getPlayers()), h.getShownAt());
+                h.isRevealed(), h.isToAll(), List.copyOf(h.getPlayers()), h.getShownAt(), h.getRecapOf(),
+                h.isDiscordPost());
     }
 
-    /** The same handout as a player gets it: without the GM text and the list of whom it is for. */
+    /** The same handout as a player gets it: without the GM text, whom it is for, and whether it is posted. */
     public HandoutDto redacted() {
-        return new HandoutDto(id, title, playerText, null, imageId, revealed, toAll, null, shownAt);
+        return new HandoutDto(id, title, playerText, null, imageId, revealed, toAll, null, shownAt, recapOf, false);
     }
 }

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.Handout;
@@ -45,16 +46,21 @@ public class HandoutCommands {
     private final BoardAccess access;
     /** What was deleted lately, for its deleter to put back. */
     private final UndoStash undo;
+    private final ApplicationEventPublisher events;
 
     public HandoutCommands(HandoutRepository handouts, ParticipantRepository participants, BoardAccess access,
-                           UndoStash undo) {
+                           UndoStash undo, ApplicationEventPublisher events) {
         this.handouts = handouts;
         this.participants = participants;
         this.access = access;
         this.undo = undo;
+        this.events = events;
     }
 
-    /** Makes a new handout, hidden from the players. The client makes the id, so it can open the editor at once. */
+    /**
+     * Makes a new handout, hidden from the players, or a recap of the past session that started at the command's
+     * {@code recapOf}. The client makes the id, so it can open the editor at once.
+     */
     public BoardEvent add(ParticipantPrincipal actor, UUID sessionId, AddHandoutCommand cmd) {
         Authorization.requireGm(actor, sessionId);
         if (cmd.id() == null) {
@@ -62,7 +68,10 @@ public class HandoutCommands {
         }
         requireNewId(handouts, cmd.id(), "Handout already exists");
         requireRoom(sessionId, 1);
-        Handout handout = handouts.save(new Handout(cmd.id(), sessionId, handoutTitle(cmd.title())));
+        Handout made = new Handout(cmd.id(), sessionId, handoutTitle(cmd.title()));
+        made.setRecapOf(cmd.recapOf());
+        made.setDiscordPost(cmd.recapOf() != null && cmd.discordPost());
+        Handout handout = handouts.save(made);
         return changed(handout, Set.of());
     }
 
@@ -79,8 +88,12 @@ public class HandoutCommands {
         String gmText = handoutText(cmd.gmText());
         access.requireImageOrNone(sessionId, cmd.imageId());
         List<UUID> players = players(sessionId, cmd.players());
+        boolean firstShown = cmd.revealed() && handout.getShownAt() == null;
         if (cmd.revealed() && !handout.isRevealed()) {
             handout.markShown(Instant.now());
+        }
+        if (cmd.discordPost() != null && handout.isRecap()) {
+            handout.setDiscordPost(cmd.discordPost());
         }
         handout.setTitle(title);
         handout.setPlayerText(playerText);
@@ -89,21 +102,39 @@ public class HandoutCommands {
         handout.setRevealed(cmd.revealed());
         handout.setToAll(cmd.toAll());
         handout.setPlayers(players);
-        return changed(handouts.save(handout), before);
+        BoardEvent event = changed(handouts.save(handout), before);
+        if (firstShown) {
+            recapShown(sessionId, handout);
+        }
+        return event;
     }
 
     /** Opens a handout on the screens of the players it is for, revealing it first if it is hidden. */
     public BoardEvent open(ParticipantPrincipal actor, UUID sessionId, OpenHandoutCommand cmd) {
         Authorization.requireGm(actor, sessionId);
         Handout handout = handout(sessionId, cmd.handoutId());
+        boolean firstShown = handout.getShownAt() == null;
         handout.setRevealed(true);
         handout.markShown(Instant.now());
         handouts.save(handout);
+        if (firstShown) {
+            recapShown(sessionId, handout);
+        }
         HandoutDto shown = HandoutDto.from(handout).redacted();
         List<Private> privately = readers(handout).stream()
                 .map(p -> new Private(p, BoardEvent.handoutOpened(shown, null)))
                 .toList();
         return BoardEvent.handoutOpened(HandoutDto.from(handout), privately);
+    }
+
+    /**
+     * A handout was shown to the players for the first time: a recap for every player whose text is to be posted in
+     * Discord is, once the change has been committed (see {@link CampaignDiscord#recapShown}).
+     */
+    private void recapShown(UUID sessionId, Handout handout) {
+        if (handout.isRecap() && handout.isDiscordPost() && handout.isToAll()) {
+            events.publishEvent(new RecapShown(sessionId, handout.getTitle(), handout.getPlayerText()));
+        }
     }
 
     /** Deletes a handout, kept under the undo id for the GM to put back. */
