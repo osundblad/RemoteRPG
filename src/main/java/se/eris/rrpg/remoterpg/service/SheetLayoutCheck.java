@@ -36,6 +36,8 @@ final class SheetLayoutCheck {
     private static final List<String> FIELDS_LOOKS = List.of("flow", "list", "boxes");
     /** The looks of the gear, the first the usual one. */
     private static final List<String> GEAR_LOOKS = List.of("list", "names", "chips");
+    /** The looks of the resources (or a resource), the first the usual one. */
+    private static final List<String> RESOURCE_LOOKS = List.of("rows", "bars", "compact");
     private static final List<String> MODIFIER_STYLES =
             Arrays.stream(StatModifierStyle.values()).map(Enum::name).toList();
     private static final List<String> TEXT_STYLES = List.of("heading", "label", "note");
@@ -201,7 +203,7 @@ final class SheetLayoutCheck {
             if (part.startsWith(STAT_PREFIX)) {
                 return stats.containsKey(part.substring(STAT_PREFIX.length()).trim().toLowerCase(Locale.ROOT));
             }
-            for (String prefix : List.of(VALUE_PREFIX, HP_PREFIX, FIELD_PREFIX)) {
+            for (String prefix : List.of(VALUE_PREFIX, HP_PREFIX, FIELD_PREFIX, RESOURCE_PREFIX)) {
                 if (part.startsWith(prefix)) {
                     String name = part.substring(prefix.length());
                     return !name.isBlank() && name.length() <= MAX_NAME;
@@ -271,7 +273,9 @@ final class SheetLayoutCheck {
             return switch (part) {
                 case "fields" -> "The attributes' look";
                 case "gear" -> "The gear's look";
-                default -> isStats(part) ? "The stats' look" : "The hit points' look";
+                case "resources" -> "The resources' look";
+                default -> isStats(part) ? "The stats' look"
+                        : part.startsWith(RESOURCE_PREFIX) ? "The resource's look" : "The hit points' look";
             };
         }
 
@@ -364,7 +368,7 @@ final class SheetLayoutCheck {
 
     /**
      * The looks a part can have, the usual one first: the stats (or a stat), the hit points (or an HP row), the
-     * Attributes section and the gear; none for the rest.
+     * Attributes section, the gear and the resources (or a resource); none for the rest.
      */
     private static List<String> looksOf(String part) {
         if (isStats(part)) {
@@ -373,9 +377,13 @@ final class SheetLayoutCheck {
         if ("hp".equals(part) || part.startsWith(HP_PREFIX)) {
             return HP_LOOKS;
         }
+        if (part.startsWith(RESOURCE_PREFIX)) {
+            return RESOURCE_LOOKS;
+        }
         return switch (part) {
             case "fields" -> FIELDS_LOOKS;
             case "gear" -> GEAR_LOOKS;
+            case "resources" -> RESOURCE_LOOKS;
             default -> List.of();
         };
     }

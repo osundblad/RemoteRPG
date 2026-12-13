@@ -1,6 +1,8 @@
 package se.eris.rrpg.remoterpg.dto;
 
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
+import se.eris.rrpg.remoterpg.domain.Resource;
+import se.eris.rrpg.remoterpg.domain.Rest;
 import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 
@@ -19,7 +21,8 @@ import java.util.UUID;
  * default layout, and {@code sheetPanelLayout} how the Sheet panel shows them, null for as the full sheet.
  * {@code fields} are the campaign's attributes, such as a race, which each sheet can have a value for.
  * {@code handouts} are the campaign's handouts the viewer may read: all of them for the GM, without the GM text for
- * players, in the order they were made.
+ * players, in the order they were made. {@code resources} are what the sheets spend and get back, and {@code rests}
+ * the rests that bring them back, in order.
  */
 public record BoardSnapshot(UUID sessionId, String sessionName, String joinCode, SessionSettings settings,
                             List<MapBoardDto> maps, List<ParticipantDto> participants,
@@ -28,5 +31,5 @@ public record BoardSnapshot(UUID sessionId, String sessionName, String joinCode,
                             boolean trackExperience, StatModifierStyle statModifierStyle, List<GearDto> gear,
                             List<DerivedValue> derivedValues, List<UUID> tablesProjectIds, List<RollDto> rolls,
                             SheetLayoutNode sheetLayout, SheetLayoutNode sheetPanelLayout, List<SheetField> fields,
-                            List<HandoutDto> handouts) {
+                            List<HandoutDto> handouts, List<Resource> resources, List<Rest> rests) {
 }

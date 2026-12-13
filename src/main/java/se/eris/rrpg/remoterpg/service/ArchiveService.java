@@ -7,6 +7,8 @@ import se.eris.rrpg.remoterpg.domain.Handout;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
+import se.eris.rrpg.remoterpg.domain.Rest;
+import se.eris.rrpg.remoterpg.domain.Resource;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.TestRules;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
@@ -219,6 +221,26 @@ public class ArchiveService {
         return rules;
     }
 
+    /** The archive's rests, checked as the GM's are (the one rest "Rest" in older archives). */
+    private static List<Rest> rests(CampaignArchive archive) {
+        try {
+            return SheetResources.checkedRests(archive.rests());
+        } catch (IllegalArgumentException e) {
+            throw Errors.badRequest("Rests: " + e.getMessage());
+        }
+    }
+
+    /** The archive's resources, checked as the GM's are against its rests, stats and attributes (none in older ones). */
+    private static List<Resource> resources(CampaignArchive archive) {
+        Set<String> readable = new HashSet<>(abbreviations(archive));
+        readable.addAll(SheetFields.keys(fields(archive)));
+        try {
+            return SheetResources.checked(ArchiveFile.listOf(archive.resources()), rests(archive), readable);
+        } catch (IllegalArgumentException e) {
+            throw Errors.badRequest("Resources: " + e.getMessage());
+        }
+    }
+
     /** What the archive's sheet formulas may read: its stats, its attributes and its derived values. */
     private static Set<String> readableNames(CampaignArchive archive) {
         Set<String> readable = new HashSet<>(abbreviations(archive));
@@ -287,7 +309,9 @@ public class ArchiveService {
                 campaignCreatures.list(sessionId).stream()
                         .map(c -> new CreatureEntry(c.name(), c.form(), c.description(), c.size(), c.color(),
                                 c.imageId(), c.source()))
-                        .toList());
+                        .toList(),
+                rules.resources().isEmpty() ? null : rules.resources(),
+                rules.rests());
 
         ZipOutputStream zip = new ZipOutputStream(out);
         zip.putNextEntry(new ZipEntry(CAMPAIGN_FILE));
@@ -412,7 +436,7 @@ public class ArchiveService {
                 archive.trackExperience(), archive.statModifierStyle(), derivedValues(archive), null,
                 hitPoints == null ? null : hitPoints.hitRollsInLog(), fields(archive), null, initiative(archive),
                 archive.mediumWallThickness(), archive.thickWallThickness(), null, tests(archive),
-                distances(archive), null));
+                distances(archive), null, resources(archive), rests(archive)));
         List<HitLocationTableDto> tableList = hitLocationTables(hitPoints);
         session.setOwnerUserId(userId);
         sessions.save(session);

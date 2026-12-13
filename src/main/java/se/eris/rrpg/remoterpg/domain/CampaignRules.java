@@ -45,6 +45,10 @@ import java.util.UUID;
  * @param discord              what is posted in the campaign's Discord channel, once one is connected (default
  *                             {@link DiscordOptions#DEFAULT}); the campaign's own, so in neither the Game System file
  *                             nor the campaign file
+ * @param resources            what the sheets spend and get back, such as magic points or Bennies, in order (default
+ *                             none)
+ * @param rests                the rests the GM gives the PCs, which bring resources back, in order: each also does what
+ *                             the ones before it do (default {@link Rest#DEFAULT}, never empty)
  */
 @With
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -55,14 +59,15 @@ public record CampaignRules(Boolean playersMoveAnyPc, Boolean playersAddTokens, 
                             List<DerivedValue> derivedValues, List<UUID> tablesProjectIds,
                             Boolean hitRollsInLog, List<SheetField> fields, TokenSnap tokenSnap,
                             InitiativeRules initiative, Integer mediumWallThickness, Integer thickWallThickness,
-                            UUID campaignImageId, TestRules tests, Distances distances, DiscordOptions discord) {
+                            UUID campaignImageId, TestRules tests, Distances distances, DiscordOptions discord,
+                            List<Resource> resources, List<Rest> rests) {
 
     public static final int DEFAULT_DOOR_THICKNESS = 16;
     public static final int DEFAULT_MEDIUM_WALL_THICKNESS = 18;
     public static final int DEFAULT_THICK_WALL_THICKNESS = 30;
 
     public static final CampaignRules DEFAULT = new CampaignRules(null, null, null, null, null, null, null, null, null,
-            null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     public CampaignRules {
         playersMoveAnyPc = playersMoveAnyPc == null || playersMoveAnyPc;
@@ -88,5 +93,7 @@ public record CampaignRules(Boolean playersMoveAnyPc, Boolean playersAddTokens, 
         tests = tests == null ? TestRules.DEFAULT : tests;
         distances = distances == null ? Distances.DEFAULT : distances;
         discord = discord == null ? DiscordOptions.DEFAULT : discord;
+        resources = resources == null ? List.of() : List.copyOf(resources);
+        rests = rests == null || rests.isEmpty() ? Rest.DEFAULT : List.copyOf(rests);
     }
 }

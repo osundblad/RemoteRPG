@@ -17,6 +17,8 @@ import se.eris.rrpg.remoterpg.domain.TokenWound;
 import se.eris.rrpg.remoterpg.domain.WeaponStats;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
+import se.eris.rrpg.remoterpg.dto.ResourceDto;
+import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 
@@ -79,7 +81,7 @@ public class SheetProjection {
             // The description as this change leaves it, for the events (the cache has it once this commits).
             token.setDescription(sheet.getDescription());
             BoardEvent event = setWounds(token, wounds, weapons);
-            if (event == null && described) {
+            if (event == null && (described || sharedChanged(token))) {
                 event = BoardEvent.tokenUpdated(token.getMapId(), tokenCache.dto(tokens.save(token)));
             }
             if (event != null) {
@@ -87,10 +89,29 @@ public class SheetProjection {
             }
         }
         List<UUID> tokenIds = tokenIds(characterTokens);
+        boolean pc = isPc(characterTokens);
         return new CharacterSheets.Change(sessionId,
-                BoardEvent.sheetChanged(dto(campaign, characterId, tokenIds, sheet, true, values)),
-                BoardEvent.sheetChanged(dto(campaign, characterId, tokenIds, sheet, false, values)), owners,
+                BoardEvent.sheetChanged(dto(campaign, characterId, tokenIds, sheet, true, values, pc)),
+                BoardEvent.sheetChanged(dto(campaign, characterId, tokenIds, sheet, false, values, pc)), owners,
                 tokenEvents);
+    }
+
+    /**
+     * Whether the resources everybody sees of a PC token's character are not as last committed: everybody gets the
+     * token again then.
+     */
+    private boolean sharedChanged(Token token) {
+        if (token.getType() != TokenType.PC) {
+            return false;
+        }
+        List<ResourceDto> before = tokenCache.committedOnMap(token.getSessionId(), token.getMapId()).stream()
+                .filter(t -> t.id().equals(token.getId())).findFirst().map(TokenDto::resources).orElse(List.of());
+        return !before.equals(tokenCache.dto(token).resources());
+    }
+
+    /** Whether a character with these tokens is a PC: it has a PC token. */
+    static boolean isPc(List<Token> characterTokens) {
+        return characterTokens.stream().anyMatch(t -> t.getType() == TokenType.PC);
     }
 
     /**
@@ -189,7 +210,7 @@ public class SheetProjection {
     /** The sheet of a character as the GM ({@code gm}) or a player sees it; see the other {@code dto}. */
     CharacterSheetDto dto(SheetCampaign campaign, UUID characterId, CharacterSheet sheet, boolean gm) {
         List<Token> characterTokens = tokens.findByCharacterId(campaign.session().getId(), characterId);
-        return dto(campaign, characterId, tokenIds(characterTokens), sheet, gm);
+        return dto(campaign, characterId, tokenIds(characterTokens), sheet, gm, isPc(characterTokens));
     }
 
     private static List<UUID> tokenIds(List<Token> characterTokens) {
@@ -198,22 +219,24 @@ public class SheetProjection {
 
     /**
      * The sheet of a character with these tokens as the GM ({@code gm}) or a player sees it: only the GM gets the held
-     * experience.
+     * experience. A PC ({@code pc}) has the resources for PCs too.
      */
     CharacterSheetDto dto(SheetCampaign campaign, UUID characterId, List<UUID> tokenIds, CharacterSheet sheet,
-                          boolean gm) {
+                          boolean gm, boolean pc) {
         return dto(campaign, characterId, tokenIds, sheet, gm,
-                sheet == null ? List.of() : derivedValues(campaign, sheet));
+                sheet == null ? List.of() : derivedValues(campaign, sheet), pc);
     }
 
     /**
-     * The sheet as {@link #dto(SheetCampaign, UUID, List, CharacterSheet, boolean)} gives it, with the derived
-     * values {@code values}.
+     * The sheet as {@link #dto(SheetCampaign, UUID, List, CharacterSheet, boolean, boolean)} gives it, with the
+     * derived values {@code values}.
      */
     private static CharacterSheetDto dto(SheetCampaign campaign, UUID characterId, List<UUID> tokenIds,
-                                         CharacterSheet sheet, boolean gm, List<CharacterSheetDto.Value> values) {
+                                         CharacterSheet sheet, boolean gm, List<CharacterSheetDto.Value> values,
+                                         boolean pc) {
+        List<ResourceDto> resources = SheetResources.of(campaign.rules(), campaign.stats(), sheet, pc);
         if (sheet == null) {
-            return CharacterSheetDto.empty(characterId, tokenIds);
+            return CharacterSheetDto.empty(characterId, tokenIds, resources);
         }
         Map<UUID, Integer> statOrder = new HashMap<>();
         List<CampaignStat> campaignStats = campaign.stats();
@@ -240,7 +263,8 @@ public class SheetProjection {
                         .toList(),
                 sheet.getTotalAp(),
                 sheet.getGear().stream().map(GearDto::from).toList(),
-                table == null ? null : table.getId(), sheet.getDescription(), values, sheet.getData().fields());
+                table == null ? null : table.getId(), sheet.getDescription(), values, sheet.getData().fields(),
+                resources);
     }
 
     /**

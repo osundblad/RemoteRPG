@@ -57,6 +57,8 @@ public class SessionService {
     private final HitLocations hitLocations;
     private final CampaignStats campaignStats;
     private final DiceRolls diceRolls;
+    /** The rests the GM can take back, forgotten with the campaign. */
+    private final Rests rests;
     private final UndoStash undo;
     private final LightService lights;
     private final PlayState state;
@@ -69,8 +71,9 @@ public class SessionService {
                           CampaignStates campaignStates,
                           HitLocations hitLocations, CampaignStats campaignStats, DiceRolls diceRolls,
                           AppUserRepository users, CampaignMembers members, UndoStash undo, LightService lights,
-                          PlayState state) {
+                          PlayState state, Rests rests) {
         this.members = members;
+        this.rests = rests;
         this.undo = undo;
         this.lights = lights;
         this.state = state;
@@ -203,6 +206,7 @@ public class SessionService {
         state.afterCommit(() -> {
             presence.removeSession(sessionId);
             diceRolls.forget(sessionId);
+            rests.forget(sessionId);
             undo.forgetCampaign(sessionId);
             lights.forget(mapIds);
         });

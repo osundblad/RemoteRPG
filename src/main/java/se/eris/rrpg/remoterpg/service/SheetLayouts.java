@@ -62,20 +62,21 @@ public class SheetLayouts {
     }
 
     /**
-     * The sections every campaign's sheet has ({@code fields}: its attributes, such as a race); skill groups add
-     * {@code skills:<name>}.
+     * The sections every campaign's sheet has ({@code fields}: its attributes, such as a race; {@code resources}: what
+     * it spends and gets back); skill groups add {@code skills:<name>}.
      */
     public static final List<String> SECTIONS =
-            List.of("fields", "description", "stats", "skills", "hp", "gear", "weapons");
+            List.of("fields", "description", "stats", "skills", "hp", "gear", "weapons", "resources");
     public static final String GROUP_PREFIX = "skills:";
     /**
-     * A single stat by abbreviation, a derived value by name, Total HP ({@code hp:total}) or a hit location by name, or
-     * an attribute by key.
+     * A single stat by abbreviation, a derived value by name, Total HP ({@code hp:total}) or a hit location by name,
+     * an attribute by key, or a resource by name.
      */
     public static final String STAT_PREFIX = "stat:";
     public static final String VALUE_PREFIX = "value:";
     public static final String HP_PREFIX = "hp:";
     public static final String FIELD_PREFIX = "field:";
+    public static final String RESOURCE_PREFIX = "resource:";
     public static final int MAX_NODES = 150;
     /** How deep boxes may be nested, the layout itself counted. */
     public static final int MAX_DEPTH = 6;

@@ -1,0 +1,306 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.CampaignRules;
+import se.eris.rrpg.remoterpg.domain.CharacterSheet;
+import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.Resource;
+import se.eris.rrpg.remoterpg.domain.ResourceValue;
+import se.eris.rrpg.remoterpg.domain.Rest;
+import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.dto.RestDto;
+import se.eris.rrpg.remoterpg.dto.RestRequest;
+import se.eris.rrpg.remoterpg.dto.RollDto;
+import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.generator.VariableContext;
+import se.eris.rrpg.remoterpg.repository.CharacterSheetRepository;
+import se.eris.rrpg.remoterpg.repository.GameMapRepository;
+import se.eris.rrpg.remoterpg.security.Authorization;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.function.Supplier;
+
+/**
+ * The rests the GM gives the PCs on a map ({@link Rest}): each brings back the resources that come back with it or with
+ * a rest before it in the campaign's list (fills them, or empties those that count up), and heals the PCs fully when
+ * one of those rests heals. What the PCs had before is kept for {@link #KEEP}, in memory (lost at a restart), so that
+ * the GM can take a rest back.
+ */
+@Service
+@Transactional
+public class Rests {
+
+    /** How long a rest can be taken back. */
+    static final Duration KEEP = Duration.ofMinutes(30);
+    /** How many rests of a campaign can be taken back, the latest. */
+    static final int KEPT = 20;
+
+    private final CharacterSheetRepository sheets;
+    private final GameMapRepository maps;
+    private final SheetCampaigns campaigns;
+    private final SheetProjection projection;
+    private final TokenCache tokenCache;
+    private final Clock clock;
+    private final ConcurrentMap<UUID, Deque<Given>> given = new ConcurrentHashMap<>();
+
+    @Autowired
+    public Rests(CharacterSheetRepository sheets, GameMapRepository maps, SheetCampaigns campaigns,
+                 SheetProjection projection, TokenCache tokenCache) {
+        this(sheets, maps, campaigns, projection, tokenCache, Clock.systemUTC());
+    }
+
+    Rests(CharacterSheetRepository sheets, GameMapRepository maps, SheetCampaigns campaigns,
+          SheetProjection projection, TokenCache tokenCache, Clock clock) {
+        this.sheets = sheets;
+        this.maps = maps;
+        this.campaigns = campaigns;
+        this.projection = projection;
+        this.tokenCache = tokenCache;
+        this.clock = clock;
+    }
+
+    /**
+     * What a rest did: the rest as the GM gets it, the sheets it changed, and the PCs it was for (the Dice log's line
+     * names them).
+     */
+    public record Done(RestDto rest, List<CharacterSheets.Change> changes, List<RollDto.PcRoll> pcs) {
+    }
+
+    /** What a rest changed on a sheet: its values before and after. */
+    private record Step(Values before, Values after) {
+    }
+
+    /** A rest that can be taken back, when it was given, and what it changed by character. */
+    private record Given(UUID id, Instant at, Map<UUID, Step> steps) {
+    }
+
+    /** What a rest changes on a sheet: how much it has of each resource, and its current HP. */
+    private record Values(Map<UUID, ResourceValue> resources, Integer total, Map<UUID, Integer> locations) {
+
+        static Values of(CharacterSheet sheet) {
+            Map<UUID, Integer> locations = new LinkedHashMap<>();
+            sheet.getLocations().forEach(l -> locations.put(l.getLocationId(), l.getCurrentHp()));
+            return new Values(Map.copyOf(sheet.getResources()), sheet.getTotalHpCurrent(), locations);
+        }
+    }
+
+    /**
+     * Gives the PCs on a map (GM) one of the campaign's rests, by name (ignoring case): one character once, however
+     * many of its tokens are there.
+     *
+     * @throws org.springframework.web.server.ResponseStatusException 400 when the campaign has no such rest, the rest
+     *                                                                brings nothing back, or the map has no PCs; 404
+     *                                                                for a map not in the campaign; 409 during a fight
+     *                                                                on it
+     */
+    public Done rest(ParticipantPrincipal actor, UUID sessionId, RestRequest request) {
+        Authorization.requireGm(actor, sessionId);
+        if (request == null || request.rest() == null || request.mapId() == null) {
+            throw Errors.badRequest("Choose a rest and a map");
+        }
+        GameMap map = maps.findByIdAndSessionId(request.mapId(), sessionId)
+                .orElseThrow(() -> Errors.notFound("Map not found"));
+        if (map.getCombat() != null) {
+            throw Errors.conflict("Not during a fight: end the fight first");
+        }
+        SheetCampaign campaign = campaigns.load(sessionId);
+        CampaignRules rules = campaign.rules();
+        List<Rest> rests = rules.rests();
+        int index = -1;
+        for (int i = 0; i < rests.size(); i++) {
+            if (rests.get(i).name().equalsIgnoreCase(request.rest().strip())) {
+                index = i;
+            }
+        }
+        if (index < 0) {
+            throw Errors.badRequest("The campaign has no rest called " + request.rest());
+        }
+        Rest rest = rests.get(index);
+        Set<String> covered = new HashSet<>();
+        rests.subList(0, index + 1).forEach(r -> covered.add(r.name().toLowerCase(Locale.ROOT)));
+        boolean heals = rests.subList(0, index + 1).stream().anyMatch(Rest::heals);
+        List<Resource> back = rules.resources().stream()
+                .filter(r -> r.rest() != null && covered.contains(r.rest().toLowerCase(Locale.ROOT))).toList();
+        if (back.isEmpty() && !heals) {
+            throw Errors.badRequest(rest.name() + " brings nothing back: no resource comes back with it, and it heals"
+                    + " nobody");
+        }
+        List<TokenDto> pcs = pcsOn(sessionId, map.getId());
+        if (pcs.isEmpty()) {
+            throw Errors.badRequest("There are no PCs on this map");
+        }
+        List<CharacterSheets.Change> changes = new ArrayList<>();
+        Map<UUID, Step> steps = new HashMap<>();
+        for (TokenDto pc : pcs) {
+            // a PC without a sheet has what each resource starts with, and no hit points to heal
+            Optional<CharacterSheet> found = sheets.findIn(sessionId, pc.characterId());
+            if (found.isEmpty()) {
+                continue;
+            }
+            CharacterSheet sheet = found.get();
+            Values before = Values.of(sheet);
+            refill(campaign, sheet, back);
+            if (heals) {
+                heal(sheet);
+            }
+            Values after = Values.of(sheet);
+            if (!after.equals(before)) {
+                sheets.save(sheet);
+                changes.add(projection.change(campaign, pc.characterId(), sheet, false));
+                steps.put(pc.characterId(), new Step(before, after));
+            }
+        }
+        UUID id = UUID.randomUUID();
+        keep(sessionId, new Given(id, clock.instant(), Map.copyOf(steps)));
+        return new Done(new RestDto(id, rest.name(), pcs.stream().map(TokenDto::label).toList()), changes,
+                pcs.stream().map(t -> new RollDto.PcRoll(t.id(), t.label(), List.of())).toList());
+    }
+
+    /**
+     * Takes back a rest (GM): puts back what each sheet had before it, of what is still as the rest left it.
+     *
+     * @return the sheets changed
+     * @throws org.springframework.web.server.ResponseStatusException 404 when the rest can no longer be taken back
+     */
+    public List<CharacterSheets.Change> undo(ParticipantPrincipal actor, UUID sessionId, UUID id) {
+        Authorization.requireGm(actor, sessionId);
+        Given rest = take(sessionId, id);
+        if (rest == null) {
+            throw Errors.notFound("Too late to take the rest back");
+        }
+        SheetCampaign campaign = campaigns.load(sessionId);
+        List<CharacterSheets.Change> changes = new ArrayList<>();
+        rest.steps().forEach((characterId, step) -> sheets.findIn(sessionId, characterId).ifPresent(sheet -> {
+            if (putBack(sheet, step)) {
+                sheets.save(sheet);
+                changes.add(projection.change(campaign, characterId, sheet, false));
+            }
+        }));
+        return changes;
+    }
+
+    /** The PC tokens on the map, one per character, by name. */
+    private List<TokenDto> pcsOn(UUID sessionId, UUID mapId) {
+        Set<UUID> characters = new HashSet<>();
+        return tokenCache.onMap(sessionId, mapId).stream()
+                .filter(t -> t.type() == TokenType.PC)
+                .sorted(Comparator.comparing(TokenDto::label, String.CASE_INSENSITIVE_ORDER))
+                .filter(t -> characters.add(t.characterId()))
+                .toList();
+    }
+
+    /** Brings back the resources on the sheet: those it has, with a maximum to fill to, or emptied. */
+    private static void refill(SheetCampaign campaign, CharacterSheet sheet, List<Resource> back) {
+        Map<UUID, ResourceValue> values = new HashMap<>(sheet.getResources());
+        Supplier<VariableContext> variables = () -> DerivedValues.variables(campaign.stats(),
+                campaign.rules().fields(), sheet);
+        for (Resource resource : back) {
+            if (!SheetResources.has(resource, sheet, true)) {
+                continue;
+            }
+            Integer max = SheetResources.maxOf(resource, sheet, variables).value();
+            if (max == null && !resource.restEmpties()) {
+                continue;
+            }
+            ResourceValue kept = values.get(resource.id());
+            values.put(resource.id(), new ResourceValue(SheetResources.startOf(resource, max),
+                    kept == null ? null : kept.max()));
+        }
+        sheet.setResources(values);
+    }
+
+    /** Puts every hit point back: Total HP and each hit location at its max. */
+    private static void heal(CharacterSheet sheet) {
+        if (sheet.getTotalHpMax() != null) {
+            sheet.setTotalHpCurrent(sheet.getTotalHpMax());
+        }
+        sheet.getLocations().forEach(l -> l.setCurrentHp(l.getMaxHp()));
+    }
+
+    /** Puts back what the rest changed and is still as it left it; whether anything was. */
+    private static boolean putBack(CharacterSheet sheet, Step step) {
+        Values now = Values.of(sheet);
+        Map<UUID, ResourceValue> values = new HashMap<>(sheet.getResources());
+        boolean changed = false;
+        for (Map.Entry<UUID, ResourceValue> after : step.after().resources().entrySet()) {
+            UUID id = after.getKey();
+            ResourceValue before = step.before().resources().get(id);
+            if (Objects.equals(now.resources().get(id), after.getValue()) && !Objects.equals(before, after.getValue())) {
+                if (before == null) {
+                    values.remove(id);
+                } else {
+                    values.put(id, before);
+                }
+                changed = true;
+            }
+        }
+        sheet.setResources(values);
+        if (step.before().total() != null && Objects.equals(now.total(), step.after().total())
+                && !Objects.equals(step.before().total(), step.after().total())) {
+            sheet.setTotalHpCurrent(step.before().total());
+            changed = true;
+        }
+        for (CharacterSheet.LocationHp location : sheet.getLocations()) {
+            Integer before = step.before().locations().get(location.getLocationId());
+            Integer after = step.after().locations().get(location.getLocationId());
+            if (before != null && !before.equals(after) && Objects.equals(location.getCurrentHp(), after)) {
+                location.setCurrentHp(before);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private void keep(UUID sessionId, Given rest) {
+        Deque<Given> kept = given.computeIfAbsent(sessionId, _ -> new ArrayDeque<>());
+        synchronized (kept) {
+            kept.addLast(rest);
+            while (kept.size() > KEPT) {
+                kept.removeFirst();
+            }
+        }
+    }
+
+    /** The rest with this id, no longer kept; null when there is none, or it is too old. */
+    private Given take(UUID sessionId, UUID id) {
+        Deque<Given> kept = given.get(sessionId);
+        if (kept == null || id == null) {
+            return null;
+        }
+        synchronized (kept) {
+            Instant oldest = clock.instant().minus(KEEP);
+            kept.removeIf(r -> r.at().isBefore(oldest));
+            Given rest = kept.stream().filter(r -> r.id().equals(id)).findFirst().orElse(null);
+            if (rest != null) {
+                kept.remove(rest);
+            }
+            return rest;
+        }
+    }
+
+    /** Forgets the rests of a deleted campaign. */
+    public void forget(UUID sessionId) {
+        given.remove(sessionId);
+    }
+}

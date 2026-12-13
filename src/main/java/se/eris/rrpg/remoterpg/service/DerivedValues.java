@@ -304,6 +304,24 @@ public final class DerivedValues {
         }
     }
 
+    /**
+     * A formula that rolls neither dice nor tables, such as a resource's maximum ({@code $POW}), worked out for a
+     * sheet whose {@link #variables} these are, in a scope of its own.
+     *
+     * @throws IllegalArgumentException when it cannot be worked out (a stat the sheet has no value for, dice)
+     */
+    static String evaluate(String formula, VariableContext variables) {
+        return DiceExpression.evaluate(formula, NO_DICE, variables.child());
+    }
+
+    /**
+     * A formula that rolls neither dice nor tables worked out as {@link #validate} checks one, with every stat and
+     * attribute it reads at 10: checked first by {@link #validate}, so it can be worked out.
+     */
+    static String sampleValue(String formula) {
+        return DiceExpression.evaluate(formula, NO_DICE, new SampleStats());
+    }
+
     /** While checking: the tag's {@code name=expression} parameters are read (so their stats are checked), then 1. */
     private static String sampleRoll(String tag, VariableContext variables) {
         for (String parameter : FormFiller.readTag(tag).parameters()) {

@@ -44,7 +44,8 @@ public class PlayerFilter {
             case MAP_UPDATED -> event.map().revealed() ? event
                     : event.playersKnew() ? BoardEvent.mapRemoved(event.mapId(), true) : null;
             case MAP_REMOVED -> event.playersKnew() ? event : null;
-            case SETTINGS_CHANGED, SESSION_RENAMED, STATES_CHANGED, HIT_POINTS_CHANGED, STATS_CHANGED, SKILLS_CHANGED,
+            case SETTINGS_CHANGED, SESSION_RENAMED, STATES_CHANGED, HIT_POINTS_CHANGED, STATS_CHANGED, RESOURCES_CHANGED,
+                 SKILLS_CHANGED,
                  GEAR_CHANGED, SHEET_LAYOUT_CHANGED, PARTICIPANT_JOINED, PARTICIPANT_CONNECTED, PARTICIPANT_AWAY,
                  PARTICIPANT_DISCONNECTED, PARTICIPANT_REMOVED, PARTICIPANT_UPDATED, SCHEDULE_CHANGED,
                  LOGS_CHANGED -> event;

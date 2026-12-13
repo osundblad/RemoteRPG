@@ -7,6 +7,7 @@ import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.GearEffects;
 import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.Light;
+import se.eris.rrpg.remoterpg.domain.ResourceValue;
 import se.eris.rrpg.remoterpg.domain.RollRange;
 import se.eris.rrpg.remoterpg.domain.SheetData;
 import se.eris.rrpg.remoterpg.domain.SheetField;
@@ -201,6 +202,22 @@ class JsonColumnTests {
             assertThat(data.withSkills(List.of()).fields()).isEqualTo(Map.of("ras", "Alv"));
             assertThat(data.withFields(Map.of()).skills()).containsExactly(new SkillValue("Smyga", 14, 0, 0));
             assertThat(data.withSkills(List.of()).withFields(null).holdsNothing()).isTrue();
+        }
+
+        @Test
+        void theResourcesAreKeptByTheirIds_andASheetWithOnlyResourcesHoldsSomething() {
+            UUID magic = UUID.randomUUID();
+            UUID slots = UUID.randomUUID();
+            SheetData data = SheetData.EMPTY.withResources(Map.of(magic, new ResourceValue(7, null),
+                    slots, new ResourceValue(null, 4)));
+
+            String json = column.write(data);
+
+            assertThat(json).contains("\"" + magic + "\":{\"current\":7}");
+            assertThat(column.read(json)).isEqualTo(data);
+            assertThat(data.holdsNothing()).isFalse();
+            assertThat(data.withResources(Map.of()).holdsNothing()).isTrue();
+            assertThat(data.withSkills(List.of(new SkillValue("Smyga", 14, 0, 0))).resources()).hasSize(2);
         }
     }
 

@@ -9,6 +9,8 @@ import se.eris.rrpg.remoterpg.domain.SkillValue;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.StatValue;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
+import se.eris.rrpg.remoterpg.domain.ResourceValue;
+import se.eris.rrpg.remoterpg.domain.Resource;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.GearEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.LocationHpEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.SheetEntry;
@@ -22,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -53,6 +56,8 @@ public class SheetArchive {
                 .collect(Collectors.toMap(HitLocation::getId, Function.identity()));
         Map<UUID, String> tableNames = campaignTables.list().stream()
                 .collect(Collectors.toMap(HitLocationTable::getId, HitLocationTable::getName));
+        Map<UUID, String> resourceNames = campaign.rules().resources().stream()
+                .collect(Collectors.toMap(Resource::id, Resource::name));
         return sheets.findBySessionId(sessionId).stream()
                 .sorted(Comparator.comparing(s -> s.getCharacterId().toString()))
                 .map(s -> new SheetEntry(s.getCharacterId(),
@@ -82,8 +87,21 @@ public class SheetArchive {
                         gearEntries(s, false, statNames),
                         s.getHitLocationTableId() == null ? null : tableNames.get(s.getHitLocationTableId()),
                         gearEntries(s, true, statNames),
-                        s.getData().fields().isEmpty() ? null : s.getData().fields()))
+                        s.getData().fields().isEmpty() ? null : s.getData().fields(),
+                        resources(s, resourceNames)))
                 .toList();
+    }
+
+    /** The sheet's resource values by the resource's name; null when it keeps none of the campaign's resources. */
+    private static Map<String, ResourceValue> resources(CharacterSheet sheet, Map<UUID, String> names) {
+        Map<String, ResourceValue> values = new TreeMap<>();
+        sheet.getResources().forEach((id, value) -> {
+            String name = names.get(id);
+            if (name != null) {
+                values.put(name, value);
+            }
+        });
+        return values.isEmpty() ? null : values;
     }
 
     /** The sheet's gear ({@code weapons} false) or weapons, as an archive writes them. */
@@ -112,6 +130,21 @@ public class SheetArchive {
                 g.durability(), g.durabilityCurrent(), g.skill(), g.type());
     }
 
+    /** The archived sheet's resources by name: how much it has ({@code max} false) or its own maximums; null: none. */
+    private static Map<String, Integer> resourceValues(SheetEntry archived, boolean max) {
+        if (archived.resources() == null) {
+            return null;
+        }
+        Map<String, Integer> values = new LinkedHashMap<>();
+        archived.resources().forEach((name, value) -> {
+            Integer number = value == null ? null : max ? value.max() : value.current();
+            if (number != null) {
+                values.put(name, number);
+            }
+        });
+        return values;
+    }
+
     /**
      * Restores an archived sheet for an imported character, then its current HP; also at the locations of other tables
      * than its own.
@@ -138,7 +171,7 @@ public class SheetArchive {
                 archived.experience(), archived.heldExperience(),
                 listOf(archived.gear()).stream().map(SheetArchive::gearInput).toList(),
                 listOf(archived.weapons()).stream().map(SheetArchive::gearInput).toList(), null,
-                archived.fields());
+                archived.fields(), resourceValues(archived, false), resourceValues(archived, true));
         apply(campaign, sheet, input, true, archived.statModifiers());
         remember(sheet, input);
         if (sheet.getTotalHpMax() != null && archived.totalCurrent() != null) {

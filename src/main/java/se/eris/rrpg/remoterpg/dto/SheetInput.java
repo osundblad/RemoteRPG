@@ -12,11 +12,21 @@ import java.util.Map;
  * sheet's gear; when it is missing, the sheet keeps its gear. {@code weapons} does the same for the sheet's weapons.
  * {@code description} (Markdown) replaces the description of every token of the character, on every map; when it is
  * missing, they keep theirs. {@code fields} are the values of the campaign's attributes by key ({@code ras: Alv});
- * they replace the sheet's, and when missing the sheet keeps its own.
+ * they replace the sheet's, and when missing the sheet keeps its own. {@code resources} is how much the character has
+ * of the campaign's resources by name, and {@code resourceMax} its own maximum of those where each character has one
+ * (null: it does not have it); the resources given are set, the others kept.
  */
 public record SheetInput(Map<String, Integer> stats, Map<String, Integer> skills, Hp hp,
                          Map<String, Integer> experience, Map<String, Integer> heldExperience, List<Gear> gear,
-                         List<Gear> weapons, String description, Map<String, String> fields) {
+                         List<Gear> weapons, String description, Map<String, String> fields,
+                         Map<String, Integer> resources, Map<String, Integer> resourceMax) {
+
+    /** Without resources: the sheet keeps its own. */
+    public SheetInput(Map<String, Integer> stats, Map<String, Integer> skills, Hp hp, Map<String, Integer> experience,
+                      Map<String, Integer> heldExperience, List<Gear> gear, List<Gear> weapons, String description,
+                      Map<String, String> fields) {
+        this(stats, skills, hp, experience, heldExperience, gear, weapons, description, fields, null, null);
+    }
 
     /**
      * Max HP, and base armor points: {@code ap} of Total HP and {@code locationAp} by hit location of the hit location
