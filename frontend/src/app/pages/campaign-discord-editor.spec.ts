@@ -116,7 +116,7 @@ describe('CampaignDiscordEditor', () => {
       'Connected: posts as Haunted Keep hook, in a thread of its channel.',
     );
     expect(page.root.querySelector('.posting')?.textContent?.replace(/\s+/g, ' ')).toMatch(
-      /Last posted .+\. Last try failed .+: Discord didn't answer\./,
+      /Last posted \d{2}:\d{2}\. Last try failed \d{2}:\d{2}: Discord didn't answer\./,
     );
 
     page.button('Send test message')!.click();

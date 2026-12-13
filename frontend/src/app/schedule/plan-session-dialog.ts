@@ -223,7 +223,6 @@ export class PlanSessionDialog {
   private readonly api = inject(ScheduleApiService);
   private readonly notices = inject(NoticeService);
   private readonly clock = inject(VIEWER_CLOCK);
-  private readonly hour12 = this.clock.hour12;
   private readonly viewerZone = this.clock.zone;
 
   /** The game's login the GM plans as. */
@@ -327,7 +326,7 @@ export class PlanSessionDialog {
     const mine = wallTime(start, this.viewerZone);
     return sameWall(zoned, mine)
       ? null
-      : `${dayWord(start, this.viewerZone, new Date())}, ${clockTime(start, this.viewerZone, this.hour12)}`;
+      : `${dayWord(start, this.viewerZone, new Date())}, ${clockTime(start, this.viewerZone)}`;
   });
 
   protected valueOf(event: Event): string {
@@ -417,7 +416,7 @@ export class PlanSessionDialog {
   private chatText(start: Date): string {
     const zone = this.zone();
     const name = this.campaignName().trim();
-    const when = `${dayName(start, zone, new Date())}, ${clockTime(start, zone, this.hour12)}`;
+    const when = `${dayName(start, zone, new Date())}, ${clockTime(start, zone)}`;
     return `Next session${name ? ` of ${name}` : ''}: ${when} ${zonePlace(zone)} time.`;
   }
 }

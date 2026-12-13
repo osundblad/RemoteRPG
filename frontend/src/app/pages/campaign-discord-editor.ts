@@ -5,9 +5,13 @@ import { DiscordChannel } from '../core/discord-channel.service';
 import { SessionReminders } from '../core/models';
 import { NoticeService } from '../ui/notices';
 
-/** The time of day of an ISO time, as the GM's clock shows it (20:14). */
+/** The time of day of an ISO time in the GM's time zone, on a 24-hour clock (20:14) as the app writes times. */
 function timeOf(iso: string): string {
-  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return new Date(iso).toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
 }
 
 /**

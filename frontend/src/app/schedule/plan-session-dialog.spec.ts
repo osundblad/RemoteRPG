@@ -190,15 +190,7 @@ describe('PlanSessionDialog', () => {
 
     it('is planned in another clock when the GM changes it, and tells the GM their own time', () => {
       const plan = vi.fn((..._: unknown[]) => of(answer()));
-      const page = create(
-        schedule({ gm: true }),
-        null,
-        { plan },
-        {
-          zone: 'Europe/London',
-          hour12: false,
-        },
-      );
+      const page = create(schedule({ gm: true }), null, { plan }, { zone: 'Europe/London' });
       expect(page.text()).toContain("That's Fri 25 Dec, 18:00 your time.");
 
       page.button('Change')!.click();

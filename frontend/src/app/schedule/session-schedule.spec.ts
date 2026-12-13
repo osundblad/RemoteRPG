@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { plannedSession, schedule, SCHEDULE_NOW, STOCKHOLM_CLOCK } from '../../testing/schedule';
 import { Schedule } from '../core/models';
 import { ScheduleApiService } from '../core/schedule-api.service';
-import { VIEWER_CLOCK } from '../core/session-times';
+import { VIEWER_CLOCK, ViewerClock } from '../core/session-times';
 import { NoticeService } from '../ui/notices';
 import { namesSentence, SessionSchedule } from './session-schedule';
 
@@ -23,11 +23,13 @@ describe('SessionSchedule', () => {
     shown: Schedule,
     api: Record<string, unknown> = {},
     inputs: Record<string, unknown> = {},
+    clock: ViewerClock | null = STOCKHOLM_CLOCK,
   ) {
     TestBed.configureTestingModule({
       providers: [
         { provide: ScheduleApiService, useValue: api },
-        { provide: VIEWER_CLOCK, useValue: STOCKHOLM_CLOCK },
+        // null: the browser's own clock.
+        ...(clock ? [{ provide: VIEWER_CLOCK, useValue: clock }] : []),
       ],
     });
     const fixture = TestBed.createComponent(SessionSchedule);
@@ -53,6 +55,20 @@ describe('SessionSchedule', () => {
     const text = () => root.textContent?.replace(/\s+/g, ' ').trim() ?? '';
     return { fixture, root, changed, button, settle, text };
   }
+
+  it('writes a 24-hour clock, also for a browser whose language writes am and pm', () => {
+    const resolved = Intl.DateTimeFormat.prototype.resolvedOptions;
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (
+      this: Intl.DateTimeFormat,
+    ) {
+      return { ...resolved.call(this), hourCycle: 'h12' as const, hour12: true };
+    });
+    const { root } = create(schedule({ sessions: [plannedSession()] }), {}, {}, null);
+
+    const when = root.querySelector('.when')?.textContent?.trim() ?? '';
+    expect(when).toMatch(/^Fri 18 Dec, \d{2}:00\b/);
+    expect(when).not.toMatch(/\b(am|pm)\b/i);
+  });
 
   it('writes names as a sentence', () => {
     expect(namesSentence([])).toBe('');

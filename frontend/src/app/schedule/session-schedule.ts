@@ -198,7 +198,6 @@ export class SessionSchedule {
   private readonly notices = inject(NoticeService);
   private readonly clock = inject(VIEWER_CLOCK);
   private readonly zone = this.clock.zone;
-  private readonly hour12 = this.clock.hour12;
   private readonly now = signal(Date.now());
   /** Bumped when a session is downloaded, so the "moved since" notes look at the browser again. */
   private readonly downloads = signal(0);
@@ -243,7 +242,7 @@ export class SessionSchedule {
     const at = feed?.googleCheckedAt ?? feed?.otherCheckedAt;
     const who = feed?.googleCheckedAt ? 'Google Calendar' : 'Your calendar';
     return at
-      ? `${who} last checked ${happenedWhen(new Date(at), new Date(this.now()), this.zone, this.hour12)}`
+      ? `${who} last checked ${happenedWhen(new Date(at), new Date(this.now()), this.zone)}`
       : '';
   });
 
@@ -253,13 +252,7 @@ export class SessionSchedule {
   }
 
   protected when(session: PlannedSession): string {
-    return sessionWhen(
-      session,
-      new Date(this.now()),
-      this.zone,
-      this.schedule().timeZone,
-      this.hour12,
-    );
+    return sessionWhen(session, new Date(this.now()), this.zone, this.schedule().timeZone);
   }
 
   /** Where a moved session was: its old day, or its old time when it stays on the same day. */
@@ -269,7 +262,7 @@ export class SessionSchedule {
     if (old !== dayName(new Date(session.startsAt), this.zone, now)) {
       return old;
     }
-    return clockTime(new Date(session.movedFrom!), this.zone, this.hour12);
+    return clockTime(new Date(session.movedFrom!), this.zone);
   }
 
   protected othersAbsent(session: PlannedSession): string[] {
@@ -299,8 +292,8 @@ export class SessionSchedule {
     }
     const old = new Date(session.movedFrom);
     const now = new Date(this.now());
-    const at = clockTime(new Date(checked), this.zone, this.hour12);
-    return `Your Google Calendar may still show ${dayName(old, this.zone, now)}, ${clockTime(old, this.zone, this.hour12)}. It last checked at ${at}.`;
+    const at = clockTime(new Date(checked), this.zone);
+    return `Your Google Calendar may still show ${dayName(old, this.zone, now)}, ${clockTime(old, this.zone)}. It last checked at ${at}.`;
   }
 
   /** Whether this browser downloaded the session before its time last changed. */
