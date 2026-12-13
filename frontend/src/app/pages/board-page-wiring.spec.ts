@@ -1030,7 +1030,10 @@ describe('BoardPage wiring', () => {
         );
 
       expect(discord).toHaveBeenCalledWith('s1');
-      expect(notice()?.querySelector('a')?.getAttribute('href')).toBe('/campaign');
+      // Straight to the Discord section, unfolded.
+      const link = notice()?.querySelector('a');
+      expect(link?.textContent?.trim()).toBe('Connect a new webhook');
+      expect(link?.getAttribute('href')).toBe('/campaign?open=discord');
       button('Dismiss').click();
       fixture.detectChanges();
       expect(notice()).toBeUndefined();

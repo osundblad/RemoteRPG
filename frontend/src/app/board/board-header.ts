@@ -206,7 +206,7 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
         type="button"
         class="small labelled page"
         aria-label="Campaign"
-        title="Campaign: its name and rules, shared with everybody in it (stats, skills, hit points, gear...)"
+        title="Campaign: its name, picture, files, Discord channel and Game System (stats, skills, hit points, gear...)"
         (click)="openCampaign.emit()"
       >
         <app-icon name="rules" [size]="16" />

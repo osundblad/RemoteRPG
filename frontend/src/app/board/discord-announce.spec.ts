@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { discordSettings } from '../../testing/discord';
 import { ANNOUNCED_MS, DiscordChannel } from '../core/discord-channel.service';
@@ -28,7 +29,9 @@ describe('DiscordAnnounce', () => {
         return { posted: true, why: null, settings: settings! };
       }),
     };
-    TestBed.configureTestingModule({ providers: [{ provide: DiscordChannel, useValue: channel }] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: DiscordChannel, useValue: channel }],
+    });
     const fixture = TestBed.createComponent(DiscordAnnounce);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
@@ -40,16 +43,35 @@ describe('DiscordAnnounce', () => {
     return { fixture, root, channel, button, settle };
   }
 
-  it('is there only once a channel that takes messages is connected', () => {
-    expect(create(null).button()).toBeNull();
+  it('is there only once a channel is connected: nothing new for a GM who never connected one', () => {
+    expect(create(null).root.querySelector('section')).toBeNull();
     TestBed.resetTestingModule();
-    expect(create(discordSettings({ connected: false })).button()).toBeNull();
+    expect(create(discordSettings({ connected: false })).root.querySelector('section')).toBeNull();
     TestBed.resetTestingModule();
-    expect(create(discordSettings({ stoppedAt: '2026-12-11T20:00:00Z' })).button()).toBeNull();
-    TestBed.resetTestingModule();
-    expect(create(discordSettings({ available: false })).button()).toBeNull();
-    TestBed.resetTestingModule();
-    expect(create(discordSettings()).button()?.textContent?.trim()).toBe('Announce on Discord');
+    expect(create(discordSettings({ available: false })).root.querySelector('section')).toBeNull();
+  });
+
+  it('announces with a channel that takes messages, beside a link to its setup on the Campaign page', () => {
+    const { root, button } = create(discordSettings());
+
+    expect(button()?.textContent?.trim()).toBe('Announce on Discord');
+    const setup = root.querySelector('a');
+    expect(setup?.textContent?.trim()).toBe('Set up');
+    expect(setup?.getAttribute('href')).toBe('/campaign?open=discord');
+    expect(setup?.getAttribute('title')).toContain('on the Campaign page');
+    expect(root.querySelector('.problem')).toBeNull();
+  });
+
+  it('says that posting stopped once the webhook was deleted, and leads to connecting a new one', () => {
+    const { root, button } = create(discordSettings({ stoppedAt: '2026-12-11T20:00:00Z' }));
+
+    expect(button()).toBeNull();
+    expect(root.querySelector('.problem')?.textContent?.trim()).toBe(
+      'Posts stopped: the webhook was deleted.',
+    );
+    const link = root.querySelector('a');
+    expect(link?.textContent?.trim()).toBe('Connect a new webhook');
+    expect(link?.getAttribute('href')).toBe('/campaign?open=discord');
   });
 
   it('announces the session, then says it was posted for a while so nobody posts it twice', async () => {

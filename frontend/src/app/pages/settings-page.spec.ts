@@ -114,7 +114,7 @@ describe('SettingsPage', () => {
     expect(create(true).tab('Keyboard shortcuts').getAttribute('aria-selected')).toBe('true');
   });
 
-  it('sends the GM to the Campaign page for what the campaign shares, which players are not told about', () => {
+  it('sends the GM to the Campaign page for what is set up for the whole campaign, which players are not told about', () => {
     const gm = create(true).root.querySelector('.campaign-link a');
     expect(gm?.getAttribute('href')).toBe('#/campaign');
     TestBed.resetTestingModule();

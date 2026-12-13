@@ -3,7 +3,7 @@ import { provideBoardStore } from '../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { CreatureLibrary } from '../core/creature-library';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardStore } from '../core/board.store';
 import { DiscordChannel } from '../core/discord-channel.service';
 import { DiscordSettings, SessionInfo, SessionSettings } from '../core/models';
@@ -95,7 +95,66 @@ describe('CampaignPage', () => {
     expect(creatures?.open).toBe(true);
   });
 
-  const headings = (root: Element, level: 'h2' | 'h3') =>
+  describe("opened at its Discord section (the board's People box and its notice)", () => {
+    /** The elements scrolled into view, in order. */
+    let scrolled: Element[] = [];
+    beforeEach(() => {
+      scrolled = [];
+      // jsdom scrolls nothing.
+      Element.prototype.scrollIntoView = function (this: Element) {
+        scrolled.push(this);
+      };
+    });
+    afterEach(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
+
+    async function openAt(url: string) {
+      TestBed.configureTestingModule({
+        providers: [
+          ...provideBoardStore({
+            isGm: signal(true),
+            board: signal({ settings: rules, sessionName: 'Dragons' }),
+            me: signal(null),
+          }),
+          provideRouter([]),
+          {
+            provide: DiscordChannel,
+            useValue: { settings: signal(null), load: () => new Promise(() => undefined) },
+          },
+        ],
+      });
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl(url);
+      const fixture = TestBed.createComponent(CampaignPage);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const root = fixture.nativeElement as HTMLElement;
+      const discord = root.querySelector<HTMLDetailsElement>('details.fold.discord')!;
+      return { router, discord, heading: discord.querySelector('summary')! };
+    }
+
+    it('unfolds it, scrolls to it with the keyboard on its heading, and takes the ask off the address', async () => {
+      const { router, discord, heading } = await openAt('/?open=discord&tab=x');
+
+      expect(discord.open).toBe(true);
+      expect(scrolled).toEqual([heading]);
+      expect(document.activeElement).toBe(heading);
+      // A reload opens the page as it was left; the address keeps what else it asks.
+      expect(router.url).toBe('/?tab=x');
+      expect(JSON.parse(sessionStorage.getItem('rrpg.campaignView')!)).toContain('discord');
+    });
+
+    it('opens as it was left without the ask', async () => {
+      const { router, discord } = await openAt('/?open=gear');
+
+      expect(discord.open).toBe(false);
+      expect(scrolled).toEqual([]);
+      expect(router.url).toBe('/?open=gear');
+    });
+  });
+
+  const headings = (root: Element, level: 'h2' | 'h3' | 'h4') =>
     [...root.querySelectorAll(`summary ${level}`)].map((h) => h.textContent?.trim());
 
   it("keeps the campaign's files together: the game system file, the whole campaign and its pictures", () => {
@@ -113,53 +172,63 @@ describe('CampaignPage', () => {
     expect(rows[2].querySelector('app-campaign-pictures-link')).not.toBeNull();
   });
 
-  it('has the name and the rules every sheet follows, apart from the personal settings', () => {
+  it('has the name, picture, Discord and files, then the Game System, apart from the personal settings', () => {
     const { root, folds } = create();
     expect(root.querySelector('h1')?.textContent?.trim()).toBe('Campaign');
+    expect(root.querySelector('app-page-header')?.textContent).toContain(
+      'Set up for the whole campaign. Your own preferences are in Settings.',
+    );
     expect(
       (root.querySelector('input[aria-label="Campaign name"]') as HTMLInputElement).value,
     ).toBe('Dragons');
-    // The campaign's picture right after its name, before the files and the rules.
+    // The campaign's picture right after its name, before its Discord channel and files.
     const picture = root.querySelector('app-campaign-picture-editor');
     expect(picture?.previousElementSibling?.tagName).toBe('APP-CAMPAIGN-NAME-EDITOR');
     expect(picture?.querySelector('h2')?.textContent?.trim()).toBe('Picture');
-    // What every sheet is made of under Character, first, then the other rules.
-    const character = root.querySelector('section.character')!;
-    expect(character.querySelector('h2')?.textContent?.trim()).toBe('Character');
-    expect(headings(character, 'h3')).toEqual(['Attributes', 'Derived values', 'Skills', 'Stats']);
-    expect(headings(root, 'h2')).toEqual([
-      'Discord',
-      'Creatures',
+    // The Game System right after the files, whose Game System file carries it: what every sheet is made of under
+    // Character first, then the other parts; the campaign's creatures and table projects after it.
+    const system = root.querySelector('section.game-system')!;
+    expect(system.previousElementSibling?.classList).toContain('files');
+    expect(system.querySelector('h2')?.textContent?.trim()).toBe('Game System');
+    const character = system.querySelector('section.character')!;
+    expect(character.querySelector('h3')?.textContent?.trim()).toBe('Character');
+    expect(headings(character, 'h4')).toEqual(['Attributes', 'Derived values', 'Skills', 'Stats']);
+    expect(headings(system, 'h3')).toEqual([
       'Distances',
       'Gear',
       'Hit points',
       'Initiative',
       'Sheet layout',
       'States',
-      'Table projects',
       'Tests',
     ]);
+    expect(headings(root, 'h2')).toEqual(['Discord', 'Creatures', 'Table projects']);
+    expect(system.nextElementSibling?.querySelector('summary h2')?.textContent?.trim()).toBe(
+      'Creatures',
+    );
+    expect(root.querySelector('.files .hint')?.textContent).toContain(
+      'Everything under Game System below, as one file',
+    );
     expect(root.querySelector('app-campaign-settings-file')).not.toBeNull();
     expect(folds()[0].querySelector('app-campaign-fields-editor')).not.toBeNull();
     expect(folds()[1].querySelector('app-campaign-derived-values-editor')).not.toBeNull();
     expect(folds()[2].querySelector('app-campaign-skills-editor')).not.toBeNull();
     expect(folds()[3].querySelector('app-campaign-stats-editor')).not.toBeNull();
-    expect(folds()[4].querySelector('app-campaign-creatures-editor')).not.toBeNull();
-    expect(folds()[5].querySelector('app-campaign-distances-editor')).not.toBeNull();
-    expect(folds()[6].querySelector('app-campaign-gear-editor')).not.toBeNull();
-    expect(folds()[7].querySelector('app-hit-locations-editor')).not.toBeNull();
-    expect(folds()[8].querySelector('app-campaign-initiative-editor')).not.toBeNull();
-    expect(folds()[9].querySelector('a')?.getAttribute('href')).toBe('/campaign/sheet-designer');
-    expect(folds()[10].querySelector('app-campaign-states-editor')).not.toBeNull();
-    expect(folds()[11].querySelector('app-campaign-table-projects-editor')).not.toBeNull();
-    expect(folds()[12].querySelector('app-campaign-tests-editor')).not.toBeNull();
-    expect(folds()[9].querySelector('.hint + a.button')?.textContent?.trim()).toBe(
+    expect(folds()[4].querySelector('app-campaign-distances-editor')).not.toBeNull();
+    expect(folds()[5].querySelector('app-campaign-gear-editor')).not.toBeNull();
+    expect(folds()[6].querySelector('app-hit-locations-editor')).not.toBeNull();
+    expect(folds()[7].querySelector('app-campaign-initiative-editor')).not.toBeNull();
+    expect(folds()[8].querySelector('a')?.getAttribute('href')).toBe('/campaign/sheet-designer');
+    expect(folds()[9].querySelector('app-campaign-states-editor')).not.toBeNull();
+    expect(folds()[10].querySelector('app-campaign-tests-editor')).not.toBeNull();
+    expect(folds()[11].querySelector('app-campaign-creatures-editor')).not.toBeNull();
+    expect(folds()[12].querySelector('app-campaign-table-projects-editor')).not.toBeNull();
+    expect(folds()[8].querySelector('.hint + a.button')?.textContent?.trim()).toBe(
       'Sheet designer',
     );
     expect(folds().map((d) => d.open)).toEqual(Array(13).fill(false));
-    (folds()[8].querySelector('summary') as HTMLElement).click();
+    (folds()[7].querySelector('summary') as HTMLElement).click();
     expect(folds().map((d) => d.open)).toEqual([
-      false,
       false,
       false,
       false,
@@ -172,14 +241,16 @@ describe('CampaignPage', () => {
       false,
       false,
       false,
+      false,
     ]);
   });
 
-  it("has the campaign's Discord channel after its files, saying in its heading how it is", () => {
+  it("has the campaign's Discord channel before its files, saying in its heading how it is", () => {
     const { fixture, root } = create();
     const fold = () => root.querySelector<HTMLDetailsElement>('details.fold.discord');
     const status = () => fold()?.querySelector('.fold-status')?.textContent?.trim();
-    expect(fold()?.previousElementSibling?.classList).toContain('files');
+    expect(fold()?.previousElementSibling?.tagName).toBe('APP-CAMPAIGN-PICTURE-EDITOR');
+    expect(fold()?.nextElementSibling?.classList).toContain('files');
     expect(fold()?.querySelector('app-campaign-discord-editor')).not.toBeNull();
     expect(status()).toBe('');
     const settings = {

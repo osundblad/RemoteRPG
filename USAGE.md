@@ -99,8 +99,8 @@ The left and right panels each show one section at a time, picked with the icons
 left Play, Draw, Walls (GM), Notes, Handouts and Sheet, on the right Rules (GM), Map (GM), PCs/NPCs, Objects and Dice.
 Who is in the game is behind **People** in the top bar: the button says how many are connected (2/3: two of three),
 and opens a box with everybody in the game, each with a dot for their connection, and for the GM the invite link and
-invitation code above them (and **Announce on Discord**, once the campaign has a Discord channel: see
-[Discord](#discord-gm)). Escape or a click elsewhere closes it.
+invitation code above them (and, once the campaign has a Discord channel, **Announce on Discord** with **Set up**
+beside it: see [Discord](#discord-gm)). Escape or a click elsewhere closes it.
 Click an icon to show its section, and the shown section's icon again to hide the panel. The panels lie over the edges
 of the board, so the map stays where it is as they open, close or are resized: what they cover is still there, a pan
 away. **Fit view**, a double-click on a row of a list (which centres the board on it), the view the players follow and
@@ -1567,6 +1567,11 @@ Map** with its result, as on the Tables page. The table picked is remembered in 
 
 ## Campaign settings (GM)
 
+The **Campaign** page (**Campaign** in the top bar) has what is set up for the whole campaign: its name and picture, its
+Discord channel, its files, its **Game System** (under **Character** the attributes, derived values, skills and stats,
+then distances, gear, hit points, initiative, the sheet layout, PC/NPC states and tests: what the Game System file
+carries), and its creatures and table projects. Each user's own preferences are on the Settings page.
+
 ### Name
 
 The GM can rename the campaign later: double-click its name at the top of the board, or change it under
@@ -1575,8 +1580,9 @@ the **Campaign** page (**Campaign** in the top bar). Everybody in the campaign s
 ### Game System and campaign files
 
 The campaign's files are under **Files** on that page: **Download System** / **Upload System** (under **Game System**)
-for the PC/NPC states, hit points, stats, derived values, initiative, tests, distances, skills and gear (to reuse in another campaign;
-uploading replaces them, and what the file leaves out is emptied), and **Download campaign** for everything in it,
+for everything under **Game System** below them: the PC/NPC states, hit points, stats, derived values, initiative,
+tests, distances, skills, gear and sheet layout (to reuse in another campaign; uploading replaces them, and what the
+file leaves out is emptied), and **Download campaign** for everything in it,
 pictures too (a backup, or to move it to another server; for the campaign's owner when it has one).
 **Import as new campaign** makes a new campaign from such a file, with you as its game master, and offers to open it;
 the campaign you are in stays as it is. Why a file was refused (a game system file is not a campaign file) is told
@@ -1627,8 +1633,9 @@ already there.
 ### Discord (GM)
 
 Connect your group's Discord channel, and the game posts there: that the session is starting, handouts, and whose turn
-it is when that player is away. The **Discord** section is on the Campaign page, after Files; its heading says whether
-a channel is connected, also while it is folded. (It is not there when the server has Discord turned off.)
+it is when that player is away. The **Discord** section is on the Campaign page, above Files; its heading says whether
+a channel is connected, also while it is folded. (It is not there when the server has Discord turned off.) Once a
+channel is connected, **Set up** beside **Announce on Discord** in the board's People box opens the page at it.
 
 To connect a channel you need its _webhook_, a link that lets the game post in it:
 
@@ -1646,8 +1653,9 @@ files (a campaign imported from one has no channel).
 Once connected, the section says which webhook the game posts as, and when it last posted or why its last try failed.
 **Send test message** posts one saying what will be posted, **Change link** takes another link in place of this one,
 and **Disconnect** posts nothing more and forgets the link. When Discord answers that the webhook was deleted, the game
-stops posting: the section says so in red, and the GM gets a warning in the row at the top of the board until they dismiss it
-(**Fix it on the Campaign page** leads there). Paste a new link to post again. When Discord does not answer, or asks to wait, the game tries again for a
+stops posting: the section says so in red and shows the steps again, the People box says so in place of **Announce on
+Discord**, and the GM gets a warning in the row at the top of the board until they dismiss it. **Connect a new
+webhook**, in both, opens the section. Make a new webhook in Discord and connect it to post again. When Discord does not answer, or asks to wait, the game tries again for a
 while (a few seconds for a test or an announcement, minutes for the rest) before it gives up on that message.
 
 What is posted:
