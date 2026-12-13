@@ -9,7 +9,7 @@ import {
   CampaignTableProject,
   Creature,
   CreatureChanges,
-  CreatureForm,
+  CreatureRoll,
   DerivedValue,
   DiscordOptions,
   DiscordPostResult,
@@ -20,6 +20,7 @@ import {
   ImageInfo,
   ImageType,
   InitiativeRules,
+  TableForm,
   TestRules,
   MapState,
   SheetField,
@@ -346,8 +347,8 @@ export class CampaignApiService {
   }
 
   /**
-   * GM: the campaign's creature library, by name, as the server sends it (what a sheet leaves out is null: see
-   * {@code creatureFrom}, which the library maps them with, outside the code every page loads).
+   * GM: the campaign's creature library, by name, as the server sends it (see {@code creatureFrom}, which the
+   * library maps them with, outside the code every page loads).
    */
   creatures(sessionId: string): Observable<Creature[]> {
     return this.http.get<Creature[]>(`/api/sessions/${sessionId}/creatures`);
@@ -364,11 +365,22 @@ export class CampaignApiService {
   }
 
   /** GM: rolls a form of a table project linked to the campaign, {@code times} times: the texts it made. */
-  rollTableForm(sessionId: string, form: CreatureForm, times: number): Observable<string[]> {
+  rollTableForm(sessionId: string, form: TableForm, times: number): Observable<string[]> {
     return this.http.post<string[]>(
       `/api/sessions/${sessionId}/table-projects/${form.projectId}/forms/${encodeURIComponent(form.name)}/roll`,
       { times },
     );
+  }
+
+  /**
+   * GM: rolls creatures' forms {@code times} times each, on the tables of the campaign's table projects: for each
+   * form, in order, the texts it made or why it could not be rolled.
+   */
+  rollCreatures(sessionId: string, forms: string[], times: number): Observable<CreatureRoll[]> {
+    return this.http.post<CreatureRoll[]>(`/api/sessions/${sessionId}/creatures/roll`, {
+      forms,
+      times,
+    });
   }
 
   /** GM: the campaign's Discord channel, without its link, which only the server knows. */

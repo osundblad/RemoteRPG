@@ -26,10 +26,11 @@ final class FormParser {
     }
 
     /**
-     * A roll tag {@code $[table#label.part parameters]}; label and part are null when it has none, and {@code raw} is
-     * the tag as it is written.
+     * A roll tag {@code $[table#label.part parameters]}; label and part are null when it has none, {@code raw} is the
+     * tag as it is written, and {@code line} the line of the form it starts on (from 1; 0 for a tag read on its own).
      */
-    record Tag(String table, String label, String part, List<String> parameters, String raw) implements Part {
+    record Tag(String table, String label, String part, List<String> parameters, String raw, int line)
+            implements Part {
 
         /** The roll the tag shares with the tags of the same table and label. */
         String key() {
@@ -37,8 +38,8 @@ final class FormParser {
         }
     }
 
-    /** An expression {@code ${expression}}. */
-    record Expr(String expression) implements Part {
+    /** An expression {@code ${expression}}, on the line {@code line} of the form (from 1). */
+    record Expr(String expression, int line) implements Part {
 
         /** The expression as it is written in the form. */
         public String original() {
@@ -79,9 +80,10 @@ final class FormParser {
             }
             String raw = text.substring(i, end + 1);
             String inner = text.substring(i + 2, end).strip();
-            Part part = roll ? tag(inner, raw) : inner.isEmpty() ? null : new Expr(inner);
+            int line = lines.of(i);
+            Part part = roll ? tag(inner, raw, line) : inner.isEmpty() ? null : new Expr(inner, line);
             if (part == null) {
-                problems.add("Line %d: %s is not a roll".formatted(lines.of(i), raw));
+                problems.add("Line %d: %s is not a roll".formatted(line, raw));
                 literal.append(raw);
             } else {
                 if (!literal.isEmpty()) {
@@ -98,8 +100,11 @@ final class FormParser {
         return new Parsed(parts, problems);
     }
 
-    /** The tag of what is between {@code $[} and {@code ]}, stripped; null when it is not a roll. */
-    static Tag tag(String inner, String raw) {
+    /**
+     * The tag of what is between {@code $[} and {@code ]}, stripped, on the line {@code line} of its form; null when it
+     * is not a roll.
+     */
+    static Tag tag(String inner, String raw, int line) {
         String[] headAndRest = inner.split("\\s+", 2);
         Matcher head = HEAD.matcher(headAndRest[0]);
         if (!head.matches()) {
@@ -109,7 +114,7 @@ final class FormParser {
                 .map(String::strip)
                 .filter(p -> !p.isEmpty())
                 .toList();
-        return new Tag(head.group(1), head.group(2), head.group(3), parameters, raw);
+        return new Tag(head.group(1), head.group(2), head.group(3), parameters, raw, line);
     }
 
     /** Split at the commas that are not inside parentheses or quotes, so {@code x=max($a, $b)} stays whole. */

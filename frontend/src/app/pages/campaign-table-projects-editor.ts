@@ -3,7 +3,7 @@ import { BoardStore } from '../core/board.store';
 import { CampaignCommands } from '../core/commands/campaign-commands';
 import { CreatureLibrary } from '../core/creature-library';
 import { GeneratorApiService } from '../core/generator-api.service';
-import { CampaignTableProject, DerivedValue } from '../core/models';
+import { CampaignTableProject, Creature, DerivedValue } from '../core/models';
 import { valueOf } from '../ui/dom-events';
 import { Icon } from '../ui/icon';
 import { moveItem, ReorderHandle, ReorderRow, RowReorder } from '../ui/row-reorder';
@@ -41,15 +41,47 @@ export function shadowedTables(
       owners.set(table, [...(owners.get(table) ?? []), project.name ?? 'a project that is gone']);
     }
   }
-  const rolled = (table: string) =>
-    derived.some((d) =>
-      new RegExp(`\\$\\[\\s*${table.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=[\\s\\].])`).test(
-        d.formula,
-      ),
-    );
+  const rolled = (table: string) => derived.some((d) => rollsTable(d.formula, table));
   return [...owners]
     .filter(([table, names]) => names.length > 1 && rolled(table))
     .map(([table, names]) => ({ table, projects: names }));
+}
+
+/** Whether a formula or form rolls the table ({@code $[name ...]}, {@code $[name.part]}), not one whose name starts so. */
+export function rollsTable(text: string, table: string): boolean {
+  const name = table.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`\\$\\[\\s*${name}(?=[\\s\\].])`).test(text);
+}
+
+/** A project taken off the list, and the creatures that roll tables of it which no project left has. */
+export interface Unrolled {
+  project: string;
+  creatures: string[];
+}
+
+/**
+ * The projects linked but not chosen, with the creatures whose forms roll their tables: once they are saved off the
+ * list, those creatures can't be rolled (a table that a project still chosen has is rolled from that one).
+ */
+export function unrolledCreatures(
+  linked: readonly CampaignTableProject[],
+  chosen: readonly string[],
+  creatures: readonly Creature[],
+): Unrolled[] {
+  const kept = new Set(chosen);
+  const keptTables = new Set(linked.filter((p) => kept.has(p.id)).flatMap((p) => p.tables));
+  return linked
+    .filter((p) => !kept.has(p.id))
+    .map((p) => {
+      const lost = p.tables.filter((t) => !keptTables.has(t));
+      return {
+        project: p.name ?? 'a project that is gone',
+        creatures: creatures
+          .filter((c) => lost.some((t) => rollsTable(c.form, t)))
+          .map((c) => c.name),
+      };
+    })
+    .filter((u) => u.creatures.length);
 }
 
 /**
@@ -108,6 +140,12 @@ export function shadowedTables(
         <li class="empty">None</li>
       }
     </ul>
+    @for (u of unrolled(); track u.project) {
+      <p class="hint" role="status">
+        ⚠ {{ creaturesText(u.creatures) }} tables of {{ u.project }}, and can't be rolled or added
+        from + NPC without it.
+      </p>
+    }
     @for (s of shadowed(); track s.table) {
       <p class="hint" role="status">
         ⚠ {{ s.projects.join(' and ') }} {{ s.projects.length === 2 ? 'both' : 'all' }} have a table
@@ -245,8 +283,27 @@ export class CampaignTableProjectsEditor {
     this.saveRun.error.set(null);
   }
 
+  /** Takes a project off the list; the creatures are read, if they have not been, to say which roll its tables. */
   protected removeTables(index: number): void {
     this.tablesDraft.update((list) => list.filter((_, i) => i !== index));
+    if (!this.library.loaded()) {
+      void this.library.load().catch(() => undefined);
+    }
+  }
+
+  /** The linked projects the list drops whose tables creatures roll, and those creatures. */
+  protected readonly unrolled = computed(() =>
+    unrolledCreatures(this.library.projects(), this.tablesDraft(), this.library.creatures()),
+  );
+
+  /** "Orch rolls", "Orch and Bandit roll", "Orch and 2 other creatures roll". */
+  protected creaturesText(names: readonly string[]): string {
+    if (names.length === 1) {
+      return `${names[0]} rolls`;
+    }
+    return names.length === 2
+      ? `${names[0]} and ${names[1]} roll`
+      : `${names[0]} and ${names.length - 1} other creatures roll`;
   }
 
   protected readonly tablesReorder = new RowReorder(

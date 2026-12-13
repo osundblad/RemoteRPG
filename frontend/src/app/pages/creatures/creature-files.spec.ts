@@ -1,50 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import { readZipBytes } from '../../core/gear-files';
-import { Creature, HitPoints } from '../../core/models';
+import { Creature } from '../../core/models';
 import { zip } from '../../objects/zip-writer';
-import {
-  creatureArchive,
-  CreatureContext,
-  creatureYaml,
-  readCreatureFiles,
-} from './creature-files';
+import { creatureArchive, creatureYaml, readCreatureFiles } from './creature-files';
 
 const utf8 = new TextEncoder();
-
-const hitPoints: HitPoints = {
-  enabled: true,
-  totalHpUsed: true,
-  hitLocationsUsed: false,
-  tables: [],
-  locationsReduceTotal: false,
-};
-
-const context: CreatureContext = {
-  stats: [{ id: 's1', name: 'Strength', abbreviation: 'STR' }],
-  skills: [],
-  hitPoints,
-  fields: [],
-  isGm: true,
-};
 
 const orc: Creature = {
   id: 'c1',
   name: 'Orc',
-  sheet: { stats: { STR: 12 }, skills: { Axe: 40 }, hp: { total: 11, locations: {} } },
+  form: 'stats:\n  STR: ${3T6}\nskills:\n  Axe: 40\nhp:\n  total: 11\n',
+  description: null,
   size: 2,
   color: '#556b2f',
   imageId: 'img-orc',
-  form: null,
+  source: null,
 };
 
 const file = (name: string, text: string) => ({ name, bytes: utf8.encode(text) });
 
 describe('creature files', () => {
-  it('read a sheet file as a creature named without its number, with its look', async () => {
+  it('read a sheet file as a creature named without its number, its look and description apart from its form', async () => {
     const read = await readCreatureFiles([
       file(
         'orc.yaml',
-        'type: NPC\nname: Orc 3\nsize: 2\ncolor: "#556B2F"\nstats:\n  STR: 12\n' +
+        'type: NPC\nname: Orc 3\nsize: 2\ncolor: "#556B2F"\ndescription: Grumpy\nstats:\n  STR: ${3T6}\n' +
           'skills:\n  Axe: { value: 40, experience: 2, held: 1 }\n',
       ),
       file('Cave troll.yml', 'type: PC\nstats:\n  STR: 20\n'),
@@ -53,20 +33,22 @@ describe('creature files', () => {
       creatures: [
         {
           name: 'Orc',
-          // Without the experience: the NPCs added from a creature start without any.
-          sheet: { stats: { STR: 12 }, skills: { Axe: 40 }, hp: { total: null, locations: {} } },
+          // The form as written: the NPCs added from it start without experience all the same.
+          form: 'stats:\n  STR: ${3T6}\nskills:\n  Axe: { value: 40, experience: 2, held: 1 }\n',
+          description: 'Grumpy',
           size: 2,
           color: '#556b2f',
           picture: null,
-          form: null,
+          formFile: null,
         },
         {
           name: 'Cave troll',
-          sheet: { stats: { STR: 20 }, skills: {}, hp: { total: null, locations: {} } },
+          form: 'stats:\n  STR: 20\n',
+          description: null,
           size: null,
           color: null,
           picture: null,
-          form: null,
+          formFile: null,
         },
       ],
       ignored: [],
@@ -74,22 +56,18 @@ describe('creature files', () => {
     });
   });
 
-  it('name what they leave out after the creature, and the files they cannot read', async () => {
+  it('name what of their look they leave out after the creature, and the files they cannot read', async () => {
     const read = await readCreatureFiles([
       file('rat.yaml', 'name: Rat\nsize: 7\npicture: Rat.png\nspells: []\n'),
       file('notes.txt', 'hello'),
       file('broken.yaml', '- a list'),
       file('bad.zip', 'not a zip'),
     ]);
-    expect(read.creatures.map((c) => c.name)).toEqual(['Rat']);
-    expect(read.ignored).toEqual([
-      'Rat: picture Rat.png (not beside it)',
-      'Rat: spells',
-      'Rat: size 7',
-    ]);
+    expect(read.creatures.map((c) => [c.name, c.form])).toEqual([['Rat', 'spells: []\n']]);
+    expect(read.ignored).toEqual(['Rat: picture Rat.png (not beside it)', 'Rat: size 7']);
     expect(read.problems).toEqual([
       'notes.txt: not a sheet file (YAML) or a ZIP archive of them',
-      'broken.yaml: The file must list type, name, stats, skills and hp.',
+      'broken.yaml: The text is no sheet: it should be a list of entries such as stats:.',
       'bad.zip: Not a ZIP archive',
     ]);
   });
@@ -122,33 +100,22 @@ describe('creature files', () => {
     ]);
   });
 
-  it('write a creature as an NPC sheet file of the campaign, with its size and color, and its picture when given', () => {
-    const text = creatureYaml(orc, context);
-    expect(text).toContain('type: NPC\nname: Orc\nsize: 2\ncolor: "#556b2f"\n');
-    expect(text).toContain('STR: 12');
-    expect(text).toContain('Axe: 40');
-    expect(text).not.toContain('picture');
-    expect(creatureYaml(orc, context, 'Orc.png')).toContain('color: "#556b2f"\npicture: Orc.png\n');
+  it('write a creature as an NPC sheet file with its look, its picture when given, and its form', () => {
+    const text = creatureYaml(orc);
+    expect(text).toBe(
+      'type: NPC\nname: Orc\nsize: 2\ncolor: "#556b2f"\nstats:\n  STR: ${3T6}\nskills:\n  Axe: 40\nhp:\n  total: 11\n',
+    );
+    expect(creatureYaml(orc, 'Orc.png')).toContain('color: "#556b2f"\npicture: Orc.png\nstats:');
   });
 
-  it('write and read the name of the form a creature rolls, which is not left out', async () => {
-    const orch: Creature = {
-      ...orc,
-      name: 'Orch',
-      sheet: { stats: {}, skills: {}, hp: { total: null, locations: {} } },
-      form: { projectId: 'p1', name: 'orch normal.yaml' },
-    };
-    const text = creatureYaml(orch, context);
-    expect(text).toMatch(/\nform: "orch normal.yaml"\n$/);
-    expect(creatureYaml(orc, context)).not.toContain('form');
-
+  it('read the table project form a creature file of before named', async () => {
     const read = await readCreatureFiles([
-      file('orch.yaml', text),
+      file('orch.yaml', 'type: NPC\nname: Orch\nform: "orch normal.yaml"\n'),
       file('troll.yaml', "type: NPC\nname: Troll\nform: 'troll'\n"),
     ]);
-    expect(read.creatures.map((c) => [c.name, c.form])).toEqual([
-      ['Orch', 'orch normal.yaml'],
-      ['Troll', 'troll'],
+    expect(read.creatures.map((c) => [c.name, c.formFile, c.form])).toEqual([
+      ['Orch', 'orch normal.yaml', ''],
+      ['Troll', 'troll', ''],
     ]);
     expect(read.ignored).toEqual([]);
   });
@@ -162,7 +129,6 @@ describe('creature files', () => {
     ];
     const archive = creatureArchive(
       creatures,
-      context,
       new Map([['img-orc', { bytes: png, type: 'image/png' }]]),
     );
     expect([...(await readZipBytes(archive)).keys()]).toEqual([
@@ -179,7 +145,7 @@ describe('creature files', () => {
       ['Orc?', null, '#556b2f', undefined],
       ['Orc*', 2, '#556b2f', undefined],
     ]);
-    expect(read.creatures[0].sheet).toMatchObject(orc.sheet);
+    expect(read.creatures[0].form).toBe(orc.form);
     expect([...read.creatures[0].picture!.bytes]).toEqual([...png]);
   });
 });

@@ -89,7 +89,7 @@ export function boardActionsDouble(): BoardActionsDouble {
     pickToken: vi.fn(),
     centerToken: vi.fn(),
     showSheet: vi.fn(),
-    addToken: vi.fn(done),
+    addToken: vi.fn(() => Promise.resolve<string[]>([])),
     importTokens: vi.fn(),
     editToken: vi.fn(),
     setTokenColor: vi.fn(),

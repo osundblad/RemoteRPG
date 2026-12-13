@@ -3,9 +3,10 @@ import { BoardStore } from '../core/board.store';
 import { SheetCommands } from '../core/commands/sheet-commands';
 import { errorText } from '../core/api-error';
 import { CreatureLibrary } from '../core/creature-library';
-import { creatureNamed, creatureSheet, libraryName, MAX_CREATURE_NAME } from '../core/creatures';
+import { formParts } from '../core/creature-form';
+import { creatureNamed, libraryName, MAX_CREATURE_NAME } from '../core/creatures';
 import { CharacterSheet, Creature, Token } from '../core/models';
-import { sheetFromYaml, sheetToYaml } from '../core/sheet-yaml';
+import { sheetToYaml } from '../core/sheet-yaml';
 import { NoticeService } from '../ui/notices';
 
 /** A creature to save under a name the library has already: replace that one, or save it under another name. */
@@ -16,9 +17,10 @@ export interface CreatureClash {
 
 /**
  * Save to library (GM): keeps a PC's or NPC's sheet and look in the campaign's creature library, under its name
- * without its number ("Orc 3" is saved as Orc). The sheet is saved as Download writes it, at full health: max HP
- * only, weapons at full durability, gear on or off as it is; states and wounds stay with the token. When the library
- * has a creature of that name, {@link clash} asks whether to replace it or save under another name.
+ * without its number ("Orc 3" is saved as Orc). The sheet becomes the creature's form as Download writes it, without
+ * dice, at full health: max HP only, weapons at full durability, gear on or off as it is, no experience; states and
+ * wounds stay with the token, and its description is the creature's. When the library has a creature of that name,
+ * {@link clash} asks whether to replace it or save under another name.
  */
 @Injectable({ providedIn: 'root' })
 export class CreatureSaving {
@@ -89,17 +91,21 @@ export class CreatureSaving {
     this.notices.success(`Saved ${name} to the creature library (Campaign › Creatures).`);
   }
 
-  /** The token as a creature: its sheet written as a sheet file and read back, so as Download gives it. */
+  /** The token as a creature: its sheet written as a sheet file, as Download gives it, without experience. */
   private creatureOf(token: Token, sheet: CharacterSheet): Creature {
     const board = this.store.board();
     // A token's name may be longer than a creature's: the end is cut off.
     const name = libraryName(token.label).slice(0, MAX_CREATURE_NAME).trim();
-    const read = board
-      ? sheetFromYaml(
+    const fresh: CharacterSheet = {
+      ...sheet,
+      skills: sheet.skills.map((s) => ({ ...s, experience: 0, heldExperience: null })),
+    };
+    const parts = board
+      ? formParts(
           sheetToYaml(
             token.type,
             name,
-            sheet,
+            fresh,
             board.stats,
             board.skills,
             board.hitPoints,
@@ -110,13 +116,12 @@ export class CreatureSaving {
     return {
       id: null,
       name,
-      sheet: read?.ok
-        ? creatureSheet(read.sheet)
-        : { stats: {}, skills: {}, hp: { total: null, locations: {} } },
+      form: parts?.form ?? '',
+      description: parts?.description ?? null,
       size: token.size ?? 1,
       color: token.color,
       imageId: token.imageId ?? null,
-      form: null,
+      source: null,
     };
   }
 }

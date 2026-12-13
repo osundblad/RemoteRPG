@@ -85,6 +85,9 @@ public final class BoardValidation {
 
     public static final int MAX_NOTES_PER_MAP = 200;
 
+    /** The longest description a token keeps (see {@link #description}). */
+    static final int MAX_DESCRIPTION = 2_000;
+
     static final int MAX_NOTE_TITLE = 100;
 
     static final int MAX_NOTE_TEXT = 10_000;
@@ -348,13 +351,13 @@ public final class BoardValidation {
         return size;
     }
 
-    /** Trims a description and caps it at 2000 characters (the database column limit). */
+    /** Trims a description and caps it at {@link #MAX_DESCRIPTION} characters (the database column limit). */
     static String description(String value) {
         if (value == null) {
             return "";
         }
         String trimmed = value.strip();
-        return trimmed.length() > 2000 ? trimmed.substring(0, 2000) : trimmed;
+        return trimmed.length() > MAX_DESCRIPTION ? trimmed.substring(0, MAX_DESCRIPTION) : trimmed;
     }
 
     /** A color as {@code #rrggbb}, or {@code #rrggbbaa} with an alpha byte for a see-through color. */

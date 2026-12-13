@@ -1,14 +1,15 @@
+import { hasDice } from './creature-form';
 import { madeKind } from './generator';
 import {
   CampaignStat,
   CampaignTableProject,
   Creature,
-  CreatureForm,
   HitPoints,
   SheetField,
   SheetInput,
+  TableForm,
 } from './models';
-import { sheetTable, withoutUnknownNames } from './sheet-yaml';
+import { sheetFromYaml, sheetTable, withoutUnknownNames } from './sheet-yaml';
 
 /** The longest name a creature may have, as the server allows: room is left for the number of its tokens. */
 export const MAX_CREATURE_NAME = 40;
@@ -20,27 +21,16 @@ const NUMBERED = /^(.*\S)\s+\d+$/;
 /** A range in a name, as the add form takes several NPCs at once: "Orc [2-5]", "Orc[!1-3]". */
 const RANGE = /\s*\[!?\d+-\d+]\s*/;
 
-/** A creature as the server sends it, its sheet's missing parts filled in as a sheet file read would have them. */
+/** A creature as the server sends it, with what it leaves out filled in. */
 export function creatureFrom(raw: Creature): Creature {
-  const sheet = (raw.sheet ?? {}) as Partial<SheetInput>;
-  const hp = sheet.hp ?? { total: null, locations: {} };
   return {
     ...raw,
+    form: raw.form ?? '',
+    description: raw.description || null,
     size: raw.size ?? 1,
     imageId: raw.imageId ?? null,
-    form: raw.form ?? null,
-    sheet: {
-      ...withoutNulls(sheet),
-      stats: sheet.stats ?? {},
-      skills: sheet.skills ?? {},
-      hp: { ...withoutNulls(hp), total: hp.total ?? null, locations: hp.locations ?? {} },
-    },
+    source: raw.source ?? null,
   };
-}
-
-/** The object without the keys whose value is null, as the server writes what a sheet file leaves out. */
-function withoutNulls<T extends object>(value: T): T {
-  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null)) as T;
 }
 
 /** Whether a name ends in a number, which a creature's may not: its tokens are numbered after it. */
@@ -48,8 +38,8 @@ export function endsInNumber(name: string): boolean {
   return NUMBERED.test(name.trim());
 }
 
-/** A sheet as the library keeps it: without experience, as the NPCs added from a creature start without any. */
-export function creatureSheet(sheet: SheetInput): SheetInput {
+/** A sheet as the NPCs added from a creature get it: without experience, as they start without any. */
+export function freshSheet(sheet: SheetInput): SheetInput {
   const fresh = { ...sheet };
   delete fresh.experience;
   delete fresh.heldExperience;
@@ -103,25 +93,99 @@ function byName(a: Creature, b: Creature): number {
   return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 }
 
-/** A creature's line in a list: "2×2 · HP 18 · 3 weapons", its size only when it is not 1. */
-export function creatureSummary(creature: Creature): string {
+/**
+ * What a creature's form gives, from rolls of it (its text itself when it has no dice): its NPCs' Total HP and number
+ * of weapons, lowest to highest (no HP: none has any), its first NPC's number of skills and the name it rolls (when
+ * it rolls one), what of its NPCs the campaign has no place for, and why it can't be rolled.
+ */
+export interface CreatureSpread {
+  hp: readonly [number, number] | null;
+  weapons: readonly [number, number];
+  skills: number;
+  name: string | null;
+  misfits: string[];
+  problem: string | null;
+}
+
+/** The campaign's lists a creature's NPCs are made against. */
+export interface SpreadContext {
+  stats: readonly CampaignStat[];
+  hitPoints: HitPoints;
+  fields: readonly SheetField[];
+}
+
+/** How many times the lists roll a creature with dice, to show the range of its NPCs. */
+export const SPREAD_ROLLS = 20;
+
+/** What the rolls of a creature's form gave (see {@link CreatureSpread}); a roll that is no sheet is a problem. */
+export function spreadOf(rolls: readonly string[], context: SpreadContext): CreatureSpread {
+  const sheets: { sheet: SheetInput; name: string | null }[] = [];
+  for (const text of rolls) {
+    // A blank form is a creature without values yet, not a broken one.
+    const read = sheetFromYaml(text.trim() ? text : '{}');
+    if (!read.ok) {
+      return { ...NO_SPREAD, problem: `It rolls no sheet: ${read.problems[0]}` };
+    }
+    sheets.push({ sheet: read.sheet, name: read.name });
+  }
+  if (!sheets.length) {
+    return { ...NO_SPREAD, problem: 'It rolled nothing.' };
+  }
+  const range = (values: number[]): readonly [number, number] => [
+    Math.min(...values),
+    Math.max(...values),
+  ];
+  const hp = sheets.flatMap((s) => (s.sheet.hp.total === null ? [] : [s.sheet.hp.total]));
+  const first = sheets[0].sheet;
+  return {
+    hp: hp.length ? range(hp) : null,
+    weapons: range(sheets.map((s) => s.sheet.weapons?.length ?? 0)),
+    skills: Object.keys(first.skills).length,
+    name: sheets[0].name,
+    misfits: creatureMisfits(first, context.stats, context.hitPoints, context.fields),
+    problem: null,
+  };
+}
+
+const NO_SPREAD: CreatureSpread = {
+  hp: null,
+  weapons: [0, 0],
+  skills: 0,
+  name: null,
+  misfits: [],
+  problem: null,
+};
+
+/** The spread of a creature whose form can't be rolled, and why. */
+export function failedSpread(problem: string): CreatureSpread {
+  return { ...NO_SPREAD, problem };
+}
+
+/** A range as a list shows it: "9–14", or "12" when both ends are the same. */
+export function rangeText(range: readonly [number, number]): string {
+  return range[0] === range[1] ? String(range[0]) : `${range[0]}–${range[1]}`;
+}
+
+/**
+ * A creature's line in a list: "2×2 · HP 9–14 · 1–2 weapons", its size only when it is not 1; "rolled each time" for
+ * one with dice whose rolls are not back yet.
+ */
+export function creatureSummary(creature: Creature, spread: CreatureSpread | undefined): string {
   const parts: string[] = [];
   if (creature.size !== 1) {
     parts.push(creature.size === 0.5 ? '½ square' : `${creature.size}×${creature.size}`);
   }
-  if (creature.form) {
-    return [...parts, `rolls ${formLabel(creature.form.name)}`].join(' · ');
+  if (!spread || spread.problem) {
+    return [...parts, ...(hasDice(creature.form) ? ['rolled each time'] : [])].join(' · ');
   }
-  if (creature.sheet.hp.total !== null) {
-    parts.push(`HP ${creature.sheet.hp.total}`);
+  if (spread.hp) {
+    parts.push(`HP ${rangeText(spread.hp)}`);
   }
-  const weapons = creature.sheet.weapons?.length ?? 0;
-  if (weapons) {
-    parts.push(`${weapons} weapon${weapons === 1 ? '' : 's'}`);
+  if (spread.weapons[1]) {
+    parts.push(`${rangeText(spread.weapons)} weapon${spread.weapons[1] === 1 ? '' : 's'}`);
   }
-  const skills = Object.keys(creature.sheet.skills).length;
-  if (skills) {
-    parts.push(`${skills} skill${skills === 1 ? '' : 's'}`);
+  if (spread.skills && !hasDice(creature.form)) {
+    parts.push(`${spread.skills} skill${spread.skills === 1 ? '' : 's'}`);
   }
   return parts.join(' · ') || 'No sheet values';
 }
@@ -143,13 +207,15 @@ export function creatureMisfits(
 
 /** An NPC form of a table project linked to the campaign, as the library offers it. */
 export interface NpcForm {
-  form: CreatureForm;
+  form: TableForm;
   /** The project's name. */
   project: string;
   /** The form's name without its extension: "orch normal". */
   label: string;
   /** The name the NPCs it makes get, when the form gives it as plain text ("Orch"); null when it rolls one. */
   rolledName: string | null;
+  /** The form's text, which Copy to campaign copies. */
+  content: string;
 }
 
 /** The NPC forms of the campaign's table projects, in the projects' order (those gone are left out). */
@@ -164,6 +230,7 @@ export function npcForms(projects: readonly CampaignTableProject[]): NpcForm[] {
             project: project.name!,
             label: formLabel(f.name),
             rolledName: rolledName(f.content),
+            content: f.content,
           })),
   );
 }
@@ -174,7 +241,7 @@ export function formLabel(name: string): string {
 }
 
 /** Whether the two name the same form. */
-export function sameForm(a: CreatureForm | null, b: CreatureForm | null): boolean {
+export function sameForm(a: TableForm | null, b: TableForm | null): boolean {
   return !!a && !!b && a.projectId === b.projectId && a.name === b.name;
 }
 
@@ -185,21 +252,24 @@ function rolledName(content: string): string | null {
   return name && !/[$#{}[\]]/.test(name) ? name : null;
 }
 
+/** What a list calls a table project's form: the name it gives its NPCs, else the form's name. */
+export function formTitle(form: NpcForm): string {
+  return form.rolledName ?? form.label;
+}
+
 /**
- * The forms offered as rolled each time for what is typed: the NPC forms no creature of the library rolls, whose
- * label or rolled name holds the text (ignoring case and a range); all of them with nothing typed.
+ * The table projects' forms offered for what is typed: those whose name, or the name they give, holds the text
+ * (ignoring case and a range); all of them with nothing typed.
  */
-export function formChoices(
-  forms: readonly NpcForm[],
-  creatures: readonly Creature[],
-  typed: string,
-): NpcForm[] {
+export function formChoices(forms: readonly NpcForm[], typed: string): NpcForm[] {
   const text = typedCreatureName(typed).toLowerCase();
   return forms.filter(
     (f) =>
-      !creatures.some((c) => sameForm(c.form, f.form)) &&
-      (!text ||
-        f.label.toLowerCase().includes(text) ||
-        !!f.rolledName?.toLowerCase().includes(text)),
+      !text || f.label.toLowerCase().includes(text) || !!f.rolledName?.toLowerCase().includes(text),
   );
+}
+
+/** The creature of the library copied from the form, if any (the first). */
+export function copyOf(form: NpcForm, creatures: readonly Creature[]): Creature | undefined {
+  return creatures.find((c) => sameForm(c.source, form.form));
 }

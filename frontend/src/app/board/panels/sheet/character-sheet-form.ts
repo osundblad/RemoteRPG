@@ -95,7 +95,7 @@ const GEAR_SECTIONS = [
   ],
   template: `
     @let d = draft();
-    <div class="edit" role="group" aria-label="Edit sheet">
+    <div class="edit" [class.dice]="dice()" role="group" aria-label="Edit sheet">
       <app-sheet-layout-view
         [layout]="layout()"
         [partTemplate]="part"
@@ -106,16 +106,18 @@ const GEAR_SECTIONS = [
       <ng-template #part let-node>
         @switch (sectionOf(node.part)) {
           @case ('description') {
-            <label class="description"
-              >Description
-              <textarea
-                rows="4"
-                maxlength="2000"
-                placeholder="Markdown"
-                [value]="d.description"
-                (input)="editDraft({ description: valueOf($event) })"
-              ></textarea>
-            </label>
+            @if (!dice()) {
+              <label class="description"
+                >Description
+                <textarea
+                  rows="4"
+                  maxlength="2000"
+                  placeholder="Markdown"
+                  [value]="d.description"
+                  (input)="editDraft({ description: valueOf($event) })"
+                ></textarea>
+              </label>
+            }
           }
           @case ('fields') {
             <ng-container
@@ -177,17 +179,23 @@ const GEAR_SECTIONS = [
                     <li>
                       <input
                         type="text"
+                        class="name-field"
                         maxlength="60"
                         placeholder="Skill"
                         aria-label="Skill name"
+                        [readOnly]="!!skill.nameLock"
+                        [attr.title]="skill.nameLock ?? null"
                         [value]="skill.name"
                         (input)="editSkill(i, { name: valueOf($event) })"
                       />
                       <input
-                        type="number"
+                        class="value-field"
+                        [type]="numberType()"
                         min="0"
                         [max]="maxValue"
                         [attr.aria-label]="'Value of ' + (skill.name || 'the skill')"
+                        [readOnly]="!!skill.valueLock"
+                        [attr.title]="cellTitle(skill.valueLock, skill.value)"
                         [value]="skill.value"
                         (input)="editSkill(i, { value: valueOf($event) })"
                       />
@@ -245,7 +253,12 @@ const GEAR_SECTIONS = [
               @if (tableChoices().length) {
                 <label class="table">
                   Hit locations
-                  <select aria-label="Hit location table" (change)="setTable($event)">
+                  <select
+                    aria-label="Hit location table"
+                    [disabled]="locks().has('table')"
+                    [attr.title]="locks().get('table') ?? null"
+                    (change)="setTable($event)"
+                  >
                     @for (table of tableChoices(); track table.id) {
                       <option [value]="table.id" [selected]="table === editTable()">
                         {{ table.name }}
@@ -301,6 +314,8 @@ const GEAR_SECTIONS = [
                 <span>{{ called }}</span>
                 <select
                   [attr.aria-label]="called"
+                  [disabled]="locks().has('fields.' + field.key)"
+                  [attr.title]="locks().get('fields.' + field.key) ?? null"
                   [value]="d.fields[field.key] ?? ''"
                   (change)="editField(field.key, $event)"
                 >
@@ -320,10 +335,12 @@ const GEAR_SECTIONS = [
                   [class.invalid]="invalidNumber(field, d.fields[field.key])"
                   [attr.aria-invalid]="invalidNumber(field, d.fields[field.key]) || null"
                   [attr.title]="
-                    invalidNumber(field, d.fields[field.key])
+                    locks().get('fields.' + field.key) ??
+                    (invalidNumber(field, d.fields[field.key])
                       ? 'A number, such as 2, +2 or -1.5; not kept as it is'
-                      : null
+                      : null)
                   "
+                  [readOnly]="locks().has('fields.' + field.key)"
                   [maxLength]="maxFieldValue"
                   [attr.aria-label]="called"
                   [value]="d.fields[field.key] ?? ''"
@@ -340,10 +357,12 @@ const GEAR_SECTIONS = [
             <label [title]="stat.name">
               <span>{{ stat.abbreviation }}</span>
               <input
-                type="number"
+                [type]="numberType()"
                 min="0"
                 [max]="maxValue"
                 [attr.aria-label]="stat.name"
+                [readOnly]="locks().has('stats.' + stat.id)"
+                [attr.title]="cellTitle(locks().get('stats.' + stat.id), d.stats[stat.id!])"
                 [value]="d.stats[stat.id!] ?? ''"
                 (input)="editStat(stat.id!, $event)"
               />
@@ -357,22 +376,25 @@ const GEAR_SECTIONS = [
             <li>
               <span class="name">Total HP</span>
               <input
-                type="number"
+                [type]="numberType()"
                 min="0"
                 [max]="maxValue"
                 aria-label="Max HP of Total HP"
+                [readOnly]="locks().has('total')"
+                [attr.title]="cellTitle(locks().get('total'), d.total)"
                 [value]="d.total"
                 (input)="editDraft({ total: valueOf($event) })"
               />
               @if (totalArmor()) {
                 <input
-                  type="number"
+                  [type]="numberType()"
                   class="ap-field"
                   min="0"
                   [max]="maxValue"
                   placeholder="AP"
-                  title="Base armor points"
                   aria-label="AP of Total HP"
+                  [readOnly]="locks().has('totalAp')"
+                  [attr.title]="cellTitle(locks().get('totalAp'), d.totalAp, 'Base armor points')"
                   [value]="d.totalAp"
                   (input)="editDraft({ totalAp: valueOf($event) })"
                 />
@@ -392,22 +414,33 @@ const GEAR_SECTIONS = [
             <li>
               <span class="name">{{ location.name }}</span>
               <input
-                type="number"
+                [type]="numberType()"
                 min="0"
                 [max]="maxValue"
                 [attr.placeholder]="columns ? null : 'HP'"
                 [attr.aria-label]="'Max HP of ' + location.name"
+                [readOnly]="locks().has('locations.' + location.id)"
+                [attr.title]="
+                  cellTitle(locks().get('locations.' + location.id), d.locations[location.id!])
+                "
                 [value]="d.locations[location.id!] ?? ''"
                 (input)="editLocation(location.id!, $event)"
               />
               @if (locationArmor()) {
                 <input
-                  type="number"
+                  [type]="numberType()"
                   class="ap-field"
                   min="0"
                   [max]="maxValue"
                   placeholder="AP"
-                  title="Base armor points"
+                  [readOnly]="locks().has('locationAp.' + location.id)"
+                  [attr.title]="
+                    cellTitle(
+                      locks().get('locationAp.' + location.id),
+                      d.locationAp[location.id!],
+                      'Base armor points'
+                    )
+                  "
                   [attr.aria-label]="'AP of ' + location.name"
                   [value]="d.locationAp[location.id!] ?? ''"
                   (input)="editLocationAp(location.id!, $event)"
@@ -467,6 +500,20 @@ const GEAR_SECTIONS = [
               <app-icon name="import" [size]="14" />
             </button>
           </app-gear-editor>
+          @let rolled = section.weapons ? rolledWeapons() : rolledGear();
+          @if (rolled.length) {
+            <ul
+              class="plain-list rolled"
+              [attr.aria-label]="section.weapons ? 'Rolled weapons' : 'Rolled gear'"
+            >
+              @for (line of rolled; track $index) {
+                <li title="Rolled each time: change it in the text">
+                  <app-icon name="dice" [size]="14" />
+                  <code>{{ line }}</code>
+                </li>
+              }
+            </ul>
+          }
         </app-sheet-section>
       </ng-template>
       <p class="hint">Empty or invalid values (not 0 to {{ maxValue }}) are left out.</p>
@@ -532,12 +579,38 @@ const GEAR_SECTIONS = [
       .edit .skills li {
         gap: var(--space-xs);
       }
-      .edit .skills input[type='text'] {
+      .edit .skills .name-field {
         flex: 1;
         min-width: 0;
       }
-      .edit .skills input[type='number'] {
+      .edit .skills .value-field {
         width: 3.6rem;
+      }
+      /* A creature's form: cells take dice and formulas, which need more room than numbers. */
+      .edit.dice .skills .value-field,
+      .edit.dice .hp input {
+        width: 7rem;
+      }
+      /* Dice such as nd(2,6)+3 need wider stat cells than numbers: the layout's columns give way. */
+      .edit.dice .stats {
+        grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+      }
+      .edit input[readonly] {
+        color: var(--muted);
+        background: var(--panel-sunken);
+      }
+      .rolled {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2xs);
+        margin-top: var(--space-xs);
+        color: var(--muted);
+        font-size: var(--text-sm);
+      }
+      .rolled li {
+        display: flex;
+        align-items: center;
+        gap: var(--space-xs);
       }
       .edit .skills .xp-field {
         width: 3rem;
@@ -627,12 +700,23 @@ export class CharacterSheetForm {
    * the sheet's: a stat or HP row placed on its own is edited there, and its section leaves it out.
    */
   readonly layout = input<SheetLayout>(DEFAULT_LAYOUT);
+  /**
+   * A library creature's form is edited (see core/creature-form): a number cell also takes dice or a formula (3T6,
+   * 2T6+3), and the description is left to the creature's own field.
+   */
+  readonly dice = input(false);
+  /** Why a cell can only be changed in the form's text, by cell: stats.id, total, totalAp, locations.id, ... */
+  readonly locks = input<ReadonlyMap<string, string>>(new Map());
+  /** The entries of a creature's form that roll into its gear and its weapons, as written; kept as they are. */
+  readonly rolledGear = input<readonly string[]>([]);
+  readonly rolledWeapons = input<readonly string[]>([]);
   /** What reading gear files found wrong; empty when nothing was. */
   readonly problems = output<string[]>();
   /** What adding gear from files did and left out. */
   readonly notice = output<string>();
 
   protected readonly maxValue = MAX_SHEET_VALUE;
+  protected readonly numberType = computed(() => (this.dice() ? 'text' : 'number'));
   protected readonly maxGear = MAX_GEAR;
   protected readonly gearSections = GEAR_SECTIONS;
   protected readonly libraryGear = computed(() => gearOfKind(this.library(), false));
@@ -894,6 +978,18 @@ export class CharacterSheetForm {
   protected editField(key: string, event: Event): void {
     const value = valueOf(event);
     this.draft.update((d) => ({ ...d, fields: { ...d.fields, [key]: value } }));
+  }
+
+  /** A cell's tooltip: what it holds and why it is locked; else what it takes (dice, in a creature's form). */
+  protected cellTitle(
+    lock: string | undefined,
+    value: string | undefined,
+    plain?: string,
+  ): string | null {
+    if (lock) {
+      return `${value ?? ''}\n${lock}`;
+    }
+    return plain ?? (this.dice() ? 'A number, or dice such as 3T6 or 2T6+3' : null);
   }
 
   protected editDraft(change: Partial<SheetDraft>): void {

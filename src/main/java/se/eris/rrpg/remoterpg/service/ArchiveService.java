@@ -285,8 +285,8 @@ public class ArchiveService {
                                 h.isRevealed(), h.isToAll(), h.getShownAt(), h.getCreatedAt()))
                         .toList(),
                 campaignCreatures.list(sessionId).stream()
-                        .map(c -> new CreatureEntry(c.name(), c.sheet(), c.size(), c.color(), c.imageId(),
-                                c.form()))
+                        .map(c -> new CreatureEntry(c.name(), c.form(), c.description(), c.size(), c.color(),
+                                c.imageId(), c.source()))
                         .toList());
 
         ZipOutputStream zip = new ZipOutputStream(out);
@@ -349,14 +349,15 @@ public class ArchiveService {
     }
 
     /**
-     * The archive's creature library, with their pictures' new ids (none for a picture the archive does not hold) and
-     * their forms as they were, though the new campaign links to no table project yet (see
-     * {@link CampaignCreatures#addAll}).
+     * The archive's creature library, with their pictures' new ids (none for a picture the archive does not hold); a
+     * creature without a form gets an empty one. The new campaign links to no table project yet, so a form that rolls
+     * tables fails to roll until its GM links them (see {@link CampaignCreatures#addAll}).
      */
     private void importCreatures(UUID sessionId, CampaignArchive archive, Map<UUID, UUID> imageIds) {
         campaignCreatures.addAll(sessionId, ArchiveFile.listOf(archive.creatures()).stream()
-                .map(entry -> entry == null ? null : new CreatureDto(null, entry.name(), entry.sheet(), entry.size(),
-                        entry.color(), entry.imageId() == null ? null : imageIds.get(entry.imageId()), entry.form()))
+                .map(entry -> entry == null ? null : new CreatureDto(null, entry.name(),
+                        entry.form() == null ? "" : entry.form(), entry.description(), entry.size(), entry.color(),
+                        entry.imageId() == null ? null : imageIds.get(entry.imageId()), entry.source()))
                 .toList());
     }
 

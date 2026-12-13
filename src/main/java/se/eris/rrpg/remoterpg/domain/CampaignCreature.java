@@ -3,15 +3,14 @@ package se.eris.rrpg.remoterpg.domain;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import se.eris.rrpg.remoterpg.dto.CreatureForm;
-import se.eris.rrpg.remoterpg.dto.SheetInput;
+import se.eris.rrpg.remoterpg.dto.CreatureSource;
 
 import java.util.UUID;
 
 /**
- * An NPC in the campaign's creature library, which only the GM sees: a sheet as a sheet file gives it, or a form of a
- * table project that fills one in, and the look of its tokens. Tokens made from it get copies, which they keep when the
- * library changes.
+ * An NPC in the campaign's creature library, which only the GM sees: a form text that each NPC added from it fills in
+ * anew, and the look of its tokens. Tokens made from it get what the form filled in, which they keep when the library
+ * changes.
  */
 @Getter
 @Setter
@@ -25,11 +24,14 @@ public class CampaignCreature {
     /** Unique in the campaign, ignoring case; it never ends in a number, since its tokens are numbered. */
     private String name;
 
-    /** The sheet, its description included; never null (empty for one that rolls a form). */
-    private SheetInput sheet;
+    /**
+     * A sheet file in the random-table generator's form syntax: {@code ${3T6}} and {@code $[table]} roll for each NPC
+     * (on the campaign's linked table projects), so one without tags gives the same NPC each time. Never null.
+     */
+    private String form = "";
 
-    /** The form it rolls for each NPC added from it, in place of the sheet; null: the sheet. */
-    private CreatureForm form;
+    /** The description of the NPCs added from it; null: the one each filled-in form gives. */
+    private String description;
 
     /** How many squares across its tokens are (see {@link TokenSize}). */
     private double size = TokenSize.DEFAULT;
@@ -39,6 +41,9 @@ public class CampaignCreature {
 
     /** Its tokens' picture, one of the campaign's; null: none. */
     private UUID imageId;
+
+    /** The table project's form it was copied from, for showing only; null: none. */
+    private CreatureSource source;
 
     public CampaignCreature(UUID sessionId) {
         this.id = UUID.randomUUID();

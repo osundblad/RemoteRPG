@@ -128,7 +128,8 @@ export class BoardTokens {
     }
   }
 
-  async addToken(token: NewToken): Promise<void> {
+  /** Adds the token, or the NPCs, and gives the names they got (none when the picture could not be uploaded). */
+  async addToken(token: NewToken): Promise<string[]> {
     // A GM naming an NPC "Orc [2-5]" adds one token per number in the range, and a count adds that many numbered on
     // from those of the map. Each goes on a free square of the map's PC or NPC area, so new tokens neither land on top
     // of those there nor in the middle of the play (where a PC would see what the players should not yet). Where they
@@ -158,7 +159,7 @@ export class BoardTokens {
         imageId = await this.campaignImages.uploadImage(token.image);
       } catch (e) {
         this.store.showError(uploadFailure('token image', e));
-        return;
+        return [];
       }
     }
     labels.forEach((label, i) => {
@@ -180,6 +181,7 @@ export class BoardTokens {
       );
     });
     this.placing.announce(tokenKind(token.type), labels, spots);
+    return labels;
   }
 
   /**

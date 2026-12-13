@@ -7,7 +7,7 @@ import { Creature } from '../core/models';
 import { CreatureClashDialog } from './creature-clash-dialog';
 import { CreatureClash, CreatureSaving } from './creature-saving';
 
-const orc = { id: 'c1', name: 'Orc' } as Creature;
+const orc = { id: 'c1', name: 'Orc', form: '' } as Creature;
 
 describe('CreatureClashDialog', () => {
   const setup = (library: Creature[] = [orc]) => {
@@ -47,6 +47,23 @@ describe('CreatureClashDialog', () => {
     ).toEqual(['Cancel', 'Save as…', 'Replace']);
 
     button('Replace')!.click();
+    expect(saving.replace).toHaveBeenCalled();
+  });
+
+  it('warns that replacing a creature that rolls makes every later one the same, offering Save as… first', () => {
+    const { root, saving, clash, fixture } = setup();
+    clash.set({
+      creature: { ...orc, id: null },
+      existing: { ...orc, form: 'stats:\n  STR: ${3T6}\n' },
+    });
+    fixture.detectChanges();
+    expect(root.textContent).toContain(
+      "Orc rolls its values. Replacing it saves this NPC's numbers, and every Orc added later is the same.",
+    );
+    const actions = [...root.querySelectorAll('app-modal-actions button')];
+    expect(actions.map((b) => b.textContent?.trim())).toEqual(['Cancel', 'Replace', 'Save as…']);
+    expect(actions[2].classList).toContain('primary');
+    (actions[1] as HTMLButtonElement).click();
     expect(saving.replace).toHaveBeenCalled();
   });
 

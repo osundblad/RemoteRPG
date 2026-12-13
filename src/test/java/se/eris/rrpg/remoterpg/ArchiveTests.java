@@ -25,10 +25,9 @@ import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
 import se.eris.rrpg.remoterpg.dto.AddHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.CreatureDto;
-import se.eris.rrpg.remoterpg.dto.CreatureForm;
+import se.eris.rrpg.remoterpg.dto.CreatureSource;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.dto.HandoutDto;
-import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.UpdateCreaturesRequest;
 import se.eris.rrpg.remoterpg.dto.UpdateHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.BackgroundColorCommand;
@@ -626,13 +625,13 @@ class ArchiveTests {
     }
 
     @Test
-    void theCreatureLibraryComesBackWithItsPictures_andOlderArchivesHaveNone() throws IOException {
+    void theCreatureLibraryComesBackWithItsFormsAndPictures_andOlderArchivesHaveNone() throws IOException {
         UUID portrait = TestImages.store(images, sessionId, gm.participantId(), "Orc", ImageType.TOKEN);
-        SheetInput sheet = new SheetInput(Map.of("STY", 14), Map.of("Lyssna", 4), new SheetInput.Hp(12, null), null,
-                null, null, null, "A brute", null);
+        String form = "type: NPC\nname: Orc\nstats:\n  STY: ${3T6}\ngear:\n  - name: $[vapen]\n";
+        CreatureSource source = new CreatureSource(UUID.randomUUID(), "orch normal.yaml");
         campaignCreatures.update(gm, sessionId, new UpdateCreaturesRequest(List.of(
-                new CreatureDto(null, "Orc", sheet, 2.0, "#556b2f", portrait, null),
-                new CreatureDto(null, "Cultist", null, null, "#880000", null, null)), null));
+                new CreatureDto(null, "Orc", form, "A brute", 2.0, "#556b2f", portrait, source),
+                new CreatureDto(null, "Cultist", "", null, null, "#880000", null, null)), null));
         byte[] archive = export(sessionId);
         byte[] before = rewrite(archive, campaign -> {
             campaign.remove("creatures");
@@ -644,9 +643,10 @@ class ArchiveTests {
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         List<CreatureDto> back = campaignCreatures.list(newGm, imported.sessionId());
-        assertThat(back).extracting(CreatureDto::name, CreatureDto::sheet, CreatureDto::size, CreatureDto::color)
-                .containsExactly(tuple("Cultist", new SheetInput(null, null, null, null, null, null, null, null, null),
-                        1.0, "#880000"), tuple("Orc", sheet, 2.0, "#556b2f"));
+        assertThat(back).extracting(CreatureDto::name, CreatureDto::form, CreatureDto::description,
+                        CreatureDto::size, CreatureDto::color, CreatureDto::source)
+                .containsExactly(tuple("Cultist", "", null, 1.0, "#880000", null),
+                        tuple("Orc", form, "A brute", 2.0, "#556b2f", source));
         assertThat(back.getFirst().imageId()).isNull();
         assertThat(back.getLast().imageId()).isNotEqualTo(portrait)
                 .isIn(imageNames(newGm, imported.sessionId()).keySet());
@@ -655,25 +655,31 @@ class ArchiveTests {
     }
 
     /**
-     * A creature that rolls a form keeps it in the campaign file: the campaign made from it links to no table project
-     * (the file leaves the links out), so its GM links the project again to roll the form.
+     * A creature written without a form (by hand, say) comes back with an empty one, and fields the archive does not
+     * know of are left out. The campaign made from an archive links to no table project (the file leaves the links
+     * out), so its GM links them again for the forms that roll tables.
      */
     @Test
-    void aCreaturesFormGoesWithTheCampaign_thoughTheNewCampaignLinksToNoProject() throws IOException {
+    void aCreatureWithoutAFormComesBackWithAnEmptyOne_inACampaignLinkingNoProject() throws IOException {
         String owner = "archive-" + UUID.randomUUID() + "@example.com";
         UUID project = generator.create(gm, owner, new GeneratorProjectRequest("Monsters", "", false)).id();
         campaignStats.update(gm, sessionId, Dtos.updateCampaignStats(board(snapshots, gm, sessionId).stats(), null,
                 List.of(), List.of(project)), owner);
-        CreatureForm form = new CreatureForm(project, "orch normal.yaml");
         campaignCreatures.update(gm, sessionId, new UpdateCreaturesRequest(List.of(
-                new CreatureDto(null, "Orch", null, null, "#556b2f", null, form)), null));
+                new CreatureDto(null, "Orch", "name: Orch $[namn]", null, null, "#556b2f", null, null)), null));
+        byte[] archive = rewrite(export(sessionId), campaign -> {
+            ObjectNode orch = (ObjectNode) campaign.get("creatures").get(0);
+            orch.remove("form");
+            orch.put("sheet", "an older field");
+            return campaign;
+        });
 
-        SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         assertThat(board(snapshots, newGm, imported.sessionId()).tablesProjectIds()).isEmpty();
         assertThat(campaignCreatures.list(newGm, imported.sessionId()))
-                .extracting(CreatureDto::name, CreatureDto::form).containsExactly(tuple("Orch", form));
+                .extracting(CreatureDto::name, CreatureDto::form).containsExactly(tuple("Orch", ""));
     }
 
     @Test

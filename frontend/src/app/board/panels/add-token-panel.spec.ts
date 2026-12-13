@@ -3,18 +3,19 @@ import { computed, signal } from '@angular/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardStore } from '../../core/board.store';
 import { CreatureLibrary } from '../../core/creature-library';
-import { npcForms } from '../../core/creatures';
+import { hasDice } from '../../core/creature-form';
+import { CreatureSpread, npcForms, spreadOf } from '../../core/creatures';
 import {
   CampaignTableProject,
   Creature,
-  CreatureForm,
   ImportableToken,
   NewToken,
   Participant,
+  TableForm,
 } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
 import { provideRouter } from '@angular/router';
-import { AddTokenPanel, addedText } from './add-token-panel';
+import { AddTokenPanel, addedText, namesText } from './add-token-panel';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 
 const alice: Participant = {
@@ -24,13 +25,27 @@ const alice: Participant = {
   presence: 'CONNECTED',
 };
 
+/**
+ * A fake addToken that keeps what it is given and names the NPCs as the board does: after the name typed, or the
+ * name each rolled, numbered from 1.
+ */
+const keepIn =
+  (emitted: NewToken[]) =>
+  async (t: NewToken): Promise<string[]> => {
+    emitted.push(t);
+    return Array.from(
+      { length: t.count ?? 1 },
+      (_, i) => `${t.label || t.rolled?.[i]?.name || 'NPC'} ${i + 1}`,
+    );
+  };
+
 function setup(isGm: boolean) {
   const fixture = TestBed.createComponent(AddTokenPanel);
   fixture.componentRef.setInput('isGm', isGm);
   fixture.componentRef.setInput('players', [alice]);
   fixture.detectChanges();
   const emitted: NewToken[] = [];
-  providedBoardActions().addToken.mockImplementation(async (t) => void emitted.push(t));
+  providedBoardActions().addToken.mockImplementation(keepIn(emitted));
   const root = fixture.nativeElement as HTMLElement;
   const name = root.querySelector('input[maxlength]') as HTMLInputElement;
   name.value = 'Pip';
@@ -53,7 +68,7 @@ describe('AddTokenPanel', () => {
     fixture.componentRef.setInput('players', [alice]);
     fixture.detectChanges();
     const emitted: NewToken[] = [];
-    providedBoardActions().addToken.mockImplementation(async (t) => void emitted.push(t));
+    providedBoardActions().addToken.mockImplementation(keepIn(emitted));
     const name = (fixture.nativeElement as HTMLElement).querySelector(
       'input[aria-label=Name]',
     ) as HTMLInputElement;
@@ -83,7 +98,7 @@ describe('AddTokenPanel', () => {
     fixture.componentRef.setInput('players', [alice]);
     fixture.detectChanges();
     const emitted: NewToken[] = [];
-    providedBoardActions().addToken.mockImplementation(async (t) => void emitted.push(t));
+    providedBoardActions().addToken.mockImplementation(keepIn(emitted));
     const root = fixture.nativeElement as HTMLElement;
     const type = (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
       el.value = value;
@@ -126,7 +141,7 @@ describe('AddTokenPanel', () => {
       fixture.componentRef.setInput('start', { mode: isGm ? 'NPC' : 'PC' });
       fixture.detectChanges();
       const emitted: NewToken[] = [];
-      providedBoardActions().addToken.mockImplementation(async (t) => void emitted.push(t));
+      providedBoardActions().addToken.mockImplementation(keepIn(emitted));
       const root = fixture.nativeElement as HTMLElement;
       const segments = [
         ...root.querySelectorAll<HTMLElement>(
@@ -264,7 +279,7 @@ describe('AddTokenPanel', () => {
     let cancelled = 0;
     const added: NewToken[] = [];
     fixture.componentInstance.cancelled.subscribe(() => cancelled++);
-    providedBoardActions().addToken.mockImplementation(async (t) => void added.push(t));
+    providedBoardActions().addToken.mockImplementation(keepIn(added));
     const root = fixture.nativeElement as HTMLElement;
     [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Cancel')!.click();
     expect(cancelled).toBe(1);
@@ -279,7 +294,7 @@ describe('AddTokenPanel', () => {
     fixture.componentRef.setInput('start', { mode: 'PC', owner: 'bob' });
     fixture.detectChanges();
     const added: NewToken[] = [];
-    providedBoardActions().addToken.mockImplementation(async (t) => void added.push(t));
+    providedBoardActions().addToken.mockImplementation(keepIn(added));
     const root = fixture.nativeElement as HTMLElement;
     const select = [...root.querySelectorAll('label.field')]
       .find((l) => l.textContent?.trim().startsWith('Controlled by'))!
@@ -339,7 +354,7 @@ describe('AddTokenPanel', () => {
       await new Promise((resolve) => setTimeout(resolve));
       fixture.detectChanges();
       const emitted: NewToken[] = [];
-      providedBoardActions().addToken.mockImplementation(async (t) => void emitted.push(t));
+      providedBoardActions().addToken.mockImplementation(keepIn(emitted));
       const root = fixture.nativeElement as HTMLElement;
       const add = [...root.querySelectorAll('button')].find(
         (b) => b.textContent?.trim() === 'Add to board',
@@ -395,20 +410,20 @@ describe('AddTokenPanel', () => {
     const orc: Creature = {
       id: 'c1',
       name: 'Orc',
-      sheet: {
-        stats: { STR: 12, LUCK: 2 },
-        skills: { Axe: 40 },
-        hp: { total: 11, locations: {} },
-        description: 'Smelly',
-      },
+      form: 'stats:\n  STR: 12\n  LUCK: 2\nskills:\n  Axe: 40\nhp:\n  total: 11\n',
+      description: 'Smelly',
       size: 2,
       color: '#556b2f',
       imageId: 'img-orc',
-      form: null,
+      source: null,
     };
-    const plain = { stats: {}, skills: {}, hp: { total: null, locations: {} } };
-    const wolf: Creature = { ...orc, id: 'c2', name: 'Wolf', sheet: plain, size: 1 };
-    const ogre: Creature = { ...orc, id: 'c3', name: 'Ogre', sheet: plain, size: 3 };
+    const wolf: Creature = { ...orc, id: 'c2', name: 'Wolf', form: '', size: 1 };
+    const ogre: Creature = { ...orc, id: 'c3', name: 'Ogre', form: '', size: 3 };
+    const context = {
+      stats: [{ id: 's1', name: 'Strength', abbreviation: 'STR' }],
+      hitPoints: { enabled: false, totalHpUsed: false, hitLocationsUsed: false, tables: [] },
+      fields: [],
+    };
 
     function adding(
       creatures = [orc, wolf, ogre],
@@ -416,20 +431,41 @@ describe('AddTokenPanel', () => {
         recent?: string[];
         isGm?: boolean;
         projects?: CampaignTableProject[];
-        rolls?: (form: CreatureForm, i: number) => string;
+        /** What the i-th roll of a creature with dice gives, or why it can't be rolled. */
+        creatureRolls?: ((i: number) => string) | { problem: string };
+        /** What the spread of a creature with dice is, once rolled. */
+        spreads?: Record<string, CreatureSpread>;
+        /** What the i-th roll of a table project's form gives. */
+        rolls?: (form: TableForm, i: number) => string;
       } = {},
     ) {
       const projects = signal(options.projects ?? []);
       let rolled = 0;
+      const creatureRolls = options.creatureRolls;
       const library = {
         creatures: signal(creatures),
         recent: signal(options.recent ?? []),
         load: vi.fn(async () => creatures),
+        measure: vi.fn(async () => undefined),
+        spread: (form: string) =>
+          hasDice(form) ? options.spreads?.[form] : spreadOf([form], context as never),
         used: vi.fn(),
         projects,
         forms: computed(() => npcForms(projects())),
         loadProjects: vi.fn(async () => projects()),
-        roll: vi.fn(async (form: CreatureForm, times: number) =>
+        rollForms: vi.fn(async (forms: string[], times: number) =>
+          forms.map(() =>
+            !creatureRolls
+              ? { rolls: null, problem: 'No rolls' }
+              : 'problem' in creatureRolls
+                ? { rolls: null, problem: creatureRolls.problem }
+                : {
+                    rolls: Array.from({ length: times }, () => creatureRolls(rolled++)),
+                    problem: null,
+                  },
+          ),
+        ),
+        rollTable: vi.fn(async (form: TableForm, times: number) =>
           Array.from({ length: times }, () => {
             if (!options.rolls) {
               throw new Error('No rolls');
@@ -440,22 +476,14 @@ describe('AddTokenPanel', () => {
       };
       TestBed.configureTestingModule({ providers: [provideRouter([])] });
       TestBed.overrideProvider(CreatureLibrary, { useValue: library });
-      TestBed.overrideProvider(BoardStore, {
-        useValue: {
-          board: signal({
-            stats: [{ id: 's1', name: 'Strength', abbreviation: 'STR' }],
-            hitPoints: { enabled: false, tables: [] },
-            fields: [],
-          }),
-        },
-      });
+      TestBed.overrideProvider(BoardStore, { useValue: { board: signal(context) } });
       const fixture = TestBed.createComponent(AddTokenPanel);
       fixture.componentRef.setInput('isGm', options.isGm ?? true);
       fixture.componentRef.setInput('players', [alice]);
       fixture.componentRef.setInput('start', { mode: 'NPC' });
       fixture.detectChanges();
       const emitted: NewToken[] = [];
-      providedBoardActions().addToken.mockImplementation(async (t) => void emitted.push(t));
+      providedBoardActions().addToken.mockImplementation(keepIn(emitted));
       const root = fixture.nativeElement as HTMLElement;
       const name = root.querySelector('input[aria-label=Name]') as HTMLInputElement;
       const type = (text: string) => {
@@ -473,16 +501,29 @@ describe('AddTokenPanel', () => {
         );
       const book = () =>
         root.querySelector('button[aria-label="Creature library"]') as HTMLButtonElement | null;
-      const chip = () => root.querySelector('.chip')?.textContent?.replace('×', '').trim() ?? null;
+      const openBook = () => {
+        if (!root.querySelector('[role=listbox]')) {
+          book()!.click();
+          fixture.detectChanges();
+        }
+      };
+      const chip = () =>
+        root.querySelector('.chip')?.textContent?.replace('×', '').trim().replace(/\s+/g, ' ') ??
+        null;
       const count = () => root.querySelector('.count input') as HTMLInputElement | null;
+      const addButton = () =>
+        [...root.querySelectorAll('button')].find(
+          (b) => b.textContent?.trim() === 'Add to board',
+        ) as HTMLButtonElement;
       const add = () => {
-        (
-          [...root.querySelectorAll('button')].find(
-            (b) => b.textContent?.trim() === 'Add to board',
-          ) as HTMLButtonElement
-        ).click();
+        addButton().click();
         fixture.detectChanges();
       };
+      const settle = async () => {
+        await new Promise((resolve) => setTimeout(resolve));
+        fixture.detectChanges();
+      };
+      const alert = () => root.querySelector('p.problem[role=alert]');
       return {
         fixture,
         root,
@@ -493,17 +534,23 @@ describe('AddTokenPanel', () => {
         key,
         options: options_,
         book,
+        openBook,
         chip,
         count,
+        addButton,
         add,
+        settle,
+        alert,
       };
     }
 
-    it('reads the library as the GM opens the form for NPCs, and offers it from the book', () => {
-      const { root, library, book, options, fixture } = adding([orc, wolf, ogre], {
+    it('reads the library as the GM opens the form for NPCs, rolls those with dice, and offers it from the book', async () => {
+      const { root, library, book, options, fixture, settle } = adding([orc, wolf, ogre], {
         recent: ['c2'],
       });
       expect(library.load).toHaveBeenCalled();
+      await settle();
+      expect(library.measure).toHaveBeenCalledWith([orc.form, '', '']);
       expect(root.querySelector('[role=listbox]')).toBeNull(); // not on focus: only the book opens it
 
       book()!.click();
@@ -518,8 +565,8 @@ describe('AddTokenPanel', () => {
       expect(root.querySelector('[role=listbox]')).toBeNull();
     });
 
-    it('marks a creature with the arrows and picks it with Enter: its name, sheet, look and description', () => {
-      const { root, book, key, name, chip, fixture } = adding();
+    it('marks a creature with the arrows and picks it with Enter: its name, look and description', async () => {
+      const { root, book, key, name, chip, fixture, library, settle } = adding();
       book()!.click();
       fixture.detectChanges();
       key('ArrowDown');
@@ -529,9 +576,13 @@ describe('AddTokenPanel', () => {
       expect(root.querySelector('li.active .name')?.textContent?.trim()).toBe('Orc');
       expect(name.getAttribute('aria-activedescendant')).toBe('creature-choices-1');
       key('Enter');
+      await settle();
 
       expect(name.value).toBe('Orc');
-      expect(chip()).toBe('Sheet: Orc (library)');
+      expect(chip()).toBe('Orc');
+      expect(root.querySelector('.chip')?.getAttribute('title')).toBe(
+        'Every NPC added is the same',
+      );
       expect(root.querySelector('[role=listbox]')).toBeNull();
       expect(root.querySelector('.segment.picked')!.textContent!.trim()).toBe('2');
       expect((root.querySelector('textarea') as HTMLTextAreaElement).value).toBe('Smelly');
@@ -539,6 +590,7 @@ describe('AddTokenPanel', () => {
         'The players see the description once the NPC is revealed.',
       );
       expect(root.textContent).toContain('Left out: LUCK.');
+      expect(library.rollForms).not.toHaveBeenCalled(); // no dice: nothing to roll on the server
     });
 
     it('lists the creatures holding what is typed, and adds the name as typed on Enter with none marked', () => {
@@ -552,54 +604,62 @@ describe('AddTokenPanel', () => {
       expect(emitted).toMatchObject([{ label: 'wo', sheet: null, count: 1 }]);
     });
 
-    it('picks a creature whose whole name is typed, also with a range, and drops it for another name', () => {
+    it("picks a creature whose whole name is typed, also with a range; another name names its NPCs, another creature's switches", () => {
       const { type, chip, count, key, root } = adding();
       type('orc');
-      expect(chip()).toBe('Sheet: Orc (library)');
+      expect(chip()).toBe('Orc');
       type('Orc [2-4]');
-      expect(chip()).toBe('Sheet: Orc (library)');
+      expect(chip()).toBe('Orc');
       expect(count()!.disabled).toBe(true);
       expect(count()!.value).toBe('3');
       expect(count()!.closest('label')!.title).toBe('The range in the name sets how many');
-      type('Orcs');
-      expect(chip()).toBeNull();
+      type('Orc guards');
+      expect(chip()).toBe('Orc'); // typing keeps the pick
       expect(count()!.disabled).toBe(false);
+      expect(root.querySelector('[role=listbox]')).toBeNull();
+      type('wolf');
+      expect(chip()).toBe('Wolf');
       key('Escape');
       expect(root.querySelector('[role=listbox]')).toBeNull();
     });
 
-    it("adds the creature's NPCs with their own copies of its sheet, and keeps it picked to add more", () => {
-      const { emitted, type, count, add, library, name, chip, fixture } = adding();
+    it("adds the creature's NPCs, each with the sheet of its form, and keeps it picked to add more", async () => {
+      const { emitted, type, count, add, library, name, chip, fixture, root, settle } = adding();
       type('Orc');
       count()!.value = '3';
       count()!.dispatchEvent(new Event('input'));
       fixture.detectChanges();
       add();
+      await settle();
       add();
+      await settle();
       expect(emitted).toEqual([
         expect.objectContaining({
           type: 'NPC',
           label: 'Orc',
           description: 'Smelly',
-          sheet: orc.sheet,
+          sheet: null,
           size: 2,
           color: '#556b2f',
           imageId: 'img-orc',
           count: 3,
         }),
-        expect.objectContaining({ label: 'Orc', sheet: orc.sheet, count: 3 }),
+        expect.objectContaining({ label: 'Orc', count: 3 }),
       ]);
+      expect(emitted[0].rolled).toHaveLength(3);
+      expect(emitted[0].rolled![0]).toMatchObject({
+        sheet: { stats: { STR: 12, LUCK: 2 }, skills: { Axe: 40 }, hp: { total: 11 } },
+      });
       expect(library.used).toHaveBeenCalledWith('c1');
       expect(name.value).toBe('Orc');
-      expect(chip()).toBe('Sheet: Orc (library)');
+      expect(chip()).toBe('Orc');
+      expect(root.querySelector('p.added')?.textContent?.trim()).toBe('Added Orc 1–3 · HP 11.');
     });
 
-    it("adds a plain NPC once the chip's × drops the sheet, until another name is typed", () => {
-      const { root, emitted, type, add, chip, fixture } = adding();
+    it("adds a plain NPC once the chip's × drops the creature, until another name is typed", async () => {
+      const { root, emitted, type, add, chip, fixture, settle } = adding();
       type('Orc');
-      (
-        root.querySelector('button[aria-label="Drop the library sheet"]') as HTMLButtonElement
-      ).click();
+      (root.querySelector('button[aria-label="Drop the creature"]') as HTMLButtonElement).click();
       fixture.detectChanges();
       expect(chip()).toBeNull();
       type('Orc ');
@@ -607,12 +667,13 @@ describe('AddTokenPanel', () => {
       const removePicture = () => root.querySelector('app-image-selector button.trash');
       expect(removePicture()).not.toBeNull(); // the creature's picture, shown to keep or change
       add();
+      await settle();
       expect(emitted).toMatchObject([{ label: 'Orc', sheet: null, size: 2, imageId: 'img-orc' }]); // its look stays
-      fixture.detectChanges();
+      expect(emitted[0].rolled).toBeUndefined();
       expect(removePicture()).toBeNull(); // the next NPC has no picture, and none is shown
       type('Or');
       type('Orc');
-      expect(chip()).toBe('Sheet: Orc (library)');
+      expect(chip()).toBe('Orc');
     });
 
     it('keeps the count from 1 to 50', () => {
@@ -640,12 +701,98 @@ describe('AddTokenPanel', () => {
       const { book, root, fixture } = adding([]);
       book()!.click();
       fixture.detectChanges();
-      expect(root.querySelector('li.none')?.textContent).toContain(
-        'No creatures yet. Right-click an NPC on the map and choose Save to library',
+      expect(root.querySelector('li.none')?.textContent?.trim()).toBe(
+        'No creatures yet. Make some on Campaign › Creatures, or link a table project there.',
       );
     });
 
-    describe('forms rolled each time', () => {
+    describe('a creature that rolls', () => {
+      const bandit: Creature = {
+        ...wolf,
+        id: 'c9',
+        name: 'Bandit',
+        form: 'name: $[namn]\nstats:\n  STR: ${3T6}\nhp:\n  total: ${2T6}\n',
+        imageId: 'img-bandit',
+      };
+      const rolls = (i: number) =>
+        `name: Ulf${i}\nstats:\n  STR: ${10 + i}\nhp:\n  total: ${9 + i}\n`;
+      const spreads = {
+        [bandit.form]: { ...spreadOf([rolls(0), rolls(5)], context as never) },
+      };
+
+      it('shows its die and the ranges its rolls gave, and names its NPCs as it rolls them', async () => {
+        const made = adding([orc, bandit], { creatureRolls: rolls, spreads });
+        made.openBook();
+        const option = [...made.root.querySelectorAll('li[role=option]')].find(
+          (li) => li.querySelector('.name')?.textContent?.trim() === 'Bandit',
+        )!;
+        expect(option.querySelector('.rolls')).not.toBeNull();
+        expect(option.querySelector('.more')?.textContent).toContain('HP 9–14');
+        (option as HTMLElement).click();
+        made.fixture.detectChanges();
+
+        expect(made.name.value).toBe(''); // its form rolls the name
+        expect(made.name.placeholder).toBe('Ulf0');
+        expect(made.chip()).toBe('Bandit');
+        expect(made.root.querySelector('.chip')?.getAttribute('title')).toBe(
+          'Rolled anew for each NPC added',
+        );
+        expect(made.library.rollForms).toHaveBeenCalledWith([bandit.form], 1); // the sample
+        await made.settle();
+
+        made.count()!.value = '2';
+        made.count()!.dispatchEvent(new Event('input'));
+        made.add();
+        await made.settle();
+        expect(made.library.rollForms).toHaveBeenLastCalledWith([bandit.form], 2);
+        expect(made.emitted).toMatchObject([
+          {
+            label: '',
+            imageId: 'img-bandit',
+            sheet: null,
+            rolled: [
+              { name: 'Ulf1', sheet: { stats: { STR: 11 }, hp: { total: 10 } } },
+              { name: 'Ulf2', sheet: { stats: { STR: 12 }, hp: { total: 11 } } },
+            ],
+          },
+        ]);
+        expect(made.root.querySelector('p.added')?.textContent?.trim()).toBe(
+          'Added Ulf1 1 and Ulf2 2 · HP 10–11.',
+        );
+        expect(made.library.used).toHaveBeenCalledWith('c9');
+        expect(made.chip()).toBe('Bandit'); // to add more
+      });
+
+      it("says why it can't be rolled, with a link to it on the Campaign page, and adds nothing", async () => {
+        const made = adding([bandit], {
+          creatureRolls: { problem: 'Line 1: No table namn' },
+          spreads: { [bandit.form]: { ...spreadOf([''], context as never), problem: 'Line 1' } },
+        });
+        made.openBook();
+        expect(made.root.querySelector('li[role=option]')?.classList).toContain('broken');
+        expect(made.root.querySelector('li[role=option] .more')?.textContent).toBe('Problem');
+        made.type('Bandit');
+        await made.settle();
+        expect(made.alert()?.textContent).toContain(
+          "Bandit can't be rolled: Line 1: No table namn.",
+        );
+        expect(made.alert()?.querySelector('a')?.getAttribute('href')).toBe(
+          '/campaign?creature=c9',
+        );
+        expect(made.addButton().disabled).toBe(true);
+      });
+
+      it('says when a form without dice is no sheet', async () => {
+        const broken: Creature = { ...wolf, form: 'stats: [\n' };
+        const made = adding([broken]);
+        made.type('Wolf');
+        await made.settle();
+        expect(made.alert()?.textContent).toContain('Wolf did not make a sheet:');
+        expect(made.addButton().disabled).toBe(true);
+      });
+    });
+
+    describe('forms of the table projects', () => {
       const orchForm = { projectId: 'p1', name: 'orch normal.yaml' };
       const projects: CampaignTableProject[] = [
         {
@@ -661,72 +808,42 @@ describe('AddTokenPanel', () => {
       /** A sheet as the form fills it in: the i-th roll has STR 10 + i and 9 + i HP. */
       const orch = (_: unknown, i: number) =>
         `type: NPC\nname: Orch\nsize: 2\nstats:\n  STR: ${10 + i}\nhp:\n  total: ${9 + i}\n`;
-      const settle = async (fixture: { detectChanges(): void }) => {
-        await new Promise((resolve) => setTimeout(resolve));
-        fixture.detectChanges();
-      };
       const pickForm = (made: ReturnType<typeof adding>, label: string) => {
-        if (!made.root.querySelector('[role=listbox]')) {
-          made.book()!.click();
-          made.fixture.detectChanges();
-        }
+        made.openBook();
         const option = [...made.root.querySelectorAll<HTMLElement>('li[role=option]')].find((li) =>
-          li.querySelector('.name')?.textContent?.trim().startsWith(label),
+          li.querySelector('.more')?.textContent?.trim().startsWith(label),
         )!;
         option.click();
         made.fixture.detectChanges();
       };
 
-      it("offers the linked projects' NPC forms under the creatures, never picked by typing their name", () => {
+      it("offers the linked projects' NPC forms under the campaign's creatures, never picked by typing their name", () => {
         const { root, library, book, options, type, chip, fixture } = adding([orc], { projects });
         expect(library.loadProjects).toHaveBeenCalled();
         book()!.click();
         fixture.detectChanges();
         expect([...root.querySelectorAll('li.group')].map((g) => g.textContent?.trim())).toEqual([
-          'Library',
-          'Rolled each time',
+          'This campaign',
+          'Table projects',
         ]);
-        expect(options()).toEqual(['Orc', 'orch normal', 'bandit']);
+        expect(options()).toEqual(['Orc', 'Orch', 'bandit']); // the name the form gives first
         expect(
           [...root.querySelectorAll('li[role=option] .more')].slice(1).map((m) => m.textContent),
-        ).toEqual(['→ Orch · Drakar & Demoner', 'Drakar & Demoner']);
+        ).toEqual(['orch normal · Drakar & Demoner', 'bandit · Drakar & Demoner']);
 
         type('Orch');
-        expect(options()).toEqual(['orch normal']); // by the name it gives
+        expect(options()).toEqual(['Orch']); // by the name it gives
         expect(chip()).toBeNull();
-        expect(library.roll).not.toHaveBeenCalled();
+        expect(library.rollTable).not.toHaveBeenCalled();
       });
 
-      it('leaves out a form a creature of the library rolls, which adds it instead', async () => {
-        const chief: Creature = {
-          ...wolf,
-          id: 'c9',
-          name: 'Orch',
-          form: orchForm,
-          imageId: 'img-orch',
-        };
-        const made = adding([chief], { projects, rolls: orch });
-        made.book()!.click();
-        made.fixture.detectChanges();
-        expect(made.options()).toEqual(['Orch', 'bandit']);
-
-        made.type('Orch');
-        expect(made.chip()).toBe('Sheet: Orch (library, rolled each time)');
-        expect(made.library.roll).toHaveBeenCalledWith(orchForm, 1); // the sample
-        await settle(made.fixture);
-        made.add();
-        await settle(made.fixture);
-        expect(made.library.roll).toHaveBeenLastCalledWith(orchForm, 1);
-        expect(made.emitted).toMatchObject([
-          {
-            label: 'Orch',
-            imageId: 'img-orch',
-            sheet: null,
-            rolled: [{ name: 'Orch', sheet: { stats: { STR: 11 }, hp: { total: 10 } } }],
-          },
-        ]);
-        expect(made.library.used).toHaveBeenCalledWith('c9');
-        expect(made.chip()).toBe('Sheet: Orch (library, rolled each time)'); // to add more
+      it('names the creature copied from a form beside it', () => {
+        const copy: Creature = { ...wolf, id: 'c8', name: 'Orch chief', source: orchForm };
+        const made = adding([copy], { projects });
+        made.openBook();
+        expect(made.root.querySelectorAll('li[role=option] .more')[1]?.textContent).toBe(
+          'orch normal · Drakar & Demoner · in campaign as Orch chief',
+        );
       });
 
       it('picks a form: a sample is rolled, the name is for the NPCs, and each Add rolls them anew', async () => {
@@ -736,12 +853,12 @@ describe('AddTokenPanel', () => {
         pickForm(made, 'orch normal');
         expect(name.value).toBe('');
         expect(name.placeholder).toBe('Orch');
-        expect(chip()).toBe('Rolled each time: orch normal (Drakar & Demoner)');
+        expect(chip()).toBe('orch normal · Drakar & Demoner');
         expect(root.querySelector('.chip')?.getAttribute('title')).toBe(
           'Each Add rolls new NPCs from this form',
         );
-        expect(library.roll).toHaveBeenCalledWith(orchForm, 1);
-        await settle(fixture);
+        expect(library.rollTable).toHaveBeenCalledWith(orchForm, 1);
+        await made.settle();
         expect(root.querySelector('.segment.picked')!.textContent!.trim()).toBe('2'); // its size
         expect(root.textContent).toContain(
           'Left empty, each NPC has the description its form rolls.',
@@ -751,8 +868,8 @@ describe('AddTokenPanel', () => {
         count()!.dispatchEvent(new Event('input'));
         made.add();
         expect(root.textContent).toContain('Rolling...');
-        await settle(fixture);
-        expect(library.roll).toHaveBeenLastCalledWith(orchForm, 3);
+        await made.settle();
+        expect(library.rollTable).toHaveBeenLastCalledWith(orchForm, 3);
         expect(emitted).toMatchObject([
           {
             type: 'NPC',
@@ -766,16 +883,16 @@ describe('AddTokenPanel', () => {
             ],
           },
         ]);
-        expect(root.querySelector('p[role=status]')?.textContent?.trim()).toBe(
-          'Added Orch ×3, rolled from orch normal · HP 10–12.',
+        expect(root.querySelector('p.added')?.textContent?.trim()).toBe(
+          'Added Orch 1–3 · HP 10–12.',
         );
-        expect(chip()).toBe('Rolled each time: orch normal (Drakar & Demoner)');
+        expect(chip()).toBe('orch normal · Drakar & Demoner');
 
         made.type('Guard'); // a name of their own, which picks no creature
-        expect(chip()).toBe('Rolled each time: orch normal (Drakar & Demoner)');
+        expect(chip()).toBe('orch normal · Drakar & Demoner');
         expect(root.querySelector('[role=listbox]')).toBeNull();
         made.add();
-        await settle(fixture);
+        await made.settle();
         expect(emitted[1]).toMatchObject({ label: 'Guard', count: 3 });
         expect(emitted[1].rolled).toHaveLength(3);
 
@@ -790,44 +907,42 @@ describe('AddTokenPanel', () => {
       it('says what is wrong with a form, with a link to it in Tables, and adds nothing', async () => {
         const broken = adding([orc], { projects, rolls: () => '- a list' });
         pickForm(broken, 'bandit');
-        await settle(broken.fixture);
-        const alert = () => broken.root.querySelector('p.problem[role=alert]');
-        expect(alert()?.textContent).toContain('bandit did not make a sheet: The file must list');
-        expect(alert()?.querySelector('a')?.getAttribute('href')).toBe('/generator/p1');
+        await broken.settle();
+        expect(broken.alert()?.textContent).toContain('bandit did not make a sheet:');
+        expect(broken.alert()?.querySelector('a')?.getAttribute('href')).toBe('/generator/p1');
         broken.add();
-        await settle(broken.fixture);
+        await broken.settle();
         expect(broken.emitted).toEqual([]);
-        expect(alert()).not.toBeNull();
+        expect(broken.alert()).not.toBeNull();
       });
 
-      it('says when the server could not roll a form', async () => {
+      it('says when the server could not roll a form, without blocking Add', async () => {
         const failing = adding([orc], { projects });
         pickForm(failing, 'orch normal');
-        await settle(failing.fixture);
-        expect(failing.root.querySelector('p.problem[role=alert]')?.textContent).toContain(
-          'Could not roll the form.',
-        );
+        await failing.settle();
+        expect(failing.alert()?.textContent).toContain('Could not roll orch normal.');
+        expect(failing.addButton().disabled).toBe(false);
         failing.add();
-        await settle(failing.fixture);
+        await failing.settle();
         expect(failing.emitted).toEqual([]);
       });
+    });
 
-      it('sums up what an Add rolled', () => {
-        const npc = (name: string | null, total: number | null) => ({
-          name,
-          sheet: { stats: {}, skills: {}, hp: { total, locations: {} } },
-          description: null,
-        });
-        expect(addedText('', [npc('Orch', 9)], 'orch normal')).toBe(
-          'Added Orch, rolled from orch normal · HP 9.',
-        );
-        expect(addedText('', [npc('Ulf', 9), npc('Bo', 9)], 'bandit')).toBe(
-          'Added 2 NPCs, rolled from bandit · HP 9.',
-        );
-        expect(addedText('Guard', [npc(null, null), npc(null, null)], 'bandit')).toBe(
-          'Added Guard ×2, rolled from bandit.',
-        );
+    it('sums up what an Add rolled, named as the board named the NPCs', () => {
+      const npc = (total: number | null) => ({
+        name: null,
+        sheet: { stats: {}, skills: {}, hp: { total, locations: {} } },
+        description: null,
       });
+      expect(addedText(['Orch 4', 'Orch 5', 'Orch 6'], [npc(9), npc(14), npc(11)])).toBe(
+        'Added Orch 4–6 · HP 9–14.',
+      );
+      expect(addedText(['Guard 1', 'Guard 2'], [npc(null), npc(null)])).toBe('Added Guard 1–2.');
+      expect(namesText(['Orch 4'])).toBe('Orch 4');
+      expect(namesText(['Ulf', 'Bo'])).toBe('Ulf and Bo');
+      expect(namesText(['Orch 4', 'Orch 6', 'Ulf'])).toBe('Orch 4, Orch 6 and Ulf');
+      expect(namesText(['A', 'B', 'C', 'D', 'E'])).toBe('A, B and 3 more');
+      expect(namesText([])).toBe('');
     });
 
     it('offers the library only to the GM adding NPCs', () => {
@@ -862,7 +977,7 @@ describe('AddTokenPanel', () => {
     await new Promise((resolve) => setTimeout(resolve));
     fixture.detectChanges();
     const emitted: NewToken[] = [];
-    providedBoardActions().addToken.mockImplementation(async (t) => void emitted.push(t));
+    providedBoardActions().addToken.mockImplementation(keepIn(emitted));
     const root = fixture.nativeElement as HTMLElement;
     expect(root.textContent).toContain('Left out: picture Troll.png (not in this file).');
     (

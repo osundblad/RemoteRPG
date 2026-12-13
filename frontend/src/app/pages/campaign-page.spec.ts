@@ -2,6 +2,7 @@ import { signal, WritableSignal } from '@angular/core';
 import { provideBoardStore } from '../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { CreatureLibrary } from '../core/creature-library';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardStore } from '../core/board.store';
 import { DiscordChannel } from '../core/discord-channel.service';
@@ -55,6 +56,44 @@ describe('CampaignPage', () => {
     ];
     return { fixture, root, folds, navigate };
   }
+
+  it("opens the creatures for + NPC's Edit on Campaign page link", async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        ...provideBoardStore({
+          isGm: signal(true),
+          board: signal({ settings: rules, sessionName: 'Dragons' }),
+          me: signal(null),
+        }),
+        provideRouter([]),
+        {
+          provide: DiscordChannel,
+          useValue: { settings: signal(null), load: () => new Promise(() => undefined) },
+        },
+        {
+          provide: CreatureLibrary,
+          useValue: {
+            creatures: signal([]),
+            projects: signal([]),
+            forms: signal([]),
+            load: async () => [],
+            loadProjects: async () => [],
+            measure: async () => undefined,
+            spread: () => undefined,
+          },
+        },
+      ],
+    });
+    await TestBed.inject(Router).navigateByUrl('/?creature=c1');
+    const fixture = TestBed.createComponent(CampaignPage);
+    fixture.detectChanges();
+    const creatures = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLDetailsElement>(
+        'details.fold',
+      ),
+    ].find((d) => d.querySelector('summary')?.textContent?.includes('Creatures'));
+    expect(creatures?.open).toBe(true);
+  });
 
   const headings = (root: Element, level: 'h2' | 'h3') =>
     [...root.querySelectorAll(`summary ${level}`)].map((h) => h.textContent?.trim());

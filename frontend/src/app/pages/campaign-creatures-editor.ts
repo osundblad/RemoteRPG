@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   computed,
@@ -7,45 +8,47 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { lengthText, squareOf } from '../board/distances';
 import { ImageColorSelector } from '../board/image-color-selector';
 import { CharacterSheetPanel } from '../board/panels/character-sheet-panel';
 import { CharacterSheetForm } from '../board/panels/sheet/character-sheet-form';
-import {
-  draftOfInput,
-  draftOfSheet,
-  emptySheet,
-  inputOf,
-  SheetDraft,
-  sheetOfInput,
-} from '../board/panels/sheet/sheet-draft';
+import { emptySheet, SheetDraft, sheetOfInput } from '../board/panels/sheet/sheet-draft';
 import { tokenSizeChoices } from '../board/token-size-choices';
 import { errorText } from '../core/api-error';
 import { BoardStore } from '../core/board.store';
 import { CampaignImages } from '../core/commands/campaign-images';
+import {
+  FormSheet,
+  formParts,
+  formSheet,
+  formWithDraft,
+  hasDice,
+  MAX_FORM_LENGTH,
+} from '../core/creature-form';
 import { CreatureLibrary } from '../core/creature-library';
 import {
-  creatureMisfits,
-  creatureSheet,
+  copyOf,
+  creatureNamed,
   creatureSummary,
   endsInNumber,
   formChoices,
   formLabel,
+  formTitle,
   libraryName,
   MAX_CREATURE_NAME,
   MAX_CREATURES,
   NpcForm,
-  sameForm,
 } from '../core/creatures';
 import { downloadBlob, downloadText, safeFileName, sheetFileName } from '../core/download';
 import { fileData, GearFileData } from '../core/gear-files';
-import { CharacterSheet, Creature, CreatureForm, SheetInput, Token } from '../core/models';
-import { sheetFromYaml, SheetLook } from '../core/sheet-yaml';
+import { Creature, SheetInput, Token } from '../core/models';
+import { sheetFromYaml, SheetLook, sheetToYaml } from '../core/sheet-yaml';
 import { SettingsService } from '../core/settings.service';
 import { effectiveLayout } from '../core/sheet-layout';
 import { uploadFailure } from '../core/upload-failure';
 import { BoardActions } from './board/board-actions';
+import { DRAGONBANE_CREATURES, playsSystem } from './creatures/bundled-creatures';
 import {
   creatureArchive,
   CreatureContext,
@@ -53,7 +56,7 @@ import {
   creatureYaml,
   readCreatureFiles,
 } from './creatures/creature-files';
-import { DRAGONBANE_CREATURES, playsSystem } from './creatures/bundled-creatures';
+import { FormTextEditor } from './creatures/form-text-editor';
 import { SheetPreview } from './sheet-designer/sheet-preview';
 import { valueOf } from '../ui/dom-events';
 import { FileButton } from '../ui/file-button';
@@ -69,37 +72,43 @@ interface Row {
   creature: Creature;
 }
 
-/** An NPC a form made as a sample: its name, sheet and look, or why the form could not make one. */
+/** An NPC rolled as a sample: the text it rolled, its name, sheet and look, or why it could not be rolled. */
 interface Sample {
-  form: CreatureForm;
+  text: string;
   name: string | null;
   sheet: SheetInput;
   look: SheetLook;
-  problems: string[];
+  problem: string | null;
 }
 
-/** The Edit sheet window: the creature whose sheet it is, and the form's values. */
+/** The Edit sheet window: the creature whose form it is, the form read for the sheet form, and the form's values. */
 interface SheetEditing {
   key: string;
   name: string;
-  /** The creature's sheet as it was, whose hit points the campaign does not track are edited and kept too. */
-  saved: CharacterSheet;
+  read: FormSheet;
   draft: SheetDraft;
+}
+
+/** Copy to campaign of a form whose name the library has: replace that creature, or copy under another name. */
+interface Copying {
+  form: NpcForm;
+  existing: Creature;
+  naming: boolean;
+  name: string;
+  problem: string | null;
 }
 
 let nextKey = 0;
 
-function copy(creature: Creature): Creature {
-  return { ...creature, sheet: structuredClone(creature.sheet) };
-}
-
 /**
- * GM: the campaign's creature library, NPCs kept with their sheet and look to add again from + NPC on the board. A
- * list with a search, tick boxes to delete several, and a row that opens to change a creature's name, size, picture,
- * color and description, show its sheet in the campaign's layout, edit it (Edit sheet) or download it. Creatures come
- * from Save to library on the board, from sheet files and ZIP archives (Upload creatures), from New creature, and for
- * a Drakar & Demoner campaign from the monsters that come with RemoteRPG. Edited as a draft: Save keeps it, sending
- * only what changed, so a creature saved from the board meanwhile stays.
+ * GM: the campaign's creature library, the NPCs added again and again from + NPC on the board, each a form rolled anew
+ * for every NPC (a form without dice gives the same NPC each time). Two lists with one search: the campaign's
+ * creatures, with tick boxes to delete several and a row that opens to change a creature's name, size, picture, color,
+ * description and form (as text, beside a sample of what it rolls, or in the board's sheet form, whose cells then
+ * take dice); and the NPC forms of the campaign's table projects, to roll a sample of or copy into the campaign.
+ * Creatures come from Save to library on the board, from sheet files and ZIP archives (Upload creatures), from New
+ * creature, from the table projects, and for a Drakar & Demoner campaign from the monsters that come with RemoteRPG.
+ * Edited as a draft: Save keeps it, sending only what changed, so a creature saved from the board meanwhile stays.
  */
 @Component({
   selector: 'app-campaign-creatures-editor',
@@ -108,10 +117,12 @@ function copy(creature: Creature): Creature {
     CharacterSheetForm,
     CharacterSheetPanel,
     FileButton,
+    FormTextEditor,
     Icon,
     ImageColorSelector,
     Modal,
     ModalActions,
+    NgTemplateOutlet,
     RouterLink,
     SaveBar,
     SegmentedControl,
@@ -124,284 +135,254 @@ function copy(creature: Creature): Creature {
       type="search"
       class="search"
       aria-label="Search creatures"
-      placeholder="Search creatures..."
-      title="Shows the creatures whose name has the text in it"
+      placeholder="Search creatures and forms..."
+      title="Shows the creatures and forms whose name has the text in it"
       [value]="query()"
       (input)="query.set(valueOf($event))"
     />
-    @if (shown().length) {
+    <section aria-labelledby="campaign-creatures-heading">
       <div class="list-head">
-        <label class="select-all">
-          <input
-            type="checkbox"
-            [checked]="allChosen()"
-            [indeterminate]="someChosen() && !allChosen()"
-            (change)="chooseAll()"
-          />
-          Select all
-        </label>
+        <h4 id="campaign-creatures-heading">Campaign creatures</h4>
+        @if (shown().length) {
+          <label class="select-all">
+            <input
+              type="checkbox"
+              [checked]="allChosen()"
+              [indeterminate]="someChosen() && !allChosen()"
+              (change)="chooseAll()"
+            />
+            Select all
+          </label>
+          <button
+            type="button"
+            class="small"
+            [disabled]="!someChosen()"
+            [title]="'Take the creatures ticked off the library (Save keeps it)'"
+            (click)="deleteChosen()"
+          >
+            <app-icon name="trash" [size]="14" /> Delete
+          </button>
+        }
+      </div>
+      <ul class="plain-list creatures" aria-label="Creatures">
+        @for (row of shown(); track row.key) {
+          @let c = row.creature;
+          @let spread = library.spread(c.form);
+          <li [class.open]="openKey() === row.key">
+            <div class="row">
+              <input
+                type="checkbox"
+                [attr.aria-label]="'Select ' + (c.name || 'the new creature')"
+                [checked]="chosen().has(row.key)"
+                (change)="choose(row.key)"
+              />
+              <button
+                type="button"
+                class="summary"
+                [attr.aria-expanded]="openKey() === row.key"
+                (click)="toggleOpen(row)"
+              >
+                @if (c.imageId) {
+                  <img class="picture" [src]="imageUrl(c.imageId, 64)" alt="" />
+                } @else {
+                  <span class="picture" [style.background]="c.color"></span>
+                }
+                <span class="name ellipsis">{{ c.name || 'New creature' }}</span>
+                @if (rolls(c.form)) {
+                  <span class="badge" title="Rolled anew for each NPC added"
+                    ><app-icon name="dice" [size]="12"
+                  /></span>
+                }
+                @if (spread?.problem) {
+                  <span class="mark problem-mark" [title]="spread?.problem ?? ''">Problem</span>
+                } @else if (spread?.misfits?.length) {
+                  <span
+                    class="mark"
+                    [title]="'Left out: ' + spread?.misfits?.join(', ') + ' (not in this campaign)'"
+                    >Doesn't fit</span
+                  >
+                }
+                <span class="more ellipsis">{{ summary(c, spread) }}</span>
+              </button>
+            </div>
+            @if (openKey() === row.key) {
+              <div class="details">
+                <label class="field"
+                  >Name
+                  <input
+                    [attr.maxlength]="maxName"
+                    aria-describedby="creature-name-hint"
+                    [value]="c.name"
+                    (input)="patch(row.key, { name: valueOf($event) })"
+                  />
+                </label>
+                <p class="hint" id="creature-name-hint">
+                  A name can't end in a number: the NPCs are numbered after it ({{
+                    c.name || 'Orch'
+                  }}
+                  1, {{ c.name || 'Orch' }} 2).
+                </p>
+                <div class="field" title="How many squares across the NPCs added are">
+                  <span
+                    >Size (squares)
+                    @if (lengthText(c.size, square()); as length) {
+                      <span class="length">· {{ length }}</span>
+                    }
+                  </span>
+                  <app-segmented-control
+                    label="Creature size"
+                    [options]="sizeChoices()"
+                    [value]="c.size"
+                    (picked)="patch(row.key, { size: $event })"
+                  />
+                </div>
+                <app-image-color-selector
+                  imageType="TOKEN"
+                  imageTitle="Picture (optional)"
+                  colorTitle="Shown with the initials when the NPC has no picture"
+                  [loadImages]="loadImages"
+                  [imageUrl]="imageUrl"
+                  [currentImageId]="c.imageId"
+                  [clearable]="!!c.imageId"
+                  [resetKey]="row.key"
+                  [color]="c.color"
+                  (fileChosen)="uploadPicture(row.key, $event)"
+                  (imageChosen)="patch(row.key, { imageId: $event.id })"
+                  (cleared)="patch(row.key, { imageId: null })"
+                  (colorChange)="patch(row.key, { color: $event })"
+                />
+                <label class="field"
+                  >Description
+                  <textarea
+                    rows="3"
+                    [attr.maxlength]="maxDescription"
+                    [value]="c.description ?? ''"
+                    (input)="patch(row.key, { description: valueOf($event) || null })"
+                  ></textarea>
+                </label>
+                <p class="hint">
+                  Shown to the players once the NPC is revealed. Left empty, each NPC has the
+                  description its form rolls.
+                </p>
+                @if (c.source; as source) {
+                  <p class="hint">
+                    Copied from {{ formLabel(source.name)
+                    }}{{
+                      projectName(source.projectId) ? ' · ' + projectName(source.projectId) : ''
+                    }}. Later changes there don't change it.
+                  </p>
+                }
+                <div class="form-columns">
+                  <div class="form-text">
+                    <span class="caps-label">Form</span>
+                    <app-form-text-editor
+                      label="Form"
+                      describedBy="creature-form-hint"
+                      [maxLength]="maxForm"
+                      [value]="c.form"
+                      (valueChange)="patch(row.key, { form: $event })"
+                      (roll)="showSample(row)"
+                    />
+                    <p class="hint" id="creature-form-hint">
+                      Numbers are the same for every NPC. <code>{{ '\${3T6}' }}</code> rolls dice
+                      for each one, <code>{{ '\${fys=3T6}' }}</code> also keeps the roll as
+                      <code>$fys</code> for lines below, <code>$[table]</code> rolls one of the
+                      campaign's tables. More in <a routerLink="/help">Help</a>.
+                    </p>
+                    <div class="actions">
+                      <button
+                        type="button"
+                        class="small"
+                        [disabled]="!openRead()?.ok"
+                        [title]="editSheetTitle()"
+                        (click)="editSheet(row)"
+                      >
+                        <app-icon name="edit" [size]="14" /> Edit sheet
+                      </button>
+                      <button
+                        type="button"
+                        class="small"
+                        [title]="
+                          c.imageId
+                            ? 'Download the creature as a ZIP archive: its sheet file (YAML) with its look, and its picture, to upload again here'
+                            : 'Download the creature as a sheet file (YAML) with its look, to upload again here'
+                        "
+                        [disabled]="!c.name.trim()"
+                        (click)="downloadOne(c)"
+                      >
+                        <app-icon name="export" [size]="14" /> Download creature
+                      </button>
+                    </div>
+                  </div>
+                  <div class="sample">
+                    <ng-container
+                      *ngTemplateOutlet="sampleView; context: { key: row.key, row: row }"
+                    />
+                  </div>
+                </div>
+              </div>
+            }
+          </li>
+        } @empty {
+          <li class="none">
+            @if (draft().length) {
+              No creature has that in its name.
+            } @else {
+              No creatures yet. A creature is an NPC you add again and again, with fixed or rolled
+              values.
+            }
+          </li>
+        }
+      </ul>
+      <div class="adds">
+        <button type="button" class="small" [disabled]="room() <= 0" (click)="addNew()">
+          <app-icon name="plus" [size]="14" /> New creature
+        </button>
         <button
           type="button"
           class="small"
-          [disabled]="!someChosen()"
-          [title]="'Take the creatures ticked off the library (Save keeps it)'"
-          (click)="deleteChosen()"
+          appFileButton
+          accept=".yaml,.yml,.zip,application/yaml,text/yaml,application/zip"
+          [multiple]="true"
+          fileInputName="creatureFile"
+          title="Add the creatures in sheet files and forms (YAML), or in ZIP archives of them with their pictures; one with a name the library has replaces it"
+          (picked)="upload($event)"
         >
-          <app-icon name="trash" [size]="14" /> Delete
+          <app-icon name="import" [size]="14" /> Upload creatures
         </button>
+        @if (playsDragonbane()) {
+          <button
+            type="button"
+            class="small"
+            title="Add the monsters that come with RemoteRPG for Drakar & Demoner, those the library does not have yet"
+            (click)="addBundled()"
+          >
+            Add Drakar &amp; Demoner creatures
+          </button>
+        }
       </div>
-    }
-    <ul class="plain-list creatures" aria-label="Creatures">
-      @for (row of shown(); track row.key) {
-        @let c = row.creature;
-        @let misfit = misfits(c);
-        <li [class.open]="openKey() === row.key">
-          <div class="row">
-            <input
-              type="checkbox"
-              [attr.aria-label]="'Select ' + (c.name || 'the new creature')"
-              [checked]="chosen().has(row.key)"
-              (change)="choose(row.key)"
-            />
-            <button
-              type="button"
-              class="summary"
-              [attr.aria-expanded]="openKey() === row.key"
-              (click)="toggleOpen(row)"
-            >
-              @if (c.imageId) {
-                <img class="picture" [src]="imageUrl(c.imageId, 64)" alt="" />
-              } @else {
-                <span class="picture" [style.background]="c.color"></span>
-              }
-              <span class="name ellipsis">{{ c.name || 'New creature' }}</span>
-              @if (misfit.length) {
-                <span
-                  class="misfit"
-                  [title]="
-                    'This campaign has no ' + misfit.join(', ') + ': left out when it is added'
-                  "
-                  >Doesn't fit</span
-                >
-              }
-              <span class="more ellipsis">{{ summary(c) }}</span>
-            </button>
-          </div>
-          @if (openKey() === row.key) {
-            <div class="details">
-              <label class="field"
-                >Name
-                <input
-                  [attr.maxlength]="maxName"
-                  [value]="c.name"
-                  (input)="patch(row.key, { name: valueOf($event) })"
-                />
-              </label>
-              <div class="field" title="How many squares across the NPCs added are">
-                <span
-                  >Size (squares)
-                  @if (lengthText(c.size, square()); as length) {
-                    <span class="length">· {{ length }}</span>
-                  }
-                </span>
-                <app-segmented-control
-                  label="Creature size"
-                  [options]="sizeChoices()"
-                  [value]="c.size"
-                  (picked)="patch(row.key, { size: $event })"
-                />
-              </div>
-              <app-image-color-selector
-                imageType="TOKEN"
-                imageTitle="Picture (optional)"
-                colorTitle="Shown with the initials when the NPC has no picture"
-                [loadImages]="loadImages"
-                [imageUrl]="imageUrl"
-                [currentImageId]="c.imageId"
-                [clearable]="!!c.imageId"
-                [resetKey]="row.key"
-                [color]="c.color"
-                (fileChosen)="uploadPicture(row.key, $event)"
-                (imageChosen)="patch(row.key, { imageId: $event.id })"
-                (cleared)="patch(row.key, { imageId: null })"
-                (colorChange)="patch(row.key, { color: $event })"
-              />
-              <label class="field"
-                >Description
-                <textarea
-                  rows="3"
-                  maxlength="4000"
-                  [value]="c.sheet.description ?? ''"
-                  (input)="describe(row.key, valueOf($event))"
-                ></textarea>
-              </label>
-              <p class="hint">
-                Shown to the players once the NPC is revealed.{{
-                  c.form ? ' Left empty, each NPC has the description its form rolls.' : ''
-                }}
-              </p>
-              @if (forms().length || c.form) {
-                <div
-                  class="field"
-                  title="Whether the NPCs added get this creature's sheet, or each rolls a form of the campaign's table projects"
-                >
-                  <span>Sheet</span>
-                  <app-segmented-control
-                    label="Creature sheet"
-                    [options]="sheetKinds"
-                    [value]="c.form ? 'form' : 'sheet'"
-                    (picked)="setSheetKind(row, $event)"
-                  />
-                </div>
-              }
-              @if (c.form; as form) {
-                <label class="field"
-                  >Form
-                  <select (change)="pickForm(row, valueOf($event))">
-                    @if (!formOf(form)) {
-                      <option value="" selected>
-                        {{ formLabel(form.name) }} (not in the campaign's table projects)
-                      </option>
-                    }
-                    @for (group of formGroups(); track group.project) {
-                      <optgroup [label]="group.project">
-                        @for (f of group.forms; track formKey(f.form)) {
-                          <option [value]="formKey(f.form)" [selected]="sameForm(f.form, form)">
-                            {{ f.label }}{{ f.rolledName ? ' → ' + f.rolledName : '' }}
-                          </option>
-                        }
-                      </optgroup>
-                    }
-                  </select>
-                </label>
-                <p class="hint">
-                  Each NPC added rolls the form anew (its stats, skills, hit points and gear) and
-                  takes this creature's name and look.
-                </p>
-                <div class="sample">
-                  <div class="actions">
-                    <button
-                      type="button"
-                      class="small"
-                      [disabled]="rolling() === row.key"
-                      title="Roll the form once, to see what it makes (nothing is added)"
-                      (click)="rollSample(row.key, form)"
-                    >
-                      <app-icon name="dice" [size]="14" />
-                      {{ samples().has(row.key) ? 'Roll again' : 'Roll a sample' }}
-                    </button>
-                    @if (samples().get(row.key); as s) {
-                      @if (!s.problems.length) {
-                        <button
-                          type="button"
-                          class="small"
-                          title="Keep this NPC in the library as a creature of its own, with these values (Save keeps it)"
-                          [disabled]="room() <= 0"
-                          (click)="keepSample(s)"
-                        >
-                          <app-icon name="creatures" [size]="14" /> Save this one to library
-                        </button>
-                      }
-                    }
-                    <a
-                      class="button small"
-                      title="Open the form's table project on the Tables page"
-                      [routerLink]="['/generator', form.projectId]"
-                      >Edit in Tables</a
-                    >
-                  </div>
-                  @if (samples().get(row.key); as s) {
-                    @if (s.problems.length) {
-                      <p class="problem" role="alert">{{ s.problems.join(' ') }}</p>
-                    } @else {
-                      <app-character-sheet-panel
-                        [token]="sampleToken(row.key, s)"
-                        [stats]="context().stats"
-                        [skills]="context().skills"
-                        [hitPoints]="context().hitPoints"
-                        [fields]="context().fields ?? []"
-                        [modifierStyle]="board()?.statModifierStyle ?? 'CHEVRON'"
-                        [library]="board()?.gear ?? []"
-                        [layout]="board()?.sheetLayout"
-                        [readOnly]="true"
-                      />
-                    }
-                  }
-                </div>
-              } @else {
-                @if (misfit.length) {
-                  <p class="hint">
-                    This campaign has no {{ misfit.join(', ') }}: left out when the creature is
-                    added, and when its sheet is edited here.
-                  </p>
-                }
-                <app-character-sheet-panel
-                  [token]="previewToken(row)"
-                  [stats]="context().stats"
-                  [skills]="context().skills"
-                  [hitPoints]="context().hitPoints"
-                  [fields]="context().fields ?? []"
-                  [modifierStyle]="board()?.statModifierStyle ?? 'CHEVRON'"
-                  [library]="board()?.gear ?? []"
-                  [layout]="board()?.sheetLayout"
-                  [readOnly]="true"
-                />
-              }
-              <div class="actions">
-                @if (!c.form) {
-                  <button type="button" class="small" (click)="editSheet(row)">
-                    <app-icon name="edit" [size]="14" /> Edit sheet
-                  </button>
-                }
-                <button
-                  type="button"
-                  class="small"
-                  [title]="
-                    c.form
-                      ? 'Download the creature as a sheet file (YAML), with its size, color and the name of its form, to upload again here'
-                      : 'Download the creature as a sheet file (YAML), with its size and color, to upload again here or onto an NPC'
-                  "
-                  [disabled]="!c.name.trim()"
-                  (click)="downloadOne(c)"
-                >
-                  <app-icon name="export" [size]="14" /> Download creature
-                </button>
-              </div>
-            </div>
-          }
-        </li>
-      } @empty {
-        <li class="none">
-          @if (draft().length) {
-            No creature has that in its name.
-          } @else {
-            No creatures yet. Right-click an NPC on the board and choose Save to library, upload
-            sheet files, or make one with New creature.
-          }
-        </li>
-      }
-    </ul>
-    <section class="rolled" aria-labelledby="rolled-heading">
-      <h4 id="rolled-heading"><app-icon name="dice" [size]="14" /> Rolled each time</h4>
-      <p class="hint">
-        {{ formsHint() }}
-      </p>
+    </section>
+    <section class="rolled" aria-labelledby="table-forms-heading">
+      <h4 id="table-forms-heading">From table projects</h4>
+      <p class="hint">{{ formsHint() }}</p>
       @if (formsShown().length) {
-        <ul class="plain-list creatures" aria-label="Forms rolled each time">
-          @for (f of formsShown(); track formKey(f.form)) {
-            @let key = 'form:' + formKey(f.form);
+        <ul class="plain-list creatures" aria-label="Forms of the table projects">
+          @for (f of formsShown(); track formKey(f)) {
+            @let key = 'form:' + formKey(f);
+            @let copy = copyOf(f, creatures());
             <li [class.open]="openKey() === key">
               <div class="row">
                 <button
                   type="button"
                   class="summary"
                   [attr.aria-expanded]="openKey() === key"
-                  (click)="openKey.set(openKey() === key ? null : key)"
+                  (click)="toggleForm(f)"
                 >
                   <span class="picture die"><app-icon name="dice" [size]="16" /></span>
-                  <span class="name ellipsis">{{ f.label }}</span>
+                  <span class="name ellipsis">{{ formTitle(f) }}</span>
                   <span class="more ellipsis"
-                    >{{ f.rolledName ? '→ ' + f.rolledName + ' · ' : '' }}{{ f.project }}</span
+                    >{{ f.label }} · {{ f.project
+                    }}{{ copy ? ' · in campaign as ' + copy.name : '' }}</span
                   >
                 </button>
               </div>
@@ -411,63 +392,20 @@ function copy(creature: Creature): Creature {
                     <button
                       type="button"
                       class="small"
-                      title="Keep the form in the library as a creature with a name and look of its own, its NPCs still rolled each time (Save keeps it)"
+                      title="Copy the form into the campaign as a creature of its own, to change here (Save keeps it)"
                       [disabled]="room() <= 0"
-                      (click)="keepForm(f)"
+                      (click)="copyToCampaign(f)"
                     >
-                      <app-icon name="creatures" [size]="14" /> Keep in library
+                      <app-icon name="creatures" [size]="14" /> Copy to campaign
                     </button>
+                    <a
+                      class="button small"
+                      title="Open the form's table project on the Tables page"
+                      [routerLink]="['/generator', f.form.projectId]"
+                      >Edit in Tables</a
+                    >
                   </div>
-                  <div class="sample">
-                    <div class="actions">
-                      <button
-                        type="button"
-                        class="small"
-                        [disabled]="rolling() === key"
-                        title="Roll the form once, to see what it makes (nothing is added)"
-                        (click)="rollSample(key, f.form)"
-                      >
-                        <app-icon name="dice" [size]="14" />
-                        {{ samples().has(key) ? 'Roll again' : 'Roll a sample' }}
-                      </button>
-                      @if (samples().get(key); as s) {
-                        @if (!s.problems.length) {
-                          <button
-                            type="button"
-                            class="small"
-                            title="Keep this NPC in the library as a creature of its own, with these values (Save keeps it)"
-                            [disabled]="room() <= 0"
-                            (click)="keepSample(s)"
-                          >
-                            <app-icon name="creatures" [size]="14" /> Save this one to library
-                          </button>
-                        }
-                      }
-                      <a
-                        class="button small"
-                        title="Open the form's table project on the Tables page"
-                        [routerLink]="['/generator', f.form.projectId]"
-                        >Edit in Tables</a
-                      >
-                    </div>
-                    @if (samples().get(key); as s) {
-                      @if (s.problems.length) {
-                        <p class="problem" role="alert">{{ s.problems.join(' ') }}</p>
-                      } @else {
-                        <app-character-sheet-panel
-                          [token]="sampleToken(key, s)"
-                          [stats]="context().stats"
-                          [skills]="context().skills"
-                          [hitPoints]="context().hitPoints"
-                          [fields]="context().fields ?? []"
-                          [modifierStyle]="board()?.statModifierStyle ?? 'CHEVRON'"
-                          [library]="board()?.gear ?? []"
-                          [layout]="board()?.sheetLayout"
-                          [readOnly]="true"
-                        />
-                      }
-                    }
-                  </div>
+                  <ng-container *ngTemplateOutlet="sampleView; context: { key: key, form: f }" />
                 </div>
               }
             </li>
@@ -475,33 +413,64 @@ function copy(creature: Creature): Creature {
         </ul>
       }
     </section>
-    <div class="adds">
-      <button type="button" class="small" [disabled]="room() <= 0" (click)="addNew()">
-        <app-icon name="plus" [size]="14" /> New creature
-      </button>
-      <button
-        type="button"
-        class="small"
-        appFileButton
-        accept=".yaml,.yml,.zip,application/yaml,text/yaml,application/zip"
-        [multiple]="true"
-        fileInputName="creatureFile"
-        title="Add the creatures in sheet files (YAML), or in ZIP archives of them with their pictures; one with a name the library has replaces it"
-        (picked)="upload($event)"
-      >
-        <app-icon name="import" [size]="14" /> Upload creatures
-      </button>
-      @if (playsDragonbane()) {
+    <ng-template #sampleView let-key="key" let-row="row" let-form="form">
+      <div class="actions">
         <button
           type="button"
           class="small"
-          title="Add the monsters that come with RemoteRPG for Drakar & Demoner, those the library does not have yet"
-          (click)="addBundled()"
+          [disabled]="rolling() === key"
+          title="Roll it once, to see what it makes (nothing is added); Ctrl+Enter in the form too"
+          (click)="row ? showSample(row) : rollTableSample(form)"
         >
-          Add Drakar &amp; Demoner creatures
+          <app-icon name="dice" [size]="14" />
+          {{
+            rolling() === key ? 'Rolling...' : samples().has(key) ? 'Roll again' : 'Roll a sample'
+          }}
         </button>
+        @if (form && samples().get(key); as s) {
+          @if (!s.problem) {
+            <button
+              type="button"
+              class="small"
+              title="Keep this NPC in the library as a creature with these values, the same each time (Save keeps it)"
+              [disabled]="room() <= 0"
+              (click)="keepSample(s, form)"
+            >
+              <app-icon name="creatures" [size]="14" /> Save this one to library
+            </button>
+          }
+        }
+      </div>
+      @if (samples().get(key); as s) {
+        @if (s.problem) {
+          <p class="problem" role="alert">
+            {{ s.problem }}
+            @if (form) {
+              <a class="button small" [routerLink]="['/generator', form.form.projectId]"
+                >Edit in Tables</a
+              >
+            }
+          </p>
+        } @else {
+          @if (sampleMisfits(s); as left) {
+            @if (left.length) {
+              <p class="hint">Left out: {{ left.join(', ') }} (not in this campaign).</p>
+            }
+          }
+          <app-character-sheet-panel
+            [token]="sampleToken(key, s)"
+            [stats]="context().stats"
+            [skills]="context().skills"
+            [hitPoints]="context().hitPoints"
+            [fields]="context().fields ?? []"
+            [modifierStyle]="board()?.statModifierStyle ?? 'CHEVRON'"
+            [library]="board()?.gear ?? []"
+            [layout]="board()?.sheetLayout"
+            [readOnly]="true"
+          />
+        }
       }
-    </div>
+    </ng-template>
     @if (notice(); as text) {
       <p class="hint notice" role="status">{{ text }}</p>
     }
@@ -514,7 +483,7 @@ function copy(creature: Creature): Creature {
     >
       <button
         type="button"
-        title="Download every creature below as a ZIP archive of sheet files, with their pictures, to upload again here or in another campaign"
+        title="Download every creature as a ZIP archive of sheet files, with their pictures, to upload again here or in another campaign"
         [disabled]="!draft().length || downloading()"
         (click)="downloadAll()"
       >
@@ -529,6 +498,10 @@ function copy(creature: Creature): Creature {
         [closeOnBackdrop]="false"
         (cancelled)="editing.set(null)"
       >
+        <p class="hint modal-hint">
+          A cell takes a number, the same for every NPC, or dice such as 3T6 or 2T6+3, rolled for
+          each. Greyed cells hold formulas or tables: change those in the text.
+        </p>
         <app-character-sheet-form
           [draft]="e.draft"
           (draftChange)="editing.set({ ...e, draft: $event })"
@@ -537,9 +510,13 @@ function copy(creature: Creature): Creature {
           [hitPoints]="context().hitPoints"
           [fields]="context().fields ?? []"
           [library]="board()?.gear ?? []"
-          [sheet]="e.saved"
+          [sheet]="e.read.sheet"
           [layout]="formLayout()"
           [isGm]="true"
+          [dice]="true"
+          [locks]="e.read.locks"
+          [rolledGear]="e.read.rolledGear"
+          [rolledWeapons]="e.read.rolledWeapons"
           (problems)="sheetProblems.set($event)"
         />
         @if (sheetProblems().length) {
@@ -554,12 +531,49 @@ function copy(creature: Creature): Creature {
           <button
             type="button"
             class="primary"
-            title="Take the sheet into the creature (Save keeps it)"
+            title="Write the sheet into the creature's form (Save keeps it)"
             [disabled]="sheetProblems().length > 0"
             (click)="takeSheet(e)"
           >
             Done
           </button>
+        </app-modal-actions>
+      </app-modal>
+    }
+
+    @if (copying(); as c) {
+      <app-modal
+        [heading]="'Replace ' + c.existing.name + ' in the library?'"
+        (cancelled)="copying.set(null)"
+      >
+        <p class="message">
+          The library already has a creature named {{ c.existing.name }}. Replace its form with
+          {{ c.form.label }}, or copy it under another name.
+        </p>
+        @if (c.naming) {
+          <label class="field"
+            >Name in the library
+            <input
+              [attr.maxlength]="maxName"
+              [value]="c.name"
+              (input)="copying.set({ ...c, name: valueOf($event), problem: null })"
+              (keydown.enter)="copyAs()"
+            />
+          </label>
+          @if (c.problem; as text) {
+            <p class="problem" role="alert">{{ text }}</p>
+          }
+        }
+        <app-modal-actions>
+          <button type="button" (click)="copying.set(null)">Cancel</button>
+          @if (c.naming) {
+            <button type="button" class="primary" [disabled]="!c.name.trim()" (click)="copyAs()">
+              Copy
+            </button>
+          } @else {
+            <button type="button" (click)="copying.set({ ...c, naming: true })">Copy as…</button>
+            <button type="button" class="primary" (click)="replaceWithCopy()">Replace</button>
+          }
         </app-modal-actions>
       </app-modal>
     }
@@ -572,9 +586,12 @@ function copy(creature: Creature): Creature {
     .list-head {
       display: flex;
       align-items: center;
-      justify-content: space-between;
       gap: var(--space-sm);
       margin: 0 0 var(--space-xs);
+    }
+    .list-head h4 {
+      flex: 1;
+      margin: 0;
     }
     .select-all {
       display: inline-flex;
@@ -614,6 +631,9 @@ function copy(creature: Creature): Creature {
       background: none;
       text-align: left;
     }
+    .rolled .summary {
+      padding-left: var(--space-sm);
+    }
     .picture {
       flex: none;
       width: 1.75rem;
@@ -621,16 +641,18 @@ function copy(creature: Creature): Creature {
       border-radius: 50%;
       object-fit: cover;
     }
-    /* A form rolled each time has a die where a creature has its picture. */
+    /* A table project's form has a die where a creature has its picture. */
     .picture.die {
       display: grid;
       place-items: center;
       background: var(--panel-sunken);
     }
+    .badge {
+      display: inline-flex;
+      flex: none;
+      color: var(--muted);
+    }
     .rolled h4 {
-      display: flex;
-      align-items: center;
-      gap: var(--space-xs);
       margin: var(--space-md) 0 var(--space-2xs);
     }
     .rolled .hint {
@@ -648,12 +670,15 @@ function copy(creature: Creature): Creature {
       font-size: var(--text-sm);
       text-align: right;
     }
-    .misfit {
+    .mark {
       flex: none;
       padding: 0 var(--space-xs);
       border-radius: var(--radius-sm);
       background: var(--warning-fill, var(--accent-fill));
       font-size: var(--text-sm);
+    }
+    .problem-mark {
+      color: var(--danger, inherit);
     }
     .details {
       display: flex;
@@ -664,6 +689,23 @@ function copy(creature: Creature): Creature {
     }
     .details .hint {
       margin: calc(-1 * var(--space-xs)) 0 0;
+    }
+    /* The form's text beside the NPC it rolls. */
+    .form-columns {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: var(--space-sm);
+      align-items: start;
+    }
+    .form-text,
+    .sample {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+      min-width: 0;
+    }
+    .form-text .hint {
+      margin: 0;
     }
     .length {
       color: var(--muted);
@@ -684,6 +726,10 @@ function copy(creature: Creature): Creature {
     .problem {
       margin: 0 0 var(--space-sm);
     }
+    .modal-hint,
+    .message {
+      margin: 0 0 var(--space-sm);
+    }
     app-save-bar {
       margin-top: 0.6rem;
     }
@@ -691,14 +737,21 @@ function copy(creature: Creature): Creature {
 })
 export class CampaignCreaturesEditor {
   private readonly store = inject(BoardStore);
-  private readonly library = inject(CreatureLibrary);
+  protected readonly library = inject(CreatureLibrary);
   private readonly preview = inject(SheetPreview);
   private readonly campaignImages = inject(CampaignImages);
   private readonly settings = inject(SettingsService);
+  private readonly route = inject(ActivatedRoute, { optional: true });
 
   protected readonly board = this.store.board;
   protected readonly maxName = MAX_CREATURE_NAME;
+  protected readonly maxForm = MAX_FORM_LENGTH;
+  protected readonly maxDescription = 2000;
   protected readonly summary = creatureSummary;
+  protected readonly rolls = hasDice;
+  protected readonly formLabel = formLabel;
+  protected readonly formTitle = formTitle;
+  protected readonly copyOf = copyOf;
   protected readonly lengthText = lengthText;
   protected readonly valueOf = valueOf;
   protected readonly imageUrl = (imageId: string, size?: number) =>
@@ -736,11 +789,12 @@ export class CampaignCreaturesEditor {
   /** The library as saved, and the list being edited, which starts again from it whenever it changes. */
   private readonly stored = this.library.creatures;
   protected readonly draft = linkedSignal<Row[]>(() =>
-    this.stored().map((c) => ({ key: c.id ?? `new-${nextKey++}`, creature: copy(c) })),
+    this.stored().map((c) => ({ key: c.id ?? `new-${nextKey++}`, creature: { ...c } })),
   );
+  protected readonly creatures = computed(() => this.draft().map((r) => r.creature));
   protected readonly room = computed(() => MAX_CREATURES - this.draft().length);
 
-  /** Shows only the creatures whose name has this in it. */
+  /** Shows only the creatures and forms whose name has this in it. */
   protected readonly query = signal('');
   protected readonly shown = computed(() => {
     const text = this.query().trim().toLowerCase();
@@ -756,10 +810,23 @@ export class CampaignCreaturesEditor {
   protected readonly allChosen = computed(
     () => this.shown().length > 0 && this.shown().every((r) => this.chosen().has(r.key)),
   );
-  /** The row open, by key, or null. */
+  /** The row open, by key (a form's: form: and its key), or null. */
   protected readonly openKey = signal<string | null>(null);
+  /** The open creature's form read for the sheet form, or null when none is open. */
+  protected readonly openRead = computed(() => {
+    const row = this.draft().find((r) => r.key === this.openKey());
+    return row ? formSheet(row.creature.form, this.context()) : null;
+  });
+  /** What Edit sheet does for the open creature, or why its form can't be shown as a sheet. */
+  protected readonly editSheetTitle = computed(() => {
+    const read = this.openRead();
+    return !read || read.ok
+      ? "Edit the form on the campaign's sheet: cells take numbers or dice (3T6)"
+      : `Can't be shown as a sheet: ${read.problem}`;
+  });
   protected readonly editing = signal<SheetEditing | null>(null);
   protected readonly sheetProblems = signal<string[]>([]);
+  protected readonly copying = signal<Copying | null>(null);
 
   protected readonly saveRun = new SaveRun();
   protected readonly loadProblem = signal<string | null>(null);
@@ -787,129 +854,261 @@ export class CampaignCreaturesEditor {
     const seen = new Set<string>();
     for (const { creature } of this.draft()) {
       const name = creature.name.trim();
-      if (!name) {
-        return 'Every creature needs a name.';
+      const problem = nameProblem(name, seen);
+      if (problem) {
+        return problem;
       }
-      if (name.length > MAX_CREATURE_NAME) {
-        return `${name}: a name has at most ${MAX_CREATURE_NAME} characters.`;
-      }
-      if (endsInNumber(name)) {
-        return `${name}: a creature's name can't end in a number, as the NPCs made from it are numbered.`;
-      }
-      if (seen.has(name.toLowerCase())) {
-        return `There are two creatures called ${name}.`;
+      if (creature.form.length > MAX_FORM_LENGTH) {
+        return `${name}: a form has at most ${MAX_FORM_LENGTH} characters.`;
       }
       seen.add(name.toLowerCase());
     }
     return this.draft().length > MAX_CREATURES ? `At most ${MAX_CREATURES} creatures.` : null;
   });
 
-  /** The NPC forms of the campaign's table projects, which a creature may roll. */
-  protected readonly forms = this.library.forms;
-  /** The NPC forms by project, in the projects' order, to choose a creature's form from. */
-  protected readonly formGroups = computed(() => {
-    const groups: { project: string; forms: NpcForm[] }[] = [];
-    for (const form of this.forms()) {
-      const group = groups.find((g) => g.project === form.project);
-      if (group) {
-        group.forms.push(form);
-      } else {
-        groups.push({ project: form.project, forms: [form] });
-      }
-    }
-    return groups;
-  });
-  /** The forms no creature rolls, whose name has the search's text in it: rolled each time as they are. */
-  protected readonly formsShown = computed(() =>
-    formChoices(
-      this.forms(),
-      this.draft().map((r) => r.creature),
-      this.query(),
-    ),
-  );
-  /** What the list of forms rolled each time is, or why it is empty. */
+  /** The NPC forms of the campaign's table projects, whose name has the search's text in it. */
+  protected readonly formsShown = computed(() => formChoices(this.library.forms(), this.query()));
+  /** What the list of the table projects' forms is, or why it is empty. */
   protected readonly formsHint = computed(() => {
     const linked = this.board()?.tablesProjectIds ?? [];
     if (!linked.length) {
-      return this.draft().some((r) => r.creature.form)
-        ? "The creatures that roll a form need their table projects linked again under Table projects (a campaign file doesn't carry them)."
-        : "The NPC forms of the campaign's table projects are offered here and in + NPC, rolled anew for each NPC: link a project under Table projects.";
+      return 'Link a table project under Table projects to use its NPC forms here.';
     }
     const gone = this.library.projects().some((p) => p.name === null)
       ? ' A linked table project is gone.'
       : '';
-    return this.forms().length
-      ? `The NPC forms of the campaign's table projects, rolled anew for each NPC added with + NPC.${gone}`
-      : `The campaign's table projects have no NPC forms (forms whose first line is type: NPC).${gone}`;
+    return this.library.forms().length
+      ? `The NPC forms of the campaign's table projects: roll a sample, or copy one into the campaign to change it there. + NPC offers them too.${gone}`
+      : `The linked projects have no NPC forms (forms whose first line is type: NPC).${gone}`;
   });
-  protected readonly sheetKinds = [
-    {
-      value: 'sheet',
-      label: 'Its own sheet',
-      text: 'Its own',
-      title: 'Every NPC added gets a copy of this sheet',
-    },
-    {
-      value: 'form',
-      label: 'Rolls a form',
-      text: 'Rolls a form',
-      title: "Every NPC added rolls a form of the campaign's table projects",
-    },
-  ];
   /** The samples rolled, by the key of the row they were rolled for. */
   protected readonly samples = signal<ReadonlyMap<string, Sample>>(new Map());
   /** The key of the row a sample is being rolled for, or null. */
   protected readonly rolling = signal<string | null>(null);
-  protected readonly formLabel = formLabel;
-  protected readonly sameForm = sameForm;
   /** The campaign's linked projects, in order: their forms are read again when they change. */
   private readonly projectsKey = computed(() => (this.board()?.tablesProjectIds ?? []).join(','));
 
   constructor() {
-    this.library.load().catch((e: unknown) => {
-      this.loadProblem.set(errorText(e, 'Could not load the creature library.'));
-    });
+    this.library
+      .load()
+      .then((creatures) => {
+        this.openAsked(creatures);
+        return this.library.measure(creatures.map((c) => c.form));
+      })
+      .catch((e: unknown) => {
+        this.loadProblem.set(errorText(e, 'Could not load the creature library.'));
+      });
     effect(() => {
       this.projectsKey();
       untracked(() => void this.library.loadProjects().catch(() => undefined));
     });
   }
 
-  /**
-   * The NPC form a creature file names, by its name with or without its extension (ignoring case), in the first of the
-   * campaign's table projects that has it.
-   */
-  private formNamed(name: string): NpcForm | undefined {
-    const wanted = formLabel(name.trim()).toLowerCase();
-    return this.forms().find((f) => f.label.toLowerCase() === wanted);
-  }
-
-  protected formKey(form: CreatureForm): string {
-    return `${form.projectId}/${form.name}`;
-  }
-
-  /** The NPC form a creature rolls, among those of the campaign's table projects; undefined when it is not. */
-  protected formOf(form: CreatureForm): NpcForm | undefined {
-    return this.forms().find((f) => sameForm(f.form, form));
-  }
-
-  /** Its own sheet, or rolling a form: the first of the campaign's NPC forms when it had none. */
-  protected setSheetKind(row: Row, kind: string | number): void {
-    if (kind === 'form' && !row.creature.form && this.forms().length) {
-      this.patch(row.key, { form: this.forms()[0].form });
-    } else if (kind === 'sheet' && row.creature.form) {
-      this.patch(row.key, { form: null });
-      this.showSheet({ ...row, creature: { ...row.creature, form: null } });
+  /** Opens the creature the page was opened for (+ NPC's Edit on Campaign page), when the library has it. */
+  private openAsked(creatures: readonly Creature[]): void {
+    const id = this.route?.snapshot.queryParamMap.get('creature');
+    const row = id && creatures.some((c) => c.id === id) && this.draft().find((r) => r.key === id);
+    if (row) {
+      this.openKey.set(row.key);
+      this.showSample(row);
     }
-    this.dropSample(row.key);
   }
 
-  protected pickForm(row: Row, key: string): void {
-    const form = this.forms().find((f) => this.formKey(f.form) === key);
-    if (form) {
-      this.patch(row.key, { form: form.form });
+  protected formKey(form: NpcForm): string {
+    return `${form.form.projectId}/${form.form.name}`;
+  }
+
+  /** The name of a table project the campaign links, or null when it links it no more. */
+  protected projectName(projectId: string): string | null {
+    return this.library.projects().find((p) => p.id === projectId)?.name ?? null;
+  }
+
+  /**
+   * Shows what the creature's form makes: read as it is when it has no dice, else rolled once on the campaign's
+   * table projects (nothing is added).
+   */
+  protected showSample(row: Row): void {
+    const form = row.creature.form;
+    if (!hasDice(form)) {
+      this.setSample(row.key, form, null);
+      return;
+    }
+    void this.roll(row.key, async () => {
+      const [roll] = await this.library.rollForms([form], 1);
+      return roll?.rolls?.[0] ?? { problem: roll?.problem ?? 'It rolled nothing.' };
+    });
+  }
+
+  /** Rolls a table project's form once and shows the NPC it made. */
+  protected rollTableSample(form: NpcForm): void {
+    void this.roll(`form:${this.formKey(form)}`, async () => {
+      const [text] = await this.library.rollTable(form.form, 1);
+      return text ?? { problem: 'It rolled nothing.' };
+    });
+  }
+
+  private async roll(
+    key: string,
+    rolled: () => Promise<string | { problem: string }>,
+  ): Promise<void> {
+    this.rolling.set(key);
+    try {
+      const result = await rolled();
+      if (typeof result === 'string') {
+        this.setSample(key, result, null);
+      } else {
+        this.setSample(key, '', result.problem);
+      }
+    } catch (e) {
+      this.setSample(key, '', errorText(e, 'Could not roll it.'));
+    } finally {
+      this.rolling.set(null);
+    }
+  }
+
+  /** Reads a rolled text as the row's sample, and gives the sheet panel its sheet. */
+  private setSample(key: string, text: string, problem: string | null): void {
+    const read = problem ? null : sheetFromYaml(text.trim() ? text : '{}');
+    const sample: Sample = read?.ok
+      ? { text, name: read.name, sheet: read.sheet, look: read.look, problem: null }
+      : {
+          text,
+          name: null,
+          sheet: emptyInput(),
+          look: {},
+          problem: problem ?? `It rolls no sheet: ${read && !read.ok ? read.problems[0] : ''}`,
+        };
+    if (!sample.problem) {
+      const id = `sample-${key}`;
+      this.preview.show(id, sheetOfInput(sample.sheet, id, this.context()));
+    }
+    this.samples.set(new Map(this.samples()).set(key, sample));
+  }
+
+  /** What of a sample this campaign has no place for. */
+  protected sampleMisfits(sample: Sample): string[] {
+    return this.library.spread(sample.text)?.misfits ?? [];
+  }
+
+  /** The made-up NPC a sample is shown on. */
+  protected sampleToken(key: string, sample: Sample): Token {
+    const row = this.draft().find((r) => r.key === key);
+    return {
+      id: `sample-${key}`,
+      type: 'NPC',
+      label: sample.name ?? row?.creature.name ?? 'Sample',
+      description: null,
+      x: 0,
+      y: 0,
+      color: row?.creature.color ?? this.settings.tokenPaletteColors()[0],
+      ownerParticipantId: null,
+      imageId: row?.creature.imageId ?? null,
+      visionRadius: 0,
+      revealed: true,
+      characterId: `sample-${key}`,
+    } as Token;
+  }
+
+  /** Keeps a table project's sample in the library as a creature with its values, without dice; Save keeps it. */
+  protected keepSample(sample: Sample, form: NpcForm): void {
+    const parts = formParts(sample.text);
+    this.addRow({
+      ...this.blank(),
+      name: this.freeName(libraryName(sample.name ?? formTitle(form))),
+      form: parts.form,
+      description: parts.description,
+      size: sample.look.size ?? 1,
+      color: sample.look.color ?? this.settings.tokenPaletteColors()[0],
+      source: form.form,
+    });
+  }
+
+  /**
+   * Copies a table project's form into the campaign as a creature, named as its NPCs are: its text, without the name
+   * and look, which the creature gets. When the library has a creature of that name, asks to replace it or copy under
+   * another name.
+   */
+  protected copyToCampaign(form: NpcForm): void {
+    const name = libraryName(formTitle(form)).slice(0, MAX_CREATURE_NAME).trim();
+    const existing = creatureNamed(this.creatures(), name);
+    if (existing) {
+      this.copying.set({ form, existing, naming: false, name, problem: null });
+      return;
+    }
+    this.addCopy(form, name);
+  }
+
+  private copyOfForm(form: NpcForm): Pick<Creature, 'form' | 'description' | 'source'> & {
+    look: SheetLook;
+  } {
+    const parts = formParts(form.content);
+    return {
+      form: parts.form,
+      description: parts.description,
+      source: form.form,
+      look: parts.look,
+    };
+  }
+
+  private addCopy(form: NpcForm, name: string): void {
+    const { look, ...copied } = this.copyOfForm(form);
+    this.addRow({
+      ...this.blank(),
+      ...copied,
+      name,
+      size: look.size ?? 1,
+      color: look.color ?? this.settings.tokenPaletteColors()[0],
+    });
+    this.copied(name, form);
+  }
+
+  /** The copy dialog's Replace: the creature of that name gets the form, keeping its name, picture and color. */
+  protected replaceWithCopy(): void {
+    const copying = this.copying();
+    if (!copying) {
+      return;
+    }
+    const row = this.draft().find((r) => r.creature === copying.existing);
+    const { look, ...copied } = this.copyOfForm(copying.form);
+    if (row) {
+      this.patch(row.key, { ...copied, size: look.size ?? row.creature.size });
+      this.openKey.set(row.key);
       this.dropSample(row.key);
     }
+    this.copying.set(null);
+    this.copied(copying.existing.name, copying.form);
+  }
+
+  /** The copy dialog's Copy as…: under the name typed, when the library may have it. */
+  protected copyAs(): void {
+    const copying = this.copying();
+    if (!copying) {
+      return;
+    }
+    const name = copying.name.trim();
+    const problem = nameProblem(
+      name,
+      new Set(this.creatures().map((c) => c.name.trim().toLowerCase())),
+    );
+    if (problem) {
+      this.copying.set({ ...copying, problem });
+      return;
+    }
+    this.copying.set(null);
+    this.addCopy(copying.form, name);
+  }
+
+  private copied(name: string, form: NpcForm): void {
+    this.notice.set(`Copied as ${name}. Later changes to ${form.label} don't change this copy.`);
+  }
+
+  /** The name, or with " copy" (and more) after it while the library has it. */
+  private freeName(name: string): string {
+    let free = name;
+    while (creatureNamed(this.creatures(), free)) {
+      free = `${free} copy`.slice(0, MAX_CREATURE_NAME);
+    }
+    return free;
   }
 
   private dropSample(key: string): void {
@@ -919,123 +1118,53 @@ export class CampaignCreaturesEditor {
     }
   }
 
-  /** Rolls the form once for the row, and shows the NPC it made on the sheet panel. */
-  protected async rollSample(key: string, form: CreatureForm): Promise<void> {
-    this.rolling.set(key);
-    let sample: Sample;
-    try {
-      const [text] = await this.library.roll(form, 1);
-      const read = sheetFromYaml(text ?? '');
-      sample = read.ok
-        ? { form, name: read.name, sheet: read.sheet, look: read.look, problems: [] }
-        : { form, name: null, sheet: emptyInput(), look: {}, problems: read.problems };
-    } catch (e) {
-      sample = {
-        form,
-        name: null,
-        sheet: emptyInput(),
-        look: {},
-        problems: [errorText(e, 'Could not roll the form.')],
-      };
-    } finally {
-      this.rolling.set(null);
-    }
-    const id = `sample-${key}`;
-    if (!sample.problems.length) {
-      this.preview.show(id, sheetOfInput(sample.sheet, id, this.context()));
-    }
-    this.samples.set(new Map(this.samples()).set(key, sample));
-  }
-
-  /** The made-up NPC a sample is shown on. */
-  protected sampleToken(key: string, sample: Sample): Token {
-    return {
-      ...this.previewToken({ key, creature: this.blank() }),
-      id: `sample-${key}`,
-      characterId: `sample-${key}`,
-      label: sample.name ?? formLabel(sample.form.name),
-    };
-  }
-
-  /** Keeps a sample in the library as a creature of its own, with its values and look; Save keeps it. */
-  protected keepSample(sample: Sample): void {
-    this.addRow({
-      ...this.blank(),
-      name: libraryName(sample.name ?? formLabel(sample.form.name)),
-      sheet: creatureSheet(sample.sheet),
-      size: sample.look.size ?? 1,
-      color: sample.look.color ?? this.settings.tokenPaletteColors()[0],
-    });
-  }
-
-  /** Keeps a form in the library as a creature that rolls it, named as its NPCs are; Save keeps it. */
-  protected keepForm(form: NpcForm): void {
-    this.addRow({
-      ...this.blank(),
-      name: libraryName(form.rolledName ?? form.label),
-      form: form.form,
-    });
-  }
-
   /** A creature with nothing in it yet, in the first color of the token palette. */
   private blank(): Creature {
     return {
       id: null,
       name: '',
-      sheet: emptyInput(),
+      form: '',
+      description: null,
       size: 1,
       color: this.settings.tokenPaletteColors()[0],
       imageId: null,
-      form: null,
+      source: null,
     };
   }
 
-  /** Adds a creature to the list and opens it. */
-  private addRow(creature: Creature): void {
+  /** Adds a creature to the list and opens it, showing what it makes. */
+  private addRow(creature: Creature): Row {
     const row: Row = { key: `new-${nextKey++}`, creature };
     this.draft.update((rows) => [...rows, row]);
     this.query.set('');
-    this.showSheet(row);
     this.openKey.set(row.key);
+    this.showSample(row);
+    return row;
   }
 
-  protected misfits(creature: Creature): string[] {
-    const { stats, hitPoints, fields } = this.context();
-    return creatureMisfits(creature.sheet, stats, hitPoints, fields ?? []);
-  }
-
-  /** The made-up NPC the open creature's sheet is shown on. */
-  protected previewToken(row: Row): Token {
-    return {
-      id: `creature-${row.key}`,
-      type: 'NPC',
-      label: row.creature.name,
-      description: null,
-      x: 0,
-      y: 0,
-      color: row.creature.color,
-      ownerParticipantId: null,
-      imageId: row.creature.imageId,
-      visionRadius: 0,
-      revealed: true,
-      characterId: `creature-${row.key}`,
-    } as Token;
-  }
-
-  /** Opens the row (showing its sheet, which the panel then loads), or closes it. */
+  /** Opens the row, showing what its form makes, or closes it. */
   protected toggleOpen(row: Row): void {
     if (this.openKey() === row.key) {
       this.openKey.set(null);
       return;
     }
-    this.showSheet(row);
     this.openKey.set(row.key);
+    if (!this.samples().has(row.key)) {
+      this.showSample(row);
+    }
   }
 
-  /** Gives the sheet panel the creature's sheet, as the campaign shows it. */
-  private showSheet(row: Row): void {
-    const id = `creature-${row.key}`;
-    this.preview.show(id, sheetOfInput(row.creature.sheet, id, this.context()));
+  /** Opens a table project's form, rolling a sample of it, or closes it. */
+  protected toggleForm(form: NpcForm): void {
+    const key = `form:${this.formKey(form)}`;
+    if (this.openKey() === key) {
+      this.openKey.set(null);
+      return;
+    }
+    this.openKey.set(key);
+    if (!this.samples().has(key)) {
+      this.rollTableSample(form);
+    }
   }
 
   protected choose(key: string): void {
@@ -1076,13 +1205,6 @@ export class CampaignCreaturesEditor {
     );
   }
 
-  protected describe(key: string, text: string): void {
-    const row = this.draft().find((r) => r.key === key);
-    if (row) {
-      this.patch(key, { sheet: { ...row.creature.sheet, description: text } });
-    }
-  }
-
   /** Uploads a picture chosen from the computer for the creature (pictures are the campaign's at once). */
   protected async uploadPicture(key: string, file: File): Promise<void> {
     try {
@@ -1092,59 +1214,79 @@ export class CampaignCreaturesEditor {
     }
   }
 
-  /** A new creature without a sheet, open to fill in. */
+  /**
+   * A new creature whose form lists the campaign's stats, Total HP and hit locations without values, open in Edit
+   * sheet to fill in.
+   */
   protected addNew(): void {
-    this.addRow(this.blank());
+    const { stats, skills, hitPoints, fields } = this.context();
+    const template = sheetToYaml(
+      'NPC',
+      '',
+      emptySheet('new'),
+      stats,
+      skills,
+      hitPoints,
+      fields ?? [],
+    );
+    const row = this.addRow({ ...this.blank(), form: formParts(template).form });
+    this.editSheet(row);
   }
 
-  /** Opens Edit sheet on the creature's sheet, as the campaign has it. */
+  /** Opens Edit sheet on the creature's form, its cells taking dice. */
   protected editSheet(row: Row): void {
-    const id = `creature-${row.key}`;
+    const read = formSheet(row.creature.form, this.context());
+    if (!read.ok) {
+      return;
+    }
     this.sheetProblems.set([]);
-    this.editing.set({
-      key: row.key,
-      name: row.creature.name,
-      saved: sheetOfInput(row.creature.sheet, id, this.context()),
-      draft: draftOfInput(row.creature.sheet, draftOfSheet(emptySheet(id)), this.context()),
-    });
+    this.editing.set({ key: row.key, name: row.creature.name, read, draft: read.draft });
   }
 
-  /** Done in Edit sheet: the form's values become the creature's sheet. */
+  /** Done in Edit sheet: what changed is written into the creature's form, and what it makes is shown again. */
   protected takeSheet(editing: SheetEditing): void {
-    const sheet = creatureSheet(inputOf(editing.draft, editing.saved, this.context()));
-    this.patch(editing.key, { sheet });
-    this.editing.set(null);
     const row = this.draft().find((r) => r.key === editing.key);
-    if (row) {
-      this.showSheet(row);
+    this.editing.set(null);
+    if (!row) {
+      return;
     }
+    const form = formWithDraft(row.creature.form, editing.draft, this.context());
+    this.patch(editing.key, { form });
+    this.showSample({ ...row, creature: { ...row.creature, form } });
   }
 
   protected revert(): void {
     this.draft.set(
-      this.stored().map((c) => ({ key: c.id ?? `new-${nextKey++}`, creature: copy(c) })),
+      this.stored().map((c) => ({ key: c.id ?? `new-${nextKey++}`, creature: { ...c } })),
     );
     this.chosen.set(new Set());
     this.openKey.set(null);
+    this.samples.set(new Map());
     this.saveRun.error.set(null);
     this.notice.set(null);
   }
 
   protected async save(): Promise<void> {
     const { saved, removed } = this.changes();
-    const clean = saved.map((c) => ({ ...c, name: c.name.trim() }));
-    const done = await this.saveRun.run(
-      () => this.library.save({ saved: clean, removed }),
-      'Could not save the creature library.',
-    );
+    const clean = saved.map((c) => ({
+      ...c,
+      name: c.name.trim(),
+      description: c.description?.trim() || null,
+    }));
+    const done = await this.saveRun.run(async () => {
+      const creatures = await this.library.save({ saved: clean, removed });
+      void this.library.measure(creatures.map((c) => c.form));
+      return creatures;
+    }, 'Could not save the creature library.');
     if (done) {
       this.chosen.set(new Set());
       this.openKey.set(null);
+      this.samples.set(new Map());
       this.notice.set(null);
     }
   }
 
-  /** Puts the creatures in files in the list: a name it has replaces that creature's sheet and look. */
+  /** Puts the creatures in files in the list: a name it has replaces that creature's form and look. */
   protected async upload(files: File[]): Promise<void> {
     if (!files.length) {
       return;
@@ -1172,9 +1314,19 @@ export class CampaignCreaturesEditor {
   }
 
   /**
+   * The table project's form a creature file of before rolled, by its name with or without its extension (ignoring
+   * case), in the first of the campaign's table projects that has it.
+   */
+  private formNamed(name: string): NpcForm | undefined {
+    const wanted = formLabel(name.trim()).toLowerCase();
+    return this.library.forms().find((f) => f.label.toLowerCase() === wanted);
+  }
+
+  /**
    * Puts creatures read from files in the list, uploading their pictures: one with a name the list has replaces its
-   * sheet and look ({@code 'replace'}) or is passed over ({@code 'keep'}); the rest are added while there is room.
-   * The pictures go up first and the list is changed after, as it is then, so what the GM changes meanwhile stays.
+   * form and look ({@code 'replace'}) or is passed over ({@code 'keep'}); the rest are added while there is room. A
+   * file of before that named a table project's form gets a copy of it. The pictures go up first and the list is
+   * changed after, as it is then, so what the GM changes meanwhile stays.
    */
   private async merge(
     incoming: readonly CreatureFile[],
@@ -1220,19 +1372,21 @@ export class CampaignCreaturesEditor {
         continue;
       }
       const before = at >= 0 ? rows[at].creature : null;
-      const form = file.form ? this.formNamed(file.form) : undefined;
-      if (file.form && !form) {
-        ignored.push(`${file.name}: form ${file.form} (not in the campaign's table projects)`);
+      const linked = file.formFile ? this.formNamed(file.formFile) : undefined;
+      if (file.formFile && !linked) {
+        ignored.push(`${file.name}: form ${file.formFile} (not in the campaign's table projects)`);
       }
+      const copied = linked ? this.copyOfForm(linked) : null;
       const creature: Creature = {
         id: before?.id ?? null,
         name: before?.name ?? file.name,
-        sheet: file.sheet,
+        form: copied?.form ?? file.form,
+        description: file.description ?? copied?.description ?? null,
         // A sheet file leaves out size 1, so a file without a size is a creature of 1 square.
         size: file.size ?? 1,
         color: file.color ?? before?.color ?? this.settings.tokenPaletteColors()[0],
         imageId: imageIds.get(file) ?? before?.imageId ?? null,
-        form: form?.form ?? null,
+        source: copied?.source ?? null,
       };
       if (at >= 0) {
         rows[at] = { ...rows[at], creature };
@@ -1246,6 +1400,7 @@ export class CampaignCreaturesEditor {
       a.creature.name.localeCompare(b.creature.name, undefined, { sensitivity: 'base' }),
     );
     this.draft.set(rows);
+    this.samples.set(new Map());
     const names = from.join(', ');
     const left = ignored.length ? ` Left out: ${ignored.join('; ')}.` : '';
     const had = kept ? ` ${kept} already in the library, kept as they are.` : '';
@@ -1257,41 +1412,77 @@ export class CampaignCreaturesEditor {
     this.saveRun.error.set(null);
   }
 
-  /** Offers the creature as a sheet file, with its size and color (a picture goes only in Download library). */
-  protected downloadOne(creature: Creature): void {
-    downloadText(sheetFileName(creature.name), creatureYaml(creature, this.context()));
+  /**
+   * Offers the creature as a sheet file with its look, or with a picture as a ZIP archive of the file and the
+   * picture, as Upload creatures reads them again.
+   */
+  protected async downloadOne(creature: Creature): Promise<void> {
+    if (!creature.imageId) {
+      downloadText(sheetFileName(creature.name), creatureYaml(creature));
+      return;
+    }
+    const pictures = await this.pictures([creature]);
+    downloadBlob(
+      `${safeFileName(creature.name, 'creature')}.zip`,
+      zipBlob(creatureArchive([creature], pictures)),
+    );
   }
 
   /** Offers every creature in the list as a ZIP archive of sheet files, with their pictures beside them. */
   protected async downloadAll(): Promise<void> {
     this.downloading.set(true);
     try {
-      const creatures = this.draft().map((r) => r.creature);
-      const pictures = new Map<string, { bytes: Uint8Array; type: string }>();
-      for (const imageId of new Set(creatures.flatMap((c) => c.imageId ?? []))) {
-        try {
-          const response = await fetch(this.store.imageUrl(imageId));
-          if (response.ok) {
-            const blob = await response.blob();
-            pictures.set(imageId, {
-              bytes: new Uint8Array(await blob.arrayBuffer()),
-              type: blob.type,
-            });
-          }
-        } catch {
-          // A picture that cannot be had is left out; its creature's file still goes in.
-        }
-      }
-      const archive = creatureArchive(creatures, this.context(), pictures);
+      const creatures = this.creatures();
+      const archive = creatureArchive(creatures, await this.pictures(creatures));
       const campaign = this.board()?.sessionName ?? 'campaign';
-      downloadBlob(
-        `${safeFileName(`${campaign} creatures`, 'creatures')}.zip`,
-        new Blob([archive.slice().buffer as ArrayBuffer], { type: 'application/zip' }),
-      );
+      downloadBlob(`${safeFileName(`${campaign} creatures`, 'creatures')}.zip`, zipBlob(archive));
     } finally {
       this.downloading.set(false);
     }
   }
+
+  /** The creatures' pictures, by image id; one that cannot be had is left out (its creature's file still goes). */
+  private async pictures(
+    creatures: readonly Creature[],
+  ): Promise<Map<string, { bytes: Uint8Array; type: string }>> {
+    const pictures = new Map<string, { bytes: Uint8Array; type: string }>();
+    for (const imageId of new Set(creatures.flatMap((c) => c.imageId ?? []))) {
+      try {
+        const response = await fetch(this.store.imageUrl(imageId));
+        if (response.ok) {
+          const blob = await response.blob();
+          pictures.set(imageId, {
+            bytes: new Uint8Array(await blob.arrayBuffer()),
+            type: blob.type,
+          });
+        }
+      } catch {
+        // Left out.
+      }
+    }
+    return pictures;
+  }
+}
+
+/** Why a creature can't have the name, as the server checks it ({@code taken}: the other names, in lower case). */
+function nameProblem(name: string, taken: ReadonlySet<string>): string | null {
+  if (!name) {
+    return 'Every creature needs a name.';
+  }
+  if (name.length > MAX_CREATURE_NAME) {
+    return `${name}: a name has at most ${MAX_CREATURE_NAME} characters.`;
+  }
+  if (endsInNumber(name)) {
+    return `${name}: a creature's name can't end in a number, as the NPCs made from it are numbered.`;
+  }
+  if (taken.has(name.toLowerCase())) {
+    return `There are two creatures called ${name}.`;
+  }
+  return null;
+}
+
+function zipBlob(archive: Uint8Array): Blob {
+  return new Blob([archive.slice().buffer as ArrayBuffer], { type: 'application/zip' });
 }
 
 /** A sheet with nothing on it. */

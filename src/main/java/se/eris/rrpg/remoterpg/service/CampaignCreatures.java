@@ -4,14 +4,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignCreature;
 import se.eris.rrpg.remoterpg.dto.CreatureDto;
-import se.eris.rrpg.remoterpg.dto.CreatureForm;
-import se.eris.rrpg.remoterpg.dto.SheetInput;
+import se.eris.rrpg.remoterpg.dto.CreatureSource;
 import se.eris.rrpg.remoterpg.dto.UpdateCreaturesRequest;
 import se.eris.rrpg.remoterpg.repository.CampaignCreatureRepository;
-import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.store.JsonColumn;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -23,10 +20,10 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * The campaign's creature library: NPCs the GM keeps to add to maps again, each a sheet (or a form of a table project
- * the campaign links to, filled in anew for each NPC) and the look of its tokens. Only the GM sees it, so it is neither
- * in the board snapshot nor in board events; the GM's pages read it when they need it. Tokens made from a creature get
- * copies of its sheet and look.
+ * The campaign's creature library: NPCs the GM keeps to add to maps again, each a form text that every NPC added from it
+ * fills in anew (see {@link CampaignTables#rollForms}), and the look of its tokens. Only the GM sees it, so it is
+ * neither in the board snapshot nor in board events; the GM's pages read it when they need it. Tokens made from a
+ * creature get what its form filled in and copies of its look.
  */
 @Service
 @Transactional
@@ -34,22 +31,18 @@ public class CampaignCreatures {
 
     public static final int MAX_CREATURES = 200;
     public static final int MAX_NAME = 40;
-    /** The most a creature's sheet may take as JSON; a bundled monster takes about 1 KB. */
-    static final int MAX_SHEET_JSON = 64 * 1024;
+    /** The longest form text a creature may have; a bundled monster's takes about 1200 characters. */
+    public static final int MAX_FORM_LENGTH = 20_000;
+    /** The longest form name, as the table projects keep them. */
+    public static final int MAX_SOURCE_FORM = 100;
     /** A name ending in a number, as the tokens made from a creature are numbered ("Orc 3"). */
     private static final Pattern NUMBERED = Pattern.compile(".*\\S\\s+\\d+");
-    private static final SheetInput NO_SHEET = new SheetInput(null, null, null, null, null, null, null, null, null);
-    /** The longest form name, as the table projects keep them. */
-    private static final int MAX_FORM_NAME = 100;
 
     private final CampaignCreatureRepository creatures;
-    private final GameSessionRepository sessions;
     private final BoardAccess access;
 
-    public CampaignCreatures(CampaignCreatureRepository creatures, GameSessionRepository sessions,
-                             BoardAccess access) {
+    public CampaignCreatures(CampaignCreatureRepository creatures, BoardAccess access) {
         this.creatures = creatures;
-        this.sessions = sessions;
         this.access = access;
     }
 
@@ -68,16 +61,14 @@ public class CampaignCreatures {
 
     /**
      * Adds and changes the creatures saved, removes those removed, and returns the library (GM). Creatures neither
-     * saved nor removed stay as they are; a removed one that is gone already is left at that. A creature saved with a
-     * form must name a table project the campaign links to; whether the project has the form is not asked, as it may
-     * change any time (rolling it says).
+     * saved nor removed stay as they are; a removed one that is gone already is left at that. A creature's form is not
+     * checked beyond its length: one that cannot be filled in is saved all the same, and rolling it says what is wrong.
      */
     public List<CreatureDto> update(ParticipantPrincipal actor, UUID sessionId, UpdateCreaturesRequest request) {
         Authorization.requireGm(actor, sessionId);
         if (request == null) {
             throw Errors.badRequest("The changes are required");
         }
-        List<UUID> linked = sessions.require(sessionId).getRules().tablesProjectIds();
         Map<UUID, CampaignCreature> library = new LinkedHashMap<>();
         for (CampaignCreature creature : creatures.findBySessionId(sessionId)) {
             library.put(creature.getId(), creature);
@@ -98,7 +89,7 @@ public class CampaignCreatures {
                     throw Errors.badRequest("Unknown creature");
                 }
             }
-            set(sessionId, creature, dto, linked);
+            set(sessionId, creature, dto);
             library.put(creature.getId(), creature);
             saved.add(creature);
         }
@@ -109,9 +100,9 @@ public class CampaignCreatures {
     }
 
     /**
-     * Adds creatures to a new (imported) campaign, after checking them like an edit; their pictures are the copies. A
-     * creature's form keeps its table project, which the new campaign does not link to (a campaign file leaves the
-     * links out): the GM links it, or picks another, to roll the form again.
+     * Adds creatures to a new (imported) campaign, after checking them like an edit; their pictures are the copies. The
+     * new campaign links to no table project (a campaign file leaves the links out), so a form that rolls tables fails
+     * to roll until the GM links them.
      */
     public void addAll(UUID sessionId, List<CreatureDto> list) {
         List<CampaignCreature> added = new ArrayList<>();
@@ -120,63 +111,72 @@ public class CampaignCreatures {
                 throw Errors.badRequest("Every creature needs a name");
             }
             CampaignCreature creature = new CampaignCreature(sessionId);
-            set(sessionId, creature, dto, null);
+            set(sessionId, creature, dto);
             added.add(creature);
         }
         requireUniqueNames(added);
         creatures.saveAll(added);
     }
 
-    /**
-     * Checks a creature as given and sets it on {@code creature}.
-     *
-     * @param linked the table projects the campaign links to, one of which a form must be of; null: any project
-     */
-    private void set(UUID sessionId, CampaignCreature creature, CreatureDto dto, List<UUID> linked) {
+    /** Checks a creature as given and sets it on {@code creature}. */
+    private void set(UUID sessionId, CampaignCreature creature, CreatureDto dto) {
         String name = ListNoun.CREATURE.checked(dto.name(), MAX_NAME, null);
         if (NUMBERED.matcher(name).matches()) {
             throw Errors.badRequest("A creature's name can't end in a number (" + name
                     + "): the PCs and NPCs made from it are numbered");
         }
-        SheetInput sheet = dto.sheet() == null ? NO_SHEET : dto.sheet();
-        SheetImporter.requireSize(sheet);
-        if (JsonColumn.SHEET_INPUT.write(sheet).length() > MAX_SHEET_JSON) {
-            throw Errors.badRequest("The sheet of " + name + " is too large for the creature library");
+        if (dto.form() == null) {
+            throw Errors.badRequest("The form of " + name + " is missing");
         }
+        if (dto.form().length() > MAX_FORM_LENGTH) {
+            throw Errors.badRequest("The form of %s is longer than %d characters".formatted(name, MAX_FORM_LENGTH));
+        }
+        String description = description(name, dto.description());
+        CreatureSource source = source(name, dto.source());
         double size = BoardValidation.tokenSize(dto.size(), creature.getSize());
         BoardValidation.requireColor(dto.color());
         access.requireImageOrNone(sessionId, dto.imageId());
-        CreatureForm form = form(name, dto.form(), linked);
         creature.setName(name);
-        creature.setSheet(sheet);
+        creature.setForm(dto.form());
+        creature.setDescription(description);
         creature.setSize(size);
         creature.setColor(dto.color());
         creature.setImageId(dto.imageId());
-        creature.setForm(form);
+        creature.setSource(source);
     }
 
     /**
-     * The form of the creature called {@code name} as given, its name stripped: it needs a project, one of
-     * {@code linked} unless that is null, and a name a form may have. Null for none.
+     * The description of the creature called {@code name} as given, stripped as a token's is; null when it is null or
+     * blank, as each NPC then has the one its form gives.
      */
-    private static CreatureForm form(String name, CreatureForm form, List<UUID> linked) {
-        if (form == null) {
+    private static String description(String name, String description) {
+        if (description == null || description.isBlank()) {
             return null;
         }
-        if (form.projectId() == null) {
-            throw Errors.badRequest("The form of " + name + " needs its table project");
+        String stripped = description.strip();
+        if (stripped.length() > BoardValidation.MAX_DESCRIPTION) {
+            throw Errors.badRequest("The description of %s is longer than %d characters"
+                    .formatted(name, BoardValidation.MAX_DESCRIPTION));
         }
-        String formName = form.name() == null ? "" : form.name().strip();
-        if (formName.isEmpty()) {
-            throw Errors.badRequest("The form of " + name + " needs a name");
+        return stripped;
+    }
+
+    /**
+     * Where the creature called {@code name} was copied from, as given, its form name stripped: it needs both the
+     * project and a form name a table project may have. Null for none.
+     */
+    private static CreatureSource source(String name, CreatureSource source) {
+        if (source == null) {
+            return null;
         }
-        if (formName.length() > MAX_FORM_NAME) {
-            throw Errors.badRequest("A form name has at most %d characters".formatted(MAX_FORM_NAME));
+        String form = source.name() == null ? "" : source.name().strip();
+        if (source.projectId() == null || form.isEmpty()) {
+            throw Errors.badRequest("Where " + name + " was copied from needs both the table project and the form");
         }
-        if (linked != null && !linked.contains(form.projectId())) {
-            throw Errors.badRequest("Link the table project of the form of " + name + " to the campaign first");
+        if (form.length() > MAX_SOURCE_FORM) {
+            throw Errors.badRequest("A form name has at most %d characters".formatted(MAX_SOURCE_FORM));
         }
-        return new CreatureForm(form.projectId(), formName);
+        return new CreatureSource(source.projectId(), form);
     }
 
     /** At most {@link #MAX_CREATURES}, no two with the same name (ignoring case). */

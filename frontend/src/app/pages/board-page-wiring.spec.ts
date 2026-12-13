@@ -288,11 +288,12 @@ describe('BoardPage wiring', () => {
     const orc = {
       id: 'c1',
       name: 'Orc',
-      sheet: { stats: {}, skills: {}, hp: { total: null, locations: {} } },
+      form: '',
+      description: null,
       size: 1,
       color: '#000000',
       imageId: null,
-      form: null,
+      source: null,
     };
     const saved: unknown[] = [];
     const { fixture, root, dialogs, confirm } = await setup({

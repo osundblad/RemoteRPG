@@ -279,7 +279,7 @@ export class BoardActions {
   }
 
   /** Puts a new PC or NPC (or one per number of a range in its name) in the middle of the view. */
-  addToken(token: NewToken): Promise<void> {
+  addToken(token: NewToken): Promise<string[]> {
     return this.tokens.addToken(token);
   }
 

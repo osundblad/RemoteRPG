@@ -28,7 +28,7 @@ import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.domain.WallCap;
 import se.eris.rrpg.remoterpg.domain.WallThickness;
-import se.eris.rrpg.remoterpg.dto.CreatureForm;
+import se.eris.rrpg.remoterpg.dto.CreatureSource;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto.Box;
 import se.eris.rrpg.remoterpg.store.Kind.Policy;
 import se.eris.rrpg.remoterpg.store.Rows.CampaignCreatureRow;
@@ -215,21 +215,23 @@ public final class Kinds {
             RowTable.of("campaign_creature", CampaignCreatureRow.class, "id"), List.of(), Policy.IMMEDIATE,
             "session_id", "session_id", CampaignCreature::getId, CampaignCreature::getSessionId,
             CampaignCreature::getSessionId,
-            c -> Stored.of(new CampaignCreatureRow(c.getId(), c.getSessionId(), c.getName(),
-                    JsonColumn.SHEET_INPUT.write(c.getSheet()), c.getSize(), c.getColor(), c.getImageId(),
-                    c.getForm() == null ? null : c.getForm().projectId(),
-                    c.getForm() == null ? null : c.getForm().name())),
+            c -> Stored.of(new CampaignCreatureRow(c.getId(), c.getSessionId(), c.getName(), c.getForm(),
+                    c.getDescription(), c.getSize(), c.getColor(), c.getImageId(),
+                    c.getSource() == null ? null : c.getSource().projectId(),
+                    c.getSource() == null ? null : c.getSource().name())),
             stored -> {
                 CampaignCreatureRow row = (CampaignCreatureRow) stored.row();
                 CampaignCreature c = new CampaignCreature();
                 c.setId(row.id());
                 c.setSessionId(row.sessionId());
                 c.setName(row.name());
-                c.setSheet(JsonColumn.SHEET_INPUT.read(row.sheet()));
+                c.setForm(row.form());
+                c.setDescription(row.description());
                 c.setSize(row.size());
                 c.setColor(row.color());
                 c.setImageId(row.imageId());
-                c.setForm(row.formProjectId() == null ? null : new CreatureForm(row.formProjectId(), row.formName()));
+                c.setSource(row.sourceProjectId() == null ? null
+                        : new CreatureSource(row.sourceProjectId(), row.sourceForm()));
                 return c;
             });
 
