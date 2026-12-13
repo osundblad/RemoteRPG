@@ -39,10 +39,10 @@ describe('TokenMenu', () => {
   it('saves the NPC to the creature library, under its reveal choice', () => {
     const { root, item, chosen, closed } = create();
     expect([...root.querySelectorAll('[role=menuitem]')].map((b) => b.textContent?.trim())).toEqual(
-      ['Show to players', 'Save to library'],
+      ['Show to players', 'Save to campaign'],
     );
-    expect(item('Save to library')!.title).toContain('Campaign › Creatures');
-    item('Save to library')!.click();
+    expect(item('Save to campaign')!.title).toContain('Campaign › Creatures');
+    item('Save to campaign')!.click();
     expect(chosen).toEqual(['library']);
     expect(closed()).toBe(1);
   });

@@ -164,7 +164,7 @@ export function usedBy(uses: readonly PictureUse[]): string {
     [objects, 'object'],
     [count('FLOOR'), 'floor'],
     [count('HANDOUT'), 'handout'],
-    [count('CREATURE'), 'library creature'],
+    [count('CREATURE'), 'campaign creature'],
   ]
     .filter(([n]) => (n as number) > 0)
     .map(([n, word]) => counted(n as number, word as string));
@@ -246,7 +246,7 @@ export function useGroups(uses: readonly PictureUse[]): UseGroup[] {
   const creatures = uses.filter((use) => use.kind === 'CREATURE');
   if (creatures.length > 0) {
     groups.push({
-      title: creatures.length === 1 ? 'Library creature' : 'Library creatures',
+      title: creatures.length === 1 ? 'Campaign creature' : 'Campaign creatures',
       hidden: false,
       lines: [names(creatures)],
     });

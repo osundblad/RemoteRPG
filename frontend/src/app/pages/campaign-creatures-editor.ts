@@ -161,7 +161,7 @@ let nextKey = 0;
             type="button"
             class="small"
             [disabled]="!someChosen()"
-            [title]="'Take the creatures ticked off the library (Save keeps it)'"
+            [title]="'Take the creatures ticked out of the campaign (Save keeps it)'"
             (click)="deleteChosen()"
           >
             <app-icon name="trash" [size]="14" /> Delete
@@ -355,7 +355,7 @@ let nextKey = 0;
           accept=".yaml,.yml,.zip,application/yaml,text/yaml,application/zip"
           [multiple]="true"
           fileInputName="creatureFile"
-          title="Add the creatures in sheet files and forms (YAML), or in ZIP archives of them with their pictures; one with a name the library has replaces it"
+          title="Add the creatures in sheet files and forms (YAML), or in ZIP archives of them with their pictures; one with a name the campaign has replaces it"
           (picked)="upload($event)"
         >
           <app-icon name="import" [size]="14" /> Upload creatures
@@ -364,7 +364,7 @@ let nextKey = 0;
           <button
             type="button"
             class="small"
-            title="Add the monsters that come with RemoteRPG for Drakar & Demoner, those the library does not have yet"
+            title="Add the monsters that come with RemoteRPG for Drakar & Demoner, those the campaign does not have yet"
             (click)="addBundled()"
           >
             Add Drakar &amp; Demoner creatures
@@ -509,7 +509,7 @@ let nextKey = 0;
         [disabled]="!draft().length || downloading()"
         (click)="downloadAll()"
       >
-        {{ downloading() ? 'Downloading...' : 'Download library' }}
+        {{ downloading() ? 'Downloading...' : 'Download creatures' }}
       </button>
     </app-save-bar>
 
@@ -1451,7 +1451,7 @@ export class CampaignCreaturesEditor {
     this.samples.set(new Map());
     const names = from.join(', ');
     const left = ignored.length ? ` Left out: ${ignored.join('; ')}.` : '';
-    const had = kept ? ` ${kept} already in the library, kept as they are.` : '';
+    const had = kept ? ` ${kept} already in the campaign, kept as they are.` : '';
     this.notices.show(
       ignored.length ? 'warning' : 'info',
       added || replaced

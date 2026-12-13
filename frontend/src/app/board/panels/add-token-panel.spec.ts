@@ -500,7 +500,7 @@ describe('AddTokenPanel', () => {
           li.querySelector('.name')?.textContent?.trim(),
         );
       const book = () =>
-        root.querySelector('button[aria-label="Creature library"]') as HTMLButtonElement | null;
+        root.querySelector('button[aria-label="Creatures"]') as HTMLButtonElement | null;
       const openBook = () => {
         if (!root.querySelector('[role=listbox]')) {
           book()!.click();

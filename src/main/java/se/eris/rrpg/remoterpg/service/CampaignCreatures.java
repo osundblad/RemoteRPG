@@ -188,7 +188,7 @@ public class CampaignCreatures {
             count++;
         }
         if (count > MAX_CREATURES) {
-            throw Errors.badRequest("The creature library can hold at most " + MAX_CREATURES + " creatures");
+            throw Errors.badRequest("A campaign can hold at most " + MAX_CREATURES + " creatures");
         }
     }
 }

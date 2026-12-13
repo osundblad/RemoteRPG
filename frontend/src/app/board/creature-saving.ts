@@ -88,7 +88,7 @@ export class CreatureSaving {
   }
 
   private saved(name: string): void {
-    this.notices.success(`Saved ${name} to the creature library (Campaign › Creatures).`);
+    this.notices.success(`Saved ${name} to the campaign (Campaign › Creatures).`);
   }
 
   /** The token as a creature: its sheet written as a sheet file, as Download gives it, without experience. */
