@@ -301,7 +301,10 @@ export interface NewTokenStart {
           <p class="problem" role="alert">
             {{ problem.text }}
             @if (problem.table) {
-              <a class="button small" [routerLink]="['/generator', problem.table.projectId]"
+              <a
+                class="button small"
+                [routerLink]="['/generator', problem.table.projectId]"
+                [queryParams]="{ open: problem.table.name }"
                 >Edit in Tables</a
               >
             } @else if (problem.creatureId) {

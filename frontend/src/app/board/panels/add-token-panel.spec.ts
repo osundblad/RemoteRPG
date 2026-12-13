@@ -909,7 +909,9 @@ describe('AddTokenPanel', () => {
         pickForm(broken, 'bandit');
         await broken.settle();
         expect(broken.alert()?.textContent).toContain('bandit did not make a sheet:');
-        expect(broken.alert()?.querySelector('a')?.getAttribute('href')).toBe('/generator/p1');
+        expect(broken.alert()?.querySelector('a')?.getAttribute('href')).toBe(
+          '/generator/p1?open=bandit.yaml',
+        );
         broken.add();
         await broken.settle();
         expect(broken.emitted).toEqual([]);

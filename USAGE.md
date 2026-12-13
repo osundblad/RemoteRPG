@@ -874,13 +874,15 @@ it is fixed.
 A table project's form shows the name it gives its NPCs, then the form's name and project (`orch normal · Drakar &
 Demoner`), and `in campaign as Orch` when a creature was copied from it. Picking one empties **Name**: left empty,
 each NPC is named as the form names it, or type a name for them all. Picking it also rolls a sample, which shows what
-is wrong with the form, if anything (with **Edit in Tables** to fix it), and takes the size and color the form gives.
+is wrong with the form, if anything (with **Edit in Tables**, which opens the form on the Tables page, to fix it), and
+takes the size and color the form gives.
 Only the list picks a form, never typing its name. The bundled Drakar & Demoner forms **orch normal** and **orch
 ledare** roll an Orch and an Orchledare.
 
 **Campaign › Creatures** has two lists, and one search box for both. **Campaign creatures** lists the library by
 name, each with its picture, its die when it rolls, its line, and **Doesn't fit** when its form has something the
-campaign doesn't (or **Problem** when it can't be rolled; the reason shows on hover). Click a creature to open it:
+campaign doesn't (or **Problem** when it can't be rolled; the reason shows on hover). Click a creature (the arrow
+before it points down while it is open) to open it, and again to close it:
 change its name, size, picture, color and description (left empty, each NPC has the description its form rolls), and
 its form, as text with numbered lines beside a sample of what it makes. **Roll a sample**, then **Roll again**, or
 Ctrl+Enter (Cmd+Enter on a Mac) in the text, rolls it once on the campaign's table projects; a problem names its line
@@ -900,12 +902,14 @@ every creature as such a ZIP archive, to upload again here or in another campaig
 **Add Drakar & Demoner creatures** adds the monsters that come with RemoteRPG (those the library does not have yet).
 Nothing is kept until **Save**; Save sends only what changed, so a creature saved from the board meanwhile stays.
 
-**From table projects** lists the NPC forms of the campaign's table projects (or says how to get some). Open one to
-see a sample of it on the campaign's sheet, and **Roll again**. **Copy to campaign** makes a creature of it: a copy of
-its text, its name and look taken out into the creature's own fields, which changes to the project later leave as it
-is; when the library has a creature of that name, a dialog offers to **Replace** that creature's form (keeping its
-name and picture), **Copy as…** another name, or **Cancel**. **Save this one to library** keeps the sample instead, as
-a creature with its values, the same each time. **Edit in Tables** opens the form's project. A creature that should
+**From table projects** lists the NPC forms of the campaign's table projects (or says how to get some). **Copy to
+campaign**, on each form's row, makes a creature of it without opening the form: a copy of its text, its name and look
+taken out into the creature's own fields, which changes to the project later leave as it is. The copy opens under
+**Campaign creatures**, with the cursor in its name, to change it there. When the library has a creature of that name,
+a dialog offers to **Replace** that creature's form (keeping its name and picture), **Copy as…** another name, or
+**Cancel**. Open a form to see a sample of it on the campaign's sheet, and **Roll again**; **Save this one to
+library** keeps the sample, as a creature with its values, the same each time. **Edit in Tables** opens the form
+itself on the Tables page, where a change reaches every campaign that links the project. A creature that should
 always be the same is a form without dice: write it under **Campaign creatures**.
 
 A sheet file gives the look of new tokens and creatures made from it after its name, all optional:
