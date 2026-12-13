@@ -4,26 +4,43 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.dto.CampaignTablesProjectDto;
+import se.eris.rrpg.remoterpg.dto.CreatureRollDto;
+import se.eris.rrpg.remoterpg.dto.CreatureRollRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormRollRequest;
+import se.eris.rrpg.remoterpg.generator.FormFiller;
+import se.eris.rrpg.remoterpg.generator.engine.BasicEvaluator;
+import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
+import se.eris.rrpg.remoterpg.generator.engine.MissingTableException;
+import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
+import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 /**
  * The table projects a campaign links to (its rules' {@code tablesProjectIds}, which its derived values roll on), as
  * its GMs use them: linking a project gives every GM of the campaign the use of its tables and forms, whoever owns it
- * and whether it is public or not, as the derived values roll on it for anybody. The library creatures that roll a form
- * roll it here.
+ * and whether it is public or not, as the derived values roll on it for anybody. The creature library's forms are
+ * filled in here, on the tables of all the linked projects together.
  */
 @Service
 public class CampaignTables {
 
+    /** The most form texts one request fills in: a whole creature library. */
+    public static final int MAX_ROLLED_FORMS = CampaignCreatures.MAX_CREATURES;
+    /** The most times one request fills in each form text. */
+    public static final int MAX_ROLL_TIMES = 100;
+    /** The most texts one request fills in, all its forms' times together. */
+    public static final int MAX_ROLLS = 4_000;
+
     private final GameSessionRepository sessions;
     private final GeneratorService generator;
     private final GeneratorRolls rolls;
+    private final Evaluator evaluator = new BasicEvaluator();
 
     public CampaignTables(GameSessionRepository sessions, GeneratorService generator, GeneratorRolls rolls) {
         this.sessions = sessions;
@@ -54,6 +71,100 @@ public class CampaignTables {
             throw Errors.notFound("The campaign does not link to that table project");
         }
         return rolls.rollLinkedForm(projectId, name, request);
+    }
+
+    /**
+     * GM: each form text (a creature's, see {@link CampaignCreatures}) filled in {@code times} times, each time with
+     * rolls of its own, on the tables of the projects the campaign links to (of tables with the same name, the one of
+     * the project first in the campaign's list, as the derived values roll them). A text that cannot be filled in gets
+     * what is wrong with it, said with the line of the tag or expression that failed when there is one, and the others
+     * are filled in all the same; only the request's own limits, its time and what it makes in all
+     * ({@link RollBudget.Output}, shared by all its texts), refuse it whole. No transaction is held while the texts are
+     * filled in.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public List<CreatureRollDto> rollForms(ParticipantPrincipal actor, UUID sessionId, CreatureRollRequest request) {
+        Authorization.requireGm(actor, sessionId);
+        List<String> forms = request == null || request.forms() == null ? List.of() : request.forms();
+        if (forms.isEmpty() || forms.size() > MAX_ROLLED_FORMS) {
+            throw Errors.badRequest("Roll 1 to %d forms at once".formatted(MAX_ROLLED_FORMS));
+        }
+        int times = request.times() == null ? 1 : request.times();
+        if (times < 1 || times > MAX_ROLL_TIMES) {
+            throw Errors.badRequest("Roll 1 to %d times".formatted(MAX_ROLL_TIMES));
+        }
+        if (forms.size() * times > MAX_ROLLS) {
+            throw Errors.badRequest("Roll at most %d forms in all: fewer forms, or fewer times".formatted(MAX_ROLLS));
+        }
+        for (String form : forms) {
+            if (form == null) {
+                throw Errors.badRequest("Every form needs its text");
+            }
+            if (form.length() > CampaignCreatures.MAX_FORM_LENGTH) {
+                throw Errors.badRequest("A form has at most %d characters".formatted(CampaignCreatures.MAX_FORM_LENGTH));
+            }
+        }
+        LinkedTables tables = linkedTables(linked(sessionId));
+        // Every tag of every text, each time it is filled in, draws on one budget: a request has a bound however it is
+        // made.
+        RollBudget.Output output = new RollBudget.Output();
+        List<CreatureRollDto> results = new ArrayList<>(forms.size());
+        for (int i = 0; i < forms.size(); i++) {
+            results.add(fill(forms.get(i), times, tables, output, "form " + (i + 1)));
+        }
+        return results;
+    }
+
+    /** The form text filled in {@code times} times, or what is wrong with it; {@code what} names it in a limit's error. */
+    private CreatureRollDto fill(String form, int times, LinkedTables tables, RollBudget.Output output, String what) {
+        List<String> filled = new ArrayList<>(times);
+        try {
+            for (int i = 0; i < times; i++) {
+                String text = FormFiller.fill(form, tables.list(), evaluator, output);
+                output.spend(what, text.length());
+                filled.add(text);
+            }
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            if (e instanceof RollBudget.RollTooLargeException && output.exhausted()) {
+                throw Errors.badRequest(e.getMessage());
+            }
+            return CreatureRollDto.failed(problem(e, tables));
+        }
+        return CreatureRollDto.rolled(filled);
+    }
+
+    /** What is wrong with a text, as {@code e} says, and on which line when it says. */
+    private static String problem(Throwable e, LinkedTables tables) {
+        if (e instanceof FormFiller.LineException line) {
+            return "Line %d: %s".formatted(line.line(), problem(line.getCause(), tables));
+        }
+        return e instanceof MissingTableException missing ? tables.missing(missing.getTableName()) : e.getMessage();
+    }
+
+    /**
+     * The tables of the linked projects, to fill in forms with; none when the campaign links to none, or they cannot
+     * be read (a project is gone, or a table needs fixing), which {@code unavailable} then says.
+     */
+    private LinkedTables linkedTables(List<UUID> linked) {
+        if (linked.isEmpty()) {
+            return new LinkedTables(List.of(), "the campaign links to no table project");
+        }
+        try {
+            return new LinkedTables(rolls.tablesOf(linked), null);
+        } catch (IllegalArgumentException e) {
+            return new LinkedTables(List.of(), "the campaign's table projects can't be rolled on (" + e.getMessage()
+                    + ")");
+        }
+    }
+
+    /** The tables to fill in forms with, and why there are none when they cannot be had (null: they are all there). */
+    private record LinkedTables(List<Table> list, String unavailable) {
+
+        /** What a form that rolls the table {@code table}, which is not among them, is told. */
+        String missing(String table) {
+            return unavailable == null ? "No table %s in the campaign's table projects".formatted(table)
+                    : "No table %s: %s".formatted(table, unavailable);
+        }
     }
 
     private List<UUID> linked(UUID sessionId) {

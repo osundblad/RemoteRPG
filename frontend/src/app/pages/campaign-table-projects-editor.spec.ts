@@ -6,8 +6,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardStore } from '../../testing/board-store';
 import { CreatureLibrary } from '../core/creature-library';
 import { GeneratorApiService } from '../core/generator-api.service';
-import { CampaignStat, CampaignTableProject, DerivedValue } from '../core/models';
-import { CampaignTableProjectsEditor, shadowedTables } from './campaign-table-projects-editor';
+import { CampaignStat, CampaignTableProject, Creature, DerivedValue } from '../core/models';
+import {
+  CampaignTableProjectsEditor,
+  rollsTable,
+  shadowedTables,
+  unrolledCreatures,
+} from './campaign-table-projects-editor';
 
 const str: CampaignStat = { id: 's1', name: 'Strength', abbreviation: 'STR' };
 
@@ -44,6 +49,41 @@ describe('shadowedTables', () => {
   });
 });
 
+/** A creature of the campaign whose form is this text. */
+const creature = (name: string, form: string) => ({ name, form }) as Creature;
+
+describe('unrolledCreatures', () => {
+  const linked = [
+    project('p1', 'Drakar & Demoner', ['vapen', 'namn']),
+    project('p2', 'Husregler', ['namn']),
+    project('p3', null, ['loot']),
+  ];
+  const orch = creature('Orch', 'name: $[namn]\nweapons:\n  $[vapen.gear ras:orch]\n');
+  const bandit = creature('Bandit', 'name: $[namn]\n');
+  const rich = creature('Rich', 'gold: $[loot]\n$[vapenlös]\n');
+
+  it('names the creatures that roll tables only the projects taken off the list have', () => {
+    expect(unrolledCreatures(linked, ['p1', 'p2', 'p3'], [orch, bandit, rich])).toEqual([]);
+    // Bandit's names still come from Husregler; the table vapenlös is not vapen.
+    expect(unrolledCreatures(linked, ['p2'], [orch, bandit, rich])).toEqual([
+      { project: 'Drakar & Demoner', creatures: ['Orch'] },
+      { project: 'a project that is gone', creatures: ['Rich'] },
+    ]);
+    expect(unrolledCreatures(linked, [], [orch, bandit])).toEqual([
+      { project: 'Drakar & Demoner', creatures: ['Orch', 'Bandit'] },
+      { project: 'Husregler', creatures: ['Orch', 'Bandit'] },
+    ]);
+  });
+
+  it('tells a table rolled from one whose name starts the same', () => {
+    expect(rollsTable('$[ vapen ras:orch]', 'vapen')).toBe(true);
+    expect(rollsTable('$[vapen]', 'vapen')).toBe(true);
+    expect(rollsTable('$[vapen.gear]', 'vapen')).toBe(true);
+    expect(rollsTable('$[vapenlös]', 'vapen')).toBe(false);
+    expect(rollsTable('vapen', 'vapen')).toBe(false);
+  });
+});
+
 describe('CampaignTableProjectsEditor', () => {
   let saveCampaignStats: ReturnType<typeof vi.fn>;
 
@@ -55,11 +95,20 @@ describe('CampaignTableProjectsEditor', () => {
     tablesProjectIds: string[] = [],
     derivedValues: DerivedValue[] = [],
     linked: CampaignTableProject[] = [],
+    creatures: Creature[] = [],
   ) {
     const board = signal({ stats: [str], derivedValues, tablesProjectIds });
+    const read = signal<Creature[]>([]);
     const library = {
       projects: signal(linked),
       loadProjects: vi.fn(async () => linked),
+      creatures: read,
+      loaded: signal(false),
+      load: vi.fn(async () => {
+        read.set(creatures);
+        library.loaded.set(true);
+        return creatures;
+      }),
     };
     TestBed.configureTestingModule({
       providers: [
@@ -202,6 +251,33 @@ describe('CampaignTableProjectsEditor', () => {
     button('Remove Drakar & Demoner').click();
     fixture.detectChanges();
     expect(warning()).toBeUndefined();
+  });
+
+  it('warns of the creatures that roll tables of a project taken off the list, reading them first', async () => {
+    const linked = [project('p1', 'Drakar & Demoner', ['namn']), project('p2', 'Husregler', [])];
+    const { root, click, library, button } = create(['p1', 'p2'], [], linked, [
+      creature('Orch', 'name: $[namn]\n'),
+      creature('Bandit', 'name: $[namn]\n'),
+      creature('Troll', 'name: $[namn]\n'),
+      creature('Wolf', 'hp:\n  total: 9\n'),
+    ]);
+    const warnings = () =>
+      [...root.querySelectorAll('[role=status]')].map((p) =>
+        p.textContent?.replace(/\s+/g, ' ').trim(),
+      );
+    expect(warnings()).toEqual([]);
+    expect(library.load).not.toHaveBeenCalled();
+
+    await click('Remove Husregler');
+    expect(warnings()).toEqual([]);
+    await click('Remove Drakar & Demoner');
+    expect(library.load).toHaveBeenCalledTimes(1); // read once
+    expect(warnings()).toEqual([
+      "⚠ Orch and 2 other creatures roll tables of Drakar & Demoner, and can't be rolled or added from + NPC without it.",
+    ]);
+    await click('Revert');
+    expect(warnings()).toEqual([]);
+    expect(button('Revert')).toBeDefined();
   });
 
   it('shows why the server refused the projects', async () => {

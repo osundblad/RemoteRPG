@@ -20,7 +20,7 @@ import { cleanGear } from '../../../ui/gear-editor';
  */
 export interface SheetDraft {
   stats: Record<string, string>;
-  skills: { name: string; value: string; experience: string; held: string }[];
+  skills: SkillDraft[];
   total: string;
   locations: Record<string, string>;
   totalAp: string;
@@ -32,6 +32,20 @@ export interface SheetDraft {
   description: string;
   /** The attributes' values by key, as typed or chosen; empty means not set. */
   fields: Record<string, string>;
+}
+
+/**
+ * A skill as the form shows it. A creature's form text (see core/creature-form) also says which entry of the text the
+ * row came from ({@code origin}), and why its name or value can only be changed in the text, when it can't here.
+ */
+export interface SkillDraft {
+  name: string;
+  value: string;
+  experience: string;
+  held: string;
+  origin?: number;
+  nameLock?: string;
+  valueLock?: string;
 }
 
 /** What the form's values are read against: the campaign's stats and hit points, and who fills the form in. */

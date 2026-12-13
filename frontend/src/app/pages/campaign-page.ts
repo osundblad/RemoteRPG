@@ -15,7 +15,7 @@ import { CampaignNameEditor } from './campaign-name-editor';
 import { CampaignPictureEditor } from './campaign-picture-editor';
 import { CampaignPicturesLink } from './pictures/campaign-pictures-link';
 import { CampaignSettingsFile } from './campaign-settings-file';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CampaignSkillsEditor } from './campaign-skills-editor';
 import { CampaignStatesEditor } from './campaign-states-editor';
 import { CampaignStatsEditor } from './campaign-stats-editor';
@@ -474,8 +474,15 @@ export class CampaignPage implements HasUnsavedChanges {
     }
     return settings.stoppedAt ? 'stopped' : settings.connected ? 'connected' : 'none';
   });
-  /** The sections that are open. */
-  protected readonly open = signal<ReadonlySet<Fold>>(new Set(storedOpen()));
+  /** The sections that are open; Creatures too when the page is opened for a creature (+ NPC's Edit link). */
+  protected readonly open = signal<ReadonlySet<Fold>>(
+    new Set([
+      ...storedOpen(),
+      ...(inject(ActivatedRoute, { optional: true })?.snapshot.queryParamMap.has('creature')
+        ? (['creatures'] as const)
+        : []),
+    ]),
+  );
   private readonly drafts = inject(UnsavedDrafts, { self: true });
 
   constructor() {

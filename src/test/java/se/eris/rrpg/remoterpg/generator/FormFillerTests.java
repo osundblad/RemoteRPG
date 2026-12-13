@@ -354,6 +354,37 @@ class FormFillerTests {
         assertThat(problems.getLast()).startsWith("Line 50000: ");
     }
 
+    /**
+     * A tag or expression that cannot be filled in fails with its line, its own error kept as the cause, whose message
+     * the failure has, so that a caller may say where it is or leave it out.
+     */
+    @Test
+    void aTagOrExpressionThatFails_failsWithItsLine_andItsOwnMessage() {
+        BiFunction<FormFiller.Roll, VariableContext, RollResult> wolvesMissing = (roll, variables) -> {
+            if (roll.table().equals("wolves")) {
+                throw new IllegalStateException("No wolves");
+            }
+            return RollResult.of(roll.table());
+        };
+        BiFunction<String, VariableContext, String> dice =
+                (expression, context) -> DiceExpression.evaluate(expression, range -> range, context);
+
+        assertThatThrownBy(() -> FormFiller.fill("name: Pack $[pack]\n\nsize: $[wolves]", wolvesMissing, dice))
+                .isInstanceOfSatisfying(FormFiller.LineException.class, e -> {
+                    assertThat(e.line()).isEqualTo(3);
+                    assertThat(e).hasMessage("No wolves").cause().isInstanceOf(IllegalStateException.class);
+                });
+        assertThatThrownBy(() -> FormFiller.fill("name: Pack\nhp: ${nd(3,}\n", wolvesMissing, dice))
+                .isInstanceOfSatisfying(FormFiller.LineException.class, e -> {
+                    assertThat(e.line()).isEqualTo(2);
+                    assertThat(e.getCause()).isInstanceOf(IllegalArgumentException.class)
+                            .hasMessage(e.getMessage());
+                });
+        // A tag that waits for a variable set on a later line, and fails once it has it, still says its own line.
+        assertThatThrownBy(() -> FormFiller.fill("a: $[wolves n=$late]\nb: ${late=2}", wolvesMissing, dice))
+                .isInstanceOfSatisfying(FormFiller.LineException.class, e -> assertThat(e.line()).isEqualTo(1));
+    }
+
     @Test
     void theLinesOfManyPlaces_areFoundReadingEachCharacterOnce() {
         String text = "$[]\n".repeat(50_000);

@@ -396,4 +396,67 @@ describe('CharacterSheetForm', () => {
       expect(node('sk').style.flex).toBe('0 0 300px');
     });
   });
+
+  describe('with dice, for a creature', () => {
+    const lock = 'A formula: change it in the text';
+    function dice() {
+      const fixture = TestBed.createComponent(CharacterSheetForm);
+      fixture.componentRef.setInput('draft', {
+        ...draft,
+        stats: { s1: '3T6' },
+        total: '${ceil(fys/2)}',
+        skills: [
+          {
+            name: '$[weapon]',
+            value: '${$str*3}',
+            experience: '',
+            held: '',
+            origin: '$[weapon]',
+            nameLock: 'Rolled from a table: change it in the text',
+            valueLock: lock,
+          },
+        ],
+        description: 'Smelly',
+      });
+      fixture.componentRef.setInput('stats', stats);
+      fixture.componentRef.setInput('hitPoints', hitPoints);
+      fixture.componentRef.setInput('dice', true);
+      fixture.componentRef.setInput('locks', new Map([['total', lock]]));
+      fixture.componentRef.setInput('rolledWeapons', ['$[weapon.gear]']);
+      fixture.detectChanges();
+      const el: HTMLElement = fixture.nativeElement;
+      const drafts: SheetDraft[] = [];
+      const problems: string[][] = [];
+      fixture.componentInstance.draft.subscribe((d) => drafts.push(d));
+      fixture.componentInstance.problems.subscribe((p) => problems.push(p));
+      return { fixture, el, drafts, problems };
+    }
+
+    it('takes dice in the number cells, greying those its text sets with a formula or a table', () => {
+      const { el, drafts, fixture } = dice();
+      const strength = el.querySelector('input[aria-label="Strength"]') as HTMLInputElement;
+      expect(strength.type).toBe('text');
+      expect(strength.title).toBe('A number, or dice such as 3T6 or 2T6+3');
+      strength.value = '2T6+3';
+      strength.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(drafts.at(-1)!.stats).toEqual({ s1: '2T6+3' });
+
+      const total = el.querySelector('input[aria-label="Max HP of Total HP"]') as HTMLInputElement;
+      expect(total.readOnly).toBe(true);
+      expect(total.title).toBe(`\${ceil(fys/2)}\n${lock}`);
+      const name = el.querySelector('input.name-field') as HTMLInputElement;
+      const value = el.querySelector('input.value-field') as HTMLInputElement;
+      expect([name.readOnly, value.readOnly]).toEqual([true, true]);
+      expect(name.title).toBe('Rolled from a table: change it in the text');
+    });
+
+    it('lists what is rolled into the gear, and leaves the description to the creature', () => {
+      const { el } = dice();
+      const rolled = el.querySelector('ul.rolled[aria-label="Rolled weapons"]');
+      expect(rolled?.querySelector('code')?.textContent).toBe('$[weapon.gear]');
+      expect(el.querySelector('ul.rolled[aria-label="Rolled gear"]')).toBeNull();
+      expect(el.querySelector('textarea')).toBeNull();
+    });
+  });
 });

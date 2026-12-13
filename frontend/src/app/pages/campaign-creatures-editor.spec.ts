@@ -4,20 +4,21 @@ import dragonbaneSettings from '../../../../src/test/resources/data/Drakar & Dem
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardStore } from '../../testing/board-store';
 import { campaignSettingsFromYaml } from '../core/campaign-settings-yaml';
+import { FORMULA_LOCK, hasDice } from '../core/creature-form';
 import { CreatureLibrary } from '../core/creature-library';
-import { npcForms } from '../core/creatures';
+import { CreatureSpread, npcForms, spreadOf } from '../core/creatures';
 import { readZipBytes } from '../core/gear-files';
 import {
   CampaignStat,
   CampaignTableProject,
   Creature,
   CreatureChanges,
-  CreatureForm,
   HitPoints,
+  TableForm,
 } from '../core/models';
 import { SettingsService } from '../core/settings.service';
 import { zip } from '../objects/zip-writer';
@@ -32,29 +33,25 @@ const hitPoints: HitPoints = {
   tables: [],
   locationsReduceTotal: false,
 };
-const plain = { stats: {}, skills: {}, hp: { total: null, locations: {} } };
 const orc: Creature = {
   id: 'c1',
   name: 'Orc',
-  sheet: {
-    stats: { STR: 12, LUCK: 1 },
-    skills: { Axe: 40 },
-    hp: { total: 11, locations: {} },
-    description: 'Smelly',
-  },
+  form: 'stats:\n  STR: 12\n  LUCK: 1\nskills:\n  Axe: 40\nhp:\n  total: 11\n',
+  description: 'Smelly',
   size: 2,
   color: '#556b2f',
   imageId: 'img-orc',
-  form: null,
+  source: null,
 };
 const wolf: Creature = {
   id: 'c2',
   name: 'Wolf',
-  sheet: plain,
+  form: '',
+  description: null,
   size: 1,
   color: '#777777',
   imageId: null,
-  form: null,
+  source: null,
 };
 const utf8 = new TextEncoder();
 
@@ -66,17 +63,41 @@ describe('CampaignCreaturesEditor', () => {
     campaignStats = stats,
     loadError: unknown = null,
     campaignHitPoints = hitPoints,
-    tables: { projects?: CampaignTableProject[]; rolls?: (form: CreatureForm) => string } = {},
+    tables: {
+      projects?: CampaignTableProject[];
+      /** What a table project's form rolls. */
+      rolls?: (form: TableForm) => string;
+      /** What a creature's form with dice rolls, or why it can't be rolled. */
+      creatureRolls?: ((form: string) => string) | { problem: string };
+      /** The spreads of creatures with dice, once rolled. */
+      spreads?: Record<string, CreatureSpread>;
+      /** The page's address, as + NPC's Edit on Campaign page link opens it. */
+      url?: string;
+    } = {},
   ) {
     const stored = signal(creatures);
     const projects = signal(tables.projects ?? []);
+    const context = { stats: campaignStats, hitPoints: campaignHitPoints, fields: [] };
+    const creatureRolls = tables.creatureRolls;
     let nextId = 0;
     const library = {
       creatures: stored,
       projects,
       forms: computed(() => npcForms(projects())),
       loadProjects: vi.fn(async () => projects()),
-      roll: vi.fn(async (form: CreatureForm, times: number) =>
+      spread: (form: string) =>
+        hasDice(form) ? tables.spreads?.[form] : spreadOf([form], context),
+      measure: vi.fn(async () => undefined),
+      rollForms: vi.fn(async (forms: string[], times: number) =>
+        forms.map((form) =>
+          !creatureRolls
+            ? { rolls: null, problem: 'No rolls' }
+            : 'problem' in creatureRolls
+              ? { rolls: null, problem: creatureRolls.problem }
+              : { rolls: Array.from({ length: times }, () => creatureRolls(form)), problem: null },
+        ),
+      ),
+      rollTable: vi.fn(async (form: TableForm, times: number) =>
         Array.from({ length: times }, () => {
           if (!tables.rolls) {
             throw new Error('No rolls');
@@ -125,6 +146,9 @@ describe('CampaignCreaturesEditor', () => {
         provideRouter([]),
       ],
     });
+    if (tables.url) {
+      await TestBed.inject(Router).navigateByUrl(tables.url);
+    }
     const fixture = TestBed.createComponent(CampaignCreaturesEditor);
     const root = fixture.nativeElement as HTMLElement;
     const settle = async () => {
@@ -170,7 +194,11 @@ describe('CampaignCreaturesEditor', () => {
       }
     };
     const problem = () => root.querySelector('app-save-bar')?.textContent ?? '';
+    /** The open creature's form, as its text editor has it. */
+    const formText = () =>
+      root.querySelector<HTMLTextAreaElement>('.details app-form-text-editor textarea')!;
     return {
+      formText,
       fixture,
       root,
       library,
@@ -190,32 +218,81 @@ describe('CampaignCreaturesEditor', () => {
   it('lists the creatures with their picture and summary, marking one the campaign cannot fully use', async () => {
     const { names, row, library } = await create();
     expect(library.load).toHaveBeenCalled();
+    expect(library.measure).toHaveBeenCalledWith([orc.form, '']);
     expect(names()).toEqual(['Orc', 'Wolf']);
     expect(row('Orc').querySelector('img')?.getAttribute('src')).toBe('/images/img-orc');
     expect(row('Orc').querySelector('.more')?.textContent?.trim()).toBe('2×2 · HP 11 · 1 skill');
-    expect(row('Orc').querySelector<HTMLElement>('.misfit')?.title).toBe(
-      'This campaign has no LUCK: left out when it is added',
-    );
-    expect(row('Wolf').querySelector('.misfit')).toBeNull();
+    expect(row('Orc').querySelector('.badge')).toBeNull(); // no dice
+    const mark = row('Orc').querySelector<HTMLElement>('.mark');
+    expect(mark?.textContent?.trim()).toBe("Doesn't fit");
+    expect(mark?.title).toBe('Left out: LUCK (not in this campaign)');
+    expect(row('Wolf').querySelector('.mark')).toBeNull();
+    expect(row('Wolf').querySelector('.more')?.textContent?.trim()).toBe('No sheet values');
     expect(row('Wolf').querySelector<HTMLElement>('span.picture')?.style.background).toBe(
       'rgb(119, 119, 119)',
     );
   });
 
-  it('shows only the creatures whose name has the text searched for', async () => {
-    const { root, names, type } = await create();
-    type(root.querySelector('input[type=search]') as HTMLInputElement, 'WO');
+  it('marks a creature that rolls with a die and the ranges its rolls gave, or its problem', async () => {
+    const dice = 'hp:\n  total: ${2T6}\n';
+    const broken = '$[nope]';
+    const spreads = {
+      [dice]: spreadOf(['hp:\n  total: 4\n', 'hp:\n  total: 9\n'], {
+        stats,
+        hitPoints,
+        fields: [],
+      }),
+      [broken]: {
+        ...spreadOf([''], { stats, hitPoints, fields: [] }),
+        problem: 'Line 1: No table nope',
+      },
+    };
+    const { row } = await create(
+      [
+        { ...wolf, id: 'c3', name: 'Bandit', form: dice },
+        { ...wolf, id: 'c4', name: 'Ghost', form: broken },
+      ],
+      stats,
+      null,
+      hitPoints,
+      { spreads },
+    );
+    expect(row('Bandit').querySelector('.badge')).not.toBeNull();
+    expect(row('Bandit').querySelector('.more')?.textContent?.trim()).toBe('HP 4–9');
+    const problem = row('Ghost').querySelector<HTMLElement>('.problem-mark');
+    expect(problem?.textContent?.trim()).toBe('Problem');
+    expect(problem?.title).toBe('Line 1: No table nope');
+    expect(row('Ghost').querySelector('.more')?.textContent?.trim()).toBe('rolled each time');
+  });
+
+  it('shows only the creatures and forms whose name has the text searched for', async () => {
+    const { root, names, type } = await create([orc, wolf], stats, null, hitPoints, {
+      projects: [
+        {
+          id: 'p1',
+          name: 'Bestiary',
+          tables: [],
+          forms: [{ name: 'wolf pack.yaml', content: 'type: NPC\nname: Wolf\n' }],
+        },
+      ],
+    });
+    const search = root.querySelector('input[type=search]') as HTMLInputElement;
+    type(search, 'WO');
     expect(names()).toEqual(['Wolf']);
-    type(root.querySelector('input[type=search]') as HTMLInputElement, 'dragon');
+    expect(root.querySelectorAll('ul[aria-label="Forms of the table projects"] > li')).toHaveLength(
+      1,
+    );
+    type(search, 'dragon');
     expect(root.querySelector('li.none')?.textContent?.trim()).toBe(
       'No creature has that in its name.',
     );
+    expect(root.querySelector('ul[aria-label="Forms of the table projects"]')).toBeNull();
   });
 
-  it('says how to fill an empty library, and why it could not be read', async () => {
+  it('says what a creature is in an empty library, and why it could not be read', async () => {
     const empty = await create([]);
-    expect(empty.root.querySelector('li.none')?.textContent).toContain(
-      'No creatures yet. Right-click an NPC on the board and choose Save to library',
+    expect(empty.root.querySelector('li.none')?.textContent?.trim()).toBe(
+      'No creatures yet. A creature is an NPC you add again and again, with fixed or rolled values.',
     );
     expect(empty.root.querySelector('[role=alert]')).toBeNull();
     TestBed.resetTestingModule();
@@ -230,17 +307,22 @@ describe('CampaignCreaturesEditor', () => {
     );
   });
 
-  it('opens a creature to change its look and description and show its sheet; Save sends only what changed', async () => {
-    const { root, open, field, type, button, settle, library, row } = await create();
+  it('opens a creature to change its look, description and form, beside what it makes; Save sends only what changed', async () => {
+    const { root, open, field, type, button, settle, library, row, formText } = await create();
     await open('Orc');
-    expect(row('Orc').querySelector('app-character-sheet-panel')?.textContent).toContain('Axe');
-    expect(root.textContent).toContain(
-      'This campaign has no LUCK: left out when the creature is added',
+    expect(formText().value).toBe(orc.form);
+    expect(row('Orc').querySelector('.sample app-character-sheet-panel')?.textContent).toContain(
+      'Axe',
     );
-    expect(root.textContent).toContain('Shown to the players once the NPC is revealed.');
+    expect(library.rollForms).not.toHaveBeenCalled(); // no dice: read as it is
+    expect(root.textContent).toContain('Left out: LUCK (not in this campaign).');
+    expect(root.textContent).toContain(
+      'Shown to the players once the NPC is revealed. Left empty, each NPC has the description its form rolls.',
+    );
 
     type(field('Name'), 'Orc chief');
     type(field('Description'), 'Very smelly');
+    type(formText(), 'stats:\n  STR: 14\n');
     root
       .querySelector<HTMLInputElement>(
         'app-segmented-control[label="Creature size"] .segment:nth-child(4) input',
@@ -254,8 +336,43 @@ describe('CampaignCreaturesEditor', () => {
     const changes = library.save.mock.calls[0][0];
     expect(changes.removed).toEqual([]);
     expect(changes.saved).toEqual([
-      { ...orc, name: 'Orc chief', size: 3, sheet: { ...orc.sheet, description: 'Very smelly' } },
+      {
+        ...orc,
+        name: 'Orc chief',
+        size: 3,
+        description: 'Very smelly',
+        form: 'stats:\n  STR: 14\n',
+      },
     ]);
+    expect(library.measure).toHaveBeenLastCalledWith(['stats:\n  STR: 14\n', '']);
+  });
+
+  it('rolls a sample of a creature with dice, again with Ctrl+Enter in its form, and says why it cannot', async () => {
+    let n = 0;
+    const bandit: Creature = { ...wolf, id: 'c3', name: 'Bandit', form: 'hp:\n  total: ${2T6}\n' };
+    const { root, open, library, settle, formText, row } = await create(
+      [bandit],
+      stats,
+      null,
+      hitPoints,
+      { creatureRolls: () => `hp:\n  total: ${++n}\n` },
+    );
+    await open('Bandit');
+    expect(library.rollForms).toHaveBeenCalledWith([bandit.form], 1);
+    expect(row('Bandit').querySelector('.sample')?.textContent).toContain('Roll again');
+    formText().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }));
+    await settle();
+    expect(library.rollForms).toHaveBeenCalledTimes(2);
+    TestBed.resetTestingModule();
+
+    const broken = await create([bandit], stats, null, hitPoints, {
+      creatureRolls: { problem: 'Line 2: No table namn' },
+    });
+    await broken.open('Bandit');
+    expect(broken.root.querySelector('.sample [role=alert]')?.textContent?.trim()).toBe(
+      'Line 2: No table namn',
+    );
+    expect(root).toBeTruthy();
   });
 
   it('refuses a name that is missing, ends in a number or is taken, as the server does', async () => {
@@ -265,7 +382,7 @@ describe('CampaignCreaturesEditor', () => {
     expect(problem()).toContain('Every creature needs a name.');
     type(field('Name'), 'Orc 2');
     expect(problem()).toContain("Orc 2: a creature's name can't end in a number");
-    type(field('Name'), 'wolf');
+    type(field('Name'), 'WOLF');
     expect(problem()).toContain('There are two creatures called Wolf.');
     expect(button('Save')!.disabled).toBe(true);
   });
@@ -307,15 +424,17 @@ describe('CampaignCreaturesEditor', () => {
     expect(library.save).toHaveBeenCalledWith({ saved: [], removed: ['c2'] });
   });
 
-  it('makes a new creature, its sheet filled in with Edit sheet', async () => {
-    const { root, button, settle, field, type, library } = await create([]);
+  it('makes a new creature in Edit sheet, whose cells take numbers or dice', async () => {
+    const { root, button, settle, field, type, library, formText } = await create([]);
     button('New creature')!.click();
     await settle();
-    type(field('Name'), 'Bat');
-    button('Edit sheet')!.click();
-    await settle();
-    expect(root.querySelector('app-modal h2')?.textContent).toBe('Edit Bat');
-    type(root.querySelector('app-modal input[aria-label="Strength"]') as HTMLInputElement, '5');
+    // Edit sheet opens at once, with the campaign's stats and HP to fill in.
+    expect(root.querySelector('app-modal h2')?.textContent).toBe('Edit the new creature');
+    const strength = root.querySelector(
+      'app-modal input[aria-label="Strength"]',
+    ) as HTMLInputElement;
+    expect(strength.type).toBe('text');
+    type(strength, '3T6');
     type(
       root.querySelector('app-modal input[aria-label="Max HP of Total HP"]') as HTMLInputElement,
       '4',
@@ -323,7 +442,9 @@ describe('CampaignCreaturesEditor', () => {
     button('Done')!.click();
     await settle();
     expect(root.querySelector('app-modal')).toBeNull();
-    expect(root.querySelector('.more')?.textContent?.trim()).toBe('HP 4');
+    expect(formText().value).toContain('STR: ${3T6}');
+    expect(formText().value).toContain('total: 4');
+    type(field('Name'), 'Bat');
 
     button('Save')!.click();
     await settle();
@@ -331,23 +452,24 @@ describe('CampaignCreaturesEditor', () => {
       {
         id: null,
         name: 'Bat',
-        sheet: expect.objectContaining({
-          stats: { STR: 5 },
-          hp: expect.objectContaining({ total: 4 }),
-        }),
+        form: expect.stringContaining('STR: ${3T6}'),
+        description: null,
         size: 1,
         color: TestBed.inject(SettingsService).tokenPaletteColors()[0],
         imageId: null,
-        form: null,
+        source: null,
       },
     ]);
-    expect(library.save.mock.calls[0][0].saved[0].sheet).not.toHaveProperty('heldExperience');
   });
 
-  it("keeps the HP of a sheet in Edit sheet when the campaign doesn't track hit points", async () => {
+  it('greys the cells whose value is a formula in Edit sheet, and keeps what the campaign does not track', async () => {
     const untracked = { ...hitPoints, enabled: false, totalHpUsed: false };
-    const { root, button, settle, open, type, library } = await create(
-      [orc],
+    const formula: Creature = {
+      ...orc,
+      form: 'stats:\n  STR: ${str=3T6}\nskills:\n  Axe: ${$str*3}\nhp:\n  total: 11\n',
+    };
+    const { root, button, settle, open, type, formText } = await create(
+      [formula],
       stats,
       null,
       untracked,
@@ -355,18 +477,26 @@ describe('CampaignCreaturesEditor', () => {
     await open('Orc');
     button('Edit sheet')!.click();
     await settle();
-    const total = root.querySelector<HTMLInputElement>(
-      'app-modal input[aria-label="Max HP of Total HP"]',
+    const axe = [...root.querySelectorAll<HTMLInputElement>('app-modal input.value-field')].find(
+      (i) => i.value.includes('$str'),
     );
-    expect(total?.value).toBe('11');
+    expect(axe?.readOnly).toBe(true);
+    expect(axe?.title).toContain(FORMULA_LOCK);
     type(root.querySelector('app-modal input[aria-label="Strength"]') as HTMLInputElement, '13');
     button('Done')!.click();
     await settle();
-    button('Save')!.click();
-    await settle();
-    const sheet = library.save.mock.calls[0][0].saved[0].sheet;
-    expect(sheet.stats).toEqual({ STR: 13 });
-    expect(sheet.hp.total).toBe(11);
+    // The roll is kept for the formula below it.
+    expect(formText().value).toBe(
+      'stats:\n  STR: ${str=13}\nskills:\n  Axe: ${$str*3}\nhp:\n  total: 11\n',
+    );
+  });
+
+  it('opens the creature the page was opened for', async () => {
+    const { root, row } = await create([orc, wolf], stats, null, hitPoints, {
+      url: '/?creature=c2',
+    });
+    expect(row('Wolf').classList).toContain('open');
+    expect(root.querySelectorAll('li.open')).toHaveLength(1);
   });
 
   it('uploads sheet files and archives: a name the list has is replaced keeping its id, pictures going up too', async () => {
@@ -380,7 +510,7 @@ describe('CampaignCreaturesEditor', () => {
       new File(['name: Rat 4\nsize: 0.5\nmagic: yes\n'], 'rat.yaml'),
     ]);
     expect(root.querySelector('.notice')?.textContent?.trim()).toBe(
-      '1 added and 1 replaced from beasts.zip, rat.yaml; Save keeps them. Left out: Rat: magic.',
+      '1 added and 1 replaced from beasts.zip, rat.yaml; Save keeps them.',
     );
     expect(uploadImage).toHaveBeenCalledTimes(1);
     expect((uploadImage.mock.calls[0][0] as File).name).toBe('Orc.png');
@@ -390,9 +520,9 @@ describe('CampaignCreaturesEditor', () => {
     await settle();
     const { saved } = library.save.mock.calls[0][0];
     // The file has no size, as a sheet file of 1 square has none: the 2-square Orc becomes 1.
-    expect(saved.map((c: Creature) => [c.id, c.name, c.size, c.imageId, c.sheet.stats])).toEqual([
-      ['c1', 'Orc', 1, 'img-Orc.png', { STR: 15 }],
-      [null, 'Rat', 0.5, null, {}],
+    expect(saved.map((c: Creature) => [c.id, c.name, c.size, c.imageId, c.form])).toEqual([
+      ['c1', 'Orc', 1, 'img-Orc.png', 'stats:\n  STR: 15\n'],
+      [null, 'Rat', 0.5, null, 'magic: yes\n'],
     ]);
   });
 
@@ -454,7 +584,7 @@ describe('CampaignCreaturesEditor', () => {
     );
   });
 
-  it('downloads a creature as a sheet file, and the library as an archive with the pictures', async () => {
+  it('downloads a creature as a sheet file, with its picture as an archive, and the library as an archive', async () => {
     const { button, settle, open } = await create();
     const blobs: Blob[] = [];
     const names: string[] = [];
@@ -471,35 +601,50 @@ describe('CampaignCreaturesEditor', () => {
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 5]);
     const fetch = vi
       .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(new Response(png, { headers: { 'Content-Type': 'image/png' } }));
+      .mockImplementation(
+        async () => new Response(png, { headers: { 'Content-Type': 'image/png' } }),
+      );
+
+    await open('Wolf');
+    button('Download creature')!.click();
+    expect(names).toEqual(['Wolf.yaml']);
+    expect(await blobs[0].text()).toBe('type: NPC\nname: Wolf\ncolor: "#777777"\n');
 
     await open('Orc');
     button('Download creature')!.click();
-    expect(names).toEqual(['Orc.yaml']);
-    const text = await blobs[0].text();
-    expect(text).toContain('type: NPC\nname: Orc\nsize: 2\ncolor: "#556b2f"\n');
-    expect(text).not.toContain('LUCK'); // as the campaign has it
-
-    button('Download library')!.click();
     for (let i = 0; i < 20 && names.length < 2; i++) {
       await settle();
     }
+    expect(names[1]).toBe('Orc.zip');
+    const one = await readZipBytes(new Uint8Array(await blobs[1].arrayBuffer()));
+    expect([...one.keys()]).toEqual(['Orc.yaml', 'Orc.png']);
+    const text = new TextDecoder().decode(one.get('Orc.yaml'));
+    expect(text).toContain(
+      'type: NPC\nname: Orc\nsize: 2\ncolor: "#556b2f"\npicture: Orc.png\ndescription: Smelly\n',
+    );
+    expect(text).toContain('LUCK: 1'); // the form as written
+
+    button('Download library')!.click();
+    for (let i = 0; i < 20 && names.length < 3; i++) {
+      await settle();
+    }
     expect(fetch).toHaveBeenCalledWith('/images/img-orc');
-    expect(names[1]).toBe('Dragons creatures.zip');
-    const entries = await readZipBytes(new Uint8Array(await blobs[1].arrayBuffer()));
+    expect(names[2]).toBe('Dragons creatures.zip');
+    const entries = await readZipBytes(new Uint8Array(await blobs[2].arrayBuffer()));
     expect([...entries.keys()]).toEqual(['Orc.yaml', 'Orc.png', 'Wolf.yaml']);
     expect([...entries.get('Orc.png')!]).toEqual([...png]);
   });
 
-  describe('forms rolled each time', () => {
+  describe('forms of the table projects', () => {
     const orchForm = { projectId: 'p1', name: 'orch normal.yaml' };
+    const orchText = 'type: NPC\nname: Orch\nsize: 2\n# Starka\nstats:\n  STR: ${3T6}\n';
     const projects: CampaignTableProject[] = [
       {
         id: 'p1',
         name: 'Drakar & Demoner',
         tables: [],
         forms: [
-          { name: 'orch normal.yaml', content: 'type: NPC\nname: Orch\n' },
+          { name: 'orch normal.yaml', content: orchText },
           { name: 'orch ledare.yaml', content: 'type: NPC\nname: Orchledare\n' },
         ],
       },
@@ -515,125 +660,149 @@ describe('CampaignCreaturesEditor', () => {
       return create(creatures, stats, null, hitPoints, { projects, rolls });
     };
     const formRows = (root: HTMLElement) => [
-      ...root.querySelectorAll<HTMLElement>('ul[aria-label="Forms rolled each time"] > li'),
+      ...root.querySelectorAll<HTMLElement>('ul[aria-label="Forms of the table projects"] > li'),
     ];
     const formRow = (root: HTMLElement, label: string) =>
-      formRows(root).find((li) => li.querySelector('.name')?.textContent?.trim() === label)!;
-    const segment = (root: HTMLElement, label: string) =>
-      root.querySelector<HTMLInputElement>(`.details input[type=radio][aria-label="${label}"]`)!;
-    const formSelect = (root: HTMLElement) =>
-      [...root.querySelectorAll<HTMLLabelElement>('.details label.field')]
-        .find((l) => l.textContent?.trim().startsWith('Form'))
-        ?.querySelector('select') as HTMLSelectElement | undefined;
+      formRows(root).find((li) =>
+        li.querySelector('.more')?.textContent?.trim().startsWith(label),
+      )!;
+    const openForm = async (made: Awaited<ReturnType<typeof withForms>>, label: string) => {
+      formRow(made.root, label).querySelector<HTMLButtonElement>('button.summary')!.click();
+      await made.settle();
+    };
 
-    it("lists the campaign's NPC forms, and keeps one in the library as a creature that rolls it", async () => {
-      const { root, library, names, row, button, settle } = await withForms();
+    it("lists the NPC forms of the campaign's table projects by the names they give, rolling a sample of one opened", async () => {
+      const made = await withForms();
+      const { root, library, button, settle } = made;
       expect(library.loadProjects).toHaveBeenCalled();
       expect(root.querySelector('section.rolled .hint')?.textContent).toContain(
-        "The NPC forms of the campaign's table projects, rolled anew for each NPC added",
+        "The NPC forms of the campaign's table projects: roll a sample, or copy one into the campaign to change it there.",
       );
+      expect(formRows(root).map((li) => li.querySelector('.name')?.textContent?.trim())).toEqual([
+        'Orch',
+        'Orchledare',
+      ]);
       expect(formRows(root).map((li) => li.querySelector('.more')?.textContent?.trim())).toEqual([
-        '→ Orch · Drakar & Demoner',
-        '→ Orchledare · Drakar & Demoner',
+        'orch normal · Drakar & Demoner',
+        'orch ledare · Drakar & Demoner',
       ]);
 
-      formRow(root, 'orch normal').querySelector<HTMLButtonElement>('button.summary')!.click();
+      await openForm(made, 'orch normal');
+      expect(library.rollTable).toHaveBeenCalledWith(orchForm, 1);
+      const row = formRow(root, 'orch normal');
+      expect(row.querySelector('app-character-sheet-panel')).not.toBeNull();
+      expect(row.querySelector('a')?.getAttribute('href')).toBe('/generator/p1');
+      button('Roll again')!.click();
       await settle();
-      expect(formRow(root, 'orch normal').querySelector('a')?.getAttribute('href')).toBe(
-        '/generator/p1',
-      );
-      button('Keep in library')!.click();
+      expect(library.rollTable).toHaveBeenCalledTimes(2);
+    });
+
+    it('copies a form into the campaign as a creature of its own, its look apart and where it came from kept', async () => {
+      const made = await withForms();
+      const { root, library, names, button, settle, formText } = made;
+      await openForm(made, 'orch normal');
+      button('Copy to campaign')!.click();
       await settle();
       expect(names()).toEqual(['Orc', 'Wolf', 'Orch']);
-      expect(row('Orch').querySelector('.more')?.textContent?.trim()).toBe('rolls orch normal');
-      expect(segment(root, 'Rolls a form').checked).toBe(true);
-      expect(formSelect(root)?.selectedOptions[0].textContent?.trim()).toBe('orch normal → Orch');
-      expect(formRows(root).map((li) => li.querySelector('.name')?.textContent?.trim())).toEqual([
-        'orch ledare',
-      ]);
+      expect(formText().value).toBe('# Starka\nstats:\n  STR: ${3T6}\n');
+      expect(root.querySelector('.notice')?.textContent?.trim()).toBe(
+        "Copied as Orch. Later changes to orch normal don't change this copy.",
+      );
+      expect(root.querySelector('.details')?.textContent).toContain(
+        'Copied from orch normal · Drakar & Demoner.',
+      );
+      expect(formRow(root, 'orch normal').querySelector('.more')?.textContent).toContain(
+        'in campaign as Orch',
+      );
 
       button('Save')!.click();
       await settle();
       expect(library.save.mock.calls[0][0].saved).toEqual([
-        expect.objectContaining({ id: null, name: 'Orch', form: orchForm, size: 1 }),
+        expect.objectContaining({
+          id: null,
+          name: 'Orch',
+          form: '# Starka\nstats:\n  STR: ${3T6}\n',
+          description: null,
+          size: 2,
+          source: orchForm,
+        }),
       ]);
     });
 
-    it('rolls a sample of a form, again, and saves the one rolled as a creature of its own', async () => {
-      const { root, library, names, row, button, settle } = await withForms();
-      formRow(root, 'orch normal').querySelector<HTMLButtonElement>('button.summary')!.click();
+    it('asks before copying under a name the library has: Replace keeps its look, Copy as… takes another name', async () => {
+      const chief: Creature = { ...wolf, id: 'c5', name: 'orch', imageId: 'img-chief' };
+      const made = await withForms([chief]);
+      const { root, library, names, button, settle, type } = made;
+      await openForm(made, 'orch normal');
+      button('Copy to campaign')!.click();
       await settle();
-      button('Roll a sample')!.click();
+      expect(root.querySelector('app-modal h2')?.textContent).toBe('Replace orch in the library?');
+      button('Copy as…')!.click();
       await settle();
-      expect(library.roll).toHaveBeenCalledWith(orchForm, 1);
-      expect(
-        formRow(root, 'orch normal').querySelector('app-character-sheet-panel'),
-      ).not.toBeNull();
+      const name = root.querySelector('app-modal input') as HTMLInputElement;
+      type(name, 'Orch 2');
+      button('Copy')!.click();
+      await settle();
+      expect(root.querySelector('app-modal [role=alert]')?.textContent).toContain(
+        "can't end in a number",
+      );
+      type(name, 'Orch chief');
+      button('Copy')!.click();
+      await settle();
+      expect(names()).toEqual(['orch', 'Orch chief']);
+
+      await openForm(made, 'orch normal');
+      button('Copy to campaign')!.click();
+      await settle();
+      button('Replace')!.click();
+      await settle();
+      button('Save')!.click();
+      await settle();
+      expect(library.save.mock.calls[0][0].saved).toEqual([
+        expect.objectContaining({
+          id: 'c5',
+          name: 'orch',
+          imageId: 'img-chief',
+          form: '# Starka\nstats:\n  STR: ${3T6}\n',
+          size: 2,
+          source: orchForm,
+        }),
+        expect.objectContaining({ id: null, name: 'Orch chief', source: orchForm }),
+      ]);
+    });
+
+    it('saves the sample rolled as a creature with its values, the same each time', async () => {
+      const made = await withForms();
+      const { library, names, button, settle } = made;
+      await openForm(made, 'orch normal');
       button('Roll again')!.click();
       await settle();
-      expect(library.roll).toHaveBeenCalledTimes(2);
-
       button('Save this one to library')!.click();
       await settle();
       expect(names()).toEqual(['Orc', 'Wolf', 'Orch']);
       button('Save')!.click();
       await settle();
-      // The second roll, as its own sheet and not rolled again; the size the form gave.
+      // The second roll, as a form without dice; the size the form gave.
       expect(library.save.mock.calls[0][0].saved).toEqual([
         expect.objectContaining({
           name: 'Orch',
-          form: null,
+          form: 'stats:\n  STR: 11\n',
           size: 2,
-          sheet: expect.objectContaining({ stats: { STR: 11 } }),
+          source: orchForm,
         }),
       ]);
-      expect(row('Orch').querySelector('.more')?.textContent?.trim()).toBe('2×2');
     });
 
-    it('says what is wrong with a form when its sample cannot be rolled', async () => {
-      const { root, button, settle } = await withForms([orc], () => '- a list');
-      formRow(root, 'orch ledare').querySelector<HTMLButtonElement>('button.summary')!.click();
-      await settle();
-      button('Roll a sample')!.click();
-      await settle();
-      expect(root.querySelector('.sample [role=alert]')?.textContent).toContain(
-        'The file must list',
-      );
-      expect(button('Save this one to library')).toBeUndefined();
+    it('says what is wrong with a form whose sample is no sheet, with a link to it in Tables', async () => {
+      const made = await withForms([orc], () => '- a list');
+      await openForm(made, 'orch ledare');
+      const alert = formRow(made.root, 'orch ledare').querySelector('[role=alert]');
+      expect(alert?.textContent).toContain('It rolls no sheet:');
+      expect(alert?.querySelector('a')?.getAttribute('href')).toBe('/generator/p1');
+      expect(made.button('Save this one to library')).toBeUndefined();
     });
 
-    it('switches a creature between its own sheet and rolling a form, keeping its sheet', async () => {
-      const { root, library, open, button, settle, fixture } = await withForms();
-      await open('Wolf');
-      expect(segment(root, 'Its own sheet').checked).toBe(true);
-      expect(root.querySelector('.details app-character-sheet-panel')).not.toBeNull();
-
-      segment(root, 'Rolls a form').dispatchEvent(new Event('change'));
-      fixture.detectChanges();
-      expect(formSelect(root)?.value).toBe('p1/orch normal.yaml'); // the first one
-      expect(button('Edit sheet')).toBeUndefined();
-      expect(button('Download creature')).toBeDefined();
-      formSelect(root)!.value = 'p1/orch ledare.yaml';
-      formSelect(root)!.dispatchEvent(new Event('change'));
-      fixture.detectChanges();
-      button('Save')!.click();
-      await settle();
-      expect(library.save.mock.calls[0][0].saved).toEqual([
-        expect.objectContaining({
-          name: 'Wolf',
-          form: { projectId: 'p1', name: 'orch ledare.yaml' },
-          sheet: wolf.sheet,
-        }),
-      ]);
-
-      await open('Wolf');
-      segment(root, 'Its own sheet').dispatchEvent(new Event('change'));
-      fixture.detectChanges();
-      expect(formSelect(root)).toBeUndefined();
-      expect(button('Edit sheet')).toBeDefined();
-    });
-
-    it('finds the form an uploaded file names in the linked projects, by its name', async () => {
+    it('copies the form an uploaded file of before names, found in the linked projects by its name', async () => {
       const { root, upload, button, settle, library } = await withForms([orc]);
       await upload([
         new File(['type: NPC\nname: Orch\nform: "orch normal.yaml"\n'], 'orch.yaml'),
@@ -646,31 +815,33 @@ describe('CampaignCreaturesEditor', () => {
       button('Save')!.click();
       await settle();
       expect(
-        library.save.mock.calls[0][0].saved.map((c: Creature) => [c.name, c.form?.name ?? null]),
+        library.save.mock.calls[0][0].saved.map((c: Creature) => [
+          c.name,
+          c.source?.name ?? null,
+          c.form,
+          c.size,
+        ]),
       ).toEqual([
-        ['Chief', 'orch ledare.yaml'],
-        ['Dragon', null],
-        ['Orch', 'orch normal.yaml'],
+        ['Chief', 'orch ledare.yaml', '', 1],
+        ['Dragon', null, 'stats:\n  STR: 30\n', 1],
+        ['Orch', 'orch normal.yaml', '# Starka\nstats:\n  STR: ${3T6}\n', 1],
       ]);
     });
 
-    it('says to link a project, and that creatures rolling a form need theirs linked again', async () => {
-      const unlinked: Creature = { ...wolf, form: orchForm };
-      const { root, open } = await create([orc, unlinked]);
-      expect(root.querySelector('section.rolled .hint')?.textContent).toContain(
-        'The creatures that roll a form need their table projects linked again under Table projects',
+    it('says to link a project, or that the linked ones have no NPC forms', async () => {
+      const plain = await create([orc]);
+      expect(plain.root.querySelector('section.rolled .hint')?.textContent?.trim()).toBe(
+        'Link a table project under Table projects to use its NPC forms here.',
       );
-      await open('Wolf');
-      expect(formSelect(root)?.selectedOptions[0].textContent?.trim()).toBe(
-        "orch normal (not in the campaign's table projects)",
-      );
+      expect(plain.root.querySelector('ul[aria-label="Forms of the table projects"]')).toBeNull();
       TestBed.resetTestingModule();
 
-      const plain = await create([orc]);
-      expect(plain.root.querySelector('section.rolled .hint')?.textContent).toContain(
-        'link a project under Table projects.',
+      const none = await create([orc], stats, null, hitPoints, {
+        projects: [{ id: 'p1', name: 'Loot', tables: [], forms: [] }],
+      });
+      expect(none.root.querySelector('section.rolled .hint')?.textContent?.trim()).toBe(
+        'The linked projects have no NPC forms (forms whose first line is type: NPC).',
       );
-      expect(plain.root.querySelector('ul[aria-label="Forms rolled each time"]')).toBeNull();
     });
   });
 });

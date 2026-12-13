@@ -1,6 +1,7 @@
 import { Component, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { errorText } from '../core/api-error';
 import { CreatureLibrary } from '../core/creature-library';
+import { hasDice } from '../core/creature-form';
 import { creatureNamed, endsInNumber, MAX_CREATURE_NAME } from '../core/creatures';
 import { Modal, ModalActions } from '../ui/modal';
 import { valueOf } from '../ui/dom-events';
@@ -8,7 +9,8 @@ import { CreatureSaving } from './creature-saving';
 
 /**
  * Asks what to do with a creature saved to the library under a name it has already: replace that one, save this one
- * under another name (Save as…, with a name field), or leave it.
+ * under another name (Save as…, with a name field), or leave it. Replacing a creature that rolls its values loses
+ * them, which it says, and Save as… is then the button Enter takes.
  */
 @Component({
   selector: 'app-creature-clash-dialog',
@@ -19,10 +21,17 @@ import { CreatureSaving } from './creature-saving';
         [heading]="'Replace ' + clash.existing.name + ' in the library?'"
         (cancelled)="cancel()"
       >
-        <p class="message">
-          The creature library already has a creature named {{ clash.existing.name }}. Replace it
-          with this one, or save this one under another name.
-        </p>
+        @if (rolls(clash.existing.form)) {
+          <p class="message">
+            {{ clash.existing.name }} rolls its values. Replacing it saves this NPC's numbers, and
+            every {{ clash.existing.name }} added later is the same.
+          </p>
+        } @else {
+          <p class="message">
+            The creature library already has a creature named {{ clash.existing.name }}. Replace it
+            with this one, or save this one under another name.
+          </p>
+        }
         @if (naming()) {
           <label class="field"
             >Name in the library
@@ -45,8 +54,16 @@ import { CreatureSaving } from './creature-saving';
               Save
             </button>
           } @else {
-            <button type="button" (click)="startNaming(clash.existing.name)">Save as…</button>
-            <button type="button" class="primary" (click)="saving.replace()">Replace</button>
+            @if (rolls(clash.existing.form)) {
+              <!-- Replacing one that rolls loses its dice: saving under another name comes first. -->
+              <button type="button" (click)="saving.replace()">Replace</button>
+              <button type="button" class="primary" (click)="startNaming(clash.existing.name)">
+                Save as…
+              </button>
+            } @else {
+              <button type="button" (click)="startNaming(clash.existing.name)">Save as…</button>
+              <button type="button" class="primary" (click)="saving.replace()">Replace</button>
+            }
           }
         </app-modal-actions>
       </app-modal>
@@ -69,6 +86,7 @@ export class CreatureClashDialog {
   protected readonly problem = signal<string | null>(null);
   protected readonly maxName = MAX_CREATURE_NAME;
   protected readonly valueOf = valueOf;
+  protected readonly rolls = hasDice;
   private readonly nameField = viewChild<ElementRef<HTMLInputElement>>('nameField');
 
   constructor() {

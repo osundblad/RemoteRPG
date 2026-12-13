@@ -1,31 +1,35 @@
-import { SheetInput } from './sheet';
-
 /**
- * An NPC of the campaign's creature library, which only the GM sees: its sheet as a sheet file gives it (the
- * description included) and its tokens' look. Tokens made from it get copies of both.
+ * An NPC of the campaign's creature library, which only the GM sees: a form rolled anew for each NPC added from it
+ * (see core/creature-form; one without dice gives the same NPC every time), and its NPCs' name, look and description.
  */
 export interface Creature {
   /** Null for one not saved yet. */
   id: string | null;
   /** Unique in the library, ignoring case; never ending in a number, as its tokens are numbered. */
   name: string;
-  sheet: SheetInput;
+  /** The form: a sheet file in which values may roll ({@code ${3T6}}, {@code $[table]}). */
+  form: string;
+  /** The NPCs' description; null: each has the one its form rolls, if any. */
+  description: string | null;
   /** How many squares across its tokens are. */
   size: number;
   color: string;
   /** Its tokens' picture, one of the campaign's; null: none. */
   imageId: string | null;
-  /**
-   * The form it rolls for each NPC instead of giving them {@link sheet}, from a table project linked to the campaign;
-   * null: its sheet. An NPC rolled from it takes the creature's name and look.
-   */
-  form: CreatureForm | null;
+  /** The table project's form it was copied from, only to tell: later changes there do not reach it. */
+  source: TableForm | null;
 }
 
 /** A form of a table project linked to the campaign: the project and the form's name, with its extension. */
-export interface CreatureForm {
+export interface TableForm {
   projectId: string;
   name: string;
+}
+
+/** A creature's form rolled: the texts it gave, or why it could not be rolled. */
+export interface CreatureRoll {
+  rolls: string[] | null;
+  problem: string | null;
 }
 
 /**

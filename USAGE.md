@@ -559,8 +559,10 @@ secret from the players.
 Linking a project lets every GM of the campaign use it, whoever owns it and whether or not it is public:
 [derived values](#derived-values-gm) roll its tables, and its NPC forms (forms whose first line is `type: NPC`) are
 offered in the [creature library](#creature-library-gm) and in **+ NPC**, rolled anew for each NPC. When two projects
-have a table of the same name that a derived value rolls, the section warns that only the one highest up is rolled. A
-linked project that its owner deletes stays in the list until it is removed, and its forms are no longer offered. The
+have a table of the same name that a derived value rolls, the section warns that only the one highest up is rolled.
+Removing a project whose tables creatures roll warns too (`Orch and 2 other creatures roll tables of Drakar &
+Demoner`), before **Save**. A linked project that its owner deletes stays in the list until it is removed, and its
+forms are no longer offered. The
 links go with neither the campaign settings file nor the campaign archive: link the projects again after importing one.
 
 Text on a sheet can use a derived value with `{name}`: a weapon's damage, the name of a skill, weapon or piece of
@@ -836,60 +838,75 @@ is written as in the library, without whether it is on or how much durability is
 
 ### Creature library (GM)
 
-The creature library keeps NPCs with their sheet and look (size, color, picture, description), to add again and
-again: the orcs of a campaign are filled in once. Only the GM sees it; it goes with the campaign file, not with the
-Game System file. A campaign keeps up to 200 creatures.
+The creature library keeps the NPCs a campaign adds again and again: the orcs are written once. Each creature is a
+name, a look (size, color, picture), a description and a form: the NPC's sheet as text, in the same form syntax as
+the [table projects](#table-projects-gm) use. A number in a form is the same for every NPC, `${3T6}` rolls dice for
+each one, `${fys=3T6}` also keeps the roll as `$fys` for the lines below it (`total: ${ceil(($fys+$sto)/2)}`), and
+`$[table]` rolls one of the tables of the campaign's table projects. So a form without dice adds the same NPC each
+time, and one with dice adds NPCs that differ. Only the GM sees the library; it goes with the campaign file, not with
+the Game System file. A campaign keeps up to 200 creatures, each form up to 20,000 characters.
 
 **Saving one:** right-click an NPC on the map and choose **Save to library**, or press **Save to library** beside
 **Download** on its sheet (the form's values when **Edit sheet** is open). It is saved under its name without its
-number (Orc 3 is saved as Orc) and at full health: max HP, weapons at full durability, gear on or off as it was;
-states, wounds and skill experience stay with the token (the NPCs added from it start without any). When the library has a creature of that name, a dialog asks whether to
-**Replace** it, **Save as…** another name, or **Cancel**. A creature's name can't end in a number, as the NPCs made
-from it are numbered after it. A notice at the bottom of the board says where it went.
+number (Orc 3 is saved as Orc), as a form without dice, at full health: max HP, weapons at full durability, gear on or
+off as it was; states, wounds and skill experience stay with the token (the NPCs added from it start without any).
+When the library has a creature of that name, a dialog asks whether to **Replace** it, **Save as…** another name, or
+**Cancel**; when that creature rolls its values, the dialog warns that replacing it makes every later one the same,
+and **Save as…** is the default. A creature's name can't end in a number, as the NPCs made from it are numbered after
+it, and two creatures can't have the same name in any case. A notice at the bottom of the board says where it went.
 
-**Adding one:** in the **+ NPC** form, typing in **Name** lists the creatures whose name has the text in it, and the
-book at the end of the field lists them all, those used lately first. Pick one with a click, or with the arrow keys
-and Enter; Enter with none marked adds the name as typed. Typing a creature's whole name picks it too, also with a
-range (`Orc [2-5]`). A picked creature fills in the size, color, picture and description, and shows **Sheet: Orc
-(library)** under the name: each NPC added gets its own copy of the sheet, which changing the library leaves as it
-is. The chip's × adds plain NPCs instead (the look stays to change or keep). The creature stays picked after **Add to
-board**, so pressing it again adds more, numbered on; typing another name drops it. What the sheet has that the
-campaign no longer has (a stat, a hit location, an attribute) is named under **Left out** and not added.
+**Adding one:** in the **+ NPC** form, typing in **Name** lists what has the text in its name, and the book at the end
+of the field lists it all: **This campaign**, the campaign's creatures (those used lately first), then **Table
+projects**, the NPC forms of the campaign's table projects. A creature shows its picture, a die when it rolls its
+values, and a line such as `2×2 · HP 9–14 · 1–2 weapons`, the ranges of 20 sample rolls. Pick one with a click, or with
+the arrow keys and Enter; Enter with none marked adds the name as typed. Typing a creature's whole name picks it too,
+also with a range (`Orc [2-5]`). A picked creature fills in the size, color, picture and description and shows as a
+chip under the name (its picture, its name and ×). Its name fills **Name**, unless its form rolls the name: then
+**Name** stays empty, showing a rolled name, and each NPC gets the one it rolls. Typing a name after picking names the
+NPCs and keeps the creature; typing another creature's whole name picks that one instead; × goes back to plain NPCs
+(the look stays to change or keep). **Add to board** rolls the creature once for every NPC (**Count**, or the range in
+the name) and adds them, each with its own sheet; the creature stays picked, so pressing it again adds more, numbered
+on, and a line under the button says what was added (`Added Orch 4–6 · HP 9–14`). What a form has that the campaign
+doesn't (a stat, a hit location, an attribute) is named under **Left out** and not added. A creature whose form can't
+be rolled is dimmed and marked **Problem**; picking it says why, with **Edit on Campaign page**, and adds nothing until
+it is fixed.
 
-**Rolled each time:** an NPC can also be rolled from a form, so that each one gets its own stats, HP and gear, as
-Drakar & Demoner's orcs do. Under the creatures, the list of **+ NPC** offers the NPC forms of the campaign's
-[table projects](#table-projects-gm) as **Rolled each time**: a die, the form's name with the name it gives its NPCs
-(`orch normal → Orch`), and its project. Picking one empties **Name**: left empty, each NPC is named as the form names
-it (Orch 1, Orch 2), or type a name for them all. Picking it also rolls a sample, which shows what is wrong with the
-form, if anything (with **Edit in Tables** to fix it), and takes the size and color the form gives. **Add to board**
-rolls the form once for every NPC (**Count**, or the range in the name) and adds them, each with its own sheet and the
-description it rolled unless **Description** is filled in; a line under the button says what was added (`Added Orch
-×3, rolled from orch normal · HP 9–14`). Only the list picks a form, never typing its name; the chip's × goes back to
-plain NPCs. The bundled Drakar & Demoner forms **orch normal** and **orch ledare** roll an Orch and an Orchledare.
+A table project's form shows the name it gives its NPCs, then the form's name and project (`orch normal · Drakar &
+Demoner`), and `in campaign as Orch` when a creature was copied from it. Picking one empties **Name**: left empty,
+each NPC is named as the form names it, or type a name for them all. Picking it also rolls a sample, which shows what
+is wrong with the form, if anything (with **Edit in Tables** to fix it), and takes the size and color the form gives.
+Only the list picks a form, never typing its name. The bundled Drakar & Demoner forms **orch normal** and **orch
+ledare** roll an Orch and an Orchledare.
 
-**Campaign › Creatures** lists the library by name, with each creature's picture and a line such as `2×2 · HP 18 ·
-3 weapons · 4 skills`; **Doesn't fit** marks one whose sheet has something the campaign no longer has. The search box
-shows the creatures whose name has the text in it. Click a creature to open it: change its name, size, picture,
-color and description, see its sheet as the campaign's full sheet shows it, press **Edit sheet** to change the sheet
-in the same form as on the board (**Done** takes it), or **Download creature** for a sheet file with its size and
-color. **New creature** starts one without a sheet. Tick creatures to **Delete** several; **Select all** ticks all
-those the search shows. **Upload creatures** reads sheet files (a PC's file makes a creature too) and ZIP archives of
-them with their pictures beside them; a creature with a name the library has replaces its sheet and look (a file
-without a size makes it 1 square, one without a color or picture keeps the creature's).
-**Download library** saves every creature as such a ZIP archive, to upload again here or in another campaign. In a
-Drakar & Demoner campaign **Add Drakar & Demoner creatures** adds the monsters that come with RemoteRPG (those the
-library does not have yet). Nothing is kept until **Save**; Save sends only what changed, so a creature saved from
-the board meanwhile stays.
+**Campaign › Creatures** has two lists, and one search box for both. **Campaign creatures** lists the library by
+name, each with its picture, its die when it rolls, its line, and **Doesn't fit** when its form has something the
+campaign doesn't (or **Problem** when it can't be rolled; the reason shows on hover). Click a creature to open it:
+change its name, size, picture, color and description (left empty, each NPC has the description its form rolls), and
+its form, as text with numbered lines beside a sample of what it makes. **Roll a sample**, then **Roll again**, or
+Ctrl+Enter (Cmd+Enter on a Mac) in the text, rolls it once on the campaign's table projects; a problem names its line
+(`Line 4: No table namn in the campaign's table projects`). Tabs pasted into the text become spaces, as forms indent
+with spaces. **Edit sheet** shows the form on the campaign's full sheet instead: each cell takes a number, the same
+for every NPC, or dice such as `3T6` or `2T6+3`, rolled for each; cells whose value is a formula or comes from a table
+are greyed (change those in the text), what the form rolls into the gear is listed under it, and **Done** writes the
+changes into the text, keeping its comments and order. **Download creature** saves it as a sheet file with its look,
+or with its picture as a ZIP archive of both. A creature copied from a table project says so (`Copied from orch normal
+· Drakar & Demoner`). **New creature** opens **Edit sheet** at once, with the campaign's stats and hit points to fill
+in. Tick creatures to **Delete** several; **Select all** ticks all those the search shows. **Upload creatures** reads
+sheet files (a PC's file makes a creature too) and ZIP archives of them with their pictures beside them; a creature
+with a name the library has gets the file's form and look (a file without a size makes it 1 square, one without a
+color or picture keeps the creature's). A file of before that names a table project's form (`form: "orch
+normal.yaml"`) gets a copy of that form, found by name in the campaign's table projects. **Download library** saves
+every creature as such a ZIP archive, to upload again here or in another campaign. In a Drakar & Demoner campaign
+**Add Drakar & Demoner creatures** adds the monsters that come with RemoteRPG (those the library does not have yet).
+Nothing is kept until **Save**; Save sends only what changed, so a creature saved from the board meanwhile stays.
 
-Below the creatures, **Rolled each time** lists the NPC forms no creature rolls (or says how to get some). Open one to
-**Roll a sample** (then **Roll again**) and see the NPC on the campaign's sheet: **Save this one to library** keeps
-that NPC as a creature with its own sheet, and **Keep in library** keeps the form as a creature that rolls it, with a
-name, picture, color and description of its own (its summary says `rolls orch normal`). A creature's **Sheet** is
-**Its own** or **Rolls a form**, with the form to roll (its own sheet is kept meanwhile, for going back). It is added
-from **+ NPC** like any other (its chip says **library, rolled each time**), each NPC rolled anew with the creature's
-name and look, and its description unless that is empty. Its downloaded file names the form (`form: "orch
-normal.yaml"`), which uploading finds by name in the campaign's table projects; a campaign that lacks it keeps the
-creature with the file's sheet and says so.
+**From table projects** lists the NPC forms of the campaign's table projects (or says how to get some). Open one to
+see a sample of it on the campaign's sheet, and **Roll again**. **Copy to campaign** makes a creature of it: a copy of
+its text, its name and look taken out into the creature's own fields, which changes to the project later leave as it
+is; when the library has a creature of that name, a dialog offers to **Replace** that creature's form (keeping its
+name and picture), **Copy as…** another name, or **Cancel**. **Save this one to library** keeps the sample instead, as
+a creature with its values, the same each time. **Edit in Tables** opens the form's project. A creature that should
+always be the same is a form without dice: write it under **Campaign creatures**.
 
 A sheet file gives the look of new tokens and creatures made from it after its name, all optional:
 

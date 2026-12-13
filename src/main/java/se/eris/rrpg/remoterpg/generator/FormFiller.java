@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -82,9 +83,10 @@ public final class FormFiller {
 
     /**
      * The text with its tags filled in. {@code roller} rolls a table with the variables it may read,
-     * {@code expressions} evaluates an expression; whatever they throw is passed on, except a missing variable, which
-     * leaves the tag as it is until the variable is set. Each pass calls them for every part still waiting, so they are
-     * where a time limit is checked (see {@link RollBudget.Output#timed}).
+     * {@code expressions} evaluates an expression; what they throw is passed on as a {@link LineException} that says
+     * the line of the tag or expression, except a missing variable, which leaves the tag as it is until the variable is
+     * set, and a roll too large or too long, passed on as it is. Each pass calls them for every part still waiting, so
+     * they are where a time limit is checked (see {@link RollBudget.Output#timed}).
      */
     public static String fill(String form, BiFunction<Roll, VariableContext, RollResult> roller,
                               BiFunction<String, VariableContext, String> expressions) {
@@ -110,7 +112,7 @@ public final class FormFiller {
                     case Text text -> next.add(text);
                     case Expr expr -> {
                         try {
-                            String value = expressions.apply(expr.expression(), context);
+                            String value = at(expr.line(), () -> expressions.apply(expr.expression(), context));
                             made = counted(made, value);
                             next.add(new Text(value));
                             progressed = true;
@@ -121,9 +123,9 @@ public final class FormFiller {
                     }
                     case Tag tag -> {
                         try {
-                            RollResult roll = rolls.computeIfAbsent(tag.key(), key -> roll(tag.table(),
-                                    parameters.getOrDefault(key, List.of()), context, roller, expressions));
-                            String value = partOf(roll, tag.table(), tag.part());
+                            String value = at(tag.line(), () -> partOf(rolls.computeIfAbsent(tag.key(),
+                                    key -> roll(tag.table(), parameters.getOrDefault(key, List.of()), context,
+                                            roller, expressions)), tag.table(), tag.part()));
                             made = counted(made, value);
                             next.add(new Text(value));
                             progressed = true;
@@ -151,6 +153,40 @@ public final class FormFiller {
             out.append(piece);
         }
         return out.toString();
+    }
+
+    /**
+     * What a tag or expression on the line {@code line} gives, filled in by {@code part}; a failure is passed on as a
+     * {@link LineException} of that line. A missing variable, which the part waits for, and a roll too large or too
+     * long ({@link RollBudget.RollTooLargeException}), which is the request's rather than the line's, pass as they are.
+     */
+    private static String at(int line, Supplier<String> part) {
+        try {
+            return part.get();
+        } catch (VariableNotInContextException | RollBudget.RollTooLargeException e) {
+            throw e;
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            throw new LineException(line, e);
+        }
+    }
+
+    /**
+     * A tag or expression of a form that could not be filled in: the line of the form it is on (from 1), and why, as
+     * its cause, whose message it has.
+     */
+    public static final class LineException extends IllegalStateException {
+
+        private final int line;
+
+        LineException(int line, RuntimeException cause) {
+            super(cause.getMessage(), cause);
+            this.line = line;
+        }
+
+        /** The line of the form that the tag or expression is on, from 1. */
+        public int line() {
+            return line;
+        }
     }
 
     /** {@code made} with {@code value} added; fails once the filled-in form would be longer than it may be. */
@@ -201,7 +237,7 @@ public final class FormFiller {
      * @throws IllegalArgumentException when it is not a roll
      */
     public static TagParts readTag(String inner) {
-        Tag tag = FormParser.tag(inner.strip(), "$[" + inner + "]");
+        Tag tag = FormParser.tag(inner.strip(), "$[" + inner + "]", 0);
         if (tag == null) {
             throw new IllegalArgumentException("$[%s] is not a roll".formatted(inner));
         }
@@ -284,7 +320,7 @@ public final class FormFiller {
                         }
                     });
                 }
-            } else if (part instanceof Expr(String expression)) {
+            } else if (part instanceof Expr(String expression, int _)) {
                 try {
                     DiceExpression.evaluate(expression, _ -> 1, validatingContext);
                 } catch (RuntimeException ex) {

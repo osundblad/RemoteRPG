@@ -123,6 +123,14 @@ public final class RollBudget {
         }
 
         /**
+         * Whether the request has made more than {@link #MAX_OUTPUT} or rolled for longer than its time limit, so that
+         * anything more it rolls fails.
+         */
+        public boolean exhausted() {
+            return spent > MAX_OUTPUT || timeUp();
+        }
+
+        /**
          * The evaluator, failing before it works out an expression once the request has rolled for too long. Every
          * expression of a roll goes through it: a row's conditions and expressions, the {@code ${...}} of its result and
          * attributes, and a form's own expressions, which wait pass after pass for the variables they read.

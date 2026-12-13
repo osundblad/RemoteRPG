@@ -179,6 +179,7 @@ class RoutesHttpTests {
             "GET /api/sessions/{sessionId}/stats",
             "GET /api/sessions/{sessionId}/table-projects",
             "GET /api/sessions/{sessionId}/tokens/{tokenId}/sheet",
+            "POST /api/sessions/{sessionId}/creatures/roll",
             "POST /api/sessions/{sessionId}/discord/announce",
             "POST /api/sessions/{sessionId}/discord/test",
             "POST /api/sessions/{sessionId}/experience/grant",
@@ -313,7 +314,7 @@ class RoutesHttpTests {
     @Test
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
-        assertThat(ROUTES).hasSize(126).containsAll(OPEN);
+        assertThat(ROUTES).hasSize(127).containsAll(OPEN);
     }
 
     /**
@@ -451,31 +452,57 @@ class RoutesHttpTests {
                     .andReturn().getResponse().getStatus()).isEqualTo(200);
         }
 
-        /** The creature library is the GM's: a player neither reads nor changes it, the GM does both. */
+        /**
+         * The creature library is the GM's: a player neither reads, changes nor rolls it, the GM does all three, as the
+         * app reads them.
+         */
         @Test
         void isRefusedTheCreatureLibrary_whichItsGameMasterKeeps() throws Exception {
             String creatures = "/api/sessions/" + gm.sessionId() + "/creatures";
-            String orc = "{\"saved\":[{\"name\":\"Orc\",\"color\":\"#556b2f\"}],\"removed\":[]}";
+            UUID project = UUID.randomUUID(); // where Orc was copied from, which is only shown
+            String orc = "{\"saved\":[{\"name\":\"Orc\",\"form\":\"name: Orc\\nhp: ${1T1}\",\"description\":"
+                    + "\"Grim\",\"color\":\"#556b2f\",\"source\":{\"projectId\":\"" + project
+                    + "\",\"name\":\"orch normal.yaml\"}}],\"removed\":[]}";
+            String roll = "{\"forms\":[\"name: Orc\\nhp: ${1T1}\",\"name: $[nothing]\"],\"times\":2}";
 
             assertRefused(MockMvcRequestBuilders.get(creatures).cookie(player.cookies()),
                     "Only the game master can do that");
             assertRefused(json(MockMvcRequestBuilders.put(creatures), orc).cookie(player.cookies()),
                     "Only the game master can do that");
+            assertRefused(json(MockMvcRequestBuilders.post(creatures + "/roll"), roll).cookie(player.cookies()),
+                    "Only the game master can do that");
 
             MvcResult saved = mvc.perform(json(MockMvcRequestBuilders.put(creatures), orc).with(xsrfToken())
                     .cookie(gm.cookies())).andReturn();
-            assertThat(saved.getResponse().getStatus()).isEqualTo(200);
+            assertThat(saved.getResponse().getStatus()).as(saved.getResponse().getContentAsString()).isEqualTo(200);
             JsonNode library = json.readTree(mvc.perform(MockMvcRequestBuilders.get(creatures).cookie(gm.cookies()))
                     .andReturn().getResponse().getContentAsString());
             assertThat(library).hasSize(1);
-            assertThat(library.get(0).get("name").asString()).isEqualTo("Orc");
-            assertThat(library.get(0).get("size").asDouble()).isEqualTo(1);
+            JsonNode creature = library.get(0);
+            assertThat(creature.get("name").asString()).isEqualTo("Orc");
+            assertThat(creature.get("form").asString()).isEqualTo("name: Orc\nhp: ${1T1}");
+            assertThat(creature.get("description").asString()).isEqualTo("Grim");
+            assertThat(creature.get("size").asDouble()).isEqualTo(1);
+            assertThat(creature.get("source").get("projectId").asString()).isEqualTo(project.toString());
+            assertThat(creature.get("source").get("name").asString()).isEqualTo("orch normal.yaml");
+
+            MvcResult rolled = mvc.perform(json(MockMvcRequestBuilders.post(creatures + "/roll"), roll)
+                    .with(xsrfToken()).cookie(gm.cookies())).andReturn();
+            assertThat(rolled.getResponse().getStatus()).as(rolled.getResponse().getContentAsString()).isEqualTo(200);
+            JsonNode results = json.readTree(rolled.getResponse().getContentAsString());
+            assertThat(results).hasSize(2);
+            assertThat(results.get(0).get("rolls")).extracting(JsonNode::asString)
+                    .containsExactly("name: Orc\nhp: 1", "name: Orc\nhp: 1");
+            assertThat(results.get(0).get("problem").isNull()).isTrue();
+            assertThat(results.get(1).get("rolls").isNull()).isTrue();
+            assertThat(results.get(1).get("problem").asString())
+                    .isEqualTo("Line 1: No table nothing: the campaign links to no table project");
         }
 
         /**
          * The table projects the campaign links to are its GMs': a player neither lists them nor rolls their forms. A
-         * GM (of a campaign of their own here, so the shared one keeps no creature) lists them, rolls a form, and
-         * saves a creature that rolls it, as the app reads them.
+         * GM (of a campaign of their own here, so the shared one links to no project) lists them and rolls a form, as
+         * the app reads them.
          */
         @Test
         void isRefusedTheLinkedTableProjects_whichItsGameMastersUse() throws Exception {
@@ -510,15 +537,6 @@ class RoutesHttpTests {
             assertThat(rolled.getResponse().getStatus()).as(rolled.getResponse().getContentAsString()).isEqualTo(200);
             assertThat(json.readTree(rolled.getResponse().getContentAsString())).extracting(JsonNode::asString)
                     .containsExactly("name: Rat 2", "name: Rat 2");
-
-            String orch = "{\"saved\":[{\"name\":\"Rat\",\"color\":\"#556b2f\",\"form\":{\"projectId\":\""
-                    + project + "\",\"name\":\"rat nest.yaml\"}}],\"removed\":[]}";
-            MvcResult saved = mvc.perform(json(MockMvcRequestBuilders.put(ownPath + "/creatures"), orch)
-                    .with(xsrfToken()).cookie(own.cookies())).andReturn();
-            assertThat(saved.getResponse().getStatus()).as(saved.getResponse().getContentAsString()).isEqualTo(200);
-            JsonNode form = json.readTree(saved.getResponse().getContentAsString()).get(0).get("form");
-            assertThat(form.get("projectId").asString()).isEqualTo(project.toString());
-            assertThat(form.get("name").asString()).isEqualTo("rat nest.yaml");
         }
 
         @Test

@@ -1,17 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import {
+  copyOf,
   creatureChoices,
   creatureFrom,
   creatureMisfits,
   creatureNamed,
-  creatureSheet,
   creatureSummary,
   endsInNumber,
+  failedSpread,
   formChoices,
   formLabel,
+  formTitle,
+  freshSheet,
   libraryName,
   npcForms,
+  rangeText,
   sameForm,
+  SpreadContext,
+  spreadOf,
   typedCreatureName,
 } from './creatures';
 import { CampaignStat, CampaignTableProject, Creature, HitPoints, SheetInput } from './models';
@@ -19,7 +25,17 @@ import { CampaignStat, CampaignTableProject, Creature, HitPoints, SheetInput } f
 const empty: SheetInput = { stats: {}, skills: {}, hp: { total: null, locations: {} } };
 
 function creature(name: string, id: string | null = name, more: Partial<Creature> = {}): Creature {
-  return { id, name, sheet: empty, size: 1, color: '#123456', imageId: null, form: null, ...more };
+  return {
+    id,
+    name,
+    form: '',
+    description: null,
+    size: 1,
+    color: '#123456',
+    imageId: null,
+    source: null,
+    ...more,
+  };
 }
 
 const stats: CampaignStat[] = [{ id: 's1', name: 'Strength', abbreviation: 'STR' }];
@@ -40,17 +56,12 @@ const hitPoints: HitPoints = {
 };
 
 describe('creatures', () => {
-  it('read what the server leaves out of a sheet as missing, and a missing size as one square', () => {
+  it('read what the server leaves out as missing, and a missing size as one square', () => {
     const raw = {
       id: 'c1',
       name: 'Orc',
-      sheet: {
-        stats: null,
-        skills: { Axe: 40 },
-        hp: { total: 12, locations: null, table: null },
-        description: null,
-        gear: null,
-      },
+      form: null,
+      description: '',
       size: null,
       color: '#000000',
       imageId: undefined,
@@ -58,11 +69,12 @@ describe('creatures', () => {
     expect(creatureFrom(raw)).toEqual({
       id: 'c1',
       name: 'Orc',
-      sheet: { stats: {}, skills: { Axe: 40 }, hp: { total: 12, locations: {} } },
+      form: '',
+      description: null,
       size: 1,
       color: '#000000',
       imageId: null,
-      form: null,
+      source: null,
     });
   });
 
@@ -119,28 +131,74 @@ describe('creatures', () => {
     expect(creatureChoices(library, 'dragon')).toEqual([]);
   });
 
-  it('sum a creature up by its size when it is not one square, its HP, weapons and skills', () => {
-    const armed: SheetInput = {
-      ...empty,
-      skills: { Axe: 40, Dodge: 30 },
-      hp: { total: 18, locations: {} },
-      weapons: [{ name: 'Axe', damage: '1d8' }],
-    };
-    expect(creatureSummary(creature('Ogre', 'o', { size: 2, sheet: armed }))).toBe(
-      '2×2 · HP 18 · 1 weapon · 2 skills',
-    );
-    expect(
-      creatureSummary(
-        creature('Rat', 'r', {
-          size: 0.5,
-          sheet: { ...empty, skills: { Bite: 20 }, weapons: [{ name: 'a' }, { name: 'b' }] },
-        }),
-      ),
-    ).toBe('½ square · 2 weapons · 1 skill');
-    expect(creatureSummary(creature('Ghost'))).toBe('No sheet values');
+  describe('spread', () => {
+    const context: SpreadContext = { stats, hitPoints, fields: [] };
+
+    it('give the range of HP and weapons the rolls gave, and what the campaign lacks', () => {
+      const spread = spreadOf(
+        [
+          'name: Gorbag\nstats:\n  STR: 12\n  LUCK: 3\nhp:\n  total: 9\nskills:\n  Axe: 40\n',
+          'hp:\n  total: 14\nweapons:\n  Axe: { damage: 1T8 }\n  Bow: { damage: 1T6 }\n',
+          'hp:\n  total: 11\n',
+        ],
+        context,
+      );
+      expect(spread).toEqual({
+        hp: [9, 14],
+        weapons: [0, 2],
+        skills: 1,
+        name: 'Gorbag',
+        misfits: ['LUCK'],
+        problem: null,
+      });
+    });
+
+    it('say why the rolls are no sheet', () => {
+      expect(spreadOf(['stats: [\n'], context).problem).toMatch(/^It rolls no sheet: /);
+      expect(spreadOf([], context).problem).toBe('It rolled nothing.');
+      expect(failedSpread('Line 3: No table x').problem).toBe('Line 3: No table x');
+    });
+
+    it('show a range, or one number when both ends are the same', () => {
+      expect(rangeText([9, 14])).toBe('9–14');
+      expect(rangeText([3, 3])).toBe('3');
+    });
+
+    it('sum a creature up by its size when it is not one square, its HP, weapons and skills', () => {
+      const fixed = spreadOf(
+        ['hp:\n  total: 18\nskills:\n  Axe: 40\n  Dodge: 30\nweapons:\n  Axe: { damage: 1d8 }\n'],
+        context,
+      );
+      expect(creatureSummary(creature('Ogre', 'o', { size: 2 }), fixed)).toBe(
+        '2×2 · HP 18 · 1 weapon · 2 skills',
+      );
+      const rat = spreadOf(['skills:\n  Bite: 20\nweapons:\n  a: {}\n  b: {}\n'], context);
+      expect(creatureSummary(creature('Rat', 'r', { size: 0.5 }), rat)).toBe(
+        '½ square · 2 weapons · 1 skill',
+      );
+      expect(creatureSummary(creature('Ghost'), spreadOf([''], context))).toBe('No sheet values');
+    });
+
+    it('sum up a creature with dice by the ranges of its rolls, without its skills', () => {
+      const orc = creature('Orc', 'o', { form: 'hp:\n  total: ${3T6}\n' });
+      const spread = {
+        ...failedSpread(''),
+        problem: null,
+        hp: [9, 14] as const,
+        weapons: [1, 2] as const,
+        skills: 4,
+      };
+      expect(creatureSummary(orc, spread)).toBe('HP 9–14 · 1–2 weapons');
+      // Until its rolls are back, or when it can't be rolled.
+      expect(creatureSummary(orc, undefined)).toBe('rolled each time');
+      expect(creatureSummary({ ...orc, size: 2 }, failedSpread('broken'))).toBe(
+        '2×2 · rolled each time',
+      );
+      expect(creatureSummary(creature('Plain', 'p', { size: 3 }), undefined)).toBe('3×3');
+    });
   });
 
-  it('keep a sheet without its experience, the rest as it is', () => {
+  it('give the NPCs added a sheet without experience, the rest as it is', () => {
     const sheet: SheetInput = {
       ...empty,
       skills: { Axe: 40 },
@@ -148,7 +206,7 @@ describe('creatures', () => {
       heldExperience: { Axe: 1 },
       description: 'Grumpy',
     };
-    expect(creatureSheet(sheet)).toEqual({ ...empty, skills: { Axe: 40 }, description: 'Grumpy' });
+    expect(freshSheet(sheet)).toEqual({ ...empty, skills: { Axe: 40 }, description: 'Grumpy' });
     expect(sheet.experience).toEqual({ Axe: 2 }); // the sheet given is left as it was
   });
 
@@ -191,26 +249,36 @@ describe('creatures', () => {
 
     it("offer the NPC forms of the campaign's projects, with the name they give as plain text", () => {
       expect(npcForms(projects)).toEqual([
-        { form: orch, project: 'Drakar & Demoner', label: 'orch normal', rolledName: 'Orch' },
+        {
+          form: orch,
+          project: 'Drakar & Demoner',
+          label: 'orch normal',
+          rolledName: 'Orch',
+          content: projects[0].forms[0].content,
+        },
         {
           form: { projectId: 'p1', name: 'bandit.yaml' },
           project: 'Drakar & Demoner',
           label: 'bandit',
           rolledName: null,
+          content: projects[0].forms[1].content,
         },
         {
           form: { projectId: 'p1', name: 'guard.yaml' },
           project: 'Drakar & Demoner',
           label: 'guard',
           rolledName: 'Vakt',
+          content: projects[0].forms[4].content,
         },
         {
           form: { projectId: 'p3', name: 'troll.yml' },
           project: 'Husregler',
           label: 'troll',
           rolledName: null,
+          content: projects[2].forms[0].content,
         },
       ]);
+      expect(npcForms(projects).map(formTitle)).toEqual(['Orch', 'bandit', 'Vakt', 'troll']);
       expect(formLabel('orch normal.yaml')).toBe('orch normal');
       expect(formLabel('guard')).toBe('guard');
     });
@@ -223,27 +291,20 @@ describe('creatures', () => {
       expect(sameForm(null, null)).toBe(false);
     });
 
-    it('offer the forms no creature rolls, whose label or rolled name holds what is typed', () => {
+    it('offer the forms whose label or rolled name holds what is typed', () => {
       const forms = npcForms(projects);
-      const labels = (typed: string, creatures: Creature[] = []) =>
-        formChoices(forms, creatures, typed).map((f) => f.label);
+      const labels = (typed: string) => formChoices(forms, typed).map((f) => f.label);
       expect(labels('')).toEqual(['orch normal', 'bandit', 'guard', 'troll']);
       expect(labels('ORCH')).toEqual(['orch normal']);
       expect(labels('vak')).toEqual(['guard']);
       expect(labels('orch [2-4]')).toEqual(['orch normal']);
-      expect(labels('', [creature('Orch', 'c1', { form: orch })])).toEqual([
-        'bandit',
-        'guard',
-        'troll',
-      ]);
     });
 
-    it('sum up a creature that rolls a form by its size and form', () => {
-      expect(creatureSummary(creature('Orch', 'c1', { form: orch }))).toBe('rolls orch normal');
-      expect(creatureSummary(creature('Orch', 'c1', { form: orch, size: 2 }))).toBe(
-        '2×2 · rolls orch normal',
-      );
-      expect(creatureFrom({ ...creature('Orch'), form: orch }).form).toEqual(orch);
+    it('find the creature copied from a form', () => {
+      const [orchForm, bandit] = npcForms(projects);
+      const library = [creature('Orch', 'c1', { source: orch }), creature('Troll')];
+      expect(copyOf(orchForm, library)?.id).toBe('c1');
+      expect(copyOf(bandit, library)).toBeUndefined();
     });
   });
 });

@@ -1,9 +1,9 @@
-import { DraftContext, sheetOfInput } from '../../board/panels/sheet/sheet-draft';
-import { creatureSheet, libraryName } from '../../core/creatures';
+import { DraftContext } from '../../board/panels/sheet/sheet-draft';
+import { creatureText, formParts } from '../../core/creature-form';
+import { libraryName } from '../../core/creatures';
 import { safeFileName } from '../../core/download';
 import { GearFileData, readZipBytes } from '../../core/gear-files';
-import { CampaignSkill, Creature, SheetInput } from '../../core/models';
-import { sheetFromYaml, sheetToYaml } from '../../core/sheet-yaml';
+import { CampaignSkill, Creature } from '../../core/models';
 import { zip, ZipFile } from '../../objects/zip-writer';
 
 /** The kinds of picture a creature's file may name, by the ending of the file name. */
@@ -23,21 +23,23 @@ export interface CreaturePicture {
 }
 
 /**
- * A creature read from a sheet file: its library name (the file's name without a number, else the file's), sheet and
- * look (missing: as a new creature has it), and the picture the file names, when the archive it is in has it.
+ * A creature read from a sheet file: its library name (the file's name without a number, else the file's), its form
+ * (the file without its name, look and description, which may roll), its description and look (missing: as a new
+ * creature has it), and the picture the file names, when the archive it is in has it.
  */
 export interface CreatureFile {
   name: string;
-  sheet: SheetInput;
+  form: string;
+  description: string | null;
   size: number | null;
   color: string | null;
   picture: CreaturePicture | null;
-  /** The name of the form the creature rolls (its file's {@code form}), found in the campaign's table projects. */
-  form: string | null;
+  /**
+   * The table project's form a creature file of before rolled instead ({@code form: "orch normal.yaml"}), whose text
+   * the creature gets when the campaign's table projects have it.
+   */
+  formFile: string | null;
 }
-
-/** A creature file's {@code form}: the name of the form it rolls, on a line of its own, maybe in quotes. */
-const FORM_LINE = /^form:[ \t]*(.*?)[ \t]*$/m;
 
 /** What {@link readCreatureFiles} found: the creatures, what of them was left out, and the files that could not be read. */
 export interface CreatureFilesRead {
@@ -69,10 +71,10 @@ function pictureType(name: string): string | null {
 }
 
 /**
- * Reads creatures from files: sheet files (YAML), and ZIP archives of them with the pictures they name beside them
- * (as Download library writes). A file's {@code type} does not matter: PCs' files make creatures too. What a file
- * gives that cannot be used is named in {@code ignored}, after the creature's name; a file that cannot be read is
- * named in {@code problems}, and the others still count.
+ * Reads creatures from files: sheet files and creatures' forms (YAML), and ZIP archives of them with the pictures they
+ * name beside them (as Download library writes). A file's {@code type} does not matter: PCs' files make creatures
+ * too. A picture that cannot be used is named in {@code ignored}, after the creature's name; a file that cannot be
+ * read is named in {@code problems}, and the others still count.
  */
 export async function readCreatureFiles(
   files: readonly GearFileData[],
@@ -135,61 +137,41 @@ function readOne(
   result: CreatureFilesRead,
   findPicture: (picture: string) => CreaturePicture | null | undefined,
 ): void {
-  const read = sheetFromYaml(text);
-  if (!read.ok) {
-    result.problems.push(`${label}: ${read.problems.join(', ')}`);
+  const parts = formParts(text);
+  if (parts.problem) {
+    result.problems.push(`${label}: ${parts.problem}`);
     return;
   }
-  const formText = FORM_LINE.exec(text)?.[1] ?? '';
-  const form = formText.replace(/^(["'])(.*)\1$/, '$2').trim() || null;
-  const name = libraryName(read.name ?? fallbackName);
+  const name = libraryName(parts.name ?? fallbackName);
   let picture: CreaturePicture | null = null;
-  if (read.look.picture) {
-    const found = findPicture(read.look.picture);
+  if (parts.look.picture) {
+    const found = findPicture(parts.look.picture);
     if (found) {
       picture = found;
     } else {
       result.ignored.push(
-        `${name}: picture ${read.look.picture} (${found === null ? 'not a PNG, JPEG, GIF or WebP' : 'not beside it'})`,
+        `${name}: picture ${parts.look.picture} (${found === null ? 'not a PNG, JPEG, GIF or WebP' : 'not beside it'})`,
       );
     }
   }
-  result.ignored.push(
-    ...read.ignored.filter((left) => left !== 'form').map((left) => `${name}: ${left}`),
-  );
+  result.ignored.push(...parts.ignored.map((left) => `${name}: ${left}`));
   result.creatures.push({
     name,
-    sheet: creatureSheet(read.sheet),
-    size: read.look.size ?? null,
-    color: read.look.color ?? null,
+    form: parts.form,
+    description: parts.description,
+    size: parts.look.size ?? null,
+    color: parts.look.color ?? null,
     picture,
-    form,
+    formFile: parts.formFile,
   });
 }
 
 /**
- * The creature as a sheet file of the campaign, with its size and color, the name of its picture in a ZIP archive
- * ({@code picture}, when it goes with it), and the name of the form it rolls ({@code form}, found again by name in
- * the table projects of the campaign it is uploaded to).
+ * The creature as a sheet file: its name (unless its form rolls one), size, color, description, the name of its
+ * picture in a ZIP archive ({@code picture}, when it goes with it), and its form.
  */
-export function creatureYaml(
-  creature: Creature,
-  context: CreatureContext,
-  picture?: string,
-): string {
-  const form = creature.form ? `form: ${JSON.stringify(creature.form.name)}\n` : '';
-  return (
-    sheetToYaml(
-      'NPC',
-      creature.name,
-      sheetOfInput(creature.sheet, 'creature', context),
-      context.stats,
-      context.skills,
-      context.hitPoints,
-      context.fields,
-      { size: creature.size, color: creature.color, ...(picture ? { picture } : {}) },
-    ) + form
-  );
+export function creatureYaml(creature: Creature, picture?: string): string {
+  return creatureText(creature, picture);
 }
 
 /**
@@ -198,7 +180,6 @@ export function creatureYaml(
  */
 export function creatureArchive(
   creatures: readonly Creature[],
-  context: CreatureContext,
   pictures: ReadonlyMap<string, { bytes: Uint8Array; type: string }>,
 ): Uint8Array {
   const encoder = new TextEncoder();
@@ -218,7 +199,7 @@ export function creatureArchive(
     const pictureName = picture && ending ? `${name}.${ending}` : undefined;
     files.push({
       path: `${name}.yaml`,
-      data: encoder.encode(creatureYaml(creature, context, pictureName)),
+      data: encoder.encode(creatureYaml(creature, pictureName)),
     });
     if (picture && pictureName) {
       files.push({ path: pictureName, data: picture.bytes });

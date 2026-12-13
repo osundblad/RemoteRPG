@@ -11,12 +11,15 @@ import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.CampaignTablesProjectDto;
 import se.eris.rrpg.remoterpg.dto.CampaignTablesProjectDto.Form;
+import se.eris.rrpg.remoterpg.dto.CreatureRollDto;
+import se.eris.rrpg.remoterpg.dto.CreatureRollRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormRollRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.CampaignCreatures;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignStats;
 import se.eris.rrpg.remoterpg.service.CampaignTables;
@@ -25,9 +28,12 @@ import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
@@ -37,7 +43,8 @@ import static se.eris.rrpg.remoterpg.TestCampaign.board;
 /**
  * The table projects a campaign links to, as its GMs use them: linking a project gives every GM of the campaign its
  * tables and forms, whoever owns it and though it is not public, and the forms are filled in as the generator fills
- * them in. Players are refused.
+ * them in. The creature library's form texts are filled in on the tables of all the linked projects together. Players
+ * are refused.
  */
 @ApplicationTest
 class CampaignTablesTests {
@@ -190,6 +197,160 @@ class CampaignTablesTests {
         void playersAreRefused() {
             refused(() -> tables.rollForm(bob, sessionId, monsters, "rat.yaml", null), HttpStatus.FORBIDDEN,
                     "Only the game master can do that");
+        }
+    }
+
+    /**
+     * The creature library's form texts, filled in on the tables of every project the campaign links to: a text without
+     * tags comes back as it is, and one that cannot be filled in says what is wrong while the others are filled in.
+     */
+    @Nested
+    class RollingTexts {
+
+        @Test
+        void aTextWithoutTags_comesBackAsItIs_asManyTimesAsAsked() {
+            link(morganOwns, monsters);
+
+            List<CreatureRollDto> rolled = rollTexts(3, "type: NPC\nname: Rat\nhp: 3\n", "");
+
+            assertThat(rolled).containsExactly(
+                    CreatureRollDto.rolled(Collections.nCopies(3, "type: NPC\nname: Rat\nhp: 3\n")),
+                    CreatureRollDto.rolled(List.of("", "", "")));
+        }
+
+        @Test
+        void diceAreRolledAnewEachTime_withinTheirBounds() {
+            List<String> rolls = rollTexts(100, "a: ${1T1}\nb: ${1T6}\nc: ${sty=2T6} ${$sty * 5}").getFirst().rolls();
+
+            assertThat(rolls).hasSize(100).allSatisfy(text -> {
+                assertThat(text).matches("a: 1\nb: [1-6]\nc: \\d+ \\d+");
+                String[] c = text.substring(text.indexOf("c: ") + 3).split(" ");
+                assertThat(Integer.parseInt(c[0])).isBetween(2, 12);
+                assertThat(Integer.parseInt(c[1])).isEqualTo(Integer.parseInt(c[0]) * 5);
+            });
+            assertThat(rolls.stream().map(text -> text.charAt(8)).collect(Collectors.toSet())).hasSizeGreaterThan(1);
+        }
+
+        @Test
+        void aTableTagRollsOnALinkedProject_whoeverOwnsIt() {
+            link(morganOwns, monsters);
+
+            assertThat(tables.rollForms(alice, sessionId, new CreatureRollRequest(List.of(RAT), null)))
+                    .singleElement().satisfies(rat -> {
+                        assertThat(rat.problem()).isNull();
+                        assertThat(rat.rolls()).singleElement().asString()
+                                .matches("type: NPC\nname: Rat brown\nstats:\n {2}STR: [1-6]\n");
+                    });
+        }
+
+        @Test
+        void ofTwoLinkedProjectsWithATableOfTheSameName_theOneHigherUpInTheCampaignsListIsRolled() {
+            UUID greys = generator.create(morgan, morganOwns, new GeneratorProjectRequest("Greys", "", false)).id();
+            generator.upload(morgan, morganOwns, greys, Map.of("colour.json5",
+                    "{table: {name: 'colour', entries: [{result: 'grey'}]}}".getBytes(StandardCharsets.UTF_8),
+                    "size.json5", "{table: {name: 'size', entries: [{result: 'small'}]}}".getBytes(
+                            StandardCharsets.UTF_8)), false);
+
+            link(morganOwns, greys, monsters);
+            assertThat(rollTexts(1, "$[colour] $[size]").getFirst().rolls()).containsExactly("grey small");
+
+            link(morganOwns, monsters, greys);
+            assertThat(rollTexts(1, "$[colour] $[size]").getFirst().rolls()).containsExactly("brown small");
+        }
+
+        @Test
+        void aTextThatCannotBeFilledIn_saysWhatIsWrongOnWhichLine_whileTheOthersAreFilledIn() {
+            link(morganOwns, monsters);
+
+            List<CreatureRollDto> rolled = rollTexts(2, "plain", "name: Wolf\nhowl: $[howl]\n", "${1T1}",
+                    "a\nb\nhp: ${nd(3,}");
+
+            assertThat(rolled.get(0)).isEqualTo(CreatureRollDto.rolled(List.of("plain", "plain")));
+            assertThat(rolled.get(1)).isEqualTo(
+                    CreatureRollDto.failed("Line 2: No table howl in the campaign's table projects"));
+            assertThat(rolled.get(2)).isEqualTo(CreatureRollDto.rolled(List.of("1", "1")));
+            assertThat(rolled.get(3).rolls()).isNull();
+            assertThat(rolled.get(3).problem()).startsWith("Line 3: ").contains("nd(3,");
+        }
+
+        @Test
+        void aTableThatRollsAMissingTable_saysSo_onTheLineOfTheTagThatRollsIt() {
+            generator.upload(morgan, morganOwns, monsters, Map.of("pack.json5",
+                    "{table: {name: 'pack', entries: [{result: '$[wolves]'}]}}".getBytes(StandardCharsets.UTF_8)),
+                    false);
+            link(morganOwns, monsters);
+
+            assertThat(rollTexts(1, "name: Pack\nsize: $[pack]")).containsExactly(
+                    CreatureRollDto.failed("Line 2: Missing referred table [wolves] in table [pack]"));
+        }
+
+        @Test
+        void aCampaignWithoutLinks_fillsInTextsWithoutTables_andSaysWhyATableCannotBeRolled() {
+            assertThat(rollTexts(1, "hp: ${1T1}", "colour: $[colour]")).containsExactly(
+                    CreatureRollDto.rolled(List.of("hp: 1")),
+                    CreatureRollDto.failed("Line 1: No table colour: the campaign links to no table project"));
+        }
+
+        @Test
+        void aLinkedProjectThatIsGone_failsOnlyTheTextsThatRollATable() {
+            link(morganOwns, monsters);
+            generator.delete(morgan, morganOwns, monsters);
+
+            assertThat(rollTexts(1, "hp: ${1T1}", "colour: $[colour]")).containsExactly(
+                    CreatureRollDto.rolled(List.of("hp: 1")),
+                    CreatureRollDto.failed("Line 1: No table colour: the campaign's table projects can't be rolled on "
+                            + "(The tables project is gone)"));
+        }
+
+        @Test
+        void theRequestsOwnLimit_onWhatItMakesInAll_refusesItWhole() {
+            String longest = "x".repeat(CampaignCreatures.MAX_FORM_LENGTH);
+            List<String> library = Collections.nCopies(CampaignTables.MAX_ROLLED_FORMS, longest);
+
+            refused(() -> tables.rollForms(alice, sessionId, new CreatureRollRequest(library, 20)),
+                    HttpStatus.BAD_REQUEST, "The roll made more than");
+        }
+
+        @Test
+        void oneToTwoHundredTexts_eachOneToAHundredTimes_atMost4000InAll_ofAtMost20000Characters() {
+            List<String> most = Collections.nCopies(CampaignTables.MAX_ROLLED_FORMS, "x");
+
+            refused(() -> tables.rollForms(alice, sessionId, null), HttpStatus.BAD_REQUEST, "Roll 1 to 200 forms");
+            refused(() -> tables.rollForms(alice, sessionId, new CreatureRollRequest(null, 1)),
+                    HttpStatus.BAD_REQUEST, "Roll 1 to 200 forms");
+            refused(() -> rollTexts(1), HttpStatus.BAD_REQUEST, "Roll 1 to 200 forms");
+            refused(() -> tables.rollForms(alice, sessionId, new CreatureRollRequest(
+                    Collections.nCopies(CampaignTables.MAX_ROLLED_FORMS + 1, "x"), 1)), HttpStatus.BAD_REQUEST,
+                    "Roll 1 to 200 forms");
+            refused(() -> rollTexts(0, "x"), HttpStatus.BAD_REQUEST, "Roll 1 to 100 times");
+            refused(() -> rollTexts(101, "x"), HttpStatus.BAD_REQUEST, "Roll 1 to 100 times");
+            refused(() -> tables.rollForms(alice, sessionId, new CreatureRollRequest(most, 21)),
+                    HttpStatus.BAD_REQUEST, "Roll at most 4000 forms in all");
+            refused(() -> rollTexts(1, "x".repeat(CampaignCreatures.MAX_FORM_LENGTH + 1)), HttpStatus.BAD_REQUEST,
+                    "A form has at most 20000 characters");
+            refused(() -> tables.rollForms(alice, sessionId, new CreatureRollRequest(
+                    Arrays.asList("x", null), 1)), HttpStatus.BAD_REQUEST, "Every form needs its text");
+
+            assertThat(tables.rollForms(alice, sessionId, new CreatureRollRequest(most, 20)))
+                    .hasSize(200).allSatisfy(x -> assertThat(x.rolls()).hasSize(20));
+            assertThat(rollTexts(100, "x".repeat(CampaignCreatures.MAX_FORM_LENGTH)).getFirst().rolls()).hasSize(100);
+        }
+
+        @Test
+        void playersAndOtherCampaignsAreRefused() {
+            TestCampaign other = TestCampaign.create(sessions, snapshots, "Other");
+            CreatureRollRequest rat = new CreatureRollRequest(List.of("name: Rat"), 1);
+
+            refused(() -> tables.rollForms(bob, sessionId, rat), HttpStatus.FORBIDDEN,
+                    "Only the game master can do that");
+            refused(() -> tables.rollForms(other.gm(), sessionId, rat), HttpStatus.FORBIDDEN, "");
+            assertThat(tables.rollForms(morgan, sessionId, rat)).containsExactly(
+                    CreatureRollDto.rolled(List.of("name: Rat")));
+        }
+
+        /** Alice, a GM of the campaign, fills in the texts as many times. */
+        private List<CreatureRollDto> rollTexts(int times, String... texts) {
+            return tables.rollForms(alice, sessionId, new CreatureRollRequest(List.of(texts), times));
         }
     }
 

@@ -110,24 +110,21 @@ describe('CreatureSaving', () => {
           {
             id: null,
             name: 'Orc',
-            sheet: expect.objectContaining({
-              stats: { STR: 12 },
-              skills: { Axe: 40 },
-              hp: expect.objectContaining({ total: 10 }),
-              description: 'Grumpy',
-            }),
+            // Its values as a form without dice, so every NPC added from it is the same.
+            form: 'stats:\n  STR: 12\nskills:\n  Axe: 40\nhp:\n  total: 10\n',
+            description: 'Grumpy',
             size: 2,
             color: '#556b2f',
             imageId: 'img',
-            form: null,
+            source: null,
           },
         ],
         removed: [],
       },
     ]);
     // Without the Axe's experience: the NPCs added from it start without any.
-    expect(saved[0].saved[0].sheet).not.toHaveProperty('experience');
-    expect(saved[0].saved[0].sheet).not.toHaveProperty('heldExperience');
+    expect(saved[0].saved[0].form).not.toContain('experience');
+    expect(saved[0].saved[0].form).not.toContain('held');
     expect(told()).toBe('success: Saved Orc to the creature library (Campaign › Creatures).');
   });
 
@@ -140,7 +137,7 @@ describe('CreatureSaving', () => {
     const creature = saved[0].saved[0];
     expect(creature.name).toHaveLength(40);
     expect(creature.name).toBe('Ancient red dragon of the Ancient red dr');
-    expect(creature.sheet.skills).toEqual({});
+    expect(creature.form).not.toContain('Axe');
   });
 
   it('asks before replacing a creature of the name, and replaces it keeping its id', async () => {
