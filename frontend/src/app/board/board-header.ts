@@ -10,6 +10,7 @@ import {
   viewChild,
   viewChildren,
 } from '@angular/core';
+import { AppVersionService } from '../core/app-version';
 import { ConnectionState } from '../core/board-socket.service';
 import { Participant, TokenSnap } from '../core/models';
 import { CopyButton } from '../ui/copy-button';
@@ -169,9 +170,24 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
         {{ viewAsPlayers() ? 'Back to GM view' : 'Player view' }}
       </button>
     }
-    <!-- Connected is the normal state: said only to screen readers; losing the connection is spelled out. -->
+    <!--
+      Connected is the normal state: said only to screen readers; losing the connection is spelled out. Where it was,
+      Reload for new version comes once a deploy has brought one (see AppVersionService).
+    -->
     @if (connection() === 'connected') {
       <span class="conn ok sr-only" role="status" aria-label="Connected"></span>
+      @if (version.available()) {
+        <button
+          type="button"
+          class="small labelled page new-version"
+          aria-label="Reload for new version"
+          title="Reload to get the new version. The game is kept; open windows close."
+          (click)="version.reload()"
+        >
+          <app-icon name="reload" [size]="16" />
+          <span class="word">Reload for new version</span>
+        </button>
+      }
     } @else {
       <span class="conn lost" role="status">Reconnecting...</span>
     }
@@ -427,6 +443,9 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
       align-items: center;
       gap: var(--space-xs);
     }
+    .new-version app-icon {
+      color: var(--accent-text);
+    }
     /*
      * Where the bar would run out of room with the longest campaign name (and "Back to GM view"), the page buttons keep
      * only their icons; their names stay in the tooltips and for screen readers. On a phone People does too.
@@ -493,6 +512,8 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
 export class BoardHeader {
   /** For see-through colors in color boxes. */
   protected readonly solidColor = solidColor;
+  /** Whether a new version of the app is out, and Reload for it. */
+  protected readonly version = inject(AppVersionService);
 
   readonly sessionName = input.required<string>();
   readonly displayName = input.required<string>();

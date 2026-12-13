@@ -146,6 +146,13 @@ Your name at the right end of the top bar opens a menu with what is seldom neede
 board is connected nothing says so; when the connection is lost, **Reconnecting...** shows in the top bar until it
 is back.
 
+When a new version of RemoteRPG is out, **Reload for new version** shows in the top bar (where Reconnecting... was)
+and at the top of the other pages, and a notice says so once, after what you are typing. Reloading keeps the game:
+hit points typed and not yet saved are saved first, though open windows close; with changes not saved on the page
+(a sheet being edited, say) it asks you to save or revert them first. Opening another page brings the new version
+with it, and a page other than the board does so by itself when you come back to its tab; the board only when its tab
+has been away for an hour, so a game under way is never reloaded under you.
+
 What was just done is told in a **notice** at the top of the page, on every page: green with a check when it worked, red
 with a cross when it failed or was refused, amber with a warning sign when it went only partly as asked, and plain with
 an "i" for other news. A notice goes by itself after five seconds; an error or a warning after eight, and one with a

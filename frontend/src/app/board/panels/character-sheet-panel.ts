@@ -1,5 +1,6 @@
 import { DifficultyRings, ringPoint, RollChoiceAsked } from '../difficulty-ring';
 import { FileButton } from '../../ui/file-button';
+import { UnsavedWork } from '../../ui/unsaved-work';
 import { NgTemplateOutlet } from '@angular/common';
 import { downloadText, sheetFileName } from '../../core/download';
 import {
@@ -957,7 +958,12 @@ export class CharacterSheetPanel {
         }
       });
     });
-    inject(DestroyRef).onDestroy(() => void this.edits.save());
+    // The current HP typed and not saved yet is saved when the panel goes, and before a reload for a new version
+    const untrack = inject(UnsavedWork).trackPendingSave(() => this.edits.save());
+    inject(DestroyRef).onDestroy(() => {
+      untrack();
+      void this.edits.save();
+    });
   }
 
   protected describe(gear: Gear): string {

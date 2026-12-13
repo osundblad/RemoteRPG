@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConfirmService } from './confirm';
 import { HasUnsavedChanges, UnsavedDrafts, unsavedChangesGuard } from './unsaved-drafts';
+import { UnsavedWork } from './unsaved-work';
 
 describe('UnsavedDrafts', () => {
   afterEach(() => vi.restoreAllMocks());
@@ -31,6 +32,20 @@ describe('UnsavedDrafts', () => {
     expect(drafts.any()).toBe(true);
     untrack();
     expect(drafts.any()).toBe(false);
+  });
+
+  it("tells the app's unsaved work its drafts while the page lives", () => {
+    const drafts = create();
+    const work = TestBed.inject(UnsavedWork);
+    const name = signal(false);
+    drafts.track(name);
+    expect(work.anyDraft()).toBe(false);
+
+    name.set(true);
+    expect(work.anyDraft()).toBe(true);
+
+    TestBed.resetTestingModule(); // the page goes, and with it its drafts
+    expect(work.anyDraft()).toBe(false);
   });
 
   it('has the browser ask before closing the tab while a draft is unsaved', () => {

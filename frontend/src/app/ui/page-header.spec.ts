@@ -2,7 +2,8 @@ import { Component, signal } from '@angular/core';
 import { provideBoardStore } from '../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withHashLocation } from '@angular/router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AppVersionService } from '../core/app-version';
 import { SessionInfo } from '../core/models';
 import { setTabParticipant } from '../core/tab-login';
 import { BACK_TO_BOARD, BackLink, PageHeader } from './page-header';
@@ -110,6 +111,30 @@ describe('PageHeader', () => {
     fixture.componentRef.setInput('heading', '');
     fixture.detectChanges();
     expect(root.querySelector('h1')).toBeNull();
+  });
+
+  it('offers Reload for new version before the links once one is out', () => {
+    const version = { available: signal(false), reload: vi.fn() };
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        ...provideBoardStore({ me: signal(null) }),
+        { provide: AppVersionService, useValue: version },
+      ],
+    });
+    const fixture = TestBed.createComponent(PageHeader);
+    fixture.componentRef.setInput('heading', 'Settings');
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.new-version')).toBeNull();
+
+    version.available.set(true);
+    fixture.detectChanges();
+    const button = root.querySelector<HTMLButtonElement>('.actions button.new-version')!;
+    expect(button.textContent?.trim()).toBe('Reload for new version');
+    expect(button.nextElementSibling?.matches('a.back')).toBe(true);
+    button.click();
+    expect(version.reload).toHaveBeenCalled();
   });
 
   it('is a bar with a smaller title on a page that fills the window', () => {

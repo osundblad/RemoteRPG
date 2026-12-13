@@ -326,6 +326,10 @@ export const ICONS = {
   reset: {
     paths: ['M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8', 'M3 3v5h5'],
   },
+  /** A clockwise arrow round: loading the page again, for a new version of the app. */
+  reload: {
+    paths: ['M21 12a9 9 0 1 1-9-9 9.75 9.75 0 0 1 6.74 2.74L21 8', 'M21 3v5h-5'],
+  },
   /**
    * The Walls section's brick wall, smaller (as large as the room and circle tools' shapes) with its strokes kept as
    * wide: the wall tool, and the building designer's inner wall.
