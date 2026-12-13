@@ -192,13 +192,14 @@ describe('CampaignDiscordEditor', () => {
     expect(page.root.querySelector('.steps')).not.toBeNull();
   });
 
-  it('says Discord stopped taking messages, and asks for a new link', async () => {
+  it('says Discord stopped taking messages, and shows again how to make a new webhook', async () => {
     const page = create(discordSettings({ stoppedAt: '2026-12-11T19:31:00Z' }));
     await page.settle();
 
     expect(page.root.querySelector('.problem')?.textContent).toContain(
-      'the webhook was deleted in Discord',
+      'the webhook was deleted in Discord. Make a new webhook and connect it',
     );
+    expect(page.root.querySelectorAll('.steps li')).toHaveLength(3);
     expect(page.root.querySelector('input[name="link"]')).not.toBeNull();
     expect(page.button('Send test message')).toBeUndefined();
     expect(page.button('Disconnect')).not.toBeUndefined();

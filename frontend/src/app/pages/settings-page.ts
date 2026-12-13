@@ -144,8 +144,8 @@ const ERASE_COLORS: readonly {
       <app-page-header heading="Settings" subtitle="Your own preferences, kept in this browser." />
       @if (store.isGm()) {
         <p class="campaign-link">
-          What the campaign shares with everybody in it (its name, stats, skills, hit points, gear
-          ...) is on the <a routerLink="/campaign">Campaign</a> page.
+          What is set up for the whole campaign (its name, Discord channel and Game System: stats,
+          skills, hit points, gear ...) is on the <a routerLink="/campaign">Campaign</a> page.
         </p>
       }
 

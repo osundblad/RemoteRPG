@@ -13,8 +13,9 @@ function timeOf(iso: string): string {
 /**
  * GM: the campaign's Discord channel, which the server posts to: how to make a channel webhook in Discord and paste
  * its link (checked with Discord at once; kept on the server, never shown again), then which webhook it posts as, how
- * posting went, a test message, a new link, disconnecting, and what is posted, each with an example. The session's
- * start is posted from the board's People box.
+ * posting went, a test message, a new link, disconnecting, and what is posted, each with an example. After Discord said
+ * the webhook was deleted, the steps show again for a new one. The session's start is posted from the board's People
+ * box.
  */
 @Component({
   selector: 'app-campaign-discord-editor',
@@ -29,8 +30,8 @@ function timeOf(iso: string): string {
         </p>
       } @else if (s.connected) {
         <p class="problem" role="alert">
-          Discord stopped taking messages: the webhook was deleted in Discord. Paste a new link to
-          post again.
+          Discord stopped taking messages: the webhook was deleted in Discord. Make a new webhook
+          and connect it to post again.
         </p>
       }
       @if (s.connected && (s.lastPostedAt || s.lastFailedAt)) {
@@ -44,7 +45,8 @@ function timeOf(iso: string): string {
         </p>
       }
       @if (!s.connected || s.stoppedAt || changing()) {
-        @if (!s.connected) {
+        <!-- A deleted webhook needs a new one made in Discord, as the first time. -->
+        @if (!s.connected || s.stoppedAt) {
           <ol class="steps">
             <li>
               In Discord, open the channel's settings (the gear by its name), then

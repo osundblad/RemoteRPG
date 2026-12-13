@@ -9,6 +9,12 @@ import { readString, write } from './storage';
 export const ANNOUNCED_MS = 5 * 60_000;
 
 /**
+ * The query that opens the Campaign page at its Discord section, unfolded: the board's ways to the channel's setup (the
+ * People box and the notice that posting stopped).
+ */
+export const DISCORD_SETUP_QUERY = { open: 'discord' } as const;
+
+/**
  * GM: the campaign's Discord channel, which the server posts to: connected by pasting a channel webhook's link (the
  * server asks Discord about it first, and keeps it to itself), what it posts, a test message, and the session's start.
  * Loaded as it is asked for, and again when the server says it changed (another GM, or Discord stopped taking

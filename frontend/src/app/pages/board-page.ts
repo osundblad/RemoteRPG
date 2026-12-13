@@ -50,7 +50,7 @@ import { HitPointFigure } from '../board/hit-point-figure';
 import { errorText } from '../core/api-error';
 import { BoardStore } from '../core/board.store';
 import { HandoutReads } from '../core/handout-reads';
-import { DiscordChannel } from '../core/discord-channel.service';
+import { DISCORD_SETUP_QUERY, DiscordChannel } from '../core/discord-channel.service';
 import { CampaignCommands } from '../core/commands/campaign-commands';
 import { MapCommands } from '../core/commands/map-commands';
 import { NoteCommands } from '../core/commands/note-commands';
@@ -375,7 +375,12 @@ interface SheetSource {
               <div class="board-notice floating discord-stopped" role="alert">
                 <app-icon name="warning" [size]="16" />
                 Discord posts stopped: the channel's webhook was deleted in Discord.
-                <a routerLink="/campaign">Fix it on the Campaign page</a>
+                <a
+                  routerLink="/campaign"
+                  [queryParams]="discordSetupQuery"
+                  title="Make a new webhook in Discord and connect it, on the Campaign page"
+                  >Connect a new webhook</a
+                >
                 <button
                   type="button"
                   class="small"
@@ -682,6 +687,7 @@ export class BoardPage implements BoardView {
   protected readonly handoutReads = inject(HandoutReads);
   /** GM: the campaign's Discord channel, for the People box's Announce and the notice that posting stopped. */
   protected readonly discord = inject(DiscordChannel);
+  protected readonly discordSetupQuery = DISCORD_SETUP_QUERY;
   /** Save to library (GM): its dialog and its notice. */
   protected readonly creatureSaving = inject(CreatureSaving);
   protected readonly sidePanel = viewChild(SidePanel);
