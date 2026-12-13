@@ -853,7 +853,7 @@ off as it was; states, wounds and skill experience stay with the token (the NPCs
 When the library has a creature of that name, a dialog asks whether to **Replace** it, **Save as…** another name, or
 **Cancel**; when that creature rolls its values, the dialog warns that replacing it makes every later one the same,
 and **Save as…** is the default. A creature's name can't end in a number, as the NPCs made from it are numbered after
-it, and two creatures can't have the same name in any case. A notice at the bottom of the board says where it went.
+it, and two creatures can't have the same name in any case. A notice says where it went.
 
 **Adding one:** in the **+ NPC** form, typing in **Name** lists what has the text in its name, and the book at the end
 of the field lists it all: **This campaign**, the campaign's creatures (those used lately first), then **Table
