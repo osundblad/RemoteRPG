@@ -844,6 +844,7 @@ describe('applyEvent', () => {
       const others: BoardEvent[] = [
         event({ type: 'PING', ping: { participantId: 'p', x: 1, y: 2, pull: false } }),
         event({ type: 'GM_VIEW_REQUEST', mapId: null }),
+        event({ type: 'SCHEDULE_CHANGED', mapId: null }),
         event({ type: 'GM_VIEW', gmView: { mapId: 'm1', centerX: 0, centerY: 0, scale: 1 } }),
         event({ type: 'ROLLED', mapId: null, roll: {} as Roll }),
         event({ type: 'SHEET_CHANGED', mapId: null, sheet: {} as CharacterSheet }),

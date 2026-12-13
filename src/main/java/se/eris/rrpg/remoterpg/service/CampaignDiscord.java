@@ -35,6 +35,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -116,6 +117,76 @@ public class CampaignDiscord {
     /** Whether this server posts to Discord. */
     public boolean available() {
         return available;
+    }
+
+    /** The server's public address without a slash at the end, for links to the game; null when not known. */
+    public String publicUrl() {
+        return publicUrl;
+    }
+
+    /** How a campaign's channel stands, for the GM planning a session. */
+    public enum Channel {
+        /** None connected, or this server posts nowhere. */
+        NONE,
+        /** One that takes messages. */
+        CONNECTED,
+        /** One whose webhook was deleted in Discord. */
+        STOPPED
+    }
+
+    /** How the campaign's channel stands. */
+    public Channel channel(UUID sessionId) {
+        if (!available) {
+            return Channel.NONE;
+        }
+        return links.findById(sessionId)
+                .map(link -> link.getStoppedAt() == null ? Channel.CONNECTED : Channel.STOPPED)
+                .orElse(Channel.NONE);
+    }
+
+    /** When the campaign's channel calls its planned sessions to mind: never without a channel taking messages. */
+    public DiscordOptions.SessionReminders remindersOf(UUID sessionId) {
+        if (channel(sessionId) != Channel.CONNECTED) {
+            return DiscordOptions.SessionReminders.NONE;
+        }
+        GameSession session = sessions.findCommitted(Set.of(sessionId)).get(sessionId);
+        return session == null ? DiscordOptions.SessionReminders.NONE : session.getRules().discord().reminders();
+    }
+
+    /**
+     * Posts a message about the campaign's planned sessions which the GM waits for (one planned, moved or cancelled);
+     * never fails: the outcome says whether it was posted, and why not.
+     */
+    public CompletableFuture<DiscordPosts.Outcome> postSchedule(UUID sessionId, String content) {
+        Optional<DiscordLink> link = takingMessages(sessionId);
+        GameSession session = link.isEmpty() ? null : sessions.findCommitted(Set.of(sessionId)).get(sessionId);
+        if (session == null) {
+            return CompletableFuture.completedFuture(new DiscordPosts.Outcome(false, NOT_CONNECTED));
+        }
+        return posts.post(sessionId, link.get().webhook(), message(session, content, List.of()),
+                DiscordPosts.Patience.NOW);
+    }
+
+    /**
+     * Queues a message about the campaign's planned sessions that nobody waits for (a player who can't make one, a
+     * reminder), when the campaign's channel takes messages; never throws.
+     */
+    public void postScheduleLater(UUID sessionId, String content) {
+        try {
+            Optional<DiscordLink> link = takingMessages(sessionId);
+            GameSession session = link.isEmpty() ? null : sessions.findCommitted(Set.of(sessionId)).get(sessionId);
+            if (session != null) {
+                posts.post(sessionId, link.get().webhook(), message(session, content, List.of()),
+                        DiscordPosts.Patience.LATER);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Could not post about a planned session of campaign {} to Discord: {}", sessionId,
+                    e.getClass().getSimpleName());
+        }
+    }
+
+    private Optional<DiscordLink> takingMessages(UUID sessionId) {
+        return available ? links.findById(sessionId).filter(l -> l.getStoppedAt() == null) : Optional.empty();
     }
 
     /** GM: the campaign's channel, as the Campaign page shows it. */

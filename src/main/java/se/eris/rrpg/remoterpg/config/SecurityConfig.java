@@ -105,6 +105,10 @@ class SecurityConfig {
                             // The campaign's name for an invite link, before joining; throttled like joining
                             .requestMatchers(HttpMethod.GET, "/api/sessions/invite").permitAll()
                             .requestMatchers(HttpMethod.GET, "/api/me/logins").permitAll()
+                            // The home page's planned sessions, as its list of campaigns (empty without any)
+                            .requestMatchers(HttpMethod.GET, "/api/me/schedules").permitAll()
+                            // Calendar feeds are fetched by calendars, which sign in nowhere: the secret is the key
+                            .requestMatchers(HttpMethod.GET, "/api/calendar.ics").permitAll()
                             .requestMatchers(SignInPaths.patterns()).permitAll()
                             .requestMatchers("/api/admin/users/**").hasRole(RrpgAuthProperties.ADMIN_ROLE)
                             // GMs manage their own campaign; admins every one, in a campaign or not

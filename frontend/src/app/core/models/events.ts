@@ -308,6 +308,9 @@ export type GmViewRequest = EventOf<'GM_VIEW_REQUEST'>;
 /** GM: the campaign's Discord channel was connected, disconnected or changed, or stopped taking messages. */
 export type DiscordChanged = EventOf<'DISCORD_CHANGED'>;
 
+/** The campaign's planned sessions changed: what shows them asks for them again. */
+export type ScheduleChanged = EventOf<'SCHEDULE_CHANGED'>;
+
 /** Where the GM is looking, sent to a player who asked to follow. */
 export interface GmViewEvent extends MapEventOf<'GM_VIEW'> {
   gmView: GmView;
@@ -407,6 +410,7 @@ export type BoardEvent =
   | SheetChanged
   | GmViewRequest
   | DiscordChanged
+  | ScheduleChanged
   | GmViewEvent
   | PingEvent
   | MeasureEvent

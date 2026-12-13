@@ -12,7 +12,7 @@ export function discordSettings(change: Partial<DiscordSettings> = {}): DiscordS
     lastFailedAt: null,
     lastFailure: null,
     stoppedAt: null,
-    options: { handouts: true, turnPings: true },
+    options: { handouts: true, turnPings: true, reminders: 'DAY_BEFORE' },
     mentioned: ['Carol'],
     written: ['Alice'],
     ...change,

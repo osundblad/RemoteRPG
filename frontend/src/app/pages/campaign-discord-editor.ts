@@ -2,7 +2,7 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { errorText } from '../core/api-error';
 import { DiscordChannel } from '../core/discord-channel.service';
-import { DiscordOptions } from '../core/models';
+import { SessionReminders } from '../core/models';
 import { NoticeService } from '../ui/notices';
 
 /** The time of day of an ISO time, as the GM's clock shows it (20:14). */
@@ -137,6 +137,27 @@ function timeOf(iso: string): string {
           In a fight, the turn of a PC whose player is away from the board
         </label>
         <p class="example">⚔️ <strong>Vasana</strong>'s turn (round 2): Alice &#64;alice_d</p>
+        <p class="hint">
+          A session you plan, move or cancel (in the People box, or on the game's row of the home
+          page): you choose as you save it.
+        </p>
+        <label class="reminders">
+          Before a planned session
+          <select
+            name="reminders"
+            [disabled]="busy()"
+            (change)="setReminders($any($event.target).value)"
+          >
+            @for (choice of reminderChoices; track choice.value) {
+              <option [value]="choice.value" [selected]="choice.value === s.options.reminders">
+                {{ choice.label }}
+              </option>
+            }
+          </select>
+        </label>
+        <p class="example">
+          ⏰ <strong>Kryptan</strong> starts tomorrow, at 19:00. Open the game: …
+        </p>
       </fieldset>
       <p class="hint mentions">
         @if (s.mentioned.length) {
@@ -202,6 +223,10 @@ function timeOf(iso: string): string {
       display: flex;
       align-items: center;
       gap: var(--space-xs);
+    }
+    .options .reminders {
+      flex-wrap: wrap;
+      gap: var(--space-sm);
     }
     .example {
       margin: 0 0 var(--space-sm) 1.6em;
@@ -270,7 +295,26 @@ export class CampaignDiscordEditor implements OnInit {
     }, "Couldn't post the test message.");
   }
 
-  protected async setOption(option: keyof DiscordOptions, on: boolean): Promise<void> {
+  /** When a planned session is called to mind in the channel. */
+  protected readonly reminderChoices: readonly { value: SessionReminders; label: string }[] = [
+    { value: 'DAY_BEFORE', label: 'A reminder the day before' },
+    { value: 'TWO_HOURS', label: 'A reminder two hours before' },
+    { value: 'BOTH', label: 'Both reminders' },
+    { value: 'NONE', label: 'No reminder' },
+  ];
+
+  protected async setReminders(reminders: SessionReminders): Promise<void> {
+    const settings = this.settings();
+    if (!settings) {
+      return;
+    }
+    await this.run(
+      () => this.discord.saveOptions({ ...settings.options, reminders }),
+      "Couldn't save what is posted.",
+    );
+  }
+
+  protected async setOption(option: 'handouts' | 'turnPings', on: boolean): Promise<void> {
     const settings = this.settings();
     if (!settings) {
       return;

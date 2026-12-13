@@ -1,7 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { SessionInfo } from '../../core/models';
-import { EnterGame, YourGames } from './your-games';
+import { schedule, STOCKHOLM_CLOCK } from '../../../testing/schedule';
+import { Schedule, SessionInfo } from '../../core/models';
+import { ScheduleApiService } from '../../core/schedule-api.service';
+import { VIEWER_CLOCK } from '../../core/session-times';
+import { EnterGame, GameScheduleChange, YourGames } from './your-games';
 
 const game = (fields: Partial<SessionInfo>): SessionInfo =>
   ({
@@ -67,6 +70,32 @@ describe('YourGames', () => {
       { login: player, asPlayer: false },
       { login: gm, asPlayer: true },
     ]);
+  });
+
+  it("shows each game's planned sessions, where it has any, and passes a change on", () => {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ScheduleApiService, useValue: {} },
+        { provide: VIEWER_CLOCK, useValue: STOCKHOLM_CLOCK },
+      ],
+    });
+    const fixture = TestBed.createComponent(YourGames);
+    fixture.componentRef.setInput('logins', [game({}), game({ participantId: 'p2' })]);
+    fixture.componentRef.setInput('schedules', new Map<string, Schedule>([['p1', schedule()]]));
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const changes: GameScheduleChange[] = [];
+    fixture.componentInstance.scheduleChanged.subscribe((c) => changes.push(c));
+
+    const rows = [...root.querySelectorAll('li.game')];
+    expect(rows[0].querySelector('app-session-schedule .next')?.textContent).toContain(
+      'Next session',
+    );
+    expect(rows[1].querySelector('app-session-schedule')).toBeNull();
+
+    const sessions = fixture.debugElement.query((d) => d.name === 'app-session-schedule');
+    sessions.componentInstance.changed.emit(schedule({ sessions: [] }));
+    expect(changes).toEqual([{ participantId: 'p1', schedule: schedule({ sessions: [] }) }]);
   });
 
   it('says how to join one when there are none', () => {

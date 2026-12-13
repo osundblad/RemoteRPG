@@ -22,7 +22,9 @@ import {
 import { apiError, errorText } from '../core/api-error';
 import { AuthService } from '../core/auth.service';
 import { BoardStore } from '../core/board.store';
-import { AccountDeletionPreview, SessionInfo, SignInProvider } from '../core/models';
+import { AccountDeletionPreview, Schedule, SessionInfo, SignInProvider } from '../core/models';
+import { ScheduleApiService } from '../core/schedule-api.service';
+import { CalendarAddressDialog } from '../schedule/calendar-address-dialog';
 import { RejoinKeysService, RememberedParticipant } from '../core/rejoin-keys.service';
 import { readString, remove, write } from '../core/storage';
 import { setTabParticipant, tabParticipant } from '../core/tab-login';
@@ -70,6 +72,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     HomeFooter,
     TeaLink,
     CreateFromFile,
+    CalendarAddressDialog,
   ],
   template: `
     <main class="home">
@@ -198,7 +201,12 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
 
       @if (logins().length || !invited()) {
         <section class="card games" aria-labelledby="your-games-heading">
-          <app-your-games [logins]="logins()" (enter)="open($event.login, $event.asPlayer)" />
+          <app-your-games
+            [logins]="logins()"
+            [schedules]="schedules()"
+            (enter)="open($event.login, $event.asPlayer)"
+            (scheduleChanged)="scheduleChanged($event.participantId, $event.schedule)"
+          />
         </section>
       }
 
@@ -303,6 +311,10 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       <app-home-footer />
     </main>
 
+    @if (calendarOpen()) {
+      <app-calendar-address-dialog (closed)="calendarOpen.set(false)" />
+    }
+
     @if (accountDeletion(); as deletion) {
       <app-delete-account-dialog
         [preview]="deletion.preview"
@@ -329,6 +341,12 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         (save)="saveName($event)"
         >Signed in as <strong>{{ signedInName() }}</strong></app-inline-edit
       >
+      <p class="hint calendar-address">
+        <button type="button" class="link" (click)="calendarOpen.set(true)">
+          Your calendar address
+        </button>
+        puts all your games' sessions in your calendar, kept up to date.
+      </p>
       <p class="hint sign-out">
         <button type="button" class="link" [disabled]="busy()" (click)="signOut()">Sign out</button>
         on this browser, and of its campaigns.
@@ -658,6 +676,11 @@ export class HomePage implements OnInit {
 
   /** The games this browser is logged in to, offered to a tab that is in none yet. */
   protected readonly logins = signal<SessionInfo[]>([]);
+  /** The planned sessions of the games listed, by the login they are of; a game without its own is left out. */
+  protected readonly schedules = signal<ReadonlyMap<string, Schedule>>(new Map());
+  /** Whether the signed-in user's calendar address is shown. */
+  protected readonly calendarOpen = signal(false);
+  private readonly scheduleApi = inject(ScheduleApiService);
   /** The ways to sign in besides those the signed-in user has, offered to add to their account. */
   protected readonly otherSignInOptions = computed(() => {
     const theirs = this.auth.status()?.signInMethods ?? [];
@@ -839,6 +862,24 @@ export class HomePage implements OnInit {
     } catch {
       this.logins.set([]);
     }
+    if (this.logins().length) {
+      await this.loadSchedules();
+    }
+  }
+
+  /** The planned sessions of the games listed; without them, the rows just leave them out. */
+  private async loadSchedules(): Promise<void> {
+    try {
+      const all = await firstValueFrom(this.scheduleApi.schedules());
+      this.schedules.set(new Map(all.map((row) => [row.participantId, row.schedule])));
+    } catch {
+      this.schedules.set(new Map());
+    }
+  }
+
+  /** A game's planned sessions after a change made on its row. */
+  protected scheduleChanged(participantId: string, schedule: Schedule): void {
+    this.schedules.update((all) => new Map(all).set(participantId, schedule));
   }
 
   /**

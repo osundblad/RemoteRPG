@@ -1,11 +1,18 @@
 import { Component, input, output } from '@angular/core';
 import { loginPictureUrl } from '../../core/auth-api.service';
-import { SessionInfo } from '../../core/models';
+import { Schedule, SessionInfo } from '../../core/models';
+import { SessionSchedule } from '../../schedule/session-schedule';
 import { Icon } from '../../ui/icon';
 import { RetryingPicture } from '../../ui/retrying-picture';
 
 /** How large a campaign's picture is asked for, in pixels on its shorter side: sharp on a high-density screen. */
 export const GAME_PICTURE_SIZE = 128;
+
+/** A game's planned sessions after a change made on its row. */
+export interface GameScheduleChange {
+  participantId: string;
+  schedule: Schedule;
+}
 
 /** Entering one of the games, as a player when a GM asks to. */
 export interface EnterGame {
@@ -15,12 +22,13 @@ export interface EnterGame {
 
 /**
  * The games this browser is in, and the signed-in user's from other devices, for entering one in this tab: each with
- * the campaign's picture (or a die where it has none), its name and its game master. A GM may also enter as a player,
- * with only a player's rights. With none, it says how to join one.
+ * the campaign's picture (or a die where it has none), its name, its game master and its planned sessions (which its
+ * GM plans here too, and a player says they can't make). A GM may also enter as a player, with only a player's rights.
+ * With none, it says how to join one.
  */
 @Component({
   selector: 'app-your-games',
-  imports: [Icon, RetryingPicture],
+  imports: [Icon, RetryingPicture, SessionSchedule],
   template: `
     <div class="heading">
       <app-icon name="dice" [size]="28" />
@@ -44,10 +52,22 @@ export interface EnterGame {
                 ><app-icon name="dice" [size]="32"
               /></span>
             }
-            <span class="who">
+            <div class="who">
               <strong class="name">{{ login.sessionName }}</strong>
               <span class="gm">{{ gameMasterLine(login) }}</span>
-            </span>
+              @if (schedules().get(login.participantId); as schedule) {
+                <app-session-schedule
+                  class="sessions"
+                  [participantId]="login.participantId"
+                  [schedule]="schedule"
+                  [campaignName]="login.sessionName"
+                  [displayName]="login.displayName"
+                  (changed)="
+                    scheduleChanged.emit({ participantId: login.participantId, schedule: $event })
+                  "
+                />
+              }
+            </div>
             <span class="actions">
               <button
                 type="button"
@@ -147,6 +167,10 @@ export interface EnterGame {
     .gm {
       color: var(--muted);
     }
+    .sessions {
+      margin-top: var(--space-xs);
+      font-size: var(--text-sm);
+    }
     .actions {
       display: flex;
       flex-direction: column;
@@ -181,7 +205,10 @@ export interface EnterGame {
 })
 export class YourGames {
   readonly logins = input.required<readonly SessionInfo[]>();
+  /** The games' planned sessions, by login; a row without any shows none. */
+  readonly schedules = input<ReadonlyMap<string, Schedule>>(new Map());
   readonly enter = output<EnterGame>();
+  readonly scheduleChanged = output<GameScheduleChange>();
 
   protected pictureUrl(login: SessionInfo): string {
     return loginPictureUrl(login.participantId, login.imageId!, GAME_PICTURE_SIZE);

@@ -12,6 +12,7 @@ export * from './models/handouts';
 export * from './models/discord';
 export * from './models/images';
 export * from './models/rolls';
+export * from './models/schedule';
 export * from './models/session';
 export * from './models/sheet';
 

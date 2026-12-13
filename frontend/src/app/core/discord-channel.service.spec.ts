@@ -51,10 +51,12 @@ describe('DiscordChannel', () => {
     put.flush(discordSettings());
     expect((await connecting).connected).toBe(true);
 
-    const saving = api.saveOptions({ handouts: false, turnPings: true });
+    const saving = api.saveOptions({ handouts: false, turnPings: true, reminders: 'BOTH' });
     const options = http.expectOne({ method: 'PUT', url: `${url}/options` });
-    expect(options.request.body).toEqual({ handouts: false, turnPings: true });
-    options.flush(discordSettings({ options: { handouts: false, turnPings: true } }));
+    expect(options.request.body).toEqual({ handouts: false, turnPings: true, reminders: 'BOTH' });
+    options.flush(
+      discordSettings({ options: { handouts: false, turnPings: true, reminders: 'BOTH' } }),
+    );
     await saving;
     expect(api.settings()?.options.handouts).toBe(false);
 

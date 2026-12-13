@@ -59,7 +59,8 @@ public class RequestBodyLimit extends OncePerRequestFilter {
 
     /** The paths open to anybody besides signing in and invites (see {@link #isOpen}). */
     private static final Set<String> OPEN_PATHS =
-            Set.of("/api/sessions", "/api/sessions/join", "/api/sessions/invite", "/api/me/logins");
+            Set.of("/api/sessions", "/api/sessions/join", "/api/sessions/invite", "/api/me/logins",
+                    "/api/me/schedules", "/api/calendar.ics");
     /** An escaped letter, digit, {@code -}, {@code .}, {@code _} or {@code ~} (see {@link #escapesUnreserved}). */
     private static final Pattern ESCAPED_UNRESERVED =
             Pattern.compile("%(3[0-9]|[46][1-9a-f]|[57][0-9a]|2[de]|5f|7e)", Pattern.CASE_INSENSITIVE);
@@ -113,7 +114,7 @@ public class RequestBodyLimit extends OncePerRequestFilter {
     /**
      * Whether the request is for a route open to anybody, signed in or not (see SecurityConfig): signing in
      * ({@link SignInPaths}), creating a campaign (open while hosting needs no sign-in), joining one, the campaign of an
-     * invite and the browser's logins. By the path as sent: one written otherwise (with {@code //}, {@code ;} or
+     * invite, the browser's logins, their planned sessions and the calendar feeds. By the path as sent: one written otherwise (with {@code //}, {@code ;} or
      * {@code ..}) is refused by Spring Security's firewall before its body is read, and one with a letter escaped by
      * this filter (see the class comment).
      */
