@@ -1263,6 +1263,56 @@ the **Users** page; superadmins' accounts cannot be deleted.
 short text (at most 500 characters) that everybody sees at the top of the home page, such as an evening the server
 will be down or new terms of use. **Take down**, or saving it empty, removes it.
 
+### Planning sessions
+
+The next session shows on the game's row of the home page, and at the top of the **People** box on the board, for
+everybody in the game. It is in your own clock ("Today, 19:00", "Fri 20 Dec, 19:00"), with the game's clock beside it
+when yours shows another time ("Fri 20 Dec, 18:00 your time (19:00 Stockholm)"), and says "On now, until 22:00" while
+it is on. With it come the GM's note, who can't make it, the sessions planned after it, a moved session's old day
+("· moved from Thu 19 Dec") and a cancelled session, until its time has passed.
+
+**Players:** **Can't make it** tells the GMs (they see it at once), and the game's Discord channel if it has one.
+**I can after all** takes it back.
+
+**GMs:** **Plan next session** opens the plan dialog, on the home page too, without entering the game. It suggests the
+last session's weekday and time a week later (or the gap between the last two). Choose the date, the start, the length
+and a note for the players, and press **Save**.
+
+- **The game's clock:** the times are in the clock the dialog names ("Times in Stockholm time"). That is the clock of
+  the session planned last, or your browser's for the first one. **Change** picks another; when it is not yours, the
+  dialog also gives the time in your clock.
+- **Changing a session:** **Change** beside a session opens it again, to move it, change its length or its note, or
+  **Cancel this session...** (it asks first).
+- **Discord:** with a channel, **Post in Discord** (or **Post the change in Discord**) posts it there. It is ticked for a
+  new session, a new time and a cancelling, but not for a new note or length alone. Without a channel, the notice after
+  saving has **Copy for chat**, which copies the session as one line for your group chat.
+- **Short notice:** when the session, before or after a change, starts within a day, the dialog warns that players'
+  Google calendars can take hours to catch up: post it, or tell them.
+
+Any GM of the game can plan, at most 20 sessions ahead and up to two years ahead.
+
+#### In your calendar
+
+**Add to calendar**, under the next session, subscribes your calendar to your own calendar address, which keeps it up
+to date: new sessions come in, moved ones move, and cancelled ones stay, as "Cancelled: …", until their time. Signed in,
+it has all your games, those you run too; as a guest, it has the one game.
+
+- **Add to Google Calendar** opens Google Calendar, which asks to add it.
+- **Add to Apple Calendar or Outlook** opens your calendar app, which asks to subscribe.
+- **Copy calendar address...** shows the address, for any other calendar that subscribes to one (iCalendar).
+- **Download just this session (.ics)** is one event, which won't follow changes. When the session's time changes, its
+  line says **Moved since you downloaded it**, with a link to download the new time.
+
+Once a calendar has fetched your address, the line says **In your calendar ✓** instead. Hover over it to see when it
+last checked, or click it for the address. Calendars fetch it by themselves: Google every few hours, sometimes only once
+a day, and nobody can make it look sooner. So when a session moves shortly before it starts, the line says that your
+Google Calendar may still show the old time. In Apple Calendar, set the calendar's **Auto-refresh** to every hour.
+
+The address is personal. It shows your games' names, times and the GMs' notes (no players' names), and anyone with it
+can read them, so don't post it: the other players get their own. **Make a new address...**, in the address dialog,
+stops the old one at once in every calendar using it; add the new one afterwards. Signed in, you also find it under
+**Your calendar address** in the menu with your name at the top right of the home page.
+
 ### Player view (GM)
 
 **Player view** in the top bar (shortcut `P`, changeable on the **Keyboard shortcuts** tab of the settings page) shows
@@ -1633,8 +1683,8 @@ already there.
 
 ### Discord (GM)
 
-Connect your group's Discord channel, and the game posts there: that the session is starting, handouts, and whose turn
-it is when that player is away. The **Discord** section is on the Campaign page, above Files; its heading says whether
+Connect your group's Discord channel, and the game posts there: that the session is starting, the sessions you plan,
+reminders before them, handouts, and whose turn it is when that player is away. The **Discord** section is on the Campaign page, above Files; its heading says whether
 a channel is connected, also while it is folded. (It is not there when the server has Discord turned off.) Once a
 channel is connected, **Set up** beside **Announce on Discord** in the board's People box opens the page at it.
 
@@ -1669,6 +1719,13 @@ What is posted:
 - **Turns** (tick to post): in a fight, when it has been a PC's turn for 10 seconds and its player is away from the
   board (their tab in the background, or gone), the turn is posted with the round, mentioning the player. Only while a
   session is on (some player is on the board), once for each turn of a round, and never for NPCs.
+- **Planned sessions**: a session you plan, move or cancel, when you save it with **Post in Discord** ticked
+  ([Planning sessions](#planning-sessions)). Its time is in Discord's own format, so each reader sees it in their own
+  clock. A player saying they can't make a session, or can after all, is always posted.
+- **Reminders** (choose under **Before a planned session**): the day before a session, at the hour it starts (the
+  default), two hours before it, both, or none. A reminder names the campaign, links to the game and mentions nobody.
+  It never comes after the session has started, and none comes right after the session was planned or moved, which
+  the players were just told of.
 
 A player who signs in with Discord is _mentioned_ (Discord pings them); the others' names are written instead. The
 section lists who is which. Rolls are not posted.

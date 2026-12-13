@@ -118,6 +118,18 @@ All five phases below are built.
   and changed with `GET`/`PUT /api/sessions/{id}/creatures`. `POST /api/sessions/{id}/creatures/roll` fills in form
   texts the GM sends on the tables of the campaign's linked projects, whoever owns them, within the request's time and
   size limits; it reads no other table project, so a GM cannot roll a project they could not link.
+- **Planned sessions:** the GMs plan, move and cancel them; everybody in the campaign sees them, and each player may
+  say that they can't make one (a GM cannot say it for them). They are asked for as one of the home page's campaigns,
+  `/api/me/logins/{participantId}/schedule…`, by the same rule as its pictures: only one of the browser's own campaign
+  logins or a membership of the user signed in (404 for anybody else), with the role as the campaign stores it, not
+  as the login remembers it. `GET /api/me/schedules` lists them for all of those at once (empty without any).
+- **Calendar feeds:** each person's own: a signed-in user's has the planned sessions of every campaign they belong to,
+  a guest's those of their one campaign. Calendars fetch `GET /api/calendar.ics?key=…` without a login, so the key,
+  32 random bytes, is the only check; it goes in `key`, which the server's access log leaves out. The address is shown
+  only to its owner (`…/calendar-feed`, or `/api/me/calendar-feed` for a signed-in user), who may get a new one at
+  any time: the old one then shows an empty calendar, and after 30 days answers 410 Gone. A guest removed from the
+  campaign gets an empty calendar too. A feed has no names of players in it, only each campaign's name, the session's
+  time and the GM's note.
 
 ## Enforcement
 

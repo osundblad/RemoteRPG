@@ -201,6 +201,16 @@ describe('BoardStore', () => {
       expect(store.liveRolls()).toEqual(['a', 'bb']);
     });
 
+    it('counts the changes of the planned sessions, so what shows them loads them again', async () => {
+      const { store, connected, event } = setup(() => of(snapshot('m1')));
+      await connected();
+      expect(store.scheduleChanged()).toBe(0);
+
+      event({ type: 'SCHEDULE_CHANGED', mapId: null });
+
+      expect(store.scheduleChanged()).toBe(1);
+    });
+
     it('keeps only the latest live rolls, and forgets them when the viewer leaves', async () => {
       const { store, connected, event } = setup(() => of(snapshot('m1')));
       await connected();

@@ -23,6 +23,7 @@ import { PeoplePanel } from './panels/people-panel';
 import { anyModalOpen, Modal } from '../ui/modal';
 import { AboutCredits } from '../ui/about-credits';
 import { DiscordAnnounce } from './discord-announce';
+import { BoardSchedule } from '../schedule/board-schedule';
 import { menuItemFor } from '../ui/menu-keys';
 
 /** How the top bar's tooltip words where tokens land while Move is in hand. */
@@ -41,7 +42,16 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
  */
 @Component({
   selector: 'app-board-header',
-  imports: [Icon, ConfirmDialog, CopyButton, PeoplePanel, Modal, AboutCredits, DiscordAnnounce],
+  imports: [
+    Icon,
+    ConfirmDialog,
+    CopyButton,
+    PeoplePanel,
+    Modal,
+    AboutCredits,
+    DiscordAnnounce,
+    BoardSchedule,
+  ],
   template: `
     @if (renaming()) {
       <input
@@ -80,6 +90,7 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
       </button>
       @if (peopleOpen()) {
         <div class="people-box floating" role="dialog" aria-label="People">
+          <app-board-schedule />
           @if (isGm() && joinCode(); as code) {
             <section class="invite" aria-label="Invite players">
               <h3>Invite</h3>

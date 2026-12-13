@@ -1,0 +1,139 @@
+package se.eris.rrpg.remoterpg.domain;
+
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * A session of a campaign that its GMs planned: when it starts and how long it lasts, in the time zone it was planned
+ * in, with a note for the players. Kept when it moves (with the start it had) or is cancelled (marked so) until its
+ * start has passed, so everybody sees what changed, and for a while after it has ended, for the calendars that show
+ * it. Gone with its campaign. (Its {@code sessionId} is the campaign's, as everywhere.)
+ */
+@Entity
+@Table(name = "planned_session")
+@Getter
+@Setter
+@NoArgsConstructor
+public class PlannedSession {
+
+    @Id
+    private UUID id;
+
+    /** The campaign. */
+    @Column(nullable = false)
+    private UUID sessionId;
+
+    @Column(nullable = false)
+    private Instant startsAt;
+
+    @Column(nullable = false)
+    private int minutes;
+
+    /** The time zone it was planned in (an IANA name such as Europe/Stockholm): the campaign's clock. */
+    @Column(nullable = false)
+    private String timeZone;
+
+    /** A line for the players ("Chapter 3: the crypt"); null for none. */
+    private String note;
+
+    /** Its start before it was last moved; null when it was never moved. */
+    private Instant movedFrom;
+
+    /** When it was cancelled; null while it is on. */
+    private Instant cancelledAt;
+
+    /** Its iCalendar SEQUENCE: raised whenever its time changes or it is cancelled. */
+    @Column(nullable = false)
+    private int sequence;
+
+    @Column(nullable = false)
+    private Instant createdAt;
+
+    /** When it was planned, or its time last changed, or it was cancelled: what calendars have to catch up with. */
+    @Column(nullable = false)
+    private Instant changedAt;
+
+    /** When anything of it last changed, its note too. */
+    @Column(nullable = false)
+    private Instant updatedAt;
+
+    /** When the reminder the day before was posted in Discord, or passed over; null while it is still to come. */
+    private Instant dayRemindedAt;
+
+    /** When the reminder two hours before was posted in Discord, or passed over; null while it is still to come. */
+    private Instant hoursRemindedAt;
+
+    /** The players (participant ids) who said they can't make it. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "planned_session_absent", joinColumns = @JoinColumn(name = "planned_session_id"))
+    @Column(name = "participant_id")
+    private Set<UUID> absent = new HashSet<>();
+
+    public PlannedSession(UUID sessionId, Instant startsAt, int minutes, String timeZone, String note, Instant now) {
+        this.id = UUID.randomUUID();
+        this.sessionId = sessionId;
+        this.startsAt = startsAt;
+        this.minutes = minutes;
+        this.timeZone = timeZone;
+        this.note = note;
+        this.createdAt = now;
+        this.changedAt = now;
+        this.updatedAt = now;
+    }
+
+    /** When it ends. */
+    public Instant endsAt() {
+        return startsAt.plus(minutes, ChronoUnit.MINUTES);
+    }
+
+    /** Whether it was cancelled. */
+    public boolean cancelled() {
+        return cancelledAt != null;
+    }
+
+    /**
+     * Moves it to start at another time, or last another length: calendars replace their copy, and its reminders come
+     * again for the new time. Its note is set apart ({@link #setNote}), as a new note changes no calendar's time.
+     *
+     * @return whether its time changed
+     */
+    public boolean retime(Instant start, int length, Instant now) {
+        boolean moved = !start.equals(startsAt);
+        if (!moved && length == minutes) {
+            return false;
+        }
+        if (moved) {
+            movedFrom = startsAt;
+            startsAt = start;
+            dayRemindedAt = null;
+            hoursRemindedAt = null;
+        }
+        minutes = length;
+        sequence++;
+        changedAt = now;
+        updatedAt = now;
+        return true;
+    }
+
+    /** Cancels it: it stays, marked so, until its start has passed. */
+    public void cancel(Instant now) {
+        cancelledAt = now;
+        sequence++;
+        changedAt = now;
+        updatedAt = now;
+    }
+}

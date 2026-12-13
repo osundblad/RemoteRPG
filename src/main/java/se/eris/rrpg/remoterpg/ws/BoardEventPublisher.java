@@ -11,6 +11,7 @@ import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.CombatChanged;
 import se.eris.rrpg.remoterpg.service.DiscordChanged;
+import se.eris.rrpg.remoterpg.service.ScheduleChanged;
 import se.eris.rrpg.remoterpg.service.DiscordEvents;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.FogChanged;
@@ -134,6 +135,12 @@ public class BoardEventPublisher {
     @EventListener
     public void onDiscordChanged(DiscordChanged changed) {
         toGm(changed.sessionId(), BoardEvent.discordChanged());
+    }
+
+    /** The campaign's planned sessions changed: everybody asks for them again, once the change has been committed. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onScheduleChanged(ScheduleChanged changed) {
+        publish(changed.sessionId(), BoardEvent.scheduleChanged());
     }
 
     /** A fight changed by another command (a token deleted, an NPC revealed): sent once that has been committed. */

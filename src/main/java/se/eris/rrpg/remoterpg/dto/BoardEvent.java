@@ -151,6 +151,11 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
         return of(EventType.DISCORD_CHANGED, null).build();
     }
 
+    /** The campaign's planned sessions changed (or who can't make one); everybody's client asks for them again. */
+    public static BoardEvent scheduleChanged() {
+        return of(EventType.SCHEDULE_CHANGED, null).build();
+    }
+
     /** A handout deleted, or no longer one the player may read; {@code privately} for the players who could. */
     public static BoardEvent handoutRemoved(UUID handoutId, List<Private> privately) {
         return of(EventType.HANDOUT_REMOVED, null).handoutId(handoutId).privately(privately).build();

@@ -215,6 +215,7 @@ describe('CampaignDiscordEditor', () => {
     expect([...page.root.querySelectorAll('.example')].map((e) => e.textContent?.trim())).toEqual([
       expect.stringContaining('New handout'),
       expect.stringContaining("Vasana's turn"),
+      expect.stringContaining('Kryptan starts tomorrow'),
     ]);
     expect(page.root.querySelector('.mentions')?.textContent?.replace(/\s+/g, ' ')).toContain(
       'Mentioned (a ping in Discord): Carol. Alice signs in another way or is a guest',
@@ -224,7 +225,34 @@ describe('CampaignDiscordEditor', () => {
     boxes[1].dispatchEvent(new Event('change'));
     await page.settle();
 
-    expect(page.channel.saveOptions).toHaveBeenCalledWith({ handouts: true, turnPings: false });
+    expect(page.channel.saveOptions).toHaveBeenCalledWith({
+      handouts: true,
+      turnPings: false,
+      reminders: 'DAY_BEFORE',
+    });
+  });
+
+  it('chooses the reminders before a planned session, the day before unless told otherwise', async () => {
+    const page = create(discordSettings());
+    await page.settle();
+    const select = page.root.querySelector<HTMLSelectElement>('select[name=reminders]')!;
+    expect(select.value).toBe('DAY_BEFORE');
+    expect([...select.options].map((o) => o.textContent?.trim())).toEqual([
+      'A reminder the day before',
+      'A reminder two hours before',
+      'Both reminders',
+      'No reminder',
+    ]);
+
+    select.value = 'BOTH';
+    select.dispatchEvent(new Event('change'));
+    await page.settle();
+
+    expect(page.channel.saveOptions).toHaveBeenCalledWith({
+      handouts: true,
+      turnPings: true,
+      reminders: 'BOTH',
+    });
   });
 
   it('shows nothing on a server without Discord', async () => {

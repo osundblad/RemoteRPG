@@ -95,6 +95,8 @@ export class BoardStore {
   readonly gmViewRequested = signal(0);
   /** Counts the changes of the campaign's Discord channel told the GM, so what shows it loads it again. */
   readonly discordChanged = signal(0);
+  /** Counts the changes of the campaign's planned sessions, so what shows them loads them again. */
+  readonly scheduleChanged = signal(0);
   /**
    * GM: the players who joined the campaign for the first time while this board was open, until the GM gives them a PC
    * or puts the notice away. Someone coming back (a reload, a rejoin link) is already known and is not listed.
@@ -650,6 +652,10 @@ export class BoardStore {
     }
     if (event.type === 'DISCORD_CHANGED') {
       this.discordChanged.update((n) => n + 1);
+      return;
+    }
+    if (event.type === 'SCHEDULE_CHANGED') {
+      this.scheduleChanged.update((n) => n + 1);
       return;
     }
     if (event.type === 'GM_VIEW_REQUEST') {

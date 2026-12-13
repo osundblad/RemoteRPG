@@ -4,7 +4,12 @@ export interface DiscordOptions {
   handouts: boolean;
   /** In a fight, a player whose PC's turn it is while they are away from the board. */
   turnPings: boolean;
+  /** When a planned session is called to mind before it starts. */
+  reminders: SessionReminders;
 }
+
+/** When the campaign's Discord channel calls a planned session to mind. */
+export type SessionReminders = 'DAY_BEFORE' | 'TWO_HOURS' | 'BOTH' | 'NONE';
 
 /** GM: the campaign's Discord channel, as the server tells it: never the webhook's link, which stays there. */
 export interface DiscordSettings {

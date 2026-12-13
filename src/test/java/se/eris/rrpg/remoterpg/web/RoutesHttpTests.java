@@ -153,6 +153,18 @@ class RoutesHttpTests {
             "GET /api/me/account",
             "GET /api/me/logins",
             "GET /api/me/logins/{participantId}/picture",
+            "GET /api/me/schedules",
+            "GET /api/me/logins/{participantId}/schedule",
+            "POST /api/me/logins/{participantId}/schedule/sessions",
+            "PUT /api/me/logins/{participantId}/schedule/sessions/{plannedId}",
+            "POST /api/me/logins/{participantId}/schedule/sessions/{plannedId}/cancel",
+            "PUT /api/me/logins/{participantId}/schedule/sessions/{plannedId}/absent",
+            "GET /api/me/logins/{participantId}/schedule/sessions/{plannedId}/calendar",
+            "GET /api/me/logins/{participantId}/calendar-feed",
+            "POST /api/me/logins/{participantId}/calendar-feed/new",
+            "GET /api/me/calendar-feed",
+            "POST /api/me/calendar-feed/new",
+            "GET /api/calendar.ics",
             "POST /api/logout",
             "POST /api/me/logins/{participantId}",
             "PUT /api/me/display-name",
@@ -216,7 +228,8 @@ class RoutesHttpTests {
 
     /**
      * The routes anybody may use without a login (see SecurityConfig, the sign-in gate being off): creating, importing
-     * and joining a campaign, an invite's campaign, the browser's logins, and signing in.
+     * and joining a campaign, an invite's campaign, the browser's logins and their planned sessions, the calendar feeds
+     * (their secret is in the address), and signing in.
      */
     private static final Set<String> OPEN = Set.of(
             "POST /api/sessions",
@@ -224,6 +237,8 @@ class RoutesHttpTests {
             "POST /api/sessions/join",
             "GET /api/sessions/invite",
             "GET /api/me/logins",
+            "GET /api/me/schedules",
+            "GET /api/calendar.ics",
             "GET /api/auth/status",
             "POST /api/auth/link",
             "POST /api/auth/sign-out",
@@ -314,7 +329,7 @@ class RoutesHttpTests {
     @Test
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
-        assertThat(ROUTES).hasSize(127).containsAll(OPEN);
+        assertThat(ROUTES).hasSize(139).containsAll(OPEN);
     }
 
     /**

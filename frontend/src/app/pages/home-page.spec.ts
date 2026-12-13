@@ -6,6 +6,7 @@ import { provideRouter, Router, UrlTree, withHashLocation } from '@angular/route
 import { of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
+import { plannedSession, schedule } from '../../testing/schedule';
 
 import { AuthService } from '../core/auth.service';
 import { AuthStatus, SessionInfo, SignInProvider } from '../core/models';
@@ -164,6 +165,35 @@ describe('HomePage links', () => {
     expect(menu.querySelector('button.delete-account')).not.toBeNull();
     // Not in the Game Master tools any more.
     expect(el.querySelector('.gm-tools app-inline-edit')).toBeNull();
+  });
+
+  it("offers the signed-in user their calendar address, with all their games' sessions", async () => {
+    const el = await render(
+      {
+        loginRequired: true,
+        canHost: true,
+        email: 'olle@example.com',
+        role: 'USER',
+        displayName: 'Olle',
+      },
+      [],
+      undefined,
+      undefined,
+      { myFeed: () => of({ path: '/api/calendar.ics?key=k1', kind: 'ACCOUNT' }) },
+    );
+    const item = el.querySelector<HTMLButtonElement>('app-account-menu .calendar-address button')!;
+    expect(item.textContent?.trim()).toBe('Your calendar address');
+
+    item.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    TestBed.inject(ApplicationRef).tick();
+
+    expect(el.querySelector('app-calendar-address-dialog input[name=address]')).not.toBeNull();
+    el.querySelector<HTMLButtonElement>(
+      'app-calendar-address-dialog app-modal-actions button',
+    )!.click();
+    TestBed.inject(ApplicationRef).tick();
+    expect(el.querySelector('app-calendar-address-dialog')).toBeNull();
   });
 
   it('opens them in the app, without loading the page again', async () => {
@@ -1043,6 +1073,38 @@ describe('HomePage games of this browser', () => {
   const open = { loginRequired: false, canHost: true, email: null };
 
   afterEach(() => setTabParticipant(null));
+
+  it("shows each game's planned sessions on its row, and keeps a change made there", async () => {
+    const games = [login('Kryptan', 'p1', 'PLAYER'), login('Mine', 'p2', 'GM')];
+    const away = schedule({ sessions: [plannedSession({ absentYou: true, absent: ['Olle'] })] });
+    const el = await render(open, games, undefined, undefined, {
+      schedules: () => of([{ participantId: 'p1', schedule: schedule() }]),
+      absent: () => of(away),
+    });
+
+    const rows = [...el.querySelectorAll('app-your-games li.game')];
+    expect(rows[0].querySelector('app-session-schedule .next')?.textContent).toContain(
+      'Next session',
+    );
+    expect(rows[1].querySelector('app-session-schedule')).toBeNull();
+
+    [...rows[0].querySelectorAll<HTMLButtonElement>('app-session-schedule button')]
+      .find((b) => b.textContent?.trim() === "Can't make it")!
+      .click();
+    await new Promise((resolve) => setTimeout(resolve));
+    TestBed.inject(ApplicationRef).tick();
+
+    expect(rows[0].querySelector('.you-absent')?.textContent).toBe("You can't make it");
+  });
+
+  it('shows the games without sessions when those could not be had', async () => {
+    const el = await render(open, [login('Kryptan', 'p1', 'PLAYER')], undefined, undefined, {
+      schedules: () => throwError(() => new Error('down')),
+    });
+
+    expect(el.querySelector('app-your-games li.game')).not.toBeNull();
+    expect(el.querySelector('app-session-schedule')).toBeNull();
+  });
 
   it('offers a new tab the games this browser is in, and opens the chosen one in this tab', async () => {
     const enter = vi.fn();

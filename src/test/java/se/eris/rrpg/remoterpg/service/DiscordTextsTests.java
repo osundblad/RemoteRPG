@@ -7,6 +7,7 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import se.eris.rrpg.remoterpg.domain.DiscordOptions;
 
+import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -55,13 +56,71 @@ class DiscordTextsTests {
     @Test
     void theTestMessageSaysWhatWillBePosted() {
         assertThat(DiscordTexts.test("Keep", DiscordOptions.DEFAULT)).isEqualTo(
-                "👋 **Keep** will post here when the GM announces a session, when the GM opens a handout for all the "
-                        + "players and when it's the turn of a player who is away from the board.");
-        assertThat(DiscordTexts.test("Keep", new DiscordOptions(false, true))).isEqualTo(
-                "👋 **Keep** will post here when the GM announces a session and when it's the turn of a player who is "
+                "👋 **Keep** will post here when the GM announces a session, when the GM plans, moves or cancels a "
+                        + "session, the day before a session, when the GM opens a handout for all the players and when "
+                        + "it's the turn of a player who is away from the board.");
+        assertThat(DiscordTexts.test("Keep", new DiscordOptions(false, true, DiscordOptions.SessionReminders.TWO_HOURS)))
+                .isEqualTo("👋 **Keep** will post here when the GM announces a session, when the GM plans, moves or "
+                        + "cancels a session, two hours before a session and when it's the turn of a player who is "
                         + "away from the board.");
-        assertThat(DiscordTexts.test("Keep", new DiscordOptions(false, false)))
-                .isEqualTo("👋 **Keep** will post here when the GM announces a session.");
+        assertThat(DiscordTexts.test("Keep", new DiscordOptions(false, false, DiscordOptions.SessionReminders.BOTH)))
+                .isEqualTo("👋 **Keep** will post here when the GM announces a session, when the GM plans, moves or "
+                        + "cancels a session and the day before a session and two hours before it.");
+        assertThat(DiscordTexts.test("Keep", new DiscordOptions(false, false, DiscordOptions.SessionReminders.NONE)))
+                .isEqualTo("👋 **Keep** will post here when the GM announces a session and when the GM plans, moves "
+                        + "or cancels a session.");
+    }
+
+    /** 2026-12-20 18:00 UTC: 19:00 in Stockholm. */
+    private static final Instant FRIDAY = Instant.parse("2026-12-20T18:00:00Z");
+    private static final Instant SATURDAY = Instant.parse("2026-12-21T17:00:00Z");
+
+    @Test
+    void timesAreDiscordsOwnSoEachReaderSeesTheirClock() {
+        assertThat(DiscordTexts.time(FRIDAY, 'F')).isEqualTo("<t:1797789600:F>");
+        assertThat(DiscordTexts.time(FRIDAY, 'R')).isEqualTo("<t:1797789600:R>");
+    }
+
+    @Test
+    void aPlannedSessionSaysWhenWithTheNoteAsASentence() {
+        assertThat(DiscordTexts.sessionPlanned(FRIDAY, "Chapter 3: the *crypt*", GAME)).isEqualTo(
+                "📅 Next session: **<t:1797789600:F>** (<t:1797789600:R>). Chapter 3: the \\*crypt\\*. "
+                        + "Open the game: https://rpg.example.com");
+        assertThat(DiscordTexts.sessionPlanned(FRIDAY, "Bring snacks!", null))
+                .isEqualTo("📅 Next session: **<t:1797789600:F>** (<t:1797789600:R>). Bring snacks!");
+        assertThat(DiscordTexts.sessionPlanned(FRIDAY, null, null))
+                .isEqualTo("📅 Next session: **<t:1797789600:F>** (<t:1797789600:R>).");
+    }
+
+    @Test
+    void aMovedSessionSaysTheNewTimeAndTheOld() {
+        assertThat(DiscordTexts.sessionMoved(FRIDAY, SATURDAY, null, GAME)).isEqualTo(
+                "📅 Session moved: now **<t:1797872400:F>** (<t:1797872400:R>), not <t:1797789600:f>. "
+                        + "Open the game: https://rpg.example.com");
+    }
+
+    @Test
+    void aCancelledSessionSaysWhatComesNext() {
+        assertThat(DiscordTexts.sessionCancelled(FRIDAY, null))
+                .isEqualTo("📅 The session of <t:1797789600:F> is cancelled. No new date yet.");
+        assertThat(DiscordTexts.sessionCancelled(FRIDAY, SATURDAY)).isEqualTo(
+                "📅 The session of <t:1797789600:F> is cancelled. Next session: **<t:1797872400:F>**.");
+    }
+
+    @Test
+    void aPlayerWhoCantMakeItIsNamedAsTheyAre() {
+        assertThat(DiscordTexts.cantMakeIt("Bo_b", FRIDAY))
+                .isEqualTo("📅 **Bo\\_b** can't make it on <t:1797789600:F>.");
+        assertThat(DiscordTexts.canMakeIt("Bo", FRIDAY))
+                .isEqualTo("📅 **Bo** can make it on <t:1797789600:F> after all.");
+    }
+
+    @Test
+    void aReminderNamesTheCampaign_asAChannelMayHaveMore() {
+        assertThat(DiscordTexts.reminder("The Keep", FRIDAY, GAME)).isEqualTo(
+                "⏰ **The Keep** starts <t:1797789600:R>, at <t:1797789600:t>. Open the game: https://rpg.example.com");
+        assertThat(DiscordTexts.reminder("Keep", FRIDAY, null))
+                .isEqualTo("⏰ **Keep** starts <t:1797789600:R>, at <t:1797789600:t>.");
     }
 
     @Test
