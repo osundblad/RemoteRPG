@@ -52,9 +52,42 @@ describe('CampaignDistancesEditor', () => {
     const { size, unit, diagonal, button } = create();
 
     expect([size().value, unit().value]).toEqual(['1.5', 'm']);
-    expect(diagonal('Each diagonal counts 1').checked).toBe(true);
+    expect(diagonal('Diagonals 1: each counts 1').checked).toBe(true);
     expect(diagonal('Cones of 53°').checked).toBe(true);
     expect(button('Save').disabled).toBe(true);
+  });
+
+  it('names the diagonals in a few words: 1, 1 2 1... and exact', () => {
+    const { root } = create();
+
+    const segments = [...root.querySelectorAll('app-segmented-control[label="Diagonals"] label')];
+    expect(segments.map((s) => s.textContent?.trim())).toEqual(['1', '1 2 1...', 'exact']);
+  });
+
+  it('offers cones of 15°, 30°, 45°, 53°, 60° and 90°, narrowest first, and saves any of them', async () => {
+    const { root, pick, button, settle } = create();
+
+    const segments = [...root.querySelectorAll('app-segmented-control[label="Cones"] label')];
+    expect(segments.map((s) => s.textContent?.trim())).toEqual([
+      '15°',
+      '30°',
+      '45°',
+      '53°',
+      '60°',
+      '90°',
+    ]);
+    expect(segments[3].getAttribute('title')).toBe('As wide as it is long (D&D 5e)');
+    expect(segments[0].getAttribute('title')).toBe('15° wide at the tip');
+
+    pick('Cones of 30°');
+    button('Save').click();
+    await settle();
+
+    expect(saveDistances).toHaveBeenCalledWith({
+      square: { size: 1.5, unit: 'm' },
+      diagonals: 'EACH_COUNTS_ONE',
+      cones: 'DEGREES_30',
+    });
   });
 
   it('offers the usual units for the free text unit', () => {
@@ -69,7 +102,7 @@ describe('CampaignDistancesEditor', () => {
 
     type(size(), '5');
     type(unit(), ' ft ');
-    pick('Diagonals alternate 1, 2, 1');
+    pick('Diagonals 1 2 1...: alternate');
     pick('Cones of 90°');
     button('Save').click();
     await settle();
@@ -86,7 +119,7 @@ describe('CampaignDistancesEditor', () => {
     const hint = () => root.querySelector('.diagonals .hint')?.textContent?.trim() ?? null;
     expect(hint()).toBeNull();
 
-    pick('Diagonals alternate 1, 2, 1');
+    pick('Diagonals 1 2 1...: alternate');
     expect(hint()).toBe('Alternate diagonals usually go with 90° cones.');
     pick('Cones of 90°');
     expect(hint()).toBeNull();
@@ -133,7 +166,7 @@ describe('CampaignDistancesEditor', () => {
       diagonals: 'TRUE_DISTANCE',
       cones: 'DEGREES_53',
     });
-    expect(diagonal('True distance').checked).toBe(true);
+    expect(diagonal('Diagonals exact: true distance').checked).toBe(true);
 
     type(size(), '3');
     button('Revert').click();
@@ -147,7 +180,7 @@ describe('CampaignDistancesEditor', () => {
     });
     await settle();
     expect([size().value, unit().value]).toEqual(['5', 'ft']);
-    expect(diagonal('Diagonals alternate 1, 2, 1').checked).toBe(true);
+    expect(diagonal('Diagonals 1 2 1...: alternate').checked).toBe(true);
     expect(diagonal('Cones of 90°').checked).toBe(true);
   });
 

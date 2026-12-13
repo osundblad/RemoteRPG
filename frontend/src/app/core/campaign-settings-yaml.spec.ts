@@ -946,6 +946,19 @@ describe('campaign settings files', () => {
       expect(write({ ...DEFAULT_DISTANCES, cones: 'DEGREES_90' })).toContain('cones: 90');
     });
 
+    it.each([
+      ['DEGREES_15', 15],
+      ['DEGREES_30', 30],
+      ['DEGREES_45', 45],
+      ['DEGREES_60', 60],
+    ] as const)('write cones of %s as %i, and read them back', (cones, degrees) => {
+      const text = write({ ...DEFAULT_DISTANCES, cones });
+
+      expect(text).toContain(`  cones: ${degrees}\n`);
+      expect(read(text)).toMatchObject({ distances: { ...DEFAULT_DISTANCES, cones }, ignored: [] });
+      expect(read(`distances:\n  cones: ${degrees}°\n`).distances.cones).toBe(cones);
+    });
+
     it('read a comma as a decimal point and a bare number as squares only, in any case', () => {
       const file = read(['distances:', '  square: 1,5 m', '  diagonals: True Distance'].join('\n'));
       expect(file.distances).toEqual({
@@ -962,7 +975,7 @@ describe('campaign settings files', () => {
           'distances:',
           '  square: far',
           '  diagonals: sideways',
-          '  cones: 60',
+          '  cones: 50',
           '  hexes: true',
         ].join('\n'),
       );
@@ -971,7 +984,7 @@ describe('campaign settings files', () => {
         'distances hexes',
         'distances square far',
         'distances diagonals sideways',
-        'distances cones 60',
+        'distances cones 50',
       ]);
       expect(read('distances:\n  square: 0 m\n').ignored).toEqual(['distances square 0 m']);
       expect(read('distances:\n  square: 1 kilometers away\n').ignored).toEqual([

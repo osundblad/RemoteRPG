@@ -1,4 +1,5 @@
 import {
+  CONE_ANGLES,
   Cones,
   coneDegrees,
   DEFAULT_DISTANCES,
@@ -18,7 +19,9 @@ const DIAGONAL_WORDS: Record<string, Diagonals> = {
 };
 const DISTANCES_KEYS = ['square', 'diagonals', 'cones'];
 /** The cones' angles a settings file may write, in degrees. */
-const CONE_DEGREES: Record<number, Cones> = { 53: 'DEGREES_53', 90: 'DEGREES_90' };
+const CONE_DEGREES: Record<number, Cones> = Object.fromEntries(
+  Object.entries(CONE_ANGLES).map(([cones, degrees]) => [degrees, cones as Cones]),
+);
 
 /**
  * Why a square cannot be saved as it is, or null: it must be longer than nothing and at most 100000, with a unit of at
@@ -81,7 +84,7 @@ export function distancesEntry(distances: Distances): Record<string, string | nu
   };
 }
 
-/** A cone's angle as a file gives it: 53 or 90, with or without "°"; null for anything else. */
+/** A cone's angle as a file gives it: 15, 30, 45, 53, 60 or 90, with or without "°"; null for anything else. */
 function readCones(value: unknown): Cones | null {
   const degrees =
     typeof value === 'number'
