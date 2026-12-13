@@ -1475,11 +1475,11 @@ cone is, the GM sets under [Distances](#distances-gm).
 
 The **Distances** section of the **Campaign** page says how long a square of the board is in the game: **1 square =
 1.5 m** by default. The unit is free text, with **ft**, **m**, **yd**, **mi** and **km** offered; left empty, the
-ruler counts squares only. **Diagonals** says how a diagonal step counts: **1** (each counts one square, the default,
-as most grid games count: D&D 5e, Dragonbane), **1 2 1...** (every other diagonal step counts two, as D&D 3.5 and
-Pathfinder) or **exact** (as far as it really is, about 1.4 squares a step). **Cones** says how wide a cone
+ruler counts squares only. **Diagonals** says how a diagonal step counts: **1,1,1 ...** (each counts one square, the
+default, as most grid games count: D&D 5e, Dragonbane), **1,2,1 ...** (every other diagonal step counts two, as D&D 3.5
+and Pathfinder) or **exact** (as far as it really is, about 1.4 squares a step). **Cones** says how wide a cone
 [area template](#area-templates) is at its tip: **15°**, **30°**, **45°**, **53°** (as wide as it is long, the
-default: D&D 5e), **60°** or **90°** (a quarter of a circle: D&D 3.5, Pathfinder); with **1 2 1...** diagonals and
+default: D&D 5e), **60°** or **90°** (a quarter of a circle: D&D 3.5, Pathfinder); with **1,2,1 ...** diagonals and
 53° cones, a hint says that those games use 90°.
 **Save** saves them for everybody. A map of another scale, a land or a ship's deck, can have its own square under **Scale** in the Map panel.
 
