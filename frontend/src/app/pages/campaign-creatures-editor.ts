@@ -62,6 +62,7 @@ import { valueOf } from '../ui/dom-events';
 import { FileButton } from '../ui/file-button';
 import { Icon } from '../ui/icon';
 import { Modal, ModalActions } from '../ui/modal';
+import { NoticeService } from '../ui/notices';
 import { SaveBar } from '../ui/save-bar';
 import { SaveRun } from '../ui/save-run';
 import { SegmentedControl } from '../ui/segmented-control';
@@ -471,9 +472,6 @@ let nextKey = 0;
         }
       }
     </ng-template>
-    @if (notice(); as text) {
-      <p class="hint notice" role="status">{{ text }}</p>
-    }
     <app-save-bar
       [dirty]="dirty()"
       [run]="saveRun"
@@ -720,9 +718,6 @@ let nextKey = 0;
     .adds {
       margin: var(--space-sm) 0 0;
     }
-    .hint.notice {
-      margin: var(--space-sm) 0 0;
-    }
     .problem {
       margin: 0 0 var(--space-sm);
     }
@@ -742,6 +737,8 @@ export class CampaignCreaturesEditor {
   private readonly campaignImages = inject(CampaignImages);
   private readonly settings = inject(SettingsService);
   private readonly route = inject(ActivatedRoute, { optional: true });
+  /** What came of a copy or an upload, told in a notice: the list changes, and Save keeps it. */
+  private readonly notices = inject(NoticeService);
 
   protected readonly board = this.store.board;
   protected readonly maxName = MAX_CREATURE_NAME;
@@ -830,7 +827,6 @@ export class CampaignCreaturesEditor {
 
   protected readonly saveRun = new SaveRun();
   protected readonly loadProblem = signal<string | null>(null);
-  protected readonly notice = signal<string | null>(null);
   protected readonly downloading = signal(false);
 
   /** What Save sends: the creatures new or changed, and the ids of those taken off. */
@@ -1099,7 +1095,7 @@ export class CampaignCreaturesEditor {
   }
 
   private copied(name: string, form: NpcForm): void {
-    this.notice.set(`Copied as ${name}. Later changes to ${form.label} don't change this copy.`);
+    this.notices.info(`Copied as ${name}. Later changes to ${form.label} don't change this copy.`);
   }
 
   /** The name, or with " copy" (and more) after it while the library has it. */
@@ -1210,7 +1206,7 @@ export class CampaignCreaturesEditor {
     try {
       this.patch(key, { imageId: await this.campaignImages.uploadImage(file, 'TOKEN') });
     } catch (e) {
-      this.notice.set(uploadFailure('picture', e));
+      this.notices.error(uploadFailure('picture', e));
     }
   }
 
@@ -1263,7 +1259,6 @@ export class CampaignCreaturesEditor {
     this.openKey.set(null);
     this.samples.set(new Map());
     this.saveRun.error.set(null);
-    this.notice.set(null);
   }
 
   protected async save(): Promise<void> {
@@ -1282,7 +1277,6 @@ export class CampaignCreaturesEditor {
       this.chosen.set(new Set());
       this.openKey.set(null);
       this.samples.set(new Map());
-      this.notice.set(null);
     }
   }
 
@@ -1404,7 +1398,8 @@ export class CampaignCreaturesEditor {
     const names = from.join(', ');
     const left = ignored.length ? ` Left out: ${ignored.join('; ')}.` : '';
     const had = kept ? ` ${kept} already in the library, kept as they are.` : '';
-    this.notice.set(
+    this.notices.show(
+      ignored.length ? 'warning' : 'info',
       added || replaced
         ? `${added} added and ${replaced} replaced from ${names}; Save keeps them.${had}${left}`
         : `Nothing to add from ${names}.${had}${left}`,

@@ -23,6 +23,7 @@ import {
 import { SettingsService } from '../core/settings.service';
 import { zip } from '../objects/zip-writer';
 import { STATE_ICONS } from '../ui/icons';
+import { NoticeService } from '../ui/notices';
 import { CampaignCreaturesEditor } from './campaign-creatures-editor';
 
 const stats: CampaignStat[] = [{ id: 's1', name: 'Strength', abbreviation: 'STR' }];
@@ -54,6 +55,14 @@ const wolf: Creature = {
   source: null,
 };
 const utf8 = new TextEncoder();
+
+/** The newest notice, kind and words. */
+function told(): string | undefined {
+  return TestBed.inject(NoticeService)
+    .notices()
+    .map((n) => `${n.kind}: ${n.text}`)
+    .at(-1);
+}
 
 describe('CampaignCreaturesEditor', () => {
   afterEach(() => vi.restoreAllMocks());
@@ -189,7 +198,7 @@ describe('CampaignCreaturesEditor', () => {
       )!;
       Object.defineProperty(input, 'files', { value: files, configurable: true });
       input.dispatchEvent(new Event('change'));
-      for (let i = 0; i < 20 && !root.querySelector('.notice'); i++) {
+      for (let i = 0; i < 20 && !told(); i++) {
         await settle();
       }
     };
@@ -500,7 +509,7 @@ describe('CampaignCreaturesEditor', () => {
   });
 
   it('uploads sheet files and archives: a name the list has is replaced keeping its id, pictures going up too', async () => {
-    const { root, upload, uploadImage, button, settle, library, names } = await create();
+    const { upload, uploadImage, button, settle, library, names } = await create();
     const archive = zip([
       { path: 'Orc.yaml', data: utf8.encode('name: Orc\npicture: Orc.png\nstats:\n  STR: 15\n') },
       { path: 'Orc.png', data: new Uint8Array([0x89, 0x50, 0x4e, 0x47]) },
@@ -509,9 +518,7 @@ describe('CampaignCreaturesEditor', () => {
       new File([archive.slice().buffer as ArrayBuffer], 'beasts.zip'),
       new File(['name: Rat 4\nsize: 0.5\nmagic: yes\n'], 'rat.yaml'),
     ]);
-    expect(root.querySelector('.notice')?.textContent?.trim()).toBe(
-      '1 added and 1 replaced from beasts.zip, rat.yaml; Save keeps them.',
-    );
+    expect(told()).toBe('info: 1 added and 1 replaced from beasts.zip, rat.yaml; Save keeps them.');
     expect(uploadImage).toHaveBeenCalledTimes(1);
     expect((uploadImage.mock.calls[0][0] as File).name).toBe('Orc.png');
     expect(names()).toEqual(['Orc', 'Rat', 'Wolf']);
@@ -536,7 +543,7 @@ describe('CampaignCreaturesEditor', () => {
     ]);
     await upload([new File([archive.slice().buffer as ArrayBuffer], 'bats.zip')]);
     expect(uploadImage).toHaveBeenCalledTimes(1);
-    expect(root.querySelector('.notice')).toBeNull(); // the picture is still going up
+    expect(told()).toBeUndefined(); // the picture is still going up
 
     root.querySelector<HTMLInputElement>('.row input[type=checkbox]')!.click();
     await settle();
@@ -545,7 +552,7 @@ describe('CampaignCreaturesEditor', () => {
     expect(names()).toEqual(['Wolf']);
 
     finish('img-bat');
-    for (let i = 0; i < 20 && !root.querySelector('.notice'); i++) {
+    for (let i = 0; i < 20 && !told(); i++) {
       await settle();
     }
     expect(names()).toEqual(['Bat', 'Wolf']);
@@ -560,9 +567,9 @@ describe('CampaignCreaturesEditor', () => {
     if (!read.ok) {
       throw new Error(read.problems.join(' '));
     }
-    const { root, button, settle, names } = await create([], read.stats);
+    const { button, settle, names } = await create([], read.stats);
     button('Add Drakar & Demoner creatures')!.click();
-    for (let i = 0; i < 20 && !root.querySelector('.notice'); i++) {
+    for (let i = 0; i < 20 && !told(); i++) {
       await settle();
     }
     expect(names()).toEqual([
@@ -573,14 +580,12 @@ describe('CampaignCreaturesEditor', () => {
       'Reptil-Vakt',
       'Sra’ka',
     ]);
-    expect(root.querySelector('.notice')?.textContent).toContain(
-      '6 added and 0 replaced from Drakar & Demoner creatures',
-    );
+    expect(told()).toContain('info: 6 added and 0 replaced from Drakar & Demoner creatures');
     button('Add Drakar & Demoner creatures')!.click();
     await settle();
     await settle();
-    expect(root.querySelector('.notice')?.textContent?.trim()).toBe(
-      'Nothing to add from Drakar & Demoner creatures. 6 already in the library, kept as they are.',
+    expect(told()).toBe(
+      'info: Nothing to add from Drakar & Demoner creatures. 6 already in the library, kept as they are.',
     );
   });
 
@@ -705,8 +710,8 @@ describe('CampaignCreaturesEditor', () => {
       await settle();
       expect(names()).toEqual(['Orc', 'Wolf', 'Orch']);
       expect(formText().value).toBe('# Starka\nstats:\n  STR: ${3T6}\n');
-      expect(root.querySelector('.notice')?.textContent?.trim()).toBe(
-        "Copied as Orch. Later changes to orch normal don't change this copy.",
+      expect(told()).toBe(
+        "info: Copied as Orch. Later changes to orch normal don't change this copy.",
       );
       expect(root.querySelector('.details')?.textContent).toContain(
         'Copied from orch normal · Drakar & Demoner.',
@@ -803,14 +808,14 @@ describe('CampaignCreaturesEditor', () => {
     });
 
     it('copies the form an uploaded file of before names, found in the linked projects by its name', async () => {
-      const { root, upload, button, settle, library } = await withForms([orc]);
+      const { upload, button, settle, library } = await withForms([orc]);
       await upload([
         new File(['type: NPC\nname: Orch\nform: "orch normal.yaml"\n'], 'orch.yaml'),
         new File(['type: NPC\nname: Chief\nform: Orch Ledare\n'], 'chief.yaml'),
         new File(['type: NPC\nname: Dragon\nform: dragon\nstats:\n  STR: 30\n'], 'dragon.yaml'),
       ]);
-      expect(root.querySelector('.notice')?.textContent).toContain(
-        "Left out: Dragon: form dragon (not in the campaign's table projects).",
+      expect(told()).toMatch(
+        /^warning: .*Left out: Dragon: form dragon \(not in the campaign's table projects\)\./,
       );
       button('Save')!.click();
       await settle();

@@ -296,7 +296,7 @@ describe('BoardPage wiring', () => {
       source: null,
     };
     const saved: unknown[] = [];
-    const { fixture, root, dialogs, confirm } = await setup({
+    const { fixture, dialogs, confirm } = await setup({
       saveCreatures: (_sessionId: string, changes: unknown) => {
         saved.push(changes);
         return of([orc]);
