@@ -48,8 +48,8 @@ export class BoardMenus {
   /** The PC or NPC under the pointer on the board. */
   readonly tokenHover = signal<TokenHover | null>(null);
   /**
-   * Its name and who controls it, then the weapons it has on, its states on a map that tracks them and its wounds
-   * while the campaign tracks hit points, beside it; not while its states menu or the NPC menu is open. With the
+   * Its name and who controls it, then the weapons it has on, its states on a map that tracks them, its wounds
+   * while the campaign tracks hit points and the resources everyone sees, beside it; not while its states menu or the NPC menu is open. With the
    * pointer on one of its badges, just what that badge means (the state, or the Total HP wound), beside the badge.
    */
   readonly hoverTip = computed(() => {
@@ -80,6 +80,7 @@ export class BoardMenus {
           states: state ? [state] : [],
           weapons: [],
           wounds: wound ? [wound] : [],
+          resources: [],
           label: '',
           owner: '',
           anchor: badge,
@@ -91,6 +92,7 @@ export class BoardMenus {
       states,
       weapons: token.weapons ?? [],
       wounds,
+      resources: token.resources ?? [],
       label: token.label,
       owner,
       anchor: hover,

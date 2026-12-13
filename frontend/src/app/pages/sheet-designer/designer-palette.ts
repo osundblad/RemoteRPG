@@ -16,6 +16,7 @@ import {
   text,
   VALUE_PREFIX,
   FIELD_PREFIX,
+  RESOURCE_PREFIX,
 } from '../../core/sheet-layout';
 import { valueOf } from '../../ui/dom-events';
 import { Icon } from '../../ui/icon';
@@ -74,6 +75,11 @@ export function paletteOf(catalog: SheetCatalog): PaletteGroup[] {
         ...partItem(FIELD_PREFIX + f.key),
         ...(f.label?.trim() ? { hint: f.label.trim() } : {}),
       })),
+    },
+    {
+      heading: 'Resources',
+      icon: 'pips',
+      items: (catalog.resources ?? []).map((r) => partItem(RESOURCE_PREFIX + r.name)),
     },
     {
       heading: 'Text',

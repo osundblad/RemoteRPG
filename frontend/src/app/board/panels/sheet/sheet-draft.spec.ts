@@ -5,6 +5,7 @@ import {
   Gear,
   HitLocationTable,
   HitPoints,
+  Resource,
 } from '../../../core/models';
 import {
   DraftContext,
@@ -109,6 +110,7 @@ describe('draftOfSheet', () => {
       tableId: null,
       description: 'Brave',
       fields: {},
+      resources: {},
     });
     expect(d.gear[0]).not.toBe(dragonskin);
     expect(d.gear[0].armor[0]).not.toBe(dragonskin.armor[0]);
@@ -186,6 +188,90 @@ describe('inputOf', () => {
     const input = inputOf({ ...draftOfSheet(armed), gear: [], weapons: [] }, armed, context);
     expect(input.gear).toEqual([]);
     expect(input.weapons).toEqual([]);
+  });
+});
+
+describe('resources', () => {
+  const resource = (name: string, extra: Partial<Resource> = {}): Resource => ({
+    id: name.toLowerCase(),
+    name,
+    max: null,
+    formula: null,
+    ownMax: false,
+    pcsOnly: false,
+    rest: null,
+    restEmpties: false,
+    everyone: false,
+    ...extra,
+  });
+  const resources = [resource('Mana', { max: 10 }), resource('Slots', { ownMax: true })];
+  const withResources: DraftContext = { ...context, resources };
+  const saved = sheet({ resources: [{ id: 'mana', name: 'Mana', current: 7, max: 10 }] });
+
+  it('open with what the sheet has, and save nothing that was not changed in the form', () => {
+    const d = draftOfSheet(saved);
+    expect(d.resources).toEqual({
+      mana: { current: '7', max: '10', startCurrent: '7', startMax: '10' },
+    });
+    const input = inputOf(d, saved, withResources);
+    expect(input.resources).toBeUndefined();
+    expect(input.resourceMax).toBeUndefined();
+  });
+
+  it('save how much was typed, and an own maximum given or taken away', () => {
+    const d = draftOfSheet(saved);
+    const edited: SheetDraft = {
+      ...d,
+      resources: {
+        ...d.resources,
+        mana: { ...d.resources!['mana'], current: ' 3 ', max: '99' },
+        slots: { current: '', max: '4', startCurrent: '', startMax: '' },
+      },
+    };
+    const input = inputOf(edited, saved, withResources);
+    // Mana's max is the campaign's, not the character's own: only how much it has is saved.
+    expect(input.resources).toEqual({ Mana: 3 });
+    expect(input.resourceMax).toEqual({ Slots: 4 });
+
+    const taken = inputOf(
+      { ...d, resources: { slots: { current: '2', max: '', startCurrent: '2', startMax: '4' } } },
+      saved,
+      withResources,
+    );
+    expect(taken.resourceMax).toEqual({ Slots: null });
+    expect(taken.resources).toBeUndefined();
+  });
+
+  it('leave out an amount that is no number from 0 to 999', () => {
+    const d = draftOfSheet(saved);
+    const input = inputOf(
+      { ...d, resources: { mana: { ...d.resources!['mana'], current: '1000' } } },
+      saved,
+      withResources,
+    );
+    expect(input.resources).toBeUndefined();
+  });
+
+  it("take a file's amounts and own maximums into the form, as changes", () => {
+    const d = draftOfInput(
+      {
+        stats: {},
+        skills: {},
+        hp: { total: null, locations: {} },
+        resources: { mana: 2 },
+        resourceMax: { SLOTS: 3 },
+      },
+      draftOfSheet(saved),
+      withResources,
+    );
+    expect(d.resources).toEqual({
+      mana: { current: '2', max: '10', startCurrent: '7', startMax: '10' },
+      slots: { current: '', max: '3', startCurrent: '', startMax: '' },
+    });
+    expect(
+      draftOfInput({ stats: {}, skills: {}, hp: { total: null, locations: {} } }, d, withResources)
+        .resources,
+    ).toBe(d.resources);
   });
 });
 

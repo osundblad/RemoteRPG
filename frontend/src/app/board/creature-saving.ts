@@ -99,6 +99,10 @@ export class CreatureSaving {
     const fresh: CharacterSheet = {
       ...sheet,
       skills: sheet.skills.map((s) => ({ ...s, experience: 0, heldExperience: null })),
+      // A new creature starts with full resources: only each character's own maximum is its own.
+      resources: (sheet.resources ?? [])
+        .filter((r) => board?.resources?.some((c) => c.id === r.id && c.ownMax))
+        .map((r) => ({ ...r, current: r.max ?? 0 })),
     };
     const parts = board
       ? formParts(
@@ -110,6 +114,8 @@ export class CreatureSaving {
             board.skills,
             board.hitPoints,
             board.fields ?? [],
+            {},
+            board.resources ?? [],
           ),
         )
       : null;

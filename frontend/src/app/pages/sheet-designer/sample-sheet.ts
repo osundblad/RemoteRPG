@@ -19,8 +19,8 @@ export const SAMPLE_TOKEN: Token = {
 
 /**
  * A sheet with something in every part the campaign has: a value for each stat and skill (made-up ones when it has no
- * skills), its hit points full, the first pieces of its gear library on, its derived values shown as a dash, and a
- * description. So the designer draws the sheet as it will look, rather than empty boxes.
+ * skills), its hit points full, the first pieces of its gear library on, its derived values shown as a dash, its
+ * resources partly spent (a maximum of 3, or 12 for one worked out), and a description. So the designer draws the sheet as it will look, rather than empty boxes.
  */
 export function sampleSheet(campaign: Campaign | null): CharacterSheet {
   const skills = (campaign?.skills ?? []).filter((s) => !s.group);
@@ -54,6 +54,12 @@ export function sampleSheet(campaign: Campaign | null): CharacterSheet {
       section: v.section,
       value: '–',
     })),
+    resources: (campaign?.resources ?? [])
+      .filter((r) => r.id)
+      .map((r) => {
+        const max = r.max ?? (r.formula ? 12 : r.ownMax ? 3 : null);
+        return { id: r.id!, name: r.name, current: max === null ? 7 : Math.ceil(max / 2), max };
+      }),
     // every field with a value, its first choice or a word, so the designer shows where it goes
     fields: Object.fromEntries(
       (campaign?.fields ?? []).map((f) => [f.key, f.choices?.[0] ?? 'Text']),

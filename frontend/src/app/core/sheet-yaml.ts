@@ -11,6 +11,8 @@ import {
   HitLocationTable,
   HitPoints,
   MAX_FIELD_VALUE,
+  MOST_OF_A_RESOURCE,
+  Resource,
   SheetField,
   SheetInput,
   TokenType,
@@ -65,7 +67,9 @@ const KEYS = [
   'hp',
   'gear',
   'weapons',
+  'resources',
 ];
+const RESOURCE_KEYS = ['max', 'current'];
 const HP_KEYS = ['table', 'total', 'locations', 'ap'];
 const SKILL_KEYS = ['value', 'experience', 'held'];
 const LOCATION_KEYS = ['name', 'hp', 'ap'];
@@ -121,7 +125,9 @@ const LOCATION_KEYS = ['name', 'hp', 'ap'];
  * set), so the file is also a template to fill in. The campaign's skills come first, in its order with its groups as
  * comments, then the sheet's other skills. A skill with experience has its value and experience, and the experience
  * the GM holds back (only in the GM's sheets). The description (Markdown) is the one the character's tokens share.
- * The campaign's attributes are listed likewise, by key, a number as it is written (+2).
+ * The campaign's attributes are listed likewise, by key, a number as it is written (+2). The resources the character
+ * has are listed by name, with how much it has, and its own maximum where each character has one:
+ * {@code Spell slots: { max: 4, current: 2 }}.
  */
 export function sheetToYaml(
   type: TokenType,
@@ -132,6 +138,7 @@ export function sheetToYaml(
   hitPoints: HitPoints,
   fields: readonly SheetField[] = [],
   look: SheetLook = {},
+  resources: readonly Resource[] = [],
 ): string {
   const statValues = new Map(sheet.stats.map((s) => [s.statId, s.value]));
   const locationMax = new Map(sheet.locations.map((l) => [l.locationId, l.max]));
@@ -223,9 +230,19 @@ export function sheetToYaml(
       file[what] = new Map(list.map((g) => gearEntry(gearToInput(g, stats, true))));
     }
   }
+  if (sheet.resources?.length) {
+    const ownMax = new Set(resources.filter((r) => r.ownMax).map((r) => r.id));
+    file['resources'] = new Map(
+      sheet.resources.map((r) => [
+        r.name,
+        ownMax.has(r.id) ? { max: r.max, current: r.current } : r.current,
+      ]),
+    );
+  }
   const doc = new Document(file, { customTags: (tags) => [...tags, WRITTEN_NUMBERS] });
   flowEntries(doc, 'gear');
   flowEntries(doc, 'weapons');
+  flowEntries(doc, 'resources');
   const skillsNode = doc.get('skills', true);
   if (isMap(skillsNode)) {
     for (const pair of skillsNode.items) {
@@ -325,6 +342,7 @@ export function sheetFromYaml(text: string): SheetFile {
     }
   }
   const { skills, experience, held } = skillValues(file['skills'], ignored);
+  const resources = resourceValues(file['resources'], ignored);
   let table: string | null = null;
   let total: number | null = null;
   let totalAp: number | null = null;
@@ -377,10 +395,63 @@ export function sheetFromYaml(text: string): SheetFile {
       ...('weapons' in file ? { weapons: gearValues(file['weapons'], ignored, true) } : {}),
       ...(description !== null ? { description } : {}),
       ...(fieldValues !== null ? { fields: fieldValues } : {}),
+      ...resources,
     },
     look,
     ignored,
   };
+}
+
+/**
+ * The resources of a sheet file, by name: how much the character has (a number, or {@code current}) and its own
+ * maximum ({@code max}; left empty, it no longer has the resource). Values that are no whole numbers from 0 to 999 are
+ * left out; the server matches the names to the campaign's, ignoring case.
+ */
+function resourceValues(
+  value: unknown,
+  ignored: string[],
+): Pick<SheetInput, 'resources' | 'resourceMax'> {
+  if (value === undefined || value === null) {
+    return {};
+  }
+  if (!isRecord(value)) {
+    ignored.push('resources');
+    return {};
+  }
+  const amounts: Record<string, number> = {};
+  const maxes: Record<string, number | null> = {};
+  const amount = (name: string, v: unknown, what: string) => {
+    if (isResourceValue(v)) {
+      amounts[name] = v;
+    } else if (v !== undefined && v !== null) {
+      ignored.push(`${what} ${shown(v)}`);
+    }
+  };
+  for (const [key, entry] of Object.entries(value)) {
+    const name = key.trim();
+    if (!isRecord(entry)) {
+      amount(name, entry, name);
+      continue;
+    }
+    ignored.push(...unknownKeys(entry, RESOURCE_KEYS).map((k) => `${name} ${k}`));
+    amount(name, entry['current'], `${name} current`);
+    if ('max' in entry) {
+      const max = entry['max'];
+      if (max === null || isResourceValue(max)) {
+        maxes[name] = max;
+      } else {
+        ignored.push(`${name} max ${shown(max)}`);
+      }
+    }
+  }
+  return {
+    ...(Object.keys(amounts).length ? { resources: amounts } : {}),
+    ...(Object.keys(maxes).length ? { resourceMax: maxes } : {}),
+  };
+}
+
+function isResourceValue(value: unknown): value is number {
+  return wholeNumberIn(value, 0, MOST_OF_A_RESOURCE);
 }
 
 /** The look of new tokens a sheet file gives: a size there is, a color as #rrggbb or #rrggbbaa, a picture's name. */

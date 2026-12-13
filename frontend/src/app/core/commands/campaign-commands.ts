@@ -14,6 +14,8 @@ import {
   CampaignState,
   HitPoints,
   InitiativeRules,
+  Resource,
+  Rest,
   TestRules,
   Participant,
   Role,
@@ -188,6 +190,16 @@ export class CampaignCommands {
   /** GM: the layouts of the GM's other campaigns (none without an account), to copy one into this campaign. */
   otherSheetLayouts(): Promise<SheetLayoutSource[]> {
     return firstValueFrom(this.campaignApi.otherSheetLayouts(this.store.requireSessionId()));
+  }
+
+  /**
+   * GM: saves the campaign's resources and rests; the board gets them back as stored (with ids) by the board event.
+   * Rejects with the server's error when they are not accepted.
+   */
+  async saveResources(resources: Resource[], rests: Rest[]): Promise<void> {
+    await firstValueFrom(
+      this.campaignApi.saveResources(this.store.requireSessionId(), { resources, rests }),
+    );
   }
 
   /** GM: saves the campaign's library of gear. Rejects with the server's error when it is not accepted. */

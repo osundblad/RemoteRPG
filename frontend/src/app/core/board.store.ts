@@ -135,6 +135,12 @@ export class BoardStore {
    * the same spot), and a board page made later does not show (or follow) an old ping.
    */
   readonly incomingPing: Observable<{ mapId: string; ping: Ping }> = this.pings.asObservable();
+  private readonly notes = new Subject<Roll>();
+  /**
+   * The Dice log's lines that are no rolls as they arrive, new or with a change gone on them: changes to resources
+   * everyone sees, and rests.
+   */
+  readonly incomingNote: Observable<Roll> = this.notes.asObservable();
   private readonly opened = new Subject<Handout>();
   /**
    * Each handout the GM opens on the players' screens, as it comes: for a player one they may read, to open; for the
@@ -670,6 +676,12 @@ export class BoardStore {
       return;
     }
     if (event.type === 'ROLLED') {
+      // A line that is no roll, new or changed (a change went on it): told once, though the GM gets it twice.
+      const roll = event.roll;
+      const before = roll.note ? this.rolls().find((r) => r.id === roll.id) : undefined;
+      if (roll.note && !roll.undone && before?.note !== roll.note) {
+        this.notes.next(roll);
+      }
       // The GM gets a public roll on both board topics; the log takes each roll once.
       this.addRolls([event.roll]);
       this.rolledLive(event.roll.id);

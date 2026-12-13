@@ -90,6 +90,7 @@ const CAMPAIGN_TYPES: Record<CampaignEvent['type'], true> = {
   STATS_CHANGED: true,
   SKILLS_CHANGED: true,
   GEAR_CHANGED: true,
+  RESOURCES_CHANGED: true,
   SHEET_LAYOUT_CHANGED: true,
   HANDOUT_UPDATED: true,
   HANDOUT_OPENED: true,
@@ -211,6 +212,8 @@ function applyCampaignEvent(state: BoardState, event: CampaignEvent): BoardState
       };
     case 'GEAR_CHANGED':
       return { ...state, gear: event.gear };
+    case 'RESOURCES_CHANGED':
+      return { ...state, resources: event.resources, rests: event.rests };
     case 'SHEET_LAYOUT_CHANGED':
       return {
         ...state,

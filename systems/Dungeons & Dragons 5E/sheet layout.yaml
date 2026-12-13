@@ -82,22 +82,14 @@ sheet layout:
             frame: line
           - value:Proficiency bonus
           - Saving Throws
-          - row:
-              - column:
-                  - attribute:hit_dice:
-                      label: Max
-                  - attribute:hit_dice_left:
-                      label: Current
-                title: Hit Dice
-                frame: line
-              - column:
-                  - attribute:death_passed:
-                      label: Passed
-                  - attribute:death_failed:
-                      label: Failed
-                title: Death Saves
-                frame: line
+          - column:
+              - attribute:hit_dice
+              - resource:Hit Dice
+              - resource:Death saves passed
+              - resource:Death saves failed
+              - resource:Inspiration
             name: Hit dice and death saves
+            frame: line
         name: Left
         frame: filled
       - column:
@@ -125,13 +117,9 @@ sheet layout:
               - value:Spell save DC:
                   label: Save DC
                   value align: below
-          - row:
-              - attribute:spell_slots:
-                  label: Max slots
-                  value align: below
-              - attribute:spell_slots_used:
-                  label: Slots used
-                  value align: below
+          # the spell slots: the resources not placed on their own above
+          - resources:
+              hide title: true
           - note: "Spells: attack spells go under Weapon Attacks (damage: attack / save,
               damage / effect), the rest under Abilities."
         title: Spells
@@ -210,4 +198,5 @@ sheet panel layout:
       - value:Initiative:
           value align: below
           width: content
+  - resources
   - weapons

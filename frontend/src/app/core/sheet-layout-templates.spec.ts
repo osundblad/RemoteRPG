@@ -50,6 +50,8 @@ function campaignOf(system: string): { names: LayoutFileNames; catalog: SheetCat
       skills: read.skills,
       derivedValues: read.derivedValues,
       hitPoints: read.hitPoints,
+      fields: read.fields,
+      resources: read.resources,
     },
   };
 }

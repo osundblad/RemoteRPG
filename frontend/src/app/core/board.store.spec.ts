@@ -202,6 +202,24 @@ describe('BoardStore', () => {
       expect(store.liveRolls()).toEqual(['a', 'bb']);
     });
 
+    it('tells each line that is no roll once as it arrives, and again with a change gone on it', async () => {
+      const { store, connected, event, playersEvent } = setup(() => of(snapshot('m1')));
+      await connected();
+      const told: string[] = [];
+      store.incomingNote.subscribe((roll) => told.push(roll.note ?? ''));
+      const note = (text: string, undone = false) =>
+        ({ ...(rolled('n') as object), notation: '', note: text, undone }) as never;
+
+      event({ type: 'ROLLED', roll: note('Hero · Bennies 2 → 3') });
+      playersEvent({ type: 'ROLLED', roll: note('Hero · Bennies 2 → 3') });
+      event({ type: 'ROLLED', roll: note('Hero · Bennies 2 → 4') });
+      event({ type: 'ROLLED', roll: note('Hero · Bennies 2 → 4', true) });
+      event({ type: 'ROLLED', roll: rolled('a') });
+
+      expect(told).toEqual(['Hero · Bennies 2 → 3', 'Hero · Bennies 2 → 4']);
+      expect(store.rolls().find((r) => r.id === 'n')?.undone).toBe(true);
+    });
+
     it('counts the changes of the planned sessions, so what shows them loads them again', async () => {
       const { store, connected, event } = setup(() => of(snapshot('m1')));
       await connected();

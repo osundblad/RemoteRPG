@@ -167,6 +167,12 @@ describe('past session export', () => {
         }),
       ),
     ).toBe('GM: d20 = Brom 12, Vasana 7 (hidden)');
+    expect(
+      rollText(roll('a', NOW.toISOString(), { name: 'Gwen', note: 'Vasana · Bennies 2 → 3' })),
+    ).toBe('Gwen: Vasana · Bennies 2 → 3');
+    expect(rollText(roll('a', NOW.toISOString(), { note: 'Long rest: Brom', undone: true }))).toBe(
+      'Alice: Long rest: Brom (taken back)',
+    );
   });
 
   it('writes the log as Markdown under the campaign, the session and its note', () => {

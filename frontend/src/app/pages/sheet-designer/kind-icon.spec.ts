@@ -5,10 +5,17 @@ import { nodeIcon, partIcon } from './kind-icon';
 describe('kind icons', () => {
   it('shows a part by what it shows, else as a section', () => {
     expect(
-      ['skills:Combat', 'stat:STR', 'VALUE:Move', 'hp:total', 'field:ras', 'stats', 'weapons'].map(
-        partIcon,
-      ),
-    ).toEqual(['skills', 'stat', 'sigma', 'heart', 'tag', 'section', 'section']);
+      [
+        'skills:Combat',
+        'stat:STR',
+        'VALUE:Move',
+        'hp:total',
+        'field:ras',
+        'resource:Mana',
+        'stats',
+        'resources',
+      ].map(partIcon),
+    ).toEqual(['skills', 'stat', 'sigma', 'heart', 'tag', 'pips', 'section', 'section']);
   });
 
   it('shows a box by its direction, the sheet itself as a sheet, and the rest by their kind', () => {

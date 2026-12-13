@@ -32,6 +32,13 @@ describe('sampleSheet', () => {
         { id: 'w', name: 'Sword', armor: [], stats: [], skills: [], weapon: true },
       ],
       derivedValues: [{ name: 'Bonus', section: 'stats', formula: '1' }],
+      resources: [
+        { id: 'b', name: 'Bennies', max: 3 },
+        { id: 'mp', name: 'Magic points', max: null, formula: '$POW' },
+        { id: 'sl', name: 'Spell slots', max: null, formula: null, ownMax: true },
+        { id: 'a', name: 'Arrows', max: null, formula: null, ownMax: false },
+        { id: null, name: 'Unsaved', max: 3 },
+      ],
     } as unknown as Campaign);
 
     expect(sheet.tokenIds).toEqual([SAMPLE_TOKEN.id]);
@@ -44,6 +51,12 @@ describe('sampleSheet', () => {
       ['Sword', true],
     ]);
     expect(sheet.values).toEqual([{ name: 'Bonus', section: 'stats', value: '–' }]);
+    expect(sheet.resources).toEqual([
+      { id: 'b', name: 'Bennies', current: 2, max: 3 },
+      { id: 'mp', name: 'Magic points', current: 6, max: 12 },
+      { id: 'sl', name: 'Spell slots', current: 2, max: 3 },
+      { id: 'a', name: 'Arrows', current: 7, max: null },
+    ]);
   });
 
   it('makes skills up for a campaign without any, and has no hit points when it does not track them', () => {

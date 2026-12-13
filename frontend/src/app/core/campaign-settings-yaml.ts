@@ -30,6 +30,8 @@ import {
   TestDifficulty,
   TestLevel,
   TestRules,
+  Resource,
+  Rest,
 } from './models';
 import { sheetLayoutFromFile, sheetLayoutToFile } from './sheet-layout-yaml';
 import { groupComments, skillsWithGroups } from './skill-groups';
@@ -50,6 +52,7 @@ import { readHitPoints, tableEntry } from './hit-location-yaml';
 import { countFormula, DEFAULT_INITIATIVE } from './initiative-presets';
 import { sameTestRules } from './test-presets';
 import { distancesEntry, readDistances } from './distances-file';
+import { readResources, readRests, resourcesEntry } from './resources-yaml';
 const DEFAULT_ICON = 'stunned';
 
 /** The version of the rules files this app writes; a newer one is refused, a missing one is the first. */
@@ -69,6 +72,8 @@ const KEYS = [
   'gear',
   'weapons',
   'derived values',
+  'resources',
+  'rests',
   'initiative',
   'tests',
   'distances',
@@ -170,6 +175,10 @@ export interface CampaignSettings {
   derivedValues: DerivedValue[];
   /** What each sheet can say besides its stats, such as a race. */
   fields: SheetField[];
+  /** What sheets spend and get back (without ids: they get the campaign's of the same names). */
+  resources: Resource[];
+  /** The rests that bring them back; the one plain Rest when the file has none. */
+  rests: Rest[];
   /** How the fights decide who acts when; null when the campaign does not use initiative. */
   initiative: InitiativeRules | null;
   /** How the tests rolled from the sheets are rolled and judged; the defaults when the file has none. */
@@ -236,6 +245,14 @@ export type CampaignSettingsFile =
  *   Damage bonus:
  *     section: weapons
  *     formula: "$STR + $SIZ > 24 ? '+1D4' : ''"
+ * resources:
+ *   Magic points: { max: $POW, rest: Long rest }
+ *   Spell slots 1st: { max: own, rest: Long rest }
+ *   Death saves failed: { max: 3, for: pcs, rest: Long rest, counts up: true }
+ *   Inspiration: { max: 1, for: pcs, everyone sees it: true }
+ * rests:
+ *   Short rest:
+ *   Long rest: { heals: true }
  * initiative:
  *   value: roll
  *   formula: d20 + floor(($DEX - 10) / 2)
@@ -293,7 +310,7 @@ export type CampaignSettingsFile =
  * out when the level only marks the roll. Distances (left out when they are the defaults, squares of 1.5 m with each
  * diagonal counting 1, cones of 53°) have the square's length and unit (just a number: squares only), how diagonals
  * count (each counts 1, alternate (1, 2, 1) or true distance) and, when they are not 53°, the cones' angle in degrees
- * (90).
+ * (90). Resources and rests are written as {@link resourcesEntry} says.
  */
 export function campaignSettingsToYaml(
   stats: readonly CampaignStat[],
@@ -310,6 +327,8 @@ export function campaignSettingsToYaml(
   initiative: InitiativeRules | null = null,
   tests: TestRules = DEFAULT_TESTS,
   distances: Distances = DEFAULT_DISTANCES,
+  resources: readonly Resource[] = [],
+  rests: readonly Rest[] = [],
 ): string {
   const file = {
     version: RULES_FILE_VERSION,
@@ -374,6 +393,7 @@ export function campaignSettingsToYaml(
       derivedValues.map((d) => [d.name, { section: d.section, formula: d.formula }]),
     );
   }
+  Object.assign(file, resourcesEntry(resources, rests));
   if (initiative) {
     (file as Record<string, unknown>)['initiative'] = initiativeEntry(initiative);
   }
@@ -394,6 +414,8 @@ export function campaignSettingsToYaml(
   groupComments(doc.get('skills', true), skills);
   flowEntries(doc, 'gear');
   flowEntries(doc, 'weapons');
+  flowEntries(doc, 'resources');
+  flowEntries(doc, 'rests');
   for (const list of ['levels', 'difficulties']) {
     const entries = doc.getIn(['tests', list], true);
     if (isSeq(entries)) {
@@ -813,10 +835,20 @@ export function campaignSettingsFromYaml(
     tests: readTests(file['tests'], ignored),
     distances: readDistances(file['distances'], ignored),
     fields: readAttributes(entryAsWritten(doc, attributesKey), attributesKey, ignored),
+    ...readResourcesAndRests(file, ignored),
     sheetLayout: sheetLayoutFromFile(file['sheet layout'], names, ignored),
     sheetPanelLayout: sheetLayoutFromFile(file['sheet panel layout'], names, ignored),
     ignored,
   };
+}
+
+/** The resources of a file, read after its rests, which they name. */
+function readResourcesAndRests(
+  file: Record<string, unknown>,
+  ignored: string[],
+): { resources: Resource[]; rests: Rest[] } {
+  const rests = readRests(file['rests'], ignored);
+  return { resources: readResources(file['resources'], rests, ignored), rests };
 }
 
 /**

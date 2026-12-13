@@ -188,8 +188,8 @@ describe('SheetDesignerPage', () => {
     expect(root.querySelector<HTMLElement>('.sheet')!.style.width).toBe('960px');
     // Each tab draws its layout as wide as where it is used: no buttons for the width.
     expect(root.querySelector('[aria-label="Width"]')).toBeNull();
-    // the sheet, and its seven sections, Attributes first
-    expect(root.querySelectorAll('app-designer-outline [role=treeitem]')).toHaveLength(8);
+    // the sheet, and its eight sections, Attributes first
+    expect(root.querySelectorAll('app-designer-outline [role=treeitem]')).toHaveLength(9);
     expect(ensureSheets).toHaveBeenCalledWith(['t1', 't2']);
   });
 
@@ -404,22 +404,58 @@ describe('SheetDesignerPage', () => {
     expect(box.children.map((n) => n.id)).toEqual(['stats', 'skills']);
 
     await press('G', { ctrlKey: true, shiftKey: true });
-    expect(ids()).toEqual(['fields', 'description', 'stats', 'skills', 'hp', 'gear', 'weapons']);
+    expect(ids()).toEqual([
+      'fields',
+      'description',
+      'stats',
+      'skills',
+      'hp',
+      'resources',
+      'gear',
+      'weapons',
+    ]);
 
     await press('z', { ctrlKey: true });
     expect(page.draft().children[2].kind).toBe('box');
     await press('z', { ctrlKey: true, shiftKey: true });
-    expect(ids()).toEqual(['fields', 'description', 'stats', 'skills', 'hp', 'gear', 'weapons']);
+    expect(ids()).toEqual([
+      'fields',
+      'description',
+      'stats',
+      'skills',
+      'hp',
+      'resources',
+      'gear',
+      'weapons',
+    ]);
 
     node('description').click();
     await settle();
     await press('Delete');
-    expect(ids()).toEqual(['fields', 'stats', 'skills', 'hp', 'gear', 'weapons', 'description']);
+    expect(ids()).toEqual([
+      'fields',
+      'stats',
+      'skills',
+      'hp',
+      'resources',
+      'gear',
+      'weapons',
+      'description',
+    ]);
 
     node('hp').click();
     await settle();
     await press('ArrowUp', { altKey: true });
-    expect(ids()).toEqual(['fields', 'stats', 'hp', 'skills', 'gear', 'weapons', 'description']);
+    expect(ids()).toEqual([
+      'fields',
+      'stats',
+      'hp',
+      'skills',
+      'resources',
+      'gear',
+      'weapons',
+      'description',
+    ]);
 
     await press('Escape');
     expect(node('hp').classList).not.toContain('selected');
@@ -447,7 +483,16 @@ describe('SheetDesignerPage', () => {
     expect(chosen()).toBe('Column Box');
     action('Ungroup').click();
     await settle();
-    expect(ids()).toEqual(['fields', 'description', 'stats', 'skills', 'hp', 'gear', 'weapons']);
+    expect(ids()).toEqual([
+      'fields',
+      'description',
+      'stats',
+      'skills',
+      'hp',
+      'resources',
+      'gear',
+      'weapons',
+    ]);
 
     node('description').click();
     await settle();
@@ -484,7 +529,16 @@ describe('SheetDesignerPage', () => {
       await settle();
       await press('x', { ctrlKey: true });
       // A section taken off goes back to the end of the full sheet, as with Delete.
-      expect(ids()).toEqual(['fields', 'description', 'stats', 'skills', 'hp', 'gear', 'weapons']);
+      expect(ids()).toEqual([
+        'fields',
+        'description',
+        'stats',
+        'skills',
+        'hp',
+        'resources',
+        'gear',
+        'weapons',
+      ]);
       node('description').click();
       await settle();
       await press('v', { ctrlKey: true });
@@ -496,10 +550,20 @@ describe('SheetDesignerPage', () => {
         'stats',
         'skills',
         'hp',
+        'resources',
         'gear',
       ]);
       await press('z', { ctrlKey: true });
-      expect(ids()).toEqual(['fields', 'description', 'stats', 'skills', 'hp', 'gear', 'weapons']);
+      expect(ids()).toEqual([
+        'fields',
+        'description',
+        'stats',
+        'skills',
+        'hp',
+        'resources',
+        'gear',
+        'weapons',
+      ]);
     });
 
     it('moves the parts of a pasted box into the copy, as a part is placed once, and says so', async () => {
@@ -526,7 +590,16 @@ describe('SheetDesignerPage', () => {
       node('hp').click();
       await settle();
       await press('v', { ctrlKey: true });
-      expect(ids()).toEqual(['fields', 'description', 'stats', 'skills', 'hp', 'gear', 'weapons']);
+      expect(ids()).toEqual([
+        'fields',
+        'description',
+        'stats',
+        'skills',
+        'hp',
+        'resources',
+        'gear',
+        'weapons',
+      ]);
 
       const marked = vi
         .spyOn(window, 'getSelection')
@@ -534,7 +607,7 @@ describe('SheetDesignerPage', () => {
       await press('c', { ctrlKey: true });
       marked.mockRestore();
       await press('v', { ctrlKey: true });
-      expect(ids()).toHaveLength(7);
+      expect(ids()).toHaveLength(8);
     });
   });
 
@@ -571,7 +644,7 @@ describe('SheetDesignerPage', () => {
     expect(preview.getAttribute('aria-pressed')).toBe('false');
     expect(root.querySelector<HTMLElement>('aside.left')!.inert).toBe(false);
     expect(node('stats').classList).toContain('selected');
-    expect(page.draft().children).toHaveLength(7);
+    expect(page.draft().children).toHaveLength(8);
   });
 
   it('measures the frame again when the work area changes width, as the sheet centred in it moves', async () => {
@@ -862,7 +935,16 @@ describe('SheetDesignerPage', () => {
     rowOf('description').dispatchEvent(new MouseEvent('drop', { bubbles: true, clientY: 2 }));
     await settle();
 
-    expect(ids()).toEqual(['fields', 'weapons', 'description', 'stats', 'skills', 'hp', 'gear']);
+    expect(ids()).toEqual([
+      'fields',
+      'weapons',
+      'description',
+      'stats',
+      'skills',
+      'hp',
+      'resources',
+      'gear',
+    ]);
   });
 
   describe('two layouts', () => {
@@ -925,6 +1007,7 @@ describe('SheetDesignerPage', () => {
         'stats',
         'skills',
         'hp',
+        'resources',
         'weapons',
       ]);
 

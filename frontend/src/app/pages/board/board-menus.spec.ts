@@ -330,10 +330,21 @@ describe('BoardMenus', () => {
         states: [{ id: 's1', name: 'Poisoned', icon: 'state-blind', turnsLeft: 3 }],
         weapons: [],
         wounds: [],
+        resources: [],
         label: '',
         owner: '',
         anchor: { key: 's1', left: 1, top: 2, right: 19, bottom: 20 },
       });
+    });
+
+    it('list the resources everyone sees in the whole tip', () => {
+      const { menus, map } = hurtOrc();
+      const bennies = { id: 'b', name: 'Bennies', current: 2, max: 3 };
+      map.update((m) => ({ ...m, tokens: [{ ...m.tokens[0], resources: [bennies] }] }));
+      menus.tokenHover.set(on());
+      expect(menus.hoverTip()?.resources).toEqual([bennies]);
+      menus.tokenHover.set(on('s1'));
+      expect(menus.hoverTip()?.resources).toEqual([]);
     });
 
     it('tell what the blood drop means: how badly Total HP is hurt', () => {

@@ -31,6 +31,7 @@ import { CampaignTableProjectsEditor } from './campaign-table-projects-editor';
 import { HitLocationsEditor } from './hit-locations-editor';
 import { SECTION_HEADING_STYLES } from './page-styles';
 import { CampaignDiscordEditor } from './campaign-discord-editor';
+import { CampaignResourcesEditor } from './campaign-resources-editor';
 import { DISCORD_SETUP_QUERY, DiscordChannel } from '../core/discord-channel.service';
 
 /** The sections of the page, folded open and closed. */
@@ -40,6 +41,7 @@ type Fold =
   | 'stats'
   | 'fields'
   | 'derived'
+  | 'resources'
   | 'initiative'
   | 'tests'
   | 'distances'
@@ -55,6 +57,7 @@ const FOLDS: readonly Fold[] = [
   'stats',
   'fields',
   'derived',
+  'resources',
   'initiative',
   'tests',
   'distances',
@@ -114,6 +117,7 @@ function storeOpen(open: readonly Fold[]): void {
     HitLocationsEditor,
     InfoTip,
     CampaignDiscordEditor,
+    CampaignResourcesEditor,
   ],
   template: `
     <main class="page">
@@ -212,6 +216,22 @@ function storeOpen(open: readonly Fold[]): void {
                     />
                   </summary>
                   <app-campaign-derived-values-editor />
+                </details>
+                <details
+                  class="fold"
+                  [open]="open().has('resources')"
+                  (toggle)="setOpen('resources', $event)"
+                >
+                  <summary class="heading">
+                    <h4>Resources</h4>
+                    <app-info-tip
+                      (click)="$event.preventDefault()"
+                      tipId="resources-info"
+                      label="About resources"
+                      text="What PC and NPC sheets spend and get back, such as magic points, spell slots, arrows or Bennies, with − and + on the sheet and in the PC/NPC list. The campaign's rests bring them back: the GM gives one from the turn bar."
+                    />
+                  </summary>
+                  <app-campaign-resources-editor />
                 </details>
                 <details
                   class="fold"

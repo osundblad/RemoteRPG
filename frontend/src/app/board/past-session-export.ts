@@ -122,8 +122,14 @@ export function exportCounts(entries: readonly LogEntry[]): { rolls: number; fig
   return { rolls, fights };
 }
 
-/** A roll as a line of text: "Alice: Hit location of Orc: d20 = 14", for all PCs "GM: d20 = Brom 12, Vasana 7". */
+/**
+ * A roll as a line of text: "Alice: Hit location of Orc: d20 = 14", for all PCs "GM: d20 = Brom 12, Vasana 7"; a line
+ * that is no roll as "Gwen: Vasana · Bennies 2 → 3", with "(taken back)" once it was.
+ */
 export function rollText(roll: Roll): string {
+  if (roll.note) {
+    return `${roll.name}: ${roll.note}${roll.undone ? ' (taken back)' : ''}`;
+  }
   const label = roll.label ? `${roll.label}: ` : '';
   const outcome = roll.pcs?.length
     ? roll.pcs.map((pc) => `${pc.name} ${pc.results.map(outcomeOf).join(', ')}`).join(', ')

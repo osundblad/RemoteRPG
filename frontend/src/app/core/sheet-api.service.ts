@@ -1,11 +1,17 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { CharacterSheet, SheetInput } from './models';
+import {
+  CharacterSheet,
+  ResourceChanged,
+  RestDone,
+  SetResourceRequest,
+  SheetInput,
+} from './models';
 
 /**
  * REST API of the characters' sheets: the sheets the viewer may see, uploading one, and the changes made in play
- * (experience, stat modifiers, gear on or off, HP).
+ * (experience, stat modifiers, gear on or off, HP, resources), and rests.
  */
 @Injectable({ providedIn: 'root' })
 export class SheetApiService {
@@ -82,6 +88,31 @@ export class SheetApiService {
   /** GM: grants the experience held on every sheet of the campaign; tells how many characters had some. */
   grantAllHeldExperience(sessionId: string): Observable<number> {
     return this.http.post<number>(`/api/sessions/${sessionId}/experience/grant`, null);
+  }
+
+  /**
+   * Changes how much of a resource a token's character has: a player's change stops at its max, the GM's at 999.
+   * Tells the Dice log's line when it is a resource everybody sees.
+   */
+  setResource(
+    sessionId: string,
+    tokenId: string,
+    change: SetResourceRequest,
+  ): Observable<ResourceChanged> {
+    return this.http.put<ResourceChanged>(
+      `/api/sessions/${sessionId}/tokens/${tokenId}/sheet/resource`,
+      change,
+    );
+  }
+
+  /** GM: the PCs on the map rest; refused during a fight. */
+  rest(sessionId: string, rest: string, mapId: string): Observable<RestDone> {
+    return this.http.post<RestDone>(`/api/sessions/${sessionId}/rest`, { rest, mapId });
+  }
+
+  /** GM: takes a rest back, where nothing changed since; tells how many characters it put back. */
+  undoRest(sessionId: string, undoId: string): Observable<number> {
+    return this.http.post<number>(`/api/sessions/${sessionId}/rest/undo`, { undoId });
   }
 
   /** Sets the current HP at a hit location, or the Total HP when {@code locationId} is null. */

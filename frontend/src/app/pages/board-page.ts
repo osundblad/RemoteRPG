@@ -69,6 +69,7 @@ import { BoardTokens, importableTokens } from './board/board-tokens';
 import { BoardMapFiles } from './board/board-map-files';
 import { BoardFloors } from './board/board-floors';
 import { BoardFollowing } from './board/board-following';
+import { ResourceNotices } from './board/resource-notices';
 import { BoardMenus } from './board/board-menus';
 import { BoardPreview } from './board/board-preview';
 import { BoardSelection } from './board/board-selection';
@@ -520,6 +521,7 @@ interface SheetSource {
         [states]="tip.states"
         [weapons]="tip.weapons"
         [wounds]="tip.wounds"
+        [resources]="tip.resources"
         [label]="tip.label"
         [owner]="tip.owner"
         [anchor]="tip.anchor"
@@ -728,6 +730,8 @@ export class BoardPage implements BoardView {
   protected readonly menus = new BoardMenus();
   /** Pings and the GM's view, as the others send them. */
   protected readonly following = new BoardFollowing(this.canvas);
+  /** Notices to a player when someone else changed what their PCs have. */
+  private readonly resourceNotices = new ResourceNotices();
   protected readonly shortcuts = new BoardShortcuts({
     canvas: this.canvas,
     toolbar: this.toolbar,

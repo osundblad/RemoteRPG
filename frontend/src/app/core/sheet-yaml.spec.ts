@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  Resource,
   CampaignSkill,
   CampaignStat,
   CharacterSheet,
@@ -727,5 +728,66 @@ describe('sheet files', () => {
     });
     expect(gearFromYaml('gear:\n', [])).toEqual({ ok: false, problems: ['The file has no gear.'] });
     expect(gearFromYaml('- Ring', [])).toMatchObject({ ok: false });
+  });
+});
+
+describe('resources in sheet files', () => {
+  const resource = (name: string, ownMax = false): Resource => ({
+    id: name.toLowerCase(),
+    name,
+    max: ownMax ? null : 10,
+    formula: null,
+    ownMax,
+    pcsOnly: false,
+    rest: null,
+    restEmpties: false,
+    everyone: false,
+  });
+  const sheet: CharacterSheet = {
+    characterId: 'c1',
+    tokenIds: ['t1'],
+    stats: [],
+    skills: [],
+    total: null,
+    locations: [],
+    resources: [
+      { id: 'mana', name: 'Mana', current: 7, max: 10 },
+      { id: 'slots', name: 'Slots', current: 2, max: 4 },
+    ],
+  };
+
+  it('lists how much the character has, with its own maximum where each has one, and reads it back', () => {
+    const text = sheetToYaml('PC', 'Vasana', sheet, stats, skills, hitPoints, [], {}, [
+      resource('Mana'),
+      resource('Slots', true),
+    ]);
+    expect(text).toContain('resources:\n  Mana: 7\n  Slots: { max: 4, current: 2 }\n');
+
+    const read = sheetFromYaml(text);
+    expect(read.ok && read.sheet.resources).toEqual({ Mana: 7, Slots: 2 });
+    expect(read.ok && read.sheet.resourceMax).toEqual({ Slots: 4 });
+    expect(read.ok && read.ignored).toEqual([]);
+  });
+
+  it('writes none for a sheet without any', () => {
+    expect(
+      sheetToYaml('PC', 'Vasana', { ...sheet, resources: [] }, stats, skills, hitPoints),
+    ).not.toContain('resources');
+  });
+
+  it('takes an own maximum away when it is left empty, and leaves out what it cannot use', () => {
+    const read = sheetFromYaml(
+      'resources:\n  Slots: { max: , current: 1000, colour: blue }\n  Luck: lots\n  Ki: { max: -1 }\n  Arrows:\n',
+    );
+    expect(read.ok && read.sheet.resources).toBeUndefined();
+    expect(read.ok && read.sheet.resourceMax).toEqual({ Slots: null });
+    expect(read.ok && read.ignored).toEqual([
+      'Slots colour',
+      'Slots current 1000',
+      'Luck lots',
+      'Ki max -1',
+    ]);
+    const list = sheetFromYaml('resources: [1, 2]\n');
+    expect(list.ok && list.ignored).toEqual(['resources']);
   });
 });

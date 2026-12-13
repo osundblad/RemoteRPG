@@ -192,7 +192,13 @@ describe('CampaignPage', () => {
     expect(system.querySelector('h2')?.textContent?.trim()).toBe('Game System');
     const character = system.querySelector('section.character')!;
     expect(character.querySelector('h3')?.textContent?.trim()).toBe('Character');
-    expect(headings(character, 'h4')).toEqual(['Attributes', 'Derived values', 'Skills', 'Stats']);
+    expect(headings(character, 'h4')).toEqual([
+      'Attributes',
+      'Derived values',
+      'Resources',
+      'Skills',
+      'Stats',
+    ]);
     expect(headings(system, 'h3')).toEqual([
       'Distances',
       'Gear',
@@ -212,37 +218,24 @@ describe('CampaignPage', () => {
     expect(root.querySelector('app-campaign-settings-file')).not.toBeNull();
     expect(folds()[0].querySelector('app-campaign-fields-editor')).not.toBeNull();
     expect(folds()[1].querySelector('app-campaign-derived-values-editor')).not.toBeNull();
-    expect(folds()[2].querySelector('app-campaign-skills-editor')).not.toBeNull();
-    expect(folds()[3].querySelector('app-campaign-stats-editor')).not.toBeNull();
-    expect(folds()[4].querySelector('app-campaign-distances-editor')).not.toBeNull();
-    expect(folds()[5].querySelector('app-campaign-gear-editor')).not.toBeNull();
-    expect(folds()[6].querySelector('app-hit-locations-editor')).not.toBeNull();
-    expect(folds()[7].querySelector('app-campaign-initiative-editor')).not.toBeNull();
-    expect(folds()[8].querySelector('a')?.getAttribute('href')).toBe('/campaign/sheet-designer');
-    expect(folds()[9].querySelector('app-campaign-states-editor')).not.toBeNull();
-    expect(folds()[10].querySelector('app-campaign-tests-editor')).not.toBeNull();
-    expect(folds()[11].querySelector('app-campaign-creatures-editor')).not.toBeNull();
-    expect(folds()[12].querySelector('app-campaign-table-projects-editor')).not.toBeNull();
-    expect(folds()[8].querySelector('.hint + a.button')?.textContent?.trim()).toBe(
+    expect(folds()[2].querySelector('app-campaign-resources-editor')).not.toBeNull();
+    expect(folds()[3].querySelector('app-campaign-skills-editor')).not.toBeNull();
+    expect(folds()[4].querySelector('app-campaign-stats-editor')).not.toBeNull();
+    expect(folds()[5].querySelector('app-campaign-distances-editor')).not.toBeNull();
+    expect(folds()[6].querySelector('app-campaign-gear-editor')).not.toBeNull();
+    expect(folds()[7].querySelector('app-hit-locations-editor')).not.toBeNull();
+    expect(folds()[8].querySelector('app-campaign-initiative-editor')).not.toBeNull();
+    expect(folds()[9].querySelector('a')?.getAttribute('href')).toBe('/campaign/sheet-designer');
+    expect(folds()[10].querySelector('app-campaign-states-editor')).not.toBeNull();
+    expect(folds()[11].querySelector('app-campaign-tests-editor')).not.toBeNull();
+    expect(folds()[12].querySelector('app-campaign-creatures-editor')).not.toBeNull();
+    expect(folds()[13].querySelector('app-campaign-table-projects-editor')).not.toBeNull();
+    expect(folds()[9].querySelector('.hint + a.button')?.textContent?.trim()).toBe(
       'Sheet designer',
     );
-    expect(folds().map((d) => d.open)).toEqual(Array(13).fill(false));
-    (folds()[7].querySelector('summary') as HTMLElement).click();
-    expect(folds().map((d) => d.open)).toEqual([
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      true,
-      false,
-      false,
-      false,
-      false,
-      false,
-    ]);
+    expect(folds().map((d) => d.open)).toEqual(Array(14).fill(false));
+    (folds()[8].querySelector('summary') as HTMLElement).click();
+    expect(folds().map((d) => d.open)).toEqual(Array.from({ length: 14 }, (_, i) => i === 8));
   });
 
   it("has the campaign's Discord channel before its files, saying in its heading how it is", () => {
@@ -291,21 +284,7 @@ describe('CampaignPage', () => {
       create()
         .folds()
         .map((d) => d.open),
-    ).toEqual([
-      false,
-      false,
-      true,
-      false,
-      true,
-      false,
-      true,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-    ]);
+    ).toEqual(Array.from({ length: 14 }, (_, i) => [2, 4, 6].includes(i)));
     expect(localStorage.getItem('rrpg.campaignView')).toBeNull();
   });
 

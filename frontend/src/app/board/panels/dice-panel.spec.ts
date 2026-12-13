@@ -80,6 +80,36 @@ describe('DicePanel', () => {
     expect(el.querySelector('li.roll .label')?.textContent).toBe('Dodge 30:');
   });
 
+  it('writes a line that is no roll as it says, with who made it, struck through once taken back', () => {
+    const { el } = setup([
+      roll({ id: 'n1', notation: '', results: [], name: 'Gwen', note: 'Vasana · Bennies 2 → 3' }),
+      roll({
+        id: 'n2',
+        participantId: alice,
+        notation: '',
+        results: [],
+        note: 'Long rest: Brom, Vasana',
+        pcs: [{ tokenId: 't1', name: 'Brom', results: [] }],
+        undone: true,
+      }),
+    ]);
+    const lines = [...el.querySelectorAll('li.roll')];
+    expect(
+      lines.map((l) => [
+        l.querySelector('.note')?.textContent,
+        l.querySelector('.by')?.textContent,
+      ]),
+    ).toEqual([
+      ['Vasana · Bennies 2 → 3', 'Gwen'],
+      ['Long rest: Brom, Vasana', 'you'],
+    ]);
+    expect(lines[0].querySelector('.note.undone')).toBeNull();
+    const undone = lines[1].querySelector('.note.undone')!;
+    expect(undone.getAttribute('aria-label')).toBe('Taken back: Long rest: Brom, Vasana');
+    // no results, and no grid of the rest's PCs
+    expect(el.querySelector('.result, .pc-grid, .notation')).toBeNull();
+  });
+
   it('lets the GM show a hidden roll to the players', () => {
     const { el } = setup([roll({ hidden: true })], true);
     const actions = providedBoardActions();

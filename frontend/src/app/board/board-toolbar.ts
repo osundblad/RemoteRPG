@@ -370,6 +370,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                     [skills]="b.skills"
                     [hitPoints]="b.hitPoints"
                     [fields]="b.fields ?? []"
+                    [resources]="b.resources ?? []"
                     [trackExperience]="b.trackExperience ?? false"
                     [modifierStyle]="b.statModifierStyle ?? 'CHEVRON'"
                     [library]="b.gear ?? []"
