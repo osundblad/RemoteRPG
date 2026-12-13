@@ -12,6 +12,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -157,6 +158,40 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
                 log.debug("Could not close a connection of participant {}", participantId, e);
             }
         }
+    }
+
+    /**
+     * Who has the board open now: how many participants have a connection open, in how many campaigns, and how many
+     * connections that is. The management endpoint {@link ConnectionsEndpoint} tells it to deploy.sh, which waits with
+     * restarting the server while a game is under way.
+     */
+    public Connected connected() {
+        int participants = 0;
+        int connections = 0;
+        Set<UUID> campaigns = new HashSet<>();
+        for (Set<WebSocketSession> sessions : open.values()) {
+            // A set emptied by a closing in the meantime is about to go: nobody of it is connected
+            boolean any = false;
+            for (WebSocketSession session : sessions) {
+                any = true;
+                connections++;
+                Principals.find(session.getPrincipal()).ifPresent(login -> campaigns.add(login.sessionId()));
+            }
+            if (any) {
+                participants++;
+            }
+        }
+        return new Connected(participants, campaigns.size(), connections);
+    }
+
+    /**
+     * What {@link #connected()} tells.
+     *
+     * @param participants the participants with a connection open (one person in two campaigns counts twice)
+     * @param campaigns    the campaigns they are in
+     * @param connections  their connections (a tab of the app has one)
+     */
+    public record Connected(int participants, int campaigns, int connections) {
     }
 
     private static UUID participantOf(WebSocketSession session) {

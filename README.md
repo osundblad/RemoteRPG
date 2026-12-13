@@ -186,6 +186,13 @@ than `up -d --build` by hand. It builds only a clean `main` that matches `origin
 (see it with `docker inspect --format '{{index .Config.Labels "revision"}}' remoterpg-app`), and tags the
 commit `deployed-<UTC time>` on GitHub, so what runs is always a commit anyone can look up.
 
+A deploy restarts the server, which cuts off everybody who has a board open for some seconds and loses what it keeps
+only in memory (Undo, dice logs). So `deploy.sh` first asks the running server who is connected, and again after the
+build, just before the restart; while anybody is, it stops and says how many, in how many campaigns. Deploy when the
+game is over, or run `./deploy.sh --force` to deploy anyway. `./connected.sh` asks the same on its own. The server
+answers on a management port that listens only inside its container (`docker-compose.yaml`), never through Caddy; a
+server that cannot be asked (not running) does not stop a deploy.
+
 The images (Postgres, Caddy, and the ones the app is built on) are pinned to a digest in `docker-compose.yaml` and
 the `Dockerfile`, so a deploy never brings a new Postgres or Caddy unasked. To update one, look up the new digest
 (`docker buildx imagetools inspect postgres:18-alpine`) and change it there; take a [backup](#backups) before a new

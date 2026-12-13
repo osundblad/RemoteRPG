@@ -1,9 +1,15 @@
 #!/bin/sh
 # Deploys what is on main, as pushed: builds and starts the Compose stack from a clean checkout of main that matches
 # origin/main, and tags the commit deployed (deployed-<UTC time>), so what runs is always a commit anyone can look up.
-# Uncommitted changes, another branch, or a main not yet pushed stop it. Usage: ./deploy.sh [env file, default .env.prod]
+# Uncommitted changes, another branch, or a main not yet pushed stop it, and so does anybody having a board open (see
+# stop_if_playing) unless --force. Usage: ./deploy.sh [--force] [env file, default .env.prod]
 set -eu
 cd "$(dirname "$0")"
+FORCE=false
+if [ "${1:-}" = --force ]; then
+  FORCE=true
+  shift
+fi
 ENV_FILE="${1:-.env.prod}"
 
 if [ "$(git rev-parse --abbrev-ref HEAD)" != main ]; then
@@ -17,9 +23,30 @@ if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
   echo "main is not origin/main; push or pull first" >&2; exit 1
 fi
 
+# Restarting the server cuts off everybody who has a board open, for some seconds, and loses what it keeps only in
+# memory (Undo, dice logs, drags under way): a deploy waits for the game to end, unless --force. Asked before the build,
+# and again just before the restart, since the build takes minutes. A server that cannot be asked (not running, or from
+# before connected.sh) does not stop it.
+stop_if_playing() {
+  if [ "$FORCE" = true ]; then
+    return 0
+  fi
+  status=0
+  said="$(./connected.sh "$ENV_FILE")" || status=$?
+  if [ "$status" -eq 1 ]; then
+    echo "$said: a restart would cut them off. Deploy when the game is over, or with --force." >&2
+    exit 1
+  fi
+  echo "$said"
+}
+
+stop_if_playing
 GIT_COMMIT="$(git rev-parse HEAD)"
 export GIT_COMMIT
-docker compose --env-file "$ENV_FILE" up -d --build
+# Built while the running server goes on; only the swap below interrupts it
+docker compose --env-file "$ENV_FILE" build
+stop_if_playing
+docker compose --env-file "$ENV_FILE" up -d
 # The Caddyfile is mounted as a single file: once git has replaced it, the running Caddy keeps seeing the old one, and
 # a reload fails. Start Caddy again when its copy differs.
 if ! docker compose --env-file "$ENV_FILE" exec -T caddy cat /etc/caddy/Caddyfile | cmp -s - Caddyfile; then
