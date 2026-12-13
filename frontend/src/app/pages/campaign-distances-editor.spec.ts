@@ -52,16 +52,16 @@ describe('CampaignDistancesEditor', () => {
     const { size, unit, diagonal, button } = create();
 
     expect([size().value, unit().value]).toEqual(['1.5', 'm']);
-    expect(diagonal('Diagonals 1: each counts 1').checked).toBe(true);
+    expect(diagonal('Diagonals 1,1,1 ...: each counts 1').checked).toBe(true);
     expect(diagonal('Cones of 53°').checked).toBe(true);
     expect(button('Save').disabled).toBe(true);
   });
 
-  it('names the diagonals in a few words: 1, 1 2 1... and exact', () => {
+  it('names the diagonals in a few words: 1,1,1 ..., 1,2,1 ... and exact', () => {
     const { root } = create();
 
     const segments = [...root.querySelectorAll('app-segmented-control[label="Diagonals"] label')];
-    expect(segments.map((s) => s.textContent?.trim())).toEqual(['1', '1 2 1...', 'exact']);
+    expect(segments.map((s) => s.textContent?.trim())).toEqual(['1,1,1 ...', '1,2,1 ...', 'exact']);
   });
 
   it('offers cones of 15°, 30°, 45°, 53°, 60° and 90°, narrowest first, and saves any of them', async () => {
@@ -102,7 +102,7 @@ describe('CampaignDistancesEditor', () => {
 
     type(size(), '5');
     type(unit(), ' ft ');
-    pick('Diagonals 1 2 1...: alternate');
+    pick('Diagonals 1,2,1 ...: alternate');
     pick('Cones of 90°');
     button('Save').click();
     await settle();
@@ -119,8 +119,8 @@ describe('CampaignDistancesEditor', () => {
     const hint = () => root.querySelector('.diagonals .hint')?.textContent?.trim() ?? null;
     expect(hint()).toBeNull();
 
-    pick('Diagonals 1 2 1...: alternate');
-    expect(hint()).toBe('Alternate diagonals usually go with 90° cones.');
+    pick('Diagonals 1,2,1 ...: alternate');
+    expect(hint()).toBe('1,2,1 ... diagonals usually go with 90° cones.');
     pick('Cones of 90°');
     expect(hint()).toBeNull();
   });
@@ -180,7 +180,7 @@ describe('CampaignDistancesEditor', () => {
     });
     await settle();
     expect([size().value, unit().value]).toEqual(['5', 'ft']);
-    expect(diagonal('Diagonals 1 2 1...: alternate').checked).toBe(true);
+    expect(diagonal('Diagonals 1,2,1 ...: alternate').checked).toBe(true);
     expect(diagonal('Cones of 90°').checked).toBe(true);
   });
 

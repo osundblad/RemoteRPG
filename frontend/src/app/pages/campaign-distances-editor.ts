@@ -14,14 +14,14 @@ import { CampaignDraft } from './campaign-draft';
 export const DIAGONAL_CHOICES: readonly SegmentOption<Diagonals>[] = [
   {
     value: 'EACH_COUNTS_ONE',
-    label: 'Diagonals 1: each counts 1',
-    text: '1',
+    label: 'Diagonals 1,1,1 ...: each counts 1',
+    text: '1,1,1 ...',
     title: 'Each diagonal step counts as one square, as most grid games count (D&D 5e, Dragonbane)',
   },
   {
     value: 'ALTERNATE',
-    label: 'Diagonals 1 2 1...: alternate',
-    text: '1 2 1...',
+    label: 'Diagonals 1,2,1 ...: alternate',
+    text: '1,2,1 ...',
     title: 'Every other diagonal step counts as two squares (D&D 3.5, Pathfinder)',
   },
   {
@@ -91,7 +91,7 @@ function cleaned(distances: Distances): Distances {
         (picked)="update({ cones: $event })"
       />
       @if (distances.diagonals === 'ALTERNATE' && distances.cones === 'DEGREES_53') {
-        <span class="hint">Alternate diagonals usually go with 90° cones.</span>
+        <span class="hint">1,2,1 ... diagonals usually go with 90° cones.</span>
       }
     </div>
     <app-save-bar
@@ -122,7 +122,7 @@ function cleaned(distances: Distances): Distances {
 
     /*
      * Both rows equally wide, narrower in a narrow window: on its own a control is only as wide as its first choice's
-     * words times its choices, and "1" leaves no room for "1 2 1...".
+     * words times its choices, which leaves no room for longer words further on.
      */
     app-segmented-control {
       flex: 0 1 18rem;
