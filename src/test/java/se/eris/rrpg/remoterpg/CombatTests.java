@@ -5,32 +5,35 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import se.eris.rrpg.remoterpg.domain.CampaignState.CountsAt;
 import se.eris.rrpg.remoterpg.domain.Combat.Stage;
-import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules.Deck;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules.Order;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules.Shuffle;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules.ValueFrom;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules.When;
+import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.ActNowCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
-import se.eris.rrpg.remoterpg.domain.CampaignState.CountsAt;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
-import se.eris.rrpg.remoterpg.dto.CombatLogLine;
 import se.eris.rrpg.remoterpg.dto.ChooseCardCommand;
 import se.eris.rrpg.remoterpg.dto.CombatDto;
-import se.eris.rrpg.remoterpg.dto.CombatEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.CombatEntriesCommand.NewEntry;
+import se.eris.rrpg.remoterpg.dto.CombatEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.CombatEntryCommand;
+import se.eris.rrpg.remoterpg.dto.CombatLogLine;
+import se.eris.rrpg.remoterpg.dto.DeleteLogRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.GroupEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.KeepCardCommand;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MoveEntryCommand;
+import se.eris.rrpg.remoterpg.dto.PastSessionDto;
+import se.eris.rrpg.remoterpg.dto.PastSessionLogDto;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
@@ -41,12 +44,13 @@ import se.eris.rrpg.remoterpg.dto.SetInitiativeCommand;
 import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
 import se.eris.rrpg.remoterpg.dto.SplitEntryCommand;
 import se.eris.rrpg.remoterpg.dto.StateEndedDto;
-import se.eris.rrpg.remoterpg.dto.SwapEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.StatesCommand;
+import se.eris.rrpg.remoterpg.dto.SwapEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.TokenStateDto;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatesRequest;
+import se.eris.rrpg.remoterpg.repository.FightLogRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
@@ -54,7 +58,9 @@ import se.eris.rrpg.remoterpg.service.CampaignInitiative;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignStates;
 import se.eris.rrpg.remoterpg.service.CombatTracker;
+import se.eris.rrpg.remoterpg.service.FightLog;
 import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.PastSessions;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
@@ -65,6 +71,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.HashSet;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -106,6 +113,10 @@ class CombatTests {
     PlayerFilter filter;
     @Autowired
     MapService maps;
+    @Autowired
+    FightLogRepository fightLogs;
+    @Autowired
+    PastSessions pastSessions;
 
     /** AGI is each one's value; who has no sheet has theirs typed. The players roll their own. */
     static final InitiativeRules RULES = InitiativeRules.DEFAULT.withFormula("$AGI").withWithoutSheet("")
@@ -1476,6 +1487,36 @@ class CombatTests {
             combats.end(gm, sessionId, mapId);
             start(hero);
             assertThat(log()).startsWith("The fight starts").doesNotContain("Hero holds");
+        }
+
+        @Test
+        void theFightAndItsLogAreKept_readBackAfterARestart_andInThePastSessionsOnceItEnds() {
+            start(hero, orc1, ghost);
+            combats.setValue(gm, sessionId, mapId, new SetInitiativeCommand(entryId(ghost), 30));
+            heroRolls();
+            next(gm);
+            List<String> lines = log();
+
+            assertThat(new FightLog(fightLogs).lines(mapId, true)).extracting(CombatLogLine::text)
+                    .containsExactlyElementsOf(lines);
+            assertThat(new FightLog(fightLogs).lines(mapId, false)).extracting(CombatLogLine::text)
+                    .containsExactlyElementsOf(board(snapshots, player, sessionId).maps().getFirst().combatLog()
+                            .stream().map(CombatLogLine::text).toList());
+            PastSessionDto today = pastSessions.list(gm, sessionId).getFirst();
+            pastSessions.delete(gm, sessionId, new DeleteLogRequest(today.from(), Instant.now()));
+            assertThat(log()).containsExactlyElementsOf(lines);
+            assertThat(pastSessions.list(gm, sessionId).getFirst().fights()).isEqualTo(1);
+
+            combats.end(gm, sessionId, mapId);
+
+            assertThat(new FightLog(fightLogs).lines(mapId, true)).isEmpty();
+            PastSessionDto session = pastSessions.list(gm, sessionId).getFirst();
+            assertThat(pastSessions.log(gm, sessionId, session.from(), session.to()).fights()).singleElement()
+                    .satisfies(fight -> {
+                        assertThat(fight.endedAt()).isNotNull();
+                        assertThat(fight.lines()).extracting(PastSessionLogDto.Line::text)
+                                .containsExactlyElementsOf(lines);
+                    });
         }
 
         @Test

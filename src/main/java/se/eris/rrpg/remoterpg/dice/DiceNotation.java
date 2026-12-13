@@ -81,6 +81,13 @@ public final class DiceNotation {
                              @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Integer> exploded,
                              @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Integer> successes) {
 
+        /** Lists left out of the JSON (when empty) are read back as empty ones. */
+        public RolledTerm {
+            dropped = dropped == null ? List.of() : dropped;
+            exploded = exploded == null ? List.of() : exploded;
+            successes = successes == null ? List.of() : successes;
+        }
+
         /** Dice that all count, none exploded and none counted, or a number. */
         public RolledTerm(int sign, int count, int sides, List<Integer> dice, int value) {
             this(sign, count, sides, dice, value, List.of(), List.of(), List.of());

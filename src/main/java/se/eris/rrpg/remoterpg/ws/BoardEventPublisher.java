@@ -11,6 +11,7 @@ import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.CombatChanged;
 import se.eris.rrpg.remoterpg.service.DiscordChanged;
+import se.eris.rrpg.remoterpg.service.LogsChanged;
 import se.eris.rrpg.remoterpg.service.ScheduleChanged;
 import se.eris.rrpg.remoterpg.service.DiscordEvents;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
@@ -141,6 +142,12 @@ public class BoardEventPublisher {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onScheduleChanged(ScheduleChanged changed) {
         publish(changed.sessionId(), BoardEvent.scheduleChanged());
+    }
+
+    /** A campaign's logs lost or got back rolls or fights: everybody asks for them again, once that has been done. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onLogsChanged(LogsChanged changed) {
+        publish(changed.sessionId(), BoardEvent.logsChanged());
     }
 
     /** A fight changed by another command (a token deleted, an NPC revealed): sent once that has been committed. */

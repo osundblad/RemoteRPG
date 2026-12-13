@@ -495,7 +495,8 @@ public final class Kinds {
             List.of(RowTable.child("handout_player", HandoutPlayerRow.class, "handout_id")), Policy.DELAYED,
             "session_id", "session_id", Handout::getId, Handout::getSessionId, Handout::getSessionId,
             h -> new Stored(new HandoutRow(h.getId(), h.getSessionId(), h.getTitle(), h.getPlayerText(), h.getGmText(),
-                    h.getImageId(), h.isRevealed(), h.isToAll(), micros(h.getShownAt()), micros(h.getCreatedAt())),
+                    h.getImageId(), h.isRevealed(), h.isToAll(), micros(h.getShownAt()), micros(h.getCreatedAt()),
+                    micros(h.getRecapOf()), h.isDiscordPost()),
                     List.of(map(h.getPlayers(), p -> new HandoutPlayerRow(h.getId(), p)))),
             stored -> {
                 HandoutRow row = (HandoutRow) stored.row();
@@ -511,6 +512,8 @@ public final class Kinds {
                 h.setPlayers(new ArrayList<>(map(stored.<HandoutPlayerRow>children(0), HandoutPlayerRow::participantId)));
                 h.setShownAt(row.shownAt());
                 h.setCreatedAt(row.createdAt());
+                h.setRecapOf(row.recapOf());
+                h.setDiscordPost(row.discordPost());
                 return h;
             });
 

@@ -90,6 +90,30 @@ final class DiscordTexts {
                 + (gameUrl == null ? "" : " Read it in the game: " + gameUrl);
     }
 
+    /**
+     * A recap shown to the players: its title, and its text (Markdown, as Discord shows it too), cut to what a message
+     * holds with a link to read the rest in the game.
+     */
+    static String recap(String title, String text, String gameUrl) {
+        String head = "📜 **" + plain(title) + "**";
+        String body = text == null ? "" : text.strip();
+        String rest = gameUrl == null ? "Read the rest in the game." : "Read the rest in the game: " + gameUrl;
+        if (body.isEmpty()) {
+            return head + (gameUrl == null ? "" : "\n" + "Read it in the game: " + gameUrl);
+        }
+        String whole = head + "\n\n" + body;
+        if (whole.length() <= DiscordClient.MAX_CONTENT) {
+            return whole;
+        }
+        int room = DiscordClient.MAX_CONTENT - head.length() - rest.length() - "\n\n…\n\n".length();
+        String cut = body.substring(0, Math.max(0, room));
+        int space = Math.max(cut.lastIndexOf(' '), cut.lastIndexOf('\n'));
+        if (space > room - 200) {
+            cut = cut.substring(0, space);
+        }
+        return head + "\n\n" + cut.stripTrailing() + "…\n\n" + rest;
+    }
+
     /** It is the PC's (or PCs') turn, in the round, and its players are away from the board. */
     static String turn(List<String> pcs, int round, List<Player> players, String gameUrl) {
         String names = listed(pcs.stream().map(pc -> "**" + plain(pc) + "**").toList());

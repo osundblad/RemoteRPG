@@ -7,9 +7,13 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
+import se.eris.rrpg.remoterpg.dto.RollDto;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.DiceRolls;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -20,9 +24,11 @@ import java.util.UUID;
 public class BoardController {
 
     private final BoardSnapshots snapshots;
+    private final DiceRolls diceRolls;
 
-    public BoardController(BoardSnapshots snapshots) {
+    public BoardController(BoardSnapshots snapshots, DiceRolls diceRolls) {
         this.snapshots = snapshots;
+        this.diceRolls = diceRolls;
     }
 
     /**
@@ -34,6 +40,18 @@ public class BoardController {
                                @RequestParam(name = "map", required = false) UUID map,
                                ParticipantPrincipal actor) {
         return snapshots.snapshot(actor, sessionId, "players".equals(view), map);
+    }
+
+    /**
+     * The dice log as on the board, oldest first: the latest rolls the caller may see, with {@code view=players} as the
+     * players get them. Asked for again when rolls were deleted or put back.
+     */
+    @GetMapping("/sessions/{sessionId}/rolls")
+    public List<RollDto> rolls(@PathVariable UUID sessionId,
+                               @RequestParam(name = "view", required = false) String view,
+                               ParticipantPrincipal actor) {
+        Authorization.requireMember(actor, sessionId);
+        return diceRolls.visibleTo(actor, sessionId, "players".equals(view));
     }
 
     /**

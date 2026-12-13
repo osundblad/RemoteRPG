@@ -7,6 +7,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.DiscordLink;
 import se.eris.rrpg.remoterpg.domain.DiscordOptions;
@@ -270,7 +272,7 @@ public class CampaignDiscord {
      * {@link DiscordPosts}), so it holds up nothing; never throws.
      */
     public void handoutOpened(UUID sessionId, HandoutDto handout) {
-        if (!available || handout == null || !handout.toAll()) {
+        if (!available || handout == null || !handout.toAll() || handout.recapOf() != null) {
             return;
         }
         try {
@@ -282,6 +284,29 @@ public class CampaignDiscord {
             }
         } catch (RuntimeException e) {
             log.warn("Could not post a handout of campaign {} to Discord: {}", sessionId, e.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * A recap shown to every player for the first time, whose GM asked for it to be posted: its title and text, when
+     * the campaign's channel takes messages. Recaps are not posted as other handouts are ({@link #handoutOpened}).
+     * Only queued, once the change has been committed; never throws.
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void recapShown(RecapShown recap) {
+        if (!available) {
+            return;
+        }
+        UUID sessionId = recap.sessionId();
+        try {
+            Optional<DiscordLink> link = links.findById(sessionId).filter(l -> l.getStoppedAt() == null);
+            if (link.isPresent()) {
+                posts.post(sessionId, link.get().webhook(), message(sessions.require(sessionId),
+                        DiscordTexts.recap(recap.title(), recap.text(), publicUrl), List.of()),
+                        DiscordPosts.Patience.LATER);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Could not post a recap of campaign {} to Discord: {}", sessionId, e.getClass().getSimpleName());
         }
     }
 

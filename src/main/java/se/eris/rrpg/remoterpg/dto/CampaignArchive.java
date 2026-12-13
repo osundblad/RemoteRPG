@@ -331,10 +331,11 @@ public record CampaignArchive(
 
     /**
      * A handout. {@code imageId} is the id of its picture among the archive's images, null for none. Whom it is for,
-     * when that is not every player, stays behind with the players (who are not archived).
+     * when that is not every player, stays behind with the players (who are not archived). {@code recapOf} is when the
+     * session a recap tells of started, null for an ordinary handout (and missing from archives made before recaps).
      */
     public record HandoutEntry(String title, String playerText, String gmText, UUID imageId, boolean revealed,
-                               boolean toAll, Instant shownAt, Instant createdAt) {
+                               boolean toAll, Instant shownAt, Instant createdAt, Instant recapOf) {
     }
 
     /**

@@ -7,6 +7,7 @@ import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.RollCommand;
 import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.repository.DiceRollLogRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
@@ -25,8 +26,10 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.function.IntUnaryOperator;
 
 /**
- * Dice rolled at the table, rolled here so nobody can fake a result. Each campaign keeps its last {@value #MAX_LOG}
- * rolls in memory only: they are gone after a restart and are not part of archives.
+ * Dice rolled at the table, rolled here so nobody can fake a result. Every roll is kept in the database for a year
+ * (see {@link DiceRollLogRepository}; not those made in the player view, which only the GMs saw), where the past
+ * sessions are read from; each campaign's last {@value #MAX_LOG} are in memory too, read back from the database after a
+ * restart. Rolls are not part of archives.
  */
 @Service
 public class DiceRolls {
@@ -37,15 +40,18 @@ public class DiceRolls {
 
     private final ParticipantRepository participants;
     private final GameMapRepository maps;
+    private final DiceRollLogRepository kept;
     private final IntUnaryOperator random;
     private final ConcurrentMap<UUID, Deque<RollDto>> logs = new ConcurrentHashMap<>();
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
 
-    public DiceRolls(ParticipantRepository participants, GameMapRepository maps, TokenCache tokenCache) {
+    public DiceRolls(ParticipantRepository participants, GameMapRepository maps, TokenCache tokenCache,
+                     DiceRollLogRepository kept) {
         this.tokenCache = tokenCache;
         this.participants = participants;
         this.maps = maps;
+        this.kept = kept;
         SecureRandom secure = new SecureRandom();
         this.random = sides -> secure.nextInt(sides) + 1;
     }
@@ -89,13 +95,14 @@ public class DiceRolls {
         boolean preview = cmd.inPreview() && actor.isGm();
         RollDto roll = new RollDto(cmd.id() == null ? UUID.randomUUID() : cmd.id(), actor.participantId(), name,
                 cmd.notation().strip(), results, cmd.hidden() || preview, Instant.now(), pcs, preview, label);
-        Deque<RollDto> log = logs.computeIfAbsent(sessionId, _ -> new ArrayDeque<>());
+        Deque<RollDto> log = logOf(sessionId);
         synchronized (log) {
             if (cmd.id() != null && log.stream().anyMatch(r -> r.id().equals(cmd.id()))) {
                 throw Errors.badRequest("There is already a roll with that id");
             }
             add(log, roll);
         }
+        kept.insert(sessionId, roll);
         return roll;
     }
 
@@ -104,10 +111,11 @@ public class DiceRolls {
      * rolled it is saved, so the log never has a roll of a change that did not happen.
      */
     public void log(UUID sessionId, RollDto roll) {
-        Deque<RollDto> log = logs.computeIfAbsent(sessionId, _ -> new ArrayDeque<>());
+        Deque<RollDto> log = logOf(sessionId);
         synchronized (log) {
             add(log, roll);
         }
+        kept.insert(sessionId, roll);
     }
 
     /**
@@ -119,25 +127,35 @@ public class DiceRolls {
      */
     public RollDto reveal(ParticipantPrincipal actor, UUID sessionId, UUID id) {
         Authorization.requireGm(actor, sessionId);
-        Deque<RollDto> log = logs.get(sessionId);
-        if (log == null || id == null) {
+        if (id == null) {
             throw Errors.notFound("Roll not found");
         }
+        Deque<RollDto> log = logOf(sessionId);
+        RollDto shown = null;
         synchronized (log) {
             List<RollDto> rolls = new ArrayList<>(log);
             for (int i = 0; i < rolls.size(); i++) {
                 RollDto roll = rolls.get(i);
                 if (roll.id().equals(id) && roll.hidden() && !roll.preview()) {
-                    RollDto shown = new RollDto(roll.id(), roll.participantId(), roll.name(), roll.notation(),
+                    shown = new RollDto(roll.id(), roll.participantId(), roll.name(), roll.notation(),
                             roll.results(), false, roll.at(), roll.pcs(), false, roll.label(), roll.tokenId());
                     rolls.set(i, shown);
                     log.clear();
                     log.addAll(rolls);
-                    return shown;
+                    break;
                 }
             }
         }
-        throw Errors.notFound("Roll not found");
+        if (shown == null) {
+            throw Errors.notFound("Roll not found");
+        }
+        kept.update(sessionId, shown);
+        return shown;
+    }
+
+    /** The campaign's log in memory: read from the database the first time it is needed (after a restart). */
+    private Deque<RollDto> logOf(UUID sessionId) {
+        return logs.computeIfAbsent(sessionId, id -> new ArrayDeque<>(kept.latest(id, MAX_LOG)));
     }
 
     private static void add(Deque<RollDto> log, RollDto roll) {
@@ -168,10 +186,7 @@ public class DiceRolls {
      * players all see.
      */
     public List<RollDto> visibleTo(ParticipantPrincipal viewer, UUID sessionId, boolean asPlayers) {
-        Deque<RollDto> log = logs.get(sessionId);
-        if (log == null) {
-            return List.of();
-        }
+        Deque<RollDto> log = logOf(sessionId);
         synchronized (log) {
             return log.stream().filter(roll -> visible(roll, viewer, asPlayers)).toList();
         }
@@ -195,7 +210,10 @@ public class DiceRolls {
         return roll.participantId().equals(viewer.participantId());
     }
 
-    /** Forgets a deleted campaign's rolls. */
+    /**
+     * Forgets the campaign's rolls in memory: those of a deleted campaign (whose rows go with it), or after some were
+     * deleted or put back in the database, from where they are read again when next needed.
+     */
     public void forget(UUID sessionId) {
         logs.remove(sessionId);
     }

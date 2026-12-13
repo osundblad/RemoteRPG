@@ -1379,13 +1379,21 @@ public class CombatTracker {
             FightHistory.Step step = over || combatBefore == null ? null : new FightHistory.Step(combatBefore,
                     roundBefore, tokensBefore, JsonColumn.COMBAT.write(combat), map.getTurn(), snaps());
             boolean anew = fresh || over;
+            boolean starts = fresh;
+            UUID sessionId = map.getSessionId();
+            Instant now = Instant.now();
             state.afterCommit(() -> {
                 if (anew) {
-                    fightLog.clear(mapId);
                     history.clear(mapId);
                 }
+                if (starts) {
+                    fightLog.start(sessionId, mapId, now);
+                }
                 if (!lines.isEmpty()) {
-                    fightLog.add(mapId, lines);
+                    fightLog.add(sessionId, mapId, lines);
+                }
+                if (over) {
+                    fightLog.end(mapId, now);
                 }
                 if (step != null) {
                     history.push(mapId, step);

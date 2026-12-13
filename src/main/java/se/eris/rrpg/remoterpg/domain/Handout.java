@@ -48,6 +48,15 @@ public class Handout {
     /** When it was last revealed or opened for the players; null when it never was. */
     private Instant shownAt;
 
+    /**
+     * For a recap, which tells what happened in a past session: when that session started, to the microsecond as the
+     * database keeps it. Null for an ordinary handout.
+     */
+    private Instant recapOf;
+
+    /** For a recap: whether its text is posted in the campaign's Discord channel when it is first shown to everybody. */
+    private boolean discordPost;
+
     private Instant createdAt;
 
     public Handout(UUID id, UUID sessionId, String title) {
@@ -63,6 +72,16 @@ public class Handout {
      */
     public void markShown(Instant when) {
         this.shownAt = when.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /** Makes it a recap of the past session that started at {@code start}, or (null) an ordinary handout. */
+    public void setRecapOf(Instant start) {
+        this.recapOf = start == null ? null : start.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /** Whether it is a recap of a past session. */
+    public boolean isRecap() {
+        return recapOf != null;
     }
 
     /** Whether the participant, a player, may read it now. */

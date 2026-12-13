@@ -15,7 +15,9 @@ import java.util.List;
  * @param feed          the one asking's calendar feed, as far as the server knows; null when they have none yet
  * @param account       whether the one asking is in the campaign as a signed-in user, whose feed has all their
  *                      campaigns (a guest's has this one)
+ * @param recap         the latest recap the one asking may read, until the next session after it was shown has ended
+ *                      (or for {@code SessionSchedule.RECAP_SHOWN_FOR} at most); null for none
  */
 public record ScheduleDto(String timeZone, List<PlannedSessionDto> sessions, List<Instant> previousSlots, boolean gm,
-                          String discord, CalendarFeedStateDto feed, boolean account) {
+                          String discord, CalendarFeedStateDto feed, boolean account, HomeRecapDto recap) {
 }

@@ -20,6 +20,10 @@ public interface PlannedSessionRepository extends JpaRepository<PlannedSession, 
     /** The campaigns' sessions that start after the time, the earliest first. */
     List<PlannedSession> findBySessionIdInAndStartsAtAfterOrderByStartsAt(Collection<UUID> sessionIds, Instant after);
 
+    /** The campaign's sessions not cancelled that start in the time span, for its past sessions. */
+    List<PlannedSession> findBySessionIdAndCancelledAtIsNullAndStartsAtBetween(UUID sessionId, Instant from,
+                                                                               Instant to);
+
     /** Those not cancelled that start in the time span, for their reminders. */
     List<PlannedSession> findByCancelledAtIsNullAndStartsAtBetween(Instant from, Instant to);
 

@@ -156,6 +156,11 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
         return of(EventType.SCHEDULE_CHANGED, null).build();
     }
 
+    /** Rolls or fights of the campaign's logs were deleted or put back; everybody's client asks for them again. */
+    public static BoardEvent logsChanged() {
+        return of(EventType.LOGS_CHANGED, null).build();
+    }
+
     /** A handout deleted, or no longer one the player may read; {@code privately} for the players who could. */
     public static BoardEvent handoutRemoved(UUID handoutId, List<Private> privately) {
         return of(EventType.HANDOUT_REMOVED, null).handoutId(handoutId).privately(privately).build();

@@ -6,12 +6,14 @@ import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.PlannedSession;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.dto.HomeRecapDto;
 import se.eris.rrpg.remoterpg.dto.LoginScheduleDto;
 import se.eris.rrpg.remoterpg.dto.PlanSessionRequest;
 import se.eris.rrpg.remoterpg.dto.PlannedSessionDto;
 import se.eris.rrpg.remoterpg.dto.ScheduleChangeDto;
 import se.eris.rrpg.remoterpg.dto.ScheduleDto;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.HomeRecapRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.PlannedSessionRepository;
 
@@ -69,6 +71,11 @@ public class SessionSchedule {
     static final String GM_ONLY = "Only the Game Master plans sessions";
     static final String PLAYERS_ONLY = "Only players say whether they can make it";
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+    /**
+     * How long after it was shown a recap is linked to on the home page at most; sooner gone when the next session after
+     * that has ended. Shorter than the planned sessions read ({@link CalendarFeeds#KEPT_FOR}).
+     */
+    static final Duration RECAP_SHOWN_FOR = Duration.ofDays(60);
 
     private final PlannedSessionRepository planned;
     private final ParticipantRepository participants;
@@ -76,11 +83,13 @@ public class SessionSchedule {
     private final CampaignDiscord discord;
     private final CalendarFeeds feeds;
     private final ApplicationEventPublisher events;
+    private final HomeRecapRepository recaps;
     private final Clock clock = Clock.systemUTC();
 
     public SessionSchedule(PlannedSessionRepository planned, ParticipantRepository participants,
                            GameSessionRepository sessions, CampaignDiscord discord, CalendarFeeds feeds,
-                           ApplicationEventPublisher events) {
+                           ApplicationEventPublisher events, HomeRecapRepository recaps) {
+        this.recaps = recaps;
         this.planned = planned;
         this.participants = participants;
         this.sessions = sessions;
@@ -295,8 +304,13 @@ public class SessionSchedule {
                 .map(PlannedSession::getTimeZone)
                 .orElse(null);
         String channel = member.gm() ? discord.channel(member.sessionId()).name() : null;
+        HomeRecapDto recap = recaps.latestFor(member.sessionId(), member.participantId(), member.gm(),
+                        now.minus(RECAP_SHOWN_FOR))
+                .filter(r -> held.stream().noneMatch(session -> session.getStartsAt().isAfter(r.shownAt())
+                        && !session.endsAt().isAfter(now)))
+                .orElse(null);
         return new ScheduleDto(zone, dtos, previous, member.gm(), channel, feeds.stateOf(member),
-                member.userId() != null);
+                member.userId() != null, recap);
     }
 
     // ---- changes ----
