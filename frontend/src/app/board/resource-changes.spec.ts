@@ -45,7 +45,63 @@ describe('ResourceChanges', () => {
     expect(setResource).toHaveBeenLastCalledWith('t1', { resourceId: 'b', value: 2, undo: 'l1' });
   });
 
-  it('tells nothing of a change no one else sees, and tells a refusal', async () => {
+  it('tells a change no one else sees with Undo too, which puts back what it had', async () => {
+    const { changes, setResource, notices } = setup((change) => ({
+      sheet: sheetWith(change.value ?? 0),
+      line: null,
+      from: null,
+    }));
+
+    await changes.change('t1', 'Vasana', bennies, { value: 0 });
+
+    const [notice] = notices.notices();
+    expect(notice.text).toBe('Vasana · Bennies 2 → 0');
+    notices.act(notice.id);
+    await Promise.resolve();
+    expect(setResource).toHaveBeenLastCalledWith('t1', { resourceId: 'b', value: 2 });
+  });
+
+  it('keeps one notice for a run of changes, whose Undo goes back to where it began', async () => {
+    const now = new Map([
+      ['t1', 4],
+      ['t2', 4],
+    ]);
+    const setResource = vi.fn(async (tokenId: string, change: SetResourceRequest) => {
+      now.set(tokenId, change.value ?? now.get(tokenId)! + (change.add ?? 0));
+      return { sheet: sheetWith(now.get(tokenId)!), line: null, from: null };
+    });
+    TestBed.configureTestingModule({ providers: provideBoardStore({ setResource }) });
+    const notices = TestBed.inject(NoticeService);
+    const changes = TestBed.inject(ResourceChanges);
+    const slots = { ...bennies, max: 4 };
+
+    await changes.change('t1', 'Vasana', { ...slots, current: 4 }, { add: -1 });
+    await changes.change('t1', 'Vasana', { ...slots, current: 3 }, { add: -1 });
+    await changes.change('t2', 'Brom', { ...slots, current: 4 }, { add: -1 });
+
+    expect(notices.notices().map((n) => n.text)).toEqual([
+      'Vasana · Bennies 4 → 2',
+      'Brom · Bennies 4 → 3',
+    ]);
+    notices.act(notices.notices()[0].id);
+    await Promise.resolve();
+    expect(setResource).toHaveBeenLastCalledWith('t1', { resourceId: 'b', value: 4 });
+  });
+
+  it('tells nothing when a change no one else sees ends where the run began', async () => {
+    let now = 2;
+    const { changes, notices } = setup((change) => {
+      now += change.add ?? 0;
+      return { sheet: sheetWith(now), line: null, from: null };
+    });
+
+    await changes.change('t1', 'Vasana', { ...bennies, current: 2 }, { add: 1 });
+    await changes.change('t1', 'Vasana', { ...bennies, current: 3 }, { add: -1 });
+
+    expect(notices.notices()).toEqual([]);
+  });
+
+  it('tells a refusal', async () => {
     let refuse = false;
     const { changes, notices } = setup(() => {
       if (refuse) {
@@ -55,7 +111,7 @@ describe('ResourceChanges', () => {
     });
 
     await changes.change('t1', 'Vasana', bennies, { value: 5 });
-    expect(notices.notices()).toEqual([]);
+    notices.clear();
 
     refuse = true;
     await changes.change('t1', 'Vasana', bennies, { value: 5 });

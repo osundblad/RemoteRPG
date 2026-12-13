@@ -318,7 +318,13 @@ export function optionsSummary(row: ResourceRow, rests: readonly Rest[]): string
       flex-direction: column;
       gap: var(--space-sm);
     }
-    .line,
+    /* The same columns on every line, whichever maximum it has: the names line up and the choice is never cut. */
+    .line {
+      display: grid;
+      grid-template-columns: auto minmax(6rem, 1fr) 12.5rem 9rem auto;
+      align-items: center;
+      gap: var(--space-sm);
+    }
     .rests li {
       display: flex;
       align-items: center;
@@ -328,17 +334,15 @@ export function optionsSummary(row: ResourceRow, rests: readonly Rest[]): string
       flex: 1;
       min-width: 0;
     }
-    .kind {
-      flex: 0 1 11rem;
+    .kind,
+    .formula {
+      width: 100%;
       min-width: 0;
     }
     .max {
-      flex: 0 0 4rem;
       width: 4rem;
     }
     .formula {
-      flex: 0 1 9rem;
-      min-width: 0;
       font-family: var(--font-mono);
     }
     .options {
