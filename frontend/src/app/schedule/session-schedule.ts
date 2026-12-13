@@ -138,14 +138,17 @@ export function namesSentence(names: readonly string[]): string {
       <button type="button" class="link plan-another" (click)="planNew()">Plan next session</button>
     }
     @if (planning(); as p) {
-      <app-plan-session-dialog
-        [participantId]="participantId()"
-        [schedule]="schedule()"
-        [session]="p.session"
-        [campaignName]="campaignName()"
-        (changed)="planned($event)"
-        (closed)="planning.set(null)"
-      />
+      <!-- Loaded when it is first opened: it is seldom needed, and so stays out of the first page's bundle. -->
+      @defer (on immediate) {
+        <app-plan-session-dialog
+          [participantId]="participantId()"
+          [schedule]="schedule()"
+          [session]="p.session"
+          [campaignName]="campaignName()"
+          (changed)="planned($event)"
+          (closed)="planning.set(null)"
+        />
+      }
     }
     @if (addressOpen()) {
       <app-calendar-address-dialog
