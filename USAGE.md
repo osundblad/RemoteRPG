@@ -187,7 +187,7 @@ touch screen, while it is selected):
   neither the token on the board nor its row in their list, and the GM sees it dimmed. With fog of war on, a revealed
   NPC still only shows for the players while it is in their PCs' field of vision. The GM can also right-click the NPC
   on the map (without dragging, which pans), which selects it, for **Show to players** or **Hide from players**, or
-  **Save to library** (see [Creature library](#creature-library-gm)).
+  **Save to campaign** (see [Campaign creatures](#campaign-creatures-gm)).
 - **Pencil:** open the token's editor below the list (and select the token). The GM gets it on every token, a player
   on the PCs they control. The pencil on the top right of the selected token's card, or a double-click on its name
   there, opens it too. Every change is saved as you make it; press **Done** (where the card's pencil was), press
@@ -202,8 +202,8 @@ are shown: stats, skills, hit points, gear and weapons, laid out as the campaign
 says. What needs no form is changed right there: current HP and Heal, the − and + of stats, experience, gear and
 weapons on and off, weapons' durability; **Download** and **Upload** take the sheet as a file. A downloaded file also
 holds the token's size and color, which a PC/NPC made from it with **+ From file** takes; uploading a file onto a
-PC/NPC changes only its sheet. For an NPC the GM also gets **Save to library**, which keeps it in the
-[creature library](#creature-library-gm) to add again. A click on a stat's
+PC/NPC changes only its sheet. For an NPC the GM also gets **Save to campaign**, which keeps it among the
+[campaign's creatures](#campaign-creatures-gm) to add again. A click on a stat's
 name, a skill's name or a weapon that is on rolls it in the Dice log (see [Rolling from a sheet](#rolling-from-a-sheet)). The section's heading
 is the PC/NPC's name, with two buttons: the window button opens the **full sheet** in a window of its own over the
 board, as the campaign's full layout lays it out; drag it by its title, resize it by its corner, and open several to
@@ -266,7 +266,7 @@ or how hurt Total HP is); elsewhere on the PC/NPC, its whole card.
   player (for PCs), a color and an optional picture, then **Add to board** (or press Enter in the name). To start from a sheet file
   instead (its type, name, stats, skills and hit points, and the size and color it gives), use **+ From file** beside
   **+ PC** and **+ NPC**; a file's picture comes only with a ZIP archive under Campaign › Creatures, so the form names it
-  under **Left out**. For an NPC the GM's name field also offers the [creature library](#creature-library-gm). New PCs go on a free square of the map's
+  under **Left out**. For an NPC the GM's name field also offers the [campaign's creatures](#campaign-creatures-gm). New PCs go on a free square of the map's
   **PCs** placement area and new NPCs on one of its **NPCs** area (see **Placement areas** under [Maps](#maps)), never on top of a
   token already there; a full area goes on in the rows next to it. A big token takes as many free squares as it covers:
   the areas a map starts with are two squares high, so a 3 or 4 reaches into the rows beside them. When that is out of view, a notice says where they
@@ -558,7 +558,7 @@ secret from the players.
 10: **Add table project**, choose one, drag the projects (or Alt+Up/Down on the handle) to order them, and **Save**.
 Linking a project lets every GM of the campaign use it, whoever owns it and whether or not it is public:
 [derived values](#derived-values-gm) roll its tables, and its NPC forms (forms whose first line is `type: NPC`) are
-offered in the [creature library](#creature-library-gm) and in **+ NPC**, rolled anew for each NPC. When two projects
+offered under [Campaign › Creatures](#campaign-creatures-gm) and in **+ NPC**, rolled anew for each NPC. When two projects
 have a table of the same name that a derived value rolls, the section warns that only the one highest up is rolled.
 Removing a project whose tables creatures roll warns too (`Orch and 2 other creatures roll tables of Drakar &
 Demoner`), before **Save**. A linked project that its owner deletes stays in the list until it is removed, and its
@@ -836,21 +836,21 @@ weapons are listed the same way as the library's: a line each (with a weapon's d
 for a piece that is off) that opens when clicked, and boxes to remove several at once. A piece downloaded from a sheet
 is written as in the library, without whether it is on or how much durability is left.
 
-### Creature library (GM)
+### Campaign creatures (GM)
 
-The creature library keeps the NPCs a campaign adds again and again: the orcs are written once. Each creature is a
+A campaign keeps the NPCs it adds again and again as its creatures: the orcs are written once. Each creature is a
 name, a look (size, color, picture), a description and a form: the NPC's sheet as text, in the same form syntax as
 the [table projects](#table-projects-gm) use. A number in a form is the same for every NPC, `${3T6}` rolls dice for
 each one, `${fys=3T6}` also keeps the roll as `$fys` for the lines below it (`total: ${ceil(($fys+$sto)/2)}`), and
 `$[table]` rolls one of the tables of the campaign's table projects. So a form without dice adds the same NPC each
-time, and one with dice adds NPCs that differ. Only the GM sees the library; it goes with the campaign file, not with
-the Game System file. A campaign keeps up to 200 creatures, each form up to 20,000 characters.
+time, and one with dice adds NPCs that differ. Only the GM sees the creatures; they go with the campaign file, not
+with the Game System file. A campaign keeps up to 200 creatures, each form up to 20,000 characters.
 
-**Saving one:** right-click an NPC on the map and choose **Save to library**, or press **Save to library** beside
+**Saving one:** right-click an NPC on the map and choose **Save to campaign**, or press **Save to campaign** beside
 **Download** on its sheet (the form's values when **Edit sheet** is open). It is saved under its name without its
 number (Orc 3 is saved as Orc), as a form without dice, at full health: max HP, weapons at full durability, gear on or
 off as it was; states, wounds and skill experience stay with the token (the NPCs added from it start without any).
-When the library has a creature of that name, a dialog asks whether to **Replace** it, **Save as…** another name, or
+When the campaign has a creature of that name, a dialog asks whether to **Replace** it, **Save as…** another name, or
 **Cancel**; when that creature rolls its values, the dialog warns that replacing it makes every later one the same,
 and **Save as…** is the default. A creature's name can't end in a number, as the NPCs made from it are numbered after
 it, and two creatures can't have the same name in any case. A notice says where it went.
@@ -879,8 +879,8 @@ takes the size and color the form gives.
 Only the list picks a form, never typing its name. The bundled Drakar & Demoner forms **orch normal** and **orch
 ledare** roll an Orch and an Orchledare.
 
-**Campaign › Creatures** has two lists, and one search box for both. **Campaign creatures** lists the library by
-name, each with its picture, its die when it rolls, its line, and **Doesn't fit** when its form has something the
+**Campaign › Creatures** has two lists, and one search box for both. **Campaign creatures** lists the campaign's
+creatures by name, each with its picture, its die when it rolls, its line, and **Doesn't fit** when its form has something the
 campaign doesn't (or **Problem** when it can't be rolled; the reason shows on hover). Click a creature (the arrow
 before it points down while it is open) to open it, and again to close it:
 change its name, size, picture, color and description (left empty, each NPC has the description its form rolls), and
@@ -895,11 +895,11 @@ or with its picture as a ZIP archive of both. A creature copied from a table pro
 · Drakar & Demoner`). **New creature** opens **Edit sheet** at once, with the campaign's stats and hit points to fill
 in. Tick creatures to **Delete** several; **Select all** ticks all those the search shows. **Upload creatures** reads
 sheet files (a PC's file makes a creature too) and ZIP archives of them with their pictures beside them; a creature
-with a name the library has gets the file's form and look (a file without a size makes it 1 square, one without a
+with a name the campaign has gets the file's form and look (a file without a size makes it 1 square, one without a
 color or picture keeps the creature's). A file of before that names a table project's form (`form: "orch
-normal.yaml"`) gets a copy of that form, found by name in the campaign's table projects. **Download library** saves
+normal.yaml"`) gets a copy of that form, found by name in the campaign's table projects. **Download creatures** saves
 every creature as such a ZIP archive, to upload again here or in another campaign. In a Drakar & Demoner campaign
-**Add Drakar & Demoner creatures** adds the monsters that come with RemoteRPG (those the library does not have yet).
+**Add Drakar & Demoner creatures** adds the monsters that come with RemoteRPG (those the campaign does not have yet).
 Nothing is kept until **Save**; Save sends only what changed, so a creature saved from the board meanwhile stays.
 
 **From table projects** lists the NPC forms of the campaign's table projects (or says how to get some). **Copy to
@@ -1594,14 +1594,14 @@ they take, and **Manage pictures** opens them on a page of their own (also from 
 The page has a tab for each kind (**Backgrounds**, **Tokens**, **Objects**, **Floors**, **Handouts**), each with how
 many it has; it opens on the kind shown last. The pictures are shown as cards in their folders (click a folder to open
 it), each with its size in pixels and its file size. A picture nothing of the campaign shows (no map, token, object,
-floor, handout or library creature, nor the campaign's picture) is marked **Unused**. Textures that come with the app are never unused.
+floor, handout or campaign creature, nor the campaign's picture) is marked **Unused**. Textures that come with the app are never unused.
 **Search names and folders** finds the pictures with every word you type in their name or folder, and **Sort** orders
 them by **Name**, **Newest** or **Largest**.
 
 Click a picture to see it larger beside the cards, with its folder, kind, size in pixels, file type and size, and the
 day it was added; a picture whose file other pictures show too says how many (the campaign keeps each file once). Under
 **Where it is used** it lists, map by map, what shows it: the map's background, its tokens, objects, floors and the
-objects' pictures over the tokens, then the handouts, the creatures of the creature library and the campaign's picture.
+objects' pictures over the tokens, then the handouts, the campaign's creatures and the campaign's picture.
 A map the players have not been shown is marked (hidden). Change the name in the box and press Enter (Escape puts it
 back). **Delete picture** is there only when nothing shows it; otherwise the pane says what does, to change or delete
 first.

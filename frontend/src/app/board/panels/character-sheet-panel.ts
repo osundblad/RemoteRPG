@@ -534,11 +534,11 @@ function hpKeyOf(row: HpRow): string {
             <button
               type="button"
               class="small"
-              title="Keep this NPC's sheet and look in the creature library (Campaign › Creatures), with max HP, to add again from + NPC"
+              title="Keep this NPC's sheet and look among the campaign's creatures (Campaign › Creatures), with max HP, to add again from + NPC"
               [disabled]="!sheet()"
               (click)="saveToLibrary()"
             >
-              <app-icon name="creatures" [size]="14" /> Save to library
+              <app-icon name="creatures" [size]="14" /> Save to campaign
             </button>
           }
         </div>

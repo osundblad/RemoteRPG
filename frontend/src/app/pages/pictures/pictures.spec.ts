@@ -149,10 +149,10 @@ describe('usedBy and whyKept', () => {
       use('CREATURE', 'Troll'),
     ];
     expect(usedBy(uses)).toBe(
-      'Used by 1 map, 2 tokens, 1 object, 1 floor, 1 handout and 2 library creatures',
+      'Used by 1 map, 2 tokens, 1 object, 1 floor, 1 handout and 2 campaign creatures',
     );
     expect(whyKept(uses)).toBe(
-      'Used by 1 map, 2 tokens, 1 object, 1 floor, 1 handout and 2 library creatures: change or delete them first',
+      'Used by 1 map, 2 tokens, 1 object, 1 floor, 1 handout and 2 campaign creatures: change or delete them first',
     );
   });
 
@@ -192,7 +192,7 @@ describe('useGroups', () => {
       },
       { title: 'Crypt', hidden: true, lines: ['1 token: Orc 2', '1 floor: Boards'] },
       { title: 'Handouts', hidden: false, lines: ['Letter and Map scrap'] },
-      { title: 'Library creature', hidden: false, lines: ['Orc'] },
+      { title: 'Campaign creature', hidden: false, lines: ['Orc'] },
       { title: "The campaign's picture", hidden: false, lines: [] },
     ]);
   });

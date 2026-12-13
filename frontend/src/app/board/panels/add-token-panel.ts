@@ -138,7 +138,7 @@ export interface NewTokenStart {
               <app-info-tip
                 tipId="npc-range-info"
                 label="About adding NPCs"
-                text='A name the creature library has (the book lists them) adds that creature, with its sheet and look; a form of the campaign&apos;s table projects (rolled each time, under the creatures) rolls a new NPC for each one added. Count adds several, numbered on from those on the map (Orc 5, Orc 6); a name like "Orc [2-5]" adds Orc 2 to Orc 5.'
+                text="A name of one of the campaign's creatures (the book lists them) adds that creature, with its sheet and look; a form of the campaign's table projects (rolled each time, under the creatures) rolls a new NPC for each one added. Count adds several, numbered on from those on the map (Orc 5, Orc 6); a name like &quot;Orc [2-5]&quot; adds Orc 2 to Orc 5."
               />
             }
           </span>
@@ -166,8 +166,8 @@ export interface NewTokenStart {
               <button
                 type="button"
                 class="library"
-                aria-label="Creature library"
-                title="Creature library: NPCs kept with their sheet and look"
+                aria-label="Creatures"
+                title="Creatures: the campaign's, kept with their sheet and look, and the forms of its table projects"
                 [class.active]="listShown()"
                 [attr.aria-expanded]="listShown()"
                 [attr.aria-controls]="listId"
@@ -182,7 +182,7 @@ export interface NewTokenStart {
                 class="plain-list choices floating"
                 role="listbox"
                 [id]="listId"
-                aria-label="Creature library"
+                aria-label="Creatures"
               >
                 @if (formOptions().length) {
                   <li class="group" role="presentation">This campaign</li>

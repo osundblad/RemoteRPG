@@ -284,7 +284,7 @@ describe('BoardPage wiring', () => {
     sessionStorage.clear();
   });
 
-  it('shows what came of a Save to library, and asks before replacing a creature of the name', async () => {
+  it('shows what came of a Save to campaign, and asks before replacing a creature of the name', async () => {
     const orc = {
       id: 'c1',
       name: 'Orc',
@@ -306,14 +306,14 @@ describe('BoardPage wiring', () => {
 
     saving.clash.set({ creature: { ...orc, id: null }, existing: orc });
     fixture.detectChanges();
-    expect(dialogs()).toContain('Replace Orc in the library?');
+    expect(dialogs()).toContain('Replace Orc in the campaign?');
     confirm('Replace');
     await new Promise((resolve) => setTimeout(resolve)); // the library saved
     fixture.detectChanges();
 
     expect(saved).toEqual([{ saved: [orc], removed: [] }]);
     expect(dialogs()).not.toContain('Replace Orc');
-    expect(told()).toContain('success: Saved Orc to the creature library (Campaign › Creatures).');
+    expect(told()).toContain('success: Saved Orc to the campaign (Campaign › Creatures).');
   });
 
   it("centres the board's view on a PC/NPC from the side panel's list", async () => {

@@ -29,10 +29,10 @@ export type TokenMenuChoice = 'reveal' | 'library';
       <button
         type="button"
         role="menuitem"
-        title="Keep its sheet and look in the creature library (Campaign › Creatures), at full health"
+        title="Keep its sheet and look among the campaign's creatures (Campaign › Creatures), at full health"
         (click)="choose('library')"
       >
-        Save to library
+        Save to campaign
       </button>
     </app-context-menu>
   `,

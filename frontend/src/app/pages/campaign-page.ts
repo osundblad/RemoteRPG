@@ -241,7 +241,7 @@ function storeOpen(open: readonly Fold[]): void {
               (click)="$event.preventDefault()"
               tipId="creatures-info"
               label="About creatures"
-              text="NPCs kept with their sheet and look, to add again from + NPC on the board: typing a creature's name there, or picking it from the book, adds it with its sheet, numbered on from those on the map. Each NPC gets its own copy, which changing the library leaves as it is. Only the GM sees the library."
+              text="NPCs kept with their sheet and look, to add again from + NPC on the board: typing a creature's name there, or picking it from the book, adds it with its sheet, numbered on from those on the map. Each NPC gets its own copy, which changing the creature leaves as it is. Only the GM sees them."
             />
           </summary>
           <app-campaign-creatures-editor />
@@ -342,7 +342,7 @@ function storeOpen(open: readonly Fold[]): void {
               (click)="$event.preventDefault()"
               tipId="table-projects-info"
               label="About table projects"
-              text="Random-table projects linked to the campaign: derived values roll their tables, and their NPC forms are offered in the creature library and + NPC, rolled anew for each NPC. Linking a project lets every GM of the campaign roll it. A campaign file doesn't carry the links: link the projects again after importing one."
+              text="Random-table projects linked to the campaign: derived values roll their tables, and their NPC forms are offered under Creatures and in + NPC, rolled anew for each NPC. Linking a project lets every GM of the campaign roll it. A campaign file doesn't carry the links: link the projects again after importing one."
             />
           </summary>
           <app-campaign-table-projects-editor />

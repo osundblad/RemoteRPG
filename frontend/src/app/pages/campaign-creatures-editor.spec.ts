@@ -592,7 +592,7 @@ describe('CampaignCreaturesEditor', () => {
     await settle();
     await settle();
     expect(told()).toBe(
-      'info: Nothing to add from Drakar & Demoner creatures. 6 already in the library, kept as they are.',
+      'info: Nothing to add from Drakar & Demoner creatures. 6 already in the campaign, kept as they are.',
     );
   });
 
@@ -636,7 +636,7 @@ describe('CampaignCreaturesEditor', () => {
     );
     expect(text).toContain('LUCK: 1'); // the form as written
 
-    button('Download library')!.click();
+    button('Download creatures')!.click();
     for (let i = 0; i < 20 && names.length < 3; i++) {
       await settle();
     }

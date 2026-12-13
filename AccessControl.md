@@ -111,9 +111,9 @@ All five phases below are built.
 - **Random-table projects:** owned by an approved user; private or public (read-only for every other approved user).
   A campaign that uses a project can roll on it regardless. Linking one to a campaign takes a GM who can read it, and
   then gives every GM of the campaign the use of it, whoever owns it: they list its tables and forms and fill in its
-  forms (`/api/sessions/{id}/table-projects`, from which a form is copied into the creature library), the creature
-  library's forms roll on its tables, and the derived values roll on its tables for everybody.
-- **Creature library:** the GMs' (any GM of the campaign); players neither see nor roll it. Each creature is a form
+  forms (`/api/sessions/{id}/table-projects`, from which a form is copied into the campaign's creatures), the campaign
+  creatures' forms roll on its tables, and the derived values roll on its tables for everybody.
+- **Campaign creatures:** the GMs' (any GM of the campaign); players neither see nor roll them. Each creature is a form
   text, with a description, the look of its tokens and the project form it was copied from (shown only, no link), read
   and changed with `GET`/`PUT /api/sessions/{id}/creatures`. `POST /api/sessions/{id}/creatures/roll` fills in form
   texts the GM sends on the tables of the campaign's linked projects, whoever owns them, within the request's time and

@@ -125,7 +125,7 @@ describe('CreatureSaving', () => {
     // Without the Axe's experience: the NPCs added from it start without any.
     expect(saved[0].saved[0].form).not.toContain('experience');
     expect(saved[0].saved[0].form).not.toContain('held');
-    expect(told()).toBe('success: Saved Orc to the creature library (Campaign › Creatures).');
+    expect(told()).toBe('success: Saved Orc to the campaign (Campaign › Creatures).');
   });
 
   it('takes the sheet the panel shows when it is given, and cuts a long name to fit', async () => {

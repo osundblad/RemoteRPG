@@ -40,8 +40,8 @@ describe('CreatureClashDialog', () => {
 
   it('asks whether to replace the creature of the name, and replaces it', () => {
     const { root, saving, button } = setup();
-    expect(root.querySelector('h2')?.textContent).toContain('Replace Orc in the library?');
-    expect(root.textContent).toContain('The creature library already has a creature named Orc.');
+    expect(root.querySelector('h2')?.textContent).toContain('Replace Orc in the campaign?');
+    expect(root.textContent).toContain('The campaign already has a creature named Orc.');
     expect(
       [...root.querySelectorAll('app-modal-actions button')].map((b) => b.textContent?.trim()),
     ).toEqual(['Cancel', 'Save as…', 'Replace']);
@@ -99,7 +99,7 @@ describe('CreatureClashDialog', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.querySelector('[role=alert]')?.textContent).toContain(
-      'The library already has a creature named orc CHIEF.',
+      'The campaign already has a creature named orc CHIEF.',
     );
 
     type('  ');

@@ -18,7 +18,7 @@ import { CreatureSaving } from './creature-saving';
   template: `
     @if (saving.clash(); as clash) {
       <app-modal
-        [heading]="'Replace ' + clash.existing.name + ' in the library?'"
+        [heading]="'Replace ' + clash.existing.name + ' in the campaign?'"
         (cancelled)="cancel()"
       >
         @if (rolls(clash.existing.form)) {
@@ -28,13 +28,13 @@ import { CreatureSaving } from './creature-saving';
           </p>
         } @else {
           <p class="message">
-            The creature library already has a creature named {{ clash.existing.name }}. Replace it
-            with this one, or save this one under another name.
+            The campaign already has a creature named {{ clash.existing.name }}. Replace it with
+            this one, or save this one under another name.
           </p>
         }
         @if (naming()) {
           <label class="field"
-            >Name in the library
+            >Name in the campaign
             <input
               #nameField
               [attr.maxlength]="maxName"
@@ -113,7 +113,7 @@ export class CreatureClashDialog {
       return;
     }
     if (creatureNamed(this.library.creatures(), name)) {
-      this.problem.set(`The library already has a creature named ${name}.`);
+      this.problem.set(`The campaign already has a creature named ${name}.`);
       return;
     }
     try {

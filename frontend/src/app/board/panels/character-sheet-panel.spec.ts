@@ -801,9 +801,9 @@ describe('CharacterSheetPanel', () => {
       [...root.querySelectorAll('.actions.files button')].map((b) => b.textContent?.trim());
     const save = () =>
       [...root.querySelectorAll<HTMLButtonElement>('.actions.files button')].find(
-        (b) => b.textContent?.trim() === 'Save to library',
+        (b) => b.textContent?.trim() === 'Save to campaign',
       );
-    expect(files()).toEqual(['Download', 'Upload', 'Save to library']);
+    expect(files()).toEqual(['Download', 'Upload', 'Save to campaign']);
     save()!.click();
     expect(saveToken).toHaveBeenLastCalledWith(token, sheet());
 
