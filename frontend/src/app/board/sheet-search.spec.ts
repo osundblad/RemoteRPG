@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CharacterSheet } from '../core/models';
-import { matchSheetSearch, sheetSearchEntries, sheetValue } from './sheet-search';
+import { matchSheetSearch, sheetAmount, sheetSearchEntries, sheetValue } from './sheet-search';
 
 const sheet = (skills: Record<string, number>): CharacterSheet => ({
   characterId: 'c',
@@ -71,5 +71,51 @@ describe('sheet search', () => {
     };
     expect(sheetValue(geared, int)).toBe(16);
     expect(sheetValue(geared, bildning)).toBe(0);
+  });
+});
+
+describe('sheet search for resources', () => {
+  const mana = {
+    id: 'mana',
+    name: 'Mana',
+    max: 10,
+    formula: null,
+    ownMax: false,
+    pcsOnly: false,
+    rest: null,
+    restEmpties: false,
+    everyone: false,
+  };
+  const withMana = {
+    ...sheet({ Magi: 30 }),
+    resources: [{ id: 'mana', name: 'Mana', current: 4, max: 10 }],
+  };
+  const entries = sheetSearchEntries(
+    [{ id: 'int', name: 'Intelligens', abbreviation: 'INT' }],
+    [withMana],
+    [mana, { ...mana, id: null, name: 'Unsaved' }],
+  );
+
+  it('lists the saved resources after the stats, before the skills', () => {
+    expect(entries.map((e) => [e.kind, e.label])).toEqual([
+      ['stat', 'Intelligens (INT)'],
+      ['resource', 'Mana'],
+      ['skill', 'Magi'],
+    ]);
+    expect(matchSheetSearch(entries, 'mana').map((e) => e.label)).toEqual(['Mana']);
+  });
+
+  it('gives how much a sheet has of a resource, and no value to roll', () => {
+    const resource = entries[1];
+    expect(sheetAmount(withMana, resource)).toEqual({
+      id: 'mana',
+      name: 'Mana',
+      current: 4,
+      max: 10,
+    });
+    expect(sheetAmount(sheet({}), resource)).toBeNull();
+    expect(sheetAmount(undefined, resource)).toBeNull();
+    expect(sheetAmount(withMana, entries[0])).toBeNull();
+    expect(sheetValue(withMana, resource)).toBeNull();
   });
 });

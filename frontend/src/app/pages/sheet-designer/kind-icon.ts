@@ -3,14 +3,15 @@ import {
   FIELD_PREFIX,
   GROUP_PREFIX,
   HP_PREFIX,
+  RESOURCE_PREFIX,
   STAT_PREFIX,
   VALUE_PREFIX,
 } from '../../core/sheet-layout';
 import { IconName } from '../../ui/icons';
 
 /**
- * The icon of a part of the sheet, by what it shows: a skill group, a single stat, derived value, HP row or attribute,
- * or else one of the sheet's sections.
+ * The icon of a part of the sheet, by what it shows: a skill group, a single stat, derived value, HP row, attribute or
+ * resource, or else one of the sheet's sections.
  */
 export function partIcon(part: string): IconName {
   const name = part.toLowerCase();
@@ -24,7 +25,9 @@ export function partIcon(part: string): IconName {
           ? 'heart'
           : name.startsWith(FIELD_PREFIX)
             ? 'tag'
-            : 'section';
+            : name.startsWith(RESOURCE_PREFIX)
+              ? 'pips'
+              : 'section';
 }
 
 /**

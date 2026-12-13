@@ -13,9 +13,11 @@ import {
   CharacterSheet,
   Gear,
   HitPoints,
+  Resource,
   SheetLayoutNode,
   Token,
 } from '../../core/models';
+import { ResourceChanges } from '../resource-changes';
 import { CharacterSheetPanel } from './character-sheet-panel';
 import { deflatedZip, oneFileEach } from '../../../testing/zip';
 import { UnsavedWork } from '../../ui/unsaved-work';
@@ -2099,6 +2101,96 @@ describe('CharacterSheetPanel', () => {
       await settle();
       expect(headings(root)).toEqual(['Weapons', 'Stats', 'Skills', 'Hit points']);
       expect(root.querySelector('.more')).toBeNull();
+    });
+
+    describe('resources', () => {
+      const amounts = [
+        { id: 'mp', name: 'Magic points', current: 5, max: 12 },
+        { id: 'sl', name: 'Spell slots', current: 1, max: 3 },
+      ];
+      const campaign: Resource[] = amounts.map((a) => ({
+        id: a.id,
+        name: a.name,
+        max: null,
+        formula: a.id === 'mp' ? '$POW' : null,
+        ownMax: a.id === 'sl',
+        pcsOnly: false,
+        rest: null,
+        restEmpties: false,
+        everyone: false,
+      }));
+      let change: ReturnType<typeof vi.fn>;
+      beforeEach(() => {
+        change = vi.fn(async () => undefined);
+        TestBed.overrideProvider(ResourceChanges, { useValue: { change } });
+        loadSheet.mockResolvedValue(sheet({ resources: amounts }));
+      });
+      const resourceNames = (where: Element) =>
+        [...where.querySelectorAll('ul.resources .name')].map((n) => n.textContent?.trim());
+
+      it('shows them in a section after the hit points, a change saved at once', async () => {
+        const { root } = await create();
+        expect(headings(root)).toEqual(['Stats', 'Skills', 'Hit points', 'Resources']);
+        expect(resourceNames(root)).toEqual(['Magic points', 'Spell slots']);
+
+        root.querySelector<HTMLButtonElement>('[aria-label="Less Magic points"]')!.click();
+        root.querySelector<HTMLButtonElement>('[aria-label="Spell slots: 3 of 3"]')!.click();
+        expect(change.mock.calls).toEqual([
+          ['t1', token.label, amounts[0], { add: -1 }],
+          ['t1', token.label, amounts[1], { value: 3 }],
+        ]);
+      });
+
+      it('shows one where the layout places it, and the section the rest', async () => {
+        const { root, fixture, settle } = await create();
+        fixture.componentRef.setInput(
+          'layout',
+          box('column', [piece('resource:spell slots', { look: 'bars' }), piece('resources')]),
+        );
+        await settle();
+        const placed = node(root, 'p-resource:spell slots');
+        expect(resourceNames(placed)).toEqual(['Spell slots']);
+        expect(placed.querySelector('ul.resources.bars')).not.toBeNull();
+        expect(resourceNames(node(root, 'p-resources'))).toEqual(['Magic points']);
+      });
+
+      it('shows them below a panel layout of its own that places none, as they are spent in play', async () => {
+        const { root, fixture, settle } = await create();
+        fixture.componentRef.setInput('view', 'panel');
+        fixture.componentRef.setInput('panelLayout', box('column', [piece('hp')]));
+        await settle();
+        expect(headings(root)).toEqual(['Hit points', 'Resources']);
+        expect(root.querySelector('.more')?.textContent).not.toContain('Resources');
+
+        fixture.componentRef.setInput(
+          'panelLayout',
+          box('column', [piece('hp'), piece('resource:Magic points')]),
+        );
+        await settle();
+        expect(headings(root)).toEqual(['Hit points']);
+        expect(resourceNames(root)).toEqual(['Magic points']);
+      });
+
+      it('edits how much each has, and the maximum where each character has its own', async () => {
+        const { root, fixture, settle } = await create();
+        fixture.componentRef.setInput('resources', campaign);
+        fixture.componentRef.setInput('editing', true);
+        await settle();
+        const form = root.querySelector('app-character-sheet-form')!;
+        const field = (label: string) =>
+          form.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+        expect(field('Magic points: how much')?.value).toBe('5');
+        // Magic points' maximum is the campaign's formula, not this character's
+        expect(field('Magic points: its own maximum')).toBeNull();
+        expect(field('Spell slots: its own maximum')?.value).toBe('3');
+        expect(field('Spell slots: how much')?.value).toBe('1');
+
+        // Without a maximum of its own the character does not have it: nothing to say how much of
+        field('Spell slots: its own maximum')!.value = ' ';
+        field('Spell slots: its own maximum')!.dispatchEvent(new Event('input'));
+        await settle();
+        expect(field('Spell slots: how much')).toBeNull();
+      });
     });
 
     it("edits in the full sheet's layout, not the panel's own", async () => {

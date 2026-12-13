@@ -1,6 +1,7 @@
 import { Combat, CombatLogLine } from './combat';
 import { SquareScale } from './distances';
 import type { TokenSnap } from './session';
+import { ResourceAmount } from './resources';
 import { SheetInput, WeaponType } from './sheet';
 
 export type TokenType = 'PC' | 'NPC';
@@ -51,6 +52,8 @@ export interface Token {
   light?: Light | null;
   /** How many squares across it is: ½, 1, 2, 3 or 4 (missing: 1; see core/token-size). */
   size?: number;
+  /** How much of the resources everybody sees its character has: PCs only (missing: none). */
+  resources?: ResourceAmount[];
 }
 
 /** The light of an object that shines, or that a token carries; it counts on dark maps. */

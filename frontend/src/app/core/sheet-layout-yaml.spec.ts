@@ -111,6 +111,23 @@ describe('sheet layouts in settings files', () => {
     ]);
   });
 
+  it('have the resources, all together or one by its name, with their look', () => {
+    const placed = column([
+      part('resources', { look: 'compact' }),
+      part('resource:Spell slots', { look: 'bars' }),
+    ]);
+    const file = sheetLayoutToFile(placed);
+    expect(file).toEqual([
+      { resources: { look: 'compact' } },
+      { 'resource:Spell slots': { look: 'bars' } },
+    ]);
+    const ignored: string[] = [];
+    expect(shape(sheetLayoutFromFile(parse(stringify(file)), names, ignored))).toEqual(
+      shape(placed),
+    );
+    expect(ignored).toEqual([]);
+  });
+
   it('have the display name and alignment of derived values and attributes, and of nothing else', () => {
     const placed = column([
       part('field:ras', { label: 'Race', valueAlign: 'left' }),

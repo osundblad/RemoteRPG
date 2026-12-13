@@ -9,6 +9,8 @@ import {
   HitLocationTable,
   HitPoints,
   MAX_FIELD_VALUE,
+  MOST_OF_A_RESOURCE,
+  Resource,
   SheetField,
   SheetInput,
 } from '../../../core/models';
@@ -32,6 +34,20 @@ export interface SheetDraft {
   description: string;
   /** The attributes' values by key, as typed or chosen; empty means not set. */
   fields: Record<string, string>;
+  /** The resources by id, as typed (missing: none edited, such as a creature's form). */
+  resources?: Record<string, ResourceDraft>;
+}
+
+/**
+ * A resource as the form edits it: how much the character has and its own maximum (for a resource where each has
+ * one; empty: it does not have it), as typed and as they were when the form opened. Only what was changed in the
+ * form is saved, so a change made in play meanwhile stays.
+ */
+export interface ResourceDraft {
+  current: string;
+  max: string;
+  startCurrent: string;
+  startMax: string;
 }
 
 /**
@@ -56,6 +72,8 @@ export interface DraftContext {
   isGm: boolean;
   /** The campaign's attributes (missing: none). */
   fields?: readonly SheetField[];
+  /** The campaign's resources (missing: none), which the form's are saved by the names of. */
+  resources?: readonly Resource[];
 }
 
 function copyGear(g: Gear): Gear {
@@ -101,6 +119,81 @@ export function draftOfSheet(sheet: CharacterSheet): SheetDraft {
     tableId: sheet.tableId ?? null,
     description: sheet.description ?? '',
     fields: { ...(sheet.fields ?? {}) },
+    resources: Object.fromEntries(
+      (sheet.resources ?? []).map((r) => {
+        const current = String(r.current);
+        const max = r.max === null ? '' : String(r.max);
+        return [r.id, { current, max, startCurrent: current, startMax: max }];
+      }),
+    ),
+  };
+}
+
+/**
+ * The form's resources with a file's amounts and own maximums typed in, by the campaign's names (ignoring case), as
+ * changes to save; without any the form keeps its own.
+ */
+function fileResources(
+  input: SheetInput,
+  before: Record<string, ResourceDraft> | undefined,
+  resources: readonly Resource[],
+): Record<string, ResourceDraft> | undefined {
+  if (!input.resources && !input.resourceMax) {
+    return before;
+  }
+  const valueIn = (values: Record<string, number | null> | null | undefined, name: string) =>
+    Object.entries(values ?? {}).find(([k]) => k.trim().toLowerCase() === name.toLowerCase());
+  const after = { ...before };
+  for (const resource of resources) {
+    const amount = valueIn(input.resources, resource.name);
+    const max = resource.ownMax ? valueIn(input.resourceMax, resource.name) : undefined;
+    if (!resource.id || (!amount && !max)) {
+      continue;
+    }
+    const was = after[resource.id] ?? { current: '', max: '', startCurrent: '', startMax: '' };
+    after[resource.id] = {
+      ...was,
+      ...(amount ? { current: String(amount[1] ?? '') } : {}),
+      ...(max ? { max: max[1] === null ? '' : String(max[1]) } : {}),
+    };
+  }
+  return after;
+}
+
+/** A resource's maximum as typed: a whole number from 0 to 999; anything else is none. */
+function resourceNumber(text: string): number | null {
+  const value = Number(text.trim());
+  return text.trim() && Number.isInteger(value) && value >= 0 && value <= MOST_OF_A_RESOURCE
+    ? value
+    : null;
+}
+
+/**
+ * The resources changed in the form, as a sheet file gives them: how much by name, and each character's own maximum
+ * by name (null: it no longer has the resource). Only what was changed is given.
+ */
+function resourcesInput(
+  d: SheetDraft,
+  resources: readonly Resource[],
+): Pick<SheetInput, 'resources' | 'resourceMax'> {
+  const amounts: Record<string, number> = {};
+  const maxes: Record<string, number | null> = {};
+  for (const resource of resources) {
+    const edited = resource.id ? d.resources?.[resource.id] : undefined;
+    if (!edited) {
+      continue;
+    }
+    if (resource.ownMax && edited.max.trim() !== edited.startMax) {
+      maxes[resource.name] = resourceNumber(edited.max);
+    }
+    const current = resourceNumber(edited.current);
+    if (edited.current.trim() !== edited.startCurrent && current !== null) {
+      amounts[resource.name] = current;
+    }
+  }
+  return {
+    ...(Object.keys(amounts).length ? { resources: amounts } : {}),
+    ...(Object.keys(maxes).length ? { resourceMax: maxes } : {}),
   };
 }
 
@@ -199,6 +292,7 @@ export function inputOf(
           ),
         }
       : {}),
+    ...resourcesInput(d, context.resources ?? []),
     ...(Object.keys(experience).length ? { experience } : {}),
     // The GM's form always says what is held, so emptying the fields takes it away.
     ...(context.isGm ? { heldExperience: held } : {}),
@@ -277,7 +371,7 @@ export function sheetOfInput(input: SheetInput, id: string, context: DraftContex
 export function draftOfInput(
   input: SheetInput,
   before: SheetDraft,
-  context: Pick<DraftContext, 'stats' | 'hitPoints' | 'fields'>,
+  context: Pick<DraftContext, 'stats' | 'hitPoints' | 'fields' | 'resources'>,
 ): SheetDraft {
   const { stats: campaignStats, hitPoints } = context;
   const key = (name: string) => name.trim().toLowerCase();
@@ -339,5 +433,6 @@ export function draftOfInput(
           }),
         )
       : before.fields,
+    resources: fileResources(input, before.resources, context.resources ?? []),
   };
 }

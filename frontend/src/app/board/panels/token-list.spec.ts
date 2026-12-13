@@ -9,6 +9,7 @@ import {
   CharacterSheet,
   NewTokenMode,
   Participant,
+  Resource,
   Token,
   TokenType,
   Wound,
@@ -17,6 +18,8 @@ import { provideBoardActions, providedBoardActions } from '../../../testing/boar
 import { StatesTip } from '../states-tip';
 import { TokenList } from './token-list';
 import { CombatCommands } from '../../core/commands/combat-commands';
+import { SheetCommands } from '../../core/commands/sheet-commands';
+import { ResourceChanges } from '../resource-changes';
 
 const alice: Participant = {
   id: 'alice',
@@ -945,7 +948,9 @@ describe('TokenList', () => {
       sheet('orc', { sty: 0 }),
     ];
     const search = (root: HTMLElement) =>
-      root.querySelector('[aria-label="Show a stat or skill"]') as HTMLInputElement | null;
+      root.querySelector(
+        '[aria-label="Show a stat, skill or resource"]',
+      ) as HTMLInputElement | null;
     const type = (fixture: ReturnType<typeof setup>['fixture'], text: string) => {
       const input = search(fixture.nativeElement)!;
       input.value = text;
@@ -960,7 +965,7 @@ describe('TokenList', () => {
     it('is offered to the GM once the map has PCs/NPCs, saying what it does', () => {
       expect(search(setup([], { isGm: true, campaignStats: stats, sheets }).root)).toBeNull();
       const field = search(setup(tokens(), { isGm: true, campaignStats: stats, sheets }).root);
-      expect(field?.getAttribute('placeholder')).toBe('Show a stat or skill');
+      expect(field?.getAttribute('placeholder')).toBe('Show a stat, skill or resource');
     });
 
     it('completes stat and skill names', () => {
@@ -1216,6 +1221,130 @@ describe('TokenList', () => {
         type(gm.fixture, 'Svärd');
         expect(gm.root.querySelectorAll('.xp.accent').length).toBe(2);
       });
+    });
+  });
+
+  describe('resources', () => {
+    const resource = (id: string, name: string, extra: Partial<Resource> = {}): Resource => ({
+      id,
+      name,
+      max: 3,
+      formula: null,
+      ownMax: false,
+      pcsOnly: false,
+      rest: null,
+      restEmpties: false,
+      everyone: false,
+      ...extra,
+    });
+    const resources = [
+      resource('mp', 'Magic points', { max: 12, rest: 'Rest' }),
+      resource('b', 'Bennies', { everyone: true }),
+    ];
+    const pip = (current = 2) =>
+      token('pip', 'Pip', 'PC', {
+        ownerParticipantId: 'alice',
+        resources: [{ id: 'b', name: 'Bennies', current, max: 3 }],
+      });
+    const brom = token('brom', 'Brom', 'PC', {
+      ownerParticipantId: 'bob',
+      resources: [{ id: 'b', name: 'Bennies', current: 4, max: 3 }],
+    });
+    const sheets: CharacterSheet[] = [
+      {
+        characterId: 'pip',
+        tokenIds: ['pip'],
+        stats: [],
+        skills: [],
+        total: null,
+        locations: [],
+        resources: [
+          { id: 'mp', name: 'Magic points', current: 5, max: 12 },
+          { id: 'b', name: 'Bennies', current: 2, max: 3 },
+        ],
+      },
+    ];
+    let change: ReturnType<typeof vi.fn>;
+    beforeEach(() => {
+      change = vi.fn(async () => undefined);
+      TestBed.overrideProvider(ResourceChanges, { useValue: { change } });
+      TestBed.overrideProvider(SheetCommands, {
+        useValue: { rest: vi.fn(), undoRest: vi.fn() },
+      });
+    });
+    const pills = (root: HTMLElement) =>
+      [...root.querySelectorAll('.row')].map((r) =>
+        [...r.querySelectorAll('.shared .pill-text')].map((p) => p.textContent?.trim()),
+      );
+    const type = (fixture: ReturnType<typeof setup>['fixture'], text: string) => {
+      const input = fixture.nativeElement.querySelector(
+        '[aria-label="Show a stat, skill or resource"]',
+      ) as HTMLInputElement;
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+
+    it('shows the resources everyone sees under each PC, with − and + for its player and the GM only', () => {
+      const { root } = setup([pip(), brom], { selfId: 'alice', resources });
+      // Brom first, by name; his Bennies are more than the maximum the GM gave
+      expect(pills(root)).toEqual([['Bennies 4/3'], ['Bennies 2/3']]);
+      expect(root.querySelector('.row .pill.over')).not.toBeNull();
+      expect(root.querySelector('[aria-label="More Bennies for Brom"]')).toBeNull();
+      const more = root.querySelector('[aria-label="More Bennies for Pip"]') as HTMLButtonElement;
+      // a player stops at the maximum
+      expect(
+        setup([pip(3)], { selfId: 'alice', resources }).root.querySelector<HTMLButtonElement>(
+          '[aria-label="More Bennies for Pip"]',
+        )!.disabled,
+      ).toBe(true);
+
+      more.click();
+      expect(change).toHaveBeenCalledWith('pip', 'Pip', pip().resources![0], { add: 1 });
+
+      const gm = setup([pip(), brom], { isGm: true, resources });
+      (gm.root.querySelector('[aria-label="Less Bennies for Brom"]') as HTMLButtonElement).click();
+      expect(change).toHaveBeenLastCalledWith('brom', 'Brom', brom.resources![0], { add: -1 });
+    });
+
+    it('offers the search without stats, and shows a resource found as 3/12 with − and +', () => {
+      const { fixture, root } = setup([pip(), brom], { selfId: 'alice', resources, sheets });
+      expect(
+        [...root.querySelectorAll('datalist option')].map((o) => o.getAttribute('value')),
+      ).toEqual(['Magic points', 'Bennies']);
+      type(fixture, 'magic');
+      const amounts = [...root.querySelectorAll('.row app-stepper.amount .count')].map((c) =>
+        c.textContent?.trim(),
+      );
+      expect(amounts).toEqual(['5/12']);
+      expect(root.querySelector('.stat-value')).toBeNull();
+      (root.querySelector('[aria-label="Less Magic points for Pip"]') as HTMLButtonElement).click();
+      expect(change).toHaveBeenCalledWith('pip', 'Pip', sheets[0].resources![0], { add: -1 });
+
+      // A resource everyone sees, when shown, is not shown twice on its PC's row
+      type(fixture, 'Bennies');
+      expect(pills(root)).toEqual([['Bennies 4/3'], []]);
+      expect(root.querySelectorAll('app-stepper.amount')).toHaveLength(1);
+      expect(root.querySelector('.search-hint')?.textContent).toContain('Showing Bennies');
+    });
+
+    it('offers the GM Rest in the turn bar while a rest brings something back, but not in a fight', () => {
+      const rests = [{ name: 'Rest', heals: false }];
+      const rest = (inputs: Record<string, unknown>) =>
+        setup([pip(), brom], {
+          isGm: true,
+          resources,
+          rests,
+          mapId: 'm1',
+          ...inputs,
+        }).root.querySelector('app-rest-button button') as HTMLButtonElement | null;
+
+      expect(rest({})?.textContent?.trim()).toBe('Rest');
+      expect(rest({})?.title).toBe('Rest for Brom, Pip: Magic points');
+      expect(rest({ turnsEnabled: true })).not.toBeNull();
+      expect(rest({ isGm: false })).toBeNull();
+      expect(rest({ resources: [resources[1]] })).toBeNull();
+      expect(rest({ combat: { entries: [], current: 0 } })).toBeNull();
     });
   });
 

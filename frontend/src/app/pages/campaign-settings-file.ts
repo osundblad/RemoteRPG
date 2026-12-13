@@ -5,6 +5,7 @@ import { ConfirmDialog } from '../board/confirm-dialog';
 import { errorText } from '../core/api-error';
 import { BoardStore } from '../core/board.store';
 import { CampaignCommands } from '../core/commands/campaign-commands';
+import { matchedResources } from '../core/resources-yaml';
 import {
   CampaignSettings,
   campaignSettingsFromYaml,
@@ -108,7 +109,7 @@ export class CampaignSettingsFile {
       ? ' Unsaved changes in the sections below are discarded.'
       : '';
     return (
-      `The stats, skills, PC/NPC states, hit points, initiative, tests, distances, gear, weapons and sheet layout are replaced by those in ${p.fileName}. ` +
+      `The stats, skills, resources, rests, PC/NPC states, hit points, initiative, tests, distances, gear, weapons and sheet layout are replaced by those in ${p.fileName}. ` +
       `Stats and hit locations not in it are taken off every sheet, and states not in it off every PC and NPC; ` +
       `sheets keep their values in skills not in it, and their gear and weapons.${left}${unsaved}`
     );
@@ -141,6 +142,8 @@ export class CampaignSettingsFile {
         board.settings.initiative ?? null,
         board.settings.tests ?? DEFAULT_TESTS,
         distancesOf(board.settings.distances),
+        board.resources ?? [],
+        board.rests ?? [],
       ),
     ).catch(() => this.notices.error(`Could not save ${name}.`));
   }
@@ -189,6 +192,12 @@ export class CampaignSettingsFile {
         p.fields,
       );
       replaced.push('stats');
+      // after the stats and attributes, which their formulas read
+      await this.campaignCommands.saveResources(
+        matchedResources(p.resources, board.resources ?? []),
+        p.rests,
+      );
+      replaced.push('resources');
       await this.campaignCommands.saveCampaignSkills(matched.skills, p.trackExperience);
       replaced.push('skills');
       await this.campaignCommands.saveCampaignStates(matched.states);

@@ -1,3 +1,5 @@
+import type { ResourceAmount } from './resources';
+
 /** How a sheet shows a stat with a modifier, 16 lowered to 12: "12 (-4)", "16 12" with 16 struck, or "16 ▼ 12". */
 export type StatModifierStyle = 'DELTA' | 'STRUCK' | 'CHEVRON';
 
@@ -101,6 +103,8 @@ export interface CharacterSheet {
   values?: SheetValue[];
   /** The values of the campaign's attributes by key, only those the sheet has (missing: none). */
   fields?: Record<string, string>;
+  /** How much the character has of each of the campaign's resources it has, in the campaign's order (missing: none). */
+  resources?: ResourceAmount[];
 }
 
 /**
@@ -185,6 +189,10 @@ export interface SheetInput {
   description?: string | null;
   /** The attributes' values by key; they replace the sheet's (missing: it keeps its own). */
   fields?: Record<string, string> | null;
+  /** How much the character has of resources by name (missing: it keeps what it has). */
+  resources?: Record<string, number> | null;
+  /** The character's own maximums of resources by name; null takes the resource away (missing: it keeps its own). */
+  resourceMax?: Record<string, number | null> | null;
 }
 
 /**

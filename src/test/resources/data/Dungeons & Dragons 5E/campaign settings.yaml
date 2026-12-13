@@ -1,6 +1,6 @@
 # Dungeons & Dragons 5E: the abilities with their modifiers, the 18 skills and the saving throws (typed: the whole
-# bonus), race, class and level, armor class, speed, hit dice, death saves, spellcasting and coins, a few weapons of the
-# basic rules and the initiative of 5e. Upload it on the Campaign page with Upload System; its sheet layouts are in
+# bonus), race, class and level, armor class, speed, spellcasting and coins, a few weapons of the basic rules and the
+# initiative of 5e; Inspiration, hit dice, death saves and spell slots as resources, and the short and long rest. Upload it on the Campaign page with Upload System; its sheet layouts are in
 # "sheet layout.yaml".
 version: 1
 stats:
@@ -53,25 +53,10 @@ attributes:
   speed:
     label: Speed
   hit_dice:
-    label: Hit Dice
-  hit_dice_left:
-    label: Hit Dice Left
-    type: number
-  death_passed:
-    label: Death Saves Passed
-    type: number
-    choices: [0, 1, 2, 3]
-  death_failed:
-    label: Death Saves Failed
-    type: number
-    choices: [0, 1, 2, 3]
+    label: Hit Die
   spellcasting:
     label: Spellcasting Ability
     choices: [INT, WIS, CHA]
-  spell_slots:
-    label: Max Spell Slots
-  spell_slots_used:
-    label: Spell Slots Used
   gold:
     label: Gold
     type: number
@@ -152,6 +137,28 @@ derived values:
       ($spellcasting ?? '') == '' ? '' :
       8 + floor((($level ?? 1) - 1) / 4) + 2
       + floor((($spellcasting == 'INT' ? $INT : $spellcasting == 'WIS' ? $WIS : $CHA) - 10) / 2)
+# What is spent in play and comes back with a rest, on the sheet with − and +; the GM gives the PCs on a map a rest
+# with Rest above the PC/NPC list. Everyone sees who has Inspiration. A character has as many hit dice as its level:
+# a long rest fills them (the rules give back half; take away those not regained). Death saves count up and go back to
+# none with either rest. Each spell slot level's maximum is the character's own: one without it has none of that level.
+resources:
+  Inspiration: { max: 1, for: pcs, everyone sees it: true }
+  Hit Dice: { max: "$level ?? 1", for: pcs, rest: Long rest }
+  Death saves passed: { max: 3, for: pcs, rest: Short rest, counts up: true }
+  Death saves failed: { max: 3, for: pcs, rest: Short rest, counts up: true }
+  Spell slots 1st: { max: own, rest: Long rest }
+  Spell slots 2nd: { max: own, rest: Long rest }
+  Spell slots 3rd: { max: own, rest: Long rest }
+  Spell slots 4th: { max: own, rest: Long rest }
+  Spell slots 5th: { max: own, rest: Long rest }
+  Spell slots 6th: { max: own, rest: Long rest }
+  Spell slots 7th: { max: own, rest: Long rest }
+  Spell slots 8th: { max: own, rest: Long rest }
+  Spell slots 9th: { max: own, rest: Long rest }
+# A long rest also brings back what a short rest does, and heals fully.
+rests:
+  Short rest:
+  Long rest: { heals: true }
 # A few of the basic rules' weapons to add to sheets; finesse and ranged weapons use DEX.
 weapons:
   Club: { damage: "1d4{STR mod} bludgeoning", type: melee }

@@ -3,6 +3,7 @@ import {
   CampaignStat,
   DerivedValue,
   HitPoints,
+  Resource,
   SheetLayout,
   SheetLayoutBase,
   SheetLayoutBox,
@@ -20,6 +21,7 @@ export const SHEET_SECTIONS = [
   'stats',
   'skills',
   'hp',
+  'resources',
   'gear',
   'weapons',
 ] as const;
@@ -31,6 +33,7 @@ export const STAT_PREFIX = 'stat:';
 export const VALUE_PREFIX = 'value:';
 export const HP_PREFIX = 'hp:';
 export const FIELD_PREFIX = 'field:';
+export const RESOURCE_PREFIX = 'resource:';
 /** The part of Total HP on its own. */
 export const HP_TOTAL = 'hp:total';
 
@@ -61,6 +64,8 @@ export interface SheetCatalog {
   hitPoints?: HitPoints;
   /** The attributes; missing: not known here, so their parts are kept as they are. */
   fields?: readonly SheetField[];
+  /** The resources; missing: not known here, so their parts are kept as they are. */
+  resources?: readonly Resource[];
 }
 
 // ---- parts ----
@@ -95,14 +100,24 @@ export function fieldOfPart(part: string): string | null {
   return part.startsWith(FIELD_PREFIX) ? part.slice(FIELD_PREFIX.length) : null;
 }
 
+/** The name of a single resource's part, or null. */
+export function resourceOfPart(part: string): string | null {
+  return part.startsWith(RESOURCE_PREFIX) ? part.slice(RESOURCE_PREFIX.length) : null;
+}
+
+/** The resources or a resource on its own. */
+export function isResourcesPart(part: string): boolean {
+  return part === 'resources' || resourceOfPart(part) !== null;
+}
+
 /** {@code total} or the hit location's name of a single HP row's part, or null. */
 export function hpOfPart(part: string): string | null {
   return part.startsWith(HP_PREFIX) ? part.slice(HP_PREFIX.length) : null;
 }
 
 /**
- * What a part is drawn as: a section (description, stats, skills, hp, gear, weapons; a skill group as skills), or a
- * single {@code stat}, {@code value} or {@code hp-row}.
+ * What a part is drawn as: a section (description, stats, skills, hp, resources, gear, weapons; a skill group as
+ * skills), or a single {@code stat}, {@code value}, {@code hp-row}, {@code field} or {@code resource}.
  */
 export function sectionOf(part: string): string {
   if (isSkillsPart(part)) {
@@ -119,6 +134,9 @@ export function sectionOf(part: string): string {
   }
   if (fieldOfPart(part) !== null) {
     return 'field';
+  }
+  if (resourceOfPart(part) !== null) {
+    return 'resource';
   }
   return part;
 }
@@ -151,10 +169,12 @@ export const HP_LOOKS = ['table', 'bars', 'compact', 'boxes'] as const;
 export const FIELDS_LOOKS = ['flow', 'list', 'boxes'] as const;
 /** The looks of the gear, the usual one first. */
 export const GEAR_LOOKS = ['list', 'names', 'chips'] as const;
+/** The looks of the resources, the usual one first. */
+export const RESOURCE_LOOKS = ['rows', 'bars', 'compact'] as const;
 
 /**
  * The looks a part can have, the usual one (stored as none) first: the stats or a stat, the hit points or an HP row,
- * the Attributes section and the gear; none for the rest.
+ * the resources or a resource, the Attributes section and the gear; none for the rest.
  */
 export function looksOf(part: string): readonly string[] {
   if (isStatsPart(part)) {
@@ -162,6 +182,9 @@ export function looksOf(part: string): readonly string[] {
   }
   if (isHpPart(part)) {
     return HP_LOOKS;
+  }
+  if (isResourcesPart(part)) {
+    return RESOURCE_LOOKS;
   }
   if (part === 'fields') {
     return FIELDS_LOOKS;
@@ -180,6 +203,7 @@ const LABELS: Record<SheetSectionPart, string> = {
   stats: 'Stats',
   skills: 'Skills',
   hp: 'Hit points',
+  resources: 'Resources',
   gear: 'Gear/Effects',
   weapons: 'Weapons',
 };
@@ -195,6 +219,7 @@ export function partLabel(part: string): string {
     valueOfPart(part) ??
     hpOfPart(part) ??
     fieldOfPart(part) ??
+    resourceOfPart(part) ??
     LABELS[part as SheetSectionPart] ??
     part
   );
@@ -220,8 +245,8 @@ export function hpPartsOf(hitPoints: HitPoints | undefined): string[] {
 }
 
 /**
- * Every part a sheet of the campaign can show: the sections, its skill groups, and each stat, derived value and HP row
- * on its own.
+ * Every part a sheet of the campaign can show: the sections, its skill groups, and each stat, derived value, HP row,
+ * attribute and resource on its own.
  */
 export function partsOf(catalog: SheetCatalog): string[] {
   return [
@@ -231,6 +256,7 @@ export function partsOf(catalog: SheetCatalog): string[] {
     ...(catalog.derivedValues ?? []).map((v) => VALUE_PREFIX + v.name),
     ...hpPartsOf(catalog.hitPoints),
     ...(catalog.fields ?? []).map((f) => FIELD_PREFIX + f.key),
+    ...(catalog.resources ?? []).map((r) => RESOURCE_PREFIX + r.name),
   ];
 }
 
@@ -393,6 +419,8 @@ export interface PlacedItems {
   hp: Set<string>;
   /** The attributes' keys. */
   fields: Set<string>;
+  /** The resources' names, in lower case. */
+  resources: Set<string>;
 }
 
 export function placedItems(layout: SheetLayout): PlacedItems {
@@ -402,6 +430,7 @@ export function placedItems(layout: SheetLayout): PlacedItems {
     values: new Set(),
     hp: new Set(),
     fields: new Set(),
+    resources: new Set(),
   };
   for (const name of placedParts(layout)) {
     const group = groupOfPart(name);
@@ -409,7 +438,10 @@ export function placedItems(layout: SheetLayout): PlacedItems {
     const value = valueOfPart(name);
     const hp = hpOfPart(name);
     const field = fieldOfPart(name);
-    if (field !== null) {
+    const resource = resourceOfPart(name);
+    if (resource !== null) {
+      placed.resources.add(resource.toLowerCase());
+    } else if (field !== null) {
       placed.fields.add(field.toLowerCase());
     } else if (group !== null) {
       placed.groups.add(group);
@@ -442,7 +474,8 @@ export function effectiveLayout(
   const unchecked = (name: string) =>
     (!catalog.derivedValues && valueOfPart(name) !== null) ||
     (!catalog.hitPoints && hpOfPart(name) !== null) ||
-    (!catalog.fields && fieldOfPart(name) !== null);
+    (!catalog.fields && fieldOfPart(name) !== null) ||
+    (!catalog.resources && resourceOfPart(name) !== null);
   const placed = new Set<string>();
   const prune = (node: SheetLayoutNode): SheetLayoutNode | null => {
     if (node.kind === 'part') {

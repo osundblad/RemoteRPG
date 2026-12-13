@@ -24,6 +24,8 @@ import {
   fieldLabel,
   Gear,
   HitPoints,
+  Resource,
+  ResourceAmount,
   SheetField,
   SheetLayout,
   SheetLayoutNode,
@@ -37,12 +39,16 @@ import {
   effectiveLayout,
   fieldOfPart,
   hpOfPart,
+  isResourcesPart,
   isSkillsPart,
   leftOut,
+  newId,
+  part as layoutPart,
   orderedStats,
   partLabel,
   placedItems,
   placedParts,
+  resourceOfPart,
   sectionOf,
   skillGroups,
   statOfPart,
@@ -83,6 +89,8 @@ import { SheetLayoutView } from './sheet/sheet-layout-view';
 import { derivedLabel, SheetValues } from './sheet/sheet-values';
 import { SheetPlayEdits } from './sheet/sheet-play-edits';
 import { SheetWeaponList } from './sheet/sheet-weapon-list';
+import { ResourceChange, SheetResources } from './sheet/sheet-resources';
+import { ResourceChanges } from '../resource-changes';
 import { gearProblem } from '../../ui/gear-editor';
 import { Icon } from '../../ui/icon';
 import { CARD_CORNER_STYLES } from './card-corner-styles';
@@ -127,6 +135,7 @@ function hpKeyOf(row: HpRow): string {
     SheetStats,
     SheetValues,
     SheetWeaponList,
+    SheetResources,
     Stepper,
   ],
   template: `
@@ -178,6 +187,8 @@ function hpKeyOf(row: HpRow): string {
           [hitPoints]="hitPoints()"
           [trackExperience]="trackExperience()"
           [fields]="fields()"
+          [resources]="resources()"
+          [pc]="token().type === 'PC'"
           [library]="library()"
           [sheet]="sheet()"
           [isGm]="isGm()"
@@ -330,6 +341,32 @@ function hpKeyOf(row: HpRow): string {
                     hpView;
                     context: { $implicit: [row], heal: false, look: node.look }
                   "
+                />
+              }
+            }
+            @case ('resources') {
+              <app-sheet-section
+                heading="Resources"
+                rememberAs="resources"
+                [hideHeading]="!!node.hideTitle"
+              >
+                <app-sheet-resources
+                  [rows]="sectionResources()"
+                  [look]="node.look ?? null"
+                  [readOnly]="readOnly()"
+                  [isGm]="isGm()"
+                  (changed)="changeResource($event)"
+                />
+              </app-sheet-section>
+            }
+            @case ('resource') {
+              @if (resourceOf(node.part); as amount) {
+                <app-sheet-resources
+                  [rows]="[amount]"
+                  [look]="node.look ?? null"
+                  [readOnly]="readOnly()"
+                  [isGm]="isGm()"
+                  (changed)="changeResource($event)"
                 />
               }
             }
@@ -599,6 +636,7 @@ function hpKeyOf(row: HpRow): string {
 export class CharacterSheetPanel {
   /** Loads and saves the sheet, and tells of changes to it made elsewhere. */
   private readonly actions = inject(BoardActions);
+  private readonly resourceChanges = inject(ResourceChanges);
   private readonly creatureSaving = inject(CreatureSaving);
   private readonly rings = inject(DifficultyRings);
 
@@ -609,6 +647,8 @@ export class CharacterSheetPanel {
   readonly hitPoints = input.required<HitPoints>();
   /** The campaign's attributes, such as a race (missing: none). */
   readonly fields = input<readonly SheetField[]>([]);
+  /** The campaign's resources (missing: none), which Edit sheet edits. */
+  readonly resources = input<readonly Resource[]>([]);
   /** The campaign tracks experience in skills: each has + and - buttons. */
   readonly trackExperience = input(false);
   /** How a stat temporarily lowered or raised is shown, and a stat or skill changed by gear. */
@@ -732,6 +772,7 @@ export class CharacterSheetPanel {
         !!s.total ||
         s.locations.length > 0 ||
         !!s.gear?.length ||
+        !!s.resources?.length ||
         Object.keys(s.fields ?? {}).length > 0)
     );
   });
@@ -744,9 +785,16 @@ export class CharacterSheetPanel {
    */
   protected readonly tree = computed(() => {
     const catalog = { stats: this.stats(), skills: this.skills(), hitPoints: this.hitPoints() };
-    return this.ownPanel()
-      ? effectiveLayout(this.panelLayout(), catalog, { complete: false })
-      : effectiveLayout(this.layout(), catalog);
+    if (!this.ownPanel()) {
+      return effectiveLayout(this.layout(), catalog);
+    }
+    const own = effectiveLayout(this.panelLayout(), catalog, { complete: false });
+    // Resources are spent in play, so the panel shows them below what it places when it places none of them.
+    if (this.design() || placedParts(own).some(isResourcesPart)) {
+      return own;
+    }
+    const id = newId(new Set(placedParts(own)));
+    return { ...own, children: [...own.children, layoutPart('resources', { id })] };
   });
   /** The full sheet's layout, which Edit sheet follows wherever it is open. */
   protected readonly formLayout = computed(() =>
@@ -782,6 +830,24 @@ export class CharacterSheetPanel {
     const placed = this.placed().fields;
     return this.fieldRows().filter((r) => !placed.has(r.key.toLowerCase()));
   });
+
+  /** The resources the Resources section shows: those of the sheet not placed on their own. */
+  protected readonly sectionResources = computed(() => {
+    const placed = this.placed().resources;
+    return (this.sheet()?.resources ?? []).filter((r) => !placed.has(r.name.toLowerCase()));
+  });
+
+  /** A resource placed on its own, or null when the sheet does not have it. */
+  protected resourceOf(part: string): ResourceAmount | null {
+    const name = resourceOfPart(part)?.toLowerCase();
+    return this.sheet()?.resources?.find((r) => r.name.toLowerCase() === name) ?? null;
+  }
+
+  /** Saves a change to one of the sheet's resources at once. */
+  protected changeResource(change: ResourceChange): void {
+    const { amount, ...typed } = change;
+    void this.resourceChanges.change(this.tokenId(), this.token().label, amount, typed);
+  }
 
   /** An attribute placed on its own, or null when the sheet has no value for it. */
   protected fieldOf(part: string): { key: string; name: string; value: string } | null {
@@ -925,6 +991,10 @@ export class CharacterSheetPanel {
         return this.sheetGear().length > 0 || this.valuesIn('gear').length > 0;
       case 'weapons':
         return this.sheetWeapons().length > 0 || this.valuesIn('weapons').length > 0;
+      case 'resources':
+        return this.sectionResources().length > 0;
+      case 'resource':
+        return !!this.resourceOf(part);
       default:
         return false;
     }
@@ -1033,6 +1103,7 @@ export class CharacterSheetPanel {
       hitPoints: this.hitPoints(),
       isGm: this.isGm(),
       fields: this.fields(),
+      resources: this.resources(),
     };
   }
 
@@ -1063,6 +1134,7 @@ export class CharacterSheetPanel {
       this.hitPoints(),
       this.fields(),
       { size: token.size ?? 1, color: token.color },
+      this.resources(),
     );
     downloadText(sheetFileName(token.label), text);
   }

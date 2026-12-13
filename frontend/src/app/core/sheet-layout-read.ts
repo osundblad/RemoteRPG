@@ -7,6 +7,7 @@ import {
 } from './models';
 import {
   FIELD_PREFIX,
+  resourceOfPart,
   fieldOfPart,
   groupPart,
   hasChangedValues,
@@ -45,6 +46,7 @@ export const FILE_NAMES: Record<string, string> = {
   stats: 'stats',
   skills: 'skills',
   hp: 'hit points',
+  resources: 'resources',
   gear: 'gear',
   weapons: 'weapons',
 };
@@ -98,7 +100,7 @@ export class LayoutChecks {
 
   /**
    * The part a name places (a section's file name, a skill group's name, {@code stat:}, {@code value:},
-   * {@code hp:} or {@code attribute:}), counted and taken as placed; null (and named as left out) for one the campaign does not have, one
+   * {@code hp:}, {@code attribute:} or {@code resource:}), counted and taken as placed; null (and named as left out) for one the campaign does not have, one
    * placed already, or one beyond the limit.
    */
   protected takePart(name: string): string | null {
@@ -129,7 +131,12 @@ export class LayoutChecks {
       const key = name.slice(ATTRIBUTE_PREFIX.length).trim();
       return key && key.length <= 40 ? FIELD_PREFIX + key : null;
     }
-    for (const named of [valueOfPart(name), hpOfPart(name), fieldOfPart(name)]) {
+    for (const named of [
+      valueOfPart(name),
+      hpOfPart(name),
+      fieldOfPart(name),
+      resourceOfPart(name),
+    ]) {
       if (named !== null) {
         return named.trim() && named.length <= 40 ? name : null;
       }

@@ -15,6 +15,7 @@ import {
   HitLocation,
   HitPoints,
   MAX_FIELD_VALUE,
+  Resource,
   SheetField,
   SheetLayout,
   SheetLayoutNode,
@@ -28,6 +29,7 @@ import {
   orderedStats,
   partLabel,
   placedItems,
+  resourceOfPart,
   sectionOf,
   statOfPart,
   statOrder,
@@ -39,7 +41,7 @@ import { GearPicker } from '../../../ui/gear-picker';
 import { Icon } from '../../../ui/icon';
 import { SheetSection } from '../sheet-section';
 import { SheetLayoutView } from './sheet-layout-view';
-import { editedLocations, editsTotal, SheetDraft } from './sheet-draft';
+import { editedLocations, editsTotal, ResourceDraft, SheetDraft } from './sheet-draft';
 import { armorUsed, gearLocationsOf } from './sheet-rules';
 import { HP_LIST_STYLES, STATS_GRID_STYLES } from './sheet-styles';
 import { derivedLabel, SheetValues } from './sheet-values';
@@ -297,7 +299,62 @@ const GEAR_SECTIONS = [
           @case ('weapons') {
             <ng-container *ngTemplateOutlet="gearEdit; context: { $implicit: gearSections[1] }" />
           }
+          @case ('resources') {
+            @if (!dice()) {
+              <app-sheet-section
+                heading="Resources"
+                rememberAs="resources"
+                [hideHeading]="!!node.hideTitle"
+              >
+                <ng-container
+                  *ngTemplateOutlet="resourceInputs; context: { $implicit: sectionResources() }"
+                />
+              </app-sheet-section>
+            }
+          }
+          @case ('resource') {
+            @if (resourceRowOf(node.part); as row) {
+              <ng-container *ngTemplateOutlet="resourceInputs; context: { $implicit: [row] }" />
+            }
+          }
         }
+      </ng-template>
+      <!-- How much of each resource, and each character's own maximum where it has one (empty: none). -->
+      <ng-template #resourceInputs let-rows>
+        <div class="resource-inputs">
+          @for (row of rows; track row.resource.id) {
+            @let name = row.resource.name;
+            <div class="resource-input">
+              <span class="name">{{ name }}</span>
+              @if (row.resource.ownMax) {
+                <label>
+                  Max
+                  <input
+                    type="text"
+                    inputmode="numeric"
+                    placeholder="None"
+                    [attr.aria-label]="name + ': its own maximum'"
+                    title="This character's maximum; leave it empty when it doesn't have it"
+                    [value]="row.edited?.max ?? ''"
+                    (input)="editResource(row.resource.id, { max: valueOf($event) })"
+                  />
+                </label>
+              }
+              @if (row.edited && (!row.resource.ownMax || row.edited.max.trim())) {
+                <label>
+                  Now
+                  <input
+                    type="text"
+                    inputmode="numeric"
+                    [attr.aria-label]="name + ': how much'"
+                    [value]="row.edited.current"
+                    (input)="editResource(row.resource.id, { current: valueOf($event) })"
+                  />
+                </label>
+              }
+            </div>
+          }
+        </div>
       </ng-template>
       <ng-template
         #fieldInputs
@@ -527,6 +584,33 @@ const GEAR_SECTIONS = [
       :host {
         display: contents;
       }
+      .resource-inputs {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2xs);
+        font-size: var(--text-sm);
+      }
+      .resource-input {
+        display: flex;
+        align-items: center;
+        gap: var(--space-sm);
+      }
+      .resource-input .name {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .resource-input label {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2xs);
+        color: var(--muted);
+      }
+      .resource-input input {
+        width: 3rem;
+      }
       .gear-edit,
       .description,
       .derived {
@@ -695,6 +779,10 @@ export class CharacterSheetForm {
   readonly isGm = input(false);
   /** The campaign's attributes, such as a race (missing: none). */
   readonly fields = input<readonly SheetField[]>([]);
+  /** The campaign's resources (missing: none). */
+  readonly resources = input<readonly Resource[]>([]);
+  /** Whether the character is a PC, which has the resources only PCs have. */
+  readonly pc = input(true);
   /**
    * The full sheet's layout (as {@code effectiveLayout} completes it), which places the form's sections as it places
    * the sheet's: a stat or HP row placed on its own is edited there, and its section leaves it out.
@@ -838,6 +926,10 @@ export class CharacterSheetForm {
         );
       case 'hp-row':
         return this.hpRowShown(part);
+      case 'resources':
+        return !this.dice() && this.sectionResources().length > 0;
+      case 'resource':
+        return !!this.resourceRowOf(part);
       default:
         return true;
     }
@@ -972,6 +1064,40 @@ export class CharacterSheetForm {
   /** Whether what is typed is no number where the attribute's values are: it is left out when the form is saved. */
   protected invalidNumber(field: SheetField, typed: string | undefined): boolean {
     return holdsNumbers(field) && !!typed?.trim() && !isAttributeNumber(typed.trim());
+  }
+
+  /**
+   * The resources the character can have, with what the form has of them: those it has, and each one of its own
+   * maximum, which it has once given one.
+   */
+  private readonly resourceRows = computed(() => {
+    const edited = this.draft().resources ?? {};
+    return this.resources()
+      .filter((r) => r.id && (edited[r.id] || (r.ownMax && (this.pc() || !r.pcsOnly))))
+      .map((resource) => ({ resource, edited: resource.id ? edited[resource.id] : undefined }));
+  });
+
+  /** The resources the Resources section edits: those not placed on their own. */
+  protected readonly sectionResources = computed(() => {
+    const placed = this.placed().resources;
+    return this.resourceRows().filter((r) => !placed.has(r.resource.name.toLowerCase()));
+  });
+
+  /** A resource placed on its own, with what the form has of it; null when the character cannot have it. */
+  protected resourceRowOf(part: string) {
+    const name = resourceOfPart(part)?.toLowerCase();
+    return this.resourceRows().find((r) => r.resource.name.toLowerCase() === name) ?? null;
+  }
+
+  /** How much of a resource, or its own maximum, typed. */
+  protected editResource(id: string | null, change: Partial<ResourceDraft>): void {
+    if (!id) {
+      return;
+    }
+    this.draft.update((d) => {
+      const was = d.resources?.[id] ?? { current: '', max: '', startCurrent: '', startMax: '' };
+      return { ...d, resources: { ...d.resources, [id]: { ...was, ...change } } };
+    });
   }
 
   /** An attribute chosen or typed; empty takes the value away. */

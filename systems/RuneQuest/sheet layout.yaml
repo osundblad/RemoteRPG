@@ -4,7 +4,8 @@ version: 1
 sheet layout:
   - row:
       - stats: { columns: 2 }
-      - hit points: { weight: 2 }
+      - column: [hit points, resources]
+        weight: 2
   - row:
       - skills
       - column: [weapons, gear]
@@ -13,3 +14,4 @@ sheet layout:
 sheet panel layout:
   - stats: { columns: 4 }
   - row: [hit points, weapons]
+  - resources

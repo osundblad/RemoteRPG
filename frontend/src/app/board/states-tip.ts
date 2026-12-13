@@ -1,5 +1,6 @@
 import { afterRenderEffect, Component, ElementRef, input, signal, viewChild } from '@angular/core';
-import { Weapon, Wound } from '../core/models';
+import { ResourceAmount, Weapon, Wound } from '../core/models';
+import { amountText, isOverMax } from '../core/resource-amounts';
 import { Icon } from '../ui/icon';
 import { DescriptionView } from './description-view';
 import { IconName, weaponIcon } from '../ui/icons';
@@ -20,7 +21,8 @@ export interface TipAnchor {
 /**
  * A popup with a PC's or NPC's name, who controls it and its description, the weapons it has on, each with the icon of
  * its type, and their damage and durability when the viewer is told them, then the states it
- * is in, with their icons and the turns they have left, then its wounds (with none of them, just the name), next to
+ * is in, with their icons and the turns they have left, then its wounds, then the resources everyone sees (with none
+ * of them, just the name), next to
  * {@link anchor} (viewport pixels): beside it, or below it with {@code placement} 'below'; always inside the window.
  */
 @Component({
@@ -77,6 +79,20 @@ export interface TipAnchor {
               <app-icon [name]="woundIcon(w)" [size]="14" />
               <span class="name">{{ w.name }}</span>
               <span class="left">{{ woundText(w) }}</span>
+            </li>
+          }
+        </ul>
+      }
+      @if (resources().length) {
+        <ul
+          class="plain-list resources"
+          [class.after]="wounds().length || states().length || weapons().length"
+        >
+          @for (r of resources(); track r.id) {
+            <li [class.over]="isOverMax(r)">
+              <app-icon name="pips" [size]="14" />
+              <span class="name">{{ r.name }}</span>
+              <span class="left">{{ amountText(r) }}</span>
             </li>
           }
         </ul>
@@ -150,8 +166,18 @@ export interface TipAnchor {
     .wounds app-icon {
       color: var(--error);
     }
+    .resources app-icon {
+      color: var(--muted);
+    }
+    .resources .left {
+      color: var(--text);
+    }
+    .resources .over .left {
+      color: var(--warning);
+    }
     .state-list.after,
-    .wounds.after {
+    .wounds.after,
+    .resources.after {
       margin-top: 0.3rem;
       padding-top: var(--space-xs);
       border-top: 1px solid var(--border-strong);
@@ -176,6 +202,8 @@ export class StatesTip {
   readonly weapons = input<readonly Weapon[]>([]);
   /** The hurt hit locations (or Total HP), listed after the states. */
   readonly wounds = input<readonly Wound[]>([]);
+  /** The resources everyone sees of a PC. */
+  readonly resources = input<readonly ResourceAmount[]>([]);
   /** A heading, such as the token's name; empty leaves it out. */
   readonly label = input('');
   /** Who controls the token, said under the heading ("Controlled by Alice"); empty leaves it out. */
@@ -196,6 +224,7 @@ export class StatesTip {
       this.states();
       this.weapons();
       this.wounds();
+      this.resources();
       this.description();
       if (!panel.matches?.(':popover-open')) {
         panel.showPopover?.();
@@ -205,6 +234,8 @@ export class StatesTip {
   }
 
   protected readonly weaponIcon = weaponIcon;
+  protected readonly amountText = amountText;
+  protected readonly isOverMax = isOverMax;
 
   /** The weapon's damage and durability when the viewer is told them, e.g. "1D8 (9/12)". */
   protected weaponText(w: Weapon): string {

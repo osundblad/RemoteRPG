@@ -173,7 +173,8 @@ a new tab or copying. **Shift+right-click** opens it anywhere.
 The right-hand **PC/NPC** panel lists every token on the shown map that you can see, PCs first and then NPCs, each
 sorted by name. Resting the pointer on a row (or tabbing to it) shows a card beside the list with the token's name, who
 controls it ("Controlled by" the player, or the GM for NPCs and PCs given to nobody), its description, formatted, and
-its weapons, states and wounds, and the GM sees a slashed eye on PCs
+its weapons, states, wounds and the [resources everyone sees](#resources-and-rests), and the GM sees a slashed eye on
+PCs
 whose vision is inactive (only with fog of war on). Click a row to select the token (the view stays where it is; on the map, the selected token is
 drawn over the others and their names) and see its formatted description below the list; double-click it to also center the map on the token. From the keyboard,
 **C** (shortcut, changeable on the **Keyboard shortcuts** tab of the settings page) centres the map on the selected
@@ -181,8 +182,8 @@ PC/NPC or object, also one selected on the map; the row's tooltip says so. With 
 tokens a search field appears. Selecting a PC/NPC, on the map or elsewhere, scrolls the list to show its row, unless
 its group (PCs or NPCs) is folded or the search or the GM's filter of NPCs hides it. That filter is the checkbox after the **NPCs** heading: press it to list only the
 NPCs shown to the players (an eye before it), again to list only those hidden from them (a crossed-out eye), and once
-more to list them all. While it leaves NPCs out, the heading says so: **NPCs (3 of 12)**. The filter, and a stat or
-skill shown in front of the rows, stay as they were while another section or page is shown, until the page is
+more to list them all. While it leaves NPCs out, the heading says so: **NPCs (3 of 12)**. The filter, and a stat,
+skill or resource shown in the rows, stay as they were while another section or page is shown, until the page is
 reloaded. A player with
 no PC on the shown map is told there that the GM gives them one (or that they can add their own with **+ PC**, when
 the GM lets players add tokens).
@@ -207,7 +208,7 @@ pressed, and the add-token form while one of the buttons below opens it. For a P
 every one, a player their own PCs), **Sheet** opens its sheet in the **Sheet** section on the left, the one place sheets
 are shown: stats, skills, hit points, gear and weapons, laid out as the campaign's [panel layout](#sheet-layout-gm)
 says. What needs no form is changed right there: current HP and Heal, the − and + of stats, experience, gear and
-weapons on and off, weapons' durability; **Download** and **Upload** take the sheet as a file. A downloaded file also
+weapons on and off, weapons' durability, [resources](#resources-and-rests); **Download** and **Upload** take the sheet as a file. A downloaded file also
 holds the token's size and color, which a PC/NPC made from it with **+ From file** takes; uploading a file onto a
 PC/NPC changes only its sheet. For an NPC the GM also gets **Save to campaign**, which keeps it among the
 [campaign's creatures](#campaign-creatures-gm) to add again. A click on a stat's
@@ -558,6 +559,43 @@ weapons they showed until the sheet changes again.
 A derived value whose section is **None** (`section: none`) is shown in no section. It is still worked out: text can use
 it by `{name}` (see below), and a sheet layout that places it on its own shows it. It is left off the sheet, not kept
 secret from the players.
+
+### Resources and rests
+
+Resources are what characters spend in play and get back: magic points, spell slots, hit dice, arrows, luck, or a
+token the GM hands out such as Bennies or Inspiration. The GM sets them up on the **Campaign** page under
+**Character** › **Resources** (its own Save): a name and a maximum, which is **A number**, **A formula** (read like a
+[derived value](#derived-values-gm), e.g. `$POW`, `$level ?? 1`), **Each character's own** (typed on each sheet; a
+character without one does not have it, as a wizard has spell slots and a fighter none) or **No maximum**. The
+folded options under each say who has it (PCs and NPCs, or **PCs only**), the rest it **comes back on**, whether it
+**counts up** (death saves, fatigue: a rest empties it rather than fills it), and **Everyone sees it**. A new resource
+starts full on every sheet. Under the resources, **Rests** names the campaign's rests, one **Rest** to start with, e.g.
+**Short rest** and **Long rest**, or **New session** for Bennies; each rest also brings back what the rests above it
+do, and one with **Also heals fully** heals every hit point too. Resources go by name: renaming one keeps what each
+sheet has.
+
+On a sheet, the **Resources** section comes after the hit points: pips when the maximum is 10 or less, else how much
+of it, as `7/20`, with − and + and a field to type a number (`7`) or a change (`-2`, `+3`) in, then Enter. A click on a
+pip fills up to it; on the last filled one, it takes it back. A change is saved at once. The GM and the players who
+control the PC change it, the GM's + also past the maximum (shown in the warning colour, as when a formula's maximum
+went down: what the character has stays as it was). The sheet designer places the section, or one resource on its
+own, as **Rows**, **Bars** or **Compact**; a panel layout that places none still shows them below what it places, as
+they are spent in play. **Edit sheet** has how much of each, and the maximum where it is each character's own. Sheet
+files, creatures and campaign archives carry them (`resources: { Mana: 7, Spell slots: { max: 4, current: 2 } }`).
+
+In the PC/NPC list, **Show a stat, skill or resource** shows a resource found as `3/5` with − and + in each row the
+viewer may change. A resource **everyone sees** is under each PC's name for everybody, and in its card: its player and
+the GM have − and +, the others see how much. A change to it goes in the Dice log for all to see
+(_Vasana · Bennies 2 → 3_, by who made it; quick changes in a row join on one line), with an **Undo** notice for 10
+seconds that puts it back and strikes the line through; a player is told in a notice when someone else changes their
+PC's.
+
+**Rest** (GM, in the turn bar above the PC/NPC list, while no fight is going on) gives the PCs on the shown map a rest:
+one rest is a button named as the campaign names it, more a menu that says whom it is for and what each brings back.
+It fills (or empties) what comes back on it, the Dice log says so (_Long rest: Brom, Vasana_), its players get a
+notice, and **Undo** takes it back for 30 minutes (until the server restarts). The button shows only while a rest
+brings something back. The bundled Dungeons & Dragons 5E file has Inspiration, Hit Dice, death saves and spell slots
+with a short and a long rest that heals; RuneQuest has magic points as many as POW.
 
 ### Table projects (GM)
 
@@ -1610,8 +1648,8 @@ A click on a sheet rolls what it shows, in the Sheet section and the sheet windo
 test of the stat, a **skill's name** a test of the skill, a **weapon's name** an attack with its skill, and what a
 weapon **does** (its damage, `1D8+1` or `1T6+1 sb: +T4`) rolls the damage. Only a weapon that is on rolls, and the
 sheet designer's preview rolls nothing. The GM may roll from every sheet, a player from those of the PCs they control.
-The PC/NPC list rolls too: with a stat or skill shown in front of the rows (**Show a stat or skill**, under the turn
-bar), a click on a PC's or NPC's value rolls it from that one's sheet, as a click on its name on the sheet does.
+The PC/NPC list rolls too: with a stat or skill shown in front of the rows (**Show a stat, skill or resource**, under
+the turn bar), a click on a PC's or NPC's value rolls it from that one's sheet, as a click on its name on the sheet does.
 The server reads the value from the sheet as it shows it now, with the stat's temporary change and the gear that is
 on, and rolls the campaign's [tests](#tests-gm): with the defaults d100 under a skill, or under five times a stat. The
 log names the PC/NPC rather than the one who clicked, says what was rolled (**Dodge 40**, **Sword damage**), and
@@ -1671,8 +1709,8 @@ the **Campaign** page (**Campaign** in the top bar). Everybody in the campaign s
 ### Game System and campaign files
 
 The campaign's files are under **Files** on that page: **Download System** / **Upload System** (under **Game System**)
-for everything under **Game System** below them: the PC/NPC states, hit points, stats, derived values, initiative,
-tests, distances, skills, gear and sheet layout (to reuse in another campaign; uploading replaces them, and what the
+for everything under **Game System** below them: the PC/NPC states, hit points, stats, derived values, resources and
+rests, initiative, tests, distances, skills, gear and sheet layout (to reuse in another campaign; uploading replaces them, and what the
 file leaves out is emptied), and **Download campaign** for everything in it,
 pictures too (a backup, or to move it to another server; for the campaign's owner when it has one).
 **Import as new campaign** makes a new campaign from such a file, with you as its game master, and offers to open it;

@@ -16,6 +16,7 @@ import {
   DiscordSettings,
   Distances,
   Gear,
+  ResourcesRequest,
   HitPoints,
   ImageInfo,
   ImageType,
@@ -350,6 +351,11 @@ export class CampaignApiService {
       .pipe(
         map((saved) => ({ layout: saved.layout ?? null, panelLayout: saved.panelLayout ?? null })),
       );
+  }
+
+  /** GM: saves the campaign's resources and rests, in order; the board event brings them back as stored. */
+  saveResources(sessionId: string, request: ResourcesRequest): Observable<void> {
+    return this.http.put<void>(`/api/sessions/${sessionId}/resources`, request);
   }
 
   /** GM: saves the campaign's whole library of gear, in order, and returns it as stored. */

@@ -58,7 +58,16 @@ describe('DesignerPalette', () => {
     expect(paletteOf(catalog).map((g) => [g.heading, g.items.map((i) => i.label)])).toEqual([
       [
         'Sections',
-        ['Attributes', 'Description', 'Stats', 'Skills', 'Hit points', 'Gear/Effects', 'Weapons'],
+        [
+          'Attributes',
+          'Description',
+          'Stats',
+          'Skills',
+          'Hit points',
+          'Resources',
+          'Gear/Effects',
+          'Weapons',
+        ],
       ],
       ['Skill groups', ['Combat']],
       ['Stats', ['STR']],
@@ -147,7 +156,7 @@ describe('DesignerPalette', () => {
     const { root } = create();
     const first = root.querySelector('details.group summary')!;
     expect(first.querySelector('app-icon')).not.toBeNull();
-    expect(first.querySelector('.count')?.textContent).toBe('7');
+    expect(first.querySelector('.count')?.textContent).toBe('8');
   });
 
   it('folds a group, remembered for the next visit', () => {

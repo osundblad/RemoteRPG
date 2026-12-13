@@ -150,12 +150,33 @@ const GEAR_LOOKS: readonly SegmentOption<string>[] = [
     title: 'Side by side, a click turns one on or off',
   },
 ];
+const RESOURCE_LOOKS: readonly SegmentOption<string>[] = [
+  {
+    value: 'rows',
+    label: 'Rows',
+    text: 'Rows',
+    title: 'A line each: pips up to 10, else how much of the max, with − and +',
+  },
+  {
+    value: 'bars',
+    label: 'Bars',
+    text: 'Bars',
+    title: 'A bar each, filled as far as what is left',
+  },
+  {
+    value: 'compact',
+    label: 'Compact',
+    text: 'Compact',
+    title: 'The names and amounts inline, as many on a line as fit',
+  },
+];
 /** The choices of each kind of part with looks, by the first (usual) look of the kind. */
 const LOOK_OPTIONS: Record<string, readonly SegmentOption<string>[]> = {
   boxes: STATS_LOOKS,
   table: HP_LOOKS,
   flow: FIELDS_LOOKS,
   list: GEAR_LOOKS,
+  rows: RESOURCE_LOOKS,
 };
 const TEXT_STYLES: readonly SegmentOption<string>[] = [
   { value: 'heading', label: 'Heading', text: 'Heading', title: 'Large and bold, as a title' },

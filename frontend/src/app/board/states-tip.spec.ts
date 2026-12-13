@@ -60,6 +60,26 @@ describe('StatesTip', () => {
     expect(root.querySelector('.description em')?.textContent).toBe('big');
   });
 
+  it('lists the resources everyone sees, marking one over its maximum, apart from what is above', () => {
+    const { rows, root } = create({
+      wounds: [wound('Total HP', { currentHp: 3, maxHp: 10 })],
+      resources: [
+        { id: 'b', name: 'Bennies', current: 2, max: 3 },
+        { id: 'f', name: 'Fate', current: 5, max: 3 },
+        { id: 'l', name: 'Luck', current: 7, max: null },
+      ],
+    });
+    expect(rows('resources')).toEqual([
+      ['Bennies', '2/3'],
+      ['Fate', '5/3'],
+      ['Luck', '7'],
+    ]);
+    expect(root.querySelector('ul.resources.after')).not.toBeNull();
+    expect(
+      [...root.querySelectorAll('ul.resources li.over')].map((li) => li.textContent?.trim()),
+    ).toEqual(['Fate5/3']);
+  });
+
   it('leaves out what is not given', () => {
     const { root } = create({ description: '  ' });
 

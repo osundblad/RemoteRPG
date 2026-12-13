@@ -79,6 +79,13 @@ export interface Roll {
   label?: string | null;
   /** The token whose sheet it was rolled from, its name being {@link name}; missing for any other roll. */
   tokenId?: string | null;
+  /**
+   * A line that is no roll: a change to a resource everybody sees ("Hero · Bennies 3 → 2") or a rest; missing for a
+   * roll. Such a line has no results.
+   */
+  note?: string | null;
+  /** The note's change was taken back, so the line is struck through (missing: not). */
+  undone?: boolean;
 }
 
 /** What on a sheet is rolled: a test of a skill or a stat, or a weapon's damage. */

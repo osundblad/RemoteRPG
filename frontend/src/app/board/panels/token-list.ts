@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { CHOICE_HINT, DifficultyRings, ringPoint } from '../difficulty-ring';
 import { FileButton } from '../../ui/file-button';
 import {
@@ -24,9 +25,15 @@ import {
   InitiativeRules,
   NewTokenMode,
   Participant,
+  Resource,
+  ResourceAmount,
+  Rest,
   Token,
   TokenType,
 } from '../../core/models';
+import { amountText, highestFor, isOverMax } from '../../core/resource-amounts';
+import { ResourceChanges } from '../resource-changes';
+import { offeredRests, RestButton } from './rest-button';
 import { experienceStepNames } from '../../core/experience';
 import { BoardActions } from '../../pages/board/board-actions';
 import { Icon } from '../../ui/icon';
@@ -35,6 +42,7 @@ import { Stepper } from '../../ui/stepper';
 import { StatesTip, TipAnchor } from '../states-tip';
 import {
   matchSheetSearch,
+  sheetAmount,
   SheetSearchEntry,
   sheetSearchEntries,
   sheetValue,
@@ -105,6 +113,8 @@ const NPC_FILTER_TEXTS: Readonly<
     CombatTracker,
     FileButton,
     Icon,
+    NgTemplateOutlet,
+    RestButton,
     SheetSection,
     StatesTip,
     Stepper,
@@ -176,21 +186,36 @@ const NPC_FILTER_TEXTS: Readonly<
             Start fight
           </button>
         }
+        <ng-container *ngTemplateOutlet="restButton" />
       </div>
-    } @else if (offerFight()) {
+    } @else if (offerFight() || restOffered()) {
       <div class="turn-bar">
-        <button
-          type="button"
-          class="small start-fight"
-          [class.active]="starting()"
-          [attr.aria-pressed]="starting()"
-          title="Start a fight: initiative decides who acts when, and the map counts its rounds"
-          (click)="starting.set(!starting())"
-        >
-          Start fight
-        </button>
+        @if (offerFight()) {
+          <button
+            type="button"
+            class="small start-fight"
+            [class.active]="starting()"
+            [attr.aria-pressed]="starting()"
+            title="Start a fight: initiative decides who acts when, and the map counts its rounds"
+            (click)="starting.set(!starting())"
+          >
+            Start fight
+          </button>
+        }
+        <ng-container *ngTemplateOutlet="restButton" />
       </div>
     }
+    <ng-template #restButton>
+      @if (restOffered() && mapId(); as map) {
+        <app-rest-button
+          class="rest"
+          [rests]="rests()"
+          [resources]="resources()"
+          [pcs]="pcNames()"
+          [mapId]="map"
+        />
+      }
+    </ng-template>
     @if (offerFight() && starting() && initiative(); as rules) {
       <app-combat-start [tokens]="tokens()" [rules]="rules" (closed)="starting.set(false)" />
     }
@@ -199,9 +224,9 @@ const NPC_FILTER_TEXTS: Readonly<
       <input
         type="search"
         class="filter sheet-search"
-        placeholder="Show a stat or skill"
-        aria-label="Show a stat or skill"
-        title="Shows the value of a stat or skill in front of each PC/NPC whose sheet has it"
+        placeholder="Show a stat, skill or resource"
+        aria-label="Show a stat, skill or resource"
+        title="Shows the value of a stat, skill or resource for each PC/NPC whose sheet has it"
         [attr.list]="datalistId"
         [value]="sheetQuery()"
         (focus)="actions.ensureSheets(tokenIds())"
@@ -219,7 +244,7 @@ const NPC_FILTER_TEXTS: Readonly<
           } @else if (searchMatches().length) {
             {{ searchMatches().length }} matches
           } @else {
-            No stat or skill matches.
+            No stat, skill or resource matches.
           }
         </p>
       }
@@ -241,6 +266,7 @@ const NPC_FILTER_TEXTS: Readonly<
         [states]="tip.states"
         [weapons]="tip.weapons"
         [wounds]="tip.wounds"
+        [resources]="tip.resources"
         [label]="tip.label"
         [owner]="tip.owner"
         [description]="tip.description"
@@ -425,6 +451,21 @@ const NPC_FILTER_TEXTS: Readonly<
                         (valueChange)="setGained(t, skill.name, $event)"
                       />
                     }
+                    @if (shownAmount(t); as amount) {
+                      <app-stepper
+                        class="amount"
+                        [class.over]="isOverMax(amount)"
+                        [value]="amount.current"
+                        [max]="highestFor(amount, isGm())"
+                        [less]="'Less ' + amount.name + ' for ' + t.label"
+                        [more]="'More ' + amount.name + ' for ' + t.label"
+                        (valueChange)="changeResource(t, amount, $event)"
+                      >
+                        <span class="count" [attr.aria-label]="amount.name + ' of ' + t.label">{{
+                          amountText(amount)
+                        }}</span>
+                      </app-stepper>
+                    }
                     @if (turnsEnabled() && canMark(t)) {
                       <button
                         type="button"
@@ -471,6 +512,38 @@ const NPC_FILTER_TEXTS: Readonly<
                       >
                         <app-icon [name]="t.revealed ? 'eye' : 'eye-off'" [size]="14" />
                       </button>
+                    }
+                    @let shared = sharedOf(t);
+                    @if (shared.length) {
+                      <span
+                        class="shared"
+                        role="group"
+                        [attr.aria-label]="'Resources of ' + t.label"
+                      >
+                        @for (amount of shared; track amount.id) {
+                          @if (canEdit(t)) {
+                            <app-stepper
+                              class="pill"
+                              [class.over]="isOverMax(amount)"
+                              [value]="amount.current"
+                              [max]="highestFor(amount, isGm())"
+                              [less]="'Less ' + amount.name + ' for ' + t.label"
+                              [more]="'More ' + amount.name + ' for ' + t.label"
+                              (valueChange)="changeResource(t, amount, $event)"
+                            >
+                              <span class="pill-text"
+                                >{{ amount.name }} {{ amountText(amount) }}</span
+                              >
+                            </app-stepper>
+                          } @else {
+                            <span class="pill" [class.over]="isOverMax(amount)">
+                              <span class="pill-text"
+                                >{{ amount.name }} {{ amountText(amount) }}</span
+                              >
+                            </span>
+                          }
+                        }
+                      </span>
                     }
                   </div>
                 }
@@ -723,6 +796,41 @@ const NPC_FILTER_TEXTS: Readonly<
       .swatch {
         border-radius: 50%;
       }
+      .amount .count {
+        min-width: 2.2rem;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+      .over .count,
+      .over .pill-text {
+        color: var(--warning);
+      }
+      /* The resources everyone sees go on a line of their own under the PC's name. */
+      .row:has(.shared) {
+        flex-wrap: wrap;
+      }
+      .shared {
+        flex-basis: 100%;
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2xs) var(--space-sm);
+        padding: 0 0 var(--space-2xs) calc(1rem + 2 * var(--space-xs));
+      }
+      .pill {
+        font-size: var(--text-xs);
+        color: var(--muted);
+      }
+      .pill-text {
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .rest {
+        margin-left: auto;
+      }
+      .new-turn ~ .rest,
+      .start-fight ~ .rest {
+        margin-left: 0;
+      }
     `,
   ],
   host: {
@@ -792,6 +900,12 @@ export class TokenList {
   readonly sheets = input<readonly CharacterSheet[]>([]);
   /** Whether the campaign tracks experience in skills: the shown skill gets + and - for each PC/NPC with it. */
   readonly trackExperience = input(false);
+  /** The campaign's resources, offered by the search, and what its rests bring back. */
+  readonly resources = input<readonly Resource[]>([]);
+  /** The campaign's rests, which the GM gives the PCs on the map with Rest. */
+  readonly rests = input<readonly Rest[]>([]);
+  /** The shown map, which Rest is for. */
+  readonly mapId = input<string | null>(null);
 
   /**
    * Picks (selects), centres on and removes tokens; for the GM also shows an NPC to the players or hides it again,
@@ -841,17 +955,18 @@ export class TokenList {
     return result;
   });
 
-  /** The GM, once the map has PCs/NPCs, and a player with a PC on it, can show a stat or skill in front of them. */
-  protected readonly searchOffered = computed(
-    () =>
-      this.campaignStats().some((s) => s.id) &&
-      (this.isGm()
-        ? this.tokens().length > 0
-        : this.tokens().some((t) => t.type === 'PC' && this.canEdit(t))),
+  /**
+   * The GM, once the map has PCs/NPCs, and a player with a PC on it, can show a stat, skill or resource for them; the
+   * skills are on the sheets, so the search is there without stats too.
+   */
+  protected readonly searchOffered = computed(() =>
+    this.isGm()
+      ? this.tokens().length > 0
+      : this.tokens().some((t) => t.type === 'PC' && this.canEdit(t)),
   );
 
   protected readonly searchEntries = computed(() =>
-    sheetSearchEntries(this.campaignStats(), [...this.sheetByToken().values()]),
+    sheetSearchEntries(this.campaignStats(), [...this.sheetByToken().values()], this.resources()),
   );
   protected readonly searchMatches = computed(() =>
     matchSheetSearch(this.searchEntries(), this.sheetQuery()),
@@ -872,11 +987,67 @@ export class TokenList {
     return entry && value !== null ? { value, name: this.entryName(entry) } : null;
   }
 
+  /**
+   * How much the token's character has of the shown resource: from its sheet, which the viewer may see, or for a PC
+   * without one, the amount everyone sees.
+   */
+  protected shownAmount(token: Token): ResourceAmount | null {
+    const entry = this.shownEntry();
+    if (entry?.kind !== 'resource' || !this.canEdit(token)) {
+      return null;
+    }
+    return (
+      sheetAmount(this.sheetByToken().get(token.id), entry) ??
+      token.resources?.find((r) => r.id === entry.id) ??
+      null
+    );
+  }
+
+  /** The resources everyone sees of a PC, but the one shown by the search, which has its own − and +. */
+  protected sharedOf(token: Token): readonly ResourceAmount[] {
+    const entry = this.shownEntry();
+    const shown = entry?.kind === 'resource' && this.canEdit(token) ? entry.id : null;
+    return (token.resources ?? []).filter((r) => r.id !== shown);
+  }
+
+  protected readonly amountText = amountText;
+  protected readonly isOverMax = isOverMax;
+  protected readonly highestFor = highestFor;
+  private readonly resourceChanges = inject(ResourceChanges);
+
+  /** − or + on a resource: adds the difference, so that a change someone else made at the same time is kept. */
+  protected changeResource(token: Token, amount: ResourceAmount, value: number): void {
+    void this.resourceChanges.change(token.id, token.label, amount, {
+      add: value - amount.current,
+    });
+  }
+
+  /** GM, outside a fight: Rest, when one of the campaign's rests brings something back. */
+  protected readonly restOffered = computed(
+    () =>
+      this.isGm() &&
+      !this.combat() &&
+      offeredRests(this.rests(), this.resources()).some((o) => !o.problem),
+  );
+
+  /** The PCs on the map, each character once, by name: those a rest is for. */
+  protected readonly pcNames = computed(() => {
+    const seen = new Set<string>();
+    return this.tokens()
+      .filter((t) => t.type === 'PC')
+      .filter((t) => {
+        const key = t.characterId ?? t.id;
+        return !seen.has(key) && !!seen.add(key);
+      })
+      .map((t) => t.label)
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  });
+
   /** A stat by its name ("Styrka"), as the sheet's roll buttons name it; a skill by its own. */
   private entryName(entry: SheetSearchEntry): string {
     return entry.kind === 'stat'
       ? (this.campaignStats().find((s) => s.id === entry.statId)?.name ?? entry.label)
-      : entry.name;
+      : entry.label;
   }
 
   /**
@@ -885,7 +1056,7 @@ export class TokenList {
    */
   protected chooseShown(token: Token, label: string, event: MouseEvent): void {
     const entry = this.shownEntry();
-    if (!entry) {
+    if (!entry || entry.kind === 'resource') {
       return;
     }
     const kind = entry.kind === 'stat' ? 'STAT' : 'SKILL';
@@ -899,7 +1070,7 @@ export class TokenList {
   /** Rolls the shown stat or skill from the token's sheet, as a click on it on the sheet does. */
   protected rollShown(token: Token): void {
     const entry = this.shownEntry();
-    if (entry) {
+    if (entry && entry.kind !== 'resource') {
       this.actions.sheetRoll(
         token.id,
         entry.kind === 'stat' ? 'STAT' : 'SKILL',
@@ -1039,6 +1210,7 @@ export class TokenList {
       weapons: token.weapons ?? [],
       states: this.statesEnabled() ? this.statesOf(token) : [],
       wounds: this.woundsShown() ? (token.wounds ?? []) : [],
+      resources: token.resources ?? [],
       label: token.label,
       owner: controllerName(token, this.participants()),
       description: token.description,

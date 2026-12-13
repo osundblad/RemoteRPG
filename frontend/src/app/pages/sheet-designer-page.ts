@@ -426,6 +426,7 @@ type TabHistory = Pick<
                   [skills]="campaign()?.skills ?? []"
                   [hitPoints]="hitPoints()"
                   [fields]="campaign()?.fields ?? []"
+                  [resources]="campaign()?.resources ?? []"
                   [trackExperience]="campaign()?.trackExperience ?? false"
                   [modifierStyle]="campaign()?.statModifierStyle ?? 'CHEVRON'"
                   [library]="campaign()?.gear ?? []"
@@ -821,6 +822,7 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     derivedValues: this.campaign()?.derivedValues ?? [],
     hitPoints: this.hitPoints(),
     fields: this.campaign()?.fields ?? [],
+    resources: this.campaign()?.resources ?? [],
   }));
 
   /** The full sheet's layout as saved (with what it leaves out at the end) and as designed. */

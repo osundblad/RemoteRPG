@@ -14,6 +14,7 @@ import {
   insertNode,
   insertSibling,
   leftOut,
+  looksOf,
   moveNode,
   moveSibling,
   moveStat,
@@ -92,6 +93,7 @@ describe('sheet layouts', () => {
       'stats',
       'skills',
       'hp',
+      'resources',
       'gear',
       'weapons',
     ]);
@@ -110,6 +112,7 @@ describe('sheet layouts', () => {
       'stats',
       'skills',
       'hp',
+      'resources',
       'gear',
     ]);
   });
@@ -140,8 +143,45 @@ describe('sheet layouts', () => {
     expect(effectiveLayout(panel, catalog, { complete: false })).toEqual(
       column([part('stats', { id: 's' })], { id: 'p' }),
     );
-    expect(leftOut(panel)).toEqual(['fields', 'description', 'skills', 'hp', 'gear', 'weapons']);
+    expect(leftOut(panel)).toEqual([
+      'fields',
+      'description',
+      'skills',
+      'hp',
+      'resources',
+      'gear',
+      'weapons',
+    ]);
     expect(leftOut(DEFAULT_LAYOUT)).toEqual([]);
+  });
+
+  it('know the resources: their section and each on its own, with their looks, name and icon', () => {
+    const mp = {
+      id: 'mp',
+      name: 'Magic points',
+      max: null,
+      formula: '$POW',
+      ownMax: false,
+      pcsOnly: false,
+      rest: null,
+      restEmpties: false,
+      everyone: false,
+    };
+    expect(partsOf({ ...catalog, resources: [mp] }).slice(-1)).toEqual(['resource:Magic points']);
+    expect(sectionOf('resource:Magic points')).toBe('resource');
+    expect(sectionOf('resources')).toBe('resources');
+    expect(partLabel('resource:Magic points')).toBe('Magic points');
+    expect(partLabel('resources')).toBe('Resources');
+    expect(looksOf('resources')).toEqual(['rows', 'bars', 'compact']);
+    expect(looksOf('resource:Magic points')).toEqual(['rows', 'bars', 'compact']);
+    const layout = column([part('resource:Magic points', { id: 'r' }), part('resource:Gone')]);
+    // kept while the catalog does not know the resources, left out once it does and has none of the name
+    expect(effectiveLayout(layout, catalog).children.map((n) => n.id)).toContain('r');
+    expect(
+      effectiveLayout(layout, { ...catalog, resources: [mp] }).children.filter(
+        (n) => n.kind === 'part' && n.part.startsWith('resource:'),
+      ),
+    ).toHaveLength(1);
   });
 
   it('keep the parts of values, HP rows and fields a catalog does not know', () => {
@@ -170,6 +210,7 @@ describe('sheet layouts', () => {
       'stats',
       'skills',
       'hp',
+      'resources',
       'gear',
       'weapons',
       'skills:Combat',
@@ -227,6 +268,7 @@ describe('sheet layouts', () => {
         part('hp:total'),
         part('hp:Head'),
         part('field:Ras'),
+        part('resource:Magic points'),
       ]),
     );
     expect(placed).toEqual({
@@ -235,6 +277,7 @@ describe('sheet layouts', () => {
       values: new Set(['bonus']),
       hp: new Set(['total', 'head']),
       fields: new Set(['ras']),
+      resources: new Set(['magic points']),
     });
   });
 

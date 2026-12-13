@@ -50,11 +50,13 @@ describe('CampaignSettingsFile', () => {
   let saveInitiative: ReturnType<typeof vi.fn>;
   let saveTests: ReturnType<typeof vi.fn>;
   let saveDistances: ReturnType<typeof vi.fn>;
+  let saveResources: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     saveInitiative = vi.fn(async () => undefined);
     saveTests = vi.fn(async () => undefined);
     saveDistances = vi.fn(async () => undefined);
+    saveResources = vi.fn(async () => undefined);
     saveCampaignStats = vi.fn(async () => undefined);
     saveCampaignSkills = vi.fn(async () => undefined);
     saveCampaignStates = vi.fn(async () => undefined);
@@ -76,10 +78,24 @@ describe('CampaignSettingsFile', () => {
             states: [stunned],
             hitPoints,
             settings: { initiative: null },
+            resources: [
+              {
+                id: 'mp',
+                name: 'Magic points',
+                max: 10,
+                formula: null,
+                ownMax: false,
+                pcsOnly: false,
+                rest: null,
+                restEmpties: false,
+                everyone: false,
+              },
+            ],
           }),
           saveInitiative,
           saveTests,
           saveDistances,
+          saveResources,
           saveCampaignStats,
           saveCampaignSkills,
           saveCampaignStates,
@@ -195,6 +211,26 @@ describe('CampaignSettingsFile', () => {
     ]);
   });
 
+  it("replaces the resources and rests after the stats, which their formulas read, keeping the campaign's ids", async () => {
+    const { upload, button, settle } = create();
+    await upload(
+      'stats:\n  POW: Power\nresources:\n  magic POINTS: { max: $POW, rest: Night }\n  Luck: { max: 3 }\nrests:\n  Night: { heals: true }\n',
+    );
+    button('Replace').click();
+    await settle();
+
+    expect(saveResources).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({ id: 'mp', name: 'magic POINTS', formula: '$POW', rest: 'Night' }),
+        expect.objectContaining({ id: null, name: 'Luck', max: 3, rest: null }),
+      ],
+      [{ name: 'Night', heals: true }],
+    );
+    expect(saveResources.mock.invocationCallOrder[0]).toBeGreaterThan(
+      saveCampaignStats.mock.invocationCallOrder[0],
+    );
+  });
+
   it("replaces the initiative after the stats and hit points, as its formulas read the file's stats", async () => {
     const { upload, button, settle } = create();
     await upload(
@@ -284,7 +320,7 @@ describe('CampaignSettingsFile', () => {
     await settle();
 
     expect(told()).toEqual([
-      'error: The formula: there is no stat, attribute or derived value DEX The stats, skills, states and hit points were replaced already; the rest is as it was.',
+      'error: The formula: there is no stat, attribute or derived value DEX The stats, resources, skills, states and hit points were replaced already; the rest is as it was.',
     ]);
     expect(saveCampaignGear).not.toHaveBeenCalled();
   });
@@ -337,7 +373,7 @@ describe('CampaignSettingsFile', () => {
     button('Replace').click();
     await settle();
     expect(told()).toEqual([
-      'error: Unknown state icon The stats and skills were replaced already; the rest is as it was.',
+      'error: Unknown state icon The stats, resources and skills were replaced already; the rest is as it was.',
     ]);
     expect(saveHitPoints).not.toHaveBeenCalled();
   });

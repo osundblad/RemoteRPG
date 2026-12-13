@@ -76,13 +76,23 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
           (animationend)="landed($event, roll.id)"
         >
           <div class="who">
-            <span class="name">{{
-              roll.participantId === selfId() && !roll.tokenId ? 'You' : roll.name
-            }}</span>
-            @if (roll.label) {
-              <span class="label">{{ roll.label }}:</span>
+            @if (roll.note) {
+              <span
+                class="note"
+                [class.undone]="roll.undone"
+                [attr.aria-label]="roll.undone ? 'Taken back: ' + roll.note : null"
+                >{{ roll.note }}</span
+              >
+              <span class="by">{{ roll.participantId === selfId() ? 'you' : roll.name }}</span>
+            } @else {
+              <span class="name">{{
+                roll.participantId === selfId() && !roll.tokenId ? 'You' : roll.name
+              }}</span>
+              @if (roll.label) {
+                <span class="label">{{ roll.label }}:</span>
+              }
+              <span class="notation">{{ roll.notation }}</span>
             }
-            <span class="notation">{{ roll.notation }}</span>
             <time
               #clock
               class="time"
@@ -116,7 +126,9 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
               />
             }
           </div>
-          @if (roll.pcs?.length) {
+          @if (roll.note) {
+            <!-- A line that is no roll has no results; a rest's names its PCs in its text. -->
+          } @else if (roll.pcs?.length) {
             <ul
               class="plain-list lines pc-grid"
               aria-label="One roll per PC"
@@ -319,6 +331,14 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
     }
     .notation {
       font-family: var(--font-mono);
+    }
+    /* A line that is no roll: a change to a resource everyone sees, or a rest; struck through once taken back. */
+    .note.undone {
+      color: var(--muted);
+      text-decoration: line-through;
+    }
+    .by {
+      color: var(--muted);
     }
     .label {
       color: var(--muted);

@@ -7,6 +7,9 @@ stats:
   INT: Intelligence
   POW: Power
   CHA: Charisma
+# Magic points as many as POW, on the sheet with − and +; the GM's Rest above the PC/NPC list fills them again.
+resources:
+  Magic points: { max: $POW, rest: Rest }
 states:
   Stunned:
     icon: stunned

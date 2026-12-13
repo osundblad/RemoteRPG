@@ -12,6 +12,7 @@ import {
   Wall,
 } from './board';
 import { Handout } from './handouts';
+import { Resource, Rest } from './resources';
 import { Roll } from './rolls';
 import { Participant, SessionSettings } from './session';
 import {
@@ -68,6 +69,10 @@ export interface BoardSnapshot {
    * to them for a player (missing: none).
    */
   handouts?: Handout[];
+  /** The resources the campaign's sheets have, in order (missing: none). */
+  resources?: Resource[];
+  /** The campaign's rests, the shortest first (missing: one called Rest). */
+  rests?: Rest[];
 }
 
 /** Someone pointed at a spot on a map. With {@code pull} (GM only) everybody's view jumps there. */
@@ -273,6 +278,12 @@ export interface SkillsChanged extends EventOf<'SKILLS_CHANGED'> {
   trackExperience?: boolean;
 }
 
+/** The campaign's new list of resources and rests. */
+export interface ResourcesChanged extends EventOf<'RESOURCES_CHANGED'> {
+  resources: Resource[];
+  rests: Rest[];
+}
+
 /** The campaign's new library of gear. */
 export interface GearChanged extends EventOf<'GEAR_CHANGED'> {
   gear: Gear[];
@@ -395,6 +406,7 @@ export type CampaignEvent =
   | StatsChanged
   | SkillsChanged
   | GearChanged
+  | ResourcesChanged
   | SheetLayoutChanged
   | HandoutEvent
   | HandoutRemoved

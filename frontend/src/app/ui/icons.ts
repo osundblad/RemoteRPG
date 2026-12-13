@@ -1086,6 +1086,15 @@ export const ICONS = {
   sigma: {
     paths: ['M18 7V4H6l6 8-6 8h12v-3'],
   },
+  /** Pips, two filled and one empty: a resource a character spends and gets back, as magic points. */
+  pips: {
+    paths: [],
+    circles: [
+      { cx: 5, cy: 12, r: 3, fill: 'currentColor' },
+      { cx: 12, cy: 12, r: 3, fill: 'currentColor' },
+      { cx: 19, cy: 12, r: 3 },
+    ],
+  },
   /** A luggage tag: one of a character's attributes, as Name or Background. */
   tag: {
     paths: [

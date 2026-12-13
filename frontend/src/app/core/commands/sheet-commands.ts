@@ -1,11 +1,18 @@
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { SheetApiService } from '../sheet-api.service';
-import { CharacterSheet, SheetInput } from '../models';
+import {
+  CharacterSheet,
+  ResourceChanged,
+  RestDone,
+  SetResourceRequest,
+  SheetInput,
+} from '../models';
 import { BoardStore } from '../board.store';
 
 /**
- * Character sheets: loading and uploading them, and changing HP, experience, stat modifiers and gear on them.
+ * Character sheets: loading and uploading them, and changing HP, experience, stat modifiers, gear and resources on
+ * them; and rests.
  * The sheets the viewer may see are kept in {@link BoardStore.sheets}.
  */
 @Injectable({ providedIn: 'root' })
@@ -89,6 +96,25 @@ export class SheetCommands {
     } catch {
       this.store.showError(`Could not change the experience in ${skill}.`);
     }
+  }
+
+  /** Changes how much of a resource a token's character has; rejects with the server's error. */
+  async setResource(tokenId: string, change: SetResourceRequest): Promise<ResourceChanged> {
+    const changed = await firstValueFrom(
+      this.sheetApi.setResource(this.store.requireSessionId(), tokenId, change),
+    );
+    this.store.sheetChanged(changed.sheet);
+    return changed;
+  }
+
+  /** GM: the PCs on the map take the rest; rejects with the server's error. */
+  rest(rest: string, mapId: string): Promise<RestDone> {
+    return firstValueFrom(this.sheetApi.rest(this.store.requireSessionId(), rest, mapId));
+  }
+
+  /** GM: takes a rest back; resolves to how many characters it put back, rejects with the server's error. */
+  undoRest(undoId: string): Promise<number> {
+    return firstValueFrom(this.sheetApi.undoRest(this.store.requireSessionId(), undoId));
   }
 
   setCurrentHp(
