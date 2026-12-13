@@ -34,6 +34,12 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
 - Development-only code (e.g. the reused Postgres container and the "stable" data keeper in
   `DevContainersConfiguration`) lives in the test sources, so it never reaches the production jar.
 
+## UX reviews
+
+- A new feature with something users see or do gets a UX review of its design before the first code: an independent
+  reviewer walks it through the five personas in `UxPersonas.md`, with one verdict each, and the design is settled
+  with the user after that. Internal work (refactors, tests, performance) needs none.
+
 ## Database migrations
 
 - Flyway migrations (`src/main/resources/db/migration`) are never changed once deployed; fix with a new one, and test
