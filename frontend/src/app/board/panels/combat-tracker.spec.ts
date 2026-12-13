@@ -487,4 +487,36 @@ describe('CombatTracker', () => {
     expect(first.button('Previous turn')).toBeUndefined();
     expect(first.button('Log')).toBeUndefined();
   });
+
+  describe('players away', () => {
+    const ally = token({ id: 'ally', label: 'Ally', type: 'PC', ownerParticipantId: 'dan' });
+    const moons = (root: HTMLElement) =>
+      [...root.querySelectorAll('.entries > .entry')].map(
+        (li) => !!li.querySelector('.pick .away'),
+      );
+
+    it('marks the turns of PCs whose players all said they are away, and no NPC', () => {
+      const { fixture, root } = setup(running, { isGm: true });
+      expect(moons(root)).toEqual([false, false, false]);
+
+      providedBoardActions().away.set(new Set(['cara']));
+      fixture.detectChanges();
+      expect(moons(root)).toEqual([true, false, false]);
+      const pick = root.querySelector<HTMLButtonElement>('.entry .pick')!;
+      expect(pick.title).toBe('Hero, has acted, player away for a moment');
+      expect(pick.textContent).toContain('(away)');
+    });
+
+    it('does not mark a turn shared with a player who is still here', () => {
+      const shared: Combat = { ...running, entries: [entry('a', ['hero', 'ally'], { value: 18 })] };
+      const { fixture, root } = setup(shared, { tokens: [hero, ally, orc1, orc2] });
+      providedBoardActions().away.set(new Set(['cara']));
+      fixture.detectChanges();
+      expect(moons(root)).toEqual([false]);
+
+      providedBoardActions().away.set(new Set(['cara', 'dan']));
+      fixture.detectChanges();
+      expect(moons(root)).toEqual([true]);
+    });
+  });
 });

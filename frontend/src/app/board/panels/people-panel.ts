@@ -1,14 +1,16 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { errorText } from '../../core/api-error';
-import { Participant, Presence } from '../../core/models';
+import { NO_SIGNALS, Participant, TableSignals } from '../../core/models';
 import { BoardActions } from '../../pages/board/board-actions';
 import { CopyButton } from '../../ui/copy-button';
 import { Icon } from '../../ui/icon';
 import { ConfirmDialog } from '../confirm-dialog';
 
 /**
- * Who is in the game. Everyone sees a connection dot for every other participant (green while connected, yellow when
- * the heartbeat has gone quiet, grey once disconnected) and a button that copies their own personal rejoin link.
+ * Who is in the game. Everyone sees a connection dot for every other participant (green while connected, grey once
+ * disconnected), a moon by those who said they are away, each raised hand with its place in line, and a button that
+ * copies their own personal rejoin link and one that says they are away (or back). A click on a hand lowers it: the
+ * viewer's own, or (GM) anybody's; the GM can also lower them all.
  * The GM additionally gets a link button for each player, can remove a player who has gone, and can add someone who
  * has signed in by email. The campaign's owner also makes players GMs and back, removes GMs, and can hand the campaign
  * to another GM (see AccessControl.md).
@@ -22,6 +24,34 @@ import { ConfirmDialog } from '../confirm-dialog';
         <li>
           <span class="name">
             {{ p.displayName }}
+            @if (handPlace().get(p.id); as place) {
+              @if (isGm() || p.id === selfId()) {
+                <button
+                  type="button"
+                  class="small hand"
+                  [attr.aria-label]="
+                    'Lower the hand of ' + p.displayName + ', number ' + place + ' in line'
+                  "
+                  [title]="'Hand up, number ' + place + ' in line: click to lower it'"
+                  (click)="actions.lowerHand(p.id)"
+                >
+                  <app-icon name="hand" [size]="14" />{{ place }}
+                </button>
+              } @else {
+                <span
+                  class="hand"
+                  role="img"
+                  [attr.aria-label]="'Hand up, number ' + place + ' in line'"
+                  [title]="'Hand up, number ' + place + ' in line'"
+                  ><app-icon name="hand" [size]="14" />{{ place }}</span
+                >
+              }
+            }
+            @if (away().has(p.id)) {
+              <span class="moon" role="img" aria-label="away" title="Away for a moment">
+                <app-icon name="moon" [size]="14" />
+              </span>
+            }
             <span class="badges">
               @if (p.role === 'GM') {
                 <span
@@ -50,6 +80,7 @@ import { ConfirmDialog } from '../confirm-dialog';
             </span>
           </span>
           @if (p.id === selfId()) {
+            <!-- In the grid's order: the link in the second column, Away in the third, on one line. -->
             @if (linkMakers().get(p.id); as make) {
               <app-copy-button
                 class="rejoin"
@@ -61,6 +92,20 @@ import { ConfirmDialog } from '../confirm-dialog';
                 failure="Could not make the link."
               />
             }
+            <button
+              type="button"
+              class="small away-toggle"
+              [attr.aria-pressed]="away().has(p.id)"
+              [title]="
+                away().has(p.id)
+                  ? 'Say you are back'
+                  : 'Say you are away for a moment: a moon shows by your name until you roll, move or end a turn'
+              "
+              (click)="actions.setAway(!away().has(p.id))"
+            >
+              <app-icon name="moon" [size]="14" />
+              {{ away().has(p.id) ? 'Back' : 'Away' }}
+            </button>
           } @else {
             <!-- Only a guest's link: someone with an account comes back by signing in. -->
             @if (isGm() && p.role === 'PLAYER' && !p.account && linkMakers().get(p.id); as make) {
@@ -76,11 +121,12 @@ import { ConfirmDialog } from '../confirm-dialog';
             }
             <span
               class="dot"
-              [class.away]="p.presence === 'AWAY'"
               [class.offline]="p.presence === 'DISCONNECTED'"
               role="img"
-              [attr.aria-label]="p.displayName + ' is ' + presenceLabel(p.presence)"
-              [title]="presenceTitle(p.presence)"
+              [attr.aria-label]="
+                p.displayName + (p.presence === 'CONNECTED' ? ' is connected' : ' is disconnected')
+              "
+              [title]="p.presence === 'CONNECTED' ? 'Connected' : 'Disconnected'"
             ></span>
             @if (
               isGm() &&
@@ -137,6 +183,11 @@ import { ConfirmDialog } from '../confirm-dialog';
         </li>
       }
     </ul>
+    @if (isGm() && signals().hands.length) {
+      <button type="button" class="small lower-all" (click)="actions.lowerHand(null)">
+        Lower all hands
+      </button>
+    }
     @if (isGm() && accounts()) {
       <form class="add" (submit)="$event.preventDefault(); add(email.value); email.value = ''">
         <input
@@ -186,7 +237,7 @@ import { ConfirmDialog } from '../confirm-dialog';
     .rejoin {
       grid-column: 2;
     }
-    /* Green while connected, gold when away, grey once disconnected; a faint ring of the same color around it. */
+    /* Green while connected, grey once disconnected; a faint ring of the same color around it. */
     .dot {
       grid-column: 3;
       justify-self: center;
@@ -196,16 +247,44 @@ import { ConfirmDialog } from '../confirm-dialog';
       background: var(--success);
       box-shadow: 0 0 0 2px color-mix(in srgb, var(--success) 25%, transparent);
     }
-    .dot.away {
-      background: var(--gold);
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 25%, transparent);
-    }
     .dot.offline {
       background: var(--muted);
       box-shadow: none;
     }
     .trash {
       grid-column: 4;
+    }
+    /* Your own Away button stands where the others' dots do. */
+    .away-toggle {
+      grid-column: 3;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2xs);
+    }
+    .away-toggle[aria-pressed='true'] {
+      color: var(--accent-text);
+    }
+    /* A raised hand in gold, with its place in line; the moon quiet, as being away is no call to act. */
+    .hand {
+      display: inline-flex;
+      align-items: center;
+      gap: 1px;
+      margin-left: var(--space-2xs);
+      vertical-align: middle;
+      color: var(--gold);
+      font-variant-numeric: tabular-nums;
+    }
+    button.hand {
+      padding: 0 var(--space-2xs);
+    }
+    .moon {
+      display: inline-flex;
+      margin-left: var(--space-2xs);
+      vertical-align: middle;
+      color: var(--muted);
+    }
+    .lower-all {
+      margin-top: var(--space-sm);
     }
     .badges {
       display: inline-flex;
@@ -247,6 +326,13 @@ export class PeoplePanel {
   readonly selfId = input<string | null>(null);
   /** Whether the viewer is the game master, who also gets per-player link and remove controls. */
   readonly isGm = input<boolean>(false);
+  /** Who said they are away, and the hands up in the order they went up. */
+  readonly signals = input<TableSignals>(NO_SIGNALS);
+  protected readonly away = computed(() => new Set(this.signals().away));
+  /** Each raised hand's place in line, from 1. */
+  protected readonly handPlace = computed(
+    () => new Map(this.signals().hands.map((id, i) => [id, i + 1])),
+  );
 
   /** Makes the rejoin links, removes players (the page confirms first) and changes who is GM and who owns. */
   protected readonly actions = inject(BoardActions);
@@ -300,17 +386,5 @@ export class PeoplePanel {
     if (next) {
       this.actions.transferOwnership(next.id);
     }
-  }
-
-  protected presenceLabel(presence: Presence): string {
-    return presence === 'CONNECTED' ? 'connected' : presence === 'AWAY' ? 'away' : 'disconnected';
-  }
-
-  protected presenceTitle(presence: Presence): string {
-    return presence === 'CONNECTED'
-      ? 'Connected'
-      : presence === 'AWAY'
-        ? 'No heartbeat for a while'
-        : 'Disconnected';
   }
 }

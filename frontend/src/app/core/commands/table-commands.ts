@@ -1,10 +1,10 @@
 import { inject, Injectable } from '@angular/core';
-import { GmView, PlacedTemplate, SheetRollKind } from '../models';
+import { GmView, PlacedTemplate, SafetyCardKind, SheetRollKind } from '../models';
 import { BoardStore } from '../board.store';
 
 /**
- * What anyone does at the table: rolling dice, pinging a spot, following the GM's view, and putting back what
- * they deleted.
+ * What anyone does at the table: rolling dice, pinging a spot, following the GM's view, putting back what they
+ * deleted, raising a hand, saying they are away, and playing the safety card.
  */
 @Injectable({ providedIn: 'root' })
 export class TableCommands {
@@ -60,6 +60,29 @@ export class TableCommands {
   /** Shows a hidden roll of the dice log to everybody (GM). */
   revealRoll(id: string): void {
     this.store.send('reveal-roll', { id });
+  }
+
+  /**
+   * Plays the safety card: everybody is asked, without the player's name, for what it says. Nothing shows here before
+   * the server sends it back, as it does to everybody, so this screen looks like the others'.
+   */
+  playSafetyCard(kind: SafetyCardKind): void {
+    this.store.send('safety', { kind });
+  }
+
+  /** Says the viewer is away for a moment, or back. */
+  setAway(away: boolean): void {
+    this.store.send('away', { away });
+  }
+
+  /** Raises the viewer's hand (last in line), or lowers it. */
+  raiseHand(up: boolean): void {
+    this.store.send('hand', { up });
+  }
+
+  /** Lowers a participant's hand (a GM anybody's, anyone else their own), or (GM, null) every hand. */
+  lowerHand(participantId: string | null): void {
+    this.store.send('hand/lower', { participantId });
   }
 
   /** Points at a spot on the shown map for everybody. With {@code pull} the GM also moves everybody's view there. */

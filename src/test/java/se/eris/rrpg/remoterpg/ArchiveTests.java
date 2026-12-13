@@ -274,7 +274,7 @@ class ArchiveTests {
     @Test
     void export_anExportedCampaignComesBackAsANewCampaignWithEverythingOnIt() throws IOException {
         boardSettings.updateSettings(gm, sessionId,
-                new SettingsChange(false, false, true, 24, 24, 44));
+                new SettingsChange(false, false, true, 24, 24, 44, false));
         UUID background = TestImages.storeBackground(images, gm, sessionId);
         maps.setImage(gm, sessionId, mapId, background, 1400, 1050);
         maps.setBackgroundColor(gm, sessionId, mapId, new BackgroundColorCommand("#123abc"));
@@ -566,6 +566,20 @@ class ArchiveTests {
         assertThat(board.maps().getFirst().walls()).extracting(WallDto::thickness).containsOnly(WallThickness.THIN);
         assertThat(board.settings().mediumWallThickness()).isEqualTo(18);
         assertThat(board.settings().thickWallThickness()).isEqualTo(30);
+    }
+
+    @Test
+    void campaignsFromArchivesMadeBeforeTheSafetyCardHaveIt() throws IOException {
+        boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, null, null, null, false));
+        byte[] archive = rewrite(export(sessionId), campaign -> {
+            campaign.remove("safetyCard");
+            return campaign;
+        });
+
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        assertThat(board(snapshots, newGm, imported.sessionId()).settings().safetyCard()).isTrue();
     }
 
     @Test

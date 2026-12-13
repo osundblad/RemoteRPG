@@ -95,6 +95,8 @@ class DiscordTests {
     @Autowired
     PresenceService presence;
     @Autowired
+    TableSignals signals;
+    @Autowired
     Users users;
     @Autowired
     UserIdentityRepository identities;
@@ -383,7 +385,7 @@ class DiscordTests {
 
         @Test
         void aPlayerOnTheBoardIsNotMentioned() throws Exception {
-            presence.ping(sessionId, carol.participantId());
+            presence.ping(sessionId, carol.participantId(), false);
 
             discord.announce(gm, sessionId).get(10, TimeUnit.SECONDS);
 
@@ -561,7 +563,7 @@ class DiscordTests {
 
         @Test
         void anAwayPlayerIsPingedWhenTheirPcsTurnHasStood_whileASessionIsOn() throws Exception {
-            presence.ping(sessionId, carol.participantId());
+            presence.ping(sessionId, carol.participantId(), false);
 
             stood();
 
@@ -570,7 +572,7 @@ class DiscordTests {
 
         @Test
         void aPlayerOnDiscordIsMentioned() throws Exception {
-            presence.ping(sessionId, alice.participantId());
+            presence.ping(sessionId, alice.participantId(), false);
             next();
 
             stood();
@@ -582,9 +584,30 @@ class DiscordTests {
                     .isEqualTo(carolsDiscordId);
         }
 
+        /** Their board behind another tab or window: they may not see that it is their turn. */
+        @Test
+        void aPlayerWhoseBoardIsHiddenIsPinged() throws Exception {
+            presence.ping(sessionId, carol.participantId(), false);
+            presence.ping(sessionId, alice.participantId(), true);
+
+            stood();
+
+            assertThat(postedBeforeATest()).containsExactly("⚔️ **Hero**'s turn (round 1): Alice.");
+        }
+
+        @Test
+        void aPlayerWhoSaidTheyAreAwayIsPinged() throws Exception {
+            presence.ping(sessionId, alice.participantId(), false);
+            signals.setAway(alice, sessionId, true);
+
+            stood();
+
+            assertThat(postedBeforeATest()).containsExactly("⚔️ **Hero**'s turn (round 1): Alice.");
+        }
+
         @Test
         void aTurnIsPingedOnce() throws Exception {
-            presence.ping(sessionId, carol.participantId());
+            presence.ping(sessionId, carol.participantId(), false);
 
             stood();
             stood();
@@ -594,7 +617,7 @@ class DiscordTests {
 
         @Test
         void aPlayerOnTheBoardIsNotPinged() throws Exception {
-            presence.ping(sessionId, alice.participantId());
+            presence.ping(sessionId, alice.participantId(), false);
 
             stood();
 
@@ -610,7 +633,7 @@ class DiscordTests {
 
         @Test
         void anNpcsTurnIsNotPosted() throws Exception {
-            presence.ping(sessionId, carol.participantId());
+            presence.ping(sessionId, carol.participantId(), false);
             next();
             next();
             assertThat(current()).isEqualTo(entryOf(orc));
@@ -622,7 +645,7 @@ class DiscordTests {
 
         @Test
         void aTurnThatHasPassedOnIsNotPosted() throws Exception {
-            presence.ping(sessionId, carol.participantId());
+            presence.ping(sessionId, carol.participantId(), false);
             UUID herosTurn = current();
             next();
 
@@ -633,7 +656,7 @@ class DiscordTests {
 
         @Test
         void aFightEndedBeforeTheTurnStoodIsNotPosted() throws Exception {
-            presence.ping(sessionId, carol.participantId());
+            presence.ping(sessionId, carol.participantId(), false);
             UUID herosTurn = current();
             combats.end(gm, sessionId, mapId);
 
@@ -644,7 +667,7 @@ class DiscordTests {
 
         @Test
         void theTurnOfAPcNobodyControlsIsNotPosted() throws Exception {
-            presence.ping(sessionId, carol.participantId());
+            presence.ping(sessionId, carol.participantId(), false);
             combats.end(gm, sessionId, mapId);
             UUID stray = add(TokenType.PC, "Stray", 20, null);
             combats.start(gm, sessionId, mapId, new CombatEntriesCommand(List.of(of(stray), of(carolsPc))));
@@ -682,7 +705,7 @@ class DiscordTests {
 
         @Test
         void withTurnPingsOffNoTurnIsPosted() throws Exception {
-            presence.ping(sessionId, carol.participantId());
+            presence.ping(sessionId, carol.participantId(), false);
             discord.options(gm, sessionId, new DiscordOptions(true, false));
 
             stood();
@@ -692,7 +715,7 @@ class DiscordTests {
 
         @Test
         void aFightsEventWaitsForItsTurnToStand() {
-            presence.ping(sessionId, carol.participantId());
+            presence.ping(sessionId, carol.participantId(), false);
 
             publisher.publish(sessionId, BoardEvent.combatUpdated(mapId, combat()));
 

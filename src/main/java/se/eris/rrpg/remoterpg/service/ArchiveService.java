@@ -311,7 +311,8 @@ public class ArchiveService {
                                 c.imageId(), c.source()))
                         .toList(),
                 rules.resources().isEmpty() ? null : rules.resources(),
-                rules.rests());
+                rules.rests(),
+                rules.safetyCard());
 
         ZipOutputStream zip = new ZipOutputStream(out);
         zip.putNextEntry(new ZipEntry(CAMPAIGN_FILE));
@@ -436,7 +437,7 @@ public class ArchiveService {
                 archive.trackExperience(), archive.statModifierStyle(), derivedValues(archive), null,
                 hitPoints == null ? null : hitPoints.hitRollsInLog(), fields(archive), null, initiative(archive),
                 archive.mediumWallThickness(), archive.thickWallThickness(), null, tests(archive),
-                distances(archive), null, resources(archive), rests(archive)));
+                distances(archive), null, resources(archive), rests(archive), archive.safetyCard()));
         List<HitLocationTableDto> tableList = hitLocationTables(hitPoints);
         session.setOwnerUserId(userId);
         sessions.save(session);

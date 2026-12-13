@@ -332,13 +332,15 @@ export class NoticeCard {
  * they came, the newest at the bottom, whatever their kind, so that nothing moves when one comes. A screen reader is
  * told their words through two live regions that are always there, empty when nothing is told: one for the news
  * (status), one for what failed (alert); it finds the cards themselves, with their buttons, in the column. The column
- * lets clicks through but on the cards.
+ * lets clicks through but on the cards. What the root puts inside it (the safety cards) stands at the top of the
+ * column.
  */
 @Component({
   selector: 'app-notice-host',
   imports: [NoticeCard],
   template: `
     <div class="stack">
+      <ng-content />
       @for (notice of notices.notices(); track notice.id) {
         <app-notice-card [notice]="notice" />
       }

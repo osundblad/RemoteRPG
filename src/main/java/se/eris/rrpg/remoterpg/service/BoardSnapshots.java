@@ -23,7 +23,8 @@ import java.util.UUID;
 
 /**
  * The board as a participant gets it when they enter a campaign or load it again: every map they may see with what is
- * on it (for players, only what the fog lets through), the people, and the campaign's rules, states and recent rolls.
+ * on it (for players, only what the fog lets through), the people with their hands and Away, the safety cards open,
+ * and the campaign's rules, states and recent rolls.
  * Changes after that come as board events.
  */
 @Service
@@ -46,14 +47,18 @@ public class BoardSnapshots {
     private final BoardCaches caches;
     private final FightLog fightLog;
     private final HandoutCommands handouts;
+    private final TableSignals signals;
+    private final SafetyCards safetyCards;
 
     public BoardSnapshots(GameSessionRepository sessions, CampaignMembers members, GameMapRepository maps,
                           FogService fog, LightService lights,
                           CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
                           CampaignSkills campaignSkills, CampaignGears campaignGears, DiceRolls diceRolls,
                           SheetLayouts sheetLayouts, BoardCaches caches, FightLog fightLog,
-                          HandoutCommands handouts) {
+                          HandoutCommands handouts, TableSignals signals, SafetyCards safetyCards) {
         this.sessions = sessions;
+        this.signals = signals;
+        this.safetyCards = safetyCards;
         this.handouts = handouts;
         this.members = members;
         this.maps = maps;
@@ -109,7 +114,9 @@ public class BoardSnapshots {
                 session.getRules().fields(),
                 handouts.visibleTo(actor, sessionId, asPlayers),
                 session.getRules().resources(),
-                session.getRules().rests());
+                session.getRules().rests(),
+                signals.of(sessionId),
+                safetyCards.visibleTo(actor, sessionId));
     }
 
     /**

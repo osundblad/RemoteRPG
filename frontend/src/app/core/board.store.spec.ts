@@ -1230,4 +1230,105 @@ describe('BoardStore', () => {
       expect(store.campaign()?.settings.playersDraw).toBe(true);
     });
   });
+
+  describe('at the table', () => {
+    const cara = {
+      id: 'p-cara',
+      displayName: 'Cara',
+      role: 'PLAYER',
+      presence: 'CONNECTED',
+    } as const;
+    const dan = { id: 'p-dan', displayName: 'Dan', role: 'PLAYER', presence: 'CONNECTED' } as const;
+    const withPlayers = () => of({ ...snapshot('m1'), participants: [cara, dan] } as BoardSnapshot);
+    const hidden = (value: boolean) =>
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => value });
+    afterEach(() => {
+      delete (document as { hidden?: boolean }).hidden;
+    });
+
+    it('tells the server with each heartbeat whether the board is hidden, and at once when that changes', async () => {
+      const { socket, connected } = setup(withPlayers);
+      hidden(false);
+      await connected();
+      expect(socket.bodies.at(-1)).toEqual({ hidden: false });
+
+      hidden(true);
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(socket.sent.at(-1)).toBe('ping');
+      expect(socket.bodies.at(-1)).toEqual({ hidden: true });
+
+      const sent = socket.sent.length;
+      vi.advanceTimersByTime(5_000); // the heartbeat
+      expect(socket.sent.length).toBe(sent + 1);
+      expect(socket.bodies.at(-1)).toEqual({ hidden: true });
+    });
+
+    it('says nothing of the board shown or hidden once the campaign is left', async () => {
+      const { store, socket, connected } = setup(withPlayers);
+      await connected();
+      await store.leave();
+      const sent = socket.sent.length;
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(socket.sent.length).toBe(sent);
+    });
+
+    it('passes the safety cards on: those open when loaded, each played and each got, once for a GM', async () => {
+      const card = { id: 'c1', kind: 'PAUSE' } as const;
+      const { store, connected, event, playersEvent } = setup(() =>
+        of({ ...snapshot('m1'), safetyCards: [card] } as BoardSnapshot),
+      );
+      const changes: unknown[] = [];
+      store.safetyCardChanges.subscribe((change) => changes.push(change));
+      await connected();
+      expect(changes).toEqual([{ type: 'loaded', cards: [card] }]);
+      expect(store.openSafetyCards()).toEqual([card]);
+
+      // The GM gets each card on both topics; the players' copy is not theirs while they see as the GM.
+      event({ type: 'SAFETY_CARD', safetyCard: card });
+      playersEvent({ type: 'SAFETY_CARD', safetyCard: card });
+      event({ type: 'SAFETY_CARD_DONE', safetyCard: card });
+      playersEvent({ type: 'SAFETY_CARD_DONE', safetyCard: card });
+      expect(changes.slice(1)).toEqual([
+        { type: 'played', card },
+        { type: 'got', card },
+      ]);
+      expect(store.openSafetyCards()).toEqual([]);
+
+      const skip = { id: 'c2', kind: 'SKIP' } as const;
+      event({ type: 'SAFETY_CARD', safetyCard: skip });
+      event({ type: 'SAFETY_CARD', safetyCard: card });
+      event({ type: 'SAFETY_CARD', safetyCard: skip }); // played again: once, last
+      expect(store.openSafetyCards()).toEqual([card, skip]);
+
+      await store.leave();
+      expect(changes.at(-1)).toEqual({ type: 'reset' });
+      expect(store.openSafetyCards()).toEqual([]);
+    });
+
+    it('tells the GM of the first hand raised only, and never of their own', async () => {
+      const { connected, event } = setup(withPlayers);
+      await connected();
+      event({ type: 'SIGNALS_CHANGED', signals: { away: [], hands: ['p-cara'] } });
+      expect(told()).toEqual(['info: Cara raised a hand.']);
+
+      event({ type: 'SIGNALS_CHANGED', signals: { away: [], hands: ['p-cara', 'p-dan'] } });
+      expect(told()).toEqual(['info: Cara raised a hand.']);
+
+      event({ type: 'SIGNALS_CHANGED', signals: { away: [], hands: [] } });
+      event({ type: 'SIGNALS_CHANGED', signals: { away: [], hands: ['gm-1'] } });
+      expect(told()).toEqual(['info: Cara raised a hand.']);
+    });
+
+    it('tells a player of no hand', async () => {
+      const { store, connected, event } = setup(withPlayers, {
+        ...gm,
+        role: 'PLAYER',
+        participantId: 'p-dan',
+      });
+      await connected();
+      event({ type: 'SIGNALS_CHANGED', signals: { away: ['p-dan'], hands: ['p-cara'] } });
+      expect(told()).toEqual([]);
+      expect(store.board()?.signals).toEqual({ away: ['p-dan'], hands: ['p-cara'] });
+    });
+  });
 });

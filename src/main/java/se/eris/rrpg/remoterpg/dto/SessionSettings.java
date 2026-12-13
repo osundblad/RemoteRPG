@@ -22,20 +22,21 @@ import java.util.UUID;
  * @param campaignImageId     the campaign's picture, shown on the home page of everybody in it (null: none)
  * @param tests               how the tests rolled from a sheet's skills and stats are rolled and judged
  * @param distances           how long a square is and how its diagonals count, as the ruler shows distances
+ * @param safetyCard          everybody has the safety card on the board
  */
 public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens, boolean playersDraw,
                               int doorThickness, TokenSnap tokenSnap, InitiativeRules initiative,
                               int mediumWallThickness, int thickWallThickness, UUID campaignImageId,
-                              TestRules tests, Distances distances) {
+                              TestRules tests, Distances distances, boolean safetyCard) {
 
     /** The default door thickness in world pixels when none is given. */
     public static final int DEFAULT_DOOR_THICKNESS = 16;
 
-    /** The settings with the default wall thicknesses. */
+    /** The settings with the default wall thicknesses, and the safety card. */
     public SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens, boolean playersDraw,
                            int doorThickness, TokenSnap tokenSnap, InitiativeRules initiative) {
         this(playersMoveAnyPc, playersAddTokens, playersDraw, doorThickness, tokenSnap, initiative, 0, 0, null, null,
-                null);
+                null, true);
     }
 
     /**
@@ -64,8 +65,8 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
     }
 
     /**
-     * Deserialisation entry point: a message that leaves out the door thickness or the token snap (an older client) is
-     * accepted and falls back to the defaults, instead of being rejected for a missing value.
+     * Deserialisation entry point: a message that leaves out the door thickness, the token snap or the safety card (an
+     * older client) is accepted and falls back to the defaults, instead of being rejected for a missing value.
      */
     @JsonCreator
     public static SessionSettings of(@JsonProperty("playersMoveAnyPc") boolean playersMoveAnyPc,
@@ -78,10 +79,12 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
                                      @JsonProperty("thickWallThickness") Integer thickWallThickness,
                                      @JsonProperty("campaignImageId") UUID campaignImageId,
                                      @JsonProperty("tests") TestRules tests,
-                                     @JsonProperty("distances") Distances distances) {
+                                     @JsonProperty("distances") Distances distances,
+                                     @JsonProperty("safetyCard") Boolean safetyCard) {
         return new SessionSettings(playersMoveAnyPc, playersAddTokens, playersDraw,
                 doorThickness == null ? DEFAULT_DOOR_THICKNESS : doorThickness, tokenSnap, initiative,
                 mediumWallThickness == null ? 0 : mediumWallThickness,
-                thickWallThickness == null ? 0 : thickWallThickness, campaignImageId, tests, distances);
+                thickWallThickness == null ? 0 : thickWallThickness, campaignImageId, tests, distances,
+                safetyCard == null || safetyCard);
     }
 }

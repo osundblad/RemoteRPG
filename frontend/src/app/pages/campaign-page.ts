@@ -32,6 +32,7 @@ import { HitLocationsEditor } from './hit-locations-editor';
 import { SECTION_HEADING_STYLES } from './page-styles';
 import { CampaignDiscordEditor } from './campaign-discord-editor';
 import { CampaignResourcesEditor } from './campaign-resources-editor';
+import { CampaignSafetyEditor } from './campaign-safety-editor';
 import { DISCORD_SETUP_QUERY, DiscordChannel } from '../core/discord-channel.service';
 
 /** The sections of the page, folded open and closed. */
@@ -85,7 +86,7 @@ function storeOpen(open: readonly Fold[]): void {
 
 /**
  * GM: what is set up for the whole campaign, apart from the preferences each user keeps in their own browser (the
- * Settings page): its name and picture, its Discord channel, its files, its Game System (what the Game System file
+ * Settings page): its name and picture, its Discord channel, the safety card at the table, its files, its Game System (what the Game System file
  * carries: under Character the attributes, derived values, skills and stats, then distances, gear, hit points,
  * initiative, the sheet layout, PC/NPC states and tests), and its creatures and table projects. Each section is saved
  * on its own; leaving the page or closing the tab with one unsaved asks first ({@link UnsavedDrafts}, and
@@ -118,6 +119,7 @@ function storeOpen(open: readonly Fold[]): void {
     InfoTip,
     CampaignDiscordEditor,
     CampaignResourcesEditor,
+    CampaignSafetyEditor,
   ],
   template: `
     <main class="page">
@@ -155,6 +157,10 @@ function storeOpen(open: readonly Fold[]): void {
             <app-campaign-discord-editor />
           </details>
         }
+        <section class="at-table" aria-labelledby="at-table-heading">
+          <h2 id="at-table-heading">At the table</h2>
+          <app-campaign-safety-editor />
+        </section>
         <section class="files" aria-labelledby="files-heading">
           <h2 id="files-heading">Files</h2>
           <div class="file-row">
@@ -514,6 +520,7 @@ function storeOpen(open: readonly Fold[]): void {
       .campaign-picture {
         margin-bottom: var(--space-xl);
       }
+      .at-table,
       .files {
         margin-bottom: var(--space-xl);
         padding-bottom: 1.25rem;

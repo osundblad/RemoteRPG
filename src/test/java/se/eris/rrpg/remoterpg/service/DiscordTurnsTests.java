@@ -45,7 +45,8 @@ class DiscordTurnsTests {
         when(discord.available()).thenReturn(true);
         doReturn(check).when(timer).schedule(any(Runnable.class), anyLong(), any());
         turns = new DiscordTurns(discord, mock(GameMapRepository.class), mock(TokenRepository.class),
-                mock(ParticipantRepository.class), mock(PresenceTracker.class), timer, Duration.ofSeconds(10));
+                mock(ParticipantRepository.class), mock(PresenceTracker.class), new TableSignals(), timer,
+                Duration.ofSeconds(10));
     }
 
     private static CombatDto running(UUID current) {

@@ -14,6 +14,7 @@ import {
 import { Handout } from './handouts';
 import { Resource, Rest } from './resources';
 import { Roll } from './rolls';
+import { SafetyCard, TableSignals } from './table';
 import { Participant, SessionSettings } from './session';
 import {
   CampaignSkill,
@@ -73,6 +74,12 @@ export interface BoardSnapshot {
   resources?: Resource[];
   /** The campaign's rests, the shortest first (missing: one called Rest). */
   rests?: Rest[];
+  /** Who said they are away, and whose hands are up (missing: nobody). */
+  signals?: TableSignals;
+  /**
+   * The safety cards open: every one no GM got yet for a GM, those played a moment ago for a player (missing: none).
+   */
+  safetyCards?: SafetyCard[];
 }
 
 /** Someone pointed at a spot on a map. With {@code pull} (GM only) everybody's view jumps there. */
@@ -305,12 +312,21 @@ export interface SheetChanged extends EventOf<'SHEET_CHANGED'> {
 export interface ParticipantEvent extends EventOf<
   | 'PARTICIPANT_JOINED'
   | 'PARTICIPANT_CONNECTED'
-  | 'PARTICIPANT_AWAY'
   | 'PARTICIPANT_DISCONNECTED'
   | 'PARTICIPANT_REMOVED'
   | 'PARTICIPANT_UPDATED'
 > {
   participant: Participant;
+}
+
+/** Who said they are away, and whose hands are up, changed: it comes whole. */
+export interface SignalsChanged extends EventOf<'SIGNALS_CHANGED'> {
+  signals: TableSignals;
+}
+
+/** Somebody played the safety card (or played the one shown again), or a GM got it. Never says who played it. */
+export interface SafetyCardEvent extends EventOf<'SAFETY_CARD' | 'SAFETY_CARD_DONE'> {
+  safetyCard: SafetyCard;
 }
 
 /** Asks the GM where they are looking (sent only to the GM). */
@@ -410,7 +426,8 @@ export type CampaignEvent =
   | SheetLayoutChanged
   | HandoutEvent
   | HandoutRemoved
-  | ParticipantEvent;
+  | ParticipantEvent
+  | SignalsChanged;
 
 /**
  * What the server broadcasts on the board topics (and sends privately: sheets, hidden rolls), told apart by its
@@ -423,6 +440,7 @@ export type BoardEvent =
   | CampaignEvent
   | SheetChanged
   | GmViewRequest
+  | SafetyCardEvent
   | DiscordChanged
   | ScheduleChanged
   | LogsChanged

@@ -98,9 +98,11 @@ the player view.
 The left and right panels each show one section at a time, picked with the icons along the edge of the window: on the
 left Play, Draw, Walls (GM), Notes, Handouts and Sheet, on the right Rules (GM), Map (GM), PCs/NPCs, Objects and Dice.
 Who is in the game is behind **People** in the top bar: the button says how many are connected (2/3: two of three),
-and opens a box with everybody in the game, each with a dot for their connection, and for the GM the invite link and
-invitation code above them (and, once the campaign has a Discord channel, **Announce on Discord** with **Set up**
-beside it: see [Discord](#discord-gm)). Escape or a click elsewhere closes it.
+with a gold hand while hands are up, and opens a box with everybody in the game, each with a dot for their connection
+(green while connected, grey once gone), a moon by those who said they are away and each raised hand with its place
+in line, and for the GM the invite link and invitation code above them (and, once the campaign has a Discord channel,
+**Announce on Discord** with **Set up** beside it: see [Discord](#discord-gm)). Escape or a click elsewhere closes it.
+Beside People, a player's hand and everybody's safety card: see [Safety tools](#safety-tools).
 Click an icon to show its section, and the shown section's icon again to hide the panel. The panels lie over the edges
 of the board, so the map stays where it is as they open, close or are resized: what they cover is still there, a pan
 away. **Fit view**, a double-click on a row of a list (which centres the board on it), the view the players follow and
@@ -1461,6 +1463,31 @@ the campaign posts handouts: the first time the recap is shown to all the player
 the channel (a long text is cut, with a link to read the rest in the game). The players' home page links to the
 latest recap they may read, beside the game's planned sessions, until the session after it is over.
 
+### Safety tools
+
+Online, nobody sees a face fall or a hand go up. Three things in the top bar help the table look after each other.
+
+- **The safety card** (the card with an X, for everybody): pick **Skip this** (move past what's happening), **Pause**
+  (a short break) or **Rewind** (take back what just happened). Everyone sees the card at once, first in the row at
+  the top of the board, and nobody is shown who played it, the GMs neither; the game keeps no record of it. Nothing
+  shows on your own screen before it shows on everyone's, and playing the same card again within half a minute does
+  nothing. The GM's card says what to do, and stays until a GM presses **Got it**: also on the Campaign, Tables and
+  Settings pages (with **Board** to go back) and in the player view, and while the GM's tab is in the background its
+  title starts with "Safety card". The players then see "The GM got it." for a moment; their card goes by itself
+  after two minutes, or with its **×**. With no GM on the board the menu says so, and the card still goes: a GM who
+  comes back within the hour sees it. Point the card out in the first session, so everybody knows it is there and
+  that using it needs no reason. A GM turns it off for the campaign under **At the table** on the Campaign page
+  (**Safety card for everybody**, on to begin with).
+- **Raise hand** (the hand, for players): your hand goes up, last in line. The People button shows a gold hand, its
+  tooltip says whose hands are up in order ("Hands up: Gwen, then Ari"), and the People box shows each hand with its
+  place in line. The GM gets a notice for the first hand only. Click your hand in the People box to lower it; the GM
+  lowers anybody's, or all of them with **Lower all hands**. A hand goes down by itself when its player leaves or
+  loses the connection.
+- **Away for a moment** (in the menu with your name, or **Away** on your own row in the People box): a moon shows by
+  your name in the People box and on your PCs' rows in a fight's turn order, so nobody waits for you. It ends when you
+  roll, move a PC or NPC, or end a turn, or with **I'm back** (**Back** in the People box). While you are away,
+  [Discord turn posts](#discord-gm) count you as away from the board.
+
 ### Pinging a spot
 
 ![A ping's ring on the board, and its marker at the edge of the window when it is out of sight](help/ping.jpg "mock small")
@@ -1797,7 +1824,7 @@ What is posted:
   [recap](#recaps) is posted with its text instead, the first time it is shown to all the players, when its own
   **Post in Discord when revealed** is ticked (as it is to begin with when this is).
 - **Turns** (tick to post): in a fight, when it has been a PC's turn for 10 seconds and its player is away from the
-  board (their tab in the background, or gone), the turn is posted with the round, mentioning the player. Only while a
+  board (their tab in the background, gone, or they said they are away), the turn is posted with the round, mentioning the player. Only while a
   session is on (some player is on the board), once for each turn of a round, and never for NPCs.
 - **Planned sessions**: a session you plan, move or cancel, when you save it with **Post in Discord** ticked
   ([Planning sessions](#planning-sessions)). Its time is in Discord's own format, so each reader sees it in their own

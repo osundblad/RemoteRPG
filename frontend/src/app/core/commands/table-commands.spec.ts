@@ -162,4 +162,23 @@ describe('TableCommands', () => {
       { destination: 'undo/restore', body: { undoId: 'u1' } },
     ]);
   });
+
+  it('raises and lowers hands, says the player is away, and plays the safety card', async () => {
+    const { sent } = await boardSession({ me: PLAYER });
+    const table = TestBed.inject(TableCommands);
+
+    table.raiseHand(true);
+    table.lowerHand('p-dan');
+    table.lowerHand(null);
+    table.setAway(true);
+    table.playSafetyCard('REWIND');
+
+    expect(sent).toEqual([
+      { destination: 'hand', body: { up: true } },
+      { destination: 'hand/lower', body: { participantId: 'p-dan' } },
+      { destination: 'hand/lower', body: { participantId: null } },
+      { destination: 'away', body: { away: true } },
+      { destination: 'safety', body: { kind: 'REWIND' } },
+    ]);
+  });
 });

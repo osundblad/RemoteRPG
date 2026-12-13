@@ -1,4 +1,4 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom, Observable, Subject } from 'rxjs';
 import { apiError } from './api-error';
 import { AuthApiService } from './auth-api.service';
@@ -30,6 +30,8 @@ import {
   MapState,
   Participant,
   Roll,
+  SafetyCard,
+  SafetyCardChange,
   ServerError,
   SessionInfo,
 } from './models';
@@ -147,6 +149,17 @@ export class BoardStore {
    * GM, one they or another GM opened. An event, so a board page made later opens nothing old.
    */
   readonly openedHandouts: Observable<Handout> = this.opened.asObservable();
+  private readonly safety = new Subject<SafetyCardChange>();
+  /**
+   * The safety cards as the board tells of them: those open when it is loaded, each one played (or played again), and
+   * each a GM got. An event, as a ping is; SafetyCardService keeps what shows, starting from {@link openSafetyCards}.
+   */
+  readonly safetyCardChanges: Observable<SafetyCardChange> = this.safety.asObservable();
+  /**
+   * The safety cards open now, as the server told: those the board was loaded with and those played since, but none a
+   * GM got. SafetyCardService, which loads with the first page that shows cards, starts from them.
+   */
+  readonly openSafetyCards = signal<readonly SafetyCard[]>([]);
   private readonly measures = new Subject<{ mapId: string; measure: Measure }>();
   /** Each word of a measure with the ruler on any map, as it comes (the viewer's own too); the page shows the others'. */
   readonly incomingMeasure: Observable<{ mapId: string; measure: Measure }> =
@@ -242,6 +255,15 @@ export class BoardStore {
   private static readonly PING_INTERVAL_MS = 5000;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
 
+  constructor() {
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.visibilityChanged);
+      inject(DestroyRef).onDestroy(() =>
+        document.removeEventListener('visibilitychange', this.visibilityChanged),
+      );
+    }
+  }
+
   /** Restores the login after a page reload. Resolves false when there is no valid session. */
   async restore(): Promise<boolean> {
     if (this.me()) {
@@ -268,6 +290,7 @@ export class BoardStore {
     }
     this.me.set(info);
     this.board.set(null);
+    this.safetyChanged({ type: 'reset' });
     this.forgetOthersDrags();
     this.rolls.set([]);
     this.liveRolls.set([]);
@@ -279,7 +302,7 @@ export class BoardStore {
     this.dismissStayingError();
     this.socket.connect(info.sessionId, info.participantId, info.role === 'GM', {
       onConnected: () => {
-        this.socket.send('ping'); // announce presence at once, then keep the heartbeat going
+        this.heartbeat(); // announce presence at once, then keep the heartbeat going
         void this.sync();
       },
       onEvent: (event, source) => this.onEvent(event, source),
@@ -345,6 +368,7 @@ export class BoardStore {
     this.me.set(null);
     this.newPlayers.set([]);
     this.board.set(null);
+    this.safetyChanged({ type: 'reset' });
     this.forgetOthersDrags();
     this.rolls.set([]);
     this.liveRolls.set([]);
@@ -457,8 +481,23 @@ export class BoardStore {
 
   private startHeartbeat(): void {
     this.stopHeartbeat();
-    this.pingTimer = setInterval(() => this.socket.send('ping'), BoardStore.PING_INTERVAL_MS);
+    this.pingTimer = setInterval(() => this.heartbeat(), BoardStore.PING_INTERVAL_MS);
   }
+
+  /**
+   * Tells the server this board is still here, and whether the browser shows it: hidden behind another tab or window,
+   * the player may not see that it is their turn (for the Discord turn posts). Nobody else is told.
+   */
+  private heartbeat(): void {
+    this.socket.send('ping', { hidden: typeof document !== 'undefined' && document.hidden });
+  }
+
+  /** A board shown or hidden tells the server at once, rather than with the next heartbeat. */
+  private readonly visibilityChanged = (): void => {
+    if (this.pingTimer) {
+      this.heartbeat();
+    }
+  };
 
   private stopHeartbeat(): void {
     if (this.pingTimer) {
@@ -610,6 +649,7 @@ export class BoardStore {
         this.dismissStayingError(); // the board could not be loaded: now it is
       }
       this.board.set(board);
+      this.safetyChanged({ type: 'loaded', cards: snapshot.safetyCards ?? [] });
       this.showOpening();
       this.addRolls(snapshot.rolls ?? []);
       if (unknownMap || this.syncQueued) {
@@ -727,6 +767,13 @@ export class BoardStore {
       this.pings.next({ mapId: event.mapId, ping: event.ping });
       return;
     }
+    if (event.type === 'SAFETY_CARD' || event.type === 'SAFETY_CARD_DONE') {
+      this.safetyChanged({
+        type: event.type === 'SAFETY_CARD' ? 'played' : 'got',
+        card: event.safetyCard,
+      });
+      return;
+    }
     if (event.type === 'MEASURED') {
       this.measures.next({ mapId: event.mapId, measure: event.measure });
       return;
@@ -775,6 +822,7 @@ export class BoardStore {
       return;
     }
     this.noteFirstJoin(event, board);
+    this.noteFirstHand(event, board);
     this.noteStatesEnded(event, board);
     this.noteOthersDrag(event, board);
     this.updateBoard((current) => applyEvent(current, event));
@@ -854,6 +902,41 @@ export class BoardStore {
       return;
     }
     this.newPlayers.update((list) => [...list, joined]);
+  }
+
+  /** Keeps the cards open, and tells of the change. */
+  private safetyChanged(change: SafetyCardChange): void {
+    this.openSafetyCards.update((open) => {
+      switch (change.type) {
+        case 'reset':
+          return [];
+        case 'loaded':
+          return change.cards;
+        case 'played':
+          return [...open.filter((c) => c.id !== change.card.id), change.card];
+        case 'got':
+          return open.filter((c) => c.id !== change.card.id);
+      }
+    });
+    this.safety.next(change);
+  }
+
+  /**
+   * GM: the first hand raised while none was up is told in a notice; the hands after it show only in the People box,
+   * so a busy table is not interrupted for each. A GM's own hand is not told to them.
+   */
+  private noteFirstHand(event: BoardEvent, board: BoardState | null): void {
+    if (event.type !== 'SIGNALS_CHANGED' || !board || !this.isGm()) {
+      return;
+    }
+    const first = event.signals.hands[0];
+    if ((board.signals?.hands.length ?? 0) > 0 || !first || first === this.me()?.participantId) {
+      return;
+    }
+    const name = board.participants.find((p) => p.id === first)?.displayName;
+    if (name) {
+      this.notices.info(`${name} raised a hand.`);
+    }
   }
 
   /** GM: the notice about a new player is done with (a PC given, or put away). */

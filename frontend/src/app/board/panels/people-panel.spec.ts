@@ -1,14 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Participant } from '../../core/models';
+import { Participant, TableSignals } from '../../core/models';
 import { PeoplePanel } from './people-panel';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 
 const people: Participant[] = [
   { id: 'g', displayName: 'Gwen', role: 'GM', presence: 'CONNECTED' },
   { id: 'a', displayName: 'Alice', role: 'PLAYER', presence: 'CONNECTED' },
-  { id: 'b', displayName: 'Bob', role: 'PLAYER', presence: 'AWAY' },
+  { id: 'b', displayName: 'Bob', role: 'PLAYER', presence: 'CONNECTED' },
   { id: 'c', displayName: 'Cara', role: 'PLAYER', presence: 'DISCONNECTED' },
 ];
 
@@ -19,6 +19,7 @@ describe('PeoplePanel', () => {
     selfId: string | null;
     isGm: boolean;
     rejoinLink?: (p: Participant) => Promise<string>;
+    signals?: TableSignals;
   }) {
     const fixture = TestBed.createComponent(PeoplePanel);
     if (opts.rejoinLink) {
@@ -27,6 +28,9 @@ describe('PeoplePanel', () => {
     fixture.componentRef.setInput('participants', people);
     fixture.componentRef.setInput('selfId', opts.selfId);
     fixture.componentRef.setInput('isGm', opts.isGm);
+    if (opts.signals) {
+      fixture.componentRef.setInput('signals', opts.signals);
+    }
     fixture.detectChanges();
     return fixture;
   }
@@ -39,18 +43,88 @@ describe('PeoplePanel', () => {
     ) as HTMLButtonElement[];
   }
 
-  it('shows a connection dot for everyone except self, colored by presence', () => {
+  it('shows a connection dot for everyone except self, green or grey only', () => {
     const fixture = create({ selfId: 'a', isGm: false, rejoinLink: async (p) => link(p) });
     const root = fixture.nativeElement as HTMLElement;
 
     // Self (Alice) has no dot; the other three do.
     expect(root.querySelectorAll('.dot')).toHaveLength(3);
-    // Gwen connected (plain), Bob away (yellow), Cara disconnected (grey).
-    expect(root.querySelectorAll('.dot.away')).toHaveLength(1);
+    // Gwen and Bob connected (plain), Cara disconnected (grey).
     expect(root.querySelectorAll('.dot.offline')).toHaveLength(1);
-    expect(root.querySelector('[aria-label="Bob is away"]')).toBeTruthy();
+    expect(root.querySelector('[aria-label="Bob is connected"]')).toBeTruthy();
     expect(root.querySelector('[aria-label="Cara is disconnected"]')).toBeTruthy();
     expect(root.querySelector('[aria-label="Gwen is connected"]')).toBeTruthy();
+  });
+
+  describe('at the table', () => {
+    const rowOf = (root: HTMLElement, name: string) =>
+      [...root.querySelectorAll('li')].find((li) => li.textContent?.includes(name))!;
+
+    it('shows a moon by those who said they are away, the viewer too', () => {
+      const fixture = create({
+        selfId: 'a',
+        isGm: false,
+        signals: { away: ['a', 'b'], hands: [] },
+      });
+      const root = fixture.nativeElement as HTMLElement;
+      expect(rowOf(root, 'Bob').querySelector('.moon[aria-label="away"]')).not.toBeNull();
+      expect(rowOf(root, 'Alice').querySelector('.moon')).not.toBeNull();
+      expect(rowOf(root, 'Gwen').querySelector('.moon')).toBeNull();
+      // Away is no connection state: Bob's dot stays green.
+      expect(rowOf(root, 'Bob').querySelector('.dot.offline')).toBeNull();
+    });
+
+    it('lets the viewer say they are away, and back, from their own row', () => {
+      const fixture = create({ selfId: 'a', isGm: false });
+      const root = fixture.nativeElement as HTMLElement;
+      const toggle = () => rowOf(root, 'Alice').querySelector<HTMLButtonElement>('.away-toggle')!;
+      expect(toggle().textContent?.trim()).toBe('Away');
+      expect(toggle().getAttribute('aria-pressed')).toBe('false');
+      expect(rowOf(root, 'Bob').querySelector('.away-toggle')).toBeNull();
+      toggle().click();
+      expect(providedBoardActions().setAway).toHaveBeenCalledWith(true);
+
+      fixture.componentRef.setInput('signals', { away: ['a'], hands: [] });
+      fixture.detectChanges();
+      expect(toggle().textContent?.trim()).toBe('Back');
+      expect(toggle().getAttribute('aria-pressed')).toBe('true');
+      toggle().click();
+      expect(providedBoardActions().setAway).toHaveBeenCalledWith(false);
+    });
+
+    it('shows each hand with its place in line; a player lowers only their own', () => {
+      const fixture = create({
+        selfId: 'a',
+        isGm: false,
+        signals: { away: [], hands: ['b', 'a'] },
+      });
+      const root = fixture.nativeElement as HTMLElement;
+      const bobs = rowOf(root, 'Bob').querySelector('.hand')!;
+      expect(bobs.tagName).toBe('SPAN');
+      expect(bobs.getAttribute('aria-label')).toBe('Hand up, number 1 in line');
+      expect(bobs.textContent?.trim()).toBe('1');
+      const own = rowOf(root, 'Alice').querySelector<HTMLButtonElement>('button.hand')!;
+      expect(own.getAttribute('aria-label')).toBe('Lower the hand of Alice, number 2 in line');
+      own.click();
+      expect(providedBoardActions().lowerHand).toHaveBeenCalledWith('a');
+      expect(rowOf(root, 'Gwen').querySelector('.hand')).toBeNull();
+      expect(root.querySelector('.lower-all')).toBeNull();
+    });
+
+    it("lets the GM lower anybody's hand, or all of them", () => {
+      const fixture = create({ selfId: 'g', isGm: true, signals: { away: [], hands: ['b'] } });
+      const root = fixture.nativeElement as HTMLElement;
+      rowOf(root, 'Bob').querySelector<HTMLButtonElement>('button.hand')!.click();
+      expect(providedBoardActions().lowerHand).toHaveBeenCalledWith('b');
+      const all = root.querySelector<HTMLButtonElement>('.lower-all')!;
+      expect(all.textContent?.trim()).toBe('Lower all hands');
+      all.click();
+      expect(providedBoardActions().lowerHand).toHaveBeenCalledWith(null);
+
+      fixture.componentRef.setInput('signals', { away: [], hands: [] });
+      fixture.detectChanges();
+      expect(root.querySelector('.lower-all')).toBeNull();
+    });
   });
 
   it('offers a self rejoin link to a player, and no controls for others', async () => {

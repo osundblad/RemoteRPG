@@ -101,7 +101,7 @@ describe('GuidePage', () => {
           ? 'under'
           : '-',
     );
-    expect(shown).toEqual(['-', 'under', 'beside', 'beside', 'under']);
+    expect(shown).toEqual(['-', 'under', 'beside', 'beside', 'under', '-']);
   });
 
   it("shows the drawing guide's tools with the icons of their buttons", () => {

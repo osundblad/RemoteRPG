@@ -5,10 +5,10 @@ import { TestRules } from './rolls';
 export type Role = 'GM' | 'PLAYER';
 
 /**
- * How present a participant is, from their heartbeat: CONNECTED while pinging, AWAY once the heartbeat has been quiet
- * for a while (e.g. a backgrounded tab), DISCONNECTED once it lapses.
+ * How present a participant is, from their heartbeat: CONNECTED while their board pings, DISCONNECTED once it lapses.
+ * Whether their tab is in the background is never told.
  */
-export type Presence = 'CONNECTED' | 'AWAY' | 'DISCONNECTED';
+export type Presence = 'CONNECTED' | 'DISCONNECTED';
 
 export interface SessionInfo {
   sessionId: string;
@@ -40,7 +40,7 @@ export interface Participant {
   id: string;
   displayName: string;
   role: Role;
-  /** How present the participant is, from their heartbeat (within ~15s, ~30s, or longer ago). */
+  /** How present the participant is, from their heartbeat (within ~30s, or longer ago). */
   presence: Presence;
   /** Signed in (Google, Discord or Telegram) rather than a guest: only they can be made GMs. */
   account?: boolean;
@@ -128,6 +128,11 @@ export interface SessionSettings {
   distances?: Distances;
   /** The campaign's picture, one of its images, shown on the home page of everybody in it (null or missing: none). */
   campaignImageId?: string | null;
+  /**
+   * Everybody has the safety card on the board, to ask the table without their name to skip, pause or take back what
+   * is happening; missing from an older server: on.
+   */
+  safetyCard?: boolean;
 }
 
 export interface ServerError {

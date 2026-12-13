@@ -49,6 +49,8 @@ import java.util.UUID;
  *                             none)
  * @param rests                the rests the GM gives the PCs, which bring resources back, in order: each also does what
  *                             the ones before it do (default {@link Rest#DEFAULT}, never empty)
+ * @param safetyCard           everybody has the safety card on the board, to ask the table without their name to skip,
+ *                             pause or take back what is happening (default true)
  */
 @With
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -60,14 +62,14 @@ public record CampaignRules(Boolean playersMoveAnyPc, Boolean playersAddTokens, 
                             Boolean hitRollsInLog, List<SheetField> fields, TokenSnap tokenSnap,
                             InitiativeRules initiative, Integer mediumWallThickness, Integer thickWallThickness,
                             UUID campaignImageId, TestRules tests, Distances distances, DiscordOptions discord,
-                            List<Resource> resources, List<Rest> rests) {
+                            List<Resource> resources, List<Rest> rests, Boolean safetyCard) {
 
     public static final int DEFAULT_DOOR_THICKNESS = 16;
     public static final int DEFAULT_MEDIUM_WALL_THICKNESS = 18;
     public static final int DEFAULT_THICK_WALL_THICKNESS = 30;
 
     public static final CampaignRules DEFAULT = new CampaignRules(null, null, null, null, null, null, null, null, null,
-            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     public CampaignRules {
         playersMoveAnyPc = playersMoveAnyPc == null || playersMoveAnyPc;
@@ -95,5 +97,6 @@ public record CampaignRules(Boolean playersMoveAnyPc, Boolean playersAddTokens, 
         discord = discord == null ? DiscordOptions.DEFAULT : discord;
         resources = resources == null ? List.of() : List.copyOf(resources);
         rests = rests == null || rests.isEmpty() ? Rest.DEFAULT : List.copyOf(rests);
+        safetyCard = safetyCard == null || safetyCard;
     }
 }

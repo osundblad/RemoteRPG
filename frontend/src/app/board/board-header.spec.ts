@@ -1,10 +1,10 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppVersionService } from '../core/app-version';
 import { Participant } from '../core/models';
-import { provideBoardActions } from '../../testing/board-actions';
+import { provideBoardActions, providedBoardActions } from '../../testing/board-actions';
 import { BoardHeader } from './board-header';
 import { toolDisplay } from './tool-buttons';
 import { Icon } from '../ui/icon';
@@ -14,6 +14,9 @@ const people: Participant[] = [
   { id: 'alice', displayName: 'Alice', role: 'PLAYER', presence: 'CONNECTED' },
   { id: 'bob', displayName: 'Bob', role: 'PLAYER', presence: 'DISCONNECTED' },
 ];
+
+// The bar asks the page's actions to raise hands, play the safety card and change the box's people.
+beforeEach(() => provideBoardActions());
 
 function render(isGm: boolean) {
   const fixture = TestBed.createComponent(BoardHeader);
@@ -94,6 +97,7 @@ describe('BoardHeader role', () => {
     expect(gm.getAttribute('aria-label')).toBe('Game Master');
     expect(gm.classList).toContain('gm');
     TestBed.resetTestingModule();
+    provideBoardActions();
 
     const player = render(false).root.querySelector('.role')!;
     expect(player.getAttribute('aria-label')).toBe('Player');
@@ -238,7 +242,6 @@ describe('BoardHeader long campaign name', () => {
 
 describe('BoardHeader campaign roles', () => {
   it('lets a GM ask for a new invitation code, only once they confirm', () => {
-    provideBoardActions();
     const { fixture, root } = render(true);
     fixture.componentRef.setInput('joinCode', 'ABCD');
     fixture.detectChanges();
@@ -338,8 +341,6 @@ describe('BoardHeader help', () => {
 
 describe('BoardHeader people', () => {
   function withCode(isGm = true) {
-    // The box's people list asks the page's actions for rejoin links and changes.
-    provideBoardActions();
     const made = render(isGm);
     made.fixture.componentRef.setInput('joinCode', isGm ? 'ABCD2345' : null);
     made.fixture.componentRef.setInput('participants', people);
@@ -496,14 +497,15 @@ describe('BoardHeader page buttons', () => {
     (root.querySelector('button[aria-label="Campaign"]') as HTMLButtonElement).click();
     expect(opened).toBe(1);
     TestBed.resetTestingModule();
+    provideBoardActions();
     expect(render(false).root.querySelector('button[aria-label="Campaign"]')).toBeNull();
   });
 });
 
 describe('BoardHeader menu', () => {
   it.each([
-    [true, ['Game sessions', 'Settings', 'About', 'Leave']],
-    [false, ['Settings', 'About', 'Leave']],
+    [true, ['Away for a moment', 'Game sessions', 'Settings', 'About', 'Leave']],
+    [false, ['Away for a moment', 'Settings', 'About', 'Leave']],
   ])(
     'puts who you are last on the bar, with a menu of what play seldom needs (GM: %s)',
     (isGm, words) => {
@@ -594,7 +596,6 @@ describe('BoardHeader menu', () => {
   });
 
   it('closes with a click elsewhere, and is never open together with the People box', () => {
-    provideBoardActions();
     const { fixture, root } = render(true);
     openMenu(fixture, root);
     document.body.click();
@@ -609,5 +610,174 @@ describe('BoardHeader menu', () => {
 
     openMenu(fixture, root);
     expect(root.querySelector('.people-box')).toBeNull();
+  });
+});
+
+describe('BoardHeader at the table', () => {
+  function atTable(isGm: boolean, signals = { away: [] as string[], hands: [] as string[] }) {
+    const made = render(isGm);
+    made.fixture.componentRef.setInput('participants', people);
+    made.fixture.componentRef.setInput('selfId', isGm ? 'gm' : 'alice');
+    made.fixture.componentRef.setInput('signals', signals);
+    made.fixture.detectChanges();
+    return { ...made, actions: providedBoardActions() };
+  }
+  const cardButton = (root: HTMLElement) =>
+    root.querySelector<HTMLButtonElement>('button[aria-label="Safety card"]');
+
+  it('gives a player a hand to raise and lower, and the GM none', () => {
+    const { fixture, root, actions } = atTable(false);
+    const hand = () => root.querySelector<HTMLButtonElement>('button.raise-hand')!;
+    expect(hand().getAttribute('aria-label')).toBe('Raise hand');
+    expect(hand().getAttribute('aria-pressed')).toBe('false');
+    hand().click();
+    expect(actions.raiseHand).toHaveBeenCalledWith(true);
+
+    fixture.componentRef.setInput('signals', { away: [], hands: ['alice'] });
+    fixture.detectChanges();
+    expect(hand().getAttribute('aria-pressed')).toBe('true');
+    expect(hand().classList).toContain('up');
+    expect(hand().title).toBe('Lower your hand');
+    hand().click();
+    expect(actions.raiseHand).toHaveBeenCalledWith(false);
+  });
+
+  it('gives the GM no hand to raise', () => {
+    expect(atTable(true).root.querySelector('button.raise-hand')).toBeNull();
+  });
+
+  it('marks People with a gold hand while hands are up, naming them in line', () => {
+    const { fixture, root } = atTable(true);
+    const people = () => root.querySelector<HTMLButtonElement>('button[aria-label=People]')!;
+    expect(people().querySelector('.hands-up')).toBeNull();
+
+    fixture.componentRef.setInput('signals', { away: [], hands: ['bob', 'alice'] });
+    fixture.detectChanges();
+    expect(people().querySelector('.hands-up')).not.toBeNull();
+    expect(people().textContent).toContain('2/3');
+    expect(people().title).toBe(
+      'People: 2 of 3 connected, and the invite link. Hands up: Bob, then Alice',
+    );
+  });
+
+  it('opens the safety card, which says what it does and plays the card chosen', () => {
+    const { fixture, root, actions } = atTable(false);
+    const button = cardButton(root)!;
+    expect(button.title).toBe('Safety card: ask to skip, pause or rewind. Nobody sees who.');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    button.click();
+    fixture.detectChanges();
+    const menu = root.querySelector('.card-menu[role=menu]')!;
+    expect(menu.querySelector('.card-lead')?.textContent?.trim()).toBe(
+      'Everyone sees it at once. Nobody sees who sent it.',
+    );
+    expect(menu.querySelector('.no-gm')).toBeNull(); // Gina is on the board
+    const items = [...menu.querySelectorAll<HTMLElement>('[role=menuitem]')];
+    expect(
+      items.map((i) =>
+        [...i.querySelectorAll('strong, .sub')].map((part) => part.textContent?.trim()),
+      ),
+    ).toEqual([
+      ['Skip this', "Move past what's happening"],
+      ['Pause', 'A short break'],
+      ['Rewind', 'Take back what just happened'],
+      [],
+    ]);
+    expect(items[3].textContent?.trim()).toBe('How the safety card works');
+    expect(items[3].getAttribute('href')).toBe('#/help#safety-tools');
+    expect(items[3].getAttribute('target')).toBe('_blank');
+
+    items[2].click();
+    fixture.detectChanges();
+    expect(actions.playSafetyCard).toHaveBeenCalledWith('REWIND');
+    expect(root.querySelector('.card-menu')).toBeNull();
+    expect(document.activeElement).toBe(button);
+    // Nothing marks the card as played here.
+    expect(button.getAttribute('aria-pressed')).toBeNull();
+    expect(button.className).toBe('small');
+  });
+
+  it('tells a player when no GM is on the board, and still plays the card', () => {
+    const { fixture, root, actions } = atTable(false);
+    fixture.componentRef.setInput('participants', [
+      { ...people[0], presence: 'DISCONNECTED' },
+      ...people.slice(1),
+    ]);
+    fixture.detectChanges();
+    cardButton(root)!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.no-gm')?.textContent?.trim()).toBe(
+      'No GM is on the board right now.',
+    );
+    root.querySelector<HTMLButtonElement>('.card-menu [role=menuitem]')!.click();
+    expect(actions.playSafetyCard).toHaveBeenCalledWith('SKIP');
+  });
+
+  it('opens the card with the keyboard, and closes it with Escape or a click elsewhere', () => {
+    vi.useFakeTimers();
+    try {
+      const { fixture, root } = atTable(true);
+      const button = cardButton(root)!;
+      button.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+      fixture.detectChanges();
+      vi.runAllTimers();
+      const items = [...root.querySelectorAll<HTMLElement>('.card-menu [role=menuitem]')];
+      expect(document.activeElement).toBe(items[0]);
+      items[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+      expect(document.activeElement).toBe(items[3]);
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+      expect(root.querySelector('.card-menu')).toBeNull();
+      expect(document.activeElement).toBe(button);
+
+      button.click();
+      fixture.detectChanges();
+      document.body.click();
+      fixture.detectChanges();
+      expect(root.querySelector('.card-menu')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is never open together with the People box or the menu', () => {
+    const { fixture, root } = atTable(false);
+    root.querySelector<HTMLButtonElement>('button[aria-label=People]')!.click();
+    fixture.detectChanges();
+    cardButton(root)!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.people-box')).toBeNull();
+    expect(root.querySelector('.card-menu')).not.toBeNull();
+
+    openMenu(fixture, root);
+    expect(root.querySelector('.card-menu')).toBeNull();
+    cardButton(root)!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.me-menu')).toBeNull();
+    root.querySelector<HTMLButtonElement>('button[aria-label=People]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.card-menu')).toBeNull();
+  });
+
+  it('has no safety card when the campaign turned it off', () => {
+    const { fixture, root } = atTable(false);
+    fixture.componentRef.setInput('safetyCard', false);
+    fixture.detectChanges();
+    expect(cardButton(root)).toBeNull();
+  });
+
+  it('says the viewer is away, and back, from the menu under their name', () => {
+    const { fixture, root, actions } = atTable(false);
+    expect(root.querySelector<HTMLButtonElement>('button.who')!.title).toBe(
+      'Alice, Player: Away, Settings, About and Leave',
+    );
+    openMenu(fixture, root).item('Away for a moment')!.click();
+    expect(actions.setAway).toHaveBeenCalledWith(true);
+
+    fixture.componentRef.setInput('signals', { away: ['alice'], hands: [] });
+    fixture.detectChanges();
+    openMenu(fixture, root).item("I'm back")!.click();
+    expect(actions.setAway).toHaveBeenCalledWith(false);
   });
 });

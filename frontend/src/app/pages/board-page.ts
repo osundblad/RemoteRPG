@@ -1,10 +1,13 @@
 import { DifficultyRing, DifficultyRings, RingChoice, RingRequest } from '../board/difficulty-ring';
 import { TurnNotice, TurnNoticeKind } from '../board/turn-notice';
+import { SafetyCardNotices } from '../board/safety-card-notices';
+import { SafetyCardService } from '../core/safety-cards';
 import { controls, currentEntry, entryName, nextEntry } from '../core/combat';
 import { CombatCommands } from '../core/commands/combat-commands';
 import {
   Component,
   computed,
+  DestroyRef,
   effect,
   ElementRef,
   forwardRef,
@@ -58,7 +61,7 @@ import { NoteCommands } from '../core/commands/note-commands';
 import { TableCommands } from '../core/commands/table-commands';
 import { TokenCommands } from '../core/commands/token-commands';
 import { WallCommands } from '../core/commands/wall-commands';
-import { ImportableToken, MapInfo, Participant, Token } from '../core/models';
+import { ImportableToken, MapInfo, NO_SIGNALS, Participant, Token } from '../core/models';
 import { SettingsService } from '../core/settings.service';
 import { PanelResizer } from '../ui/panel-resizer';
 import { BoardActions } from './board/board-actions';
@@ -121,6 +124,7 @@ interface SheetSource {
     JoinNotices,
     CreatureClashDialog,
     TurnNotice,
+    SafetyCardNotices,
     ErrorBanner,
     MapTabs,
     BoardToolbar,
@@ -166,6 +170,8 @@ interface SheetSource {
       [isGm]="store.isGm()"
       [participants]="store.board()?.participants ?? []"
       [selfId]="store.me()?.participantId ?? null"
+      [signals]="store.board()?.signals ?? noSignals"
+      [safetyCard]="store.board()?.settings?.safetyCard !== false"
       [joinCode]="store.board()?.joinCode ?? null"
       [connection]="store.connection()"
       [tool]="tools.toolShown()"
@@ -361,16 +367,19 @@ interface SheetSource {
         (tokenMenuRequested)="menus.openTokenMenu($event.tokenId, $event.clientX, $event.clientY)"
       >
         @if (
+          safety.cards().length ||
           store.stayingError() ||
           (store.isGm() && discord.stoppedNotice()) ||
           (store.isGm() && store.newPlayers().length) ||
           turnNotice()
         ) {
           <!--
-            At the top of the part of the board in sight, what must be dealt with: what went wrong, Discord posts that
-            stopped, who joined, a player's turn. The notices of what was just done come below it (see ui/notices).
+            At the top of the part of the board in sight, what must be dealt with: a safety card first, what went
+            wrong, Discord posts that stopped, who joined, a player's turn. The notices of what was just done come below
+            it (see ui/notices).
           -->
           <div class="board-top" #boardTop>
+            <app-safety-card-notices />
             @if (store.stayingError(); as message) {
               <app-error-banner [message]="message" (dismissed)="store.dismissStayingError()" />
             }
@@ -703,6 +712,10 @@ export class BoardPage implements BoardView {
   protected readonly handoutReads = inject(HandoutReads);
   /** GM: the campaign's Discord channel, for the People box's Announce and the notice that posting stopped. */
   protected readonly discord = inject(DiscordChannel);
+  /** Nobody away and no hands up, before the board says otherwise. */
+  protected readonly noSignals = NO_SIGNALS;
+  /** The safety cards, which this page shows first in its top row (the other pages show them on their own). */
+  protected readonly safety = inject(SafetyCardService);
   protected readonly discordSetupQuery = DISCORD_SETUP_QUERY;
   /** Save to library (GM): its dialog and its notice. */
   protected readonly creatureSaving = inject(CreatureSaving);
@@ -824,6 +837,8 @@ export class BoardPage implements BoardView {
 
   constructor() {
     placeNoticesOverBoard(this.boardBody, this.boardTop, this.layout.covered);
+    this.safety.onBoard.set(true);
+    inject(DestroyRef).onDestroy(() => this.safety.onBoard.set(false));
     effect(() => {
       // GM: the campaign's Discord channel is loaded with the board (again in another campaign).
       const sessionId = this.store.me()?.sessionId;

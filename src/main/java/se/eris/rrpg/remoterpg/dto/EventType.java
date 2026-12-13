@@ -49,11 +49,16 @@ public enum EventType {
     SHEET_CHANGED,
     PARTICIPANT_JOINED,
     PARTICIPANT_CONNECTED,
-    PARTICIPANT_AWAY,
     PARTICIPANT_DISCONNECTED,
     PARTICIPANT_REMOVED,
     /** A participant's role, or whether they own the campaign, changed; or a GM added them. */
     PARTICIPANT_UPDATED,
+    /** Who said they are away, and whose hands are up, changed: it comes whole. */
+    SIGNALS_CHANGED,
+    /** Somebody played the safety card (or played it again); never says who, never stored. */
+    SAFETY_CARD,
+    /** A GM got a safety card. */
+    SAFETY_CARD_DONE,
     GM_VIEW_REQUEST,
     GM_VIEW,
     PING,

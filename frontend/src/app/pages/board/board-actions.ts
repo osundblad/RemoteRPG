@@ -23,6 +23,7 @@ import {
   NewToken,
   Participant,
   Role,
+  SafetyCardKind,
   SessionSettings,
   SheetInput,
   SheetRollKind,
@@ -120,6 +121,28 @@ export class BoardActions {
 
   updateSettings(change: Partial<SessionSettings>): void {
     this.campaignCommands.updateSettings(change);
+  }
+
+  // At the table: hands, away, and the safety card.
+
+  /** Raises the viewer's hand (last in line), or lowers it. */
+  raiseHand(up: boolean): void {
+    this.tableCommands.raiseHand(up);
+  }
+
+  /** Lowers a participant's hand (a GM anybody's, anyone else their own), or (GM, null) every hand. */
+  lowerHand(participantId: string | null): void {
+    this.tableCommands.lowerHand(participantId);
+  }
+
+  /** Says the viewer is away for a moment, or back. */
+  setAway(away: boolean): void {
+    this.tableCommands.setAway(away);
+  }
+
+  /** Plays the safety card; it shows here when the server sends it to everybody. */
+  playSafetyCard(kind: SafetyCardKind): void {
+    this.tableCommands.playSafetyCard(kind);
   }
 
   // The shown map: its picture, size and grid, and its own options.
@@ -525,6 +548,10 @@ export class BoardActions {
 
   /** The real role: the GM's experience changes on a sheet are held back from the player until granted. */
   readonly isGm: Signal<boolean> = this.store.isGm;
+  /** Who said they are away for a moment, by participant id. */
+  readonly away: Signal<ReadonlySet<string>> = computed(
+    () => new Set(this.store.board()?.signals?.away ?? []),
+  );
   /** How long a square of the shown map is, its own or the campaign's: the vision and light fields show lengths. */
   readonly square: Signal<SquareScale> = computed(
     () => squareOf(this.store.activeMap(), this.store.board()?.settings.distances),

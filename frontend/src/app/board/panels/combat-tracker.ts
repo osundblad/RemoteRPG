@@ -37,6 +37,8 @@ interface Row {
   mine: boolean;
   /** Its tokens, for selecting the first. */
   tokens: Token[];
+  /** Every player of its tokens said they are away for a moment (false for the GM's own). */
+  away: boolean;
 }
 
 /**
@@ -226,6 +228,10 @@ interface Row {
             {{ row.name }}
             @if (row.entry.hidden) {
               <app-icon name="eye-off" [size]="12" />
+            }
+            @if (row.away) {
+              <app-icon class="away" name="moon" [size]="12" />
+              <span class="sr-only">(away)</span>
             }
           </button>
           @if (isGm() && row.entry.problem) {
@@ -540,6 +546,11 @@ interface Row {
       color: inherit;
       text-align: left;
     }
+    /* Its players said they are away: quiet, as in the People box. */
+    .pick .away {
+      flex: none;
+      color: var(--muted);
+    }
     .problem {
       flex: none;
       color: var(--error-strong);
@@ -672,16 +683,24 @@ export class CombatTracker {
     const next = nextEntry(combat)?.id ?? null;
     const shown = shownEntries(combat, tokens);
     const turns = turnNumbers(shown);
-    return shown.map((entry) => ({
-      entry,
-      name: turns.has(entry.id)
-        ? `${entryName(entry, tokens)} (turn ${turns.get(entry.id)})`
-        : entryName(entry, tokens),
-      current: entry.id === current,
-      next: entry.id === next,
-      mine: this.isGm() || controls(entry, tokens, this.selfId()),
-      tokens: entry.tokenIds.map((id) => byId.get(id)).filter((t): t is Token => !!t),
-    }));
+    const away = this.actions.away();
+    return shown.map((entry) => {
+      const entryTokens = entry.tokenIds.map((id) => byId.get(id)).filter((t): t is Token => !!t);
+      const players = new Set(
+        entryTokens.map((t) => t.ownerParticipantId).filter((o): o is string => !!o),
+      );
+      return {
+        entry,
+        name: turns.has(entry.id)
+          ? `${entryName(entry, tokens)} (turn ${turns.get(entry.id)})`
+          : entryName(entry, tokens),
+        current: entry.id === current,
+        next: entry.id === next,
+        mine: this.isGm() || controls(entry, tokens, this.selfId()),
+        tokens: entryTokens,
+        away: players.size > 0 && [...players].every((id) => away.has(id)),
+      };
+    });
   });
 
   /**
@@ -801,6 +820,9 @@ export class CombatTracker {
     }
     if (row.entry.surprised) {
       parts.push('surprised');
+    }
+    if (row.away) {
+      parts.push('player away for a moment');
     }
     return parts.join(', ');
   }

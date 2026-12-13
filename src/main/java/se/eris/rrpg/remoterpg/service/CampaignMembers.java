@@ -213,7 +213,7 @@ public class CampaignMembers {
         Set<UUID> admins = userService.adminsAmong(members.stream().map(Participant::getUserId)
                 .filter(Objects::nonNull).collect(Collectors.toSet()));
         return members.stream()
-                .map(p -> participantDto(p, presence.presenceOf(session.getId(), p.getId()), session,
+                .map(p -> participantDto(p, presence.presenceOf(session.getId(), p.getId()).shown(), session,
                         p.getUserId() != null && admins.contains(p.getUserId())))
                 .toList();
     }
@@ -221,7 +221,7 @@ public class CampaignMembers {
     /** The participant as everybody in the campaign sees them now, for the event telling them it changed. */
     BoardEvent updated(Participant participant, GameSession session) {
         return BoardEvent.participantUpdated(participantDto(participant,
-                presence.presenceOf(session.getId(), participant.getId()), session));
+                presence.presenceOf(session.getId(), participant.getId()).shown(), session));
     }
 
     /** An event for one campaign. */
