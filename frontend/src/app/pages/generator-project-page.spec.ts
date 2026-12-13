@@ -59,7 +59,11 @@ const paths: GeneratorTable = {
   updatedAt: '',
 };
 
-async function render(mine = true, overrides: Record<string, unknown> = {}) {
+async function render(
+  mine = true,
+  overrides: Record<string, unknown> = {},
+  query: Record<string, string> = {},
+) {
   const api = {
     project: vi.fn(() => of({ ...project, mine })),
     tables: vi.fn(() =>
@@ -104,7 +108,12 @@ async function render(mine = true, overrides: Record<string, unknown> = {}) {
       provideRouter([]),
       {
         provide: ActivatedRoute,
-        useValue: { snapshot: { paramMap: convertToParamMap({ projectId: 'p1' }) } },
+        useValue: {
+          snapshot: {
+            paramMap: convertToParamMap({ projectId: 'p1' }),
+            queryParamMap: convertToParamMap(query),
+          },
+        },
       },
       { provide: GeneratorApiService, useValue: api },
       ...provideBoardStore(board),
@@ -306,6 +315,47 @@ describe('GeneratorProjectPage', () => {
     expect((root.querySelector('input.result') as HTMLInputElement).value).toBe(
       'turns [direction]',
     );
+  });
+
+  it('opens the table or form the link names, as Edit in Tables links to a creature form', async () => {
+    const { root, api } = await render(true, {}, { open: 'orc.yaml' });
+
+    expect(api.form).toHaveBeenCalledWith('p1', 'orc.yaml');
+    expect(api.table).not.toHaveBeenCalled();
+    expect(root.querySelector('.table-button.active')?.textContent?.trim()).toBe('orc.yaml');
+    TestBed.resetTestingModule();
+
+    const gone = await render(true, {}, { open: 'dragon.yaml' });
+    expect(gone.api.table).toHaveBeenCalledWith('p1', 'paths');
+    expect(gone.api.form).not.toHaveBeenCalled();
+  });
+
+  it('keeps what is open in the address, so a table or form has a link of its own', async () => {
+    const page = await render();
+    const navigate = vi.mocked(page.router.navigate);
+    const opened = () => navigate.mock.calls.map(([, extras]) => extras?.queryParams?.['open']);
+    expect(opened()).toEqual(['paths']);
+    expect(navigate.mock.calls[0][1]).toMatchObject({ replaceUrl: true });
+
+    await openOrc(page);
+    expect(opened().at(-1)).toBe('orc.yaml');
+  });
+
+  it('deletes the open table after asking, taking it out of the address', async () => {
+    const deleteTable = vi.fn(() => of(null));
+    const page = await render(true, { deleteTable });
+    const { root, settle } = page;
+    root.querySelector<HTMLButtonElement>('button[aria-label="Delete table paths"]')!.click();
+    await settle();
+    [...root.querySelectorAll<HTMLButtonElement>('app-confirm-dialog button')]
+      .find((b) => b.textContent?.trim() === 'Delete table')!
+      .click();
+    await settle();
+
+    expect(deleteTable).toHaveBeenCalledWith('p1', 'paths');
+    expect(vi.mocked(page.router.navigate).mock.calls.at(-1)?.[1]?.queryParams).toEqual({
+      open: null,
+    });
   });
 
   it('saves the changes to the table', async () => {
@@ -1034,6 +1084,7 @@ describe('GeneratorProjectPage', () => {
     const results = [...root.querySelectorAll('.form-results pre')].map((p) => p.textContent);
     expect(results).toEqual(['type: NPC\nname: Grak\n', 'type: NPC\nname: Urg\n']);
 
+    vi.mocked(router.navigate).mockClear(); // opening the form put it in the address
     button('Add to Map')!.click();
     expect(board.addToken.mock.calls.map(([t]) => t.label)).toEqual(['Grak', 'Urg']);
     expect(router.navigate).not.toHaveBeenCalled();

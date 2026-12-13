@@ -1,9 +1,12 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
+  afterNextRender,
   Component,
   computed,
   effect,
+  ElementRef,
   inject,
+  Injector,
   linkedSignal,
   signal,
   untracked,
@@ -181,8 +184,14 @@ let nextKey = 0;
                 type="button"
                 class="summary"
                 [attr.aria-expanded]="openKey() === row.key"
+                [title]="openKey() === row.key ? 'Close' : 'Open to edit'"
                 (click)="toggleOpen(row)"
               >
+                <app-icon
+                  class="chevron"
+                  [name]="openKey() === row.key ? 'chevron-down' : 'chevron-right'"
+                  [size]="14"
+                />
                 @if (c.imageId) {
                   <img class="picture" [src]="imageUrl(c.imageId, 64)" alt="" />
                 } @else {
@@ -377,8 +386,14 @@ let nextKey = 0;
                   type="button"
                   class="summary"
                   [attr.aria-expanded]="openKey() === key"
+                  [title]="openKey() === key ? 'Close' : 'Open to see what it makes'"
                   (click)="toggleForm(f)"
                 >
+                  <app-icon
+                    class="chevron"
+                    [name]="openKey() === key ? 'chevron-down' : 'chevron-right'"
+                    [size]="14"
+                  />
                   <span class="picture die"><app-icon name="dice" [size]="16" /></span>
                   <span class="name ellipsis">{{ formTitle(f) }}</span>
                   <span class="more ellipsis"
@@ -386,23 +401,29 @@ let nextKey = 0;
                     }}{{ copy ? ' · in campaign as ' + copy.name : '' }}</span
                   >
                 </button>
+                <button
+                  type="button"
+                  class="small copy"
+                  [attr.aria-label]="'Copy ' + f.label + ' to campaign'"
+                  title="Copy the form into the campaign as a creature of its own, to change there (Save keeps it)"
+                  [disabled]="room() <= 0"
+                  (click)="copyToCampaign(f)"
+                >
+                  <app-icon name="creatures" [size]="14" /> Copy to campaign
+                </button>
               </div>
               @if (openKey() === key) {
                 <div class="details">
+                  <p class="hint">
+                    The table project's form, as it rolls. Copy it to the campaign to change it
+                    there; Edit in Tables changes it for every campaign that links {{ f.project }}.
+                  </p>
                   <div class="actions">
-                    <button
-                      type="button"
-                      class="small"
-                      title="Copy the form into the campaign as a creature of its own, to change here (Save keeps it)"
-                      [disabled]="room() <= 0"
-                      (click)="copyToCampaign(f)"
-                    >
-                      <app-icon name="creatures" [size]="14" /> Copy to campaign
-                    </button>
                     <a
                       class="button small"
-                      title="Open the form's table project on the Tables page"
+                      title="Open the form on the Tables page"
                       [routerLink]="['/generator', f.form.projectId]"
+                      [queryParams]="{ open: f.form.name }"
                       >Edit in Tables</a
                     >
                   </div>
@@ -447,7 +468,10 @@ let nextKey = 0;
           <p class="problem" role="alert">
             {{ s.problem }}
             @if (form) {
-              <a class="button small" [routerLink]="['/generator', form.form.projectId]"
+              <a
+                class="button small"
+                [routerLink]="['/generator', form.form.projectId]"
+                [queryParams]="{ open: form.form.name }"
                 >Edit in Tables</a
               >
             }
@@ -624,13 +648,26 @@ let nextKey = 0;
       align-items: center;
       gap: var(--space-sm);
       min-width: 0;
-      padding: var(--space-xs) var(--space-sm) var(--space-xs) 0;
+      padding: var(--space-xs) var(--space-sm);
       border: none;
+      border-radius: var(--radius-sm);
       background: none;
       text-align: left;
+      cursor: pointer;
     }
-    .rolled .summary {
-      padding-left: var(--space-sm);
+    .summary:hover {
+      background: var(--tint-hover);
+    }
+    /* Right when closed, down when open, as the Gear editor's rows. */
+    .summary .chevron {
+      flex: none;
+      color: var(--muted);
+    }
+    .rolled .row {
+      padding-right: var(--space-sm);
+    }
+    .rolled .copy {
+      flex: none;
     }
     .picture {
       flex: none;
@@ -739,6 +776,8 @@ export class CampaignCreaturesEditor {
   private readonly route = inject(ActivatedRoute, { optional: true });
   /** What came of a copy or an upload, told in a notice: the list changes, and Save keeps it. */
   private readonly notices = inject(NoticeService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   protected readonly board = this.store.board;
   protected readonly maxName = MAX_CREATURE_NAME;
@@ -1094,8 +1133,23 @@ export class CampaignCreaturesEditor {
     this.addCopy(copying.form, name);
   }
 
+  /**
+   * Tells what was copied and puts the cursor in the copy's name, open in the campaign's list (which may be out of
+   * sight above the table projects' forms): it is the copy that is changed, not the form it came from.
+   */
   private copied(name: string, form: NpcForm): void {
     this.notices.info(`Copied as ${name}. Later changes to ${form.label} don't change this copy.`);
+    afterNextRender(
+      () => {
+        const name = this.host.nativeElement.querySelector<HTMLInputElement>(
+          'ul[aria-label="Creatures"] > li.open .details input',
+        );
+        name?.focus({ preventScroll: true });
+        // In the middle of the view: clear of the notices at the top, and of what it rolls filling in below.
+        name?.scrollIntoView?.({ block: 'center' });
+      },
+      { injector: this.injector },
+    );
   }
 
   /** The name, or with " copy" (and more) after it while the library has it. */

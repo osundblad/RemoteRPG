@@ -318,7 +318,14 @@ describe('CampaignCreaturesEditor', () => {
 
   it('opens a creature to change its look, description and form, beside what it makes; Save sends only what changed', async () => {
     const { root, open, field, type, button, settle, library, row, formText } = await create();
+    // A chevron and the title say the row opens.
+    const summary = row('Orc').querySelector('button.summary')!;
+    expect(summary.querySelector('app-icon.chevron')).not.toBeNull();
+    expect(summary.getAttribute('title')).toBe('Open to edit');
+    expect(summary.getAttribute('aria-expanded')).toBe('false');
     await open('Orc');
+    expect(summary.getAttribute('title')).toBe('Close');
+    expect(summary.getAttribute('aria-expanded')).toBe('true');
     expect(formText().value).toBe(orc.form);
     expect(row('Orc').querySelector('.sample app-character-sheet-panel')?.textContent).toContain(
       'Axe',
@@ -675,6 +682,11 @@ describe('CampaignCreaturesEditor', () => {
       formRow(made.root, label).querySelector<HTMLButtonElement>('button.summary')!.click();
       await made.settle();
     };
+    /** Copy to campaign on the form's row, which copies without opening the form. */
+    const copyForm = async (made: Awaited<ReturnType<typeof withForms>>, label: string) => {
+      formRow(made.root, label).querySelector<HTMLButtonElement>('button.copy')!.click();
+      await made.settle();
+    };
 
     it("lists the NPC forms of the campaign's table projects by the names they give, rolling a sample of one opened", async () => {
       const made = await withForms();
@@ -692,11 +704,21 @@ describe('CampaignCreaturesEditor', () => {
         'orch ledare · Drakar & Demoner',
       ]);
 
+      const summary = formRow(root, 'orch normal').querySelector('button.summary')!;
+      expect(summary.getAttribute('title')).toBe('Open to see what it makes');
       await openForm(made, 'orch normal');
       expect(library.rollTable).toHaveBeenCalledWith(orchForm, 1);
       const row = formRow(root, 'orch normal');
+      expect(summary.getAttribute('title')).toBe('Close');
+      expect(summary.getAttribute('aria-expanded')).toBe('true');
+      expect(row.querySelector('.details .hint')?.textContent).toContain(
+        'Edit in Tables changes it for every campaign that links Drakar & Demoner.',
+      );
       expect(row.querySelector('app-character-sheet-panel')).not.toBeNull();
-      expect(row.querySelector('a')?.getAttribute('href')).toBe('/generator/p1');
+      // Opens the form itself on the Tables page, not the project's first table.
+      expect(row.querySelector('a')?.getAttribute('href')).toBe(
+        '/generator/p1?open=orch%20normal.yaml',
+      );
       button('Roll again')!.click();
       await settle();
       expect(library.rollTable).toHaveBeenCalledTimes(2);
@@ -705,10 +727,13 @@ describe('CampaignCreaturesEditor', () => {
     it('copies a form into the campaign as a creature of its own, its look apart and where it came from kept', async () => {
       const made = await withForms();
       const { root, library, names, button, settle, formText } = made;
-      await openForm(made, 'orch normal');
-      button('Copy to campaign')!.click();
-      await settle();
+      await copyForm(made, 'orch normal');
       expect(names()).toEqual(['Orc', 'Wolf', 'Orch']);
+      // The copy opens, to be changed, with the cursor in its name; the table project's form stays shut.
+      expect(formRow(root, 'orch normal').classList.contains('open')).toBe(false);
+      const copy = root.querySelector('ul[aria-label="Creatures"] > li.open')!;
+      expect(document.activeElement).toBe(copy.querySelector('.details input'));
+      expect((document.activeElement as HTMLInputElement).value).toBe('Orch');
       expect(formText().value).toBe('# Starka\nstats:\n  STR: ${3T6}\n');
       expect(told()).toBe(
         "info: Copied as Orch. Later changes to orch normal don't change this copy.",
@@ -738,9 +763,7 @@ describe('CampaignCreaturesEditor', () => {
       const chief: Creature = { ...wolf, id: 'c5', name: 'orch', imageId: 'img-chief' };
       const made = await withForms([chief]);
       const { root, library, names, button, settle, type } = made;
-      await openForm(made, 'orch normal');
-      button('Copy to campaign')!.click();
-      await settle();
+      await copyForm(made, 'orch normal');
       expect(root.querySelector('app-modal h2')?.textContent).toBe('Replace orch in the library?');
       button('Copy as…')!.click();
       await settle();
@@ -756,9 +779,7 @@ describe('CampaignCreaturesEditor', () => {
       await settle();
       expect(names()).toEqual(['orch', 'Orch chief']);
 
-      await openForm(made, 'orch normal');
-      button('Copy to campaign')!.click();
-      await settle();
+      await copyForm(made, 'orch normal');
       button('Replace')!.click();
       await settle();
       button('Save')!.click();
@@ -803,7 +824,9 @@ describe('CampaignCreaturesEditor', () => {
       await openForm(made, 'orch ledare');
       const alert = formRow(made.root, 'orch ledare').querySelector('[role=alert]');
       expect(alert?.textContent).toContain('It rolls no sheet:');
-      expect(alert?.querySelector('a')?.getAttribute('href')).toBe('/generator/p1');
+      expect(alert?.querySelector('a')?.getAttribute('href')).toBe(
+        '/generator/p1?open=orch%20ledare.yaml',
+      );
       expect(made.button('Save this one to library')).toBeUndefined();
     });
 

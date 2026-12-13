@@ -2,7 +2,7 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { TabPanel, Tabs } from '../ui/tabs';
 import { NoticeService } from '../ui/notices';
 import { downloadBlob, downloadText, safeFileName } from '../core/download';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import {
@@ -47,7 +47,8 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
 /**
  * GM: one random table project. Its name and description in the header ({@link GeneratorProjectHeader}); the tables
  * and forms on the left, with the Upload button ({@link GeneratorUpload}); the selected one in the editor (read only
- * in another game master's public project); rolling on the right ({@link GeneratorRollPanel}), a table's results as
+ * in another game master's public project; on arrival the one `?open=` names, as Edit in Tables links to a creature
+ * form, else the first table); rolling on the right ({@link GeneratorRollPanel}), a table's results as
  * text or as the JSON the server sends, a form's as the filled-in texts. Leaving the page or closing the tab with
  * unsaved changes to the open table or form, or to the project's name and description, asks first
  * ({@link UnsavedDrafts}, and {@link unsavedChangesGuard} on its route).
@@ -468,6 +469,7 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
 })
 export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly api = inject(GeneratorApiService);
 
   protected projectId = '';
@@ -668,6 +670,7 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
         }
         if (saved.name !== name) {
           this.selected.set(saved.name);
+          this.showInAddress(saved.name);
         }
       }
       if (saved.name !== name) {
@@ -713,6 +716,7 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
           // Typed on meanwhile: what was typed stays, unsaved against what was saved
           this.savedForm.set(saved);
           this.selected.set(saved.name);
+          this.showInAddress(saved.name);
         }
       }
       if (saved.name !== form.name) {
@@ -787,6 +791,7 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
           : this.api.deleteTable(this.projectId, name),
       );
       this.selected.set(null);
+      this.showInAddress(null);
       this.clearOpen();
       await this.loadTables();
     } catch (e) {
@@ -839,9 +844,12 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
         // Offered to start from; not having them is no reason the project cannot open.
         this.sampleSets.set(await firstValueFrom(this.api.samples()).catch(() => []));
       }
-      const first = this.tables()[0] ?? this.forms()[0];
+      const asked = this.route.snapshot.queryParamMap?.get('open');
+      const first =
+        [...this.tables(), ...this.forms()].find((t) => t.name === asked)?.name ??
+        (this.tables()[0] ?? this.forms()[0])?.name;
       if (first) {
-        await this.open(first.name);
+        await this.open(first);
       }
     } catch (e) {
       this.error.set(errorText(e, 'Could not open the project.'));
@@ -959,6 +967,7 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
   private show(table: GeneratorTable): void {
     this.clearOpen();
     this.selected.set(table.name);
+    this.showInAddress(table.name);
     this.saved.set(table);
     if (table.table === null) {
       this.openToFix(table);
@@ -979,10 +988,23 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
     this.editRaw(table.raw ?? '');
   }
 
+  /**
+   * Keeps the address in step with the table or form open (`?open=`, none when nothing is), so each has a link of its
+   * own to share or bookmark, and a reload opens it again. Replaces the history entry: Back still leaves the project.
+   */
+  private showInAddress(name: string | null): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { open: name },
+      replaceUrl: true,
+    });
+  }
+
   /** Opens the form; {@code roll} makes it the one to roll as well. */
   private showForm(form: GeneratorForm, roll: boolean): void {
     this.clearOpen();
     this.selected.set(form.name);
+    this.showInAddress(form.name);
     this.savedForm.set(form);
     this.formDraft.set(form.content);
     this.formNameDraft.set(form.name);
