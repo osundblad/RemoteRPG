@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.SheetGear;
@@ -8,6 +9,8 @@ import se.eris.rrpg.remoterpg.domain.SkillValue;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.StatValue;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
+import se.eris.rrpg.remoterpg.domain.Resource;
+import se.eris.rrpg.remoterpg.domain.ResourceValue;
 import se.eris.rrpg.remoterpg.domain.WeaponStats;
 import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
@@ -97,6 +100,9 @@ public final class SheetImporter {
         }
         if (input.fields() != null) {
             sheet.setData(sheet.getData().withFields(SheetFields.kept(input.fields(), campaign.fields())));
+        }
+        if (input.resources() != null || input.resourceMax() != null) {
+            sheet.setResources(resources(campaign.rules(), sheet, input));
         }
         Integer oldTotal = sheet.getTotalHpCurrent();
         sheet.setTotalHpMax(totalMax);
@@ -284,6 +290,35 @@ public final class SheetImporter {
     }
 
     /**
+     * The sheet's resource values with those of the file: how much it has of each resource it names (0 to
+     * {@link Resource#MOST}), and its own maximum of those where each character has one (null: it does not have it);
+     * names the campaign has no resource for, and other values, are left out.
+     */
+    private static Map<UUID, ResourceValue> resources(CampaignRules rules, CharacterSheet sheet, SheetInput input) {
+        Map<UUID, ResourceValue> values = new HashMap<>(sheet.getResources());
+        if (input.resourceMax() != null) {
+            input.resourceMax().forEach((name, max) -> SheetResources.named(rules, name)
+                    .filter(Resource::ownMax).ifPresent(resource -> {
+                        ResourceValue kept = values.get(resource.id());
+                        Integer current = kept == null ? null : kept.current();
+                        if (max == null) {
+                            values.remove(resource.id());
+                        } else if (valid(max)) {
+                            values.put(resource.id(), new ResourceValue(current, max));
+                        }
+                    }));
+        }
+        if (input.resources() != null) {
+            input.resources().forEach((name, current) -> SheetResources.named(rules, name)
+                    .filter(_ -> valid(current)).ifPresent(resource -> {
+                        ResourceValue kept = values.get(resource.id());
+                        values.put(resource.id(), new ResourceValue(current, kept == null ? null : kept.max()));
+                    }));
+        }
+        return values;
+    }
+
+    /**
      * Refuses a sheet file with more entries of a kind (attributes too), or longer names, than
      * {@link #MAX_SHEET_ENTRIES} and {@link #MAX_SHEET_NAME} allow.
      */
@@ -319,6 +354,8 @@ public final class SheetImporter {
             }
         }
         entries("attributes", input.fields());
+        entries("resources", input.resources());
+        entries("resource maximums", input.resourceMax());
         if (input.description() != null && input.description().length() > MAX_SHEET_DESCRIPTION) {
             throw Errors.badRequest("A description has at most %d characters".formatted(MAX_SHEET_DESCRIPTION));
         }

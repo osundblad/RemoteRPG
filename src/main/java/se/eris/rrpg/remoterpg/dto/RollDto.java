@@ -17,19 +17,30 @@ import java.util.UUID;
  * {@code label} says what the roll is for, e.g. "Hit location of Orc"; null for an ordinary roll. A roll made from a
  * PC/NPC's sheet has its token's id as {@code tokenId}, and its name as {@code name}; null for any other roll.
  * {@code at} is to the microsecond, as the database keeps it, so a roll read back from it is the same.
+ * {@code note} makes it a line that is no roll, such as "Vasana · Bennies 2 → 3" or "Long rest: Brom, Vasana" (null
+ * for a roll), with nothing in {@code notation} and {@code results}; {@code undone} strikes such a line through, once
+ * what it says was taken back.
  */
 public record RollDto(UUID id, UUID participantId, String name, String notation,
                       List<DiceNotation.RolledRoll> results, boolean hidden, Instant at, List<PcRoll> pcs,
-                      boolean preview, String label, @JsonInclude(JsonInclude.Include.NON_NULL) UUID tokenId) {
+                      boolean preview, String label, @JsonInclude(JsonInclude.Include.NON_NULL) UUID tokenId,
+                      @JsonInclude(JsonInclude.Include.NON_NULL) String note,
+                      @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean undone) {
 
     public RollDto {
         at = at == null ? null : at.truncatedTo(ChronoUnit.MICROS);
     }
 
+    /** A roll, made from a sheet when it has a {@code tokenId}. */
+    public RollDto(UUID id, UUID participantId, String name, String notation, List<DiceNotation.RolledRoll> results,
+                   boolean hidden, Instant at, List<PcRoll> pcs, boolean preview, String label, UUID tokenId) {
+        this(id, participantId, name, notation, results, hidden, at, pcs, preview, label, tokenId, null, false);
+    }
+
     /** A roll not made from a sheet. */
     public RollDto(UUID id, UUID participantId, String name, String notation, List<DiceNotation.RolledRoll> results,
                    boolean hidden, Instant at, List<PcRoll> pcs, boolean preview, String label) {
-        this(id, participantId, name, notation, results, hidden, at, pcs, preview, label, null);
+        this(id, participantId, name, notation, results, hidden, at, pcs, preview, label, null, null, false);
     }
 
     /** The dice rolled for one PC: its token, its name on the map and its results. */

@@ -1408,7 +1408,7 @@ class ArchiveTests {
                         t.color(), null, t.imageId() == null ? null : nameId(imageNames.get(t.imageId())),
                         t.visionRadius(), t.revealed(), null, t.rotation(), t.acted(),
                         t.states().stream().map(s -> new TokenStateDto(none, s.turnsLeft())).toList(), List.of(), List.of(),
-                        t.darkSight(), t.light(), t.size())).toList(),
+                        t.darkSight(), t.light(), t.size(), List.of())).toList(),
                 map.strokes().stream().map(s -> new StrokeDto(none, s.color(), s.width(), s.points(),
                         s.playerDrawn(), null)).toList(),
                 map.walls().stream().map(w -> new WallDto(none, w.x1(), w.y1(), w.x2(), w.y2(), w.kind(),

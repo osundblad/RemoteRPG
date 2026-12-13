@@ -14,6 +14,7 @@ import se.eris.rrpg.remoterpg.domain.TokenWound;
 import se.eris.rrpg.remoterpg.domain.WeaponStats;
 import se.eris.rrpg.remoterpg.domain.WeaponType;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
+import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
 import se.eris.rrpg.remoterpg.repository.CharacterSheetRepository;
@@ -41,7 +42,8 @@ class SheetProjectionTests {
 
     private final TokenRepository tokens = mock(TokenRepository.class);
     private final GeneratorRolls generator = mock(GeneratorRolls.class);
-    private final SheetProjection projection = new SheetProjection(tokens, generator, mock(TokenCache.class));
+    private final TokenCache tokenCache = mock(TokenCache.class);
+    private final SheetProjection projection = new SheetProjection(tokens, generator, tokenCache);
     private final UUID project = UUID.randomUUID();
     private final GameSession session = new GameSession("Campaign", "ABCDEF");
 
@@ -54,6 +56,8 @@ class SheetProjectionTests {
                 .readValue("{\"name\": \"bonus\", \"entries\": [{\"result\": \"+T4\"}]}", TableJson.class)
                 .toModel()));
         when(tokens.save(any())).thenAnswer(saved -> saved.getArgument(0));
+        // As the cache gives a token without resources everybody sees: the campaign has none.
+        when(tokenCache.dto(any())).thenAnswer(token -> TokenDto.from(token.getArgument(0), null));
     }
 
     /** A token of the character, the only one {@link TokenRepository#findByCharacterId} finds. */

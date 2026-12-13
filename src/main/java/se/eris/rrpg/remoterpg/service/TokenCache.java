@@ -1,8 +1,14 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.springframework.stereotype.Service;
+import se.eris.rrpg.remoterpg.domain.CampaignRules;
+import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
+import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.Resource;
 import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.dto.ResourceDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.store.CampaignRows;
 import se.eris.rrpg.remoterpg.store.Kind;
@@ -22,7 +28,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * A campaign's tokens as {@link TokenDto}s, with their characters' descriptions, by map in the order they were made:
+ * A campaign's tokens as {@link TokenDto}s, with their characters' descriptions and the resources everybody sees (see
+ * {@link SheetResources#shared}), by map in the order they were made:
  * worked out once from each committed state of the campaign (see {@link PlayState}) and kept with it. Readers take them
  * from here (a board's snapshot, the sheets a player sees, the PCs on a map, the fog's recalculation); writers load
  * their {@link Token} entities. Within a transaction that changed tokens or sheets, they are as it changed them.
@@ -35,7 +42,8 @@ public class TokenCache {
     }
 
     private static final Campaign NONE = new Campaign(Map.of(), Map.of());
-    private static final Set<Kind<?>> READS = Set.of(Kinds.TOKEN, Kinds.CHARACTER_SHEET);
+    private static final Set<Kind<?>> READS = Set.of(Kinds.TOKEN, Kinds.CHARACTER_SHEET, Kinds.GAME_SESSION,
+            Kinds.CAMPAIGN_STAT);
     private static final Set<Kind<?>> SHEETS = Set.of(Kinds.CHARACTER_SHEET);
 
     private final PlayState state;
@@ -64,6 +72,21 @@ public class TokenCache {
         return onMap(sessionId, mapId).stream().filter(t -> t.id().equals(tokenId)).findFirst();
     }
 
+    /**
+     * The campaign's PC tokens whose resources everybody sees are not as last committed, as they are now, by map: those
+     * everybody gets again after the campaign's resources changed.
+     */
+    public Map<UUID, List<TokenDto>> sharedChanged(UUID sessionId) {
+        Map<UUID, TokenDto> before = new HashMap<>();
+        campaign(state.committed(sessionId)).byMap().values().forEach(list -> list.forEach(t -> before.put(t.id(), t)));
+        Map<UUID, List<TokenDto>> changed = new LinkedHashMap<>();
+        campaign(state.current(sessionId, READS)).byMap().forEach((mapId, list) -> list.stream()
+                .filter(t -> t.type() == TokenType.PC)
+                .filter(t -> before.get(t.id()) == null || !before.get(t.id()).resources().equals(t.resources()))
+                .forEach(t -> changed.computeIfAbsent(mapId, _ -> new ArrayList<>()).add(t)));
+        return changed;
+    }
+
     /** The description of a character of the campaign ("" for none). */
     public String descriptionOf(UUID sessionId, UUID characterId) {
         return descriptions(state.current(sessionId, SHEETS)).getOrDefault(characterId, "");
@@ -76,7 +99,8 @@ public class TokenCache {
     public TokenDto dto(Token token) {
         String description = token.getDescription() != null ? token.getDescription()
                 : descriptionOf(token.getSessionId(), token.getCharacterId());
-        return TokenDto.from(token, description);
+        return TokenDto.from(token, description,
+                shared(state.current(token.getSessionId(), READS), token.getType(), token.getCharacterId()));
     }
 
     private static Campaign campaign(CampaignRows rows) {
@@ -89,7 +113,8 @@ public class TokenCache {
             rows.all(Kinds.TOKEN).map(Kinds.TOKEN.toEntity())
                     .sorted(Comparator.comparing(Token::getCreatedAt).thenComparing(Token::getId))
                     .forEach(t -> byMap.computeIfAbsent(t.getMapId(), _ -> new ArrayList<>())
-                            .add(TokenDto.from(t, descriptions.getOrDefault(t.getCharacterId(), ""))));
+                            .add(TokenDto.from(t, descriptions.getOrDefault(t.getCharacterId(), ""),
+                                    shared(rows, t.getType(), t.getCharacterId()))));
             return new Campaign(frozen(byMap), descriptions);
         });
     }
@@ -108,6 +133,37 @@ public class TokenCache {
             }
             return Map.copyOf(descriptions);
         });
+    }
+
+    /** The resources everybody sees of a character, for a PC token; none for an NPC's. */
+    private static List<ResourceDto> shared(CampaignRows rows, TokenType type, UUID characterId) {
+        if (rows == null || type != TokenType.PC) {
+            return List.of();
+        }
+        Shared shared = rows.view(Shared.class, () -> sharedResources(rows));
+        return shared.bySheet().getOrDefault(characterId, shared.sheetless());
+    }
+
+    /**
+     * The resources everybody sees, worked out as a PC's: of each character with a sheet by its id, and those of a
+     * character without one.
+     */
+    private record Shared(Map<UUID, List<ResourceDto>> bySheet, List<ResourceDto> sheetless) {
+    }
+
+    private static Shared sharedResources(CampaignRows rows) {
+        CampaignRules rules = rows.all(Kinds.GAME_SESSION).map(Kinds.GAME_SESSION.toEntity())
+                .map(GameSession::getRules).findFirst().orElse(CampaignRules.DEFAULT);
+        if (rules.resources().stream().noneMatch(Resource::everyone)) {
+            return new Shared(Map.of(), List.of());
+        }
+        List<CampaignStat> stats = rows.all(Kinds.CAMPAIGN_STAT).map(Kinds.CAMPAIGN_STAT.toEntity()).toList();
+        Map<UUID, List<ResourceDto>> bySheet = new HashMap<>();
+        for (Stored stored : rows.group(Kinds.CHARACTER_SHEET, rows.campaignId())) {
+            CharacterSheet sheet = Kinds.CHARACTER_SHEET.toEntity().apply(stored);
+            bySheet.put(sheet.getCharacterId(), SheetResources.shared(rules, stats, sheet, true));
+        }
+        return new Shared(Map.copyOf(bySheet), SheetResources.shared(rules, stats, null, true));
     }
 
     /** Lists by map, none of them to be changed. */

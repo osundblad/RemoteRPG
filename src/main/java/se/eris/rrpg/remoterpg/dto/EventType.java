@@ -40,6 +40,8 @@ public enum EventType {
     STATES_CHANGED,
     HIT_POINTS_CHANGED,
     STATS_CHANGED,
+    /** The campaign's resources and rests were saved. */
+    RESOURCES_CHANGED,
     SKILLS_CHANGED,
     GEAR_CHANGED,
     /** How the campaign's character sheets are laid out changed. */

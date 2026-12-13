@@ -13,20 +13,32 @@ import java.util.UUID;
  * {@code wounds} are the hit locations (or Total HP) of its character that are hurt, while hit points are tracked.
  * {@code weapons} are the weapons its character has on. {@code darkSight} is how far it sees in the dark, in squares, and
  * {@code light} the light it carries, null for none. {@code size} is how many squares across it is (see TokenSize).
+ * {@code resources} are how much its character has of the campaign's resources that everybody sees, for a PC (none
+ * for an NPC).
  */
 public record TokenDto(UUID id, TokenType type, String label, String description, double x, double y, String color,
                        UUID ownerParticipantId, UUID imageId, int visionRadius, boolean revealed, UUID characterId,
                        double rotation, boolean acted, List<TokenStateDto> states, List<WoundDto> wounds,
-                       List<WeaponDto> weapons, int darkSight, Light light, double size) {
+                       List<WeaponDto> weapons, int darkSight, Light light, double size,
+                       List<ResourceDto> resources) {
 
     /** The token with its character's description (null: none), which tokens do not keep (see TokenCache). */
     public static TokenDto from(Token t, String description) {
+        return from(t, description, List.of());
+    }
+
+    /**
+     * The token with its character's description (null: none) and the resources everybody sees, which tokens do not
+     * keep (see TokenCache).
+     */
+    public static TokenDto from(Token t, String description, List<ResourceDto> resources) {
         description = description == null ? "" : description;
         return new TokenDto(t.getId(), t.getType(), t.getLabel(), description, t.getX(), t.getY(), t.getColor(),
                 t.getOwnerParticipantId(), t.getImageId(), t.getVisionRadius(), t.isRevealed(), t.getCharacterId(),
                 t.getRotation(), t.isActed(), t.getStates().stream().map(TokenStateDto::from).toList(),
                 t.getWounds().stream().map(WoundDto::from).toList(),
-                t.getWeapons().stream().map(WeaponDto::from).toList(), t.getDarkSight(), t.getLight(), t.getSize());
+                t.getWeapons().stream().map(WeaponDto::from).toList(), t.getDarkSight(), t.getLight(), t.getSize(),
+                List.copyOf(resources));
     }
 
     /**
@@ -40,12 +52,12 @@ public record TokenDto(UUID id, TokenType type, String label, String description
                 : states;
         return new TokenDto(id, type, label, description, x, y, color, ownerParticipantId, imageId, visionRadius,
                 revealed, null, rotation, acted, shown, wounds.stream().map(WoundDto::redacted).toList(),
-                weapons.stream().map(WeaponDto::redacted).toList(), darkSight, light, size);
+                weapons.stream().map(WeaponDto::redacted).toList(), darkSight, light, size, resources);
     }
 
     /** The token at another place and angle, as relayed during a drag or turn. */
     public TokenDto placed(double x, double y, double rotation) {
         return new TokenDto(id, type, label, description, x, y, color, ownerParticipantId, imageId, visionRadius,
-                revealed, characterId, rotation, acted, states, wounds, weapons, darkSight, light, size);
+                revealed, characterId, rotation, acted, states, wounds, weapons, darkSight, light, size, resources);
     }
 }

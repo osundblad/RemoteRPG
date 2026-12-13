@@ -107,7 +107,9 @@ public class BoardSnapshots {
                 sheetLayouts.get(sessionId).full(),
                 sheetLayouts.get(sessionId).panel(),
                 session.getRules().fields(),
-                handouts.visibleTo(actor, sessionId, asPlayers));
+                handouts.visibleTo(actor, sessionId, asPlayers),
+                session.getRules().resources(),
+                session.getRules().rests());
     }
 
     /**

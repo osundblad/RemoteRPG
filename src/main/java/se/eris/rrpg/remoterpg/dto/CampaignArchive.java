@@ -8,6 +8,9 @@ import se.eris.rrpg.remoterpg.domain.TestRules;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
+import se.eris.rrpg.remoterpg.domain.Resource;
+import se.eris.rrpg.remoterpg.domain.ResourceValue;
+import se.eris.rrpg.remoterpg.domain.Rest;
 import se.eris.rrpg.remoterpg.domain.Distances;
 import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.SheetField;
@@ -52,7 +55,9 @@ import java.util.UUID;
  * judged, missing (the defaults) from archives made before sheets could roll. {@code distances} is how long a square
  * is and how its diagonals count, missing (the defaults) from archives made before the ruler. {@code handouts} are the
  * campaign's handouts, missing (none) from archives made before handouts. {@code creatures} is the creature library,
- * missing (none) from archives made before it.
+ * missing (none) from archives made before it. {@code resources} are what the sheets spend and get back and
+ * {@code rests} the rests that bring them back, both missing (none, and the one rest "Rest") from archives made before
+ * resources.
  */
 public record CampaignArchive(
         int formatVersion,
@@ -85,7 +90,9 @@ public record CampaignArchive(
         TestRules tests,
         Distances distances,
         List<HandoutEntry> handouts,
-        List<CreatureEntry> creatures) {
+        List<CreatureEntry> creatures,
+        List<Resource> resources,
+        List<Rest> rests) {
 
     public static final int FORMAT_VERSION = 1;
 
@@ -140,12 +147,25 @@ public record CampaignArchive(
      * archives made before armor and gear. {@code table} is the name of the hit location table the character uses;
      * missing: the campaign's first. {@code weapons} is the sheet's weapons; missing from archives made before them.
      * {@code fields} are the sheet's field values by key; missing from archives made before sheets had fields.
+     * {@code resources} are how much it has of the campaign's resources by name, with its own maximum of those where
+     * each character has one; missing from archives made before resources, and when it has what they start with.
      */
     public record SheetEntry(UUID characterId, Map<String, Integer> stats, Map<String, Integer> skills,
                              Integer totalMax, Integer totalCurrent, List<LocationHpEntry> locations,
                              Map<String, Integer> experience, Map<String, Integer> heldExperience,
                              Map<String, Integer> statModifiers, Integer totalAp, List<GearEntry> gear,
-                             String table, List<GearEntry> weapons, Map<String, String> fields) {
+                             String table, List<GearEntry> weapons, Map<String, String> fields,
+                             Map<String, ResourceValue> resources) {
+
+        /** Without resources, as archives made before them. */
+        public SheetEntry(UUID characterId, Map<String, Integer> stats, Map<String, Integer> skills,
+                          Integer totalMax, Integer totalCurrent, List<LocationHpEntry> locations,
+                          Map<String, Integer> experience, Map<String, Integer> heldExperience,
+                          Map<String, Integer> statModifiers, Integer totalAp, List<GearEntry> gear,
+                          String table, List<GearEntry> weapons, Map<String, String> fields) {
+            this(characterId, stats, skills, totalMax, totalCurrent, locations, experience, heldExperience,
+                    statModifiers, totalAp, gear, table, weapons, fields, null);
+        }
     }
 
     /**

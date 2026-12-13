@@ -13,7 +13,10 @@ import se.eris.rrpg.remoterpg.domain.SkillValue;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.StatValue;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
+import se.eris.rrpg.remoterpg.domain.Resource;
+import se.eris.rrpg.remoterpg.domain.ResourceValue;
 import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TokenWeapon;
 import se.eris.rrpg.remoterpg.domain.TokenWound;
 import se.eris.rrpg.remoterpg.domain.WeaponStats;
@@ -22,6 +25,7 @@ import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.SetCurrentHpRequest;
 import se.eris.rrpg.remoterpg.dto.SetExperienceRequest;
+import se.eris.rrpg.remoterpg.dto.SetResourceRequest;
 import se.eris.rrpg.remoterpg.dto.SetStatModifierRequest;
 import se.eris.rrpg.remoterpg.dto.SheetGearRequest;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
@@ -119,17 +123,21 @@ public class CharacterSheets {
         Authorization.requireMember(actor, sessionId);
         Map<UUID, List<UUID>> byCharacter = new HashMap<>();
         Set<UUID> allowed = new HashSet<>();
+        Set<UUID> pcs = new HashSet<>();
         for (TokenDto token : tokenCache.all(sessionId)) {
             byCharacter.computeIfAbsent(token.characterId(), _ -> new ArrayList<>()).add(token.id());
             if (actor.isGm() || BoardAccess.controls(actor, token.type(), token.ownerParticipantId())) {
                 allowed.add(token.characterId());
+            }
+            if (token.type() == TokenType.PC) {
+                pcs.add(token.characterId());
             }
         }
         SheetCampaign campaign = campaigns.load(sessionId);
         return sheets.findBySessionId(sessionId).stream()
                 .filter(s -> allowed.contains(s.getCharacterId()))
                 .map(s -> projection.dto(campaign, s.getCharacterId(), byCharacter.getOrDefault(s.getCharacterId(), List.of()), s,
-                        actor.isGm()))
+                        actor.isGm(), pcs.contains(s.getCharacterId())))
                 .toList();
     }
 
@@ -214,6 +222,71 @@ public class CharacterSheets {
         sheet.setSkills(List.copyOf(skills));
         sheets.save(sheet);
         return change(sessionId, token.getCharacterId(), sheet);
+    }
+
+    /**
+     * What a change of a resource made: the sheet's change, the line to add to the Dice log for a resource everybody
+     * sees (null: none, also when nothing changed or the change takes back an earlier one), and the line of the
+     * caller's that it takes back ({@code undo}, null: none).
+     */
+    public record ResourceSet(Change change, ResourceLine line, UUID undo) {
+    }
+
+    /**
+     * A Dice log line of a resource change: about the token, by its character's PC (else {@code hidden}, the GM's
+     * only), from how much to how much; {@code key} tells which changes go on one line.
+     */
+    public record ResourceLine(UUID tokenId, boolean hidden, String key, int from, int to, String token,
+                               String resource) {
+
+        /** What the line says, from how much there was before to how much there is after. */
+        public String text(int before, int after) {
+            return "%s · %s %d → %d".formatted(token, resource, before, after);
+        }
+    }
+
+    /**
+     * Sets how much of one of the campaign's resources a token's character has, or adds to it. It stays 0 or up; a
+     * player's change of their own PC stops at the maximum (keeping what the GM gave beyond it), the GM's at
+     * {@link Resource#MOST}, and so does the change that takes back the caller's earlier one. A PC without a sheet
+     * gets one.
+     */
+    public ResourceSet setResource(ParticipantPrincipal actor, UUID sessionId, UUID tokenId,
+                                   SetResourceRequest request) {
+        Token token = accessible(actor, sessionId, tokenId);
+        if (request == null || request.resourceId() == null) {
+            throw Errors.badRequest("The resource is required");
+        }
+        if ((request.value() == null) == (request.add() == null)) {
+            throw Errors.badRequest("Give either how much there is or how much to add");
+        }
+        SheetCampaign campaign = campaigns.load(sessionId);
+        Resource resource = SheetResources.find(campaign.rules(), request.resourceId())
+                .orElseThrow(() -> Errors.badRequest("The campaign has no such resource"));
+        UUID characterId = token.getCharacterId();
+        boolean pc = SheetProjection.isPc(tokens.findByCharacterId(sessionId, characterId));
+        CharacterSheet sheet = sheets.findIn(sessionId, characterId)
+                .orElseGet(() -> new CharacterSheet(characterId, sessionId));
+        if (!SheetResources.has(resource, sheet, pc)) {
+            throw Errors.badRequest(token.getLabel() + " has no " + resource.name());
+        }
+        Integer max = SheetResources.maxOf(resource, sheet,
+                () -> DerivedValues.variables(campaign.stats(), campaign.rules().fields(), sheet)).value();
+        int before = SheetResources.currentOf(resource, sheet, max);
+        long wanted = request.value() != null ? (long) request.value() : (long) before + request.add();
+        boolean capped = !actor.isGm() && request.undo() == null && max != null;
+        int after = Math.clamp(wanted, 0, capped ? Math.max(max, before) : Resource.MOST);
+        Map<UUID, ResourceValue> values = new HashMap<>(sheet.getResources());
+        ResourceValue kept = values.get(resource.id());
+        values.put(resource.id(), new ResourceValue(after, kept == null ? null : kept.max()));
+        sheet.setResources(values);
+        sheets.save(sheet);
+        Change change = projection.change(campaign, characterId, sheet, false);
+        ResourceLine line = resource.everyone() && after != before && request.undo() == null
+                ? new ResourceLine(tokenId, !pc, characterId + "/" + resource.id(), before, after, token.getLabel(),
+                resource.name())
+                : null;
+        return new ResourceSet(change, line, request.undo());
     }
 
     /**

@@ -7,6 +7,7 @@ import lombok.Setter;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -77,6 +78,18 @@ public class CharacterSheet {
 
     public void setDescription(String description) {
         data = data.withDescription(description == null ? "" : description);
+    }
+
+    /**
+     * How much of the campaign's resources it has, by resource id (kept in {@link #getData() data}); replaced as a
+     * whole when one changes.
+     */
+    public Map<UUID, ResourceValue> getResources() {
+        return data.resources();
+    }
+
+    public void setResources(Map<UUID, ResourceValue> resources) {
+        data = data.withResources(resources);
     }
 
     private List<LocationHp> locations = new ArrayList<>();

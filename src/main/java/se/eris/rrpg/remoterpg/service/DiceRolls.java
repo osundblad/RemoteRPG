@@ -14,15 +14,18 @@ import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.BiFunction;
 import java.util.function.IntUnaryOperator;
 
 /**
@@ -37,12 +40,16 @@ public class DiceRolls {
     static final int MAX_LOG = 200;
     /** The longest label a roll may have. */
     static final int MAX_LABEL = 80;
+    /** How soon a participant's next change of the same thing goes on the line of the last (see {@link #note}). */
+    static final Duration NOTE_JOIN = Duration.ofSeconds(10);
 
     private final ParticipantRepository participants;
     private final GameMapRepository maps;
     private final DiceRollLogRepository kept;
     private final IntUnaryOperator random;
     private final ConcurrentMap<UUID, Deque<RollDto>> logs = new ConcurrentHashMap<>();
+    /** By campaign, the line of its log that another change can go on (see {@link #note}). */
+    private final ConcurrentMap<UUID, Joinable> joinable = new ConcurrentHashMap<>();
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
 
@@ -138,7 +145,8 @@ public class DiceRolls {
                 RollDto roll = rolls.get(i);
                 if (roll.id().equals(id) && roll.hidden() && !roll.preview()) {
                     shown = new RollDto(roll.id(), roll.participantId(), roll.name(), roll.notation(),
-                            roll.results(), false, roll.at(), roll.pcs(), false, roll.label(), roll.tokenId());
+                            roll.results(), false, roll.at(), roll.pcs(), false, roll.label(), roll.tokenId(),
+                            roll.note(), roll.undone());
                     rolls.set(i, shown);
                     log.clear();
                     log.addAll(rolls);
@@ -151,6 +159,113 @@ public class DiceRolls {
         }
         kept.update(sessionId, shown);
         return shown;
+    }
+
+    /**
+     * Adds a line that is no roll to the campaign's log, such as a change of a resource everybody sees, once the change
+     * it tells of is saved; the line as it is now. When the log's last line is one with the same {@code key} (not
+     * null) that the same participant added less than {@link #NOTE_JOIN} ago, and that is not undone, the change goes
+     * on that line instead: {@code text} is given how much there was before the first of them, rather than before this
+     * one ({@code from}), and the line keeps its id.
+     *
+     * @param text what the line says, from how much there was before to how much there is after
+     */
+    public NoteLine note(UUID sessionId, Noted noted, String key, int from, int to,
+                         BiFunction<Integer, Integer, String> text) {
+        String name = participants.findById(noted.participantId()).map(Participant::getDisplayName).orElse("?");
+        Deque<RollDto> log = logOf(sessionId);
+        RollDto line;
+        int start = from;
+        boolean joined = false;
+        synchronized (log) {
+            Joinable last = joinable.get(sessionId);
+            RollDto previous = log.peekLast();
+            Instant now = Instant.now();
+            if (key != null && last != null && previous != null && previous.id().equals(last.id())
+                    && !previous.undone() && last.key().equals(key)
+                    && previous.participantId().equals(noted.participantId())
+                    && Duration.between(last.at(), now).compareTo(NOTE_JOIN) < 0) {
+                start = last.from();
+                line = withNote(previous, text.apply(start, to), false);
+                log.removeLast();
+                log.addLast(line);
+                joinable.put(sessionId, new Joinable(line.id(), key, last.from(), now));
+                joined = true;
+            } else {
+                line = new RollDto(noted.id() == null ? UUID.randomUUID() : noted.id(), noted.participantId(), name,
+                        "", List.of(), noted.hidden(), now, noted.pcs(), false, null, noted.tokenId(),
+                        text.apply(from, to), false);
+                add(log, line);
+                if (key == null) {
+                    joinable.remove(sessionId);
+                } else {
+                    joinable.put(sessionId, new Joinable(line.id(), key, from, now));
+                }
+            }
+        }
+        if (joined) {
+            kept.update(sessionId, line);
+        } else {
+            kept.insert(sessionId, line);
+        }
+        return new NoteLine(line, start);
+    }
+
+    /**
+     * Who a line that is no roll is by and for (see {@link #note}): a participant, about a token (null: none) or the
+     * PCs in {@code pcs}, seen by everybody unless {@code hidden}; with its {@code id}, or a new one for null.
+     */
+    public record Noted(UUID id, UUID participantId, UUID tokenId, boolean hidden, List<RollDto.PcRoll> pcs) {
+
+        /** A new line by a participant about a token, seen by everybody unless {@code hidden}. */
+        public Noted(UUID participantId, UUID tokenId, boolean hidden) {
+            this(null, participantId, tokenId, hidden, List.of());
+        }
+    }
+
+    /** A line {@link #note} added or changed, and how much there was before the first change on it. */
+    public record NoteLine(RollDto roll, int from) {
+    }
+
+    /**
+     * Strikes through a line that is no roll ({@link #note}), as what it tells of was taken back by the one who made
+     * it; the line as it is now, or empty when the log no longer has such a line of theirs (or it is struck through).
+     */
+    public Optional<RollDto> undo(UUID sessionId, UUID participantId, UUID id) {
+        Deque<RollDto> log = logOf(sessionId);
+        RollDto undone = null;
+        synchronized (log) {
+            List<RollDto> lines = new ArrayList<>(log);
+            for (int i = 0; i < lines.size(); i++) {
+                RollDto line = lines.get(i);
+                if (line.id().equals(id) && line.note() != null && !line.undone()
+                        && line.participantId().equals(participantId)) {
+                    undone = withNote(line, line.note(), true);
+                    lines.set(i, undone);
+                    log.clear();
+                    log.addAll(lines);
+                    break;
+                }
+            }
+            Joinable last = joinable.get(sessionId);
+            if (last != null && last.id().equals(id)) {
+                joinable.remove(sessionId);
+            }
+        }
+        if (undone == null) {
+            return Optional.empty();
+        }
+        kept.update(sessionId, undone);
+        return Optional.of(undone);
+    }
+
+    private static RollDto withNote(RollDto line, String note, boolean undone) {
+        return new RollDto(line.id(), line.participantId(), line.name(), line.notation(), line.results(),
+                line.hidden(), line.at(), line.pcs(), line.preview(), line.label(), line.tokenId(), note, undone);
+    }
+
+    /** The log's last line, while another change can go on it (see {@link #note}): how much there was before it. */
+    private record Joinable(UUID id, String key, int from, Instant at) {
     }
 
     /** The campaign's log in memory: read from the database the first time it is needed (after a restart). */
@@ -216,5 +331,6 @@ public class DiceRolls {
      */
     public void forget(UUID sessionId) {
         logs.remove(sessionId);
+        joinable.remove(sessionId);
     }
 }

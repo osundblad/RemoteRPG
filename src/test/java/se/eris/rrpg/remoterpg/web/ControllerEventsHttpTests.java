@@ -20,6 +20,7 @@ import se.eris.rrpg.remoterpg.BrokerMessageRecorder;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.ImageType;
+import se.eris.rrpg.remoterpg.domain.Resource;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
@@ -226,6 +227,11 @@ class ControllerEventsHttpTests {
                         Map.of("gear", List.of(new GearDto(null, "Rope", null, null, null, null)))),
                         EventType.GEAR_CHANGED,
                         (event, _, _) -> assertThat(event.gear()).extracting(GearDto::name).containsExactly("Rope")),
+                new Case("resources", c -> json(MockMvcRequestBuilders.put(c.path("/resources")),
+                        Map.of("resources", List.of(Map.of("name", "Luck", "max", 3)),
+                                "rests", List.of(Map.of("name", "Rest")))), EventType.RESOURCES_CHANGED,
+                        (event, _, _) -> assertThat(event.resources()).extracting(Resource::name)
+                                .containsExactly("Luck")),
                 new Case("upload a sheet", c -> json(MockMvcRequestBuilders.put(c.sheet("")),
                         Dtos.sheetInput(Map.of(), Map.of("Climb", 40), null)), EventType.SHEET_CHANGED,
                         (event, c, _) -> assertThat(heroSheet(event, c).skills())

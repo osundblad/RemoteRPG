@@ -3,6 +3,8 @@ package se.eris.rrpg.remoterpg.dto;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Builder;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
+import se.eris.rrpg.remoterpg.domain.Resource;
+import se.eris.rrpg.remoterpg.domain.Rest;
 import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 
@@ -19,7 +21,8 @@ import java.util.UUID;
  * {@code fields} its attributes), {@code skills} its
  * new list of skills (and {@code trackExperience} whether PCs/NPCs collect experience in them), {@code gear} its
  * library of gear, {@code sheetLayout} how its sheets are laid out (null: the default) and
- * {@code sheetPanelLayout} its Sheet panel (null: as the full sheet). {@code roll} is a roll of
+ * {@code sheetPanelLayout} its Sheet panel (null: as the full sheet). {@code resources} are its resources and
+ * {@code rests} its rests, which bring them back. {@code roll} is a roll of
  * the dice; a hidden one goes only to the GM and the roller.
  * {@code combat} is the fight on the map, null once it is over; the players get what they may know of it.
  * {@code combatLog} are lines added to its log, and {@code statesEnded} the states that ran out on the map's tokens.
@@ -48,6 +51,7 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                          List<StateEndedDto> statesEnded,
                          String sessionName, SheetLayoutNode sheetLayout,
                          SheetLayoutNode sheetPanelLayout, HandoutDto handout, UUID handoutId,
+                         List<Resource> resources, List<Rest> rests,
                          @JsonIgnore boolean playersKnew, @JsonIgnore List<Private> privately) {
 
     /**
@@ -332,6 +336,11 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                 .tablesProjectIds(tablesProjectIds)
                 .fields(fields)
                 .build();
+    }
+
+    /** The campaign's resources and rests were saved. */
+    public static BoardEvent resourcesChanged(List<Resource> resources, List<Rest> rests) {
+        return of(EventType.RESOURCES_CHANGED, null).resources(resources).rests(rests).build();
     }
 
     /** The campaign's list of skills was saved. */
