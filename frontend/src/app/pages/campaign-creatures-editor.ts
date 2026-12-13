@@ -454,11 +454,11 @@ let nextKey = 0;
             <button
               type="button"
               class="small"
-              title="Keep this NPC in the library as a creature with these values, the same each time (Save keeps it)"
+              title="Add this NPC to the campaign's creatures with these values, the same each time (Save keeps it)"
               [disabled]="room() <= 0"
               (click)="keepSample(s, form)"
             >
-              <app-icon name="creatures" [size]="14" /> Save this one to library
+              <app-icon name="creatures" [size]="14" /> Add this one to campaign
             </button>
           }
         }
@@ -565,16 +565,16 @@ let nextKey = 0;
 
     @if (copying(); as c) {
       <app-modal
-        [heading]="'Replace ' + c.existing.name + ' in the library?'"
+        [heading]="'Replace ' + c.existing.name + ' in the campaign?'"
         (cancelled)="copying.set(null)"
       >
         <p class="message">
-          The library already has a creature named {{ c.existing.name }}. Replace its form with
+          The campaign already has a creature named {{ c.existing.name }}. Replace its form with
           {{ c.form.label }}, or copy it under another name.
         </p>
         @if (c.naming) {
           <label class="field"
-            >Name in the library
+            >Name in the campaign
             <input
               [attr.maxlength]="maxName"
               [value]="c.name"
@@ -1044,7 +1044,7 @@ export class CampaignCreaturesEditor {
     } as Token;
   }
 
-  /** Keeps a table project's sample in the library as a creature with its values, without dice; Save keeps it. */
+  /** Adds a table project's sample to the campaign's creatures, with its values, without dice; Save keeps it. */
   protected keepSample(sample: Sample, form: NpcForm): void {
     const parts = formParts(sample.text);
     this.addRow({

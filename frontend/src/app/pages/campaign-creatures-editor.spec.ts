@@ -764,7 +764,7 @@ describe('CampaignCreaturesEditor', () => {
       const made = await withForms([chief]);
       const { root, library, names, button, settle, type } = made;
       await copyForm(made, 'orch normal');
-      expect(root.querySelector('app-modal h2')?.textContent).toBe('Replace orch in the library?');
+      expect(root.querySelector('app-modal h2')?.textContent).toBe('Replace orch in the campaign?');
       button('Copy as…')!.click();
       await settle();
       const name = root.querySelector('app-modal input') as HTMLInputElement;
@@ -803,7 +803,7 @@ describe('CampaignCreaturesEditor', () => {
       await openForm(made, 'orch normal');
       button('Roll again')!.click();
       await settle();
-      button('Save this one to library')!.click();
+      button('Add this one to campaign')!.click();
       await settle();
       expect(names()).toEqual(['Orc', 'Wolf', 'Orch']);
       button('Save')!.click();
@@ -827,7 +827,7 @@ describe('CampaignCreaturesEditor', () => {
       expect(alert?.querySelector('a')?.getAttribute('href')).toBe(
         '/generator/p1?open=orch%20ledare.yaml',
       );
-      expect(made.button('Save this one to library')).toBeUndefined();
+      expect(made.button('Add this one to campaign')).toBeUndefined();
     });
 
     it('copies the form an uploaded file of before names, found in the linked projects by its name', async () => {
