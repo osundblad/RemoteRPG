@@ -386,6 +386,10 @@ describe('templateShape', () => {
   it('is a circle sector for a cone: from its point, at the campaign’s angle', () => {
     for (const [rules, half] of [
       [EACH, Math.atan(0.5)],
+      [{ ...EACH, coneDegrees: 15 }, Math.PI / 24],
+      [{ ...EACH, coneDegrees: 30 }, Math.PI / 12],
+      [{ ...EACH, coneDegrees: 45 }, Math.PI / 8],
+      [{ ...EACH, coneDegrees: 60 }, Math.PI / 6],
       [{ ...EACH, coneDegrees: 90 }, Math.PI / 4],
     ] as const) {
       const [apex, ...arc] = templateShape(

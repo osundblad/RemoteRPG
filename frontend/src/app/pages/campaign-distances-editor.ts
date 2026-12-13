@@ -4,7 +4,7 @@ import { SquareScaleFields } from '../board/square-scale-fields';
 import { squareProblem } from '../core/distances-file';
 import { BoardStore } from '../core/board.store';
 import { CampaignCommands } from '../core/commands/campaign-commands';
-import { Cones, Diagonals, Distances, SquareScale } from '../core/models';
+import { CONE_ANGLES, Cones, Diagonals, Distances, SquareScale } from '../core/models';
 import { SaveBar } from '../ui/save-bar';
 import { SaveRun } from '../ui/save-run';
 import { SegmentedControl, SegmentOption } from '../ui/segmented-control';
@@ -14,39 +14,39 @@ import { CampaignDraft } from './campaign-draft';
 export const DIAGONAL_CHOICES: readonly SegmentOption<Diagonals>[] = [
   {
     value: 'EACH_COUNTS_ONE',
-    label: 'Each diagonal counts 1',
-    text: 'Each counts 1',
+    label: 'Diagonals 1: each counts 1',
+    text: '1',
     title: 'Each diagonal step counts as one square, as most grid games count (D&D 5e, Dragonbane)',
   },
   {
     value: 'ALTERNATE',
-    label: 'Diagonals alternate 1, 2, 1',
-    text: 'Alternate 1, 2, 1',
+    label: 'Diagonals 1 2 1...: alternate',
+    text: '1 2 1...',
     title: 'Every other diagonal step counts as two squares (D&D 3.5, Pathfinder)',
   },
   {
     value: 'TRUE_DISTANCE',
-    label: 'True distance',
-    text: 'True distance',
+    label: 'Diagonals exact: true distance',
+    text: 'exact',
     title: 'As far as it really is: a diagonal step is about 1.4 squares',
   },
 ];
 
-/** How wide a cone template may be, as the Distances section offers them. */
-export const CONE_CHOICES: readonly SegmentOption<Cones>[] = [
-  {
-    value: 'DEGREES_53',
-    label: 'Cones of 53°',
-    text: '53°',
-    title: 'As wide as it is long (D&D 5e)',
-  },
-  {
-    value: 'DEGREES_90',
-    label: 'Cones of 90°',
-    text: '90°',
-    title: 'A quarter of a circle (D&D 3.5, Pathfinder)',
-  },
-];
+/** What hovering a cone's angle adds, for the angles that some game uses. */
+const CONE_TITLES: Partial<Record<Cones, string>> = {
+  DEGREES_53: 'As wide as it is long (D&D 5e)',
+  DEGREES_90: 'A quarter of a circle (D&D 3.5, Pathfinder)',
+};
+
+/** How wide a cone template may be, as the Distances section offers them: narrowest first. */
+export const CONE_CHOICES: readonly SegmentOption<Cones>[] = (
+  Object.entries(CONE_ANGLES) as [Cones, number][]
+).map(([value, degrees]) => ({
+  value,
+  label: `Cones of ${degrees}°`,
+  text: `${degrees}°`,
+  title: CONE_TITLES[value] ?? `${degrees}° wide at the tip`,
+}));
 
 /** What a saved draft sends: the unit trimmed. */
 function cleaned(distances: Distances): Distances {
@@ -118,6 +118,14 @@ function cleaned(distances: Distances): Distances {
       align-items: center;
       gap: var(--space-sm);
       flex-wrap: wrap;
+    }
+
+    /*
+     * Both rows equally wide, narrower in a narrow window: on its own a control is only as wide as its first choice's
+     * words times its choices, and "1" leaves no room for "1 2 1...".
+     */
+    app-segmented-control {
+      flex: 0 1 18rem;
     }
   `,
 })

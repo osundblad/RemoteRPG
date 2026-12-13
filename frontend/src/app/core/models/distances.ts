@@ -15,8 +15,22 @@ export interface SquareScale {
  */
 export type Diagonals = 'EACH_COUNTS_ONE' | 'ALTERNATE' | 'TRUE_DISTANCE';
 
-/** How wide a cone template is: as wide as it is long (D&D 5e, about 53°), or a quarter circle (D&D 3.5). */
-export type Cones = 'DEGREES_53' | 'DEGREES_90';
+/**
+ * How wide a cone template is, its angle at the tip: 15°, 30°, 45°, as wide as it is long (D&D 5e, about 53°), 60°, or a
+ * quarter circle (D&D 3.5).
+ */
+export type Cones =
+  'DEGREES_15' | 'DEGREES_30' | 'DEGREES_45' | 'DEGREES_53' | 'DEGREES_60' | 'DEGREES_90';
+
+/** Each cone's angle in degrees, narrowest first. */
+export const CONE_ANGLES: Readonly<Record<Cones, number>> = {
+  DEGREES_15: 15,
+  DEGREES_30: 30,
+  DEGREES_45: 45,
+  DEGREES_53: 53,
+  DEGREES_60: 60,
+  DEGREES_90: 90,
+};
 
 /**
  * How a campaign counts distances: the length of a square, unless a map has its own, how diagonals count, and how wide
@@ -40,7 +54,7 @@ export const DEFAULT_DISTANCES: Distances = {
 
 /** A cone's angle in degrees. */
 export function coneDegrees(cones: Cones): number {
-  return cones === 'DEGREES_90' ? 90 : 53;
+  return CONE_ANGLES[cones];
 }
 
 /** The units offered for a square, in the order shown; any other short word may be typed. */

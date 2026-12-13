@@ -3,9 +3,11 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.Distances;
 import se.eris.rrpg.remoterpg.domain.SquareScale;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
@@ -110,6 +112,19 @@ class DistanceTests {
         // A blank unit counts the squares.
         assertThat(boardSettings.updateDistances(gm, sessionId, new Distances(new SquareScale(1.0, " "), null, null))
                 .settings().distances().square().unit()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(Distances.Cones.class)
+    void everyConeWidth_isSavedForEverybody_andStoredByItsName(Distances.Cones cones) {
+        Distances distances = new Distances(null, null, cones);
+
+        assertThat(boardSettings.updateDistances(gm, sessionId, distances).settings().distances().cones())
+                .isEqualTo(cones);
+        assertThat(board(snapshots, player, sessionId).settings().distances().cones()).isEqualTo(cones);
+        String stored = JsonColumn.RULES.write(CampaignRules.DEFAULT.withDistances(distances));
+        assertThat(stored).contains("\"" + cones.name() + "\"");
+        assertThat(JsonColumn.RULES.read(stored).distances().cones()).isEqualTo(cones);
     }
 
     @ParameterizedTest

@@ -29,10 +29,18 @@ public record Distances(SquareScale square, Diagonals diagonals, Cones cones) {
         TRUE_DISTANCE
     }
 
-    /** How wide a cone template is, at its end. */
+    /** How wide a cone template is: its angle at the tip. */
     public enum Cones {
+        /** A narrow beam, 15°. */
+        DEGREES_15,
+        /** 30°. */
+        DEGREES_30,
+        /** An eighth of a circle, 45°. */
+        DEGREES_45,
         /** As wide as it is long (D&amp;D 5E): about 53°. */
         DEGREES_53,
+        /** 60°, a sixth of a circle. */
+        DEGREES_60,
         /** A quarter of a circle (D&amp;D 3.5, Pathfinder). */
         DEGREES_90
     }
