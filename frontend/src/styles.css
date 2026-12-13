@@ -432,8 +432,8 @@ fieldset {
   box-shadow: var(--shadow-popover);
 }
 
-/* A notice over the board, in a .floating box: a line of words with the buttons that answer it (a player joining,
-   whose turn it is, a state that ended). The component places it. */
+/* A card in the row at the top of the board, in a .floating box: a line of words with the buttons that answer it (a
+   player joining, whose turn it is, Discord posts that stopped). Notices of what was just done are ui/notices. */
 .board-notice {
   display: flex;
   align-items: center;

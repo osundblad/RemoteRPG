@@ -13,6 +13,7 @@ import { SaveBar } from '../ui/save-bar';
 import { sameJson } from '../core/same-json';
 import { SaveRun } from '../ui/save-run';
 import { valueOf } from '../ui/dom-events';
+import { NoticeService } from '../ui/notices';
 
 /**
  * GM: the campaign's library of gear (armor, items, effects) and weapons: what each piece changes while it is on, and
@@ -86,9 +87,6 @@ import { valueOf } from '../ui/dom-events';
         Upload weapons
       </button>
     </app-gear-editor>
-    @if (notice(); as text) {
-      <p class="hint notice" role="status">{{ text }}</p>
-    }
     <app-save-bar
       [dirty]="dirty()"
       [run]="saveRun"
@@ -117,9 +115,6 @@ import { valueOf } from '../ui/dom-events';
     }
     .hint {
       margin: 0 0 var(--space-sm);
-    }
-    .hint.notice {
-      margin: var(--space-sm) 0 0;
     }
     app-save-bar {
       margin-top: 0.6rem;
@@ -163,14 +158,13 @@ export class CampaignGearEditor {
 
   /** Shows only the gear and weapons whose name, damage or skill has this in it. */
   protected readonly query = signal('');
-  /** What the last upload did, or null. */
-  protected readonly notice = signal<string | null>(null);
+  /** What an upload did, told in a notice: a warning when something was left out. */
+  private readonly notices = inject(NoticeService);
 
   protected revert(): void {
     this.draft.set(this.storedGear().map(copy));
     this.weaponsDraft.set(this.storedWeapons().map(copy));
     this.saveRun.error.set(null);
-    this.notice.set(null);
   }
 
   /**
@@ -231,7 +225,8 @@ export class CampaignGearEditor {
     this.weaponsDraft.set(merge(this.weaponsDraft(), this.draft(), 'gear', read.weapons));
     const names = files.map((f) => f.name).join(', ');
     const left = ignored.length ? ` Left out: ${ignored.join(', ')}.` : '';
-    this.notice.set(
+    this.notices.show(
+      ignored.length ? 'warning' : added || replaced ? 'success' : 'info',
       added || replaced
         ? `${added} added and ${replaced} replaced from ${names}; Save keeps them.${left}`
         : `Nothing to add from ${names}.${left}`,

@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { Observable, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { provideBoardStore } from '../../testing/board-store';
+import { boardErrors, provideBoardStore } from '../../testing/board-store';
 import { MAX_ROLLS } from '../core/generator';
 import {
   GeneratorFormSummary,
@@ -51,8 +51,7 @@ function render(
   };
   const board = {
     activeMap: signal<MapState | null>(town),
-    lastError: signal<string | null>(null),
-    dismissError: vi.fn(() => board.lastError.set(null)),
+    ...boardErrors(),
     addToken: vi.fn(),
     addObject: vi.fn(),
   };
@@ -354,11 +353,11 @@ describe('GeneratorRollPanel', () => {
 
     it("says the server's words instead when it refuses, forgetting what it said before", async () => {
       const { fixture, root, board, click } = await rolled(chest);
-      board.lastError.set('An old error');
+      board.latestError.set({ text: 'An old error' });
       click('Add to Map');
       expect(root.querySelector('[role=alert]')).toBeNull();
 
-      board.lastError.set('Too many objects');
+      board.latestError.set({ text: 'Too many objects' });
       fixture.detectChanges();
       expect(root.querySelector('[role=alert]')?.textContent).toBe('Too many objects');
       expect(root.querySelector('[role=status]')).toBeNull();

@@ -4,7 +4,7 @@ import { signal } from '@angular/core';
 import { of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardActions } from '../../../testing/board-actions';
-import { provideBoardStore } from '../../../testing/board-store';
+import { boardErrors, provideBoardStore } from '../../../testing/board-store';
 import { GeneratorApiService } from '../../core/generator-api.service';
 import { attributeLines } from '../../core/generator';
 import { PendingNewOnMap } from '../../core/pending-new-on-map';
@@ -28,7 +28,7 @@ describe('TableRoller', () => {
     const rollForm = vi.fn(() => of(['name: Grishak\nSTR: 14']));
     TestBed.configureTestingModule({
       providers: [
-        ...provideBoardStore({ activeMap: map, lastError: signal(null) }),
+        ...provideBoardStore({ activeMap: map, ...boardErrors() }),
         {
           provide: GeneratorApiService,
           useValue: {

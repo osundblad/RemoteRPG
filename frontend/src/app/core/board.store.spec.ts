@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 
 import { BoardSocketService, ConnectionState, SocketHandlers } from './board-socket.service';
-import { BoardStore, OTHERS_DRAG_MS, STATE_ENDED_MS } from './board.store';
+import { BoardStore, OTHERS_DRAG_MS } from './board.store';
+import { NoticeService } from '../ui/notices';
+import { NOTICE_ERROR_MS, NOTICE_SHOWN_MS } from './notice-time';
 import { CampaignCommands } from './commands/campaign-commands';
 import { DrawingCommands } from './commands/drawing-commands';
 import { MapCommands } from './commands/map-commands';
@@ -78,7 +80,7 @@ function setup(board: () => Observable<BoardSnapshot>, me: SessionInfo = gm) {
       return true;
     },
   };
-  const api = { board: vi.fn(board) };
+  const api = { board: vi.fn(board), me: vi.fn(() => of(me)) };
   TestBed.configureTestingModule({
     providers: [{ provide: BoardSocketService, useValue: socket }, ...provideApi(api)],
   });
@@ -94,6 +96,8 @@ function setup(board: () => Observable<BoardSnapshot>, me: SessionInfo = gm) {
   const playersEvent = (e: Partial<BoardEvent>) => handlers.onEvent(e as BoardEvent, 'players');
   /** The server rejected a command, e.g. a move the viewer may not make. */
   const error = (message: string) => handlers.onError({ status: 400, message });
+  /** The server refused the board itself, e.g. as the viewer's campaign login was logged out. */
+  const refused = (message: string) => handlers.onRefused(message);
   return {
     store,
     api,
@@ -102,6 +106,7 @@ function setup(board: () => Observable<BoardSnapshot>, me: SessionInfo = gm) {
     event,
     playersEvent,
     error,
+    refused,
     campaignCommands: TestBed.inject(CampaignCommands),
     drawingCommands: TestBed.inject(DrawingCommands),
     mapCommands: TestBed.inject(MapCommands),
@@ -111,6 +116,13 @@ function setup(board: () => Observable<BoardSnapshot>, me: SessionInfo = gm) {
     tokenCommands: TestBed.inject(TokenCommands),
     wallCommands: TestBed.inject(WallCommands),
   };
+}
+
+/** What was told in notices, kind and words. */
+function told(): string[] {
+  return TestBed.inject(NoticeService)
+    .notices()
+    .map((n) => `${n.kind}: ${n.text}`);
 }
 
 describe('BoardStore', () => {
@@ -347,20 +359,21 @@ describe('BoardStore', () => {
       const { store, socket, connected, mapCommands } = setup(() => of(snapshot('m1')));
       await connected();
       mapCommands.addMap('Cellar');
-      expect(store.lastError()).toBeNull();
+      expect(told()).toEqual([]);
 
       socket.offline = true;
       mapCommands.addMap('Attic');
-      expect(store.lastError()).toContain('not saved');
-      expect(store.errorStays()).toBe(false); // an ordinary message, which goes by itself
+      expect(told()).toEqual([expect.stringMatching(/^error: .*not saved/)]);
+      expect(store.latestError()?.text).toContain('not saved');
+      expect(store.stayingError()).toBeNull(); // an ordinary message, which goes by itself
     });
 
     it('keeps quiet about the heartbeat', async () => {
-      const { store, socket, connected } = setup(() => of(snapshot('m1')));
+      const { socket, connected } = setup(() => of(snapshot('m1')));
       await connected();
       socket.offline = true;
       vi.advanceTimersByTime(60_000);
-      expect(store.lastError()).toBeNull();
+      expect(told()).toEqual([]);
     });
   });
 
@@ -378,7 +391,7 @@ describe('BoardStore', () => {
       } as unknown as BoardSnapshot);
 
     it('tells of a state over on the shown map for a while', async () => {
-      const { store, connected, event } = setup(withOrc);
+      const { connected, event } = setup(withOrc);
       await connected();
       event({
         type: 'STATES_ENDED',
@@ -386,20 +399,53 @@ describe('BoardStore', () => {
         statesEnded: [{ tokenId: 'orc', stateId: 'st' }],
       });
 
-      expect(store.statesEnded().map((n) => n.text)).toEqual(['Stunned is over: Orc 2']);
-      vi.advanceTimersByTime(STATE_ENDED_MS);
-      expect(store.statesEnded()).toEqual([]);
+      expect(told()).toEqual(['info: Stunned is over: Orc 2']);
+      vi.advanceTimersByTime(NOTICE_SHOWN_MS);
+      expect(told()).toEqual([]);
+    });
+
+    it('tells the states over at once in one notice per state, naming all their tokens', async () => {
+      const { connected, event } = setup(() =>
+        of({
+          ...snapshot('m1'),
+          states: [
+            { id: 'st', name: 'Stunned', icon: 'stunned', hasDuration: true, mayAct: false },
+            { id: 'pr', name: 'Prone', icon: 'prone', hasDuration: true, mayAct: true },
+          ],
+          maps: [
+            {
+              ...snapshot('m1').maps[0],
+              tokens: [
+                { id: 'orc', label: 'Orc 2', type: 'NPC' },
+                { id: 'orc3', label: 'Orc 3', type: 'NPC' },
+              ],
+            },
+          ],
+        } as unknown as BoardSnapshot),
+      );
+      await connected();
+      event({
+        type: 'STATES_ENDED',
+        mapId: 'm1',
+        statesEnded: [
+          { tokenId: 'orc', stateId: 'st' },
+          { tokenId: 'orc3', stateId: 'st' },
+          { tokenId: 'orc', stateId: 'pr' },
+        ],
+      });
+
+      expect(told()).toEqual(['info: Stunned is over: Orc 2, Orc 3', 'info: Prone is over: Orc 2']);
     });
 
     it('says nothing of another map', async () => {
-      const { store, connected, event } = setup(withOrc);
+      const { connected, event } = setup(withOrc);
       await connected();
       event({
         type: 'STATES_ENDED',
         mapId: 'm2',
         statesEnded: [{ tokenId: 'orc', stateId: 'st' }],
       });
-      expect(store.statesEnded()).toEqual([]);
+      expect(told()).toEqual([]);
     });
   });
 
@@ -646,8 +692,8 @@ describe('BoardStore', () => {
 
       await connected();
       expect(store.board()).toBeNull();
-      expect(store.lastError()).toContain('Trying again');
-      expect(store.errorStays()).toBe(true); // waits for Dismiss while the board cannot be loaded
+      expect(store.stayingError()).toContain('Trying again'); // waits for Dismiss while the board cannot be loaded
+      expect(told()).toEqual([]);
 
       await vi.advanceTimersByTimeAsync(1000);
       expect(api.board).toHaveBeenCalledTimes(2);
@@ -656,6 +702,50 @@ describe('BoardStore', () => {
       await vi.advanceTimersByTimeAsync(1);
       expect(api.board).toHaveBeenCalledTimes(3);
       expect(store.board()?.maps.map((m) => m.id)).toEqual(['m1']);
+      expect(store.stayingError()).toBeNull(); // loaded now
+    });
+
+    it('keeps the error that stays while ordinary errors come and go, until dismissed', async () => {
+      const { store, connected, error } = setup(() =>
+        throwError(() => new HttpErrorResponse({ status: 403 })),
+      );
+      await connected();
+      expect(store.stayingError()).toBe('Could not load the board.');
+
+      error('That token is not yours to move.');
+      expect(told()).toEqual(['error: That token is not yours to move.']);
+      vi.advanceTimersByTime(NOTICE_ERROR_MS);
+      expect(told()).toEqual([]);
+      expect(store.stayingError()).toBe('Could not load the board.');
+
+      store.dismissStayingError();
+      expect(store.stayingError()).toBeNull();
+    });
+
+    it('tells the viewer no longer in the campaign so until dismissed, even as a load under way ends', async () => {
+      const { store, api, connected, refused, error } = setup(() =>
+        of(snapshot('m1')).pipe(delay(100)),
+      );
+      api.me.mockReturnValue(of({ ...gm, sessionId: 'another' }));
+      await connected();
+
+      await refused('Not a member of this campaign.');
+      expect(store.stayingError()).toBe(
+        'You are no longer in this campaign. Reload the page to join again.',
+      );
+      await vi.advanceTimersByTimeAsync(100); // the load asked for on connecting ends
+      error('Rejected.');
+      expect(store.stayingError()).toContain('no longer in this campaign');
+    });
+
+    it('tells a refusal as an ordinary error while the viewer is still in the campaign', async () => {
+      const { store, connected, refused } = setup(() => of(snapshot('m1')));
+      await connected();
+
+      await refused('The board is busy.');
+
+      expect(told()).toEqual(['error: The board is busy.']);
+      expect(store.stayingError()).toBeNull();
     });
 
     it('loads once more after the load under way, not once per error, when errors come in a burst', async () => {
@@ -669,8 +759,8 @@ describe('BoardStore', () => {
       }
       await vi.advanceTimersByTimeAsync(1000);
       expect(api.board).toHaveBeenCalledTimes(3); // one at the first error, one more for the other nine
-      expect(store.lastError()).toBe('That token is not yours to move.');
-      expect(store.errorStays()).toBe(false);
+      expect(told()).toEqual(['error: That token is not yours to move.']); // once, not ten times
+      expect(store.stayingError()).toBeNull();
       expect(store.board()?.maps.map((m) => m.id)).toEqual(['m1']);
 
       // Once the board is loaded, the next error loads it again.

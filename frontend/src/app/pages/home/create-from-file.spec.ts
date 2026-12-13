@@ -8,9 +8,9 @@ import { provideApi } from '../../../testing/api';
 import { provideBoardStore } from '../../../testing/board-store';
 import { chooseFile } from '../../../testing/dom-helpers';
 import { SessionInfo } from '../../core/models';
-import { NOTICE_FADE_MS, NOTICE_SHOWN_MS } from '../../core/notice-time';
 import { RejoinKeysService } from '../../core/rejoin-keys.service';
 import { CreateFromFile } from './create-from-file';
+import { NoticeService } from '../../ui/notices';
 
 const made: SessionInfo = {
   sessionId: 'session-4',
@@ -53,6 +53,13 @@ async function render(importSession: () => Observable<SessionInfo> = () => of(ma
     fixture.detectChanges();
   };
   return { fixture, root, button, settle, importCalls, joinSession, enter, navigate };
+}
+
+/** What was told in notices, kind and words. */
+function told(): string[] {
+  return TestBed.inject(NoticeService)
+    .notices()
+    .map((n) => `${n.kind}: ${n.text}`);
 }
 
 describe('CreateFromFile', () => {
@@ -100,35 +107,9 @@ describe('CreateFromFile', () => {
     );
     await settle();
 
-    expect(root.querySelector('.problem')?.textContent).toContain('neither a campaign file');
+    expect(told().join('\n')).toContain('error: The file is neither a campaign file');
     expect(button().disabled).toBe(false);
     expect(navigate).not.toHaveBeenCalled();
-  });
-
-  it('lets why the file was refused fade away, as the board errors do, but not while the pointer is on it', async () => {
-    const { fixture, root } = await render(() =>
-      throwError(() => new HttpErrorResponse({ status: 400, error: { message: 'Not a map' } })),
-    );
-    vi.useFakeTimers();
-    // Waiting for the page to be stable would wait for the timers: the clock goes on by hand.
-    const wait = async (ms: number) => {
-      await vi.advanceTimersByTimeAsync(ms);
-      fixture.detectChanges();
-    };
-    chooseFile(root, 'notes.zip');
-    await wait(0);
-    const problem = () => root.querySelector('.problem');
-    expect(problem()?.textContent).toContain('Not a map');
-
-    problem()!.dispatchEvent(new MouseEvent('mouseenter'));
-    await wait(NOTICE_SHOWN_MS * 2);
-    expect(problem()?.classList.contains('fading-away')).toBe(false);
-
-    problem()!.dispatchEvent(new MouseEvent('mouseleave'));
-    await wait(NOTICE_SHOWN_MS - NOTICE_FADE_MS);
-    expect(problem()?.classList.contains('fading-away')).toBe(true);
-    await wait(NOTICE_FADE_MS);
-    expect(problem()).toBeNull();
   });
 
   it('cannot be used while the page is busy otherwise', async () => {

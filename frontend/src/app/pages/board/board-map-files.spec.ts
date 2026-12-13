@@ -29,7 +29,7 @@ describe('BoardMapFiles', () => {
 
     importVtt.mockRejectedValueOnce(new Error('The file holds no picture'));
     expect(await mapFiles.importVtt('m1', file, options)).toBeNull();
-    expect(store.lastError()).toBe('Could not upload the map: The file holds no picture');
+    expect(store.latestError()?.text).toBe('Could not upload the map: The file holds no picture');
   });
 
   describe('map files', () => {
@@ -81,7 +81,9 @@ describe('BoardMapFiles', () => {
       expect(await mapFiles.exportMap('m1', { ...options, format: 'vtt' })).toBe(false);
 
       expect(files.exportVtt).toHaveBeenCalledWith('m1', true);
-      expect(store.lastError()).toContain('Could not export the map: this browser cannot paint');
+      expect(store.latestError()?.text).toContain(
+        'Could not export the map: this browser cannot paint',
+      );
       expect(await mapFiles.exportMap('gone', options)).toBe(false);
       expect(downloads).toEqual([]);
     });
@@ -96,7 +98,9 @@ describe('BoardMapFiles', () => {
 
       files.importMap.mockRejectedValueOnce(new Error('The file is not a map file'));
       expect(await mapFiles.importMap(file)).toBe(false);
-      expect(store.lastError()).toBe('Could not import the map: The file is not a map file');
+      expect(store.latestError()?.text).toBe(
+        'Could not import the map: The file is not a map file',
+      );
     });
   });
 });

@@ -7,6 +7,7 @@ import { fakeSavePicker } from '../../testing/save-picker';
 import { CampaignState, HitPoints } from '../core/models';
 import { UnsavedDrafts } from '../ui/unsaved-drafts';
 import { CampaignSettingsFile } from './campaign-settings-file';
+import { NoticeService } from '../ui/notices';
 
 const stunned: CampaignState = {
   id: 's1',
@@ -31,6 +32,13 @@ const hitPoints: HitPoints = {
   ],
   locationsReduceTotal: false,
 };
+
+/** What was told in notices, kind and words. */
+function told(): string[] {
+  return TestBed.inject(NoticeService)
+    .notices()
+    .map((n) => `${n.kind}: ${n.text}`);
+}
 
 describe('CampaignSettingsFile', () => {
   let saveCampaignStates: ReturnType<typeof vi.fn>;
@@ -129,9 +137,8 @@ describe('CampaignSettingsFile', () => {
     button('Download System').click();
     await settle();
 
-    expect(root.querySelector('[role=alert]')?.textContent).toBe(
-      'Could not save Sasserine settings.yaml.',
-    );
+    expect(told()).toEqual(['error: Could not save Sasserine settings.yaml.']);
+    expect(root.querySelector('[role=alert]')).toBeNull();
   });
 
   it('asks first, then replaces the stats, skills, states and hit points, emptying what the file leaves out', async () => {
@@ -182,10 +189,10 @@ describe('CampaignSettingsFile', () => {
     expect(saveInitiative).toHaveBeenCalledWith(null); // the file has none: not used
     expect(saveCampaignGear).toHaveBeenCalledWith([]);
     expect(saveSheetLayouts).toHaveBeenCalledWith({ layout: null, panelLayout: null }); // the file has none
-    // In the green of what worked (.saved), without a class that would mute it.
-    const done = root.querySelector('[role=status]');
-    expect(done?.textContent).toBe('Replaced; left out: nonsense.');
-    expect([...done!.classList]).toEqual(['saved']);
+    // A warning, as something in the file was left out.
+    expect(told()).toEqual([
+      'warning: Replaced the campaign settings with rules.yaml; left out: nonsense.',
+    ]);
   });
 
   it("replaces the initiative after the stats and hit points, as its formulas read the file's stats", async () => {
@@ -271,15 +278,14 @@ describe('CampaignSettingsFile', () => {
         error: { message: 'The formula: there is no stat, attribute or derived value DEX' },
       }),
     );
-    const { root, upload, button, settle } = create();
+    const { upload, button, settle } = create();
     await upload('initiative:\n  formula: d20 + $DEX\n');
     button('Replace').click();
     await settle();
 
-    expect(root.textContent).toContain('there is no stat, attribute or derived value DEX');
-    expect(root.textContent).toContain(
-      'The stats, skills, states and hit points were replaced already; the rest is as it was.',
-    );
+    expect(told()).toEqual([
+      'error: The formula: there is no stat, attribute or derived value DEX The stats, skills, states and hit points were replaced already; the rest is as it was.',
+    ]);
     expect(saveCampaignGear).not.toHaveBeenCalled();
   });
 
@@ -311,12 +317,12 @@ describe('CampaignSettingsFile', () => {
   });
 
   it('changes nothing when cancelled, or when the file is not a settings file', async () => {
-    const { root, upload, button, settle } = create();
+    const { upload, button, settle } = create();
     await upload('states:\n');
     button('Cancel').click();
     await settle();
     await upload('- just\n- a list\n');
-    expect(root.textContent).toContain('Not a settings file');
+    expect(told().join('\n')).toContain('error: Not a settings file');
     expect(saveCampaignStats).not.toHaveBeenCalled();
     expect(saveCampaignStates).not.toHaveBeenCalled();
     expect(saveHitPoints).not.toHaveBeenCalled();
@@ -326,14 +332,13 @@ describe('CampaignSettingsFile', () => {
     saveCampaignStates.mockRejectedValue(
       new HttpErrorResponse({ status: 400, error: { message: 'Unknown state icon' } }),
     );
-    const { root, upload, button, settle } = create();
+    const { upload, button, settle } = create();
     await upload('states:\n  Odd:\n');
     button('Replace').click();
     await settle();
-    expect(root.textContent).toContain('Unknown state icon');
-    expect(root.textContent).toContain(
-      'The stats and skills were replaced already; the rest is as it was.',
-    );
+    expect(told()).toEqual([
+      'error: Unknown state icon The stats and skills were replaced already; the rest is as it was.',
+    ]);
     expect(saveHitPoints).not.toHaveBeenCalled();
   });
 

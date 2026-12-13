@@ -21,7 +21,7 @@ export class BoardMapFiles {
     try {
       await this.mapCommands.setMapImage(file);
     } catch {
-      this.store.lastError.set(
+      this.store.showError(
         'Could not upload the map. Use a PNG, JPEG, GIF or WebP image under 100 MB.',
       );
     }
@@ -43,7 +43,7 @@ export class BoardMapFiles {
       this.undo.deleted(undoId, floors === 1 ? 'Floor removed' : `${floors} floors removed`, mapId);
       return imported;
     } catch (e) {
-      this.store.lastError.set(uploadFailure('map', e));
+      this.store.showError(uploadFailure('map', e));
       return null;
     }
   }
@@ -68,7 +68,7 @@ export class BoardMapFiles {
       }
       return true;
     } catch (e) {
-      this.store.lastError.set(failure('export the map', e));
+      this.store.showError(failure('export the map', e));
       return false;
     }
   }
@@ -79,7 +79,7 @@ export class BoardMapFiles {
       await this.mapCommands.importMap(file);
       return true;
     } catch (e) {
-      this.store.lastError.set(failure('import the map', e));
+      this.store.showError(failure('import the map', e));
       return false;
     }
   }
@@ -88,7 +88,7 @@ export class BoardMapFiles {
     try {
       await this.mapCommands.setMapImageFromExisting(imageId);
     } catch {
-      this.store.lastError.set('Could not set the background from the chosen image.');
+      this.store.showError('Could not set the background from the chosen image.');
     }
   }
 
@@ -96,7 +96,7 @@ export class BoardMapFiles {
     try {
       await this.mapCommands.clearMapImage();
     } catch {
-      this.store.lastError.set('Could not remove the background.');
+      this.store.showError('Could not remove the background.');
     }
   }
 }

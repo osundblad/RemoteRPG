@@ -1143,7 +1143,7 @@ test('a player edits the name, description and color of the token they control',
   await player.getByRole('button', { name: 'Select Sir Alice' }).hover();
   await player.getByRole('button', { name: 'Delete Sir Alice' }).click();
   await expect.poll(async () => (await boardOf(gm)).tokens.length).toBe(0);
-  await expect(player.getByText('Sir Alice deleted')).toBeVisible();
+  await expect(player.locator('app-notice-card').getByText('Sir Alice deleted')).toBeVisible();
   await player.getByRole('button', { name: 'Undo' }).click();
   await expect.poll(async () => (await boardOf(gm)).tokens.length).toBe(1);
 
@@ -1882,7 +1882,7 @@ test('the GM gives the players a handout: revealed it waits in their Handouts, o
   // Opened for the players, it pops up on Alice's screen, picture and all, and is read; the GM's text stays the GM's.
   await editor.getByRole('button', { name: 'Open for players' }).click();
   await expect(
-    gm.locator('.board-notice').filter({ hasText: 'opened for 1 player' }),
+    gm.locator('app-notice-card').filter({ hasText: 'opened for 1 player' }),
   ).toBeVisible();
   await expect(reader).toContainText('midnight');
   await expect(reader.locator('.picture img')).toBeVisible();
@@ -1905,7 +1905,7 @@ test('the GM gives the players a handout: revealed it waits in their Handouts, o
   await expect(reader).toHaveCount(0);
   await expect(row).toHaveCount(0);
   await gm
-    .locator('.board-notice')
+    .locator('app-notice-card')
     .filter({ hasText: 'Letter from the duke deleted' })
     .getByRole('button', { name: 'Undo' })
     .click();

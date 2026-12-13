@@ -2,9 +2,8 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { errorText } from '../core/api-error';
 import { DiscordChannel } from '../core/discord-channel.service';
-import { FadingMessage } from '../core/fading-message';
 import { DiscordOptions } from '../core/models';
-import { FadingText } from '../ui/fading-text';
+import { NoticeService } from '../ui/notices';
 
 /** The time of day of an ISO time, as the GM's clock shows it (20:14). */
 function timeOf(iso: string): string {
@@ -19,7 +18,7 @@ function timeOf(iso: string): string {
  */
 @Component({
   selector: 'app-campaign-discord-editor',
-  imports: [FormsModule, FadingText],
+  imports: [FormsModule],
   template: `
     @if (settings(); as s) {
       @if (s.connected && !s.stoppedAt) {
@@ -109,12 +108,6 @@ function timeOf(iso: string): string {
             Disconnect
           </button>
         </div>
-      }
-      @if (outcome.text(); as text) {
-        <p class="hint outcome" role="status" [appFadingText]="outcome">{{ text }}</p>
-      }
-      @if (problem.text(); as text) {
-        <p class="problem" role="alert" [appFadingText]="problem">{{ text }}</p>
       }
       <fieldset class="options">
         <legend>Posted in the channel</legend>
@@ -229,10 +222,8 @@ export class CampaignDiscordEditor implements OnInit {
   /** Whether Discord is being asked something. */
   protected readonly busy = signal(false);
   protected readonly loadFailed = signal(false);
-  /** How the last thing the GM did went. */
-  protected readonly outcome = new FadingMessage();
-  /** Why the last thing the GM did was refused. */
-  protected readonly problem = new FadingMessage();
+  /** How the last thing the GM did went, or why it was refused. */
+  private readonly notices = inject(NoticeService);
   /** Whether the last message failed, rather than one posted after it. */
   protected readonly failedLast = computed(() => {
     const s = this.settings();
@@ -253,7 +244,7 @@ export class CampaignDiscordEditor implements OnInit {
       await this.discord.connect(this.link().trim());
       this.link.set('');
       this.changing.set(false);
-      this.outcome.show('Connected. Send a test message to see it in the channel.');
+      this.notices.success('Connected. Send a test message to see it in the channel.');
     }, "Couldn't connect the channel.");
   }
 
@@ -261,7 +252,7 @@ export class CampaignDiscordEditor implements OnInit {
     await this.run(async () => {
       await this.discord.disconnect();
       this.changing.set(false);
-      this.outcome.show('Disconnected: nothing more is posted, and the link is forgotten.');
+      this.notices.success('Disconnected: nothing more is posted, and the link is forgotten.');
     }, "Couldn't disconnect the channel.");
   }
 
@@ -269,10 +260,10 @@ export class CampaignDiscordEditor implements OnInit {
     await this.run(async () => {
       const result = await this.discord.test();
       if (result.posted) {
-        this.outcome.show('Posted: have a look in the channel.');
+        this.notices.success('Posted: have a look in the channel.');
       } else if (!result.settings.stoppedAt) {
         // A webhook deleted in Discord is told in red above, as the section now is.
-        this.problem.show(result.why ?? "Discord didn't take the message.");
+        this.notices.error(result.why ?? "Discord didn't take the message.");
       }
     }, "Couldn't post the test message.");
   }
@@ -290,11 +281,10 @@ export class CampaignDiscordEditor implements OnInit {
 
   private async run(work: () => Promise<unknown>, fallback: string): Promise<void> {
     this.busy.set(true);
-    this.problem.clear();
     try {
       await work();
     } catch (error) {
-      this.problem.show(errorText(error, fallback));
+      this.notices.error(errorText(error, fallback));
     } finally {
       this.busy.set(false);
     }

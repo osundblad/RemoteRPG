@@ -36,6 +36,7 @@ import { CreateFromFile } from './home/create-from-file';
 import { HomeFooter } from './home/home-footer';
 import { TeaLink } from './home/tea-link';
 import { YourGames } from './home/your-games';
+import { NoticeService } from '../ui/notices';
 
 /** A way to sign in, as a link that starts it. */
 interface SignInOption {
@@ -637,7 +638,10 @@ export class HomePage implements OnInit {
   protected readonly joinCode = signal('');
   protected readonly playerName = signal('');
   protected readonly busy = signal(false);
+  /** Why joining or creating a game failed, or that the account is blocked: said at the top of the page. */
   protected readonly error = signal<string | null>(null);
+  /** Why signing in or out, or opening a game of the list, failed: told in a notice. */
+  private readonly notices = inject(NoticeService);
   /** Who this browser was in the game with the entered join code, if it has been there before. */
   protected readonly returning = signal<RememberedParticipant | null>(null);
   /** Whether hosting needs a sign-in, whether this visitor may, and who is signed in. */
@@ -705,7 +709,6 @@ export class HomePage implements OnInit {
       return;
     }
     event.preventDefault();
-    this.error.set(null);
     try {
       if (add) {
         await firstValueFrom(this.authApi.addNextSignIn());
@@ -714,13 +717,13 @@ export class HomePage implements OnInit {
         const { nonce } = await firstValueFrom(this.authApi.startTelegramSignIn());
         write(TELEGRAM_NONCE_KEY, nonce, 'session');
         if (readString(TELEGRAM_NONCE_KEY, 'session') !== nonce) {
-          this.error.set('Signing in with Telegram needs site data allowed in this browser.');
+          this.notices.error('Signing in with Telegram needs site data allowed in this browser.');
           return;
         }
       }
       this.leaveFor(option.href);
     } catch {
-      this.error.set(`Could not start signing in with ${option.label}. Try again.`);
+      this.notices.error(`Could not start signing in with ${option.label}. Try again.`);
     }
   }
 
@@ -771,13 +774,12 @@ export class HomePage implements OnInit {
 
   protected async signOut(): Promise<void> {
     this.busy.set(true);
-    this.error.set(null);
     try {
       await firstValueFrom(this.authApi.signOut());
       setTabParticipant(null);
       this.leaveFor('/');
     } catch (e) {
-      this.error.set(errorText(e, 'Could not sign out. Try again.'));
+      this.notices.error(errorText(e, 'Could not sign out. Try again.'));
       this.busy.set(false);
     }
   }
@@ -844,13 +846,12 @@ export class HomePage implements OnInit {
    * GM may enter as a player, with only a player's rights.
    */
   protected async open(login: SessionInfo, asPlayer = false): Promise<void> {
-    this.error.set(null);
     try {
       this.store.enter(
         await firstValueFrom(this.authApi.enterLogin(login.participantId, asPlayer)),
       );
     } catch {
-      this.error.set(`Could not open ${login.sessionName}.`);
+      this.notices.error(`Could not open ${login.sessionName}.`);
       return;
     }
     await this.router.navigate(['/board']);

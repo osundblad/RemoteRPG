@@ -88,9 +88,8 @@ import {
   layoutsFromText,
   SHEET_LAYOUT_TEMPLATES,
 } from '../core/sheet-layout-templates';
-import { FadingMessage } from '../core/fading-message';
 import { LayoutFileNames, sheetLayoutToFile } from '../core/sheet-layout-yaml';
-import { FadingText } from '../ui/fading-text';
+import { NoticeService } from '../ui/notices';
 
 /** How wide the board's Sheet section draws a sheet, which the Panel tab draws it at. */
 const PANEL_WIDTH = 320;
@@ -128,7 +127,6 @@ type TabHistory = Pick<
     DesignerLayout,
   ],
   imports: [
-    FadingText,
     FileButton,
     Icon,
     Menu,
@@ -379,11 +377,6 @@ type TabHistory = Pick<
             }
             @if (copied(); as text) {
               <p class="hint" role="status">{{ text }}</p>
-            }
-            @if (refusal.text(); as text) {
-              <p class="problem" role="alert" [appFadingText]="refusal">
-                {{ text }}
-              </p>
             }
             <div
               #canvas
@@ -934,8 +927,8 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   protected readonly copySources = signal<readonly SheetLayoutSource[]>([]);
   /** What the last copy, template, upload or Revert did, said above the work area until the next change. */
   protected readonly copied = signal<string | null>(null);
-  /** Why an uploaded file was refused, said above the work area for a while. */
-  protected readonly refusal = new FadingMessage();
+  /** Why an uploaded file was refused, told in a notice. */
+  private readonly notices = inject(NoticeService);
   /** The PCs and NPCs with a sheet the GM can pick to see the layout with, by name. */
   protected readonly sheetChoices = computed(() => {
     const tokens = (this.campaign()?.maps ?? []).flatMap((m) => m.tokens);
@@ -1050,10 +1043,7 @@ export class SheetDesignerPage implements HasUnsavedChanges {
 
   constructor() {
     // Leaving the page in the middle of a resize: its listeners on the document go with it
-    inject(DestroyRef).onDestroy(() => {
-      this.gestures.stopResizing();
-      this.refusal.stop();
-    });
+    inject(DestroyRef).onDestroy(() => this.gestures.stopResizing());
     // What is saved changed (here or elsewhere): the draft starts again from it, and so does the history.
     effect(() => {
       this.full.stored();
@@ -1156,7 +1146,6 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     }
     this.saveRun.error.set(null);
     this.copied.set(null);
-    this.refusal.clear();
   }
 
   protected setSelected(attributes: Record<string, unknown>): void {
@@ -1305,7 +1294,6 @@ export class SheetDesignerPage implements HasUnsavedChanges {
       ...new Set([...wanted.filter((p) => !kept.has(p.toLowerCase())).map(partLabel), ...ignored]),
     ];
     this.saveRun.error.set(null);
-    this.refusal.clear();
     this.copied.set(
       `Took ${from}.` +
         (left.length ? ` Left out, as this campaign does not have them: ${left.join(', ')}.` : ''),
@@ -1340,7 +1328,7 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     const layouts = layoutsFromText(text, this.fileNames(), ignored);
     if (!layouts) {
       this.copied.set(null);
-      this.refusal.show(
+      this.notices.error(
         {
           unreadable: `${file.name} is not a layout file or game system file (YAML).`,
           newer: `${file.name} is from a newer version of RemoteRPG than this one.`,
@@ -1426,7 +1414,6 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     const ids = idsOf(this.draft());
     this.selection.update((s) => new Set([...s].filter((id) => ids.has(id))));
     this.saveRun.error.set(null);
-    this.refusal.clear();
     this.copied.set('Both layouts went back to what is saved; Undo takes that back.');
   }
 

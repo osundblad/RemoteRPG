@@ -18,6 +18,7 @@ import { BoardSocketService, EventSource } from './board-socket.service';
 import { RejoinKeysService } from './rejoin-keys.service';
 import { mergeRolls } from './rolls';
 import { setTabParticipant } from './tab-login';
+import { NoticeService } from '../ui/notices';
 import {
   BoardEvent,
   CharacterSheet,
@@ -51,8 +52,6 @@ const SYNC_RETRY_MAX_MS = 30_000;
 const MAP_ASK_MS = 10_000;
 /** How many of the rolls that arrived as they were made the store remembers; more than can come between two renders. */
 const LIVE_ROLLS_KEPT = 20;
-/** How long a notice that a state ran out stays. */
-export const STATE_ENDED_MS = 8000;
 /** Said when a change could not be sent: the connection is down. */
 const NOT_SENT = 'Not connected: that change was not saved. Make it again once the board is back.';
 
@@ -69,18 +68,24 @@ export class BoardStore {
   private readonly sheetApi = inject(SheetApiService);
   private readonly socket = inject(BoardSocketService);
   private readonly rejoinKeys = inject(RejoinKeysService);
+  private readonly notices = inject(NoticeService);
 
   readonly me = signal<SessionInfo | null>(null);
   readonly board = signal<BoardState | null>(null);
-  /** The message shown over the board that something went wrong, until dismissed (or, if ordinary, until it goes). */
-  readonly lastError = signal<string | null>(null);
-  /** The message that waits for Dismiss instead of going by itself: one that asks the viewer to act. */
-  private readonly lastingError = signal<string | null>(null);
-  /** Whether the message shown waits for Dismiss. */
-  readonly errorStays = computed(() => {
-    const message = this.lastError();
-    return message !== null && message === this.lastingError();
-  });
+  private readonly staying = signal<string | null>(null);
+  /**
+   * What went wrong that stays over the board until dismissed, as it asks the viewer to act: the board cannot be loaded,
+   * or the viewer is no longer in the campaign. Other errors come and go as notices ({@link showError}), beside it.
+   */
+  readonly stayingError = this.staying.asReadonly();
+  private readonly newestError = signal<{ readonly text: string } | null>(null);
+  /**
+   * The newest error told by {@link showError}, a new object each time (the same words again too): for what wants to
+   * know whether something went wrong since it acted, as the server refusing what it sent.
+   */
+  readonly latestError = this.newestError.asReadonly();
+  /** Whether the staying error is that the board could not be loaded, which a load that works takes away. */
+  private stayingForLoad = false;
   readonly connection = this.socket.state;
 
   /**
@@ -95,9 +100,6 @@ export class BoardStore {
    * or puts the notice away. Someone coming back (a reload, a rejoin link) is already known and is not listed.
    */
   readonly newPlayers = signal<readonly Participant[]>([]);
-  /** States that just ran out on the shown map's tokens, each told for {@link STATE_ENDED_MS}. */
-  readonly statesEnded = signal<readonly { id: number; text: string }[]>([]);
-  private endedNotices = 0;
   private readonly gmViews = new Subject<GmView>();
   /**
    * Each GM view a player receives after asking to follow, as it comes; the page jumps to it. An event, not a value:
@@ -264,7 +266,7 @@ export class BoardStore {
     this.viewAsPlayers.set(info.role === 'GM' && loadViewAsPlayers(info.sessionId));
     this.viewMap(this.viewAsPlayers() ? this.selectedMapId() : null);
     this.buffer = [];
-    this.lastError.set(null);
+    this.dismissStayingError();
     this.socket.connect(info.sessionId, info.participantId, info.role === 'GM', {
       onConnected: () => {
         this.socket.send('ping'); // announce presence at once, then keep the heartbeat going
@@ -293,7 +295,7 @@ export class BoardStore {
       return; // this tab left or switched campaign meanwhile
     }
     if (stillIn) {
-      this.lastError.set(message);
+      this.showError(message);
       return;
     }
     this.stopHeartbeat();
@@ -515,14 +517,21 @@ export class BoardStore {
     this.sheetsLoadedFor = null;
   }
 
-  dismissError(): void {
-    this.lastError.set(null);
+  /** Tells that something went wrong (a refusal, a change not sent, a failed upload) in a notice that goes by itself. */
+  showError(message: string): void {
+    this.newestError.set({ text: message });
+    this.notices.error(message);
+  }
+
+  dismissStayingError(): void {
+    this.staying.set(null);
+    this.stayingForLoad = false;
   }
 
   /** Shows a message that waits for Dismiss: the board cannot be loaded, or the viewer is no longer in the campaign. */
-  private showLastingError(message: string): void {
-    this.lastingError.set(message);
-    this.lastError.set(message);
+  private showLastingError(message: string, forLoad = false): void {
+    this.staying.set(message);
+    this.stayingForLoad = forLoad;
   }
 
   // ---- internals ----
@@ -564,6 +573,9 @@ export class BoardStore {
       }, snapshot);
       this.syncFailures = 0;
       this.syncing = false;
+      if (this.stayingForLoad) {
+        this.dismissStayingError(); // the board could not be loaded: now it is
+      }
       this.board.set(board);
       this.showOpening();
       this.addRolls(snapshot.rolls ?? []);
@@ -585,10 +597,10 @@ export class BoardStore {
       const failed = apiError(e);
       const passing = !failed || failed.unreachable || failed.status >= 500;
       if (!passing) {
-        this.showLastingError('Could not load the board.');
+        this.showLastingError('Could not load the board.', true);
         return;
       }
-      this.showLastingError('Could not load the board. Trying again...');
+      this.showLastingError('Could not load the board. Trying again...', true);
       const pause = Math.min(SYNC_RETRY_MAX_MS, SYNC_RETRY_MS * 2 ** this.syncFailures++);
       setTimeout(() => {
         if (
@@ -772,18 +784,16 @@ export class BoardStore {
     }
     const map = board.maps.find((m) => m.id === event.mapId);
     const names = new Map(board.states.map((s) => [s.id, s.name]));
+    // One notice per state that ran out, naming every token it ran out on.
+    const tokensByState = new Map<string, string[]>();
     for (const ended of event.statesEnded) {
       const token = map?.tokens.find((t) => t.id === ended.tokenId);
-      const id = ++this.endedNotices;
-      this.statesEnded.update((all) => [
-        ...all,
-        { id, text: `${names.get(ended.stateId) ?? 'A state'} is over: ${token?.label ?? '?'}` },
-      ]);
-      setTimeout(
-        () => this.statesEnded.update((all) => all.filter((n) => n.id !== id)),
-        STATE_ENDED_MS,
-      );
+      const state = names.get(ended.stateId) ?? 'A state';
+      tokensByState.set(state, [...(tokensByState.get(state) ?? []), token?.label ?? '?']);
     }
+    tokensByState.forEach((tokens, state) =>
+      this.notices.info(`${state} is over: ${tokens.join(', ')}`),
+    );
   }
 
   /** GM: a player the board has not seen before joined; see {@link newPlayers}. */
@@ -804,7 +814,7 @@ export class BoardStore {
   }
 
   private onServerError(error: ServerError): void {
-    this.lastError.set(error.message);
+    this.showError(error.message);
     this.requestSync(); // our optimistic state may be wrong, e.g., a rejected move
   }
 
@@ -929,7 +939,7 @@ export class BoardStore {
    */
   send(path: string, body?: unknown): void {
     if (!this.socket.send(path, body)) {
-      this.lastError.set(NOT_SENT);
+      this.showError(NOT_SENT);
     }
   }
 

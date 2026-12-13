@@ -6,6 +6,14 @@ import { discordSettings } from '../../testing/discord';
 import { ANNOUNCED_MS, DiscordChannel } from '../core/discord-channel.service';
 import { DiscordPostResult, DiscordSettings } from '../core/models';
 import { DiscordAnnounce } from './discord-announce';
+import { NoticeService } from '../ui/notices';
+
+/** What was told in notices, kind and words. */
+function told(): string[] {
+  return TestBed.inject(NoticeService)
+    .notices()
+    .map((n) => `${n.kind}: ${n.text}`);
+}
 
 describe('DiscordAnnounce', () => {
   afterEach(() => vi.useRealTimers());
@@ -73,7 +81,7 @@ describe('DiscordAnnounce', () => {
     page.button()!.click();
     await page.settle();
 
-    expect(page.root.querySelector('.problem')?.textContent).toContain("Discord didn't answer.");
+    expect(told()).toEqual(["error: Discord didn't answer."]);
     expect(page.button()?.textContent?.trim()).toBe('Announce on Discord');
   });
 
@@ -86,8 +94,6 @@ describe('DiscordAnnounce', () => {
     page.button()!.click();
     await page.settle();
 
-    expect(page.root.querySelector('.problem')?.textContent).toContain(
-      'No Discord channel is connected',
-    );
+    expect(told()).toEqual(['error: No Discord channel is connected']);
   });
 });

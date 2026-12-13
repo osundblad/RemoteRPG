@@ -10,7 +10,7 @@ import { BoardSelection } from '../app/pages/board/board-selection';
 import { BoardTokens } from '../app/pages/board/board-tokens';
 import { BoardUndo } from '../app/pages/board/board-undo';
 import { BoardView } from '../app/pages/board/board-view';
-import { provideBoardStore } from './board-store';
+import { boardErrors, provideBoardStore } from './board-store';
 
 /**
  * For the specs of the board page's commands (BoardCommands, BoardTokens, BoardObjects, BoardPlacing, BoardMapFiles):
@@ -56,7 +56,7 @@ export function setupBoardCommands() {
     activeMapId: computed(() => shownMap()),
     seesAsGm: signal(true),
     viewAsPlayers: signal(false),
-    lastError: signal<string | null>(null),
+    ...boardErrors(),
     uploadImage: vi.fn(() => new Promise<string>((resolve) => (uploaded = resolve))),
     addToken: vi.fn(),
     addObject: vi.fn(),

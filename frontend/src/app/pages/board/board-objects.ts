@@ -69,7 +69,7 @@ export class BoardObjects {
       try {
         imageId = await this.campaignImages.uploadImage(object.image, 'OBJECT');
       } catch (e) {
-        this.store.lastError.set(uploadFailure('object image', e));
+        this.store.showError(uploadFailure('object image', e));
         return;
       }
     }
@@ -112,7 +112,7 @@ export class BoardObjects {
         await this.objectCommands.importObjects(file, center.x, center.y);
       }
     } catch (e) {
-      this.store.lastError.set(uploadFailure('objects', e));
+      this.store.showError(uploadFailure('objects', e));
     }
   }
 
@@ -126,7 +126,7 @@ export class BoardObjects {
         );
       }
     } catch (e) {
-      this.store.lastError.set(uploadFailure('object image', e));
+      this.store.showError(uploadFailure('object image', e));
     }
   }
 

@@ -1,6 +1,6 @@
-import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { TabPanel, Tabs } from '../ui/tabs';
-import { Toast, ToastMessage } from '../ui/toast';
+import { NoticeService } from '../ui/notices';
 import { downloadBlob, downloadText, safeFileName } from '../core/download';
 import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -66,7 +66,6 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
     GeneratorTableRawEditor,
     GeneratorUpload,
     Icon,
-    Toast,
   ],
   host: { '(window:focus)': 'onFocus()' },
   template: `
@@ -75,7 +74,6 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
     @if (error(); as message) {
       <p class="problem" role="alert">{{ message }}</p>
     }
-    <app-toast [message]="notice" />
 
     <div class="layout">
       <aside class="tables" aria-label="Tables and forms">
@@ -85,7 +83,6 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
               [projectId]="projectId"
               [afterUpload]="afterUpload"
               [(uploading)]="uploading"
-              (notice)="notice.show($event)"
               (problem)="error.set($event)"
             />
           }
@@ -480,8 +477,8 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
   protected readonly tables = signal<GeneratorTableSummary[]>([]);
   protected readonly forms = signal<GeneratorFormSummary[]>([]);
   protected readonly error = signal<string | null>(null);
-  /** What an upload added or replaced, shown for a few seconds over the page; the tables are in the list after that. */
-  protected readonly notice = new ToastMessage();
+  /** What adding the sample tables added, told for a few seconds at the top of the page. */
+  private readonly notices = inject(NoticeService);
 
   /** The open table or form; form names have a dot, table names never. */
   protected readonly selected = signal<string | null>(null);
@@ -558,7 +555,6 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
 
   constructor() {
     this.drafts.track(this.dirty);
-    inject(DestroyRef).onDestroy(() => this.notice.stop());
   }
 
   ngOnInit(): void {
@@ -861,7 +857,9 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
     this.error.set(null);
     try {
       const result = await firstValueFrom(this.api.addSamples(this.projectId, name));
-      this.notice.show(result.added.length ? `Added ${result.added.join(', ')}.` : null);
+      if (result.added.length) {
+        this.notices.success(`Added ${result.added.join(', ')}.`);
+      }
       if (result.errors.length || result.toFix.length) {
         this.error.set([...result.errors, ...result.toFix].join('\n'));
       }

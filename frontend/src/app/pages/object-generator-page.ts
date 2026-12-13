@@ -1,5 +1,5 @@
 import { ColorPicker } from '../board/color-picker';
-import { Component, computed, effect, inject, linkedSignal, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { TabPanel, Tabs } from '../ui/tabs';
 import { downloadBlob, safeFileName } from '../core/download';
 import { NgTemplateOutlet } from '@angular/common';
@@ -46,6 +46,7 @@ import { Icon } from '../ui/icon';
 import { Menu, MenuItem } from '../ui/menu';
 import { ObjectGeneratorAbout } from './object-generator-about';
 import { LockToggle } from '../ui/lock-toggle';
+import { NoticeService } from '../ui/notices';
 import { PageHeader } from '../ui/page-header';
 import { PanelResizer } from '../ui/panel-resizer';
 import { SECTION_HEADING_STYLES } from './page-styles';
@@ -121,10 +122,6 @@ function load(): Partial<Saved> {
         Looking for something ready-made? Signed in or in a campaign, browse the
         <a routerLink="/library">image library</a>.
       </p>
-
-      @if (error(); as message) {
-        <p class="problem" role="alert">{{ message }}</p>
-      }
 
       <div class="layout">
         <section class="maker" aria-label="Make an object">
@@ -512,9 +509,6 @@ function load(): Partial<Saved> {
               <button type="button" (click)="clear()">Empty the set</button>
             }
           </div>
-          @if (addedNote(); as note) {
-            <p class="hint added" role="status">{{ note }}</p>
-          }
           <p class="hint">
             @if (canAddToMap()) {
               <strong>Add to Map</strong> places the objects, hidden, in the Objects area of the map
@@ -848,17 +842,13 @@ export class ObjectGeneratorPage {
   );
   /** What the set is being drawn for, if it is: the zip to download, or the map. */
   protected readonly busy = signal<'zip' | 'map' | null>(null);
-  protected readonly error = signal<string | null>(null);
   /** The settings locked against Randomize, by generator: their keys. */
   protected readonly locks = signal<Partial<Record<GeneratorId, string[]>>>(this.saved.locks ?? {});
   /** Whether the About dialog, crediting the projects the objects are ported from, is open. */
   protected readonly aboutOpen = signal(false);
   private counter = 0;
-  /** What was added to the map last, to say so; forgotten when the set changes. */
-  protected readonly addedNote = linkedSignal<readonly SetItem[], string | null>({
-    source: this.items,
-    computation: () => null,
-  });
+  /** What was added to the map, or why the zip or the adding failed, told in a notice. */
+  private readonly notices = inject(NoticeService);
 
   constructor() {
     effect(() => writeJson(SET_WIDTH_KEY, this.setWidth()));
@@ -1188,7 +1178,7 @@ export class ObjectGeneratorPage {
         throw new Error(uploadFailure('objects', e), { cause: e });
       }
       const what = items.length === 1 ? specOf(items[0]).name : `${items.length} objects`;
-      this.addedNote.set(`Added ${what} to ${now.name}, hidden from the players.`);
+      this.notices.success(`Added ${what} to ${now.name}, hidden from the players.`);
     });
   }
 
@@ -1198,12 +1188,10 @@ export class ObjectGeneratorPage {
       return;
     }
     this.busy.set(what);
-    this.error.set(null);
-    this.addedNote.set(null);
     try {
       await work();
     } catch (e) {
-      this.error.set(e instanceof Error ? e.message : 'Could not make the zip file');
+      this.notices.error(e instanceof Error ? e.message : 'Could not make the zip file');
     } finally {
       this.busy.set(null);
     }

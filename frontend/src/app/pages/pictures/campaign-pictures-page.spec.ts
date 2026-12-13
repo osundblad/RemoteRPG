@@ -14,7 +14,7 @@ import {
   ImagesDeleted,
 } from '../../core/models';
 import { ConfirmService } from '../../ui/confirm';
-import { TOAST_MS } from '../../ui/toast';
+import { Notice, NoticeService } from '../../ui/notices';
 import { CampaignPicturesPage } from './campaign-pictures-page';
 
 const ORC = picture('orc', 'Orc', { folder: 'Monsters', size: 2048, width: 300, height: 200 });
@@ -139,6 +139,13 @@ async function render({ pictures = ALL, from, load }: Options = {}) {
     mergeDuplicateImages,
     importImages,
   };
+}
+
+/** What the page told through the notices, kind and words. */
+function told(): Pick<Notice, 'kind' | 'text'>[] {
+  return TestBed.inject(NoticeService)
+    .notices()
+    .map(({ kind, text }) => ({ kind, text }));
 }
 
 /** Opens every folder shown, which start closed. */
@@ -300,7 +307,6 @@ describe('CampaignPicturesPage', () => {
         searchFor,
         button,
         settle,
-        text,
         cards,
         deleteUnusedImages,
       } = await render();
@@ -314,28 +320,26 @@ describe('CampaignPicturesPage', () => {
       await settle();
 
       expect(deleteUnusedImages).toHaveBeenCalledWith('c1', ['orc']);
-      expect(text(root.querySelector('.toast'))).toBe('Deleted 1 picture.');
+      expect(told()).toEqual([{ kind: 'success', text: 'Deleted 1 picture.' }]);
       await searchFor('');
       expect(cards()).toEqual(['Bat']);
     });
 
-    it('says how many went in a toast over the top of the page, gone after a few seconds', async () => {
-      const { root, fixture, chooseTab, setUnusedOnly, button, settle } = await render();
+    it('tells a deletion that went wrong at the top of the page', async () => {
+      const { root, chooseTab, setUnusedOnly, button, settle, deleteUnusedImages } = await render();
+      deleteUnusedImages.mockReturnValue(
+        throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'Disk full' } })),
+      );
       await chooseTab('Tokens');
       await setUnusedOnly(true);
+
       button('Delete 2 unused')!.click();
       await settle();
-      vi.useFakeTimers();
-      const toast = () => root.querySelector('app-toast p.toast[role=status]');
-
       confirmIn(root, 'Delete 2 pictures');
-      await vi.advanceTimersByTimeAsync(0);
-      fixture.detectChanges();
-      expect(toast()?.textContent?.trim()).toBe('Deleted 2 pictures.');
+      await settle();
 
-      await vi.advanceTimersByTimeAsync(TOAST_MS);
-      fixture.detectChanges();
-      expect(toast()).toBeNull();
+      expect(told()).toEqual([{ kind: 'error', text: 'Disk full' }]);
+      expect(root.querySelector('.toolbar ~ .problem')).toBeNull();
     });
 
     it('deletes once while the deletion is under way', async () => {
@@ -365,7 +369,6 @@ describe('CampaignPicturesPage', () => {
         setUnusedOnly,
         button,
         settle,
-        text,
         campaignPictures,
         deleteUnusedImages,
       } = await render();
@@ -378,9 +381,9 @@ describe('CampaignPicturesPage', () => {
       confirmIn(root, 'Delete 2 pictures');
       await settle();
 
-      expect(text(root.querySelector('.toast'))).toBe(
-        'Deleted 1 picture. 1 is now used and was kept.',
-      );
+      expect(told()).toEqual([
+        { kind: 'warning', text: 'Deleted 1 picture. 1 is now used and was kept.' },
+      ]);
       expect(campaignPictures).toHaveBeenCalledTimes(2);
     });
   });
@@ -505,7 +508,7 @@ describe('CampaignPicturesPage', () => {
       expect(none.button('Merge duplicates')).toBeUndefined();
       TestBed.resetTestingModule();
 
-      const { button, settle, root, text, mergeDuplicateImages, campaignPictures } = await render({
+      const { button, settle, text, mergeDuplicateImages, campaignPictures } = await render({
         pictures: [...ALL, twin],
       });
       expect(text(button('Merge duplicates'))).toBe('Merge duplicates (1)');
@@ -515,12 +518,12 @@ describe('CampaignPicturesPage', () => {
 
       expect(mergeDuplicateImages).toHaveBeenCalledWith('c1');
       expect(campaignPictures).toHaveBeenCalledTimes(2);
-      expect(text(root.querySelector('.toast'))).toBe('Merged 1 duplicate picture.');
+      expect(told()).toEqual([{ kind: 'success', text: 'Merged 1 duplicate picture.' }]);
     });
   });
 
   it('imports token images from a ZIP file on the Tokens tab only, and tells how many', async () => {
-    const { root, chooseTab, settle, text, importImages, campaignPictures } = await render();
+    const { root, chooseTab, settle, importImages, campaignPictures } = await render();
     expect(root.querySelector('input[type=file]')).toBeNull();
     await chooseTab('Tokens');
 
@@ -529,9 +532,12 @@ describe('CampaignPicturesPage', () => {
 
     expect(importImages).toHaveBeenCalledWith('c1', expect.any(File));
     expect(campaignPictures).toHaveBeenCalledTimes(2);
-    expect(text(root.querySelector('.toast'))).toBe(
-      'Imported 1 token picture; 2 were already there; skipped 1 file that is not an image.',
-    );
+    expect(told()).toEqual([
+      {
+        kind: 'success',
+        text: 'Imported 1 token picture; 2 were already there; skipped 1 file that is not an image.',
+      },
+    ]);
   });
 
   it('leads back to the Campaign page when opened from it, else to Game sessions', async () => {

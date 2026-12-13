@@ -5,7 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { provideBoardStore } from '../../testing/board-store';
+import { boardErrors, provideBoardStore } from '../../testing/board-store';
 import {
   GeneratorForm,
   GeneratorProject,
@@ -19,6 +19,7 @@ import { GeneratorApiService } from '../core/generator-api.service';
 import { MapState } from '../core/models';
 import { GeneratorProjectHeader } from './generator-project-header';
 import { GeneratorProjectPage } from './generator-project-page';
+import { NoticeService } from '../ui/notices';
 
 /** The map shown on the board. */
 const town = {
@@ -95,8 +96,7 @@ async function render(mine = true, overrides: Record<string, unknown> = {}) {
   Object.assign(api, overrides);
   const board = {
     activeMap: signal(town),
-    lastError: signal(null),
-    dismissError: vi.fn(),
+    ...boardErrors(),
     addToken: vi.fn(),
   };
   TestBed.configureTestingModule({
@@ -134,6 +134,12 @@ async function openOrc(page: { root: HTMLElement; settle: () => Promise<void> })
   await page.settle();
 }
 
+function told(): string[] {
+  return TestBed.inject(NoticeService)
+    .notices()
+    .map(({ kind, text }) => `${kind}: ${text}`);
+}
+
 describe('GeneratorProjectPage', () => {
   describe('sample tables', () => {
     function emptyProject() {
@@ -169,7 +175,7 @@ describe('GeneratorProjectPage', () => {
 
       expect(api.addSamples).toHaveBeenCalledWith('p1', 'Drakar & Demoner');
       expect(api.table).toHaveBeenCalledWith('p1', 'skadebonus');
-      expect(root.textContent).toContain('Added skadebonus, krokodil.yaml.');
+      expect(told()).toEqual(['success: Added skadebonus, krokodil.yaml.']);
       expect(button('Drakar & Demoner: 4 tables, 2 forms')).toBeUndefined();
     });
 
@@ -704,26 +710,21 @@ describe('GeneratorProjectPage', () => {
     expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
   });
 
-  it('shows what an upload added for a few seconds', async () => {
+  it('tells what an upload added at the top of the page', async () => {
     const { root, fixture } = await render();
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      const input = root.querySelector('input[type=file]') as HTMLInputElement;
-      Object.defineProperty(input, 'files', {
-        value: [new File(['{}'], 'direction.json')],
-        configurable: true,
-      });
-      input.dispatchEvent(new Event('change'));
-      await vi.advanceTimersByTimeAsync(0);
-      fixture.detectChanges();
-      expect(root.textContent).toContain('Added direction.');
+    const input = root.querySelector('input[type=file]') as HTMLInputElement;
+    Object.defineProperty(input, 'files', {
+      value: [new File(['{}'], 'direction.json')],
+      configurable: true,
+    });
+    input.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
 
-      await vi.advanceTimersByTimeAsync(2500);
-      fixture.detectChanges();
-      expect(root.textContent).not.toContain('Added direction.');
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(
+      TestBed.inject(NoticeService)
+        .notices()
+        .map(({ kind, text }) => ({ kind, text })),
+    ).toEqual([{ kind: 'success', text: 'Added direction.' }]);
   });
 
   describe('a .json or .json5 file that is not clearly a table', () => {
@@ -780,7 +781,7 @@ describe('GeneratorProjectPage', () => {
         'loot.json5': 'FORM',
       });
       expect(root.querySelector('[role=dialog]')).toBeNull();
-      expect(root.textContent).toContain('Added direction.');
+      expect(told()).toContain('success: Added direction.');
     });
 
     it('uploads nothing when cancelled', async () => {
@@ -791,7 +792,7 @@ describe('GeneratorProjectPage', () => {
 
       expect(api.upload).toHaveBeenCalledTimes(1);
       expect(root.querySelector('[role=dialog]')).toBeNull();
-      expect(root.textContent).toContain('Nothing was uploaded.');
+      expect(told()).toEqual(['info: Nothing was uploaded.']);
     });
 
     it('skips it and uploads the rest when several files were uploaded', async () => {
@@ -813,7 +814,7 @@ describe('GeneratorProjectPage', () => {
           'loot.json5': 'SKIP',
         },
       );
-      expect(root.textContent).toContain('Added direction.');
+      expect(told()).toContain('success: Added direction.');
     });
   });
 

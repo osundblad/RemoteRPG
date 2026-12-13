@@ -4,6 +4,8 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { floor } from '../../../testing/pixi-board';
 import { Floor, MapState } from '../../core/models';
+import { NOTICE_ACTION_MS } from '../../core/notice-time';
+import { NoticeService } from '../../ui/notices';
 import { BoardUndo } from './board-undo';
 
 describe('BoardUndo', () => {
@@ -32,13 +34,21 @@ describe('BoardUndo', () => {
       removeFloor: vi.fn(),
       removeObject: vi.fn(),
       updateFloor: vi.fn(),
-      lastError: signal<string | null>(null),
+      showError: vi.fn(),
     };
     TestBed.configureTestingModule({
       providers: [BoardUndo, ...provideBoardStore(store)],
     });
     return { undo: TestBed.inject(BoardUndo), store, map };
   }
+
+  /** The Undo notice shown, if any. */
+  const offer = () =>
+    TestBed.inject(NoticeService)
+      .notices()
+      .find((n) => n.action?.label === 'Undo');
+  /** Presses the Undo notice's button. */
+  const undoFromNotice = () => TestBed.inject(NoticeService).act(offer()!.id);
 
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
@@ -47,33 +57,33 @@ describe('BoardUndo', () => {
     const { undo, store } = setup();
 
     undo.deleted('u1', 'Orc deleted');
-    expect(undo.undoNotice()?.text).toBe('Orc deleted');
-    undo.undoFromNotice();
+    expect(offer()?.text).toBe('Orc deleted');
+    undoFromNotice();
     expect(store.restoreDeleted).toHaveBeenCalledWith('u1');
-    expect(undo.undoNotice()).toBeNull();
+    expect(offer()).toBeUndefined();
     expect(undo.undoLast()).toBe(false); // already undone
 
     undo.deleted('u2', 'Rat deleted');
     expect(undo.undoLast()).toBe(true);
     expect(store.restoreDeleted).toHaveBeenLastCalledWith('u2');
-    expect(undo.undoNotice()).toBeNull();
+    expect(offer()).toBeUndefined();
   });
 
   it('offers to put back what was deleted on no map (a handout) from the notice only, not Ctrl+Z', () => {
     const { undo, store } = setup();
 
     undo.deletedOffMap('u1', 'Letter deleted');
-    expect(undo.undoNotice()?.text).toBe('Letter deleted');
+    expect(offer()?.text).toBe('Letter deleted');
     expect(undo.undoLast()).toBe(false);
     expect(store.restoreDeleted).not.toHaveBeenCalled();
 
-    undo.undoFromNotice();
+    undoFromNotice();
     expect(store.restoreDeleted).toHaveBeenCalledExactlyOnceWith('u1');
-    expect(undo.undoNotice()).toBeNull();
+    expect(offer()).toBeUndefined();
 
     undo.deletedOffMap('u2', 'Map deleted');
-    vi.advanceTimersByTime(10_000);
-    expect(undo.undoNotice()).toBeNull();
+    vi.advanceTimersByTime(NOTICE_ACTION_MS);
+    expect(offer()).toBeUndefined();
   });
 
   it('puts turned walls back exactly where they were, those still there', () => {
@@ -172,10 +182,26 @@ describe('BoardUndo', () => {
     const { undo } = setup();
     undo.deleted('u1', 'Orc deleted');
 
-    vi.advanceTimersByTime(10_000);
+    vi.advanceTimersByTime(NOTICE_ACTION_MS);
 
-    expect(undo.undoNotice()).toBeNull();
+    expect(offer()).toBeUndefined();
     expect(undo.undoLast()).toBe(true);
+  });
+
+  it('offers Undo for the newest deletion only, and takes the offer away when the board is left', () => {
+    const { undo, store } = setup();
+    const notices = TestBed.inject(NoticeService);
+    undo.deleted('u1', 'Orc deleted');
+    undo.deleted('u2', 'Rat deleted');
+
+    expect(notices.notices().map((n) => n.text)).toEqual(['Rat deleted']);
+    undoFromNotice();
+    expect(store.restoreDeleted).toHaveBeenCalledExactlyOnceWith('u2');
+
+    undo.deleted('u3', 'Bat deleted');
+    expect(notices.notices().map((n) => n.text)).toEqual(['Bat deleted']);
+    TestBed.resetTestingModule(); // the board page and its BoardUndo are gone
+    expect(notices.notices()).toEqual([]);
   });
 
   it('puts a moved token back where its drag began, skipping what is no longer there', () => {
@@ -221,7 +247,7 @@ describe('BoardUndo', () => {
     expect(undo.undoLast()).toBe(true);
     expect(store.eraseStroke).not.toHaveBeenCalled();
     expect(store.moveObject).not.toHaveBeenCalled();
-    expect(store.lastError()).toContain('locked');
+    expect(store.showError).toHaveBeenCalledWith(expect.stringContaining('locked'));
   });
 
   it('puts objects dragged together back at once, all but those locked since', () => {
@@ -250,7 +276,7 @@ describe('BoardUndo', () => {
 
     expect(undo.undoLast()).toBe(true);
     expect(store.moveObject.mock.calls).toEqual([['crate', 0, 0, 0, true]]);
-    expect(store.lastError()).toBe(
+    expect(store.showError).toHaveBeenCalledWith(
       'One of the objects is locked in place, so it was not moved back.',
     );
     expect(undo.undoLast()).toBe(false); // one step for the whole drag

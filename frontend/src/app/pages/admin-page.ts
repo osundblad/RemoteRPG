@@ -24,7 +24,7 @@ import { Icon } from '../ui/icon';
 import { InlineEdit } from '../ui/inline-edit';
 import { PageHeader } from '../ui/page-header';
 import { BOXED_TABLE_STYLES } from './page-styles';
-import { FadingText } from '../ui/fading-text';
+import { ImportedCampaign } from './imported-campaign';
 
 /**
  * GM-only overview, export, import and deletion of every campaign stored by this installation; a campaign's pictures
@@ -34,7 +34,7 @@ import { FadingText } from '../ui/fading-text';
   selector: 'app-admin-page',
   providers: [CampaignImport],
   imports: [
-    FadingText,
+    ImportedCampaign,
     FileButton,
     PageHeader,
     DatePipe,
@@ -76,26 +76,9 @@ import { FadingText } from '../ui/fading-text';
 
       @if (error(); as message) {
         <p class="problem" role="alert">{{ message }}</p>
-      } @else if (importer.error(); as message) {
-        <p class="problem" role="alert" [appFadingText]="importer.problem">
-          {{ message }}
-        </p>
       }
 
-      @if (importer.imported(); as info) {
-        <p class="banner success" role="status">
-          Imported {{ info.sessionName }} with you as its game master. Players join with code
-          <code>{{ info.joinCode }}</code>.
-          <button
-            type="button"
-            class="small"
-            [disabled]="importer.opening()"
-            (click)="importer.open(info)"
-          >
-            Open it now
-          </button>
-        </p>
-      }
+      <app-imported-campaign />
 
       @if (loading()) {
         <p class="empty" role="status">Loading sessions...</p>

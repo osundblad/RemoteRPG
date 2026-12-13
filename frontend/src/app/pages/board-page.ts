@@ -6,6 +6,7 @@ import {
   Component,
   computed,
   effect,
+  ElementRef,
   forwardRef,
   inject,
   linkedSignal,
@@ -15,6 +16,8 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { BoardCanvas, NoteHover } from '../board/board-canvas';
+import { Icon } from '../ui/icon';
+import { placeNoticesOverBoard } from './board/board-notice-area';
 import { Bounds } from '../board/board-growth';
 import { BoardHeader } from '../board/board-header';
 import { BoardToolbar } from '../board/board-toolbar';
@@ -46,7 +49,6 @@ import { errorText } from '../core/api-error';
 import { BoardStore } from '../core/board.store';
 import { HandoutReads } from '../core/handout-reads';
 import { DiscordChannel } from '../core/discord-channel.service';
-import { FadingText } from '../ui/fading-text';
 import { CampaignCommands } from '../core/commands/campaign-commands';
 import { MapCommands } from '../core/commands/map-commands';
 import { NoteCommands } from '../core/commands/note-commands';
@@ -130,8 +132,8 @@ interface SheetSource {
     StatesTip,
     HitPointFigure,
     PanelResizer,
-    FadingText,
     RouterLink,
+    Icon,
   ],
   providers: [
     BoardSelection,
@@ -202,6 +204,7 @@ interface SheetSource {
 
     <div
       class="body"
+      #boardBody
       [class.previewing]="store.viewAsPlayers()"
       [style.--toolbar-width.px]="layout.toolbarWidth()"
       [style.--side-panel-width.px]="layout.sidePanelWidth()"
@@ -351,15 +354,35 @@ interface SheetSource {
         "
         (tokenMenuRequested)="menus.openTokenMenu($event.tokenId, $event.clientX, $event.clientY)"
       >
-        @if (store.lastError() || (store.isGm() && store.newPlayers().length) || turnNotice()) {
-          <!-- At the top of the part of the board in sight: what went wrong, then who joined, then a player's turn. -->
-          <div class="board-top">
-            @if (store.lastError(); as message) {
-              <app-error-banner
-                [message]="message"
-                [stays]="store.errorStays()"
-                (dismissed)="store.dismissError()"
-              />
+        @if (
+          store.stayingError() ||
+          (store.isGm() && discord.stoppedNotice()) ||
+          (store.isGm() && store.newPlayers().length) ||
+          turnNotice()
+        ) {
+          <!--
+            At the top of the part of the board in sight, what must be dealt with: what went wrong, Discord posts that
+            stopped, who joined, a player's turn. The notices of what was just done come below it (see ui/notices).
+          -->
+          <div class="board-top" #boardTop>
+            @if (store.stayingError(); as message) {
+              <app-error-banner [message]="message" (dismissed)="store.dismissStayingError()" />
+            }
+            @if (store.isGm() && discord.stoppedNotice()) {
+              <div class="board-notice floating discord-stopped" role="alert">
+                <app-icon name="warning" [size]="16" />
+                Discord posts stopped: the channel's webhook was deleted in Discord.
+                <a routerLink="/campaign">Fix it on the Campaign page</a>
+                <button
+                  type="button"
+                  class="small"
+                  aria-label="Dismiss"
+                  title="Dismiss"
+                  (click)="discord.dismissStopped()"
+                >
+                  <app-icon name="close" [size]="14" />
+                </button>
+              </div>
             }
             @if (store.isGm() && store.newPlayers().length) {
               <app-join-notices
@@ -376,57 +399,6 @@ interface SheetSource {
                 [name]="notice.name"
                 (endTurn)="combatCommands.next(notice.entryId)"
               />
-            }
-          </div>
-        }
-        @if (
-          undo.undoNotice() ||
-          placing.placedNotice() ||
-          store.statesEnded().length ||
-          handouts()?.notice?.text() ||
-          (store.isGm() && discord.stoppedNotice())
-        ) {
-          <div class="board-notices">
-            @for (ended of store.statesEnded(); track ended.id) {
-              <div class="board-notice floating state-ended" role="status">{{ ended.text }}</div>
-            }
-            @if (handouts()?.notice; as handoutNotice) {
-              @if (handoutNotice.text(); as text) {
-                <div class="board-notice floating" role="status" [appFadingText]="handoutNotice">
-                  {{ text }}
-                </div>
-              }
-            }
-            @if (store.isGm() && discord.stoppedNotice()) {
-              <div class="board-notice floating" role="alert">
-                Discord posts stopped: the channel's webhook was deleted in Discord.
-                <a routerLink="/campaign">Fix it on the Campaign page</a>
-                <button
-                  type="button"
-                  class="small"
-                  aria-label="Dismiss"
-                  title="Dismiss"
-                  (click)="discord.dismissStopped()"
-                >
-                  ×
-                </button>
-              </div>
-            }
-            @if (undo.undoNotice(); as notice) {
-              <div class="board-notice floating" role="status">
-                {{ notice.text }}
-                <button type="button" class="small" (click)="undo.undoFromNotice()">Undo</button>
-              </div>
-            }
-            @if (placing.placedNotice(); as placed) {
-              <div
-                class="board-notice floating"
-                role="status"
-                [class.fading-away]="placing.placedFading()"
-              >
-                {{ placed.text }}
-                <button type="button" class="small" (click)="placing.showPlaced()">Show</button>
-              </div>
             }
           </div>
         }
@@ -670,23 +642,14 @@ interface SheetSource {
       );
     }
 
-    /*
-     * Notices at the bottom of the board for a while: one offering to undo a deletion, one saying where new things went
-     * when that is out of view.
-     */
-    .board-notices {
-      position: absolute;
-      bottom: var(--space-lg);
-      /* In the middle of the part of the board the panels leave in sight. */
-      left: calc(
-        var(--cover-left, 0px) + (100% - var(--cover-left, 0px) - var(--cover-right, 0px)) / 2
-      );
-      transform: translateX(-50%);
-      z-index: var(--z-board-notice);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: var(--space-sm);
+    /* Discord posts stopped: a warning that waits for the GM, marked by its icon as well as its color. */
+    .discord-stopped {
+      background: var(--warning-bg);
+      border-color: var(--warning);
+    }
+    .discord-stopped app-icon {
+      flex: none;
+      color: var(--warning);
     }
 
     /* The player view: framed in the color of its strip above the board. */
@@ -732,6 +695,8 @@ export class BoardPage implements BoardView {
   protected readonly rings = inject(DifficultyRings);
   /** The panels' widths, and keeping one panel open at a time on a narrow screen. */
   protected readonly layout = new PanelLayout(this.toolbar, this.sidePanel);
+  private readonly boardBody = viewChild<ElementRef<HTMLElement>>('boardBody');
+  private readonly boardTop = viewChild<ElementRef<HTMLElement>>('boardTop');
   protected readonly tools = new BoardTools();
   protected readonly menus = new BoardMenus();
   /** Pings and the GM's view, as the others send them. */
@@ -825,6 +790,7 @@ export class BoardPage implements BoardView {
   });
 
   constructor() {
+    placeNoticesOverBoard(this.boardBody, this.boardTop, this.layout.covered);
     effect(() => {
       // GM: the campaign's Discord channel is loaded with the board (again in another campaign).
       const sessionId = this.store.me()?.sessionId;
@@ -995,7 +961,7 @@ export class BoardPage implements BoardView {
     try {
       await this.campaignCommands.renameCampaign(name);
     } catch (e) {
-      this.store.lastError.set(errorText(e, 'Could not rename the campaign.'));
+      this.store.showError(errorText(e, 'Could not rename the campaign.'));
     }
   }
 
@@ -1004,7 +970,7 @@ export class BoardPage implements BoardView {
     try {
       await this.campaignCommands.newJoinCode();
     } catch {
-      this.store.lastError.set('Could not make a new invitation code.');
+      this.store.showError('Could not make a new invitation code.');
     }
   }
 
@@ -1013,7 +979,7 @@ export class BoardPage implements BoardView {
     try {
       await this.store.enterAs(asPlayer);
     } catch {
-      this.store.lastError.set(
+      this.store.showError(
         asPlayer ? 'Could not enter as a player.' : 'Could not go back to being GM.',
       );
     }
