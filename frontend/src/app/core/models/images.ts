@@ -25,11 +25,12 @@ export interface ImageInfo {
 
 /** What of a campaign shows one of its pictures. */
 export type PictureUseKind =
-  'BACKGROUND' | 'TOKEN' | 'OBJECT' | 'OVERHEAD' | 'FLOOR' | 'HANDOUT' | 'CAMPAIGN';
+  'BACKGROUND' | 'TOKEN' | 'OBJECT' | 'OVERHEAD' | 'FLOOR' | 'HANDOUT' | 'CREATURE' | 'CAMPAIGN';
 
 /**
  * One thing of a campaign that shows one of its pictures: a map's background, a token, an object (or its picture over
- * the tokens, `OVERHEAD`), a floor's texture, a handout, or the campaign's own picture.
+ * the tokens, `OVERHEAD`), a floor's texture, a handout, a creature of the creature library, or the campaign's own
+ * picture.
  */
 export interface PictureUse {
   kind: PictureUseKind;
@@ -37,7 +38,7 @@ export interface PictureUse {
   id: string | null;
   /** The thing's name (the map's, for a background); null for the campaign's picture. */
   name: string | null;
-  /** The map it is on; null for a handout, the campaign's picture, and a thing of no known map. */
+  /** The map it is on; null for a handout, a creature, the campaign's picture, and a thing of no known map. */
   mapId: string | null;
   mapName: string | null;
   /** Whether the players have not been shown the map. */
@@ -49,7 +50,7 @@ export interface CampaignPicture extends ImageInfo {
   /** In pixels; null when the server cannot read the picture's header. */
   width: number | null;
   height: number | null;
-  /** Everything of the campaign that shows it, map by map, then handouts and the campaign; empty when unused. */
+  /** Everything of the campaign that shows it, map by map, then handouts, creatures and the campaign; empty when unused. */
   uses: PictureUse[];
 }
 

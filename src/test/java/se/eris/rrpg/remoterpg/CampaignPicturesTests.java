@@ -12,17 +12,20 @@ import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
 import se.eris.rrpg.remoterpg.dto.CampaignPictureDto;
 import se.eris.rrpg.remoterpg.dto.CampaignPicturesDto;
+import se.eris.rrpg.remoterpg.dto.CreatureDto;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.FloorCommand;
 import se.eris.rrpg.remoterpg.dto.ImagesDeleted;
 import se.eris.rrpg.remoterpg.dto.PictureUse;
 import se.eris.rrpg.remoterpg.dto.PicturesSummary;
+import se.eris.rrpg.remoterpg.dto.UpdateCreaturesRequest;
 import se.eris.rrpg.remoterpg.dto.UpdateHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.ImageDataRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.CampaignCreatures;
 import se.eris.rrpg.remoterpg.service.CampaignPicture;
 import se.eris.rrpg.remoterpg.service.CampaignPictures;
 import se.eris.rrpg.remoterpg.service.FloorCommands;
@@ -82,6 +85,8 @@ class CampaignPicturesTests {
     HandoutCommands handouts;
     @Autowired
     CampaignPicture campaignPicture;
+    @Autowired
+    CampaignCreatures creatures;
 
     UUID sessionId;
     ParticipantPrincipal gm;
@@ -139,7 +144,7 @@ class CampaignPicturesTests {
         }
 
         @Test
-        void eachPicture_saysWhatShowsIt_mapByMap_thenHandoutsAndTheCampaign() {
+        void eachPicture_saysWhatShowsIt_mapByMap_thenHandoutsCreaturesAndTheCampaign() {
             String firstMap = mapRepository.findById(mapId).orElseThrow().getName();
             UUID crypt = maps.addMap(gm, sessionId, new AddMapCommand("Crypt")).map().id(); // not shown to players
             UUID cave = upload("cave", ImageType.BACKGROUND);
@@ -162,6 +167,9 @@ class CampaignPicturesTests {
             handouts.update(gm, sessionId, new UpdateHandoutCommand(handoutId, "Letter", "", "", letter, false, true,
                     List.of()));
             campaignPicture.update(gm, sessionId, letter);
+            UUID ghostId = creatures.update(gm, sessionId, new UpdateCreaturesRequest(
+                    List.of(new CreatureDto(null, "Ghost", "", null, null, "#ffffff", letter, null)), null))
+                    .getFirst().id();
             UUID spare = upload("spare", ImageType.TOKEN);
 
             CampaignPicturesDto all = pictures.pictures(sessionId);
@@ -181,7 +189,11 @@ class CampaignPicturesTests {
                     .containsExactly(tuple(PictureUse.Kind.FLOOR, "Boards", crypt));
             assertThat(listed(all, letter).uses()).containsExactly(
                     new PictureUse(PictureUse.Kind.HANDOUT, handoutId, "Letter", null, null, false),
+                    new PictureUse(PictureUse.Kind.CREATURE, ghostId, "Ghost", null, null, false),
                     new PictureUse(PictureUse.Kind.CAMPAIGN, null, null, null, null, false));
+            assertThat(references.uses(sessionId, letter).message())
+                    .isEqualTo("Used by 1 handout, 1 library creature and as the campaign's picture: change or delete"
+                            + " them first");
             assertThat(listed(all, spare).uses()).isEmpty();
         }
 

@@ -1590,16 +1590,17 @@ they take, and **Manage pictures** opens them on a page of their own (also from 
 The page has a tab for each kind (**Backgrounds**, **Tokens**, **Objects**, **Floors**, **Handouts**), each with how
 many it has; it opens on the kind shown last. The pictures are shown as cards in their folders (click a folder to open
 it), each with its size in pixels and its file size. A picture nothing of the campaign shows (no map, token, object,
-floor or handout, nor the campaign's picture) is marked **Unused**. Textures that come with the app are never unused.
+floor, handout or library creature, nor the campaign's picture) is marked **Unused**. Textures that come with the app are never unused.
 **Search names and folders** finds the pictures with every word you type in their name or folder, and **Sort** orders
 them by **Name**, **Newest** or **Largest**.
 
 Click a picture to see it larger beside the cards, with its folder, kind, size in pixels, file type and size, and the
 day it was added; a picture whose file other pictures show too says how many (the campaign keeps each file once). Under
 **Where it is used** it lists, map by map, what shows it: the map's background, its tokens, objects, floors and the
-objects' pictures over the tokens, then the handouts and the campaign's picture. A map the players have not been shown
-is marked (hidden). Change the name in the box and press Enter (Escape puts it back). **Delete picture** is there only
-when nothing shows it; otherwise the pane says what does, to change or delete first.
+objects' pictures over the tokens, then the handouts, the creatures of the creature library and the campaign's picture.
+A map the players have not been shown is marked (hidden). Change the name in the box and press Enter (Escape puts it
+back). **Delete picture** is there only when nothing shows it; otherwise the pane says what does, to change or delete
+first.
 
 **Unused only** shows only the unused pictures of the tab; the tabs then count those. **Delete N unused...** deletes
 the unused pictures shown, after showing them and how much room it frees. Search first to delete fewer. Deleted
