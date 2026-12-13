@@ -114,6 +114,52 @@ describe('HandoutList', () => {
     expect(root.querySelectorAll('button.add-handout')).toHaveLength(1);
   });
 
+  describe('recaps', () => {
+    const recap = (id: string, day: number, revealed = true) => ({
+      ...handout(id, `Recap of ${day} Dec`, revealed, `2026-12-${day + 1}T10:00:00Z`),
+      recapOf: `2026-12-${String(day).padStart(2, '0')}T18:00:00Z`,
+    });
+    const recaps = [recap('r1', 6), recap('r2', 20), recap('r3', 13), recap('r4', 27, false)];
+
+    it('come first under their own heading, the latest session first, the latest three until All recaps', () => {
+      const { root, titles } = create(true, [...handouts, ...recaps]);
+
+      expect([...root.querySelectorAll('h3')].map((h) => h.textContent?.trim())).toEqual([
+        'Recaps',
+        'Handouts',
+      ]);
+      expect(titles().slice(0, 3)).toEqual([
+        'Recap of 27 Dec',
+        'Recap of 20 Dec',
+        'Recap of 13 Dec',
+      ]);
+      expect(titles().slice(3)).toEqual(['Altar', 'letter 2', 'Letter 10', 'Map scrap']);
+
+      const all = [...root.querySelectorAll<HTMLButtonElement>('button.more-recaps')][0];
+      expect(all.textContent?.trim()).toBe('All recaps (4)');
+      all.click();
+      TestBed.tick();
+      expect(titles().slice(0, 4)).toEqual([
+        'Recap of 27 Dec',
+        'Recap of 20 Dec',
+        'Recap of 13 Dec',
+        'Recap of 6 Dec',
+      ]);
+      expect(all.textContent?.trim()).toBe('Latest recaps only');
+    });
+
+    it('are a player’s too when revealed, with no other heading when there are no other handouts', () => {
+      const { root, titles, rows } = create(false, recaps);
+
+      expect([...root.querySelectorAll('h3')].map((h) => h.textContent?.trim())).toEqual([
+        'Recaps',
+      ]);
+      expect(titles()).toEqual(['Recap of 20 Dec', 'Recap of 13 Dec', 'Recap of 6 Dec']);
+      expect(root.querySelector('button.more-recaps')).toBeNull();
+      expect(rows().some((li) => li.classList.contains('empty'))).toBe(false);
+    });
+  });
+
   it('says what handouts are when there are none, to the GM and to a player', () => {
     expect(create(true, []).rows()[0].textContent).toContain('letters, maps or portraits');
     expect(create(false, [handout('h2', 'Hidden', false)]).rows()[0].textContent).toContain(

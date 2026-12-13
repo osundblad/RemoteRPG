@@ -726,7 +726,8 @@ The fight then heads the PC/NPC list in place of the turn bar:
   turns left are not the GM's.
 - **The log.** **Log** at the foot of the fight shows what happened in it: rounds, whose turn it was, who held,
   waited, joined or left, and the states that ran out, each with its round. Players get what they may know of. It
-  is kept in the server's memory, like the dice log: it starts with each fight and is gone after a restart.
+  starts with each fight and is kept: once the fight is over, it is in [Past sessions](#past-sessions) with the rolls
+  made in it, for a year.
 - **More than one turn a round.** A PC/NPC whose sheet gives it more turns a round has a row for each, numbered
   (**Troll (turn 1)**, **Troll (turn 2)**), with a value or card of its own; it is marked as having acted once all
   of them are done. The turns are counted again whenever its values are gathered. Taking out its first row takes
@@ -1410,6 +1411,18 @@ channel.
 Handouts go into the campaign archive with their pictures. One for chosen players comes back from an archive hidden, as
 those players are not in the new campaign.
 
+#### Recaps
+
+A recap tells what happened in a session, for the players who missed it or forgot. **Write a recap…** on a session in
+[Past sessions](#past-sessions) makes a handout called **Recap of Sun 20 Dec**, hidden from the players, and opens its
+window: write the text (and add a picture if you like), then reveal it as any handout. Recaps are listed first in
+Handouts under **Recaps**, the latest session first: the latest three, and the rest after **All recaps**.
+
+With a [Discord](#discord-gm) channel connected, the recap's window has **Post in Discord when revealed**, ticked when
+the campaign posts handouts: the first time the recap is shown to all the players, its title and text are posted in
+the channel (a long text is cut, with a link to read the rest in the game). The players' home page links to the
+latest recap they may read, beside the game's planned sessions, until the session after it is over.
+
 ### Pinging a spot
 
 ![A ping's ring on the board, and its marker at the edge of the window when it is out of sight](help/ping.jpg "mock small")
@@ -1583,8 +1596,13 @@ The dice are rolled on the server, and the log lists every roll with who rolled 
 up and the total, newest at the bottom. Tick **Hidden from players** (GM) or **Only to the GM** (players) to roll
 secretly: then only the GM and the one who rolled see it, marked with a slashed eye. The GM can also tick **Roll for
 all PCs**: the dice are then rolled once for each PC on the shown map, and the log lists the results one PC per line,
-sorted by name. The log keeps the campaign's last 200 rolls while the server runs; it is not saved and is gone after
-a restart. You can roll a few times a second at most.
+sorted by name. You can roll a few times a second at most.
+
+Each roll shows when it was made, as **19:02**; point at the time for the seconds, and the day when it was not today.
+The log shows the campaign's last 200 rolls, also after the server restarts, and after four hours without a roll a
+line with the day and time (**Today, 19:02** or **Sun 20 Dec, 19:02**) parts one session from the next. Older rolls
+are in [Past sessions](#past-sessions), which a link at the top of a full log opens. Rolls in the
+[player view](#player-view-gm), seen only by game masters, are not kept.
 
 #### Rolling from a sheet
 
@@ -1615,6 +1633,28 @@ The GM can also roll the random tables (see [Random tables](#random-tables-gm)) 
 way, the newest first (the last five); only the GM sees it. A form that makes a PC, NPC or object, or a table whose rows
 have such forms filled in (see [the table format](#the-table-format)), has the buttons **New on Map...** and **Add to
 Map** with its result, as on the Tables page. The table picked is remembered in your browser.
+
+### Past sessions
+
+The book beside the pin on the **Dice** heading (**Past sessions**) opens the campaign's earlier sessions, the latest
+first, with their rolls, fights and recaps. Rolls and fights are kept for a year; [recaps](#recaps) as long as the
+campaign. Each session is a row: **Sun 20 Dec, 19:02–22:40 · 84 rolls · 2 fights**, with a mark when it has a recap.
+A [planned session](#planning-sessions) is one from two hours before it starts to two hours after it ends, listed
+with its note even when nothing was rolled (**Sun 20 Dec, 19:00 · no rolls**); the rest is split where four hours
+went by without a roll or fight.
+
+Click a session to see its log in time order: the rolls, and each fight with its rounds and the rolls made in it,
+headed **Fight on Crypt level 1 · rounds 1–4** (the map is named only when the players can see it now; otherwise
+**Fight · rounds 1–4**). Everybody sees what they saw at the table: a player not the GM's hidden rolls, nor what only
+the GM knew of a fight; the GM sees all of it, the hidden rolls in grey.
+
+- **Copy** puts the session's log on the clipboard as text (Markdown), to paste in Discord or your notes, and
+  **Download (.md)** saves it as a file named after the campaign and the day. Both hold what the players saw. The GM
+  can tick **Include hidden rolls** to have theirs too.
+- **Write a recap…** (GM) makes a recap of the session, see [Recaps](#recaps); with one written, **Read the recap**
+  opens it.
+- The trash can (GM) deletes the session's log, its rolls and fights, at once (a recap stays); the notice's **Undo**
+  brings it back for a while. A fight still going on is not deleted. The rolls go from everybody's Dice log too.
 
 ## Campaign settings (GM)
 
@@ -1715,7 +1755,9 @@ What is posted:
   a link to the game, and mentions the players who are not on the board yet. Afterwards the button says **Posted in
   Discord** for a few minutes, so nobody posts it twice.
 - **Handouts** (tick to post): when you **Open for players** a handout for all the players, its title is posted with a
-  link to the game. Its picture and text stay in the game, and a handout for chosen players is not posted.
+  link to the game. Its picture and text stay in the game, and a handout for chosen players is not posted. A
+  [recap](#recaps) is posted with its text instead, the first time it is shown to all the players, when its own
+  **Post in Discord when revealed** is ticked (as it is to begin with when this is).
 - **Turns** (tick to post): in a fight, when it has been a PC's turn for 10 seconds and its player is away from the
   board (their tab in the background, or gone), the turn is posted with the round, mentioning the player. Only while a
   session is on (some player is on the board), once for each turn of a round, and never for NPCs.

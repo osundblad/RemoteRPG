@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { schedule, STOCKHOLM_CLOCK } from '../../../testing/schedule';
-import { Schedule, SessionInfo } from '../../core/models';
+import { HomeRecap, Schedule, SessionInfo } from '../../core/models';
 import { ScheduleApiService } from '../../core/schedule-api.service';
 import { VIEWER_CLOCK } from '../../core/session-times';
 import { EnterGame, GameScheduleChange, YourGames } from './your-games';
@@ -96,6 +96,53 @@ describe('YourGames', () => {
     const sessions = fixture.debugElement.query((d) => d.name === 'app-session-schedule');
     sessions.componentInstance.changed.emit(schedule({ sessions: [] }));
     expect(changes).toEqual([{ participantId: 'p1', schedule: schedule({ sessions: [] }) }]);
+  });
+
+  it('links to the latest recap, read on the home page, its picture left for the game', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ScheduleApiService, useValue: {} },
+        { provide: VIEWER_CLOCK, useValue: STOCKHOLM_CLOCK },
+      ],
+    });
+    const recap: HomeRecap = {
+      id: 'h1',
+      title: 'Recap of Sun 20 Dec',
+      text: 'We found the **crypt**.',
+      recapOf: '2026-12-20T18:00:00Z',
+      shownAt: '2026-12-21T10:00:00Z',
+      picture: true,
+    };
+    const fixture = TestBed.createComponent(YourGames);
+    fixture.componentRef.setInput('logins', [game({}), game({ participantId: 'p2' })]);
+    fixture.componentRef.setInput(
+      'schedules',
+      new Map<string, Schedule>([
+        ['p1', schedule({ recap })],
+        ['p2', schedule()],
+      ]),
+    );
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const rows = [...root.querySelectorAll('li.game')];
+    expect(rows[1].querySelector('button.recap')).toBeNull();
+
+    const link = rows[0].querySelector<HTMLButtonElement>('button.recap')!;
+    expect(link.textContent?.trim()).toBe('Recap of Sun 20 Dec');
+    link.click();
+    fixture.detectChanges();
+    await vi.dynamicImportSettled(); // the Markdown renderer is loaded when a recap is first opened
+    fixture.detectChanges();
+
+    const dialog = root.querySelector('[role=dialog]')!;
+    expect(dialog.querySelector('h2, h1, [id]')?.textContent).toContain('Recap of Sun 20 Dec');
+    expect(dialog.querySelector('.md strong')?.textContent).toBe('crypt');
+    expect(dialog.textContent).toContain('It has a picture too: enter the game to see it.');
+    [...dialog.querySelectorAll<HTMLButtonElement>('button')]
+      .find((b) => b.textContent?.trim() === 'Close')!
+      .click();
+    fixture.detectChanges();
+    expect(root.querySelector('[role=dialog]')).toBeNull();
   });
 
   it('says how to join one when there are none', () => {

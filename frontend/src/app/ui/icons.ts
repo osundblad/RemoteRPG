@@ -631,6 +631,17 @@ export const ICONS = {
     paths: ['M12 7v5l3 2'],
     circles: [{ cx: 12, cy: 12, r: 9 }],
   },
+  /** An open book with lines of text: the campaign's past sessions, with their rolls, fights and recaps. */
+  'past-sessions': {
+    paths: [
+      'M12 7v14',
+      'M16 12h2',
+      'M16 8h2',
+      'M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z',
+      'M6 12h2',
+      'M6 8h2',
+    ],
+  },
   /** A crossed-out eye: hidden from the players. */
   'eye-off': {
     paths: [

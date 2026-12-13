@@ -1,6 +1,10 @@
-import { Component, computed, input, output } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, computed, input, output, signal } from '@angular/core';
 import { Handout } from '../core/models';
 import { Icon } from '../ui/icon';
+
+/** How many recaps the list shows before All recaps is pressed: the latest ones. */
+export const RECAPS_SHOWN = 3;
 
 /** Handout titles in alphabetical order: ignoring case, numbers by value (Letter 2 before Letter 10). */
 const TITLE_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
@@ -9,76 +13,105 @@ const TITLE_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric:
  * The campaign's handouts, to open with a click (or Enter). The GM gets every one, by title, with the eye that reveals
  * or hides it, and on hover the megaphone that opens it on the players' screens and the trash can; Add handout makes
  * one (below the list). Players get those revealed to them, the newest shown first, those not read yet marked.
+ * Recaps of past sessions come first under their own heading, the latest session first: the latest three, and the
+ * rest after All recaps.
  */
 @Component({
   selector: 'app-handout-list',
-  imports: [Icon],
+  imports: [Icon, NgTemplateOutlet],
   template: `
-    <ul class="plain-list handout-list" aria-label="Handouts">
-      @for (handout of shown(); track handout.id) {
-        <li
-          tabindex="0"
-          [class.hidden-handout]="isGm() && !handout.revealed"
-          [class.unread]="unread().has(handout.id)"
-          [title]="name(handout) + (unread().has(handout.id) ? ' (new)' : '') + ': click to open'"
-          (click)="opened.emit(handout.id)"
-          (keydown.enter)="opened.emit(handout.id)"
-        >
-          @if (isGm()) {
+    <!-- One handout's row: a click (or Enter) opens it; the GM's eye, megaphone and trash can. -->
+    <ng-template #row let-handout>
+      <li
+        tabindex="0"
+        [class.hidden-handout]="isGm() && !handout.revealed"
+        [class.unread]="unread().has(handout.id)"
+        [title]="name(handout) + (unread().has(handout.id) ? ' (new)' : '') + ': click to open'"
+        (click)="opened.emit(handout.id)"
+        (keydown.enter)="opened.emit(handout.id)"
+      >
+        @if (isGm()) {
+          <button
+            type="button"
+            class="row-action eye"
+            [attr.aria-label]="(handout.revealed ? 'Hide ' : 'Reveal ') + name(handout)"
+            [title]="
+              handout.revealed
+                ? 'Revealed to players: in their Handouts. Click to hide it'
+                : 'Hidden from players. Click to reveal it, without opening it on their screens'
+            "
+            (click)="
+              revealChange.emit({ id: handout.id, revealed: !handout.revealed });
+              $event.stopPropagation()
+            "
+            (keydown.enter)="$event.stopPropagation()"
+          >
+            <app-icon [name]="handout.revealed ? 'eye' : 'eye-off'" [size]="14" />
+          </button>
+        } @else {
+          <span class="dot" aria-hidden="true"></span>
+        }
+        <span class="handout-title ellipsis">{{ name(handout) }}</span>
+        @if (isGm()) {
+          <span class="hover-actions">
             <button
               type="button"
-              class="row-action eye"
-              [attr.aria-label]="(handout.revealed ? 'Hide ' : 'Reveal ') + name(handout)"
-              [title]="
-                handout.revealed
-                  ? 'Revealed to players: in their Handouts. Click to hide it'
-                  : 'Hidden from players. Click to reveal it, without opening it on their screens'
-              "
-              (click)="
-                revealChange.emit({ id: handout.id, revealed: !handout.revealed });
-                $event.stopPropagation()
-              "
+              class="row-action"
+              [attr.aria-label]="'Open ' + name(handout) + ' for players'"
+              title="Open for players: opens it on their screens now; reveals it first if hidden"
+              (click)="openForPlayers.emit(handout.id); $event.stopPropagation()"
               (keydown.enter)="$event.stopPropagation()"
             >
-              <app-icon [name]="handout.revealed ? 'eye' : 'eye-off'" [size]="14" />
+              <app-icon name="open-for-players" [size]="14" />
             </button>
-          } @else {
-            <span class="dot" aria-hidden="true"></span>
-          }
-          <span class="handout-title ellipsis">{{ name(handout) }}</span>
-          @if (isGm()) {
-            <span class="hover-actions">
-              <button
-                type="button"
-                class="row-action"
-                [attr.aria-label]="'Open ' + name(handout) + ' for players'"
-                title="Open for players: opens it on their screens now; reveals it first if hidden"
-                (click)="openForPlayers.emit(handout.id); $event.stopPropagation()"
-                (keydown.enter)="$event.stopPropagation()"
-              >
-                <app-icon name="open-for-players" [size]="14" />
-              </button>
-              <button
-                type="button"
-                class="trash"
-                [attr.aria-label]="'Delete ' + name(handout)"
-                title="Delete the handout"
-                (click)="deleteRequested.emit(handout.id); $event.stopPropagation()"
-                (keydown.enter)="$event.stopPropagation()"
-              >
-                <app-icon name="trash" [size]="16" />
-              </button>
-            </span>
-          }
-        </li>
+            <button
+              type="button"
+              class="trash"
+              [attr.aria-label]="'Delete ' + name(handout)"
+              title="Delete the handout"
+              (click)="deleteRequested.emit(handout.id); $event.stopPropagation()"
+              (keydown.enter)="$event.stopPropagation()"
+            >
+              <app-icon name="trash" [size]="16" />
+            </button>
+          </span>
+        }
+      </li>
+    </ng-template>
+    @if (recaps().length) {
+      <h3 class="caps-label group">Recaps</h3>
+      <ul class="plain-list handout-list" aria-label="Recaps">
+        @for (handout of shownRecaps(); track handout.id) {
+          <ng-container *ngTemplateOutlet="row; context: { $implicit: handout }" />
+        }
+      </ul>
+      @if (recaps().length > recapsShown) {
+        <button
+          type="button"
+          class="link more-recaps"
+          [attr.aria-expanded]="allRecaps()"
+          (click)="allRecaps.set(!allRecaps())"
+        >
+          {{ allRecaps() ? 'Latest recaps only' : 'All recaps (' + recaps().length + ')' }}
+        </button>
+      }
+      @if (others().length) {
+        <h3 class="caps-label group">Handouts</h3>
+      }
+    }
+    <ul class="plain-list handout-list" aria-label="Handouts">
+      @for (handout of others(); track handout.id) {
+        <ng-container *ngTemplateOutlet="row; context: { $implicit: handout }" />
       } @empty {
-        <li class="empty">
-          {{
-            isGm()
-              ? 'No handouts yet: letters, maps or portraits to show the players.'
-              : 'No handouts yet. What the GM gives you appears here.'
-          }}
-        </li>
+        @if (!recaps().length) {
+          <li class="empty">
+            {{
+              isGm()
+                ? 'No handouts yet: letters, maps or portraits to show the players.'
+                : 'No handouts yet. What the GM gives you appears here.'
+            }}
+          </li>
+        }
       }
     </ul>
     @if (isGm()) {
@@ -94,6 +127,12 @@ const TITLE_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric:
     }
   `,
   styles: `
+    .group {
+      margin: var(--space-xs) 0 var(--space-2xs);
+    }
+    .more-recaps {
+      font-size: var(--text-sm);
+    }
     .add-handout {
       display: inline-flex;
       align-items: center;
@@ -193,6 +232,21 @@ export class HandoutList {
   readonly openForPlayers = output<string>();
   /** GM: the trash can was clicked; the handout goes at once, and the notice's Undo brings it back. */
   readonly deleteRequested = output<string>();
+
+  protected readonly recapsShown = RECAPS_SHOWN;
+  /** Whether every recap is listed, not only the latest. */
+  protected readonly allRecaps = signal(false);
+  /** The recaps listed, the latest session first. */
+  protected readonly recaps = computed(() =>
+    this.shown()
+      .filter((h) => !!h.recapOf)
+      .sort((a, b) => b.recapOf!.localeCompare(a.recapOf!) || a.id.localeCompare(b.id)),
+  );
+  protected readonly shownRecaps = computed(() =>
+    this.allRecaps() ? this.recaps() : this.recaps().slice(0, RECAPS_SHOWN),
+  );
+  /** The other handouts, in the list's order. */
+  protected readonly others = computed(() => this.shown().filter((h) => !h.recapOf));
 
   protected name(handout: Handout): string {
     return handout.title.trim() || 'Untitled handout';

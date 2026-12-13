@@ -1,7 +1,9 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { CampaignImages } from '../core/commands/campaign-images';
-import { Handout, Participant } from '../core/models';
+import { DiscordChannel } from '../core/discord-channel.service';
+import { DiscordSettings, Handout, Participant } from '../core/models';
 import { HandoutEdit, HandoutWindow } from './handout-window';
 
 const players: Participant[] = [
@@ -10,8 +12,13 @@ const players: Participant[] = [
 ];
 
 describe('HandoutWindow', () => {
-  function setup(handout: Partial<Handout>, isGm = true) {
-    TestBed.configureTestingModule({ providers: [{ provide: CampaignImages, useValue: {} }] });
+  function setup(handout: Partial<Handout>, isGm = true, discord: DiscordSettings | null = null) {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: CampaignImages, useValue: {} },
+        { provide: DiscordChannel, useValue: { settings: signal(discord) } },
+      ],
+    });
     const fixture = TestBed.createComponent(HandoutWindow);
     const set = (changed: Partial<Handout>) => {
       fixture.componentRef.setInput('handout', {
@@ -55,6 +62,54 @@ describe('HandoutWindow', () => {
     };
     return { fixture, el, edits, said, set, check, type, tick };
   }
+
+  describe('a recap', () => {
+    const connected = {
+      available: true,
+      connected: true,
+      stoppedAt: null,
+      options: { handouts: true },
+    } as unknown as DiscordSettings;
+    const tickLabel = 'Post in Discord when revealed';
+    const has = (el: HTMLElement) =>
+      [...el.querySelectorAll('label.check')].some((l) => l.textContent?.trim() === tickLabel);
+
+    it('can be posted in Discord when first revealed, the tick sent with every change', () => {
+      const { check, tick, edits } = setup(
+        { recapOf: '2026-12-20T18:00:00Z', discordPost: true },
+        true,
+        connected,
+      );
+
+      expect(check(tickLabel).checked).toBe(true);
+      tick(check(tickLabel));
+
+      expect(edits.at(-1)).toMatchObject({ discordPost: false, revealed: false });
+    });
+
+    it('cannot be posted again once the players have seen it', () => {
+      const { check } = setup(
+        { recapOf: '2026-12-20T18:00:00Z', shownAt: '2026-12-21T10:00:00Z', discordPost: true },
+        true,
+        connected,
+      );
+
+      expect(check(tickLabel).disabled).toBe(true);
+      expect(check(tickLabel).closest('label')?.title).toContain('posted only the first time');
+    });
+
+    it('has no tick without a Discord channel that takes messages, nor any other handout', () => {
+      expect(has(setup({ recapOf: '2026-12-20T18:00:00Z' }).el)).toBe(false);
+      TestBed.resetTestingModule();
+      const stopped = { ...connected, stoppedAt: '2026-12-01T10:00:00Z' } as DiscordSettings;
+      expect(has(setup({ recapOf: '2026-12-20T18:00:00Z' }, true, stopped).el)).toBe(false);
+      TestBed.resetTestingModule();
+      const letter = setup({}, true, connected);
+      expect(has(letter.el)).toBe(false);
+      letter.tick(letter.check('Revealed to players'));
+      expect(letter.edits.at(-1)).not.toHaveProperty('discordPost');
+    });
+  });
 
   it('sends the whole handout as the GM types, with the title the players see', () => {
     const { el, edits, type } = setup({ gmText: 'Forged by the duke' });

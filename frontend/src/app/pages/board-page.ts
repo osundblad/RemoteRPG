@@ -27,6 +27,7 @@ import { ErrorBanner } from '../board/error-banner';
 import { MapTabs } from '../board/map-tabs';
 import { placementAreas } from '../board/placement-areas';
 import { BoardHandouts } from '../board/board-handouts';
+import { PastSessionsDialog } from '../board/past-sessions-dialog';
 import { BoardNotes } from '../board/board-notes';
 import { BoardSheetWindows } from '../board/board-sheet-windows';
 import { SketchWindow } from '../board/sketch-window';
@@ -126,6 +127,7 @@ interface SheetSource {
     SidePanel,
     ConfirmDialog,
     BoardHandouts,
+    PastSessionsDialog,
     BoardNotes,
     BoardSheetWindows,
     StateMenu,
@@ -436,6 +438,7 @@ interface SheetSource {
         [sheets]="store.sheets()"
         [rolls]="store.rolls()"
         [liveRolls]="store.liveRolls()"
+        (pastSessionsRequested)="pastSessionsOpen.set(true)"
       >
         <app-panel-resizer
           side="right"
@@ -542,6 +545,17 @@ interface SheetSource {
       [tokens]="store.activeMap()?.tokens ?? []"
       [campaign]="store.board()"
     />
+
+    @if (pastSessionsOpen() && store.me(); as me) {
+      <app-past-sessions-dialog
+        [sessionId]="me.sessionId"
+        [campaignName]="store.board()?.sessionName ?? me.sessionName"
+        [isGm]="store.isGm()"
+        (closed)="pastSessionsOpen.set(false)"
+        (recapRequested)="pastSessionsOpen.set(false); handouts()?.addRecap($event)"
+        (recapOpened)="pastSessionsOpen.set(false); handouts()?.open($event)"
+      />
+    }
 
     @if (sketch(); as sketched) {
       <app-sketch-window
@@ -726,6 +740,8 @@ export class BoardPage implements BoardView {
 
   /** The hand-drawn picture of the map shown in its window, and the map's name; null while there is none. */
   protected readonly sketch = signal<{ picture: Blob; name: string } | null>(null);
+  /** Whether Past sessions is open: the campaign's earlier sessions, their rolls, fights and recaps. */
+  protected readonly pastSessionsOpen = signal(false);
   /** Whether the dialog asking what the hand-drawn picture shows is open. */
   protected readonly sketchOptionsOpen = signal(false);
 

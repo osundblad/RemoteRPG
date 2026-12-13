@@ -1,6 +1,6 @@
 # Terms of use
 
-_Last updated: 2 December 2026_
+_Last updated: 13 December 2026_
 
 RemoteRPG at **eris.se** ("the service") is a free virtual tabletop for roleplaying games: maps, tokens, character
 sheets, dice, fog of war, random tables and the generators. It is run by Olle Sundblad, a private person in Sweden, as
@@ -80,7 +80,8 @@ RemoteRPG is open source. Anyone may run a server of their own; these terms are 
 
 - **You** can stop using the service at any time. **Delete account...** on the home page deletes your account and
   what belongs to it at once: the campaigns you own, your place in other campaigns (your characters there stay, with
-  their game masters), and your table projects. You can also ask for it at the contact address below. A campaign's
+  their game masters, and so do your rolls in their logs, under the name you played as, until they are a year old),
+  and your table projects. You can also ask for it at the contact address below. A campaign's
   owner can delete the campaign at any time.
 - **The admins** may remove content, or block or delete an account, that breaks these terms or puts the service or
   its users at risk.
@@ -100,8 +101,9 @@ The service keeps as little about you as it can, only to run it, and never sells
 - **In your browser:** a session cookie while you are signed in, and in its local storage your rejoin keys and
   settings such as the tools you used last. There are no tracking cookies or analytics.
 - **On the server:** an access log of requests (time, your IP address and the address asked for, without cookies, keys
-  or sign-in codes), to run the server and keep it safe. It is deleted after 14 days. Dice logs, undo and who is
-  online are kept in memory only and are gone when the server restarts.
+  or sign-in codes), to run the server and keep it safe. It is deleted after 14 days. The campaigns' rolls and
+  fight logs, with who rolled, are kept for a year (a GM may delete a session's log sooner), and recaps as long as
+  the campaign. Undo and who is online are kept in memory only and are gone when the server restarts.
 - **Where:** the server is in Sweden. The nightly backups are also stored in Google Drive.
 
 The legal basis is that the data is needed to give you the service you asked for (and, for the access log, the

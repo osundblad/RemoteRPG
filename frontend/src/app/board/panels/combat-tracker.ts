@@ -406,7 +406,7 @@ interface Row {
           type="button"
           class="small log-toggle"
           [attr.aria-expanded]="logShown()"
-          title="What happened in the fight: rounds, turns, holds, waits and states that ran out"
+          title="What happened in the fight: rounds, turns, holds, waits and states that ran out. Kept in Past sessions after the fight."
           (click)="logShown.set(!logShown())"
         >
           Log

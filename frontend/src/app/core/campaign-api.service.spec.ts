@@ -71,6 +71,19 @@ describe('CampaignApiService', () => {
     expect(asked()).toBe('view=players&map=m2');
   });
 
+  it('asks for the dice log again, as the players get it when the GM looks as them', () => {
+    const { api, http } = setup();
+
+    api.rolls('s 1', false).subscribe();
+    expect(
+      http.expectOne((r) => r.url === '/api/sessions/s%201/rolls').request.params.keys(),
+    ).toEqual([]);
+    api.rolls('s1', true).subscribe();
+    expect(
+      http.expectOne((r) => r.url === '/api/sessions/s1/rolls').request.params.get('view'),
+    ).toBe('players');
+  });
+
   it('uploads a campaign picture of the kind given, a token’s unless told otherwise', () => {
     const { api, http } = setup();
     const file = new File(['png'], 'orc.png');

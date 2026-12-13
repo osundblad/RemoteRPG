@@ -97,6 +97,8 @@ export class BoardStore {
   readonly discordChanged = signal(0);
   /** Counts the changes of the campaign's planned sessions, so what shows them loads them again. */
   readonly scheduleChanged = signal(0);
+  /** Counts the deletions (and Undos) in the campaign's logs, so what shows its past sessions loads them again. */
+  readonly logsChanged = signal(0);
   /**
    * GM: the players who joined the campaign for the first time while this board was open, until the GM gives them a PC
    * or puts the notice away. Someone coming back (a reload, a rejoin link) is already known and is not listed.
@@ -466,6 +468,29 @@ export class BoardStore {
     this.liveRolls.update((ids) => (ids.includes(id) ? ids : [...ids, id].slice(-LIVE_ROLLS_KEPT)));
   }
 
+  /**
+   * Asks for the dice log again, in place of the one shown: after rolls were deleted from the campaign's logs or put
+   * back. Rolls that arrive meanwhile are kept.
+   */
+  private async reloadRolls(): Promise<void> {
+    const sessionId = this.me()?.sessionId;
+    if (!sessionId) {
+      return;
+    }
+    // The rolls shown when asking: those that arrive while the log loads are kept, the rest are as the server says.
+    const shown = new Set(this.rolls().map((r) => r.id));
+    try {
+      const rolls = await firstValueFrom(this.campaignApi.rolls(sessionId, this.viewAsPlayers()));
+      if (this.me()?.sessionId === sessionId) {
+        const kept = new Set(rolls.map((r) => r.id));
+        const arrived = this.rolls().filter((r) => !shown.has(r.id) && !kept.has(r.id));
+        this.rolls.set(mergeRolls(rolls, arrived, this.isGm() && this.viewAsPlayers()));
+      }
+    } catch {
+      // The log stays as it was; the next reload of the board brings it.
+    }
+  }
+
   /** Adds rolls to the log; the GM seeing the board as the players does not see hidden rolls. */
   private addRolls(rolls: readonly Roll[]): void {
     const hideHidden = this.isGm() && this.viewAsPlayers();
@@ -656,6 +681,11 @@ export class BoardStore {
     }
     if (event.type === 'SCHEDULE_CHANGED') {
       this.scheduleChanged.update((n) => n + 1);
+      return;
+    }
+    if (event.type === 'LOGS_CHANGED') {
+      this.logsChanged.update((n) => n + 1);
+      void this.reloadRolls();
       return;
     }
     if (event.type === 'GM_VIEW_REQUEST') {
