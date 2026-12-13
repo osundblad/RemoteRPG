@@ -207,7 +207,7 @@ describe('SessionSchedule', () => {
   });
 
   describe('a GM', () => {
-    it('changes a session in the plan dialog, and says nothing of making it', () => {
+    it('changes a session in the plan dialog, and says nothing of making it', async () => {
       const page = create(
         schedule({
           gm: true,
@@ -220,13 +220,15 @@ describe('SessionSchedule', () => {
       expect(page.button("Can't make it")).toBeUndefined();
 
       page.button('Change')!.click();
+      // the dialog is loaded when it is first opened
       page.fixture.detectChanges();
+      await page.settle();
       expect(page.root.querySelector('app-plan-session-dialog h2')?.textContent).toContain(
         'Change the session',
       );
     });
 
-    it('opens the dialog for a later session, and a new one', () => {
+    it('opens the dialog for a later session, and a new one', async () => {
       const page = create(
         schedule({
           gm: true,
@@ -239,6 +241,7 @@ describe('SessionSchedule', () => {
 
       page.root.querySelector<HTMLButtonElement>('.then button')!.click();
       page.fixture.detectChanges();
+      await page.settle();
       expect(page.root.querySelector('app-plan-session-dialog')).not.toBeNull();
 
       page.button('Close')!.click();
@@ -247,6 +250,7 @@ describe('SessionSchedule', () => {
 
       page.root.querySelector<HTMLButtonElement>('.plan-another')!.click();
       page.fixture.detectChanges();
+      await page.settle();
       expect(page.root.querySelector('app-plan-session-dialog h2')?.textContent).toContain(
         'Plan the next session',
       );
