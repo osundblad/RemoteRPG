@@ -82,10 +82,13 @@ export function offeredRests(
     :host {
       display: inline-flex;
     }
+    /* A long list of what a rest brings back wraps, rather than stretching the menu across the board. */
     .rest-item {
       flex-direction: column;
       align-items: flex-start;
       gap: 0;
+      max-width: 22rem;
+      white-space: normal;
     }
     .fills {
       color: var(--muted);

@@ -105,18 +105,20 @@ export type ResourceChange = { amount: ResourceAmount } & TypedChange;
       gap: var(--space-2xs);
       font-size: var(--text-sm);
     }
+    /* In a narrow panel the pips or the number go below the name, at the right, when both don't fit on one line. */
     .resources li {
       display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
       align-items: center;
-      gap: var(--space-xs);
+      gap: var(--space-2xs) var(--space-xs);
       min-height: 1.5rem;
     }
+    /* Wrapped, not cut: names often differ only at the end (Death saves passed, Death saves failed). */
     .name {
-      flex: 1;
+      flex: 1 1 auto;
       min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      overflow-wrap: break-word;
     }
     .problem {
       color: var(--warning);

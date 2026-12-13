@@ -576,7 +576,8 @@ sheet has.
 
 On a sheet, the **Resources** section comes after the hit points: pips when the maximum is 10 or less, else how much
 of it, as `7/20`, with − and + and a field to type a number (`7`) or a change (`-2`, `+3`) in, then Enter. A click on a
-pip fills up to it; on the last filled one, it takes it back. A change is saved at once. The GM and the players who
+pip fills up to it; on the last filled one, it takes it back. A change is saved at once, with an **Undo** notice for 10
+seconds (several changes in a row share one, which goes back to where they began). The GM and the players who
 control the PC change it, the GM's + also past the maximum (shown in the warning colour, as when a formula's maximum
 went down: what the character has stays as it was). The sheet designer places the section, or one resource on its
 own, as **Rows**, **Bars** or **Compact**; a panel layout that places none still shows them below what it places, as
@@ -586,9 +587,8 @@ files, creatures and campaign archives carry them (`resources: { Mana: 7, Spell 
 In the PC/NPC list, **Show a stat, skill or resource** shows a resource found as `3/5` with − and + in each row the
 viewer may change. A resource **everyone sees** is under each PC's name for everybody, and in its card: its player and
 the GM have − and +, the others see how much. A change to it goes in the Dice log for all to see
-(_Vasana · Bennies 2 → 3_, by who made it; quick changes in a row join on one line), with an **Undo** notice for 10
-seconds that puts it back and strikes the line through; a player is told in a notice when someone else changes their
-PC's.
+(_Vasana · Bennies 2 → 3_, by who made it; quick changes in a row join on one line), which its **Undo** strikes
+through; a player is told in a notice when someone else changes their PC's.
 
 **Rest** (GM, in the turn bar above the PC/NPC list, while no fight is going on) gives the PCs on the shown map a rest:
 one rest is a button named as the campaign names it, more a menu that says whom it is for and what each brings back.
