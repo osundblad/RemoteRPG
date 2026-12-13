@@ -5,7 +5,7 @@ import { ViewerClock } from '../app/core/session-times';
 export const SCHEDULE_NOW = new Date('2026-12-13T09:00:00Z');
 
 /** A viewer in Stockholm who reads a 24-hour clock. */
-export const STOCKHOLM_CLOCK: ViewerClock = { zone: 'Europe/Stockholm', hour12: false };
+export const STOCKHOLM_CLOCK: ViewerClock = { zone: 'Europe/Stockholm' };
 
 /** A planned session: Fri 18 Dec 2026, 19:00–22:00 in Stockholm, planned on the 10th. */
 export function plannedSession(change: Partial<PlannedSession> = {}): PlannedSession {

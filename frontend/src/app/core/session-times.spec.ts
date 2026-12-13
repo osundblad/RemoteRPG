@@ -67,11 +67,10 @@ describe('session times', () => {
   });
 
   describe('words', () => {
-    it('writes the time in the hour cycle asked for', () => {
-      const at = new Date('2026-12-20T18:05:00Z');
-
-      expect(clockTime(at, STOCKHOLM, false)).toBe('19:05');
-      expect(clockTime(at, STOCKHOLM, true)).toBe('7:05 pm');
+    it('writes the time on a 24-hour clock', () => {
+      expect(clockTime(new Date('2026-12-20T18:05:00Z'), STOCKHOLM)).toBe('19:05');
+      expect(clockTime(new Date('2026-12-20T06:05:00Z'), STOCKHOLM)).toBe('07:05');
+      expect(clockTime(new Date('2026-12-20T23:00:00Z'), STOCKHOLM)).toBe('00:00');
     });
 
     it('names the day, with its year when it is not this one', () => {
@@ -88,14 +87,12 @@ describe('session times', () => {
     });
 
     it('says when something happened', () => {
-      expect(happenedWhen(new Date('2026-12-13T08:20:00Z'), NOW, STOCKHOLM, false)).toBe(
-        'today at 09:20',
-      );
-      expect(happenedWhen(new Date('2026-12-12T13:20:00Z'), NOW, STOCKHOLM, false)).toBe(
+      expect(happenedWhen(new Date('2026-12-13T08:20:00Z'), NOW, STOCKHOLM)).toBe('today at 09:20');
+      expect(happenedWhen(new Date('2026-12-12T13:20:00Z'), NOW, STOCKHOLM)).toBe(
         'yesterday at 14:20',
       );
-      expect(happenedWhen(new Date('2026-12-10T13:20:00Z'), NOW, STOCKHOLM, true)).toBe(
-        'on Thu 10 Dec at 2:20 pm',
+      expect(happenedWhen(new Date('2026-12-10T13:20:00Z'), NOW, STOCKHOLM)).toBe(
+        'on Thu 10 Dec at 14:20',
       );
     });
 
@@ -112,25 +109,25 @@ describe('session times', () => {
     const friday = { startsAt: '2026-12-18T18:00:00Z', minutes: 180 };
 
     it('is in the viewer’s clock', () => {
-      expect(sessionWhen(friday, NOW, STOCKHOLM, STOCKHOLM, false)).toBe('Fri 18 Dec, 19:00');
-      expect(sessionWhen(friday, NOW, STOCKHOLM, null, false)).toBe('Fri 18 Dec, 19:00');
+      expect(sessionWhen(friday, NOW, STOCKHOLM, STOCKHOLM)).toBe('Fri 18 Dec, 19:00');
+      expect(sessionWhen(friday, NOW, STOCKHOLM, null)).toBe('Fri 18 Dec, 19:00');
     });
 
     it("has the campaign's clock beside it when that shows another time", () => {
-      expect(sessionWhen(friday, NOW, LONDON, STOCKHOLM, false)).toBe(
+      expect(sessionWhen(friday, NOW, LONDON, STOCKHOLM)).toBe(
         'Fri 18 Dec, 18:00 your time (19:00 Stockholm)',
       );
-      expect(sessionWhen(friday, NOW, 'America/New_York', STOCKHOLM, true)).toBe(
-        'Fri 18 Dec, 1:00 pm your time (7:00 pm Stockholm)',
+      expect(sessionWhen(friday, NOW, 'America/New_York', STOCKHOLM)).toBe(
+        'Fri 18 Dec, 13:00 your time (19:00 Stockholm)',
       );
       // Another zone with the same clock says nothing more.
-      expect(sessionWhen(friday, NOW, 'Europe/Oslo', STOCKHOLM, false)).toBe('Fri 18 Dec, 19:00');
+      expect(sessionWhen(friday, NOW, 'Europe/Oslo', STOCKHOLM)).toBe('Fri 18 Dec, 19:00');
     });
 
     it("names the campaign's day too when that differs", () => {
       const late = { startsAt: '2026-12-18T23:30:00Z', minutes: 120 };
 
-      expect(sessionWhen(late, NOW, LONDON, STOCKHOLM, false)).toBe(
+      expect(sessionWhen(late, NOW, LONDON, STOCKHOLM)).toBe(
         'Fri 18 Dec, 23:30 your time (Sat 19 Dec, 00:30 Stockholm)',
       );
     });
@@ -138,16 +135,16 @@ describe('session times', () => {
     it('says when it ends while it is on', () => {
       const now = new Date('2026-12-18T19:00:00Z');
 
-      expect(sessionWhen(friday, now, STOCKHOLM, STOCKHOLM, false)).toBe('On now, until 22:00');
+      expect(sessionWhen(friday, now, STOCKHOLM, STOCKHOLM)).toBe('On now, until 22:00');
     });
 
     it('spans its hours, into the next day', () => {
-      expect(sessionSpan(friday, STOCKHOLM, NOW, false)).toBe('Fri 18 Dec, 19:00–22:00');
+      expect(sessionSpan(friday, STOCKHOLM, NOW)).toBe('Fri 18 Dec, 19:00–22:00');
+      expect(sessionSpan({ startsAt: '2026-12-18T21:00:00Z', minutes: 240 }, STOCKHOLM, NOW)).toBe(
+        'Fri 18 Dec, 22:00–02:00 next day',
+      );
       expect(
-        sessionSpan({ startsAt: '2026-12-18T21:00:00Z', minutes: 240 }, STOCKHOLM, NOW, false),
-      ).toBe('Fri 18 Dec, 22:00–02:00 next day');
-      expect(
-        sessionSpan({ startsAt: '2026-12-18T21:00:00Z', minutes: 720 * 3 }, STOCKHOLM, NOW, false),
+        sessionSpan({ startsAt: '2026-12-18T21:00:00Z', minutes: 720 * 3 }, STOCKHOLM, NOW),
       ).toBe('Fri 18 Dec, 22:00–10:00 Sun 20 Dec');
     });
   });

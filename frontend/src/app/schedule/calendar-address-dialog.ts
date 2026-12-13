@@ -131,8 +131,7 @@ export class CalendarAddressDialog implements OnInit {
   /** When a calendar last fetched it, Google's first, as Google's is the slow one. */
   protected readonly checked = computed(() => {
     const feed = this.feed();
-    const when = (at: string) =>
-      happenedWhen(new Date(at), new Date(), this.clock.zone, this.clock.hour12);
+    const when = (at: string) => happenedWhen(new Date(at), new Date(), this.clock.zone);
     if (feed?.googleCheckedAt) {
       return `Google Calendar last checked it ${when(feed.googleCheckedAt)}.`;
     }

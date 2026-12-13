@@ -1,6 +1,6 @@
 /**
- * Planned sessions' times as people read them: in their own clock (the browser's time zone and hour cycle) with
- * English words ("Today, 19:00", "Fri 20 Dec, 19:00"), the campaign's clock beside it when it differs ("18:00 your time
+ * Planned sessions' times as people read them: in their own clock (the browser's time zone, on a 24-hour clock as
+ * everywhere in the app) with English words ("Today, 19:00", "Fri 20 Dec, 19:00"), the campaign's clock beside it when it differs ("18:00 your time
  * (19:00 Stockholm)"), and the wall-clock arithmetic the plan dialog needs (a date and time in the campaign's zone as
  * an instant, the next session a week or the last gap on), done through Intl rather than fixed offsets, so a change to
  * or from summer time between two sessions keeps them at the same hour.
@@ -8,10 +8,9 @@
 
 import { InjectionToken } from '@angular/core';
 
-/** The viewer's clock: their time zone and whether they read am and pm. */
+/** The viewer's clock: their time zone. */
 export interface ViewerClock {
   zone: string;
-  hour12: boolean;
 }
 
 /** A moment as a clock on the wall shows it in some time zone. */
@@ -35,16 +34,10 @@ export function browserZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 }
 
-/** Whether the browser shows times with am and pm. */
-export function browserHour12(): boolean {
-  const cycle = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hourCycle;
-  return cycle === 'h11' || cycle === 'h12';
-}
-
 /** The browser's clock, which the specs set to one of their own. */
 export const VIEWER_CLOCK = new InjectionToken<ViewerClock>('viewer clock', {
   providedIn: 'root',
-  factory: () => ({ zone: browserZone(), hour12: browserHour12() }),
+  factory: () => ({ zone: browserZone() }),
 });
 
 /** Whether the name is a time zone the browser knows. */
@@ -186,13 +179,17 @@ export function suggestedStart(previousSlots: readonly string[], zone: string, n
   return instantOf(next, zone);
 }
 
-/** The clock time of the moment in the zone: "19:00", or "7:00 pm" for a browser that writes am and pm. */
-export function clockTime(at: Date, zone: string, hour12: boolean): string {
+/**
+ * The clock time of the moment in the zone: "19:00", on a 24-hour clock as the app writes every time. Not the
+ * browser's hour cycle: that follows its language, not where its user lives, so an English (US) browser in Sweden
+ * would show "7:00 pm".
+ */
+export function clockTime(at: Date, zone: string): string {
   return new Intl.DateTimeFormat('en-GB', {
     timeZone: zone,
-    hour: hour12 ? 'numeric' : '2-digit',
+    hour: '2-digit',
     minute: '2-digit',
-    hourCycle: hour12 ? 'h12' : 'h23',
+    hourCycle: 'h23',
   }).format(at);
 }
 
@@ -237,14 +234,13 @@ export function sessionWhen(
   now: Date,
   viewerZone: string,
   campaignZone: string | null,
-  hour12: boolean,
 ): string {
   const start = new Date(session.startsAt);
   const end = endOf(session);
   if (start.getTime() <= now.getTime() && now.getTime() < end.getTime()) {
-    return `On now, until ${clockTime(end, viewerZone, hour12)}`;
+    return `On now, until ${clockTime(end, viewerZone)}`;
   }
-  const mine = `${dayWord(start, viewerZone, now)}, ${clockTime(start, viewerZone, hour12)}`;
+  const mine = `${dayWord(start, viewerZone, now)}, ${clockTime(start, viewerZone)}`;
   if (!campaignZone || campaignZone === viewerZone || !isZone(campaignZone)) {
     return mine;
   }
@@ -255,21 +251,16 @@ export function sessionWhen(
   }
   const theirDay =
     daysBetween(viewerWall, campaignWall) === 0 ? '' : `${dayName(start, campaignZone, now)}, `;
-  return `${mine} your time (${theirDay}${clockTime(start, campaignZone, hour12)} ${zonePlace(campaignZone)})`;
+  return `${mine} your time (${theirDay}${clockTime(start, campaignZone)} ${zonePlace(campaignZone)})`;
 }
 
 /** The session's day and hours in the zone: "Fri 20 Dec, 19:00–22:00", or "… 19:00–01:00 next day". */
-export function sessionSpan(
-  session: SessionTime,
-  zone: string,
-  now: Date,
-  hour12: boolean,
-): string {
+export function sessionSpan(session: SessionTime, zone: string, now: Date): string {
   const start = new Date(session.startsAt);
   const end = endOf(session);
   const days = daysBetween(wallTime(start, zone), wallTime(end, zone));
   const next = days === 1 ? ' next day' : days > 1 ? ` ${dayName(end, zone, now)}` : '';
-  return `${dayName(start, zone, now)}, ${clockTime(start, zone, hour12)}–${clockTime(end, zone, hour12)}${next}`;
+  return `${dayName(start, zone, now)}, ${clockTime(start, zone)}–${clockTime(end, zone)}${next}`;
 }
 
 /** A length in minutes for a person: "3 hours", "1½ hours", "30 minutes". */
@@ -284,8 +275,8 @@ export function lengthWords(minutes: number): string {
 }
 
 /** When something happened, for a person: "today at 14:20", "yesterday at 14:20", "on Fri 20 Dec at 14:20". */
-export function happenedWhen(at: Date, now: Date, zone: string, hour12: boolean): string {
+export function happenedWhen(at: Date, now: Date, zone: string): string {
   const days = daysBetween(wallTime(at, zone), wallTime(now, zone));
   const day = days === 0 ? 'today' : days === 1 ? 'yesterday' : `on ${dayName(at, zone, now)}`;
-  return `${day} at ${clockTime(at, zone, hour12)}`;
+  return `${day} at ${clockTime(at, zone)}`;
 }

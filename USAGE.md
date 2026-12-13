@@ -1266,10 +1266,10 @@ will be down or new terms of use. **Take down**, or saving it empty, removes it.
 ### Planning sessions
 
 The next session shows on the game's row of the home page, and at the top of the **People** box on the board, for
-everybody in the game. It is in your own clock ("Today, 19:00", "Fri 20 Dec, 19:00"), with the game's clock beside it
-when yours shows another time ("Fri 20 Dec, 18:00 your time (19:00 Stockholm)"), and says "On now, until 22:00" while
-it is on. With it come the GM's note, who can't make it, the sessions planned after it, a moved session's old day
-("· moved from Thu 19 Dec") and a cancelled session, until its time has passed.
+everybody in the game. It is in your own time zone, on a 24-hour clock ("Today, 19:00", "Fri 20 Dec, 19:00"), with the
+game's clock beside it when yours shows another time ("Fri 20 Dec, 18:00 your time (19:00 Stockholm)"), and says "On now,
+until 22:00" while it is on. With it come the GM's note, who can't make it, the sessions planned after it, a moved
+session's old day ("· moved from Thu 19 Dec") and a cancelled session, until its time has passed.
 
 **Players:** **Can't make it** tells the GMs (they see it at once), and the game's Discord channel if it has one.
 **I can after all** takes it back.
