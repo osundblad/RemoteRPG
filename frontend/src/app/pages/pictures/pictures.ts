@@ -164,6 +164,7 @@ export function usedBy(uses: readonly PictureUse[]): string {
     [objects, 'object'],
     [count('FLOOR'), 'floor'],
     [count('HANDOUT'), 'handout'],
+    [count('CREATURE'), 'library creature'],
   ]
     .filter(([n]) => (n as number) > 0)
     .map(([n, word]) => counted(n as number, word as string));
@@ -193,7 +194,10 @@ export function whyKept(uses: readonly PictureUse[]): string {
 /** Names shown of a kind of thing on a map before "and 9 more". */
 const NAMES_SHOWN = 3;
 
-/** One group of what shows a picture: a map (with whether the players have not seen it), the handouts, or the campaign. */
+/**
+ * One group of what shows a picture: a map (with whether the players have not seen it), the handouts, the library's
+ * creatures, or the campaign.
+ */
 export interface UseGroup {
   title: string;
   hidden: boolean;
@@ -202,7 +206,7 @@ export interface UseGroup {
 
 /**
  * What shows a picture, grouped for the details pane: each map in turn with its lines ("Its background", "3 tokens:
- * Orc 1, Orc 2, Orc 3 and 9 more"), then the handouts and the campaign's picture.
+ * Orc 1, Orc 2, Orc 3 and 9 more"), then the handouts, the library's creatures and the campaign's picture.
  */
 export function useGroups(uses: readonly PictureUse[]): UseGroup[] {
   const groups: UseGroup[] = [];
@@ -216,7 +220,7 @@ export function useGroups(uses: readonly PictureUse[]): UseGroup[] {
       } else {
         maps.set(use.mapId, [use]);
       }
-    } else if (use.kind !== 'HANDOUT' && use.kind !== 'CAMPAIGN') {
+    } else if (use.kind !== 'HANDOUT' && use.kind !== 'CREATURE' && use.kind !== 'CAMPAIGN') {
       elsewhere.push(use);
     }
   }
@@ -237,6 +241,14 @@ export function useGroups(uses: readonly PictureUse[]): UseGroup[] {
       title: handouts.length === 1 ? 'Handout' : 'Handouts',
       hidden: false,
       lines: [names(handouts)],
+    });
+  }
+  const creatures = uses.filter((use) => use.kind === 'CREATURE');
+  if (creatures.length > 0) {
+    groups.push({
+      title: creatures.length === 1 ? 'Library creature' : 'Library creatures',
+      hidden: false,
+      lines: [names(creatures)],
     });
   }
   if (uses.some((use) => use.kind === 'CAMPAIGN')) {

@@ -145,10 +145,14 @@ describe('usedBy and whyKept', () => {
       use('OVERHEAD', 'Oak', 'Cave', { id: 'oak' }),
       use('FLOOR', 'Boards', 'Cave'),
       use('HANDOUT', 'Letter'),
+      use('CREATURE', 'Orc'),
+      use('CREATURE', 'Troll'),
     ];
-    expect(usedBy(uses)).toBe('Used by 1 map, 2 tokens, 1 object, 1 floor and 1 handout');
+    expect(usedBy(uses)).toBe(
+      'Used by 1 map, 2 tokens, 1 object, 1 floor, 1 handout and 2 library creatures',
+    );
     expect(whyKept(uses)).toBe(
-      'Used by 1 map, 2 tokens, 1 object, 1 floor and 1 handout: change or delete them first',
+      'Used by 1 map, 2 tokens, 1 object, 1 floor, 1 handout and 2 library creatures: change or delete them first',
     );
   });
 
@@ -167,7 +171,7 @@ describe('usedBy and whyKept', () => {
 });
 
 describe('useGroups', () => {
-  it('groups by map in the order given, then the handouts and the campaign', () => {
+  it('groups by map in the order given, then the handouts, the creatures and the campaign', () => {
     const groups = useGroups([
       use('BACKGROUND', 'Cave', 'Cave'),
       use('TOKEN', 'Orc 1', 'Cave'),
@@ -177,6 +181,7 @@ describe('useGroups', () => {
       use('FLOOR', 'Boards', 'Crypt', { mapHidden: true }),
       use('HANDOUT', 'Letter'),
       use('HANDOUT', 'Map scrap'),
+      use('CREATURE', 'Orc'),
       use('CAMPAIGN', null),
     ]);
     expect(groups).toEqual([
@@ -187,6 +192,7 @@ describe('useGroups', () => {
       },
       { title: 'Crypt', hidden: true, lines: ['1 token: Orc 2', '1 floor: Boards'] },
       { title: 'Handouts', hidden: false, lines: ['Letter and Map scrap'] },
+      { title: 'Library creature', hidden: false, lines: ['Orc'] },
       { title: "The campaign's picture", hidden: false, lines: [] },
     ]);
   });
