@@ -97,10 +97,10 @@ const CAMPAIGN_TYPES: Record<CampaignEvent['type'], true> = {
   HANDOUT_REMOVED: true,
   PARTICIPANT_JOINED: true,
   PARTICIPANT_CONNECTED: true,
-  PARTICIPANT_AWAY: true,
   PARTICIPANT_DISCONNECTED: true,
   PARTICIPANT_REMOVED: true,
   PARTICIPANT_UPDATED: true,
+  SIGNALS_CHANGED: true,
 };
 /** The most lines of a fight's log a map keeps, as the server does. */
 export const MAX_COMBAT_LOG = 200;
@@ -237,14 +237,13 @@ function applyCampaignEvent(state: BoardState, event: CampaignEvent): BoardState
         }),
       };
     case 'PARTICIPANT_CONNECTED':
-    case 'PARTICIPANT_AWAY':
     case 'PARTICIPANT_DISCONNECTED':
       return {
         ...state,
         participants: setPresence(
           state.participants,
           event.participant.id,
-          presenceFromEvent(event.type),
+          event.type === 'PARTICIPANT_CONNECTED' ? 'CONNECTED' : 'DISCONNECTED',
         ),
       };
     case 'PARTICIPANT_UPDATED': {
@@ -264,17 +263,9 @@ function applyCampaignEvent(state: BoardState, event: CampaignEvent): BoardState
         ...state,
         participants: state.participants.filter((p) => p.id !== event.participant.id),
       };
+    case 'SIGNALS_CHANGED':
+      return { ...state, signals: event.signals };
   }
-}
-
-/** The presence a PARTICIPANT_* presence event announces. */
-function presenceFromEvent(
-  type: 'PARTICIPANT_CONNECTED' | 'PARTICIPANT_AWAY' | 'PARTICIPANT_DISCONNECTED',
-): Presence {
-  if (type === 'PARTICIPANT_CONNECTED') {
-    return 'CONNECTED';
-  }
-  return type === 'PARTICIPANT_AWAY' ? 'AWAY' : 'DISCONNECTED';
 }
 
 /** Sets a participant's presence, leaving the rest of the list untouched. */

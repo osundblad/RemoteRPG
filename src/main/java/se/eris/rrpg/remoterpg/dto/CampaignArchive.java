@@ -57,7 +57,7 @@ import java.util.UUID;
  * campaign's handouts, missing (none) from archives made before handouts. {@code creatures} is the creature library,
  * missing (none) from archives made before it. {@code resources} are what the sheets spend and get back and
  * {@code rests} the rests that bring them back, both missing (none, and the one rest "Rest") from archives made before
- * resources.
+ * resources. {@code safetyCard} is whether everybody has the safety card, missing (on) from archives made before it.
  */
 public record CampaignArchive(
         int formatVersion,
@@ -92,7 +92,8 @@ public record CampaignArchive(
         List<HandoutEntry> handouts,
         List<CreatureEntry> creatures,
         List<Resource> resources,
-        List<Rest> rests) {
+        List<Rest> rests,
+        Boolean safetyCard) {
 
     public static final int FORMAT_VERSION = 1;
 

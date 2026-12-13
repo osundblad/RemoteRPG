@@ -582,6 +582,27 @@ export const ICONS = {
       { d: 'M16 7a4 4 0 1 1-8 0a4 4 0 1 1 8 0', dash: '2.5 2.5' },
     ],
   },
+  /** A playing card with an X on it: the safety card, to ask the table to skip, pause or rewind. */
+  'safety-card': {
+    paths: [
+      'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z',
+      'm9.5 9.5 5 5',
+      'm14.5 9.5-5 5',
+    ],
+  },
+  /** An open hand, fingers up: a raised hand. */
+  hand: {
+    paths: [
+      'M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2',
+      'M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2',
+      'M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8',
+      'M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15',
+    ],
+  },
+  /** A crescent moon: someone who said they are away for a moment. */
+  moon: {
+    paths: ['M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z'],
+  },
   /** A shield with a tick: an admin or superadmin of the server. */
   shield: {
     paths: ['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z', 'm9 12 2 2 4-4'],

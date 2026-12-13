@@ -17,6 +17,7 @@ export * from './models/rolls';
 export * from './models/schedule';
 export * from './models/session';
 export * from './models/sheet';
+export * from './models/table';
 
 /**
  * How to import a Universal VTT file (dd2vtt): whether its obstacles come too, as locked objects, whether the

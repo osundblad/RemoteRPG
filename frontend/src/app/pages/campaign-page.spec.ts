@@ -238,12 +238,16 @@ describe('CampaignPage', () => {
     expect(folds().map((d) => d.open)).toEqual(Array.from({ length: 14 }, (_, i) => i === 8));
   });
 
-  it("has the campaign's Discord channel before its files, saying in its heading how it is", () => {
+  it("has the campaign's Discord channel, then the safety card, before its files, saying in its heading how it is", () => {
     const { fixture, root } = create();
     const fold = () => root.querySelector<HTMLDetailsElement>('details.fold.discord');
     const status = () => fold()?.querySelector('.fold-status')?.textContent?.trim();
     expect(fold()?.previousElementSibling?.tagName).toBe('APP-CAMPAIGN-PICTURE-EDITOR');
-    expect(fold()?.nextElementSibling?.classList).toContain('files');
+    const atTable = fold()?.nextElementSibling;
+    expect(atTable?.classList).toContain('at-table');
+    expect(atTable?.querySelector('h2')?.textContent).toBe('At the table');
+    expect(atTable?.querySelector('app-campaign-safety-editor')).not.toBeNull();
+    expect(atTable?.nextElementSibling?.classList).toContain('files');
     expect(fold()?.querySelector('app-campaign-discord-editor')).not.toBeNull();
     expect(status()).toBe('');
     const settings = {

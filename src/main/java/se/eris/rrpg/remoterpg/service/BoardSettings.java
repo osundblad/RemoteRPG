@@ -66,6 +66,9 @@ public class BoardSettings {
         if (change.thickWallThickness() != null) {
             rules = rules.withThickWallThickness(change.thickWallThickness());
         }
+        if (change.safetyCard() != null) {
+            rules = rules.withSafetyCard(change.safetyCard());
+        }
         session.setRules(rules);
         return BoardEvent.settingsChanged(settingsOf(session));
     }
@@ -87,6 +90,7 @@ public class BoardSettings {
         CampaignRules rules = session.getRules();
         return new SessionSettings(rules.playersMoveAnyPc(), rules.playersAddTokens(), rules.playersDraw(),
                 rules.doorThickness(), rules.tokenSnap(), rules.initiative(), rules.mediumWallThickness(),
-                rules.thickWallThickness(), rules.campaignImageId(), rules.tests(), rules.distances());
+                rules.thickWallThickness(), rules.campaignImageId(), rules.tests(), rules.distances(),
+                rules.safetyCard());
     }
 }

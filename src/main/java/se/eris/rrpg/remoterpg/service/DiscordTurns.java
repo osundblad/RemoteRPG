@@ -33,7 +33,7 @@ import java.util.stream.Collectors;
 
 /**
  * Pings a player in the campaign's Discord channel when it is their PC's turn in a fight and they are away from the
- * board (not connected, or their browser in the background), while a session is on (a player is on the board): once
+ * board (not connected, their browser showing another tab or window, or they said they are away), while a session is on (a player is on the board): once
  * the turn has stood a moment ({@link #STANDS}), so a GM going back and forth with Next and Previous posts nothing, and
  * once for each turn of a round. NPCs' turns are never posted, nor the rounds.
  */
@@ -49,6 +49,8 @@ public class DiscordTurns {
     private final TokenRepository tokens;
     private final ParticipantRepository participants;
     private final PresenceTracker presence;
+    /** Who said they are away, who count as away too. */
+    private final TableSignals signals;
     private final ScheduledExecutorService timer;
     private final Duration stands;
     /** For each map, the turn waiting to stand, and its check. */
@@ -69,20 +71,21 @@ public class DiscordTurns {
      */
     @Autowired
     public DiscordTurns(CampaignDiscord discord, GameMapRepository maps, TokenRepository tokens,
-                        ParticipantRepository participants, @Lazy PresenceTracker presence) {
-        this(discord, maps, tokens, participants, presence,
+                        ParticipantRepository participants, @Lazy PresenceTracker presence, TableSignals signals) {
+        this(discord, maps, tokens, participants, presence, signals,
                 Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("discord-turns").daemon()
                         .factory()), STANDS);
     }
 
     DiscordTurns(CampaignDiscord discord, GameMapRepository maps, TokenRepository tokens,
-                 ParticipantRepository participants, PresenceTracker presence, ScheduledExecutorService timer,
-                 Duration stands) {
+                 ParticipantRepository participants, PresenceTracker presence, TableSignals signals,
+                 ScheduledExecutorService timer, Duration stands) {
         this.discord = discord;
         this.maps = maps;
         this.tokens = tokens;
         this.participants = participants;
         this.presence = presence;
+        this.signals = signals;
         this.timer = timer;
         this.stands = stands;
     }
@@ -149,7 +152,8 @@ public class DiscordTurns {
             Set<UUID> owners = pcs.stream().map(Token::getOwnerParticipantId).collect(Collectors.toSet());
             List<Participant> away = players.stream()
                     .filter(p -> owners.contains(p.getId())
-                            && presence.presenceOf(sessionId, p.getId()) != Presence.CONNECTED)
+                            && (presence.presenceOf(sessionId, p.getId()) != Presence.CONNECTED
+                            || signals.isAway(sessionId, p.getId())))
                     .toList();
             if (!sessionOn || away.isEmpty()) {
                 return;

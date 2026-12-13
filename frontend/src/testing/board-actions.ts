@@ -9,6 +9,7 @@ import { BoardActions } from '../app/pages/board/board-actions';
 type Actions = Omit<
   BoardActions,
   | 'isGm'
+  | 'away'
   | 'square'
   | 'tokenSnap'
   | 'changedSheet'
@@ -19,12 +20,13 @@ type Actions = Omit<
 >;
 
 /**
- * BoardActions with every action a mock, and the GM role, the shown map's square and token placement, the latest sheet change, whether the placement areas are
+ * BoardActions with every action a mock, and the GM role, who is away, the shown map's square and token placement, the latest sheet change, whether the placement areas are
  * being edited, the open sheet windows (and those asked to open their form) and the objects selected as signals a spec sets (selecting objects updates the
  * last).
  */
 export type BoardActionsDouble = { [K in keyof Actions]: Mock<Actions[K]> } & {
   isGm: WritableSignal<boolean>;
+  away: WritableSignal<ReadonlySet<string>>;
   square: WritableSignal<SquareScale>;
   tokenSnap: WritableSignal<TokenSnap>;
   selectedObjectIds: WritableSignal<ReadonlySet<string>>;
@@ -59,6 +61,10 @@ export function boardActionsDouble(): BoardActionsDouble {
     addMember: vi.fn(done),
     transferOwnership: vi.fn(),
     updateSettings: vi.fn(),
+    raiseHand: vi.fn(),
+    lowerHand: vi.fn(),
+    setAway: vi.fn(),
+    playSafetyCard: vi.fn(),
     uploadMap: vi.fn(done),
     importVtt: vi.fn(async () => null),
     exportMap: vi.fn(async () => true),
@@ -138,6 +144,7 @@ export function boardActionsDouble(): BoardActionsDouble {
     ensureSheets: vi.fn(done),
     addExperience: vi.fn(done),
     isGm: signal(false),
+    away: signal<ReadonlySet<string>>(new Set()),
     square: signal(DEFAULT_SQUARE),
     tokenSnap: signal<TokenSnap>('FREE'),
     selectedObjectIds,

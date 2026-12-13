@@ -1,6 +1,12 @@
 package se.eris.rrpg.remoterpg.ws;
 
+import se.eris.rrpg.remoterpg.dto.AwayCommand;
+import se.eris.rrpg.remoterpg.dto.HandCommand;
+import se.eris.rrpg.remoterpg.dto.HeartbeatCommand;
+import se.eris.rrpg.remoterpg.dto.LowerHandCommand;
 import se.eris.rrpg.remoterpg.dto.MeasureCommand;
+import se.eris.rrpg.remoterpg.dto.SafetyCardCommand;
+import se.eris.rrpg.remoterpg.dto.SafetyCardGotCommand;
 import se.eris.rrpg.remoterpg.dto.TemplateClearCommand;
 import se.eris.rrpg.remoterpg.dto.TemplateCommand;
 import se.eris.rrpg.remoterpg.dto.MapScaleCommand;
@@ -109,7 +115,9 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
+import se.eris.rrpg.remoterpg.service.SafetyCards;
 import se.eris.rrpg.remoterpg.service.SheetRolls;
+import se.eris.rrpg.remoterpg.service.TableSignals;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.FloorCommands;
@@ -162,6 +170,10 @@ public class BoardMessageController {
     private final CombatTracker combats;
     /** The rolls made from the PCs' and NPCs' sheets. */
     private final SheetRolls sheetRolls;
+    /** Who said they are away, and whose hands are up. */
+    private final TableSignals signals;
+    /** The safety cards played, which never say who played them. */
+    private final SafetyCards safetyCards;
 
     public BoardMessageController(TokenCommands tokenCommands, BoardSettings boardSettings, TurnTracker turnTracker,
                                   NoteCommands noteCommands, ObjectCommands objectCommands,
@@ -171,8 +183,10 @@ public class BoardMessageController {
                                   DiceRolls dice, ParticipantSockets sockets, DragRelays drags,
                                   DragSnapshots dragSnapshots, UnfinishedDrags unfinished, GmViewRequests gmView,
                                   CommandThrottles throttles, CombatTracker combats, SheetRolls sheetRolls,
-                                  HandoutCommands handoutCommands) {
+                                  HandoutCommands handoutCommands, TableSignals signals, SafetyCards safetyCards) {
         this.combats = combats;
+        this.signals = signals;
+        this.safetyCards = safetyCards;
         this.handoutCommands = handoutCommands;
         this.sheetRolls = sheetRolls;
         this.gmView = gmView;
@@ -218,6 +232,9 @@ public class BoardMessageController {
         drag(actor, new Dragged(Kind.TOKEN, cmd.tokenId(), cmd.done(), sessionId, mapId, socketId),
                 () -> dragSnapshots.relayToken(actor, sessionId, mapId, cmd),
                 () -> List.of(tokenCommands.moveToken(actor, sessionId, mapId, cmd)));
+        if (cmd.done()) {
+            back(sessionId, actor);
+        }
     }
 
     /** One move of a drag of a token, note or object: what is dragged, where, and from which connection. */
@@ -715,6 +732,7 @@ public class BoardMessageController {
             throttles.roll(actor.participantId());
         }
         publish(sessionId, combats.roll(actor, sessionId, mapId, cmd));
+        back(sessionId, actor);
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/combat/value")
@@ -733,6 +751,7 @@ public class BoardMessageController {
     public void nextCombatTurn(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                @Payload CombatEntryCommand cmd, ParticipantPrincipal actor) {
         publish(sessionId, combats.next(actor, sessionId, mapId, cmd));
+        back(sessionId, actor);
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/combat/previous")
@@ -858,12 +877,57 @@ public class BoardMessageController {
     // ---- presence ----
 
     /**
-     * A client's heartbeat. Keeps the sender counted as present; the first ping announces them as connected. It is
-     * from a login of the campaign: {@link InboundGuard} drops any command for another one.
+     * A client's heartbeat, saying whether its board is shown. Keeps the sender counted as present; the first ping
+     * announces them as connected. It is from a login of the campaign: {@link InboundGuard} drops any command for
+     * another one. An older client sends no body: its board counts as shown.
      */
     @MessageMapping("/session/{sessionId}/ping")
-    public void ping(@DestinationVariable UUID sessionId, ParticipantPrincipal actor) {
-        presence.ping(sessionId, actor.participantId());
+    public void ping(@DestinationVariable UUID sessionId, @Payload(required = false) HeartbeatCommand cmd,
+                     ParticipantPrincipal actor) {
+        presence.ping(sessionId, actor.participantId(), cmd != null && cmd.isHidden());
+    }
+
+    // ---- the people at the table ----
+
+    /** Anyone says they are away for a moment, or back (see {@link TableSignals}). */
+    @MessageMapping("/session/{sessionId}/away")
+    public void setAway(@DestinationVariable UUID sessionId, @Payload AwayCommand cmd, ParticipantPrincipal actor) {
+        signals.setAway(actor, sessionId, cmd.away()).ifPresent(publisher.to(sessionId));
+    }
+
+    /** Anyone raises their hand, or lowers it. */
+    @MessageMapping("/session/{sessionId}/hand")
+    public void raiseHand(@DestinationVariable UUID sessionId, @Payload HandCommand cmd, ParticipantPrincipal actor) {
+        signals.raiseHand(actor, sessionId, cmd.up()).ifPresent(publisher.to(sessionId));
+    }
+
+    /** A GM lowers somebody's hand, or every hand; anyone else only their own. */
+    @MessageMapping("/session/{sessionId}/hand/lower")
+    public void lowerHand(@DestinationVariable UUID sessionId, @Payload LowerHandCommand cmd,
+                          ParticipantPrincipal actor) {
+        signals.lowerHand(actor, sessionId, cmd.participantId()).ifPresent(publisher.to(sessionId));
+    }
+
+    /**
+     * Anyone plays the safety card (see {@link SafetyCards}). Sent over this connection, never over HTTP, whose
+     * requests a proxy may log with who sent them; nothing here logs or sends who played it.
+     */
+    @MessageMapping("/session/{sessionId}/safety")
+    public void playSafetyCard(@DestinationVariable UUID sessionId, @Payload SafetyCardCommand cmd,
+                               ParticipantPrincipal actor) {
+        safetyCards.play(actor, sessionId, cmd.kind()).ifPresent(publisher.to(sessionId));
+    }
+
+    /** A GM got a safety card: it goes for every GM, and the players are told. */
+    @MessageMapping("/session/{sessionId}/safety/got")
+    public void gotSafetyCard(@DestinationVariable UUID sessionId, @Payload SafetyCardGotCommand cmd,
+                              ParticipantPrincipal actor) {
+        safetyCards.got(actor, sessionId, cmd.id()).ifPresent(publisher.to(sessionId));
+    }
+
+    /** The actor did something at the table (rolled, moved a token, ended a turn): they are not away any more. */
+    private void back(UUID sessionId, ParticipantPrincipal actor) {
+        signals.back(sessionId, actor.participantId()).ifPresent(publisher.to(sessionId));
     }
 
     /**
@@ -965,6 +1029,7 @@ public class BoardMessageController {
     public void roll(@DestinationVariable UUID sessionId, @Payload RollCommand cmd, ParticipantPrincipal actor) {
         throttles.roll(actor.participantId());
         publisher.publishRoll(sessionId, BoardEvent.rolled(dice.roll(actor, sessionId, cmd)));
+        back(sessionId, actor);
     }
 
     /**
@@ -976,6 +1041,7 @@ public class BoardMessageController {
                           ParticipantPrincipal actor) {
         throttles.roll(actor.participantId());
         publisher.publishRoll(sessionId, BoardEvent.rolled(sheetRolls.roll(actor, sessionId, cmd)));
+        back(sessionId, actor);
     }
 
     /** The GM shows a hidden roll to everybody (see {@link DiceRolls#reveal}). */

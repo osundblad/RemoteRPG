@@ -12,7 +12,8 @@ import {
 } from '@angular/core';
 import { AppVersionService } from '../core/app-version';
 import { ConnectionState } from '../core/board-socket.service';
-import { Participant, TokenSnap } from '../core/models';
+import { NO_SIGNALS, Participant, SafetyCardKind, TableSignals, TokenSnap } from '../core/models';
+import { BoardActions } from '../pages/board/board-actions';
 import { CopyButton } from '../ui/copy-button';
 import { Icon } from '../ui/icon';
 import { ToolDisplay } from './tool-buttons';
@@ -33,12 +34,21 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
   GRID: 'tokens land in the middle of squares',
 };
 
+/** The safety card's choices, in the menu's order, with what each asks for. */
+export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub: string }[] = [
+  { kind: 'SKIP', label: 'Skip this', sub: "Move past what's happening" },
+  { kind: 'PAUSE', label: 'Pause', sub: 'A short break' },
+  { kind: 'REWIND', label: 'Rewind', sub: 'Take back what just happened' },
+];
+
 /**
- * Top bar: campaign (the GM renames it with a double-click), People (how many are connected; a box with who is in the
- * game, and for the GM the invite link and join code above them), the tool in hand with its color (with Move, a grid
+ * Top bar: campaign (the GM renames it with a double-click), People (how many are connected, and a gold hand while
+ * hands are up; a box with who is in the game, and for the GM the invite link and join code above them), a player's
+ * hand to raise, the safety card (a menu of what to ask for), the tool in hand with its color (with Move, a grid
  * while tokens snap), the player view switch (GM), the connection when it is lost (while connected only screen readers
  * hear of it), the GM's random tables and Campaign page and everybody's help (icons, with words where there is room),
- * and last who you are: a menu with what is seldom needed during play (Game sessions, Settings, About, and Leave).
+ * and last who you are: a menu with what is seldom needed during play (Away, Game sessions, Settings, About, and
+ * Leave).
  */
 @Component({
   selector: 'app-board-header',
@@ -82,11 +92,14 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
         aria-haspopup="dialog"
         [attr.aria-expanded]="peopleOpen()"
         [title]="peopleTitle()"
-        (click)="menuOpen.set(false); peopleOpen.set(!peopleOpen())"
+        (click)="menuOpen.set(false); cardOpen.set(false); peopleOpen.set(!peopleOpen())"
       >
         <app-icon name="people" [size]="14" />
         <span class="word">People</span>
         <span class="count">{{ connectedCount() }}/{{ participants().length }}</span>
+        @if (signals().hands.length) {
+          <app-icon class="hands-up" name="hand" [size]="14" />
+        }
       </button>
       @if (peopleOpen()) {
         <div class="people-box floating" role="dialog" aria-label="People">
@@ -124,10 +137,78 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
             [participants]="participants()"
             [selfId]="selfId()"
             [isGm]="isGm() && !viewAsPlayers()"
+            [signals]="signals()"
           />
         </div>
       }
     </span>
+    @if (!isGm()) {
+      <button
+        type="button"
+        class="small raise-hand"
+        [class.up]="handUp()"
+        [attr.aria-pressed]="handUp()"
+        aria-label="Raise hand"
+        [title]="
+          handUp()
+            ? 'Lower your hand'
+            : 'Raise your hand: the GM sees you have something to say, in turn'
+        "
+        (click)="actions.raiseHand(!handUp())"
+      >
+        <app-icon name="hand" [size]="16" />
+      </button>
+    }
+    @if (safetyCard()) {
+      <span class="card">
+        <button
+          #cardButton
+          type="button"
+          class="small"
+          aria-label="Safety card"
+          aria-haspopup="menu"
+          [attr.aria-expanded]="cardOpen()"
+          title="Safety card: ask to skip, pause or rewind. Nobody sees who."
+          (click)="toggleCard()"
+          (keydown.arrowdown)="$event.preventDefault(); openCard()"
+        >
+          <app-icon name="safety-card" [size]="16" />
+        </button>
+        @if (cardOpen()) {
+          <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -- the keys come from its items, which take the focus -->
+          <div
+            class="card-menu floating"
+            role="menu"
+            aria-label="Safety card"
+            (keydown)="cardKey($event)"
+          >
+            <p class="card-lead">Everyone sees it at once. Nobody sees who sent it.</p>
+            @if (noGm()) {
+              <p class="card-lead no-gm">No GM is on the board right now.</p>
+            }
+            @for (choice of safetyChoices; track choice.kind) {
+              <button #cardItem type="button" role="menuitem" (click)="playCard(choice.kind)">
+                <span class="choice">
+                  <strong>{{ choice.label }}</strong>
+                  <span class="sub">{{ choice.sub }}</span>
+                </span>
+              </button>
+            }
+            <div class="menu-divider" role="separator"></div>
+            <a
+              #cardItem
+              role="menuitem"
+              href="#/help#safety-tools"
+              target="_blank"
+              rel="noopener"
+              (click)="cardOpen.set(false)"
+            >
+              <app-icon name="help" [size]="16" /> How the safety card works
+            </a>
+          </div>
+        }
+      </span>
+    }
     @if (isGm() && joinCode()) {
       <app-confirm-dialog
         [open]="confirmingNewCode()"
@@ -277,6 +358,19 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
           [attr.aria-label]="displayName()"
           (keydown)="menuKey($event)"
         >
+          <button
+            #menuItem
+            type="button"
+            role="menuitem"
+            [title]="
+              away()
+                ? 'Say you are back'
+                : 'Say you are away: a moon shows by your name in People and the fight list until you roll, move or end a turn'
+            "
+            (click)="menuOpen.set(false); actions.setAway(!away())"
+          >
+            <app-icon name="moon" [size]="16" /> {{ away() ? "I'm back" : 'Away for a moment' }}
+          </button>
           @if (isGm()) {
             <button
               #menuItem
@@ -384,8 +478,60 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
       white-space: nowrap;
     }
     .me-menu [role='menuitem']:hover,
-    .me-menu [role='menuitem']:focus-visible {
+    .me-menu [role='menuitem']:focus-visible,
+    .card-menu [role='menuitem']:hover,
+    .card-menu [role='menuitem']:focus-visible {
       background: var(--tint);
+    }
+    /* Raised hands in gold: on People while any is up, and on a player's own button while theirs is. */
+    .hands-up,
+    .raise-hand.up {
+      color: var(--gold);
+    }
+    .raise-hand,
+    .card > button {
+      display: inline-flex;
+    }
+    .card {
+      position: relative;
+    }
+    .card-menu {
+      position: absolute;
+      top: calc(100% + var(--space-xs));
+      left: 0;
+      z-index: var(--z-header);
+      display: flex;
+      flex-direction: column;
+      width: 19rem;
+      padding: var(--space-xs);
+    }
+    .card-lead {
+      margin: var(--space-xs) var(--space-md) var(--space-sm);
+      color: var(--muted);
+      font-size: var(--text-sm);
+    }
+    .card-lead.no-gm {
+      color: var(--text);
+    }
+    .card-menu [role='menuitem'] {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      padding: var(--space-sm) var(--space-md);
+      border: none;
+      border-radius: var(--radius);
+      background: none;
+      color: inherit;
+      font-size: var(--text-sm);
+      text-align: left;
+      text-decoration: none;
+    }
+    .choice {
+      display: flex;
+      flex-direction: column;
+    }
+    .choice .sub {
+      color: var(--muted);
     }
     .menu-divider {
       height: 1px;
@@ -534,6 +680,23 @@ export class BoardHeader {
   readonly participants = input<readonly Participant[]>([]);
   /** The viewer's own participant, whose rejoin link the box offers. */
   readonly selfId = input<string | null>(null);
+  /** Who said they are away, and the hands up in the order they went up. */
+  readonly signals = input<TableSignals>(NO_SIGNALS);
+  /** Whether the campaign has the safety card on (the GM's switch on the Campaign page). */
+  readonly safetyCard = input(true);
+  /** Raises hands, says the viewer is away, and plays the safety card. */
+  protected readonly actions = inject(BoardActions);
+  protected readonly safetyChoices = SAFETY_CHOICES;
+  /** Whether the viewer's own hand is up. */
+  protected readonly handUp = computed(() => this.signals().hands.includes(this.selfId() ?? ''));
+  /** Whether the viewer said they are away. */
+  protected readonly away = computed(() => this.signals().away.includes(this.selfId() ?? ''));
+  /** For a player, whether no GM is on the board to see a card now (it is sent all the same, and kept for them). */
+  protected readonly noGm = computed(
+    () =>
+      !this.isGm() &&
+      !this.participants().some((p) => p.role === 'GM' && p.presence === 'CONNECTED'),
+  );
   /** How many are connected now, the viewer included. */
   protected readonly connectedCount = computed(
     () => this.participants().filter((p) => p.presence === 'CONNECTED').length,
@@ -541,7 +704,11 @@ export class BoardHeader {
   protected readonly peopleTitle = computed(() => {
     const total = this.participants().length;
     const here = `${this.connectedCount()} of ${total} connected`;
-    return this.isGm() ? `People: ${here}, and the invite link` : `People: ${here}`;
+    const people = this.isGm() ? `People: ${here}, and the invite link` : `People: ${here}`;
+    const names = this.signals()
+      .hands.map((id) => this.participants().find((p) => p.id === id)?.displayName)
+      .filter((name) => name !== undefined);
+    return names.length ? `${people}. Hands up: ${names.join(', then ')}` : people;
   });
   readonly connection = input.required<ConnectionState>();
   /** The board tool in hand, shown after the invite; null hides it. */
@@ -586,7 +753,7 @@ export class BoardHeader {
   constructor() {
     // Only an open box or menu listens to the page.
     effect((onCleanup) => {
-      if (!this.peopleOpen() && !this.menuOpen()) {
+      if (!this.peopleOpen() && !this.menuOpen() && !this.cardOpen()) {
         return;
       }
       const onKeydown = (event: KeyboardEvent) => {
@@ -610,7 +777,9 @@ export class BoardHeader {
   }
 
   private closePeopleOnEscape(): void {
-    if (this.menuOpen()) {
+    if (this.cardOpen()) {
+      this.closeCard();
+    } else if (this.menuOpen()) {
       this.closeMenu();
     } else if (!this.dialogOpen()) {
       this.peopleOpen.set(false);
@@ -628,13 +797,69 @@ export class BoardHeader {
     if (this.menuOpen() && !me?.contains(target)) {
       this.menuOpen.set(false);
     }
+    const card = this.host.nativeElement.querySelector('.card');
+    if (this.cardOpen() && !card?.contains(target)) {
+      this.cardOpen.set(false);
+    }
+  }
+
+  /** Whether the safety card's menu is open. */
+  protected readonly cardOpen = signal(false);
+  private readonly cardButton = viewChild<ElementRef<HTMLButtonElement>>('cardButton');
+  private readonly cardItems = viewChildren<ElementRef<HTMLElement>>('cardItem');
+
+  protected toggleCard(): void {
+    if (this.cardOpen()) {
+      this.cardOpen.set(false);
+    } else {
+      this.openCard();
+    }
+  }
+
+  /** Opens the safety card's menu with its first choice in focus. */
+  protected openCard(): void {
+    this.peopleOpen.set(false);
+    this.menuOpen.set(false);
+    this.cardOpen.set(true);
+    // The items only exist after the next render.
+    setTimeout(() => this.cardItems()[0]?.nativeElement.focus());
+  }
+
+  private closeCard(): void {
+    this.cardOpen.set(false);
+    this.cardButton()?.nativeElement.focus();
+  }
+
+  /**
+   * Plays the card. Nothing here marks that it was this screen: the card shows when the server sends it to everybody,
+   * as it does on theirs.
+   */
+  protected playCard(kind: SafetyCardKind): void {
+    this.closeCard();
+    this.actions.playSafetyCard(kind);
+  }
+
+  /** Up and Down go round the choices, Home and End to the first and the last; Tab leaves the menu, closing it. */
+  protected cardKey(event: KeyboardEvent): void {
+    const to = menuItemFor(
+      event.key,
+      this.cardItems().map((i) => i.nativeElement),
+    );
+    if (to) {
+      event.preventDefault();
+      to.focus();
+    } else if (event.key === 'Tab') {
+      this.cardOpen.set(false);
+    }
   }
   /** Whether the menu under the viewer's name is open: Game sessions (GM), Settings, About and Leave. */
   protected readonly menuOpen = signal(false);
   protected readonly meTitle = computed(
     () =>
       `${this.displayName()}, ${this.isGm() ? 'Game Master' : 'Player'}: ` +
-      (this.isGm() ? 'Game sessions, Settings, About and Leave' : 'Settings, About and Leave'),
+      (this.isGm()
+        ? 'Away, Game sessions, Settings, About and Leave'
+        : 'Away, Settings, About and Leave'),
   );
   private readonly meButton = viewChild<ElementRef<HTMLButtonElement>>('meButton');
   private readonly menuItems = viewChildren<ElementRef<HTMLElement>>('menuItem');
@@ -650,6 +875,7 @@ export class BoardHeader {
   /** Opens the menu with its first item in focus, so the arrow keys go on from there. */
   protected openMenu(): void {
     this.peopleOpen.set(false);
+    this.cardOpen.set(false);
     this.menuOpen.set(true);
     // The items only exist after the next render.
     setTimeout(() => this.menuItems()[0]?.nativeElement.focus());

@@ -6,11 +6,19 @@ package se.eris.rrpg.remoterpg.dto;
  * each other (as two complete settings, each made from the rules before both, would).
  */
 public record SettingsChange(Boolean playersMoveAnyPc, Boolean playersAddTokens, Boolean playersDraw,
-                             Integer doorThickness, Integer mediumWallThickness, Integer thickWallThickness) {
+                             Integer doorThickness, Integer mediumWallThickness, Integer thickWallThickness,
+                             Boolean safetyCard) {
 
-    /** A change that leaves the wall thicknesses as they are. */
+    /** A change that leaves the wall thicknesses and the safety card as they are. */
     public SettingsChange(Boolean playersMoveAnyPc, Boolean playersAddTokens, Boolean playersDraw,
                           Integer doorThickness) {
         this(playersMoveAnyPc, playersAddTokens, playersDraw, doorThickness, null, null);
+    }
+
+    /** A change that leaves the safety card as it is. */
+    public SettingsChange(Boolean playersMoveAnyPc, Boolean playersAddTokens, Boolean playersDraw,
+                          Integer doorThickness, Integer mediumWallThickness, Integer thickWallThickness) {
+        this(playersMoveAnyPc, playersAddTokens, playersDraw, doorThickness, mediumWallThickness, thickWallThickness,
+                null);
     }
 }

@@ -26,6 +26,9 @@ In a few minutes you have a game of your own, and your players are on its board.
 
    ![The front page's Join a game card, with an invitation code and a player's name typed in](help/join-a-game.jpg)
 
+6. **Point out the safety card.** Before you start, tell the players about the card with an X in the top bar: anyone
+   can ask the table to skip something, pause or rewind, and nobody sees who asked.
+
 ## Try it
 
 Open the invite link in a private window, join your own game as a player called "Test", and watch "Test" appear in
@@ -35,4 +38,5 @@ Open the invite link in a private window, join your own game as a player called 
 
 - [Playing](../USAGE.md#playing)
 - [Owner, GMs and players](../USAGE.md#owner-gms-and-players)
+- [Safety tools](../USAGE.md#safety-tools)
 - [Rejoining](../USAGE.md#rejoining)

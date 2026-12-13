@@ -288,6 +288,11 @@ class StompRoutesTests {
                     error("The rules do not let a card be kept for the next round")),
 
             new Command(APP + "/ping", null, event("PARTICIPANT_CONNECTED")),
+            new Command(APP + "/away", "{\"away\":true}", event("SIGNALS_CHANGED")),
+            new Command(APP + "/hand", "{\"up\":true}", event("SIGNALS_CHANGED")),
+            new Command(APP + "/hand/lower", "{\"participantId\":null}", event("SIGNALS_CHANGED")).needing("hand"),
+            new Command(APP + "/safety", "{\"kind\":\"SKIP\"}", event("SAFETY_CARD")),
+            new Command(APP + "/safety/got", "{\"id\":\"{card}\"}", event("SAFETY_CARD_DONE")),
             new Command(APP + "/participant/{participantId}/remove", null, event("PARTICIPANT_REMOVED")),
             new Command(APP + "/participant/{participantId}/role", "{\"role\":\"GM\"}",
                     event("PARTICIPANT_UPDATED")),
@@ -324,7 +329,7 @@ class StompRoutesTests {
             "participant/{participantId}/remove", "participant/{participantId}/role",
             "participant/{participantId}/owner", "gm-view/publish", "reveal-roll", "combat/start", "combat/end", "combat/begin",
             "combat/previous", "combat/new-round", "combat/move", "combat/add", "combat/remove", "combat/group",
-            "combat/split", "combat/card", "template/clear");
+            "combat/split", "combat/card", "template/clear", "safety/got");
 
     private static final String GM_ONLY_REFUSAL = "Only the game master can do that";
 
@@ -395,7 +400,7 @@ class StompRoutesTests {
     void everyDestinationIsKnown_noneLost() {
         assertThat(destinations()).containsExactlyInAnyOrderElementsOf(COMMANDS.stream()
                 .map(Command::destination).toList());
-        assertThat(COMMANDS).hasSize(108);
+        assertThat(COMMANDS).hasSize(113);
         assertThat(GM_ONLY).allSatisfy(command -> assertThat(COMMANDS).map(StompRoutesTests::shortName)
                 .contains(command));
     }
@@ -960,8 +965,9 @@ class StompRoutesTests {
          * Makes what the name stands for, as the game master: the first map shown to the players ({@code mapId}), a
          * player, a second map, an NPC (on this map or the second), an unowned PC, a note, a note deleted with an undo
          * id ({@code undo}), objects, a floor texture, floors, a wall, door or secret door, a drawing, the campaign's
-         * first state, a fight's entries (of the NPC, {@code entry}, and a free one, {@code lair}); or turns, states,
-         * fog, an ask for the GM's view, initiative or a fight, which have no id.
+         * first state, a fight's entries (of the NPC, {@code entry}, and a free one, {@code lair}), a safety card
+         * played ({@code card}); or turns, states, fog, an ask for the GM's view, initiative, a fight or the GM's hand
+         * raised, which have no id.
          */
         private String make(String name) {
             String map = command("map/" + firstMap);
@@ -1036,6 +1042,12 @@ class StompRoutesTests {
                     gm.command(map + "/states", "{\"enabled\":true}", "MAP_UPDATED");
                     yield "";
                 }
+                case "hand" -> {
+                    gm.command(command("hand"), "{\"up\":true}", "SIGNALS_CHANGED");
+                    yield "";
+                }
+                case "card" -> gm.command(command("safety"), "{\"kind\":\"PAUSE\"}", "SAFETY_CARD")
+                        .path("safetyCard").path("id").asString();
                 case "asked" -> {
                     id("mapId");
                     gm.command(command("gm-view/request"), null, "GM_VIEW_REQUEST");

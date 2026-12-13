@@ -33,7 +33,7 @@ function handout(id: string, title: string, changed: Partial<Handout> = {}): Han
 const participants: Participant[] = [
   { id: 'p-gm', displayName: 'Gwen', role: 'GM', presence: 'CONNECTED' },
   { id: 'p-ann', displayName: 'Ann', role: 'PLAYER', presence: 'CONNECTED' },
-  { id: 'p-bo', displayName: 'Bo', role: 'PLAYER', presence: 'AWAY' },
+  { id: 'p-bo', displayName: 'Bo', role: 'PLAYER', presence: 'CONNECTED' },
   { id: 'p-cy', displayName: 'Cy', role: 'PLAYER', presence: 'DISCONNECTED' },
 ];
 

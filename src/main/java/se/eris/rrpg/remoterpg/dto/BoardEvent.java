@@ -34,6 +34,8 @@ import java.util.UUID;
  * nothing of after the change (a found secret door hidden again) is gone for them.
  * {@code handout} is a handout as the GM has it, or as one player gets it, and {@code handoutId} one deleted: those go to
  * the GM topic, and to the players they concern only {@code privately}, which is never sent itself.
+ * {@code signals} are who said they are away and whose hands are up, and {@code safetyCard} a safety card played or
+ * got, which never says who played it.
  */
 @Builder
 public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenId, boolean settled, StrokeDto stroke,
@@ -51,7 +53,8 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                          List<StateEndedDto> statesEnded,
                          String sessionName, SheetLayoutNode sheetLayout,
                          SheetLayoutNode sheetPanelLayout, HandoutDto handout, UUID handoutId,
-                         List<Resource> resources, List<Rest> rests,
+                         List<Resource> resources, List<Rest> rests, TableSignalsDto signals,
+                         SafetyCardDto safetyCard,
                          @JsonIgnore boolean playersKnew, @JsonIgnore List<Private> privately) {
 
     /**
@@ -247,11 +250,6 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
         return of(EventType.PARTICIPANT_CONNECTED, null).participant(participant).build();
     }
 
-    /** A participant's browser has not pinged for a while (e.g. a backgrounded tab), but is not yet considered gone. */
-    public static BoardEvent participantAway(ParticipantDto participant) {
-        return of(EventType.PARTICIPANT_AWAY, null).participant(participant).build();
-    }
-
     /** A participant's browser stopped pinging long enough to be considered gone. */
     public static BoardEvent participantDisconnected(ParticipantDto participant) {
         return of(EventType.PARTICIPANT_DISCONNECTED, null).participant(participant).build();
@@ -265,6 +263,21 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
     /** The game master removed a participant from the game for good. */
     public static BoardEvent participantRemoved(ParticipantDto participant) {
         return of(EventType.PARTICIPANT_REMOVED, null).participant(participant).build();
+    }
+
+    /** Who said they are away, and whose hands are up, now. */
+    public static BoardEvent signalsChanged(TableSignalsDto signals) {
+        return of(EventType.SIGNALS_CHANGED, null).signals(signals).build();
+    }
+
+    /** Somebody played the safety card, or played the one shown again; it says what they ask for, never who. */
+    public static BoardEvent safetyCard(SafetyCardDto card) {
+        return of(EventType.SAFETY_CARD, null).safetyCard(card).build();
+    }
+
+    /** A GM got the safety card: it goes for every GM, and the players are told. */
+    public static BoardEvent safetyCardDone(SafetyCardDto card) {
+        return of(EventType.SAFETY_CARD_DONE, null).safetyCard(card).build();
     }
 
     /** Asks the game master to share where they are looking (sent only on the GM topic). */

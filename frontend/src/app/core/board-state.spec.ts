@@ -360,7 +360,7 @@ describe('applyEvent', () => {
     expect(state.participants[0].presence).toBe('CONNECTED');
   });
 
-  it('tracks participant presence through away, disconnected and back, and removes them', () => {
+  it('tracks participant presence through disconnected and back, and removes them', () => {
     const bob = { id: 'p', displayName: 'Bob', role: 'PLAYER', presence: 'DISCONNECTED' } as const;
     const joined = applyEvent(
       empty,
@@ -368,14 +368,8 @@ describe('applyEvent', () => {
     );
     expect(joined.participants[0].presence).toBe('CONNECTED');
 
-    const away = applyEvent(
-      joined,
-      event({ type: 'PARTICIPANT_AWAY', mapId: null, participant: bob }),
-    );
-    expect(away.participants[0].presence).toBe('AWAY');
-
     const gone = applyEvent(
-      away,
+      joined,
       event({ type: 'PARTICIPANT_DISCONNECTED', mapId: null, participant: bob }),
     );
     expect(gone.participants[0].presence).toBe('DISCONNECTED');
@@ -391,6 +385,14 @@ describe('applyEvent', () => {
       event({ type: 'PARTICIPANT_REMOVED', mapId: null, participant: bob }),
     );
     expect(removed.participants).toHaveLength(0);
+  });
+
+  it('takes who is away and the hands up as the server tells them', () => {
+    expect(empty.signals).toBeUndefined();
+    const signals = { away: ['p'], hands: ['q', 'p'] };
+    const changed = applyEvent(empty, event({ type: 'SIGNALS_CHANGED', mapId: null, signals }));
+    expect(changed.signals).toEqual(signals);
+    expect(changed.participants).toBe(empty.participants);
   });
 
   it('updates a participant whose role changed, keeping how present they are, and adds one a GM added', () => {

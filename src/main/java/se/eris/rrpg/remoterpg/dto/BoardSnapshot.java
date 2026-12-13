@@ -22,7 +22,8 @@ import java.util.UUID;
  * {@code fields} are the campaign's attributes, such as a race, which each sheet can have a value for.
  * {@code handouts} are the campaign's handouts the viewer may read: all of them for the GM, without the GM text for
  * players, in the order they were made. {@code resources} are what the sheets spend and get back, and {@code rests}
- * the rests that bring them back, in order.
+ * the rests that bring them back, in order. {@code signals} are who said they are away and whose hands are up, and
+ * {@code safetyCards} the safety cards open: every one no GM got yet for a GM, those played a moment ago for players.
  */
 public record BoardSnapshot(UUID sessionId, String sessionName, String joinCode, SessionSettings settings,
                             List<MapBoardDto> maps, List<ParticipantDto> participants,
@@ -31,5 +32,6 @@ public record BoardSnapshot(UUID sessionId, String sessionName, String joinCode,
                             boolean trackExperience, StatModifierStyle statModifierStyle, List<GearDto> gear,
                             List<DerivedValue> derivedValues, List<UUID> tablesProjectIds, List<RollDto> rolls,
                             SheetLayoutNode sheetLayout, SheetLayoutNode sheetPanelLayout, List<SheetField> fields,
-                            List<HandoutDto> handouts, List<Resource> resources, List<Rest> rests) {
+                            List<HandoutDto> handouts, List<Resource> resources, List<Rest> rests,
+                            TableSignalsDto signals, List<SafetyCardDto> safetyCards) {
 }
