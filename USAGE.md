@@ -905,10 +905,10 @@ Nothing is kept until **Save**; Save sends only what changed, so a creature save
 **From table projects** lists the NPC forms of the campaign's table projects (or says how to get some). **Copy to
 campaign**, on each form's row, makes a creature of it without opening the form: a copy of its text, its name and look
 taken out into the creature's own fields, which changes to the project later leave as it is. The copy opens under
-**Campaign creatures**, with the cursor in its name, to change it there. When the library has a creature of that name,
-a dialog offers to **Replace** that creature's form (keeping its name and picture), **Copy as…** another name, or
-**Cancel**. Open a form to see a sample of it on the campaign's sheet, and **Roll again**; **Save this one to
-library** keeps the sample, as a creature with its values, the same each time. **Edit in Tables** opens the form
+**Campaign creatures**, with the cursor in its name, to change it there. When the campaign has a creature of that
+name, a dialog offers to **Replace** that creature's form (keeping its name and picture), **Copy as…** another name, or
+**Cancel**. Open a form to see a sample of it on the campaign's sheet, and **Roll again**; **Add this one to
+campaign** keeps the sample, as a creature with its values, the same each time. **Edit in Tables** opens the form
 itself on the Tables page, where a change reaches every campaign that links the project. A creature that should
 always be the same is a form without dice: write it under **Campaign creatures**.
 
