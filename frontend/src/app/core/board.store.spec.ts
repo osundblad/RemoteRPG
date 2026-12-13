@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { delay, Observable, of, throwError } from 'rxjs';
+import { delay, Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 
@@ -24,6 +24,7 @@ import {
   MapObject,
   Note,
   Participant,
+  Roll,
   SessionInfo,
   SessionSettings,
   Token,
@@ -209,6 +210,39 @@ describe('BoardStore', () => {
       event({ type: 'SCHEDULE_CHANGED', mapId: null });
 
       expect(store.scheduleChanged()).toBe(1);
+    });
+
+    it('loads the dice log again when logs change (a GM deleted one), keeping the rolls made while it loads', async () => {
+      const { store, api, connected, event } = setup(() =>
+        of({ ...snapshot('m1'), rolls: [rolled('a'), rolled('bb')] } as BoardSnapshot),
+      );
+      await connected();
+      const answer = new Subject<Roll[]>();
+      const rolls = vi.fn(() => answer);
+      Object.assign(api, { rolls });
+
+      event({ type: 'LOGS_CHANGED', mapId: null });
+      event({ type: 'ROLLED', roll: rolled('cccc') }); // made while the log loads
+      answer.next([rolled('a')]); // bb was the latest session's, deleted
+      answer.complete();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(store.logsChanged()).toBe(1);
+      expect(rolls).toHaveBeenCalledWith('s1', false);
+      expect(store.rolls().map((r) => r.id)).toEqual(['a', 'cccc']);
+    });
+
+    it('keeps the dice log as it was when it could not be loaded again', async () => {
+      const { store, api, connected, event } = setup(() =>
+        of({ ...snapshot('m1'), rolls: [rolled('a')] } as BoardSnapshot),
+      );
+      await connected();
+      Object.assign(api, { rolls: vi.fn(() => throwError(() => new Error('down'))) });
+
+      event({ type: 'LOGS_CHANGED', mapId: null });
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(store.rolls().map((r) => r.id)).toEqual(['a']);
     });
 
     it('keeps only the latest live rolls, and forgets them when the viewer leaves', async () => {

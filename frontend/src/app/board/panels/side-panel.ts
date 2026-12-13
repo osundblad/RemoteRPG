@@ -5,6 +5,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked,
   viewChild,
@@ -74,6 +75,15 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
               <div class="head">
                 <h2 class="title">{{ labelOf(section) }}</h2>
                 @if (section === 'Dice') {
+                  <button
+                    type="button"
+                    class="icon past-sessions"
+                    aria-label="Past sessions"
+                    title="Past sessions: their rolls, fights and recaps"
+                    (click)="pastSessionsRequested.emit()"
+                  >
+                    <app-icon name="past-sessions" [size]="16" />
+                  </button>
                   <app-pin-button
                     section="Dice"
                     place="below"
@@ -185,6 +195,15 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
             <div class="content dock" [class.folded]="formOpen()" role="region" aria-label="Dice">
               <div class="head">
                 <h2 class="title">Dice</h2>
+                <button
+                  type="button"
+                  class="icon past-sessions"
+                  aria-label="Past sessions"
+                  title="Past sessions: their rolls, fights and recaps"
+                  (click)="pastSessionsRequested.emit()"
+                >
+                  <app-icon name="past-sessions" [size]="16" />
+                </button>
                 <app-pin-button
                   section="Dice"
                   place="below"
@@ -221,6 +240,7 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
         [liveRolls]="liveRolls()"
         [selfId]="me()?.participantId ?? null"
         [isGm]="isGm()"
+        (pastSessions)="pastSessionsRequested.emit()"
       />
     </ng-template>
   `,
@@ -252,6 +272,17 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
       }
       .head {
         gap: var(--space-sm);
+      }
+      /* Quiet beside the pin, as the pin is: the way to the past sessions, used now and then. */
+      .past-sessions {
+        margin-left: auto;
+        border-color: transparent;
+        background: none;
+        color: var(--muted);
+      }
+      .past-sessions:hover {
+        background: var(--tint-hover);
+        color: var(--text);
       }
       .tokens {
         display: flex;
@@ -294,6 +325,8 @@ export class SidePanel {
   readonly liveRolls = input<readonly string[]>([]);
   /** The GM looking at the board as the players see it (Player view). */
   readonly previewing = input(false);
+  /** Asks for Past sessions: from the button beside the Dice heading's pin, or the link above a full dice log. */
+  readonly pastSessionsRequested = output<void>();
   /** The shown map's PCs whose vision is off. */
   protected readonly pcsWithoutVision = computed(() =>
     (this.map()?.tokens ?? []).filter((t) => t.type === 'PC' && t.visionRadius === 0),

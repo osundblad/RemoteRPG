@@ -3,12 +3,14 @@ import {
   computed,
   effect,
   ElementRef,
+  inject,
   input,
   output,
   signal,
   untracked,
   viewChild,
 } from '@angular/core';
+import { DiscordChannel } from '../core/discord-channel.service';
 import { MarkdownPipe } from '../core/markdown.pipe';
 import { Handout, ImageInfo, ImageUrlBuilder, Participant } from '../core/models';
 import { FloatingWindow } from '../ui/floating-window';
@@ -25,6 +27,8 @@ export interface HandoutEdit {
   revealed: boolean;
   toAll: boolean;
   players: string[];
+  /** For a recap: whether its text is posted in Discord when first shown to every player; left out for others. */
+  discordPost?: boolean;
 }
 
 /** How long a window opened again for the players stands out, in milliseconds. */
@@ -127,6 +131,17 @@ const FLASH_MS = 900;
               />
               <span>All players (also those who join later)</span>
             </label>
+            @if (handout().recapOf && discordConnected()) {
+              <label class="check" [title]="discordTickTitle()">
+                <input
+                  type="checkbox"
+                  [checked]="!!handout().discordPost"
+                  [disabled]="!!handout().shownAt"
+                  (change)="emit({ discordPost: checked($event) })"
+                />
+                <span>Post in Discord when revealed</span>
+              </label>
+            }
             @if (!handout().toAll) {
               <div class="chosen" role="group" aria-label="The players it is for">
                 @for (player of players(); track player.id) {
@@ -341,6 +356,20 @@ export class HandoutWindow {
   protected readonly formatting =
     'Formatting: **bold**, *italic*, # heading, - list item, [link](https://...)';
 
+  private readonly discord = inject(DiscordChannel);
+  /** GM: whether the campaign's Discord channel takes messages, so a recap may be posted there. */
+  protected readonly discordConnected = computed(() => {
+    const settings = this.discord.settings();
+    return !!settings?.available && settings.connected && !settings.stoppedAt;
+  });
+
+  /** The recap's Discord tick's tooltip: what it does, or why it is off once the players have seen the recap. */
+  protected readonly discordTickTitle = computed(() =>
+    this.handout().shownAt
+      ? 'The players have seen it already: it is posted only the first time'
+      : "Posts the recap and its text in the campaign's Discord channel when you first reveal it to all players",
+  );
+
   readonly handout = input.required<Handout>();
   /** Whether the viewer sees as the GM: edits the handout rather than reads it. */
   readonly isGm = input.required<boolean>();
@@ -450,6 +479,7 @@ export class HandoutWindow {
       revealed: handout.revealed,
       toAll: handout.toAll,
       players: handout.players ?? [],
+      ...(handout.recapOf ? { discordPost: !!handout.discordPost } : {}),
       ...change,
     });
   }

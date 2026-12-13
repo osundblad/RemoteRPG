@@ -212,6 +212,29 @@ describe('SidePanel sections', () => {
     expect(rolls).toEqual([{ notation: 'd4', hidden: false, forPcs: false }]);
   });
 
+  it('asks for Past sessions from the Dice heading', () => {
+    const { fixture, root } = setup('PLAYER');
+    let asked = 0;
+    fixture.componentInstance.pastSessionsRequested.subscribe(() => asked++);
+    clickStrip(fixture, root, section_Dice);
+
+    const book = root.querySelector<HTMLButtonElement>('button[aria-label="Past sessions"]')!;
+    expect(book.title).toBe('Past sessions: their rolls, fights and recaps');
+    book.click();
+    expect(asked).toBe(1);
+  });
+
+  it('asks for Past sessions from the pinned Dice heading too', () => {
+    localStorage.setItem('rrpg.dicePinned', 'true');
+    const { fixture, root } = setup('PLAYER');
+    let asked = 0;
+    fixture.componentInstance.pastSessionsRequested.subscribe(() => asked++);
+
+    root.querySelector<HTMLButtonElement>('button[aria-label="Past sessions"]')!.click();
+
+    expect(asked).toBe(1);
+  });
+
   it('shows a player PCs/NPCs when the section remembered is one only the GM has', () => {
     const gm = setup('GM');
     clickStrip(gm.fixture, gm.root, section_Rules);

@@ -310,6 +310,8 @@ export type DiscordChanged = EventOf<'DISCORD_CHANGED'>;
 
 /** The campaign's planned sessions changed: what shows them asks for them again. */
 export type ScheduleChanged = EventOf<'SCHEDULE_CHANGED'>;
+/** Rolls or fights of the campaign's logs were deleted or put back: the dice log and past sessions are asked for again. */
+export type LogsChanged = EventOf<'LOGS_CHANGED'>;
 
 /** Where the GM is looking, sent to a player who asked to follow. */
 export interface GmViewEvent extends MapEventOf<'GM_VIEW'> {
@@ -411,6 +413,7 @@ export type BoardEvent =
   | GmViewRequest
   | DiscordChanged
   | ScheduleChanged
+  | LogsChanged
   | GmViewEvent
   | PingEvent
   | MeasureEvent

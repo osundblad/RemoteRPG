@@ -65,19 +65,22 @@ purify.addHook('afterSanitizeAttributes', (node) => {
   }
 });
 
+/** Markdown as HTML cleaned by DOMPurify, keeping only {@link MARKDOWN_SANITIZE}. */
+export function markdownHtml(source: string | null | undefined): string {
+  const html = marked.parse(source ?? '', { async: false, gfm: true, breaks: true }) as string;
+  return purify.sanitize(html, { ...MARKDOWN_SANITIZE, RETURN_TRUSTED_TYPE: false }) as string;
+}
+
 /**
- * Renders markdown to sanitised HTML for binding with [innerHTML]. The output is cleaned by DOMPurify, keeping only
- * {@link MARKDOWN_SANITIZE}, so it is safe to trust past Angular's own sanitiser (which would otherwise strip some
- * valid formatting).
+ * Renders markdown to sanitised HTML for binding with [innerHTML]. The output is cleaned by DOMPurify (see
+ * {@link markdownHtml}), so it is safe to trust past Angular's own sanitiser (which would otherwise strip some valid
+ * formatting).
  */
 @Pipe({ name: 'markdown' })
 export class MarkdownPipe implements PipeTransform {
   private readonly sanitizer = inject(DomSanitizer);
 
   transform(source: string | null | undefined): SafeHtml {
-    const html = marked.parse(source ?? '', { async: false, gfm: true, breaks: true }) as string;
-    return this.sanitizer.bypassSecurityTrustHtml(
-      purify.sanitize(html, { ...MARKDOWN_SANITIZE, RETURN_TRUSTED_TYPE: false }) as string,
-    );
+    return this.sanitizer.bypassSecurityTrustHtml(markdownHtml(source));
   }
 }

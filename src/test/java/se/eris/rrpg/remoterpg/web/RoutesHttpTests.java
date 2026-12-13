@@ -186,6 +186,9 @@ class RoutesHttpTests {
             "GET /api/sessions/{sessionId}/maps/{mapId}/export",
             "GET /api/sessions/{sessionId}/maps/{mapId}/preview",
             "GET /api/sessions/{sessionId}/maps/{mapId}/vtt/export",
+            "GET /api/sessions/{sessionId}/past-sessions",
+            "GET /api/sessions/{sessionId}/past-sessions/log",
+            "GET /api/sessions/{sessionId}/rolls",
                         "GET /api/sessions/{sessionId}/sheet-layout/others",
             "GET /api/sessions/{sessionId}/sheets",
             "GET /api/sessions/{sessionId}/stats",
@@ -204,6 +207,8 @@ class RoutesHttpTests {
             "POST /api/sessions/{sessionId}/maps/{mapId}/vtt/import",
             "POST /api/sessions/{sessionId}/members",
             "POST /api/sessions/{sessionId}/participants/{participantId}/rejoin-key",
+            "POST /api/sessions/{sessionId}/past-sessions/delete",
+            "POST /api/sessions/{sessionId}/past-sessions/restore",
             "POST /api/sessions/{sessionId}/table-projects/{projectId}/forms/{name}/roll",
             "PUT /api/sessions/{sessionId}/creatures",
             "PUT /api/sessions/{sessionId}/discord",
@@ -329,7 +334,7 @@ class RoutesHttpTests {
     @Test
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
-        assertThat(ROUTES).hasSize(139).containsAll(OPEN);
+        assertThat(ROUTES).hasSize(144).containsAll(OPEN);
     }
 
     /**

@@ -25,6 +25,7 @@ export class HandoutCommands {
       toAll: true,
       players: [],
       shownAt: null,
+      ...(command.recapOf ? { recapOf: command.recapOf, discordPost: !!command.discordPost } : {}),
     };
     this.updateHandouts((all) => [...all.filter((h) => h.id !== handout.id), handout]);
     this.store.send('handout/add', command);
@@ -47,6 +48,7 @@ export class HandoutCommands {
               revealed: command.revealed,
               toAll: command.toAll,
               players: command.players,
+              ...(command.discordPost === undefined ? {} : { discordPost: command.discordPost }),
             }
           : h,
       ),

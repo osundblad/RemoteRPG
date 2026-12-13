@@ -8,7 +8,8 @@ import { BoardStore } from '../core/board.store';
 import { CampaignImages } from '../core/commands/campaign-images';
 import { HandoutCommands } from '../core/commands/handout-commands';
 import { HandoutReads } from '../core/handout-reads';
-import { Handout, Participant } from '../core/models';
+import { DiscordChannel } from '../core/discord-channel.service';
+import { DiscordSettings, Handout, Participant } from '../core/models';
 import { PictureSizes } from '../core/picture-sizes';
 import { BoardHandouts, readerPlace } from './board-handouts';
 import { HandoutWindow } from './handout-window';
@@ -81,8 +82,10 @@ describe('BoardHandouts', () => {
     };
     const reads = { read: vi.fn() };
     const sizes = { sizeOf: vi.fn(() => Promise.resolve({ width: 400, height: 300 })) };
+    const discord = { settings: signal<DiscordSettings | null>(null) };
     TestBed.configureTestingModule({
       providers: [
+        { provide: DiscordChannel, useValue: discord },
         { provide: BoardStore, useValue: store },
         { provide: HandoutCommands, useValue: commands },
         { provide: CampaignImages, useValue: images },
@@ -108,7 +111,19 @@ describe('BoardHandouts', () => {
       await new Promise((resolve) => setTimeout(resolve));
       fixture.detectChanges();
     };
-    return { fixture, manager, windows, store, commands, images, reads, sizes, deleted, settle };
+    return {
+      fixture,
+      manager,
+      windows,
+      store,
+      commands,
+      images,
+      reads,
+      sizes,
+      deleted,
+      settle,
+      discord,
+    };
   }
 
   describe('for the GM', () => {
@@ -124,6 +139,29 @@ describe('BoardHandouts', () => {
       expect(open.every((w) => w.isGm())).toBe(true);
       expect(open[0].zIndex()).toBeGreaterThan(open[1].zIndex());
       expect(open[1].startX()).toBeGreaterThan(open[0].startX());
+    });
+
+    it('makes a recap of a past session, posted in Discord when the channel takes messages and posts handouts', () => {
+      const { manager, commands, discord } = setup([]);
+
+      manager.addRecap({ recapOf: '2026-12-20T18:00:00Z', title: 'Recap of Sun 20 Dec' });
+      discord.settings.set({
+        available: true,
+        connected: true,
+        stoppedAt: null,
+        options: { handouts: true },
+      } as unknown as DiscordSettings);
+      manager.addRecap({ recapOf: '2026-12-13T18:00:00Z', title: 'Recap of Sun 13 Dec' });
+      discord.settings.update((d) => ({ ...d!, options: { ...d!.options, handouts: false } }));
+      manager.addRecap({ recapOf: '2026-12-06T18:00:00Z', title: 'Recap of Sun 6 Dec' });
+
+      expect(
+        commands.add.mock.calls.map(([c]) => [c.title, c.recapOf, c.discordPost, !!c.id]),
+      ).toEqual([
+        ['Recap of Sun 20 Dec', '2026-12-20T18:00:00Z', false, true],
+        ['Recap of Sun 13 Dec', '2026-12-13T18:00:00Z', true, true],
+        ['Recap of Sun 6 Dec', '2026-12-06T18:00:00Z', false, true],
+      ]);
     });
 
     it('makes a new handout with a name of its own and opens it, with the title selected, once the page has it', () => {

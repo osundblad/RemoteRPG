@@ -23,6 +23,7 @@ import {
   TableForm,
   TestRules,
   MapState,
+  Roll,
   SheetField,
   SheetLayouts,
   SheetLayoutSource,
@@ -77,6 +78,16 @@ export class CampaignApiService {
   ): Observable<BoardSnapshot> {
     return this.http.get<BoardSnapshot>(`/api/sessions/${sessionId}/board`, {
       params: asPlayers ? { view: 'players', ...(besides ? { map: besides } : {}) } : {},
+    });
+  }
+
+  /**
+   * The board's dice log as the viewer gets it (the GM as the players with {@code asPlayers}), oldest first: asked for
+   * again when a log is deleted or put back.
+   */
+  rolls(sessionId: string, asPlayers: boolean): Observable<Roll[]> {
+    return this.http.get<Roll[]>(`/api/sessions/${encodeURIComponent(sessionId)}/rolls`, {
+      params: asPlayers ? { view: 'players' } : {},
     });
   }
 

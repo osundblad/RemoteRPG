@@ -19,6 +19,8 @@ import { PictureSize, PictureSizes } from '../core/picture-sizes';
 import { uploadFailure } from '../core/upload-failure';
 import { HandoutEdit, HandoutWindow } from './handout-window';
 import { NoticeService } from '../ui/notices';
+import { DiscordChannel } from '../core/discord-channel.service';
+import { RecapRequest } from './past-sessions-dialog';
 
 /** How far the open panels lie over the board from its left and right edges, in pixels. */
 export interface CoveredSides {
@@ -122,6 +124,7 @@ export class BoardHandouts {
   private readonly images = inject(CampaignImages);
   private readonly reads = inject(HandoutReads);
   private readonly sizes = inject(PictureSizes);
+  private readonly discord = inject(DiscordChannel);
 
   /** The campaign's handouts the viewer has: every one for the GM, those revealed to them for a player. */
   readonly handouts = input.required<readonly Handout[]>();
@@ -224,6 +227,21 @@ export class BoardHandouts {
   add(): void {
     const id = crypto.randomUUID();
     this.commands.add({ id, title: this.newTitle() });
+    this.addedId.set(id);
+    this.open(id);
+  }
+
+  /**
+   * GM: makes a recap of a past session, a handout hidden from the players, and opens its editor with the title
+   * selected. Its text is posted in Discord when first shown to every player if the campaign's channel takes messages
+   * and posts handouts (the GM may untick that in its window).
+   */
+  addRecap(recap: RecapRequest): void {
+    const id = crypto.randomUUID();
+    const discord = this.discord.settings();
+    const discordPost =
+      !!discord?.available && discord.connected && !discord.stoppedAt && discord.options.handouts;
+    this.commands.add({ id, title: recap.title, recapOf: recap.recapOf, discordPost });
     this.addedId.set(id);
     this.open(id);
   }

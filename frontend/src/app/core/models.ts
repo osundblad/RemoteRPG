@@ -11,6 +11,7 @@ export * from './models/events';
 export * from './models/handouts';
 export * from './models/discord';
 export * from './models/images';
+export * from './models/past-sessions';
 export * from './models/rolls';
 export * from './models/schedule';
 export * from './models/session';

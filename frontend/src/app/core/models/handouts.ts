@@ -20,12 +20,20 @@ export interface Handout {
   players: string[] | null;
   /** When it was last revealed or opened for the players (ISO time); null when it never was. */
   shownAt: string | null;
+  /** For a recap of a past session: when that session started (ISO time); null (or missing) for another handout. */
+  recapOf?: string | null;
+  /** GM, for a recap: whether its text is posted in Discord when it is first shown to every player. */
+  discordPost?: boolean;
 }
 
 /** GM: makes a new handout, hidden from the players, with the id the client chose (to open its editor at once). */
 export interface AddHandoutCommand {
   id: string;
   title: string;
+  /** Makes it a recap of the past session that started then (ISO time). */
+  recapOf?: string;
+  /** For a recap: post its text in Discord when it is first shown to every player. */
+  discordPost?: boolean;
 }
 
 /** GM: sets everything of a handout but when it was shown. */
@@ -38,4 +46,6 @@ export interface UpdateHandoutCommand {
   revealed: boolean;
   toAll: boolean;
   players: string[];
+  /** For a recap: whether its text is posted in Discord when first shown to everybody; left out, it stays as it is. */
+  discordPost?: boolean;
 }

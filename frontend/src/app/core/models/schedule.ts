@@ -57,6 +57,20 @@ export interface Schedule {
   feed: CalendarFeedState | null;
   /** Whether the one asking is in it as a signed-in user, whose feed has all their games (a guest's has this one). */
   account: boolean;
+  /** The latest recap the one asking may read, until the next session after it has ended; null (or missing) for none. */
+  recap?: HomeRecap | null;
+}
+
+/** A recap linked to on the home page: its title and text (Markdown), and whether it has a picture (seen in the game). */
+export interface HomeRecap {
+  id: string;
+  title: string;
+  text: string;
+  /** When the session it tells of started (ISO time). */
+  recapOf: string;
+  /** When it was shown to the players (ISO time). */
+  shownAt: string;
+  picture: boolean;
 }
 
 /** One of the home page's games' planned sessions, by the participant the browser or user is in it. */

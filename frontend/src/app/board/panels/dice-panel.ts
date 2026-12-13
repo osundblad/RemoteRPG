@@ -6,6 +6,7 @@ import {
   ElementRef,
   inject,
   input,
+  output,
   signal,
   untracked,
   viewChild,
@@ -15,6 +16,9 @@ import { Roll, RolledPart, RolledTerm, RollResult } from '../../core/models';
 import { keyLabel, MAX_CUSTOM_DICE, SettingsService } from '../../core/settings.service';
 import { BoardActions } from '../../pages/board/board-actions';
 import { Icon } from '../../ui/icon';
+import { MAX_ROLLS } from '../../core/rolls';
+import { logDividers, rolledWhen } from '../../core/log-times';
+import { clockTime, VIEWER_CLOCK } from '../../core/session-times';
 import { DescriptionTip } from '../description-tip';
 import { TableRoller } from './table-roller';
 import { isTyping } from '../typing';
@@ -47,7 +51,24 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
       }
     </ng-template>
     <ol #log class="plain-list log" aria-label="Rolls" aria-live="polite" (scroll)="onLogScroll()">
+      @if (rolls().length >= maxRolls) {
+        <li class="older">
+          <button
+            type="button"
+            class="link"
+            title="Past sessions: their rolls, fights and recaps"
+            (click)="pastSessions.emit()"
+          >
+            Older rolls are in Past sessions
+          </button>
+        </li>
+      }
       @for (roll of rolls(); track roll.id) {
+        @if (dividers().get(roll.id); as divider) {
+          <li class="divider" role="separator" [attr.aria-label]="divider">
+            <span>{{ divider }}</span>
+          </li>
+        }
         <li
           class="roll"
           [class.mine]="roll.participantId === selfId()"
@@ -62,10 +83,14 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
               <span class="label">{{ roll.label }}:</span>
             }
             <span class="notation">{{ roll.notation }}</span>
-            <span #clock class="time" role="img" [attr.aria-label]="'Rolled at ' + timeOf(roll)">
-              <app-icon name="clock" [size]="12" />
-              <app-description-tip compact [anchor]="clock" [description]="timeOf(roll)" />
-            </span>
+            <time
+              #clock
+              class="time"
+              [attr.datetime]="roll.at"
+              [attr.aria-label]="'Rolled at ' + fullTimeOf(roll)"
+              >{{ timeOf(roll) }}
+              <app-description-tip compact [anchor]="clock" [description]="fullTimeOf(roll)" />
+            </time>
             @if (roll.preview) {
               <span
                 class="hidden-mark preview-mark"
@@ -299,9 +324,28 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
       color: var(--muted);
     }
     .time {
-      display: inline-flex;
-      opacity: 0.7;
+      font-size: var(--text-xs);
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
       cursor: default;
+    }
+    /* Where one session ends and the next starts: the day and time, between two rules. */
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      font-size: var(--text-xs);
+      color: var(--muted);
+    }
+    .divider::before,
+    .divider::after {
+      content: '';
+      flex: 1;
+      border-top: 1px solid var(--border);
+    }
+    .older {
+      text-align: center;
+      font-size: var(--text-xs);
     }
     .preview-mark {
       font-size: var(--text-xs);
@@ -424,10 +468,19 @@ export class DicePanel {
   /** The viewer's participant id, so their own rolls read "You". */
   readonly selfId = input<string | null>(null);
   readonly isGm = input(false);
+  /** Asks for Past sessions, from the link above a full log. */
+  readonly pastSessions = output<void>();
 
   /** Rolls the dice asked for; with forPcs (GM only) once for each PC on the shown map. */
   protected readonly actions = inject(BoardActions);
   private readonly settings = inject(SettingsService);
+  private readonly clock = inject(VIEWER_CLOCK);
+
+  protected readonly maxRolls = MAX_ROLLS;
+  /** Where a session starts in the log: after four hours with no rolls, or a first roll made before today. */
+  protected readonly dividers = computed(() =>
+    logDividers(this.rolls(), new Date(), this.clock.zone),
+  );
 
   protected readonly quickDice = QUICK_DICE;
   /** The GM's own dice buttons, kept in their browser. */
@@ -613,7 +666,12 @@ export class DicePanel {
   }
 
   protected timeOf(roll: Roll): string {
-    return rollTime(roll.at);
+    return rollTime(roll.at, this.clock.zone);
+  }
+
+  /** The roll's time to the second, with its day when that was not today. */
+  protected fullTimeOf(roll: Roll): string {
+    return rolledWhen(new Date(roll.at), new Date(), this.clock.zone);
   }
 
   protected readonly checkedOf = checkedOf;
@@ -621,10 +679,8 @@ export class DicePanel {
 }
 
 /** When a roll was made, as hh:mm on a 24-hour clock in the viewer's time zone. */
-export function rollTime(at: string): string {
-  const time = new Date(at);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(time.getHours())}:${pad(time.getMinutes())}`;
+export function rollTime(at: string, zone: string): string {
+  return clockTime(new Date(at), zone);
 }
 
 /**

@@ -393,6 +393,44 @@ describe('BoardPage wiring', () => {
     vi.restoreAllMocks();
   });
 
+  it('opens Past sessions from the side panel, and a recap written there as a hidden handout in its window', async () => {
+    const past = {
+      from: '2026-12-20T16:00:00Z',
+      to: '2026-12-20T23:00:00Z',
+      start: '2026-12-20T18:00:00Z',
+      planned: true,
+      note: null,
+      firstAt: null,
+      lastAt: null,
+      rolls: 0,
+      fights: 0,
+      recapId: null,
+    };
+    const { fixture, root, socket, child } = await setup({
+      list: () => of([past]),
+      log: () => of({ rolls: [], fights: [] }),
+    });
+    expect(root.querySelector('app-past-sessions-dialog')).toBeNull();
+
+    child(SidePanel).pastSessionsRequested.emit();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const dialog = root.querySelector('app-past-sessions-dialog')!;
+    dialog.querySelector<HTMLButtonElement>('.row')!.click();
+    fixture.detectChanges();
+    [...dialog.querySelectorAll<HTMLButtonElement>('button')]
+      .find((b) => b.textContent?.trim() === 'Write a recap…')!
+      .click();
+    fixture.detectChanges();
+
+    expect(root.querySelector('app-past-sessions-dialog')).toBeNull();
+    const added = socket.bodies.find(([destination]) => destination === 'handout/add')![1];
+    expect(added).toMatchObject({ recapOf: past.start, discordPost: false });
+    expect((added as { title: string }).title).toMatch(/^Recap of \w{3} 20 Dec$/);
+    expect(root.querySelector('app-handout-window')).not.toBeNull();
+  });
+
   it('draws walls ending as picked in the toolbar, flat half the width past the end until then', async () => {
     const { fixture, canvas, socket, child } = await setup();
     const wall = { kind: 'WALL', x1: 0, y1: 0, x2: 140, y2: 0 };

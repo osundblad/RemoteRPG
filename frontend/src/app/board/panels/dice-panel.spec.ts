@@ -177,21 +177,23 @@ describe('DicePanel', () => {
     expect(el.querySelector('li.roll app-icon.hidden-mark')).toBeNull();
   });
 
-  it('shows when each roll was made in a popup over the clock after what was rolled', async () => {
+  it('shows when each roll was made after what was rolled, to the second in a popup', async () => {
     vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 0, 1, 12, 0));
     try {
-      const at = new Date(2026, 0, 1, 9, 5).toISOString(); // 09:05 in the test's own time zone
+      const at = new Date(2026, 0, 1, 9, 5, 7).toISOString(); // 09:05:07 in the test's own time zone
       const { fixture, el } = setup([roll({ at })]);
       const clock = el.querySelector('li.roll .time')!;
       expect(clock.previousElementSibling?.classList).toContain('notation');
-      expect(clock.getAttribute('aria-label')).toBe('Rolled at 09:05');
+      expect(clock.textContent?.trim()).toBe('09:05');
+      expect(clock.getAttribute('aria-label')).toBe('Rolled at 09:05:07');
       expect(el.querySelector('[role=tooltip]')).toBeNull();
 
       clock.dispatchEvent(new MouseEvent('mouseenter'));
       vi.advanceTimersByTime(400);
       fixture.detectChanges();
       const tip = el.querySelector('[role=tooltip]');
-      expect(tip?.textContent?.trim()).toBe('09:05');
+      expect(tip?.textContent?.trim()).toBe('09:05:07');
       expect(tip?.classList).toContain('compact');
       expect(tip?.querySelector('p, app-description-view')).toBeNull(); // one plain line, no paragraph
 
@@ -201,6 +203,63 @@ describe('DicePanel', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('gives a roll’s day in the popup when it was not today, under a divider that says when its session was', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 0, 2, 12, 0));
+    try {
+      const { el } = setup([roll({ at: new Date(2026, 0, 1, 9, 5, 7).toISOString() })]);
+
+      const clock = el.querySelector('li.roll .time')!;
+      expect(clock.textContent?.trim()).toBe('09:05');
+      expect(clock.getAttribute('aria-label')).toBe('Rolled at Thu 1 Jan, 09:05:07');
+      expect(
+        [...el.querySelectorAll('[role=separator]')].map((d) => d.textContent?.trim()),
+      ).toEqual(['Thu 1 Jan, 09:05']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('parts one session from the next with a divider after four hours without rolls', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 0, 1, 20, 0));
+    try {
+      const at = (hour: number, minute = 0) => new Date(2026, 0, 1, hour, minute).toISOString();
+      const { el } = setup([
+        roll({ id: 'a', at: at(9) }),
+        roll({ id: 'b', at: at(13) }),
+        roll({ id: 'c', at: at(17, 1) }),
+      ]);
+
+      const items = [...el.querySelectorAll('ol.log > li')];
+      expect(
+        items.map((li) => (li.matches('[role=separator]') ? li.textContent?.trim() : 'roll')),
+      ).toEqual(['roll', 'roll', 'Today, 17:01', 'roll']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('links to Past sessions above a full log, where the older rolls are', () => {
+    const many = (n: number) =>
+      Array.from({ length: n }, (_, i) =>
+        roll({ id: `r${i}`, at: new Date(Date.UTC(2026, 0, 1, 10, i)).toISOString() }),
+      );
+    const { fixture, el } = setup(many(199));
+    expect(el.textContent).not.toContain('Older rolls are in Past sessions');
+
+    let asked = 0;
+    fixture.componentInstance.pastSessions.subscribe(() => asked++);
+    fixture.componentRef.setInput('rolls', many(200));
+    fixture.detectChanges();
+    const link = [...el.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Older rolls are in Past sessions',
+    )!;
+    link.click();
+
+    expect(asked).toBe(1);
   });
 
   describe('scrolling', () => {
@@ -543,9 +602,10 @@ describe('DicePanel', () => {
 });
 
 describe('rollTime', () => {
-  it('gives hours and minutes on a 24-hour clock', () => {
-    expect(rollTime(new Date(2026, 0, 1, 21, 7, 59).toISOString())).toBe('21:07');
-    expect(rollTime(new Date(2026, 0, 1, 0, 0).toISOString())).toBe('00:00');
+  it('gives hours and minutes on a 24-hour clock, in the viewer’s zone', () => {
+    expect(rollTime('2026-01-01T20:07:59Z', 'Europe/Stockholm')).toBe('21:07');
+    expect(rollTime('2026-01-01T23:00:00Z', 'Europe/Stockholm')).toBe('00:00');
+    expect(rollTime('2026-01-01T23:00:00Z', 'America/New_York')).toBe('18:00');
   });
 });
 
