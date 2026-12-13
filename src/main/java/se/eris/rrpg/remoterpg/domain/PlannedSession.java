@@ -83,16 +83,21 @@ public class PlannedSession {
     @Column(name = "participant_id")
     private Set<UUID> absent = new HashSet<>();
 
+    /**
+     * A session planned at {@code now}. Its instants are kept to the microsecond, as the database keeps them: what is
+     * sent right after saving is then what a reload gives, and a start sent again unchanged is not taken for a move.
+     */
     public PlannedSession(UUID sessionId, Instant startsAt, int minutes, String timeZone, String note, Instant now) {
+        Instant at = micros(now);
         this.id = UUID.randomUUID();
         this.sessionId = sessionId;
-        this.startsAt = startsAt;
+        this.startsAt = micros(startsAt);
         this.minutes = minutes;
         this.timeZone = timeZone;
         this.note = note;
-        this.createdAt = now;
-        this.changedAt = now;
-        this.updatedAt = now;
+        this.createdAt = at;
+        this.changedAt = at;
+        this.updatedAt = at;
     }
 
     /** When it ends. */
@@ -111,7 +116,8 @@ public class PlannedSession {
      *
      * @return whether its time changed
      */
-    public boolean retime(Instant start, int length, Instant now) {
+    public boolean retime(Instant newStart, int length, Instant now) {
+        Instant start = micros(newStart);
         boolean moved = !start.equals(startsAt);
         if (!moved && length == minutes) {
             return false;
@@ -124,16 +130,21 @@ public class PlannedSession {
         }
         minutes = length;
         sequence++;
-        changedAt = now;
-        updatedAt = now;
+        changedAt = micros(now);
+        updatedAt = changedAt;
         return true;
     }
 
     /** Cancels it: it stays, marked so, until its start has passed. */
     public void cancel(Instant now) {
-        cancelledAt = now;
+        cancelledAt = micros(now);
         sequence++;
-        changedAt = now;
-        updatedAt = now;
+        changedAt = cancelledAt;
+        updatedAt = cancelledAt;
+    }
+
+    /** The instant to the microsecond, as the database keeps it (some clocks, Linux's among them, give nanoseconds). */
+    private static Instant micros(Instant instant) {
+        return instant.truncatedTo(ChronoUnit.MICROS);
     }
 }
