@@ -7,6 +7,14 @@ import { CharacterSheet, SheetLayout, SheetLayoutNode } from '../core/models';
 import { column, part, placedParts, row } from '../core/sheet-layout';
 import { SheetDesignerPage } from './sheet-designer-page';
 import { DESIGNER_LAYOUT_KEY } from './sheet-designer/designer-layout';
+import { NoticeService } from '../ui/notices';
+
+/** What was told in notices, kind and words. */
+function told(): string[] {
+  return TestBed.inject(NoticeService)
+    .notices()
+    .map((n) => `${n.kind}: ${n.text}`);
+}
 
 describe('SheetDesignerPage', () => {
   let saveSheetLayouts: ReturnType<typeof vi.fn>;
@@ -1060,18 +1068,21 @@ describe('SheetDesignerPage', () => {
       expect(placedParts(drafts.full.draft()).slice(0, 2)).toEqual(['weapons', 'stats']);
       expect(root.querySelector('[role=status]')?.textContent).toContain('sheet layout portrait');
 
-      // Why a file is refused is said above the work area, apart from Save, and differs by why.
-      const refusal = () =>
-        root.querySelector('.tab-content > p.problem[role=alert]')?.textContent?.trim();
+      // Why a file is refused is told in a notice, apart from Save, and differs by why.
       await upload('stats:\n  STR: Strength\n');
-      expect(refusal()).toBe('layout.yaml has no sheet layout.');
+      expect(told().at(-1)).toBe('error: layout.yaml has no sheet layout.');
       expect(root.querySelector('app-save-bar')?.textContent).not.toContain('layout.yaml');
       await upload(': not yaml: [', 'notes.txt');
-      expect(refusal()).toBe('notes.txt is not a layout file or game system file (YAML).');
+      expect(told().at(-1)).toBe(
+        'error: notes.txt is not a layout file or game system file (YAML).',
+      );
       await upload('version: 99\nsheet layout:\n  - hp\n');
-      expect(refusal()).toBe('layout.yaml is from a newer version of RemoteRPG than this one.');
+      expect(told().at(-1)).toBe(
+        'error: layout.yaml is from a newer version of RemoteRPG than this one.',
+      );
+      const refusals = told().length;
       await upload('sheet panel layout:\n  - stats\n  - weapons\n');
-      expect(refusal()).toBeUndefined();
+      expect(told()).toHaveLength(refusals); // taken: nothing more to tell
 
       button('Download layout').click();
       await settle();

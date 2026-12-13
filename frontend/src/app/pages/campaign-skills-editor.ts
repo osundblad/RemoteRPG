@@ -10,6 +10,7 @@ import { RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
 import { CampaignDraft, CampaignListDraft } from './campaign-draft';
 import { SaveRun } from '../ui/save-run';
 import { checkedOf, valueOf } from '../ui/dom-events';
+import { NoticeService } from '../ui/notices';
 
 /**
  * The server takes at most this many skills, and this many entries with the groups, with names of at most this many
@@ -47,9 +48,6 @@ export const MAX_SKILL_NAME = 40;
         <span class="hint"
           >The experience you gave stays hidden from the players until granted.</span
         >
-        @if (granted(); as text) {
-          <span class="saved" role="status">{{ text }}</span>
-        }
       </div>
     }
     <app-confirm-dialog
@@ -177,8 +175,8 @@ export class CampaignSkillsEditor {
   protected readonly storedTrack = this.track.stored;
   protected readonly confirmGrant = signal(false);
   protected readonly granting = signal(false);
-  /** What Grant all held experience did. */
-  protected readonly granted = signal<string | null>(null);
+  /** What Grant all held experience did, or that it failed, told in a notice. */
+  private readonly notices = inject(NoticeService);
   protected readonly trackDraft = this.track.draft;
   protected readonly saveRun = new SaveRun();
 
@@ -211,17 +209,15 @@ export class CampaignSkillsEditor {
   protected async grant(): Promise<void> {
     this.confirmGrant.set(false);
     this.granting.set(true);
-    this.granted.set(null);
-    this.saveRun.error.set(null);
     try {
       const count = await this.sheetCommands.grantAllHeldExperience();
-      this.granted.set(
-        count === 0
-          ? 'No character had held experience.'
-          : `Granted to ${count} ${count === 1 ? 'character' : 'characters'}.`,
-      );
+      if (count === 0) {
+        this.notices.info('No character had held experience.');
+      } else {
+        this.notices.success(`Granted to ${count} ${count === 1 ? 'character' : 'characters'}.`);
+      }
     } catch {
-      this.saveRun.error.set('Could not grant the held experience.');
+      this.notices.error('Could not grant the held experience.');
     } finally {
       this.granting.set(false);
     }

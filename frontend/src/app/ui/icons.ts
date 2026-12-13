@@ -304,6 +304,19 @@ export const ICONS = {
   check: {
     paths: ['M20 6 9 17l-5-5'],
   },
+  /** A triangle with an exclamation mark: a warning (a notice that something went only partly as asked). */
+  warning: {
+    paths: [
+      'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3',
+      'M12 9v4',
+      'M12 17h.01',
+    ],
+  },
+  /** A cross in a circle: something failed (an error notice); drawn apart from the plain close X. */
+  failed: {
+    paths: ['m15 9-6 6', 'm9 9 6 6'],
+    circles: [{ cx: 12, cy: 12, r: 10 }],
+  },
   /** An "i" in a circle: more about a setting. */
   info: {
     paths: ['M12 16v-4', 'M12 8h.01'],

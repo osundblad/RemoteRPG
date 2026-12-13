@@ -5,10 +5,18 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CampaignSkill } from '../core/models';
 import { CampaignSkillsEditor } from './campaign-skills-editor';
+import { NoticeService } from '../ui/notices';
 
 const perception: CampaignSkill = { id: 'g1', name: 'Uppfattning', group: true };
 const listen: CampaignSkill = { id: 'k1', name: 'Lyssna', group: false };
 const sneak: CampaignSkill = { id: 'k2', name: 'Smyga', group: false };
+
+/** What was told in notices, kind and words. */
+function told(): string[] {
+  return TestBed.inject(NoticeService)
+    .notices()
+    .map((n) => `${n.kind}: ${n.text}`);
+}
 
 describe('CampaignSkillsEditor', () => {
   let saveCampaignSkills: ReturnType<typeof vi.fn>;
@@ -141,8 +149,22 @@ describe('CampaignSkillsEditor', () => {
     expect(grantAllHeldExperience).not.toHaveBeenCalled();
     await click('Grant');
     expect(grantAllHeldExperience).toHaveBeenCalledTimes(1);
-    expect(root.querySelector('.grant [role=status]')?.textContent).toBe(
-      'Granted to 2 characters.',
-    );
+    expect(told()).toEqual(['success: Granted to 2 characters.']);
+  });
+
+  it('tells when no character had held experience, or the experience could not be granted', async () => {
+    const { click } = create(true);
+    grantAllHeldExperience.mockResolvedValueOnce(0);
+    await click('Grant all held experience');
+    await click('Grant');
+    expect(told()).toEqual(['info: No character had held experience.']);
+
+    grantAllHeldExperience.mockRejectedValueOnce(new Error('offline'));
+    await click('Grant all held experience');
+    await click('Grant');
+    expect(told()).toEqual([
+      'info: No character had held experience.',
+      'error: Could not grant the held experience.',
+    ]);
   });
 });

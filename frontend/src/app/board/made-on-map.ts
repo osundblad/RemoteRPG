@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, linkedSignal, output } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { BoardStore } from '../core/board.store';
 import { filledFileName, madeKind } from '../core/generator';
 import { FilledForm } from '../core/generator-models';
@@ -114,7 +114,7 @@ export class MadeOnMap {
   readonly add = input.required<(made: readonly MadeText[]) => AddedToMap | null>();
   /** Whether the forms' texts are shown here too, folded. */
   readonly texts = input(false);
-  /** Whether what the server refuses is told here, as nothing else on the page does. */
+  /** Whether what the server refuses is told here too, in place of what was added, as on a page of tables. */
   readonly tellErrors = input(false);
 
   /** What was made waits for the form for a new one, on the board. */
@@ -142,10 +142,15 @@ export class MadeOnMap {
     computation: () => [],
   });
 
-  /** What the server refused of what was added, where it is told here. */
-  protected readonly refused = computed(() =>
-    this.tellErrors() && this.notes().length ? this.store.lastError() : null,
-  );
+  /** The board's newest error when what was made was last added: one newer is about that. */
+  private readonly errorAtAdd = signal(this.store.latestError());
+  /** What the server refused of what was added, where it is told here (also in the notice at the top). */
+  protected readonly refused = computed(() => {
+    const error = this.store.latestError();
+    return this.tellErrors() && this.notes().length && error !== this.errorAtAdd()
+      ? error!.text
+      : null;
+  });
 
   protected newOnMap(): void {
     const { kind, text, index } = this.made()[0];
@@ -158,9 +163,7 @@ export class MadeOnMap {
   }
 
   protected addToMap(): void {
-    if (this.tellErrors()) {
-      this.store.dismissError(); // what comes now is about this
-    }
+    this.errorAtAdd.set(this.store.latestError()); // what comes now is about this
     const made = this.made();
     const added = this.add()(
       made.map(({ kind, text, fallbackName }) => ({ kind, text, fallbackName })),

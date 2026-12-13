@@ -87,7 +87,7 @@ export class SheetCommands {
         ),
       );
     } catch {
-      this.store.lastError.set(`Could not change the experience in ${skill}.`);
+      this.store.showError(`Could not change the experience in ${skill}.`);
     }
   }
 

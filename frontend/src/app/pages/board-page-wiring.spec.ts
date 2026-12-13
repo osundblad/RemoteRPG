@@ -22,6 +22,8 @@ import { SettingsService } from '../core/settings.service';
 import { BoardEvent, BoardSnapshot, Handout, SessionInfo } from '../core/models';
 import { setTabParticipant } from '../core/tab-login';
 import { BoardPage } from './board-page';
+import { NoticeService } from '../ui/notices';
+import { NOTICE_GAP } from './board/board-notice-area';
 import { PANEL_WIDTHS, RESIZER_WIDTH } from './board/panel-layout';
 import { GM_PING_COLOR, pingColor } from '../board/ping-color';
 
@@ -261,6 +263,19 @@ async function setup(api: object = {}, map: object = {}, me: SessionInfo = gm) {
   return { fixture, root, canvas, socket, event, privately, button, child, dialogs, confirm };
 }
 
+/** What the page told in notices, kind and words. */
+function told(): string[] {
+  return TestBed.inject(NoticeService)
+    .notices()
+    .map((n) => `${n.kind}: ${n.text}`);
+}
+
+/** Presses the button of the notice that has one labelled so. */
+function pressInNotice(label: string): void {
+  const notices = TestBed.inject(NoticeService);
+  notices.act(notices.notices().find((n) => n.action?.label === label)!.id);
+}
+
 describe('BoardPage wiring', () => {
   afterEach(() => {
     setTabParticipant(null);
@@ -277,12 +292,12 @@ describe('BoardPage wiring', () => {
   });
 
   it('deletes a PC/NPC from the list at once, and Ctrl+Z on the page brings it back', async () => {
-    const { fixture, root, button, socket } = await setup();
+    const { fixture, button, socket } = await setup();
 
     button('Delete Pip').click();
     fixture.detectChanges();
     expect(socket.sent.at(-1)).toBe('map/m1/token/remove');
-    expect(root.querySelector('.board-notice')?.textContent).toContain('Pip deleted');
+    expect(told()).toEqual(['info: Pip deleted']);
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
     expect(socket.sent.at(-1)).toBe('undo/restore');
@@ -736,9 +751,58 @@ describe('BoardPage wiring', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(root.querySelector('app-error-banner')?.textContent).toContain('That name is taken.');
-    // Laid over the top of the board, so nothing on the page moves for it.
-    expect(root.querySelector('app-board-canvas .board-top app-error-banner')).not.toBeNull();
+    expect(told()).toEqual(['error: That name is taken.']);
+    expect(root.querySelector('app-error-banner')).toBeNull(); // it goes by itself, as a notice
+  });
+
+  it('keeps an error that asks the GM to act at the top of the board until dismissed', async () => {
+    const { fixture, root } = await setup({
+      board: () => throwError(() => new HttpErrorResponse({ status: 403 })),
+    });
+    const banner = () => root.querySelector('app-board-canvas .board-top app-error-banner');
+
+    expect(banner()?.textContent).toContain('Could not load the board.');
+    [...banner()!.querySelectorAll('button')]
+      .find((b) => b.textContent?.trim() === 'Dismiss')!
+      .click();
+    fixture.detectChanges();
+    expect(banner()).toBeNull();
+  });
+
+  it('puts the notices over the part of the board in sight, below its top row, and back once it is left', async () => {
+    // The board below a 40-pixel header, the full width of the window; its top row 50 pixels high.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.classList.contains('body')) {
+        return new DOMRect(0, 40, window.innerWidth, 600);
+      }
+      return this.classList.contains('board-top') ? new DOMRect(400, 52, 300, 50) : new DOMRect();
+    });
+    try {
+      const { fixture, root, event } = await setup();
+      const notices = TestBed.inject(NoticeService);
+      const body = root.querySelector<HTMLElement>('.body')!;
+      const covered = {
+        left: parseFloat(body.style.getPropertyValue('--cover-left')),
+        right: parseFloat(body.style.getPropertyValue('--cover-right')),
+      };
+      expect(covered.left).toBeGreaterThan(0);
+      expect(notices.area()).toEqual({ top: 40 + NOTICE_GAP, ...covered });
+
+      event({
+        type: 'PARTICIPANT_JOINED',
+        participant: { id: 'p-new', displayName: 'Nova', role: 'PLAYER', presence: 'CONNECTED' },
+      });
+      fixture.detectChanges();
+      expect(root.querySelector('.board-top app-join-notices')).not.toBeNull();
+      expect(notices.area()).toEqual({ top: 102 + NOTICE_GAP, ...covered });
+
+      fixture.destroy();
+      expect(notices.area()).toBeNull();
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it('shows the eraser in effect in the top bar, and sends the parts of walls erased', async () => {
@@ -759,17 +823,16 @@ describe('BoardPage wiring', () => {
 
   it('says so when no new invitation code could be made, or the GM could not go back to being GM', async () => {
     const failed = () => throwError(() => new Error('offline'));
-    const { fixture, root, child } = await setup({ newJoinCode: failed, enterLogin: failed });
+    const { fixture, child } = await setup({ newJoinCode: failed, enterLogin: failed });
     const banner = async () => {
       await fixture.whenStable();
-      fixture.detectChanges();
-      return root.querySelector('app-error-banner')?.textContent;
+      return told().at(-1);
     };
 
     child(BoardHeader).newJoinCode.emit();
-    expect(await banner()).toContain('Could not make a new invitation code.');
+    expect(await banner()).toBe('error: Could not make a new invitation code.');
     child(BoardHeader).backToGm.emit();
-    expect(await banner()).toContain('Could not go back to being GM.');
+    expect(await banner()).toContain('error: Could not go back to being GM.');
   });
 
   it('leaves the campaign for the home page', async () => {
@@ -903,7 +966,7 @@ describe('BoardPage wiring', () => {
       fixture.detectChanges();
       expect(importVtt.mock.calls[0][3]).toMatchObject({ keepFloors: false });
       expect(importVtt.mock.calls[0][3].undoId).toBeTruthy();
-      expect(root.querySelector('.board-notice')?.textContent).toContain('Floor removed');
+      expect(told().join('\n')).toContain('Floor removed');
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
       expect(socket.sent.at(-1)).toContain('undo/restore');
     });
@@ -989,7 +1052,7 @@ describe('BoardPage wiring', () => {
     });
 
     it('opens a handout for the players, telling the GM none of them is here, and deletes one with Undo in the notice only', async () => {
-      const { fixture, root, event, button, socket } = await setup();
+      const { fixture, event, button, socket } = await setup();
       event({
         type: 'HANDOUT_UPDATED',
         handout: { ...letter, revealed: false, gmText: '', players: [] },
@@ -1001,22 +1064,18 @@ describe('BoardPage wiring', () => {
       button('Open Letter for players').click();
       fixture.detectChanges();
       expect(socket.bodies.at(-1)).toEqual(['handout/open', { handoutId: 'h1' }]);
-      expect(root.querySelector('.board-notices')?.textContent).toContain(
-        'Letter revealed: none of its players is here now',
-      );
+      expect(told().join('\n')).toContain('Letter revealed: none of its players is here now');
 
       button('Delete Letter').click();
       fixture.detectChanges();
       const [destination, removed] = socket.bodies.at(-1)!;
       expect(destination).toBe('handout/remove');
-      expect(root.querySelector('.board-notices')?.textContent).toContain('Letter deleted');
+      expect(told().join('\n')).toContain('Letter deleted');
 
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
       expect(socket.sent.at(-1)).toBe('handout/remove');
 
-      [...root.querySelectorAll<HTMLButtonElement>('.board-notice button')]
-        .find((b) => b.textContent?.trim() === 'Undo')!
-        .click();
+      pressInNotice('Undo');
       expect(socket.bodies.at(-1)).toEqual([
         'undo/restore',
         { undoId: (removed as { undoId: string }).undoId },

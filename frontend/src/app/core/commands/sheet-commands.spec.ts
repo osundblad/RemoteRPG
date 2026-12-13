@@ -74,6 +74,6 @@ describe('SheetCommands', () => {
     expect(store.changedSheet()).toEqual(changed);
     await sheets.addExperience('orc', 'Climb', 1);
 
-    expect(store.lastError()).toBe('Could not change the experience in Climb.');
+    expect(store.latestError()?.text).toBe('Could not change the experience in Climb.');
   });
 });

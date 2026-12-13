@@ -2,17 +2,17 @@ import { Component, inject, input } from '@angular/core';
 import { CampaignImport } from '../../core/campaign-import';
 import { FileButton } from '../../ui/file-button';
 import { Icon } from '../../ui/icon';
-import { FadingText } from '../../ui/fading-text';
 
 /**
  * The Game Master tools' other way to start a game, under Create game: a new campaign from a file, either a campaign
  * file (what Download campaign makes) or a Universal VTT map, which becomes its first map. The server tells the two
- * apart, as a ZIP archive may be either. The campaign opens as soon as it is made, as a created one does.
+ * apart, as a ZIP archive may be either. The campaign opens as soon as it is made, as a created one does; why it
+ * could not be made or opened is told in a notice.
  */
 @Component({
   selector: 'app-create-from-file',
   providers: [CampaignImport],
-  imports: [FadingText, FileButton, Icon],
+  imports: [FileButton, Icon],
   template: `
     <button
       type="button"
@@ -30,11 +30,6 @@ import { FadingText } from '../../ui/fading-text';
     <p class="hint">
       A campaign file from Download campaign, or a Universal VTT map (.dd2vtt, .df2vtt, .uvtt).
     </p>
-    @if (importer.error(); as message) {
-      <p class="problem" role="alert" [appFadingText]="importer.problem">
-        {{ message }}
-      </p>
-    }
   `,
   styles: `
     :host {

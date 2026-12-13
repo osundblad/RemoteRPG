@@ -11,6 +11,7 @@ import { provideApi } from '../../testing/api';
 import { AuthStatus, Participant, SessionInfo } from '../core/models';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { CampaignArchive } from './campaign-archive';
+import { NoticeService } from '../ui/notices';
 
 const imported: SessionInfo = {
   sessionId: 'session-3',
@@ -58,6 +59,13 @@ async function render(
   return { fixture, root, button, importSession, joinSession, enter, remember, navigate };
 }
 
+/** What was told in notices, kind and words. */
+function told(): string[] {
+  return TestBed.inject(NoticeService)
+    .notices()
+    .map((n) => `${n.kind}: ${n.text}`);
+}
+
 describe('CampaignArchive', () => {
   it('downloads the campaign the GM is in as one file', async () => {
     const { root } = await render();
@@ -101,9 +109,7 @@ describe('CampaignArchive', () => {
     chooseFile(root, 'huge.zip');
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(root.querySelector('[role=alert]')?.textContent).toContain(
-      'The file is too large to import',
-    );
+    expect(told()).toEqual(['error: The file is too large to import; the limit is 100 MB.']);
   });
 
   it("leaves the download to the campaign's owner, as the server does", async () => {

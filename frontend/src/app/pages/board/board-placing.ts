@@ -1,11 +1,11 @@
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { AddedToMap, AddToMap, MadeText } from '../../board/add-to-map';
 import { Spot } from '../../board/free-spots';
-import { NOTICE_FADE_MS, NOTICE_SHOWN_MS } from '../../core/notice-time';
 import { PlacementKind } from '../../board/placement-areas';
 import { BoardStore } from '../../core/board.store';
 import { MapCommands } from '../../core/commands/map-commands';
 import { MapState, PlacementArea } from '../../core/models';
+import { NoticeService } from '../../ui/notices';
 import { lazyBoardView } from './board-view';
 
 /** What a placement area is called in the notice, for one thing and for several. */
@@ -43,13 +43,6 @@ const AREA_FIELDS = {
   object: 'objectArea',
 } as const satisfies Record<PlacementKind, keyof MapState>;
 
-/** Where new things went, when that is outside the view: the notice offers to show them. */
-export interface PlacedNotice {
-  text: string;
-  x: number;
-  y: number;
-}
-
 /**
  * Where new PCs, NPCs and objects go: the shown map's placement areas, which the GM may edit on the board, and the
  * notice that tells where new things went when that is out of view. Provided by the board page.
@@ -60,20 +53,11 @@ export class BoardPlacing {
   private readonly adder = inject(AddToMap);
   private readonly mapCommands = inject(MapCommands);
   private readonly view = lazyBoardView();
-
-  /**
-   * Says where new PCs, NPCs or objects went when it is out of view, with a button to show them; fades away after a
-   * while ({@link NOTICE_SHOWN_MS}).
-   */
-  readonly placedNotice = signal<PlacedNotice | null>(null);
-  /** The notice is in the last part of its time, fading away. */
-  readonly placedFading = signal(false);
-  private placedNoticeTimer: ReturnType<typeof setTimeout> | undefined;
-  private placedFadeTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly notices = inject(NoticeService);
 
   constructor() {
-    // The notice's timers would otherwise run on after the board is left.
-    inject(DestroyRef).onDestroy(() => this.stopPlacedTimers());
+    // Its Show button works on this board only.
+    inject(DestroyRef).onDestroy(() => this.dropPlaced());
   }
 
   /** The GM is editing the shown map's placement areas: they show on the board, to drag and resize. */
@@ -102,28 +86,22 @@ export class BoardPlacing {
     this.mapCommands.setPlacementAreas(areas);
   }
 
-  /** The notice's Show button: centres the view on where the new things went. */
-  showPlaced(): void {
-    const notice = this.placedNotice();
-    if (notice) {
-      this.view().centerOn(notice.x, notice.y);
-      this.dismissPlaced();
+  /**
+   * The notice saying where new things went, while it shows: what it counts, per kind, and the name of what it is
+   * about while that is one thing.
+   */
+  private placed: {
+    id: number;
+    counts: Record<PlacementKind, number>;
+    name: string | null;
+  } | null = null;
+
+  private dropPlaced(): void {
+    if (this.placed) {
+      this.notices.dismiss(this.placed.id);
+      this.placed = null;
     }
   }
-
-  dismissPlaced(): void {
-    this.stopPlacedTimers();
-    this.placedNotice.set(null);
-  }
-
-  private stopPlacedTimers(): void {
-    clearTimeout(this.placedNoticeTimer);
-    clearTimeout(this.placedFadeTimer);
-    this.placedFading.set(false);
-  }
-
-  /** What the notice showing now counts, per kind, and the name of what it is about while that is one thing. */
-  private placed: { counts: Record<PlacementKind, number>; name: string | null } | null = null;
 
   /**
    * Tells where new things went when none of them is in view, so that adding one off screen does not look like nothing
@@ -141,22 +119,18 @@ export class BoardPlacing {
     if (spots.some(inView)) {
       return;
     }
-    const before = this.placedNotice() ? this.placed : null;
-    const counts = { pc: 0, npc: 0, object: 0, ...before?.counts };
+    const shown = this.notices.notices().some((n) => n.id === this.placed?.id);
+    const counts = { pc: 0, npc: 0, object: 0, ...(shown ? this.placed?.counts : {}) };
     counts[kind] += names.length;
     const total = counts.pc + counts.npc + counts.object;
-    this.placed = { counts, name: total === 1 ? names[0] : null };
-    this.stopPlacedTimers();
-    this.placedNotice.set({
-      text: placedText(counts, this.placed.name),
-      x: spots[0].x,
-      y: spots[0].y,
+    const name = total === 1 ? names[0] : null;
+    const { x, y } = spots[0];
+    this.dropPlaced();
+    const id = this.notices.info(placedText(counts, name), {
+      label: 'Show',
+      run: () => this.view().centerOn(x, y),
     });
-    this.placedFadeTimer = setTimeout(
-      () => this.placedFading.set(true),
-      NOTICE_SHOWN_MS - NOTICE_FADE_MS,
-    );
-    this.placedNoticeTimer = setTimeout(() => this.dismissPlaced(), NOTICE_SHOWN_MS);
+    this.placed = { id, counts, name };
   }
 
   /** Adds what forms of table projects made to the shown map; null while there is none. */

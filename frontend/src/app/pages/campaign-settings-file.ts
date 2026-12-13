@@ -17,6 +17,7 @@ import { Icon } from '../ui/icon';
 import { distancesOf } from '../board/distances';
 import { STATE_ICONS } from '../ui/icons';
 import { UnsavedDrafts } from '../ui/unsaved-drafts';
+import { NoticeService } from '../ui/notices';
 
 /** "a", "a and b", "a, b and c". */
 function listed(items: readonly string[]): string {
@@ -57,10 +58,6 @@ function listed(items: readonly string[]): string {
       </button>
       @if (saving()) {
         <span class="hint" role="status">Replacing...</span>
-      } @else if (problem(); as text) {
-        <span class="problem" role="alert">{{ text }}</span>
-      } @else if (done(); as text) {
-        <span class="saved" role="status">{{ text }}</span>
       }
     </div>
 
@@ -97,8 +94,8 @@ export class CampaignSettingsFile {
   /** The read file waiting for the GM to confirm the replacement. */
   protected readonly pending = signal<(CampaignSettings & { fileName: string }) | null>(null);
   protected readonly saving = signal(false);
-  protected readonly problem = signal<string | null>(null);
-  protected readonly done = signal<string | null>(null);
+  /** What a replacement did, or why a file could not be read, written or taken, told in a notice. */
+  private readonly notices = inject(NoticeService);
 
   protected readonly pendingMessage = computed(() => {
     const p = this.pending();
@@ -127,7 +124,6 @@ export class CampaignSettingsFile {
       return;
     }
     const name = sheetFileName(`${board.sessionName} settings`);
-    this.problem.set(null);
     saveYaml(
       name,
       campaignSettingsToYaml(
@@ -146,7 +142,7 @@ export class CampaignSettingsFile {
         board.settings.tests ?? DEFAULT_TESTS,
         distancesOf(board.settings.distances),
       ),
-    ).catch(() => this.problem.set(`Could not save ${name}.`));
+    ).catch(() => this.notices.error(`Could not save ${name}.`));
   }
 
   protected async upload(files: File[]): Promise<void> {
@@ -154,20 +150,18 @@ export class CampaignSettingsFile {
     if (!file) {
       return;
     }
-    this.done.set(null);
     let text: string;
     try {
       text = await file.text();
     } catch {
-      this.problem.set(`Could not read ${file.name}.`);
+      this.notices.error(`Could not read ${file.name}.`);
       return;
     }
     const read = campaignSettingsFromYaml(text, STATE_ICONS);
     if (!read.ok) {
-      this.problem.set(`Not a settings file: ${read.problems.join(' ')}`);
+      this.notices.error(`Not a settings file: ${read.problems.join(' ')}`);
       return;
     }
-    this.problem.set(null);
     this.pending.set({ fileName: file.name, ...read });
   }
 
@@ -224,10 +218,16 @@ export class CampaignSettingsFile {
         layout: p.sheetLayout,
         panelLayout: p.sheetPanelLayout,
       });
-      this.done.set(p.ignored.length ? `Replaced; left out: ${p.ignored.join(', ')}.` : 'Replaced');
+      if (p.ignored.length) {
+        this.notices.warning(
+          `Replaced the campaign settings with ${p.fileName}; left out: ${p.ignored.join(', ')}.`,
+        );
+      } else {
+        this.notices.success(`Replaced the campaign settings with ${p.fileName}.`);
+      }
     } catch (e) {
       const why = errorText(e, 'Could not replace the settings.');
-      this.problem.set(
+      this.notices.error(
         replaced.length
           ? `${why} The ${listed(replaced)} were replaced already; the rest is as it was.`
           : why,

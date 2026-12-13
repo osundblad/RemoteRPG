@@ -139,7 +139,7 @@ export class BoardTokens {
       try {
         imageId = await this.campaignImages.uploadImage(token.image);
       } catch (e) {
-        this.store.lastError.set(uploadFailure('token image', e));
+        this.store.showError(uploadFailure('token image', e));
         return;
       }
     }
@@ -215,7 +215,7 @@ export class BoardTokens {
       // Read the token again after the upload: its label or color may have changed meanwhile.
       this.changeToken(tokenId, { imageId });
     } catch (e) {
-      this.store.lastError.set(uploadFailure('token image', e));
+      this.store.showError(uploadFailure('token image', e));
     }
   }
 

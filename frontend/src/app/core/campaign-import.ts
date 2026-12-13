@@ -1,17 +1,18 @@
-import { DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { apiError, errorText } from './api-error';
 import { AuthApiService } from './auth-api.service';
 import { AdminApiService } from './admin-api.service';
 import { BoardStore } from './board.store';
-import { FadingMessage } from './fading-message';
 import { SessionInfo } from './models';
 import { RejoinKeysService } from './rejoin-keys.service';
+import { NoticeService } from '../ui/notices';
 
 /**
  * Makes a new campaign from a campaign file (the archive Download campaign makes) or a Universal VTT map (which becomes
- * its first map), with the caller as its game master, and opens it on request. The campaign the caller is in stays as it is. Provided by the page that offers it.
+ * its first map), with the caller as its game master, and opens it on request. The campaign the caller is in stays as
+ * it is. Why an import or an opening failed is told in a notice. Provided by the page that offers it.
  */
 @Injectable()
 export class CampaignImport {
@@ -20,18 +21,12 @@ export class CampaignImport {
   private readonly store = inject(BoardStore);
   private readonly rejoinKeys = inject(RejoinKeysService);
   private readonly router = inject(Router);
+  private readonly notices = inject(NoticeService);
 
   readonly importing = signal(false);
-  /** The caller in the campaign just imported, until another import starts or the campaign is deleted. */
+  /** The caller in the campaign just imported, until another import starts, it is put away or the campaign is deleted. */
   readonly imported = signal<SessionInfo | null>(null);
   readonly opening = signal(false);
-  /** Why the last import or opening failed; it goes by itself, as the board's errors do. */
-  readonly problem = new FadingMessage();
-  readonly error = this.problem.text;
-
-  constructor() {
-    inject(DestroyRef).onDestroy(() => this.problem.stop());
-  }
 
   /** Imports the file; whether it worked. */
   async importFile(file: File): Promise<boolean> {
@@ -39,7 +34,6 @@ export class CampaignImport {
       return false;
     }
     this.importing.set(true);
-    this.problem.clear();
     this.imported.set(null);
     try {
       const info = await firstValueFrom(this.adminApi.importSession(file));
@@ -55,7 +49,7 @@ export class CampaignImport {
       this.imported.set(info);
       return true;
     } catch (e) {
-      this.problem.show(
+      this.notices.error(
         apiError(e)?.tooLarge
           ? 'The file is too large to import; the limit is 100 MB.'
           : errorText(
@@ -75,7 +69,6 @@ export class CampaignImport {
       return;
     }
     this.opening.set(true);
-    this.problem.clear();
     try {
       const entered = await firstValueFrom(
         this.authApi.joinSession(info.joinCode, info.displayName, info.rejoinKey),
@@ -86,13 +79,18 @@ export class CampaignImport {
       // Deleted meanwhile, elsewhere (another tab, another admin): nothing left to open.
       if (apiError(e)?.status === 404) {
         this.deleted(info.sessionId);
-        this.problem.show('The imported campaign has been deleted.');
+        this.notices.error('The imported campaign has been deleted.');
       } else {
-        this.problem.show('Could not open the imported campaign.');
+        this.notices.error('Could not open the imported campaign.');
       }
     } finally {
       this.opening.set(false);
     }
+  }
+
+  /** Puts the notice of the campaign just imported away; joining with its code from this browser still gives the GM. */
+  dismissImported(): void {
+    this.imported.set(null);
   }
 
   /**

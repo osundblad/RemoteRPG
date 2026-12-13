@@ -1,5 +1,7 @@
+import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { NOTICE_FADE_MS, NOTICE_SHOWN_MS } from '../../core/notice-time';
+import { NOTICE_ACTION_MS } from '../../core/notice-time';
+import { NoticeService } from '../../ui/notices';
 import { placedText } from './board-placing';
 import { newNpc, setupBoardCommands as setup } from '../../../testing/board-commands';
 
@@ -20,67 +22,79 @@ describe('placedText', () => {
 });
 
 describe('BoardPlacing', () => {
+  /** The notice saying where new things went, if it shows. */
+  const placedNotice = () =>
+    TestBed.inject(NoticeService)
+      .notices()
+      .find((n) => n.action?.label === 'Show');
+  /** Presses the notice's Show. */
+  const showPlaced = () => TestBed.inject(NoticeService).act(placedNotice()!.id);
+
   it('says where new tokens went when that is out of view, and shows them on request', async () => {
-    const { placing, tokens, view, viewRect } = setup();
+    const { tokens, view, viewRect } = setup();
 
     await tokens.addToken({ ...newNpc, image: null });
 
-    expect(placing.placedNotice()).toEqual({
-      text: '2 new NPCs are in the NPC area.',
-      x: 35,
-      y: 18 * 70 + 35,
-    });
-    placing.showPlaced();
+    expect(placedNotice()).toMatchObject({ kind: 'info', text: '2 new NPCs are in the NPC area.' });
+    showPlaced();
     expect(view.centerOn).toHaveBeenCalledWith(35, 18 * 70 + 35);
-    expect(placing.placedNotice()).toBeNull();
+    expect(placedNotice()).toBeUndefined();
 
     // In view, there is nothing to say.
     viewRect.set({ x: 0, y: 0, width: 30 * 70, height: 20 * 70 });
     await tokens.addToken({ ...newNpc, label: 'Rat', image: null });
-    expect(placing.placedNotice()).toBeNull();
+    expect(placedNotice()).toBeUndefined();
   });
 
   it('counts what is added out of view one after the other in the one notice, and starts over once it is gone', async () => {
-    const { placing, tokens } = setup();
+    const { tokens, view } = setup();
 
     await tokens.addToken({ ...newNpc, type: 'PC', label: 'Aria', image: null });
-    expect(placing.placedNotice()?.text).toBe('Aria is in the PC area.');
+    expect(placedNotice()?.text).toBe('Aria is in the PC area.');
     await tokens.addToken({ ...newNpc, type: 'PC', label: 'Bram', image: null });
-    expect(placing.placedNotice()?.text).toBe('2 new PCs are in the PC area.');
+    expect(placedNotice()?.text).toBe('2 new PCs are in the PC area.');
     await tokens.addToken({ ...newNpc, image: null });
-    expect(placing.placedNotice()).toMatchObject({
-      text: '2 new PCs and 2 new NPCs are in their placement areas.',
-      x: 35, // Show goes to the latest: the first new NPC
-      y: 18 * 70 + 35,
-    });
+    expect(
+      TestBed.inject(NoticeService)
+        .notices()
+        .map((n) => n.text),
+    ).toEqual(['2 new PCs and 2 new NPCs are in their placement areas.']);
+    showPlaced();
+    expect(view.centerOn).toHaveBeenCalledWith(35, 18 * 70 + 35); // the latest: the first new NPC
 
-    placing.dismissPlaced();
     await tokens.addToken({ ...newNpc, label: 'Rat', image: null });
-    expect(placing.placedNotice()?.text).toBe('Rat is in the NPC area.');
+    expect(placedNotice()?.text).toBe('Rat is in the NPC area.');
   });
 
-  it('fades the notice away in the last second of its five, and gives it its full time again when more is added', async () => {
+  it('keeps the notice for the time of one with a button, its full time again when more is added', async () => {
     vi.useFakeTimers();
     try {
-      const { placing, tokens } = setup();
+      const { tokens } = setup();
       await tokens.addToken({ ...newNpc, type: 'PC', label: 'Aria', image: null });
-      vi.advanceTimersByTime(NOTICE_SHOWN_MS - NOTICE_FADE_MS - 1);
-      expect(placing.placedFading()).toBe(false);
-      vi.advanceTimersByTime(1);
-      expect(placing.placedFading()).toBe(true);
+      vi.advanceTimersByTime(NOTICE_ACTION_MS - 1);
 
-      // More added while it fades: shown in full, for its full time.
       await tokens.addToken({ ...newNpc, type: 'PC', label: 'Bram', image: null });
-      expect(placing.placedFading()).toBe(false);
-      vi.advanceTimersByTime(NOTICE_SHOWN_MS - 1);
-      expect(placing.placedNotice()?.text).toBe('2 new PCs are in the PC area.');
-      expect(placing.placedFading()).toBe(true);
+      vi.advanceTimersByTime(NOTICE_ACTION_MS - 1);
+      expect(placedNotice()?.text).toBe('2 new PCs are in the PC area.');
       vi.advanceTimersByTime(1);
-      expect(placing.placedNotice()).toBeNull();
-      expect(placing.placedFading()).toBe(false);
+      expect(placedNotice()).toBeUndefined();
+
+      await tokens.addToken({ ...newNpc, type: 'PC', label: 'Cy', image: null });
+      expect(placedNotice()?.text).toBe('Cy is in the PC area.');
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('takes the notice away when the board is left, as its Show works there only', async () => {
+    const { tokens } = setup();
+    const notices = TestBed.inject(NoticeService);
+    await tokens.addToken({ ...newNpc, image: null });
+    expect(notices.notices()).toHaveLength(1);
+
+    TestBed.resetTestingModule();
+
+    expect(notices.notices()).toEqual([]);
   });
 
   it('adds what a form made, and tells where it went when that is out of view', () => {
@@ -94,9 +108,7 @@ describe('BoardPlacing', () => {
     expect(added?.names).toEqual(['Grak', 'Chest']);
     expect(store.addToken).toHaveBeenCalledTimes(1);
     expect(store.addObject).toHaveBeenCalledTimes(1);
-    expect(placing.placedNotice()?.text).toBe(
-      '1 new NPC and 1 new object are in their placement areas.',
-    );
+    expect(placedNotice()?.text).toBe('1 new NPC and 1 new object are in their placement areas.');
   });
 
   it("stores a moved placement area, keeping the map's other areas as they are", () => {

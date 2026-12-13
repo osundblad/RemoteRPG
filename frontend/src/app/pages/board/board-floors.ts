@@ -350,7 +350,7 @@ export class BoardFloors {
     try {
       return await work();
     } catch (e) {
-      this.store.lastError.set(errorText(e, `Could not get the texture ${name}.`));
+      this.store.showError(errorText(e, `Could not get the texture ${name}.`));
       return null;
     } finally {
       this.busy.set(null);

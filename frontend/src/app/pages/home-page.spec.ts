@@ -13,6 +13,7 @@ import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { setTabParticipant, tabParticipant } from '../core/tab-login';
 import { LEAVE_FOR, TELEGRAM_NONCE_KEY } from '../core/telegram-sign-in';
 import { ACCOUNT_DELETED_KEY, GM_TOOLS_OPEN_KEY, DEV_BUILD, HomePage } from './home-page';
+import { NoticeService } from '../ui/notices';
 
 /** The browser's remembered rejoin keys, as the page uses them. */
 const rejoinKeys = { get: vi.fn((_: string) => null), remember: vi.fn(), forgetSession: vi.fn() };
@@ -64,6 +65,13 @@ async function render(
   fixture.detectChanges();
   await new Promise((resolve) => setTimeout(resolve));
   return fixture.nativeElement as HTMLElement;
+}
+
+/** What was told in notices, kind and words. */
+function told(): string[] {
+  return TestBed.inject(NoticeService)
+    .notices()
+    .map((n) => `${n.kind}: ${n.text}`);
 }
 
 describe('HomePage links', () => {
@@ -378,9 +386,7 @@ describe('HomePage hosting gate', () => {
 
       expect(leaveFor).not.toHaveBeenCalled();
       expect(sessionStorage.getItem(TELEGRAM_NONCE_KEY)).toBeNull();
-      expect(el.querySelector('.banner.error')?.textContent).toContain(
-        'Could not start signing in with Telegram',
-      );
+      expect(told()).toEqual(['error: Could not start signing in with Telegram. Try again.']);
     });
 
     it('leaves the other sign-in links to the browser', async () => {
@@ -502,6 +508,32 @@ describe('HomePage hosting gate', () => {
     expect(signOut).toHaveBeenCalledOnce();
     expect(tabParticipant()).toBeNull();
     expect(leaveFor).toHaveBeenCalledWith('/');
+  });
+
+  it('tells when signing out failed, and stays', async () => {
+    const leaveFor = vi.fn();
+    const el = await render(
+      {
+        loginRequired: true,
+        canHost: true,
+        email: 'olle@example.com',
+        role: 'USER',
+        displayName: 'Olle',
+      },
+      [],
+      undefined,
+      undefined,
+      { signOut: () => throwError(() => new Error('offline')) },
+      false,
+      undefined,
+      leaveFor,
+    );
+
+    [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('Sign out'))!.click();
+    await TestBed.inject(ApplicationRef).whenStable();
+
+    expect(told()).toEqual(['error: Could not sign out. Try again.']);
+    expect(leaveFor).not.toHaveBeenCalled();
   });
 
   describe('deleting the account', () => {
@@ -1109,7 +1141,8 @@ describe('HomePage games of this browser', () => {
     TestBed.tick();
 
     expect(enter).not.toHaveBeenCalled();
-    expect(el.textContent).toContain('Could not open Gone.');
+    expect(told()).toEqual(['error: Could not open Gone.']);
+    expect(el.querySelector('.banner.error')).toBeNull();
   });
 
   it('says how to join a game when the browser is in none', async () => {

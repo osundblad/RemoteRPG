@@ -1,4 +1,5 @@
-import { Provider } from '@angular/core';
+import { Provider, signal } from '@angular/core';
+import { vi } from 'vitest';
 import { BoardStore } from '../app/core/board.store';
 import { CampaignCommands } from '../app/core/commands/campaign-commands';
 import { CampaignImages } from '../app/core/commands/campaign-images';
@@ -37,4 +38,10 @@ const COMMANDS = [
  */
 export function provideBoardStore(stub: object): Provider[] {
   return [BoardStore, ...COMMANDS].map((token) => ({ provide: token, useValue: stub }));
+}
+
+/** Stands in for the store's errors: {@code showError} keeps the newest in {@code latestError}, for a spec to read. */
+export function boardErrors() {
+  const latestError = signal<{ readonly text: string } | null>(null);
+  return { latestError, showError: vi.fn((text: string) => latestError.set({ text })) };
 }

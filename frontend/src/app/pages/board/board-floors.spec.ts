@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FloorTextures } from '../../backgrounds/floor-textures.service';
 import { Floor, ImageInfo, LibraryImage, MapState } from '../../core/models';
 import { floor } from '../../../testing/pixi-board';
-import { provideBoardStore } from '../../../testing/board-store';
+import { boardErrors, provideBoardStore } from '../../../testing/board-store';
 import { BoardFloors } from './board-floors';
 import { BoardSelection } from './board-selection';
 import { BoardUndo } from './board-undo';
@@ -40,7 +40,7 @@ describe('BoardFloors', () => {
       activeMap: map,
       activeMapId: computed(() => map()?.id),
       seesAsGm: signal(true),
-      lastError: signal<string | null>(null),
+      ...boardErrors(),
       imageUrl: (id: string) => `/images/${id}`,
       listFloorImages: vi.fn(async () => textures),
       uploadFloorTexture: vi.fn(async (_file: File, _builtin: string) => 'made-1'),
@@ -138,7 +138,7 @@ describe('BoardFloors', () => {
       maker.make.mockRejectedValueOnce(new Error('no canvas'));
       await floors.lay(points);
       expect(store.addFloor).not.toHaveBeenCalled();
-      expect(store.lastError()).toContain('Wooden planks');
+      expect(store.latestError()?.text).toContain('Wooden planks');
       expect(floors.busy()).toBeNull();
       await floors.lay(points);
       expect(store.addFloor).toHaveBeenCalledOnce();
@@ -198,7 +198,7 @@ describe('BoardFloors', () => {
 
       store.uploadImage.mockRejectedValueOnce(new Error('too large'));
       await floors.upload(file);
-      expect(store.lastError()).toBeTruthy();
+      expect(store.latestError()?.text).toBeTruthy();
       expect(floors.texture()).toEqual({ imageId: 'lib-1', name: 'Marble' });
     });
 
@@ -226,7 +226,7 @@ describe('BoardFloors', () => {
       await floors.deleteTexture(image('mine', { name: 'Marble' }));
       expect(floors.textures()?.map((t) => t.id)).toEqual(['mine']);
       expect(floors.refusal()).toBe('Used by 2 floors: change or delete them first');
-      expect(store.lastError()).toBeNull();
+      expect(store.latestError()).toBeNull();
     });
 
     it('list is loaded afresh when asked, with what another GM added or deleted meanwhile', async () => {

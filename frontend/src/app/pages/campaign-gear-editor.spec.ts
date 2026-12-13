@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Gear, HitPoints } from '../core/models';
 import { CampaignGearEditor } from './campaign-gear-editor';
+import { NoticeService } from '../ui/notices';
 
 const hitPoints: HitPoints = {
   enabled: true,
@@ -33,6 +34,12 @@ const leather: Gear = {
   stats: [],
   skills: [],
 };
+
+/** The newest notice told, kind and words. */
+function told(): string | undefined {
+  const notice = TestBed.inject(NoticeService).notices().at(-1);
+  return notice && `${notice.kind}: ${notice.text}`;
+}
 
 describe('CampaignGearEditor', () => {
   let saveCampaignGear: ReturnType<typeof vi.fn>;
@@ -81,7 +88,7 @@ describe('CampaignGearEditor', () => {
       )!;
       Object.defineProperty(input, 'files', { value: files, configurable: true });
       input.dispatchEvent(new Event('change'));
-      for (let i = 0; i < 20 && !root.querySelector('.notice'); i++) {
+      for (let i = 0; i < 20 && !told(); i++) {
         await settle();
       }
     };
@@ -315,7 +322,7 @@ describe('CampaignGearEditor', () => {
       .spyOn(HTMLAnchorElement.prototype, 'click')
       .mockImplementation(() => undefined);
     try {
-      const { root, settle, button, upload, titles } = await create(hitPoints, [
+      const { settle, button, upload, titles } = await create(hitPoints, [
         { ...leather, stats: [{ statId: 's1', change: -1 }] },
         axe,
       ]);
@@ -328,7 +335,7 @@ describe('CampaignGearEditor', () => {
       expect(click).toHaveBeenCalled();
 
       await upload('Upload gear', [new File([text.replace('1D6', '1D8')], 'Campaign gear.yaml')]);
-      expect(root.querySelector('.notice')?.textContent).toContain('0 added and 2 replaced');
+      expect(told()).toContain('0 added and 2 replaced');
       expect(titles('Weapons')).toEqual(['Axe']);
       button('Save')[0].click();
       await settle();
@@ -345,7 +352,7 @@ describe('CampaignGearEditor', () => {
   });
 
   it('uploads weapons: a name the library has is replaced, keeping its id, the rest added', async () => {
-    const { root, settle, button, upload, titles } = await create(hitPoints, [leather, axe]);
+    const { settle, button, upload, titles } = await create(hitPoints, [leather, axe]);
     await upload('Upload weapons', [
       new File(
         [
@@ -355,7 +362,7 @@ describe('CampaignGearEditor', () => {
       ),
     ]);
 
-    expect(root.querySelector('.notice')?.textContent).toContain(
+    expect(told()).toContain(
       '1 added and 1 replaced from arms.yaml; Save keeps them. Left out: axe XYZ.',
     );
     expect(titles('Weapons')).toEqual(['axe', 'Sword']);
@@ -371,7 +378,7 @@ describe('CampaignGearEditor', () => {
   });
 
   it('puts the gear of an uploaded file in the gear list and its weapons in the weapon list', async () => {
-    const { root, upload, titles } = await create();
+    const { upload, titles } = await create();
     await upload('Upload gear', [
       new File(
         ['gear:\n  Ring: { stats: { CHA: 1 } }\n  Amulet: {}\nweapons:\n  Club: { damage: 1D6 }\n'],
@@ -381,8 +388,8 @@ describe('CampaignGearEditor', () => {
     ]);
     expect(titles('Gear')).toEqual(['Amulet', 'Leather', 'Ring']);
     expect(titles('Weapons')).toEqual(['Club']);
-    expect(root.querySelector('.notice')?.textContent).toContain('3 added and 0 replaced');
-    expect(root.querySelector('.notice')?.textContent).toContain('broken.yaml');
+    expect(told()).toMatch(/^warning: 3 added and 0 replaced/); // something was left out
+    expect(told()).toContain('broken.yaml');
   });
 
   it('adds no more than the library has room for', async () => {
@@ -391,9 +398,9 @@ describe('CampaignGearEditor', () => {
       id: `g${i}`,
       name: `Piece ${i}`,
     }));
-    const { root, upload } = await create(hitPoints, many);
+    const { upload } = await create(hitPoints, many);
     await upload('Upload weapons', [new File(['Sword: {}\nBow: {}\nPiece 3: {}\n'], 'arms.yaml')]);
-    expect(root.querySelector('.notice')?.textContent).toContain(
+    expect(told()).toContain(
       '1 added and 0 replaced from arms.yaml; Save keeps them. Left out: Bow (at most 100 gear), Piece 3 (gear has that name).',
     );
   });

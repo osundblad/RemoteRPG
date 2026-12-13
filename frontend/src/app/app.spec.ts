@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import { App } from './app';
 import { ConfirmService } from './ui/confirm';
+import { NoticeService } from './ui/notices';
 
 describe('App', () => {
   it('shows the questions pages ask through the ConfirmService, over any page', async () => {
@@ -26,6 +27,21 @@ describe('App', () => {
     fixture.detectChanges();
     await expect(answer).resolves.toBe(true);
     expect(root.querySelector('[role=dialog]')).toBeNull();
+  });
+
+  it('shows the notices pages tell through the NoticeService, over any page', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+
+    TestBed.inject(NoticeService).success('Deleted 5 pictures.');
+    fixture.detectChanges();
+
+    expect(root.querySelector('app-notice-host [role=status]')?.textContent?.trim()).toBe(
+      'Deleted 5 pictures.',
+    );
+    TestBed.inject(NoticeService).clear();
   });
 
   it("keeps the browser's menu shut on the app while it runs, but in text fields", () => {

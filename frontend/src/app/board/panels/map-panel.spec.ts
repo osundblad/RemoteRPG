@@ -10,6 +10,7 @@ import { Router } from '@angular/router';
 import { BackgroundDesigns } from '../../core/background-designs.service';
 import { VttImportDialog } from '../vtt-import-dialog';
 import { MapPanel } from './map-panel';
+import { NoticeService } from '../../ui/notices';
 
 /** The slider inside the label that starts with the given text. */
 function rangeOf(el: HTMLElement, label: string): HTMLInputElement {
@@ -17,6 +18,13 @@ function rangeOf(el: HTMLElement, label: string): HTMLInputElement {
     l.textContent?.trim().startsWith(label),
   );
   return field?.querySelector('input[type=range]') as HTMLInputElement;
+}
+
+/** What was told in notices, kind and words. */
+function told(): string[] {
+  return TestBed.inject(NoticeService)
+    .notices()
+    .map((n) => `${n.kind}: ${n.text}`);
 }
 
 describe('MapPanel', () => {
@@ -1096,9 +1104,9 @@ describe('MapPanel', () => {
 
       expect(providedBoardActions().importVtt).toHaveBeenCalledWith('m1', file, options);
       expect(dialog()).toBeNull();
-      expect(el.querySelector('[role=status]')?.textContent).toBe(
-        'Imported 70 walls, 35 obstacles, 1 door, 2 windows and 17 lights. 2 lights had no place on the map.',
-      );
+      expect(told()).toEqual([
+        'success: Imported 70 walls, 35 obstacles, 1 door, 2 windows and 17 lights. 2 lights had no place on the map.',
+      ]);
       expect(buttonIn(el, 'Import dd2vtt').disabled).toBe(false);
     });
 
@@ -1115,11 +1123,11 @@ describe('MapPanel', () => {
       await fixture.whenStable();
       fixture.detectChanges();
       expect(buttonIn(el, 'Import dd2vtt').disabled).toBe(false);
-      expect(el.querySelector('[role=status]')).toBeNull(); // it failed, which the board says
+      expect(told()).toEqual([]); // it failed, which the board says
     });
 
     it('keeps the question and the answer while things on the map change', async () => {
-      const { el, fixture, dialog, confirm } = choose();
+      const { fixture, dialog, confirm } = choose();
       fixture.componentRef.setInput('map', { ...map() });
       fixture.detectChanges();
       expect(dialog()).not.toBeNull();
@@ -1135,12 +1143,10 @@ describe('MapPanel', () => {
       await confirm();
       fixture.componentRef.setInput('map', { ...map() });
       fixture.detectChanges();
-      expect(el.querySelector('[role=status]')?.textContent).toBe(
-        'Imported 2 walls, 1 door and 1 light.',
-      );
+      expect(told()).toEqual(['success: Imported 2 walls, 1 door and 1 light.']);
     });
 
-    it('drops the question and the answer when another map is shown', async () => {
+    it('drops the question when another map is shown, but not what an import brought in', async () => {
       const { fixture, dialog } = choose();
       fixture.componentRef.setInput('map', { ...map(), id: 'm2' });
       fixture.detectChanges();
@@ -1156,12 +1162,9 @@ describe('MapPanel', () => {
         lightsLeftOut: 0,
       });
       await again.confirm();
-      expect(again.el.querySelector('[role=status]')?.textContent).toBe(
-        'Imported 1 wall and 0 doors.',
-      );
       again.fixture.componentRef.setInput('map', { ...map(), id: 'm2' });
       again.fixture.detectChanges();
-      expect(again.el.querySelector('[role=status]')).toBeNull();
+      expect(told()).toEqual(['success: Imported 1 wall and 0 doors.']); // it goes by itself
     });
 
     it('asks about a file chosen elsewhere, after the one being imported', async () => {

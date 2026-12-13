@@ -1,4 +1,4 @@
-import { DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { DestroyRef, inject, Injectable } from '@angular/core';
 import { Placement, UndoHistory, UndoStep, WallStyleBefore } from '../../board/undo-history';
 import { BoardStore } from '../../core/board.store';
 import { DrawingCommands, StrokePlace } from '../../core/commands/drawing-commands';
@@ -8,15 +8,14 @@ import { TableCommands } from '../../core/commands/table-commands';
 import { TokenCommands } from '../../core/commands/token-commands';
 import { WallCommands, WallPlace, WallStyleChange } from '../../core/commands/wall-commands';
 import { Floor } from '../../core/models';
+import { NoticeService } from '../../ui/notices';
 
-/** How long the notice offering to undo a deletion stays, in milliseconds. */
-const UNDO_NOTICE_MS = 10_000;
 /** Erasing that goes on within this many milliseconds is one undo step, as one sweep of the eraser. */
 const ERASE_GROUP_MS = 1_000;
 
 /**
  * What was done here that can be undone (moves and turns, deletions, drawings and walls), for Ctrl+Z (Cmd+Z on a
- * Mac) to undo, and the notice at the bottom of the board that offers to undo a deletion. Provided by the board page.
+ * Mac) to undo, and the notice that offers to undo a deletion (one at a time). Provided by the board page.
  */
 @Injectable()
 export class BoardUndo {
@@ -27,21 +26,21 @@ export class BoardUndo {
   private readonly tableCommands = inject(TableCommands);
   private readonly tokenCommands = inject(TokenCommands);
   private readonly wallCommands = inject(WallCommands);
+  private readonly notices = inject(NoticeService);
 
   private readonly history = new UndoHistory();
 
   /**
-   * The step the notice at the bottom of the board offers to undo, after a deletion; gone after a while. For what is on
-   * no map (a handout) the notice alone offers it ({@code noticeOnly}): Ctrl+Z goes back through the map shown.
+   * The notice offering to undo the newest deletion, and its step, until it goes. For what is on no map (a handout) the
+   * notice alone offers it ({@code noticeOnly}): Ctrl+Z goes back through the map shown.
    */
-  readonly undoNotice = signal<{ step: UndoStep; text: string; noticeOnly?: boolean } | null>(null);
-  private undoNoticeTimer: ReturnType<typeof setTimeout> | undefined;
+  private undoNotice: { id: number; step: UndoStep } | null = null;
 
   private lastErase: { undoId: string; mapId: string; at: number } | null = null;
 
   constructor() {
-    // The notice's timer would otherwise run on after the board is left.
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.undoNoticeTimer));
+    // Its Undo works on this board only.
+    inject(DestroyRef).onDestroy(() => this.dropNotice());
   }
 
   /** A move is about to be applied: remembers where the thing stood, the first time in its drag. */
@@ -73,8 +72,8 @@ export class BoardUndo {
    * walls made here. False when there is nothing left of it to undo (a moved token deleted since, say).
    */
   private undo(step: UndoStep): boolean {
-    if (this.undoNotice()?.step === step) {
-      this.undoNotice.set(null);
+    if (this.undoNotice?.step === step) {
+      this.dropNotice();
     }
     const map = this.store.board()?.maps.find((m) => m.id === step.mapId);
     switch (step.kind) {
@@ -103,7 +102,7 @@ export class BoardUndo {
         }
         if (locked) {
           // Saying why beats undoing an older step instead.
-          this.store.lastError.set(
+          this.store.showError(
             step.placements.length === 1
               ? 'The object is locked in place, so its move was not undone.'
               : locked === 1
@@ -228,18 +227,34 @@ export class BoardUndo {
     });
   }
 
-  undoFromNotice(): void {
-    const notice = this.undoNotice();
-    this.undoNotice.set(null);
-    if (notice && (notice.noticeOnly || this.history.take(notice.step))) {
-      this.undo(notice.step);
-    }
+  /** Offers Undo for the step in a notice, in place of the one offered before. */
+  private showNotice({
+    step,
+    text,
+    noticeOnly,
+  }: {
+    step: UndoStep;
+    text: string;
+    noticeOnly?: boolean;
+  }): void {
+    this.dropNotice();
+    const id = this.notices.info(text, {
+      label: 'Undo',
+      run: () => {
+        this.undoNotice = null;
+        if (noticeOnly || this.history.take(step)) {
+          this.undo(step);
+        }
+      },
+    });
+    this.undoNotice = { id, step };
   }
 
-  private showNotice(notice: { step: UndoStep; text: string; noticeOnly?: boolean }): void {
-    clearTimeout(this.undoNoticeTimer);
-    this.undoNotice.set(notice);
-    this.undoNoticeTimer = setTimeout(() => this.undoNotice.set(null), UNDO_NOTICE_MS);
+  private dropNotice(): void {
+    if (this.undoNotice) {
+      this.notices.dismiss(this.undoNotice.id);
+      this.undoNotice = null;
+    }
   }
 
   /**

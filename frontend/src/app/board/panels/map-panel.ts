@@ -31,6 +31,7 @@ import { ColorPicker } from '../color-picker';
 import { isOnlyLight, isOnlyObstacle } from '../object-alpha';
 import { ImageColorSelector } from '../image-color-selector';
 import { VttImportDialog } from '../vtt-import-dialog';
+import { NoticeService } from '../../ui/notices';
 import { Icon } from '../../ui/icon';
 import { SegmentedControl } from '../../ui/segmented-control';
 import { SNAP_CHOICES } from '../tool-buttons';
@@ -108,9 +109,6 @@ export const MIN_OPACITY_PERCENT = 5;
           (confirmed)="importVtt(chosen, $event)"
           (cancelled)="toImport.set(null)"
         />
-      }
-      @if (imported(); as done) {
-        <p class="hint" role="status">{{ done }}</p>
       }
       <!-- Lining the picture up with the grid: only there once the map has a picture. -->
       @if (map()?.mapImageId) {
@@ -559,11 +557,8 @@ export class MapPanel {
   protected readonly hasLights = computed(() => !!this.map()?.objects?.some(isOnlyLight));
   /** A file is being imported. */
   protected readonly importing = signal(false);
-  /** What was imported last, until another map is shown. */
-  protected readonly imported = linkedSignal<string | undefined, string | null>({
-    source: this.mapId,
-    computation: () => null,
-  });
+  /** What an import brought in, told in a notice. */
+  private readonly notices = inject(NoticeService);
 
   /** Why the square typed last was not saved, until another is or the map changes. */
   protected readonly squareProblem = linkedSignal<string | undefined, string | null>({
@@ -733,12 +728,11 @@ export class MapPanel {
 
   protected async importVtt({ file, mapId }: VttChoice, options: VttImportOptions): Promise<void> {
     this.toImport.set(null);
-    this.imported.set(null);
     this.importing.set(true);
     try {
       const done = await this.actions.importVtt(mapId, file, options);
-      if (done && this.map()?.id === mapId) {
-        this.imported.set(importedText(done));
+      if (done) {
+        this.notices.success(importedText(done));
       }
     } finally {
       this.importing.set(false);

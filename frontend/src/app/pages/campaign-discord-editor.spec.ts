@@ -6,6 +6,14 @@ import { discordSettings } from '../../testing/discord';
 import { DiscordChannel } from '../core/discord-channel.service';
 import { DiscordOptions, DiscordPostResult, DiscordSettings } from '../core/models';
 import { CampaignDiscordEditor } from './campaign-discord-editor';
+import { NoticeService } from '../ui/notices';
+
+/** What was told in notices, kind and words. */
+function told(): string[] {
+  return TestBed.inject(NoticeService)
+    .notices()
+    .map((n) => `${n.kind}: ${n.text}`);
+}
 
 describe('CampaignDiscordEditor', () => {
   function create(settings: DiscordSettings | null) {
@@ -91,9 +99,7 @@ describe('CampaignDiscordEditor', () => {
     page.button('Connect')!.click();
     await page.settle();
 
-    expect(page.root.querySelector('.problem')?.textContent).toContain(
-      "Discord doesn't know this webhook",
-    );
+    expect(told().join('\n')).toContain("error: Discord doesn't know this webhook");
   });
 
   it('tells which webhook it posts as and how posting went, and tests it', async () => {
@@ -117,7 +123,7 @@ describe('CampaignDiscordEditor', () => {
     await page.settle();
 
     expect(page.channel.test).toHaveBeenCalled();
-    expect(page.root.querySelector('.outcome')?.textContent).toContain('Posted');
+    expect(told()).toEqual(['success: Posted: have a look in the channel.']);
   });
 
   it('leaves out a failure that a message posted after it made old, within the same second too', async () => {
@@ -146,7 +152,7 @@ describe('CampaignDiscordEditor', () => {
     page.button('Send test message')!.click();
     await page.settle();
 
-    expect(page.root.querySelector('.problem')?.textContent).toContain('The channel is a forum.');
+    expect(told()).toEqual(['error: The channel is a forum.']);
   });
 
   it('says only once that the webhook was deleted, when a test message finds it so', async () => {
@@ -162,6 +168,7 @@ describe('CampaignDiscordEditor', () => {
     await page.settle();
 
     expect(page.root.querySelectorAll('.problem')).toHaveLength(1);
+    expect(told()).toEqual([]); // told in red above, as the section now is
     expect(page.root.querySelector('.problem')?.textContent).toContain(
       'Discord stopped taking messages',
     );

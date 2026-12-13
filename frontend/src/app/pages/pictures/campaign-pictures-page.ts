@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../../board/confirm-dialog';
@@ -13,10 +13,10 @@ import { checkedOf, valueOf } from '../../ui/dom-events';
 import { FileButton } from '../../ui/file-button';
 import { fileSize } from '../../ui/file-size';
 import { Icon } from '../../ui/icon';
+import { NoticeService } from '../../ui/notices';
 import { BackLink, PageHeader } from '../../ui/page-header';
 import { RetryingPicture } from '../../ui/retrying-picture';
 import { TabItem, TabPanel, Tabs } from '../../ui/tabs';
-import { Toast, ToastMessage } from '../../ui/toast';
 import { PictureDetails } from './picture-details';
 import {
   byFolder,
@@ -75,12 +75,10 @@ function isImageType(value: string | null): value is ImageType {
     RetryingPicture,
     TabPanel,
     Tabs,
-    Toast,
   ],
   template: `
     <main class="page">
       <app-page-header heading="Pictures" [subtitle]="subtitle()" [back]="back" />
-      <app-toast [message]="notice" />
 
       @if (loading()) {
         <p class="empty" role="status">Loading pictures...</p>
@@ -159,9 +157,6 @@ function isImageType(value: string | null): value is ImageType {
               </button>
             }
           </div>
-          @if (problem(); as message) {
-            <p class="problem" role="alert">{{ message }}</p>
-          }
 
           <div class="layout">
             <div class="cards">
@@ -418,6 +413,8 @@ export class CampaignPicturesPage {
   private readonly adminApi = inject(AdminApiService);
   private readonly confirm = inject(ConfirmService);
   private readonly route = inject(ActivatedRoute);
+  /** What a merge, an import or a deletion of the unused did, or why it failed: told at the top of the page. */
+  private readonly notices = inject(NoticeService);
 
   /** The campaign whose pictures these are, from the address: another campaign is another page. */
   protected readonly campaignId = this.route.snapshot.paramMap.get('campaignId') ?? '';
@@ -449,10 +446,6 @@ export class CampaignPicturesPage {
   protected readonly deleting = signal(false);
   /** Whether the unused pictures shown are being deleted. */
   protected readonly deletingUnused = signal(false);
-  /** What the last merge, import or deletion of the unused did, shown for a few seconds over the page. */
-  protected readonly notice = new ToastMessage();
-  /** Why the last merge, import or deletion of the unused failed. */
-  protected readonly problem = signal<string | null>(null);
   /** Why the last rename or deletion of the selected picture failed, shown in the side pane. */
   protected readonly paneError = signal<string | null>(null);
 
@@ -539,7 +532,6 @@ export class CampaignPicturesPage {
   });
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.notice.stop());
     void this.load(true);
   }
 
@@ -560,7 +552,7 @@ export class CampaignPicturesPage {
       if (first) {
         this.loadError.set(errorText(e, 'Could not load the pictures.'));
       } else {
-        this.problem.set(errorText(e, 'Could not load the pictures again.'));
+        this.notices.error(errorText(e, 'Could not load the pictures again.'));
       }
     } finally {
       this.loading.set(false);
@@ -687,8 +679,6 @@ export class CampaignPicturesPage {
       return;
     }
     this.deletingUnused.set(true);
-    this.notice.clear();
-    this.problem.set(null);
     try {
       const { deleted, kept } = await firstValueFrom(
         this.adminApi.deleteUnusedImages(this.campaignId, ids),
@@ -700,15 +690,15 @@ export class CampaignPicturesPage {
       }
       const what = `Deleted ${deleted.length} ${deleted.length === 1 ? 'picture' : 'pictures'}`;
       if (kept.length > 0) {
-        this.notice.show(
+        this.notices.warning(
           `${what}. ${kept.length} ${kept.length === 1 ? 'is' : 'are'} now used and ${kept.length === 1 ? 'was' : 'were'} kept.`,
         );
         await this.load();
       } else {
-        this.notice.show(`${what}.`);
+        this.notices.success(`${what}.`);
       }
     } catch (e) {
-      this.problem.set(errorText(e, 'Could not delete the pictures.'));
+      this.notices.error(errorText(e, 'Could not delete the pictures.'));
     } finally {
       this.deletingUnused.set(false);
     }
@@ -720,14 +710,12 @@ export class CampaignPicturesPage {
       return;
     }
     this.merging.set(true);
-    this.notice.clear();
-    this.problem.set(null);
     try {
       const { merged } = await firstValueFrom(this.adminApi.mergeDuplicateImages(this.campaignId));
       await this.load();
-      this.notice.show(`Merged ${merged} duplicate ${merged === 1 ? 'picture' : 'pictures'}.`);
+      this.notices.success(`Merged ${merged} duplicate ${merged === 1 ? 'picture' : 'pictures'}.`);
     } catch (e) {
-      this.problem.set(errorText(e, 'Could not merge the duplicates.'));
+      this.notices.error(errorText(e, 'Could not merge the duplicates.'));
     } finally {
       this.merging.set(false);
     }
@@ -740,8 +728,6 @@ export class CampaignPicturesPage {
       return;
     }
     this.importing.set(true);
-    this.notice.clear();
-    this.problem.set(null);
     try {
       const result = await firstValueFrom(this.adminApi.importImages(this.campaignId, file));
       const added = result.images.length;
@@ -752,11 +738,11 @@ export class CampaignPicturesPage {
         ? `; skipped ${result.skipped} ${result.skipped === 1 ? 'file that is' : 'files that are'} not an image`
         : '';
       await this.load();
-      this.notice.show(
+      this.notices.success(
         `Imported ${added} token ${added === 1 ? 'picture' : 'pictures'}${existing}${skipped}.`,
       );
     } catch (e) {
-      this.problem.set(
+      this.notices.error(
         apiError(e)?.tooLarge
           ? 'The file is too large to import; the limit is 100 MB.'
           : 'Could not import the images. Choose a ZIP file with PNG, JPEG, GIF or WebP images.',

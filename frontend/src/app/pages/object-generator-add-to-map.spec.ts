@@ -9,6 +9,7 @@ import { MapState } from '../core/models';
 import { setTabParticipant } from '../core/tab-login';
 import { ObjectRenderer } from '../objects/object-renderer';
 import { ObjectGeneratorPage } from './object-generator-page';
+import { NoticeService } from '../ui/notices';
 
 const S = 70;
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
@@ -74,8 +75,14 @@ function render(role: 'GM' | 'PLAYER' | null, loaded = true) {
       expect(button('Adding...')).toBeUndefined();
     });
   };
-  const said = () => el.querySelector('.added')?.textContent?.trim();
-  const problem = () => el.querySelector('[role="alert"]')?.textContent?.trim();
+  /** The newest notice of the kind, told by the page. */
+  const told = (kind: 'success' | 'error') =>
+    TestBed.inject(NoticeService)
+      .notices()
+      .filter((n) => n.kind === kind)
+      .at(-1)?.text;
+  const said = () => told('success');
+  const problem = () => told('error');
   const set = () => el.querySelectorAll('.set li').length;
   return { fixture, el, store, renderer, maps, shown, button, click, addToMap, said, problem, set };
 }
@@ -145,14 +152,11 @@ describe('adding the set to the map', () => {
     expect(said()).toBe('Added 2 objects to Forest, hidden from the players.');
   });
 
-  it('names a single object, and forgets what it said when the set changes', async () => {
+  it('names a single object', async () => {
     const { click, addToMap, said } = render('GM');
     click('Add to the set');
     await addToMap();
     expect(said()).toBe('Added Tree to Forest, hidden from the players.');
-
-    click('Add to the set');
-    expect(said()).toBeUndefined();
   });
 
   it('lands where the objects already there leave room', async () => {
@@ -220,7 +224,6 @@ describe('adding the set to the map', () => {
     expect(set()).toBe(1);
 
     await addToMap();
-    expect(problem()).toBeUndefined();
     expect(said()).toContain('Added Tree');
   });
 

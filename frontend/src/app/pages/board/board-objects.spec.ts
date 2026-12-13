@@ -1,11 +1,13 @@
+import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { MapObject, MapState } from '../../core/models';
 import { NewObject } from '../../board/panels/object-panel';
 import { setupBoardCommands as setup } from '../../../testing/board-commands';
+import { NoticeService } from '../../ui/notices';
 
 describe('BoardObjects', () => {
   it("puts new objects side by side in the map's objects area", async () => {
-    const { placing, objects, store } = setup();
+    const { objects, store } = setup();
 
     await objects.addObject({
       name: 'Chair [1-2]',
@@ -24,7 +26,11 @@ describe('BoardObjects', () => {
       ['Chair 1', 15 * 70 + 35, 18 * 70 + 35],
       ['Chair 2', 16 * 70 + 35, 18 * 70 + 35],
     ]);
-    expect(placing.placedNotice()?.text).toBe('2 new objects are in the object area.');
+    expect(
+      TestBed.inject(NoticeService)
+        .notices()
+        .map((n) => n.text),
+    ).toEqual(['2 new objects are in the object area.']);
   });
 
   it('sets an uploaded picture beneath the tokens or over them, keeping the other one', async () => {

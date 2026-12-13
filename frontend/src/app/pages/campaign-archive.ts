@@ -5,7 +5,7 @@ import { AuthService } from '../core/auth.service';
 import { BoardStore } from '../core/board.store';
 import { CampaignImport } from '../core/campaign-import';
 import { Icon } from '../ui/icon';
-import { FadingText } from '../ui/fading-text';
+import { ImportedCampaign } from './imported-campaign';
 
 /**
  * GM: the whole campaign as a file (maps, PCs and NPCs with their sheets, notes, drawings, walls, rules and pictures),
@@ -15,7 +15,7 @@ import { FadingText } from '../ui/fading-text';
 @Component({
   selector: 'app-campaign-archive',
   providers: [CampaignImport],
-  imports: [FadingText, FileButton, Icon],
+  imports: [FileButton, Icon, ImportedCampaign],
   template: `
     <div class="actions">
       @if (canDownload() && exportUrl(); as url) {
@@ -47,25 +47,7 @@ import { FadingText } from '../ui/fading-text';
     @if (!canDownload()) {
       <p class="hint status">Only the campaign's owner can download the whole campaign.</p>
     }
-    @if (importer.error(); as message) {
-      <p class="problem" role="alert" [appFadingText]="importer.problem">
-        {{ message }}
-      </p>
-    }
-    @if (importer.imported(); as info) {
-      <p class="hint status" role="status">
-        Imported {{ info.sessionName }} as a new campaign, with you as its game master. Players join
-        it with code <code>{{ info.joinCode }}</code>.
-        <button
-          type="button"
-          class="small"
-          [disabled]="importer.opening()"
-          (click)="importer.open(info)"
-        >
-          Open it now
-        </button>
-      </p>
-    }
+    <app-imported-campaign />
   `,
   styles: `
     .actions {
@@ -94,7 +76,8 @@ import { FadingText } from '../ui/fading-text';
       border-color: var(--accent);
     }
     .status,
-    .problem {
+    app-imported-campaign {
+      display: block;
       margin: var(--space-sm) 0 0;
     }
   `,

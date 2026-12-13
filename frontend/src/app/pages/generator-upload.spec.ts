@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { GeneratorUploadResult, UploadFileKind } from '../core/generator-models';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { GeneratorUpload } from './generator-upload';
+import { NoticeService } from '../ui/notices';
 
 const result = (changes: Partial<GeneratorUploadResult> = {}): GeneratorUploadResult => ({
   added: [],
@@ -32,9 +33,11 @@ function render(
   const afterUpload = vi.fn(async (_result: GeneratorUploadResult) => undefined);
   fixture.componentRef.setInput('projectId', 'p1');
   fixture.componentRef.setInput('afterUpload', afterUpload);
-  const notices: (string | null)[] = [];
   const problems: (string | null)[] = [];
-  fixture.componentInstance.notice.subscribe((n) => notices.push(n));
+  const told = () =>
+    TestBed.inject(NoticeService)
+      .notices()
+      .map(({ kind, text }) => `${kind}: ${text}`);
   fixture.componentInstance.problem.subscribe((p) => problems.push(p));
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
@@ -55,13 +58,13 @@ function render(
     [...root.querySelectorAll<HTMLButtonElement>('[role=dialog] button')].find(
       (b) => b.textContent?.trim() === label,
     );
-  return { fixture, root, upload, afterUpload, notices, problems, settle, choose, dialogButton };
+  return { fixture, root, upload, afterUpload, told, problems, settle, choose, dialogButton };
 }
 
 describe('GeneratorUpload', () => {
   it('uploads the files chosen, says what was added and lets the page load its lists before it is done', async () => {
     let finish!: () => void;
-    const { fixture, root, upload, afterUpload, notices, problems, choose } = render();
+    const { fixture, root, upload, afterUpload, told, problems, choose } = render();
     afterUpload.mockImplementation(
       () => new Promise<undefined>((r) => (finish = () => r(undefined))),
     );
@@ -69,7 +72,7 @@ describe('GeneratorUpload', () => {
     await choose('direction.json', 'orc.yaml');
 
     expect(upload).toHaveBeenCalledWith('p1', [expect.any(File), expect.any(File)], false, {});
-    expect(notices).toEqual([null, 'Added direction.']);
+    expect(told()).toEqual(['success: Added direction.']);
     expect(problems).toEqual([null]);
     expect(afterUpload).toHaveBeenCalledWith(result({ added: ['direction'] }));
     expect(fixture.componentInstance.uploading()).toBe(true);
@@ -113,7 +116,7 @@ describe('GeneratorUpload', () => {
             : result({ conflicts: ['paths', 'orc.yaml'] }),
         ),
     );
-    const { root, notices, choose, dialogButton, settle } = render(upload);
+    const { root, told, choose, dialogButton, settle } = render(upload);
     await choose('paths.json', 'orc.yaml');
 
     const dialog = root.querySelector('[role=dialog]')!;
@@ -124,7 +127,7 @@ describe('GeneratorUpload', () => {
     await settle();
 
     expect(upload).toHaveBeenLastCalledWith('p1', [expect.any(File), expect.any(File)], true, {});
-    expect(notices.at(-1)).toBe('Replaced paths, orc.yaml.');
+    expect(told().at(-1)).toBe('success: Replaced paths, orc.yaml.');
     expect(root.querySelector('[role=dialog]')).toBeNull();
   });
 
@@ -144,7 +147,7 @@ describe('GeneratorUpload', () => {
     const upload = vi.fn(() =>
       of(result({ undecided: [{ file: 'loot.json5', reason: 'not valid JSON5' }] })),
     );
-    const { root, notices, choose, dialogButton, settle, afterUpload } = render(upload);
+    const { root, told, choose, dialogButton, settle, afterUpload } = render(upload);
     await choose('loot.json5');
     expect(root.querySelector('[role=dialog]')?.textContent).toContain('Table or form?');
 
@@ -153,7 +156,7 @@ describe('GeneratorUpload', () => {
 
     expect(upload).toHaveBeenCalledTimes(1);
     expect(afterUpload).not.toHaveBeenCalled();
-    expect(notices.at(-1)).toBe('Nothing was uploaded.');
+    expect(told().at(-1)).toBe('info: Nothing was uploaded.');
   });
 
   it('counts a failure of the page after the upload as the upload failing', async () => {

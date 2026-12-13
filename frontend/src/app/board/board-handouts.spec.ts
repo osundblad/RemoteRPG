@@ -1,3 +1,4 @@
+import { boardErrors } from '../../testing/board-store';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -11,6 +12,7 @@ import { Handout, Participant } from '../core/models';
 import { PictureSizes } from '../core/picture-sizes';
 import { BoardHandouts, readerPlace } from './board-handouts';
 import { HandoutWindow } from './handout-window';
+import { NoticeService } from '../ui/notices';
 
 function handout(id: string, title: string, changed: Partial<Handout> = {}): Handout {
   return {
@@ -64,7 +66,7 @@ describe('BoardHandouts', () => {
       isGm: signal(isGm),
       imageUrl: (id: string) => `/img/${id}`,
       openedHandouts: new Subject<Handout>(),
-      lastError: signal<string | null>(null),
+      ...boardErrors(),
     };
     const commands = {
       add: vi.fn(),
@@ -169,18 +171,22 @@ describe('BoardHandouts', () => {
         handout('c', 'Ring', { toAll: false, players: ['p-cy'] }),
       ]);
 
+      const told = () =>
+        TestBed.inject(NoticeService)
+          .notices()
+          .map((n) => n.text)
+          .at(-1);
       manager.openForPlayers('a');
       expect(commands.open).toHaveBeenCalledWith('a');
-      expect(manager.notice.text()).toBe('Letter opened for 2 players');
+      expect(told()).toBe('Letter opened for 2 players');
 
       manager.openForPlayers('b');
-      expect(manager.notice.text()).toBe('Map opened for 1 player');
+      expect(told()).toBe('Map opened for 1 player');
 
       manager.openForPlayers('c');
-      expect(manager.notice.text()).toBe(
+      expect(told()).toBe(
         'Ring revealed: none of its players is here now, they find it in their Handouts',
       );
-      manager.notice.stop();
     });
 
     it('deletes a handout at once, closing its window, for the page to offer Undo', () => {
@@ -218,7 +224,7 @@ describe('BoardHandouts', () => {
       windows()[0].fileChosen.emit(new File(['x'], 'letter.png'));
       await settle();
 
-      expect(store.lastError()).toContain('handout picture');
+      expect(store.latestError()?.text).toContain('handout picture');
     });
 
     it('closes the window of a handout deleted elsewhere, and every window on a switch to the Player view', () => {

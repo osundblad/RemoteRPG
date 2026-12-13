@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { provideBoardStore } from '../../testing/board-store';
+import { boardErrors, provideBoardStore } from '../../testing/board-store';
 import { FilledForm } from '../core/generator-models';
 import { PendingNewOnMap } from '../core/pending-new-on-map';
 import { AddedToMap, MadeText } from './add-to-map';
@@ -25,8 +25,7 @@ describe('MadeOnMap', () => {
   function render(filled: FilledForm[], inputs: { texts?: boolean; tellErrors?: boolean } = {}) {
     const store = {
       activeMap: signal<unknown>({ id: 'm1', name: 'Town' }),
-      lastError: signal<string | null>(null),
-      dismissError: vi.fn(() => store.lastError.set(null)),
+      ...boardErrors(),
     };
     TestBed.configureTestingModule({ providers: provideBoardStore(store) });
     const fixture = TestBed.createComponent(MadeOnMap);
@@ -132,13 +131,13 @@ describe('MadeOnMap', () => {
 
   it('tells what the server refuses instead of what was added, where asked to', () => {
     const { fixture, store, click, said } = render([orc], { tellErrors: true });
-    store.lastError.set('An old error');
+    store.latestError.set({ text: 'An old error' });
     fixture.detectChanges();
     expect(said('alert')).toEqual([]);
     click('Add to Map');
     expect(said('alert')).toEqual([]);
 
-    store.lastError.set('Too many tokens');
+    store.latestError.set({ text: 'Too many tokens' });
     fixture.detectChanges();
     expect(said('alert')).toEqual(['Too many tokens']);
     expect(said('status')).toEqual([]);
@@ -147,10 +146,9 @@ describe('MadeOnMap', () => {
   it('leaves the errors to the board elsewhere', () => {
     const { fixture, store, click, said } = render([orc]);
     click('Add to Map');
-    store.lastError.set('Too many tokens');
+    store.latestError.set({ text: 'Too many tokens' });
     fixture.detectChanges();
 
-    expect(store.dismissError).not.toHaveBeenCalled();
     expect(said('alert')).toEqual([]);
     expect(said('status')).toEqual(['Added orc normal to Town.']);
   });

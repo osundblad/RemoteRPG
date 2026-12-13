@@ -7,7 +7,7 @@ import { provideApi } from '../../testing/api';
 
 import { BoardStore } from './board.store';
 import { CampaignImport } from './campaign-import';
-import { NOTICE_SHOWN_MS } from './notice-time';
+import { NoticeService } from '../ui/notices';
 import { SessionInfo } from './models';
 import { RejoinKeysService } from './rejoin-keys.service';
 
@@ -20,6 +20,14 @@ const imported: SessionInfo = {
   role: 'GM',
   rejoinKey: 'key9',
 };
+
+/** The newest error told in a notice. */
+function lastError(): string | undefined {
+  return TestBed.inject(NoticeService)
+    .notices()
+    .filter((n) => n.kind === 'error')
+    .at(-1)?.text;
+}
 
 function setup(api: object) {
   const store = { enter: vi.fn() };
@@ -92,36 +100,26 @@ describe('CampaignImport', () => {
     });
 
     expect(await importer.importFile(file)).toBe(false);
-    expect(importer.error()).toBe('The file is too large to import; the limit is 100 MB.');
+    expect(lastError()).toBe('The file is too large to import; the limit is 100 MB.');
     await importer.importFile(file);
-    expect(importer.error()).toBe(
+    expect(lastError()).toBe(
       'Could not import the campaign. Choose a file made with Download campaign.',
     );
     // The server's reason, when it gives one
     await importer.importFile(file);
-    expect(importer.error()).toBe('This archive was made by a newer version of RemoteRPG');
+    expect(lastError()).toBe('This archive was made by a newer version of RemoteRPG');
     expect(importer.imported()).toBeNull();
   });
 
-  it('lets the reason go by itself after a while, and drops it when the next import starts', async () => {
-    vi.useFakeTimers();
-    const { importer } = setup({
-      importSession: vi
-        .fn()
-        .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400 })))
-        .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400 })))
-        .mockReturnValueOnce(of(imported)),
-    });
+  it('keeps the campaign just imported until the next import starts or it is put away, and its key', async () => {
+    const { importer } = setup({ importSession: () => of(imported) });
 
     await importer.importFile(file);
-    expect(importer.error()).not.toBeNull();
-    vi.advanceTimersByTime(NOTICE_SHOWN_MS);
-    expect(importer.error()).toBeNull();
+    expect(importer.imported()).toEqual(imported);
+    importer.dismissImported();
 
-    await importer.importFile(file);
-    expect(importer.error()).not.toBeNull();
-    await importer.importFile(file);
-    expect(importer.error()).toBeNull();
+    expect(importer.imported()).toBeNull();
+    expect(TestBed.inject(RejoinKeysService).get('NEWCODE9')).not.toBeNull();
   });
 
   it('opens the imported campaign as its game master, on the board', async () => {
@@ -144,7 +142,7 @@ describe('CampaignImport', () => {
     expect(joinSession).not.toHaveBeenCalled();
     await importer.open(imported);
 
-    expect(importer.error()).toBe('Could not open the imported campaign.');
+    expect(lastError()).toBe('Could not open the imported campaign.');
     expect(navigate).not.toHaveBeenCalled();
   });
 
@@ -157,7 +155,7 @@ describe('CampaignImport', () => {
 
     await importer.open(imported);
 
-    expect(importer.error()).toBe('The imported campaign has been deleted.');
+    expect(lastError()).toBe('The imported campaign has been deleted.');
     expect(importer.imported()).toBeNull();
     expect(TestBed.inject(RejoinKeysService).get('NEWCODE9')).toBeNull();
     expect(navigate).not.toHaveBeenCalled();

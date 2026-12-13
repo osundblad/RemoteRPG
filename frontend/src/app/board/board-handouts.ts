@@ -13,12 +13,12 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { BoardStore } from '../core/board.store';
 import { CampaignImages } from '../core/commands/campaign-images';
 import { HandoutCommands } from '../core/commands/handout-commands';
-import { FadingMessage } from '../core/fading-message';
 import { HandoutReads } from '../core/handout-reads';
 import { Handout, ImageInfo, ImageUrlBuilder, Participant } from '../core/models';
 import { PictureSize, PictureSizes } from '../core/picture-sizes';
 import { uploadFailure } from '../core/upload-failure';
 import { HandoutEdit, HandoutWindow } from './handout-window';
+import { NoticeService } from '../ui/notices';
 
 /** How far the open panels lie over the board from its left and right edges, in pixels. */
 export interface CoveredSides {
@@ -136,7 +136,7 @@ export class BoardHandouts {
   readonly deleted = output<{ undoId: string; label: string }>();
 
   /** GM: how many players saw a handout opened ("Letter opened for 3 players"), told in passing. */
-  readonly notice = new FadingMessage();
+  private readonly notices = inject(NoticeService);
 
   protected readonly players = computed(() =>
     this.participants().filter((p) => p.role === 'PLAYER'),
@@ -177,10 +177,7 @@ export class BoardHandouts {
         this.opened(handout);
       }
     });
-    inject(DestroyRef).onDestroy(() => {
-      clearTimeout(this.waitTimer);
-      this.notice.stop();
-    });
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.waitTimer));
 
     // An editor is no reader: the GM's switch to the Player view and back closes every window.
     effect(() => {
@@ -250,7 +247,7 @@ export class BoardHandouts {
     const here = this.players().filter(
       (p) => (handout.toAll || handout.players?.includes(p.id)) && p.presence !== 'DISCONNECTED',
     ).length;
-    this.notice.show(
+    this.notices.info(
       here === 0
         ? `${name} revealed: none of its players is here now, they find it in their Handouts`
         : `${name} opened for ${here} ${here === 1 ? 'player' : 'players'}`,
@@ -285,7 +282,7 @@ export class BoardHandouts {
         this.save(id, { ...editOf(handout), imageId });
       }
     } catch (e) {
-      this.store.lastError.set(uploadFailure('handout picture', e));
+      this.store.showError(uploadFailure('handout picture', e));
     }
   }
 

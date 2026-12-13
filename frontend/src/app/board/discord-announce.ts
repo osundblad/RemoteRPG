@@ -1,8 +1,7 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { errorText } from '../core/api-error';
 import { ANNOUNCED_MS, DiscordChannel } from '../core/discord-channel.service';
-import { FadingMessage } from '../core/fading-message';
-import { FadingText } from '../ui/fading-text';
+import { NoticeService } from '../ui/notices';
 
 /** How often the button looks at the clock, to offer announcing again once a while has passed. */
 const TICK_MS = 15_000;
@@ -14,7 +13,6 @@ const TICK_MS = 15_000;
  */
 @Component({
   selector: 'app-discord-announce',
-  imports: [FadingText],
   template: `
     @if (shown()) {
       <section class="discord" aria-label="Discord">
@@ -28,9 +26,6 @@ const TICK_MS = 15_000;
         >
           {{ recently() ? 'Posted in Discord' : busy() ? 'Posting...' : 'Announce on Discord' }}
         </button>
-        @if (problem.text(); as text) {
-          <p class="problem" role="alert" [appFadingText]="problem">{{ text }}</p>
-        }
       </section>
     }
   `,
@@ -44,17 +39,14 @@ const TICK_MS = 15_000;
       margin: 0 0 var(--space-sm);
       font-size: var(--text-sm);
     }
-    .problem {
-      margin: var(--space-sm) 0 0;
-      font-size: var(--text-sm);
-    }
   `,
 })
 export class DiscordAnnounce {
   private readonly discord = inject(DiscordChannel);
   private readonly now = signal(Date.now());
   protected readonly busy = signal(false);
-  protected readonly problem = new FadingMessage();
+  /** Why Discord did not take the announcement. */
+  private readonly notices = inject(NoticeService);
 
   /** Whether a channel that takes messages is connected. */
   protected readonly shown = computed(() => {
@@ -74,15 +66,14 @@ export class DiscordAnnounce {
 
   protected async announce(): Promise<void> {
     this.busy.set(true);
-    this.problem.clear();
     try {
       const result = await this.discord.announce();
       this.now.set(Date.now());
       if (!result.posted) {
-        this.problem.show(result.why ?? "Discord didn't take the message.");
+        this.notices.error(result.why ?? "Discord didn't take the message.");
       }
     } catch (error) {
-      this.problem.show(errorText(error, "Couldn't post in Discord."));
+      this.notices.error(errorText(error, "Couldn't post in Discord."));
     } finally {
       this.busy.set(false);
     }

@@ -7,14 +7,15 @@ import { GeneratorUploadResult, UndecidedFile, UploadFileKind } from '../core/ge
 import { errorText } from '../core/api-error';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { Icon } from '../ui/icon';
+import { NoticeService } from '../ui/notices';
 import { UploadKindDialog } from './upload-kind-dialog';
 
 /**
  * The Upload button of a random table project: adds tables from table files (.json, .json5), forms (.yaml, .yml,
  * .txt, .md) or a ZIP of them. Uploaded .json/.json5 files that may be tables or forms are asked about first
  * ({@link UploadKindDialog}), and tables or forms the project already has are replaced only once the user agrees.
- * The page shows what an upload did ({@link notice}, {@link problem}) and loads its lists again
- * ({@link afterUpload}).
+ * What an upload added or replaced is told in a notice; the page shows what failed or was left out ({@link problem})
+ * and loads its lists again ({@link afterUpload}).
  */
 @Component({
   selector: 'app-generator-upload',
@@ -74,6 +75,7 @@ import { UploadKindDialog } from './upload-kind-dialog';
 })
 export class GeneratorUpload {
   private readonly api = inject(GeneratorApiService);
+  private readonly notices = inject(NoticeService);
 
   /** The project the files are uploaded to. */
   readonly projectId = input.required<string>();
@@ -84,8 +86,6 @@ export class GeneratorUpload {
   readonly afterUpload = input.required<(result: GeneratorUploadResult) => Promise<void>>();
   /** Whether files are being uploaded; the page also sets it while it adds sample tables, which keeps Upload off. */
   readonly uploading = model(false);
-  /** What an upload added or replaced, for the page to show for a while; null when an upload starts. */
-  readonly notice = output<string | null>();
   /** Why the upload failed or what it left out; null when an upload starts. */
   readonly problem = output<string | null>();
 
@@ -139,7 +139,7 @@ export class GeneratorUpload {
     if (skip) {
       await this.uploadAs(Object.fromEntries(undecided.map((f) => [f.file, 'SKIP' as const])));
     } else {
-      this.notice.emit('Nothing was uploaded.');
+      this.notices.info('Nothing was uploaded.');
     }
   }
 
@@ -151,7 +151,6 @@ export class GeneratorUpload {
   private async upload(replace: boolean): Promise<void> {
     this.uploading.set(true);
     this.problem.emit(null);
-    this.notice.emit(null);
     try {
       const result = await firstValueFrom(
         this.api.upload(this.projectId(), this.uploadedFiles, replace, this.uploadKinds),
@@ -168,7 +167,9 @@ export class GeneratorUpload {
       if (result.replaced.length > 0) {
         parts.push(`Replaced ${result.replaced.join(', ')}.`);
       }
-      this.notice.emit(parts.length > 0 ? parts.join(' ') : null);
+      if (parts.length > 0) {
+        this.notices.success(parts.join(' '));
+      }
       const problems = [];
       if (result.errors.length > 0) {
         problems.push(`Left out:\n${result.errors.join('\n')}`);
