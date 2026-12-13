@@ -1,6 +1,8 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { describe, expect, it, vi } from 'vitest';
+import { AppVersionService } from '../core/app-version';
 import { Participant } from '../core/models';
 import { provideBoardActions } from '../../testing/board-actions';
 import { BoardHeader } from './board-header';
@@ -298,6 +300,31 @@ describe('BoardHeader connection', () => {
     const conn = root.querySelector('.conn')!;
     expect(conn.classList).toContain('lost');
     expect(conn.textContent?.trim()).toBe('Reconnecting...');
+  });
+
+  it('offers Reload for new version in its place once one is out, but not while reconnecting', () => {
+    const version = { available: signal(true), reload: vi.fn() };
+    TestBed.configureTestingModule({
+      providers: [{ provide: AppVersionService, useValue: version }],
+    });
+    const { fixture, root } = render(false);
+    const button = root.querySelector<HTMLButtonElement>('button.new-version')!;
+    expect(button.getAttribute('aria-label')).toBe('Reload for new version');
+    expect(button.title).toBe(
+      'Reload to get the new version. The game is kept; open windows close.',
+    );
+    expect(root.querySelector('.conn')?.getAttribute('aria-label')).toBe('Connected');
+    button.click();
+    expect(version.reload).toHaveBeenCalled();
+
+    fixture.componentRef.setInput('connection', 'connecting');
+    fixture.detectChanges();
+    expect(root.querySelector('button.new-version')).toBeNull();
+    expect(root.querySelector('.conn')?.textContent?.trim()).toBe('Reconnecting...');
+  });
+
+  it('offers no reload without a new version', () => {
+    expect(render(true).root.querySelector('button.new-version')).toBeNull();
   });
 });
 

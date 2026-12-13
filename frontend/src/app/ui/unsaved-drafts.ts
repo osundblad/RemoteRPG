@@ -1,12 +1,13 @@
-import { computed, effect, inject, Injectable, Signal, signal } from '@angular/core';
+import { computed, DestroyRef, effect, inject, Injectable, Signal, signal } from '@angular/core';
 import { CanDeactivateFn } from '@angular/router';
 import { ConfirmService } from './confirm';
+import { UnsavedWork } from './unsaved-work';
 
 /**
  * The drafts on a page that are edited and then saved as a whole, so the page can warn before leaving loses them.
  * A page provides it and tracks its drafts here (each {@link SaveBar} under it does so for its own); while any of them
  * is unsaved, the browser asks before the tab is closed or reloaded, and {@link unsavedChangesGuard} before the app
- * goes to another page.
+ * goes to another page. The app's {@link UnsavedWork} is told too, so a reload for a new version waits for them.
  */
 @Injectable()
 export class UnsavedDrafts {
@@ -15,6 +16,8 @@ export class UnsavedDrafts {
   readonly any = computed(() => this.drafts().some((dirty) => dirty()));
 
   constructor() {
+    const untrack = inject(UnsavedWork).trackDrafts(this.any);
+    inject(DestroyRef).onDestroy(untrack);
     // Listening only while something is unsaved, since a beforeunload listener can keep the browser from keeping the
     // page for its Back and Forward buttons.
     effect((onCleanup) => {

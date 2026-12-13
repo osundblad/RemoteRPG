@@ -18,6 +18,7 @@ import {
 } from '../../core/models';
 import { CharacterSheetPanel } from './character-sheet-panel';
 import { deflatedZip, oneFileEach } from '../../../testing/zip';
+import { UnsavedWork } from '../../ui/unsaved-work';
 
 const stats: CampaignStat[] = [
   { id: 's1', name: 'Strength', abbreviation: 'STR' },
@@ -538,6 +539,22 @@ describe('CharacterSheetPanel', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('saves the current HP typed when a reload for a new version asks, and no longer once the panel is gone', async () => {
+    const { fixture, hp } = await create();
+    const work = TestBed.inject(UnsavedWork);
+    hp('Total HP').value = '7';
+    hp('Total HP').dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    await work.saveAll();
+    expect(setCurrentHp.mock.calls).toEqual([['t1', null, 7]]);
+
+    fixture.destroy();
+    setCurrentHp.mockClear();
+    await work.saveAll();
+    expect(setCurrentHp).not.toHaveBeenCalled();
   });
 
   it('saves at once with Save now, and shows why the server refused', async () => {

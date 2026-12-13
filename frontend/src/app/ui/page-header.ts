@@ -1,5 +1,6 @@
 import { booleanAttribute, Component, computed, inject, input, Signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { AppVersionService } from '../core/app-version';
 import { BoardStore } from '../core/board.store';
 import { tabParticipant } from '../core/tab-login';
 import { Icon } from './icon';
@@ -66,6 +67,7 @@ export const BACK_LINK_STYLES = `
  * right the page's own buttons (projected) and the links back. By default that is Board when the tab is in a campaign
  * and Home otherwise; a page that is opened from another one (a table project from the projects) names its own.
  * Content marked {@code pageHeaderTitle} goes beside the title, e.g. what the page shows or a button that edits it.
+ * Once a new version of the app is out, Reload for new version comes before the links (see AppVersionService).
  */
 @Component({
   selector: 'app-page-header',
@@ -83,6 +85,16 @@ export const BACK_LINK_STYLES = `
     </div>
     <div class="actions">
       <ng-content />
+      @if (version.available()) {
+        <button
+          type="button"
+          class="new-version"
+          title="Reload to get the new version of RemoteRPG; nothing saved is lost."
+          (click)="version.reload()"
+        >
+          <app-icon name="reload" [size]="16" /> Reload for new version
+        </button>
+      }
       @for (link of backLinks(); track link.route) {
         <a class="back" [routerLink]="link.route" [attr.aria-label]="link.ariaLabel">
           <app-icon [name]="link.icon ?? 'back'" [size]="16" /> {{ link.label }}
@@ -134,10 +146,20 @@ export const BACK_LINK_STYLES = `
         align-items: center;
         gap: var(--space-sm);
       }
+      .new-version {
+        display: flex;
+        align-items: center;
+        gap: var(--space-xs);
+        white-space: nowrap;
+      }
+      .new-version app-icon {
+        color: var(--accent-text);
+      }
     `,
   ],
 })
 export class PageHeader {
+  protected readonly version = inject(AppVersionService);
   /** The page's title; left out while the page shows something else in its place (a form that renames it). */
   readonly heading = input.required<string>();
   /** A line under the title, e.g. what the page is for; left out when not given. */
