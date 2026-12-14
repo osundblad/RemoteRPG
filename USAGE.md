@@ -1469,6 +1469,33 @@ the campaign posts handouts: the first time the recap is shown to all the player
 the channel (a long text is cut, with a link to read the rest in the game). The players' home page links to the
 latest recap they may read, beside the game's planned sessions, until the session after it is over.
 
+### Clocks
+
+A clock is a circle cut into segments that you fill one at a time: a danger coming closer (**Danger**, red: *Guards
+alerted*, *The ritual completes*) or a goal getting nearer (**Progress**, blue: *Win the duke's trust*). When the last
+segment is filled, it happens. Clocks belong to the campaign, not to a map, and are in **Clocks** in the left panel,
+after Handouts.
+
+**The GM** presses **+ Clock**: give it a name, 4, 6 or 8 segments (or **Other**, from 2 to 12), Danger or Progress,
+and whether to **Show to players** (a new clock remembers what you chose last, in this browser). In the list:
+
+- **Click a segment** of the pie to fill up to it; a click on the last filled one empties it. **−** and **+** take or
+  add one. Each change is told in a notice with **Undo** (several quick changes are taken back together).
+- **The eye** shows the clock to the players or hides it again.
+- **The pin** puts the clock on the board: at the bottom left of the map, for everybody who sees it, at most five
+  (then **+N more**). A hidden clock on the board is yours alone, marked with a crossed-out eye.
+- Pointing at a row: **Empty it**, the pencil (rename, segments, kind, and **Players can fill it**), and the trash can,
+  which deletes the clock at once; the **Undo** notice brings it back.
+
+**Players** see the clocks shown to them, in the list (Clocks is in their left panel once there is one) and on the
+board if pinned. They fill only those the GM lets them (**Players can fill it**), the same way as the GM.
+
+On the board, pointing at a clock gives − and + to whoever may fill it, and a click opens it in Clocks. Filling a shown
+clock goes in the Dice log for all to see (*Guards alerted 3/6 → 4/6*), a hidden one's nowhere. When a clock is
+full, everyone who sees it gets a notice (**Clock full: Guards alerted**) and the clock pulses once on the board.
+
+Clocks go into the campaign archive. In-game time, and lights that burn out, come later.
+
 ### Safety tools
 
 Online, nobody sees a face fall or a hand go up. Three things in the top bar help the table look after each other.

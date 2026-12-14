@@ -33,6 +33,7 @@ import { PinButton } from '../ui/pin-button';
 import { SegmentedControl, SegmentOption } from '../ui/segmented-control';
 import { ColorPalette, paletteStep, seedRecent } from './color-palette';
 import { gridStep } from './grid-step';
+import { ClockList } from './clock-list';
 import { HandoutList } from './handout-list';
 import { NoteList } from './note-list';
 import { CharacterSheetPanel } from './panels/character-sheet-panel';
@@ -61,7 +62,8 @@ import {
 } from './tool-buttons';
 import { FLYOUT_PANEL_STYLES } from './panels/flyout-panel-styles';
 
-export type ToolSection = 'Play' | 'Draw' | 'Walls' | 'Floors' | 'Notes' | 'Handouts' | 'Sheet';
+export type ToolSection =
+  'Play' | 'Draw' | 'Walls' | 'Floors' | 'Notes' | 'Handouts' | 'Clocks' | 'Sheet';
 
 /**
  * The sections whose tools their shortcut or their icon takes up, the one used last (see
@@ -98,6 +100,7 @@ const SECTION_NAMES: readonly ToolSection[] = [
   'Floors',
   'Notes',
   'Handouts',
+  'Clocks',
   'Sheet',
 ];
 
@@ -109,6 +112,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
   Floors: { id: 'Floors', label: 'Floors', icon: 'floor-tiles' },
   Notes: { id: 'Notes', label: 'Notes', icon: 'note' },
   Handouts: { id: 'Handouts', label: 'Handouts', icon: 'handout' },
+  Clocks: { id: 'Clocks', label: 'Clocks', icon: 'clocks' },
   Sheet: { id: 'Sheet', label: 'Sheet', icon: 'sheet' },
 };
 
@@ -117,13 +121,16 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
  * fog of war for the GM), Draw the drawing tools (everybody who may draw), Walls and Floors are the GM's. Notes lists the notes of
  * the map, in alphabetical order, to open with a double-click: every note for the GM, who also adds them there, and
  * the published ones for players; the GM also reveals, hides and deletes them there. Handouts lists the campaign's
- * handouts (the GM's to make, reveal, open for the players and delete; a player's to read again). Sheet shows
+ * handouts (the GM's to make, reveal, open for the players and delete; a player's to read again). Clocks lists the
+ * campaign's clocks (the GM's to make, show, put on the board, fill and delete; a player has it once a clock is shown
+ * to them, to see and fill those the GM lets them). Sheet shows
  * the sheet of the PC/NPC last selected whose sheet the viewer may see, read only, until another one is selected.
  */
 @Component({
   selector: 'app-board-toolbar',
   imports: [
     CharacterSheetPanel,
+    ClockList,
     ColorPalette,
     FloorPanel,
     Icon,
@@ -358,6 +365,14 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                 (revealChange)="handoutRevealChange.emit($event)"
                 (openForPlayers)="handoutOpenForPlayers.emit($event)"
                 (deleteRequested)="handoutDeleteRequested.emit($event)"
+              />
+            }
+
+            @if (section === 'Clocks') {
+              <app-clock-list
+                [clocks]="board()?.clocks ?? []"
+                [isGm]="isGm()"
+                [focus]="clockFocus()"
               />
             }
 
@@ -665,6 +680,7 @@ export class BoardToolbar {
       ...(this.isGm() ? (['Walls', 'Floors'] as const) : []),
       'Notes',
       'Handouts',
+      ...(this.isGm() || this.board()?.clocks?.length ? (['Clocks'] as const) : []),
       'Sheet',
     ],
     fallback: 'Play',
@@ -686,6 +702,8 @@ export class BoardToolbar {
    * shortcut or icon takes it up again (see {@link showSection}).
    */
   private readonly sectionTools = signal<SectionTools>(rememberedSectionTools());
+  /** The clock picked on the board, marked in the Clocks section; null for none. */
+  protected readonly clockFocus = signal<string | null>(null);
 
   /** The tools of a section the viewer may take up there. */
   private sectionButtons(section: ToolSection): readonly ToolButton[] {
@@ -724,6 +742,12 @@ export class BoardToolbar {
     const tools = this.sectionButtons(section).map((b) => b.tool);
     const last = this.sectionTools()[section];
     this.tool.set(tools.includes(last) ? last : DEFAULT_SECTION_TOOLS[section]);
+  }
+
+  /** Shows the Clocks section, the clock picked on the board (null: none) brought into view and marked. */
+  showClock(id: string | null): void {
+    this.clockFocus.set(id);
+    this.dock.show('Clocks');
   }
 
   /** Shows the Floors section, with the tool used last there (the shortcut for floors asks for it). */

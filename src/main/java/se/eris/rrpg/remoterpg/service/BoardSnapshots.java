@@ -49,14 +49,17 @@ public class BoardSnapshots {
     private final HandoutCommands handouts;
     private final TableSignals signals;
     private final SafetyCards safetyCards;
+    private final ClockCommands clocks;
 
     public BoardSnapshots(GameSessionRepository sessions, CampaignMembers members, GameMapRepository maps,
                           FogService fog, LightService lights,
                           CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
                           CampaignSkills campaignSkills, CampaignGears campaignGears, DiceRolls diceRolls,
                           SheetLayouts sheetLayouts, BoardCaches caches, FightLog fightLog,
-                          HandoutCommands handouts, TableSignals signals, SafetyCards safetyCards) {
+                          HandoutCommands handouts, TableSignals signals, SafetyCards safetyCards,
+                          ClockCommands clocks) {
         this.sessions = sessions;
+        this.clocks = clocks;
         this.signals = signals;
         this.safetyCards = safetyCards;
         this.handouts = handouts;
@@ -116,7 +119,8 @@ public class BoardSnapshots {
                 session.getRules().resources(),
                 session.getRules().rests(),
                 signals.of(sessionId),
-                safetyCards.visibleTo(actor, sessionId));
+                safetyCards.visibleTo(actor, sessionId),
+                clocks.visibleTo(actor, sessionId, asPlayers));
     }
 
     /**

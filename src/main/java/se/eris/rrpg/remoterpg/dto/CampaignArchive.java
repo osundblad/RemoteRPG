@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import se.eris.rrpg.remoterpg.domain.ClockKind;
 import se.eris.rrpg.remoterpg.domain.SquareScale;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
 import se.eris.rrpg.remoterpg.domain.Combat;
@@ -58,6 +59,7 @@ import java.util.UUID;
  * missing (none) from archives made before it. {@code resources} are what the sheets spend and get back and
  * {@code rests} the rests that bring them back, both missing (none, and the one rest "Rest") from archives made before
  * resources. {@code safetyCard} is whether everybody has the safety card, missing (on) from archives made before it.
+ * {@code clocks} are the campaign's clocks, missing (none) from archives made before clocks.
  */
 public record CampaignArchive(
         int formatVersion,
@@ -93,7 +95,8 @@ public record CampaignArchive(
         List<CreatureEntry> creatures,
         List<Resource> resources,
         List<Rest> rests,
-        Boolean safetyCard) {
+        Boolean safetyCard,
+        List<ClockEntry> clocks) {
 
     public static final int FORMAT_VERSION = 1;
 
@@ -357,6 +360,14 @@ public record CampaignArchive(
      */
     public record HandoutEntry(String title, String playerText, String gmText, UUID imageId, boolean revealed,
                                boolean toAll, Instant shownAt, Instant createdAt, Instant recapOf) {
+    }
+
+    /**
+     * A clock: its name, how many segments it has and how many are filled, its kind, and whether the players see it,
+     * it is on the board, and the players may fill it.
+     */
+    public record ClockEntry(String name, int segments, int filled, ClockKind kind, boolean shown, boolean pinned,
+                             boolean playersFill, Instant createdAt) {
     }
 
     /**

@@ -4,6 +4,7 @@ import {
   CampaignEvent,
   MapContentEvent,
   BoardSnapshot,
+  Clock,
   Floor,
   Handout,
   MapInfo,
@@ -95,6 +96,8 @@ const CAMPAIGN_TYPES: Record<CampaignEvent['type'], true> = {
   HANDOUT_UPDATED: true,
   HANDOUT_OPENED: true,
   HANDOUT_REMOVED: true,
+  CLOCK_UPDATED: true,
+  CLOCK_REMOVED: true,
   PARTICIPANT_JOINED: true,
   PARTICIPANT_CONNECTED: true,
   PARTICIPANT_DISCONNECTED: true,
@@ -228,6 +231,10 @@ function applyCampaignEvent(state: BoardState, event: CampaignEvent): BoardState
         ...state,
         handouts: (state.handouts ?? []).filter((h) => h.id !== event.handoutId),
       };
+    case 'CLOCK_UPDATED':
+      return { ...state, clocks: upsert<Clock>(state.clocks ?? [], event.clock) };
+    case 'CLOCK_REMOVED':
+      return { ...state, clocks: (state.clocks ?? []).filter((c) => c.id !== event.clockId) };
     case 'PARTICIPANT_JOINED':
       return {
         ...state,

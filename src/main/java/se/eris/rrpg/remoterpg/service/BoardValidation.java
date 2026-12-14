@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import se.eris.rrpg.remoterpg.domain.Clock;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.SquareScale;
@@ -94,6 +95,9 @@ public final class BoardValidation {
 
     /** The most handouts a campaign can have. */
     public static final int MAX_HANDOUTS_PER_CAMPAIGN = 200;
+
+    /** The most clocks a campaign can have. */
+    public static final int MAX_CLOCKS_PER_CAMPAIGN = 100;
 
     static final int MAX_OBJECTS_PER_MAP = 500;
 
@@ -256,6 +260,27 @@ public final class BoardValidation {
             throw Errors.badRequest("Handout text is too long");
         }
         return value;
+    }
+
+    /** A clock's name, trimmed: "Clock" when blank, at most as long as a note's title. */
+    static String clockName(String name) {
+        String trimmed = name == null ? "" : name.trim();
+        if (trimmed.isEmpty()) {
+            trimmed = "Clock";
+        }
+        if (trimmed.length() > MAX_NOTE_TITLE) {
+            throw Errors.badRequest("Clock name must be at most " + MAX_NOTE_TITLE + " characters");
+        }
+        return trimmed;
+    }
+
+    /** How many segments a clock is cut into: from {@link Clock#MIN_SEGMENTS} to {@link Clock#MAX_SEGMENTS}. */
+    static int clockSegments(int segments) {
+        if (segments < Clock.MIN_SEGMENTS || segments > Clock.MAX_SEGMENTS) {
+            throw Errors.badRequest("A clock has from " + Clock.MIN_SEGMENTS + " to " + Clock.MAX_SEGMENTS
+                    + " segments");
+        }
+        return segments;
     }
 
     static String objectName(String name) {

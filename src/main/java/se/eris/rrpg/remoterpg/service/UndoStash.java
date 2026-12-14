@@ -43,7 +43,7 @@ import java.util.function.Consumer;
 public class UndoStash {
 
     /**
-     * Deleted things of one undo id, all on one map of one campaign (or on none: handouts), deleted by one participant. The lists are filled
+     * Deleted things of one undo id, all on one map of one campaign (or on none: handouts, clocks), deleted by one participant. The lists are filled
      * by the deletion after {@link #entry} has handed it out, outside this stash's lock, while {@link #trim} measures
      * every entry for any campaign's deletion or the sweep: so they are lists that may be read while they grow (a copy
      * is made for each addition, and deletions add a few things at a time).
@@ -67,6 +67,8 @@ public class UndoStash {
         final List<UUID> addedWalls = new CopyOnWriteArrayList<>();
         /** Handouts, which are on no map: kept on their own, with no map. */
         final List<Handout> handouts = new CopyOnWriteArrayList<>();
+        /** Clocks, which are on no map either. */
+        final List<se.eris.rrpg.remoterpg.domain.Clock> clocks = new CopyOnWriteArrayList<>();
 
         Deleted(UUID sessionId, UUID mapId, UUID actorId, Instant at) {
             this.sessionId = sessionId;
@@ -104,6 +106,9 @@ public class UndoStash {
                 size += 200 + length(handout.getTitle()) + length(handout.getPlayerText())
                         + length(handout.getGmText()) + 40L * handout.getPlayers().size();
             }
+            for (se.eris.rrpg.remoterpg.domain.Clock clock : clocks) {
+                size += 200 + length(clock.getName());
+            }
             return size + 300L * objects.size() + 100L * walls.size() + 50L * addedWalls.size()
                     + 50L * addedStrokes.size();
         }
@@ -116,7 +121,7 @@ public class UndoStash {
         boolean isEmpty() {
             return tokens.isEmpty() && sheets.isEmpty() && objects.isEmpty() && floors.isEmpty() && notes.isEmpty()
                     && strokes.isEmpty() && addedStrokes.isEmpty() && walls.isEmpty() && addedWalls.isEmpty()
-                    && handouts.isEmpty();
+                    && handouts.isEmpty() && clocks.isEmpty();
         }
     }
 

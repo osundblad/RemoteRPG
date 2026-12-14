@@ -34,6 +34,8 @@ import java.util.UUID;
  * nothing of after the change (a found secret door hidden again) is gone for them.
  * {@code handout} is a handout as the GM has it, or as one player gets it, and {@code handoutId} one deleted: those go to
  * the GM topic, and to the players they concern only {@code privately}, which is never sent itself.
+ * {@code clock} is a clock made or changed and {@code clockId} one deleted; the players get only shown ones, and lose one
+ * hidden from them or deleted that they knew ({@code playersKnew}).
  * {@code signals} are who said they are away and whose hands are up, and {@code safetyCard} a safety card played or
  * got, which never says who played it.
  */
@@ -54,7 +56,7 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                          String sessionName, SheetLayoutNode sheetLayout,
                          SheetLayoutNode sheetPanelLayout, HandoutDto handout, UUID handoutId,
                          List<Resource> resources, List<Rest> rests, TableSignalsDto signals,
-                         SafetyCardDto safetyCard,
+                         SafetyCardDto safetyCard, ClockDto clock, UUID clockId,
                          @JsonIgnore boolean playersKnew, @JsonIgnore List<Private> privately) {
 
     /**
@@ -166,6 +168,16 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
     /** Rolls or fights of the campaign's logs were deleted or put back; everybody's client asks for them again. */
     public static BoardEvent logsChanged() {
         return of(EventType.LOGS_CHANGED, null).build();
+    }
+
+    /** A clock made or changed; {@code playersKnew} whether it was shown before, so players lose one now hidden. */
+    public static BoardEvent clockUpdated(ClockDto clock, boolean playersKnew) {
+        return of(EventType.CLOCK_UPDATED, null).clock(clock).playersKnew(playersKnew).build();
+    }
+
+    /** A clock deleted; {@code playersKnew} whether it was shown, so the players lose it too. */
+    public static BoardEvent clockRemoved(UUID clockId, boolean playersKnew) {
+        return of(EventType.CLOCK_REMOVED, null).clockId(clockId).playersKnew(playersKnew).build();
     }
 
     /** A handout deleted, or no longer one the player may read; {@code privately} for the players who could. */

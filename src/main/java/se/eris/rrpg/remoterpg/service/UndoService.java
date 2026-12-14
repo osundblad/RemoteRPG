@@ -38,7 +38,7 @@ import java.util.stream.Collectors;
 
 /**
  * Putting back what someone deleted (see {@link UndoStash}): tokens, objects, floors, notes, walls and drawings, and
- * handouts, which are on no map.
+ * handouts and clocks, which are on no map.
  */
 @Service
 @Transactional
@@ -62,15 +62,18 @@ public class UndoService {
     private final PlayState state;
     private final MapRoom room;
     private final HandoutCommands handouts;
+    private final ClockCommands clocks;
 
     public UndoService(BoardAccess access, TokenRepository tokens, StrokeRepository strokes,
                        WallRepository walls, NoteRepository notes,
                        MapObjectRepository objects, MapFloorRepository floors, FogService fog,
                        CharacterSheets sheets,
                        CampaignStateRepository states, ParticipantRepository participants, UndoStash undo,
-                       TokenCache tokenCache, PlayState state, MapRoom room, HandoutCommands handouts) {
+                       TokenCache tokenCache, PlayState state, MapRoom room, HandoutCommands handouts,
+                       ClockCommands clocks) {
         this.tokenCache = tokenCache;
         this.handouts = handouts;
+        this.clocks = clocks;
         this.room = room;
         this.state = state;
         this.access = access;
@@ -105,8 +108,9 @@ public class UndoService {
         UndoStash.Deleted kept = undo.peek(cmd.undoId(), sessionId, actor.participantId());
         UUID mapId = kept.mapId();
         if (mapId == null) {
-            // Handouts are on no map: the GM puts them back, while the campaign has room for them.
-            List<BoardEvent> events = handouts.putBack(actor, sessionId, kept.handouts);
+            // Handouts and clocks are on no map: the GM puts them back, while the campaign has room for them.
+            List<BoardEvent> events = new ArrayList<>(handouts.putBack(actor, sessionId, kept.handouts));
+            events.addAll(clocks.putBack(actor, sessionId, kept.clocks));
             forgetOnceSaved(cmd.undoId(), kept);
             return events;
         }

@@ -15,7 +15,16 @@ import {
   withObjectPlacement,
   withTokenPosition,
 } from './board-state';
-import { BoardEvent, CharacterSheet, MapObject, MapState, Note, Roll, Token } from './models';
+import {
+  BoardEvent,
+  CharacterSheet,
+  Clock,
+  MapObject,
+  MapState,
+  Note,
+  Roll,
+  Token,
+} from './models';
 
 const token: Token = {
   id: 't1',
@@ -141,6 +150,31 @@ function event(partial: Partial<BoardEvent>): BoardEvent {
 }
 
 describe('applyEvent', () => {
+  it('adds or changes a clock in place, and takes a removed one away', () => {
+    const guards: Clock = {
+      id: 'g',
+      name: 'Guards alerted',
+      segments: 6,
+      filled: 2,
+      kind: 'DANGER',
+      shown: true,
+      pinned: false,
+      playersFill: false,
+    };
+    const ritual: Clock = { ...guards, id: 'r', name: 'Ritual', kind: 'PROGRESS' };
+    const updated = (clock: Clock) => event({ type: 'CLOCK_UPDATED', clock, mapId: null });
+
+    let state = applyEvent(applyEvent(empty, updated(guards)), updated(ritual));
+    state = applyEvent(state, updated({ ...guards, filled: 3 }));
+    expect(state.clocks?.map((c) => [c.id, c.filled])).toEqual([
+      ['g', 3],
+      ['r', 2],
+    ]);
+
+    state = applyEvent(state, event({ type: 'CLOCK_REMOVED', clockId: 'g', mapId: null }));
+    expect(state.clocks?.map((c) => c.id)).toEqual(['r']);
+  });
+
   it('adds a token only once, even when replayed', () => {
     const added = event({ type: 'TOKEN_ADDED', token });
     const state = applyEvent(applyEvent(empty, added), added);

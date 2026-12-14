@@ -11,6 +11,7 @@ import {
   Token,
   Wall,
 } from './board';
+import { Clock } from './clocks';
 import { Handout } from './handouts';
 import { Resource, Rest } from './resources';
 import { Roll } from './rolls';
@@ -80,6 +81,11 @@ export interface BoardSnapshot {
    * The safety cards open: every one no GM got yet for a GM, those played a moment ago for a player (missing: none).
    */
   safetyCards?: SafetyCard[];
+  /**
+   * The campaign's clocks the viewer may see, in the order they were made: all of them for the GM, the shown ones for
+   * a player (missing: none).
+   */
+  clocks?: Clock[];
 }
 
 /** Someone pointed at a spot on a map. With {@code pull} (GM only) everybody's view jumps there. */
@@ -367,6 +373,16 @@ export interface HandoutEvent extends EventOf<'HANDOUT_UPDATED' | 'HANDOUT_OPENE
   handout: Handout;
 }
 
+/** A clock made or changed: as it is now. A player gets only shown ones. */
+export interface ClockEvent extends EventOf<'CLOCK_UPDATED'> {
+  clock: Clock;
+}
+
+/** A clock deleted, or (for a player) hidden from them. */
+export interface ClockRemoved extends EventOf<'CLOCK_REMOVED'> {
+  clockId: string;
+}
+
 /** A handout deleted, or (for a player) no longer one they may read. */
 export interface HandoutRemoved extends EventOf<'HANDOUT_REMOVED'> {
   handoutId: string;
@@ -426,6 +442,8 @@ export type CampaignEvent =
   | SheetLayoutChanged
   | HandoutEvent
   | HandoutRemoved
+  | ClockEvent
+  | ClockRemoved
   | ParticipantEvent
   | SignalsChanged;
 
