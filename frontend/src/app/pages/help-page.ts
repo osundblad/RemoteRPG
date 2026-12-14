@@ -192,7 +192,10 @@ export class HelpPage {
       if (!nav || !entry || !this.wide()) {
         return;
       }
-      const top = entry.offsetTop - nav.offsetTop;
+      // Where the entry is in the scrolled list, from where both are on screen: offsetTop would count from the
+      // sticky sidebar, and the sidebar's own from the top of the page, as far down as the page is scrolled.
+      const top =
+        entry.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop;
       const margin = nav.clientHeight / 4;
       if (
         top < nav.scrollTop + margin ||
