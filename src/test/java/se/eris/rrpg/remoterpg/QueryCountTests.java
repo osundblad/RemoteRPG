@@ -4,6 +4,7 @@ import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.core.context.SecurityContextImpl;
@@ -12,6 +13,7 @@ import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -45,6 +47,8 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
@@ -89,6 +93,9 @@ class QueryCountTests {
     CampaignMembers members;
     @Autowired
     MockMvc mvc;
+    @Autowired
+    @Qualifier("taskScheduler")
+    ThreadPoolTaskScheduler scheduledTasks;
 
     UUID sessionId;
     UUID mapId;
@@ -114,6 +121,25 @@ class QueryCountTests {
     @Test
     void theCleanupOfExpiredSessionsIsOffWhereSqlIsCounted() {
         assertThat(httpSessions).extracting("taskScheduler").isNull();
+    }
+
+    /**
+     * The session reminders read the planned sessions every minute on the scheduled tasks' thread: what they read
+     * there is not the test's, however the timing falls. The same read on the test's own thread is counted.
+     */
+    @Test
+    void whatTheScheduledTasksReadIsNotCounted() throws Exception {
+        sql.clear();
+
+        CompletableFuture.runAsync(() -> transaction.execute(_ -> appUsers.count()), scheduledTasks)
+                .get(10, TimeUnit.SECONDS);
+
+        assertThat(sql.statements()).isEmpty();
+        assertThat(sql.connections()).isZero();
+
+        transaction.execute(_ -> appUsers.count());
+
+        assertThat(sql.statements()).singleElement().asString().contains("app_user");
     }
 
     @Test
