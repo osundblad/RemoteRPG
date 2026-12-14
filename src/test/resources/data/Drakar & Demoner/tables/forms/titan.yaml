@@ -1,0 +1,71 @@
+type: NPC
+name: Titan
+size: 4
+description: |
+  **Stenfolk** – Monsterbok II, s. 44
+
+  - Hemvist: 5B · Vanlighet: Mycket sällsynt · Antal: 1
+  - Förflyttning: L24 · Naturligt skydd: 2 poängs hud
+  - Anfall: 2 Nävar (1T3), 1 Spark (1T6), Ett närstridsvapen
+  - Förmågor: kan en eller flera magiskolor (oftast mentalism) upp till skolvärde 20; långsvärd och stor rundsköld; lever upp till 1000 år
+  - Skadebonus: +3T6
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde
+stats:
+  STY: ${sty=4D6+46}
+  SMI: ${smi=3D6+1}
+  FYS: ${fys=3D6+5}
+  STO: ${sto=4D6+54}
+  INT: ${3D6+7}
+  PSY: ${3D6+13}
+  KAR: ${3D6}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 12
+  # Tjuvfärdigheter
+  Smyga: 4
+  Smyga Osedd:
+  Gömma Sig: 1
+  # Vapen
+  Nävar: 5
+  Spark: 5
+  Närstridsvapen: 6
+  # Övrigt
+  Mentalism: 20
+  Annan magiskola: 10
+  Klättra: 6
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 2
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 2
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 2
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap: 2
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap: 2
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap: 2
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 2
+weapons:
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }

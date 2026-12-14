@@ -1,0 +1,68 @@
+type: NPC
+name: Stenbitare
+size: 2
+description: |
+  **Stenfolk** – Monsterbok II, s. 43
+
+  - Hemvist: 8B · Vanlighet: Mycket sällsynt · Antal: 2-10
+  - Förflyttning: L6 · Naturligt skydd: 12 poängs hud
+  - Anfall: 2 Nävar (1T8), 1 Spark (1T6)
+  - Förmågor: gräver i urberg med händerna och äter sten; perfekt mörkersyn men mycket suddig syn i solljus; dålig hörsel; ser illa åt sidorna
+  - Skadebonus: +2T6
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde
+stats:
+  STY: ${sty=4D6+22}
+  SMI: ${smi=1D4+2}
+  FYS: ${fys=3D6+8}
+  STO: ${sto=3D6+14}
+  INT: ${3D6}
+  PSY: ${3D6}
+  KAR: ${1D3+1}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 2
+  # Tjuvfärdigheter
+  Smyga:
+  Smyga Osedd:
+  Gömma Sig: 8
+  # Vapen
+  Nävar: 11
+  Spark: 5
+  # Övrigt
+  Klättra: 4
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 12
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 12
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 12
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap: 12
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap: 12
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap: 12
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 12
+weapons:
+  Nävar: { damage: 1T8, skill: Nävar, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }

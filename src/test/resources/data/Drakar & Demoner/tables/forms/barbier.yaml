@@ -1,0 +1,71 @@
+type: NPC
+name: Barbier
+description: |
+  **Människokulturer i Ereb Altor** – Monsterbok II, s. 11
+
+  - Förflyttning: L10 · Naturligt skydd: Inget
+  - Anfall: 2 Nävar (1T3), 1 Spark (1T6)
+  - Förmågor: höglandsnomader, skickliga ryttare, ofta lasso; rädda för magi
+  - Typiska färdigheter (utan FV): Båge & spjut, Rida, Boskapsdrivning, Hantverk (läderarbeten, bensmycken, ädelmetallsmide), Värdera (skinn, pälsverk, vapen, metaller, spannmål)
+  - Nävar, spark och förflyttning gäller alla människokulturer (s. 10); grundegenskaper som inte står i boxen är 3T6 (11) enligt kapitlets inledning (s. 3)
+stats:
+  STY: ${sty=3D6+2}
+  SMI: ${smi=2D6+3}
+  FYS: ${fys=3D6}
+  STO: ${sto=2D6+4}
+  INT: ${3D6}
+  PSY: ${3D6}
+  KAR: ${3D6}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara:
+  # Tjuvfärdigheter
+  Smyga:
+  Smyga Osedd:
+  Gömma Sig:
+  # Vapen
+  Nävar: 5
+  Spark: 5
+  Båge:
+  Spjut:
+  # Övrigt
+  Rida:
+  Boskapsdrivning:
+  Hantverk:
+  Värdera:
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap:
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+weapons:
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }

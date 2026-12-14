@@ -1,0 +1,69 @@
+type: NPC
+name: Rese
+size: 2
+description: |
+  **Svartfolk** – Monsterbok II, s. 49
+
+  - Hemvist: 2, 3, 5, 8 · Vanlighet: Sällsynt · Antal: 1–2
+  - Förflyttning: L10 · Naturligt skydd: 1 poängs hud
+  - Anfall: 2 Nävar (1T3), 1 Spark (1T6)
+  - Skadebonus: +1T10
+  - Förmågor: begränsad mörkersyn (som människa med fackla); ingen nedsatt syn i dagsljus men undviker starkt solsken; kan aldrig lära sig magi
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde
+stats:
+  STY: ${sty=4D6+21}
+  SMI: ${smi=2D6+3}
+  FYS: ${fys=3D6+2}
+  STO: ${sto=3D6+12}
+  INT: ${2D6}
+  PSY: ${3D6}
+  KAR: ${1D4+2}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 3
+  # Tjuvfärdigheter
+  Smyga:
+  Smyga Osedd:
+  Gömma Sig: 2
+  # Vapen
+  Nävar: 9
+  Spark: 9
+  Närstridsvapen: 5
+  # Övrigt
+  Klättra: 3
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 1
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 1
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 1
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap: 1
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap: 1
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap: 1
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 1
+weapons:
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }

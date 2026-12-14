@@ -1,0 +1,70 @@
+type: NPC
+name: Vargman
+description: |
+  **Djurfolk** – Monsterbok II, s. 62
+
+  - Hemvist: 2, 5, B · Vanlighet: Sällsynt · Antal: Varierar
+  - Förflyttning: L10 · Naturligt skydd: 1 poäng skinn
+  - Anfall: 2 Nävar (1T3), 1 Spark (1T6), 1 Bett (1T8)
+  - Förmågor: tar dubbel skada av all eld
+stats:
+  STY: ${sty=4D6}
+  SMI: ${smi=2D6+9}
+  FYS: ${fys=3D6+3}
+  STO: ${sto=3D6}
+  INT: ${3D6}
+  PSY: ${3D6}
+  KAR: ${2D6+2}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 16
+  # Tjuvfärdigheter
+  Smyga: 8
+  Smyga Osedd:
+  Gömma Sig: 8
+  # Vapen
+  Nävar: 5
+  Spark: 5
+  Bett: 5
+  Närstridsvapen: 4
+  Avståndsvapen: 6
+  # Övrigt
+  Klättra: 4
+  Spåra: 14
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 1
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 1
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 1
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap: 1
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap: 1
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap: 1
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 1
+weapons:
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }
+  Bett: { damage: 1T8, skill: Bett, type: melee }

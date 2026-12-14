@@ -1,0 +1,69 @@
+type: NPC
+name: Jätte
+size: 3
+description: |
+  **Stenfolk** – Monsterbok II, s. 42
+
+  - Hemvist: Överallt, G · Vanlighet: Sällsynt · Antal: 1-10
+  - Förflyttning: L18 · Naturligt skydd: 1 poäng skinn
+  - Anfall: 2 Nävar (1T3), 1 Spark (1T6), Ett närstridsvapen
+  - Förmågor: inga särskilda; slåss gärna med trädstammar som tvåhandsklubbor
+  - Skadebonus: +4T6
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde
+stats:
+  STY: ${sty=4D6+46}
+  SMI: ${smi=3D6}
+  FYS: ${fys=3D6+11}
+  STO: ${sto=4D6+46}
+  INT: ${2D6+3}
+  PSY: ${3D6}
+  KAR: ${2D6+2}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 5
+  # Tjuvfärdigheter
+  Smyga:
+  Smyga Osedd:
+  Gömma Sig:
+  # Vapen
+  Nävar: 5
+  Spark: 5
+  Närstridsvapen: 6
+  # Övrigt
+  Klättra: 2
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 1
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 1
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 1
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap: 1
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap: 1
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap: 1
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 1
+weapons:
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }

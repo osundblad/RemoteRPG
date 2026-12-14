@@ -1,0 +1,69 @@
+type: NPC
+name: Svartalf
+description: |
+  **Svartfolk** – Monsterbok II, s. 50
+
+  - Hemvist: 3, 5, 8 · Vanlighet: Ovanlig · Antal: Varierar
+  - Förflyttning: L10 · Naturligt skydd: Inget
+  - Anfall: 2 Nävar (1T3), 1 Spark (1T6)
+  - Förmågor: ser perfekt utomhus nattetid; ögonen tål inte starkt solsken; kan aldrig lära sig magi
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde
+stats:
+  STY: ${sty=2D6+2}
+  SMI: ${smi=3D6}
+  FYS: ${fys=3D6}
+  STO: ${sto=2D6}
+  INT: ${2D6+2}
+  PSY: ${3D6}
+  KAR: ${2D6}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 9
+  # Tjuvfärdigheter
+  Smyga: 7
+  Smyga Osedd:
+  Gömma Sig: 7
+  # Vapen
+  Nävar: 4
+  Spark: 4
+  Närstridsvapen: 4
+  Avståndsvapen: 5
+  # Övrigt
+  Klättra: 5
+  Rida: 4
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap:
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+weapons:
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }

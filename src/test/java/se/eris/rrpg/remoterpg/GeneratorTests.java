@@ -45,7 +45,13 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.stream.Stream;
 import java.util.zip.ZipInputStream;
@@ -928,13 +934,7 @@ class GeneratorTests {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"Drakar & Demoner", "RuneQuest"})
     void theBundledSystemsRoll(String system) throws Exception {
-        Map<String, byte[]> files = new LinkedHashMap<>();
-        try (Stream<Path> walk = Files.walk(DATA.resolve(system, "tables"))) {
-            for (Path file : walk.filter(Files::isRegularFile).filter(f -> !f.getFileName().toString().startsWith("."))
-                    .toList()) {
-                files.put(file.getFileName().toString(), Files.readAllBytes(file));
-            }
-        }
+        Map<String, byte[]> files = bundledTables(system);
         GeneratorProjectDto p = project(system, false);
 
         GeneratorUploadResult result = generator.upload(aliceGm, alice, p.id(), files, false);
@@ -948,6 +948,67 @@ class GeneratorTests {
                     .hasSize(10)
                     .allSatisfy(text -> assertThat(text).doesNotContain("$[").doesNotContain("${"));
         }
+    }
+
+    /**
+     * Drakar & Demoner's humanoids (the forms with the seven humanoid hit locations: the orcs and the creatures of
+     * Monsterbok II) roll their hit points from FYS and STO as the orc forms do: the total is (FYS + STO) / 2 rounded
+     * up, and each location the smaller of a quarter of it (rounded down) and a fifth (rounded up), plus 3 for the
+     * chest, 1 for an arm and 2 for the others.
+     */
+    @Test
+    void theBundledHumanoidsRollTheirHitPointsFromFysAndSto() throws Exception {
+        GeneratorProjectDto p = project("Humanoids", false);
+        assertThat(generator.upload(aliceGm, alice, p.id(), bundledTables("Drakar & Demoner"), false).errors()).isEmpty();
+        Map<String, Integer> plus = Map.of("Höger ben", 2, "Vänster ben", 2, "Mage", 2, "Bröstkorg", 3,
+                "Höger arm", 1, "Vänster arm", 1, "Huvud", 2);
+        Set<String> humanoids = new TreeSet<>();
+
+        for (GeneratorFormSummaryDto summary : generator.forms(aliceGm, alice, p.id())) {
+            for (String sheet : rolls.rollForm(aliceGm, alice, p.id(), summary.name(), new GeneratorFormRollRequest(20))) {
+                Map<String, Integer> locations = new TreeMap<>();
+                HIT_LOCATION.matcher(sheet).results()
+                        .forEach(m -> locations.put(m.group(1), Integer.parseInt(m.group(2))));
+                if (!locations.keySet().equals(plus.keySet())) {
+                    continue;
+                }
+                humanoids.add(summary.name());
+                int fys = sheetNumber(sheet, "FYS");
+                int sto = sheetNumber(sheet, "STO");
+                int total = sheetNumber(sheet, "total");
+                int each = Math.min(total / 4, (total + 4) / 5);
+
+                assertThat(total).as("%s: the total of FYS %d and STO %d", summary.name(), fys, sto)
+                        .isEqualTo((fys + sto + 1) / 2);
+                assertThat(locations).as("%s: the locations of %d hit points", summary.name(), total)
+                        .isEqualTo(plus.entrySet().stream()
+                                .collect(Collectors.toMap(Map.Entry::getKey, e -> each + e.getValue())));
+            }
+        }
+
+        assertThat(humanoids).hasSize(58).contains("orch normal.yaml", "orch ledare.yaml", "dvärg.yaml", "titan.yaml");
+    }
+
+    /** A hit location of a filled-in sheet: its name (group 1) and hit points (group 2). */
+    private static final Pattern HIT_LOCATION = Pattern.compile("^ {6}name: (.+)\\n {6}hp: (\\d+)$", Pattern.MULTILINE);
+
+    /** The number a filled-in sheet gives {@code key} at the second level, as {@code FYS} under stats. */
+    private static int sheetNumber(String sheet, String key) {
+        Matcher matcher = Pattern.compile("^ {2}" + key + ": (\\d+)$", Pattern.MULTILINE).matcher(sheet);
+        assertThat(matcher.find()).as("%s in %s", key, sheet).isTrue();
+        return Integer.parseInt(matcher.group(1));
+    }
+
+    /** The files of a system's tables folder in the test copies (its forms folder too), by their names. */
+    private static Map<String, byte[]> bundledTables(String system) throws Exception {
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        try (Stream<Path> walk = Files.walk(DATA.resolve(system, "tables"))) {
+            for (Path file : walk.filter(Files::isRegularFile).filter(f -> !f.getFileName().toString().startsWith("."))
+                    .toList()) {
+                files.put(file.getFileName().toString(), Files.readAllBytes(file));
+            }
+        }
+        return files;
     }
 
     @Test
