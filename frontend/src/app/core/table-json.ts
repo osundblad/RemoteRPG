@@ -100,6 +100,7 @@ function tableShapeError(value: unknown, what: string): string | null {
     textError(value, 'type') ??
     textError(value, 'value') ??
     textListError(value, 'parameters') ??
+    textListError(value, 'labels') ??
     attributesError(value);
   if (tableError) {
     return `${named}: ${tableError}`;

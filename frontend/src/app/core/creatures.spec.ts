@@ -137,6 +137,39 @@ describe('creatures', () => {
     ]);
   });
 
+  it("find creatures and forms by their form's labels, and with label: only those carrying one", () => {
+    const library = [
+      creature('Halvalv', 'c1', { form: 'type: NPC\nlabels: [Människor, Älvfolk]\n' }),
+      creature('Vätte', 'c2', { form: 'type: NPC\nlabels: [Svartfolk]\n' }),
+    ];
+    expect(creatureChoices(library, 'människa')).toEqual([
+      { item: library[0], rank: 1, line: 'Label: Människor' },
+    ]);
+    // Where the field is also a name, label: is a word like any.
+    expect(creatureChoices(library, 'label:svartfolk')).toEqual([]);
+    expect(
+      creatureChoices(library, 'label:svartfolk', [], { operators: true }).map((c) => c.item.name),
+    ).toEqual(['Vätte']);
+
+    const forms = npcForms([
+      {
+        id: 'p1',
+        name: 'Monsterbok',
+        tables: [],
+        forms: [
+          { name: 'vätte.yaml', content: 'type: NPC\nname: Vätte\nlabels: [Svartfolk]\n' },
+          { name: 'troll.yaml', content: 'type: NPC\nname: Troll\nlabels: [Stenfolk]\n' },
+        ],
+      },
+    ]);
+    expect(formChoices(forms, 'svartfolk').map((f) => [f.item.label, f.line])).toEqual([
+      ['vätte', 'Label: Svartfolk'],
+    ]);
+    expect(
+      formChoices(forms, 'label:stenfolk', { operators: true }).map((f) => f.item.label),
+    ).toEqual(['troll']);
+  });
+
   describe('spread', () => {
     const context: SpreadContext = { stats, hitPoints, fields: [] };
 

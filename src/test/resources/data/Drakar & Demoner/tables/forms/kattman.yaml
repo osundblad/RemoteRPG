@@ -1,5 +1,6 @@
 type: NPC
 name: Kattman
+labels: [Djurfolk]
 description: |
   **Djurfolk** – Monsterbok II, s. 57
 

@@ -1,5 +1,6 @@
 type: NPC
 name: Cyklop
+labels: [Stenfolk]
 size: 3
 description: |
   **Stenfolk** – Monsterbok II, s. 39

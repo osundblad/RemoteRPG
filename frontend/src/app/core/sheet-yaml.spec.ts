@@ -109,6 +109,16 @@ describe('sheet files', () => {
     });
   });
 
+  it("read a creature form's labels as no part of its sheet, nor as left out", () => {
+    expect(sheetFromYaml('name: Pip\nlabels: [Djurfolk]\nstats:\n  STR: 13\n')).toMatchObject({
+      ok: true,
+      name: 'Pip',
+      ignored: [],
+    });
+    const read = sheetFromYaml('name: Pip\nlabels: [Djurfolk]\n');
+    expect(read.ok && 'labels' in read.sheet).toBe(false);
+  });
+
   it('read an empty description as none, and a file without one as keeping it', () => {
     expect(sheetFromYaml('description:\n')).toMatchObject({ ok: true, sheet: { description: '' } });
     expect(sheetFromYaml('description: "  Old  "\n')).toMatchObject({

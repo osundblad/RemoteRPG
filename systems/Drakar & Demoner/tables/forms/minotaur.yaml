@@ -1,5 +1,6 @@
 type: NPC
 name: Minotaur
+labels: [Djurfolk]
 size: 2
 description: |
   **Djurfolk** – Monsterbok II, s. 59

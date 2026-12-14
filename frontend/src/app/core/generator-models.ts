@@ -67,6 +67,8 @@ export type TableType = 'weight' | 'range';
  */
 export interface RandomTable {
   name: string;
+  /** What the table is (Fällor, Skatter), for finding it among the project's tables and forms; only a project's own tables have them. */
+  labels?: string[];
   type?: TableType;
   /** The name of the variable a range table looks up, e.g. {@code STO} ({@code $STO} reads the same; missing: {@code value}). */
   value?: string;
@@ -155,6 +157,8 @@ export interface GeneratorFormSummary {
 export interface GeneratorSearchTexts {
   tables: Record<string, string>;
   forms: Record<string, string>;
+  /** The labels of the tables that have some (a form's are in its text). */
+  tableLabels?: Record<string, string[]>;
 }
 
 /**

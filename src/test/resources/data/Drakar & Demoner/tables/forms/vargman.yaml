@@ -1,5 +1,6 @@
 type: NPC
 name: Vargman
+labels: [Djurfolk]
 description: |
   **Djurfolk** – Monsterbok II, s. 62
 

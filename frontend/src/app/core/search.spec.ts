@@ -27,6 +27,58 @@ const items: Item[] = [
 const names = (typed: string) => search(items, typed, fields).map((f) => f.item.name);
 
 describe('search', () => {
+  describe('by labels', () => {
+    interface Labelled {
+      name: string;
+      labels: string[];
+      text?: string;
+    }
+    const labelled: Labelled[] = [
+      { name: 'Halvalv', labels: ['Människor', 'Älvfolk'] },
+      { name: 'Halvlängdsman', labels: ['Människor'] },
+      { name: 'Halvorch', labels: ['Humanoider', 'Människor', 'Svartfolk'] },
+      { name: 'Dvärg', labels: ['Stenfolk'], text: 'ser lika långt som en människa med fackla' },
+      { name: 'Vätte', labels: ['Svartfolk'] },
+    ];
+    const byLabels: SearchFields<Labelled> = {
+      title: (i) => i.name,
+      names: (i) => [i.name],
+      labels: (i) => i.labels,
+      text: (i) => i.text,
+    };
+    const find = (typed: string, operators = true) =>
+      search(labelled, typed, byLabels, { operators }).map((f) => [f.item.name, f.rank, f.line]);
+
+    it('finds a word in a label as in a name, after a name starting with it, saying which label', () => {
+      expect(find('människa')).toEqual([
+        ['Halvalv', 1, 'Label: Människor'],
+        ['Halvlängdsman', 1, 'Label: Människor'],
+        ['Halvorch', 1, 'Label: Människor'],
+        ['Dvärg', 2, 'ser lika långt som en människa med fackla'],
+      ]);
+      expect(find('vätte svart')).toEqual([['Vätte', 1, 'Label: Svartfolk']]);
+    });
+
+    it('keeps only the items carrying every label asked for, and searches the other words among them', () => {
+      expect(find('label:människa halv')).toEqual([
+        ['Halvalv', 0, null],
+        ['Halvlängdsman', 0, null],
+        ['Halvorch', 0, null],
+      ]);
+      expect(find('label:människa label:svartfolk')).toEqual([['Halvorch', 0, null]]);
+      expect(find('label:Stenfolk människa')).toEqual([
+        ['Dvärg', 2, 'ser lika långt som en människa med fackla'],
+      ]);
+      expect(find('label:troll')).toEqual([]);
+      // label: with no label yet asks for none.
+      expect(find('label: vätte')).toEqual([['Vätte', 0, null]]);
+    });
+
+    it('reads label: as a word where the field is a name too', () => {
+      expect(find('label:svartfolk', false)).toEqual([]);
+    });
+  });
+
   it('finds a word anywhere in a name, ignoring case, those starting with it first', () => {
     expect(names('ALV')).toEqual(['Alvdrottning', 'Blodsalv', 'Halvorch']);
   });

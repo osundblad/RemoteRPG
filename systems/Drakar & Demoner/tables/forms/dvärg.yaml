@@ -1,5 +1,6 @@
 type: NPC
 name: Dvärg
+labels: [Stenfolk]
 description: |
   **Stenfolk** – Monsterbok II, s. 40
 

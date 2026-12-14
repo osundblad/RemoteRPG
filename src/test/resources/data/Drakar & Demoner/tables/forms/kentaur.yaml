@@ -1,5 +1,6 @@
 type: NPC
 name: Kentaur
+labels: [Djurfolk]
 size: 2
 description: |
   **Djurfolk** – Monsterbok II, s. 58
