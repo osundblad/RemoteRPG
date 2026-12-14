@@ -4,6 +4,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -988,10 +990,10 @@ class GeneratorTests {
     }
 
     /**
-     * Drakar & Demoner's humanoids (the forms with the seven humanoid hit locations: the creatures of Monsterbok II)
-     * roll their hit points from FYS and STO as the Orch does: the total is (FYS + STO) / 2 rounded
-     * up, and each location the smaller of a quarter of it (rounded down) and a fifth (rounded up), plus 3 for the
-     * chest, 1 for an arm and 2 for the others.
+     * Drakar & Demoner's humanoids (the forms with the seven humanoid hit locations: the creatures of Monsterbok II but
+     * the Kentaur and the Serpent, which have tables of their own) roll their hit points from FYS and STO as the Orch
+     * does: the total is (FYS + STO) / 2 rounded up, and each location the smaller of a quarter of it (rounded down)
+     * and a fifth (rounded up), plus 3 for the chest, 1 for an arm and 2 for the others.
      */
     @Test
     void theBundledHumanoidsRollTheirHitPointsFromFysAndSto() throws Exception {
@@ -1023,7 +1025,51 @@ class GeneratorTests {
             }
         }
 
-        assertThat(humanoids).hasSize(56).contains("orch.yaml", "dvärg.yaml", "titan.yaml");
+        assertThat(humanoids).hasSize(54).contains("orch.yaml", "dvärg.yaml", "titan.yaml")
+                .doesNotContain("kentaur.yaml", "serpent.yaml");
+    }
+
+    /**
+     * The forms of Drakar & Demoner hit on a table of their own, not the humanoid one: the form, the settings' table,
+     * and each of its locations, in order, with its share of the total hit points.
+     */
+    static Stream<Arguments> creaturesWithTablesOfTheirOwn() {
+        return Stream.of(
+                Arguments.of("kentaur.yaml", "Kentaurer", List.of("Höger bakben 1/4", "Vänster bakben 1/4",
+                        "Bakkropp (häst) 1/2", "Framkropp (häst) 1/2", "Höger framben 1/4", "Vänster framben 1/4",
+                        "Bröstkorg (människa) 1/3", "Höger arm 1/5", "Vänster arm 1/5", "Huvud 1/4")),
+                Arguments.of("serpent.yaml", "Serpent", List.of("Svans 1/3", "Kropp 1/2", "Bröstkorg (människa) 1/3",
+                        "Höger arm 1/5", "Vänster arm 1/5", "Huvud 1/4")));
+    }
+
+    /**
+     * A creature with a table of its own names it and rolls the total as a humanoid does, (FYS + STO) / 2 rounded up,
+     * and each location its share of the total, rounded up.
+     */
+    @ParameterizedTest
+    @MethodSource("creaturesWithTablesOfTheirOwn")
+    void theBundledCreaturesWithTablesOfTheirOwnRollTheirShares(String form, String table, List<String> shares)
+            throws Exception {
+        GeneratorProjectDto p = project("Own table " + form, false);
+        assertThat(generator.upload(aliceGm, alice, p.id(), bundledTables("Drakar & Demoner"), false).errors()).isEmpty();
+
+        for (String sheet : rolls.rollForm(aliceGm, alice, p.id(), form, new GeneratorFormRollRequest(20))) {
+            Map<String, Integer> locations = new LinkedHashMap<>();
+            HIT_LOCATION.matcher(sheet).results().forEach(m -> locations.put(m.group(1), Integer.parseInt(m.group(2))));
+            int fys = sheetNumber(sheet, "FYS");
+            int sto = sheetNumber(sheet, "STO");
+            int total = sheetNumber(sheet, "total");
+            Map<String, Integer> expected = new LinkedHashMap<>();
+            for (String share : shares) {
+                int at = share.lastIndexOf(" 1/");
+                int part = Integer.parseInt(share.substring(at + 3));
+                expected.put(share.substring(0, at), (total + part - 1) / part);
+            }
+
+            assertThat(sheet).contains("\n  table: " + table + "\n");
+            assertThat(total).as("the total of FYS %d and STO %d", fys, sto).isEqualTo((fys + sto + 1) / 2);
+            assertThat(locations).as("the locations of %d hit points", total).containsExactlyEntriesOf(expected);
+        }
     }
 
     /** A hit location of a filled-in sheet: its name (group 1) and hit points (group 2). */
