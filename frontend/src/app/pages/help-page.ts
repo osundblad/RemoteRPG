@@ -183,7 +183,8 @@ export class HelpPage {
       this.watchSections(destroyRef);
     });
 
-    // The sidebar keeps the section being read in sight, scrolling only itself.
+    // The sidebar keeps the section being read in its middle half, so the sections around it are in sight too,
+    // scrolling only itself: one at its very edge would leave those after it (or before it) hidden.
     effect(() => {
       const id = this.current();
       const nav = this.nav()?.nativeElement;
@@ -192,7 +193,11 @@ export class HelpPage {
         return;
       }
       const top = entry.offsetTop - nav.offsetTop;
-      if (top < nav.scrollTop || top + entry.offsetHeight > nav.scrollTop + nav.clientHeight) {
+      const margin = nav.clientHeight / 4;
+      if (
+        top < nav.scrollTop + margin ||
+        top + entry.offsetHeight > nav.scrollTop + nav.clientHeight - margin
+      ) {
         nav.scrollTop = top - nav.clientHeight / 2;
       }
     });
