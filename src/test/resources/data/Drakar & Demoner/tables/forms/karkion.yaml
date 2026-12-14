@@ -1,0 +1,65 @@
+type: NPC
+name: Karkion
+description: |
+  **Djurfolk** – Monsterbok II, s. 56
+
+  - Hemvist: Överallt · Vanlighet: Mycket sällsynt · Antal: 1
+  - Förflyttning: L8/F30 · Naturligt skydd: Inget
+  - Anfall: 2 Nävar (1T3), 1 Spark (1T6)
+  - Förmågor: flyger med fladdermusvingar, en liten reva i en vinge räcker för att inte kunna flyga; tvekönade; stor magisk talang
+stats:
+  STY: ${sty=3D6}
+  SMI: ${smi=4D6}
+  FYS: ${fys=4D6}
+  STO: ${sto=2D4+3}
+  INT: ${3D6+6}
+  PSY: ${3D6+6}
+  KAR: ${3D6}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 10
+  # Tjuvfärdigheter
+  Smyga: 8
+  Smyga Osedd:
+  Gömma Sig: 4
+  # Vapen
+  Nävar: 5
+  Spark: 5
+  Båge: 6
+  Svärd: 4
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap:
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+weapons:
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }

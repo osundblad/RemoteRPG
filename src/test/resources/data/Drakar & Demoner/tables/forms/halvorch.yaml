@@ -1,0 +1,67 @@
+type: NPC
+name: Halvorch
+description: |
+  **Övriga humanoider** – Monsterbok II, s. 63
+
+  - Hemvist: Överallt · Vanlighet: Mycket sällsynta · Antal: Varierar
+  - Förflyttning: L10 · Naturligt skydd: Inget
+  - Anfall: 2 Nävar (1T3), 1 Spark (1T6)
+  - Förmågor: mörkersyn som dvärgar; kan lära sig magi
+stats:
+  STY: ${sty=3D6+2}
+  SMI: ${smi=2D6+2}
+  FYS: ${fys=3D6+2}
+  STO: ${sto=2D6+4}
+  INT: ${3D6}
+  PSY: ${3D6}
+  KAR: ${2D6+1}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 6
+  # Tjuvfärdigheter
+  Smyga: 4
+  Smyga Osedd:
+  Gömma Sig: 4
+  # Vapen
+  Nävar: 5
+  Spark: 5
+  Närstridsvapen: 4
+  Avståndsvapen: 4
+  # Övrigt
+  Klättra: 4
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap:
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+weapons:
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }

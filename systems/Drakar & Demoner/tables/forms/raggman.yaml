@@ -1,0 +1,68 @@
+type: NPC
+name: Raggman
+description: |
+  **Människoraser** – Monsterbok II, s. 8
+
+  - Hemvist: 2G, 3G · Vanlighet: Sällsynt · Antal: 2–30
+  - Förflyttning: L10 · Naturligt skydd: Inget
+  - Anfall: 2 Nävar (1T3), 1 Spark (1T6), ett närstridsvapen, ett avståndsvapen
+  - Förmågor: vilda djur anfaller dem aldrig; föredrar avståndsvapen
+stats:
+  STY: ${sty=4D6+2}
+  SMI: ${smi=2D6+1}
+  FYS: ${fys=4D6}
+  STO: ${sto=4D6}
+  INT: ${3D6}
+  PSY: ${1D6+2}
+  KAR: ${2D6}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 8
+  # Tjuvfärdigheter
+  Smyga: 10
+  Smyga Osedd:
+  Gömma Sig: 8
+  # Vapen
+  Nävar: 5
+  Spark: 5
+  Närstridsvapen: 3
+  Avståndsvapen: 8
+  # Övrigt
+  Klättra: 7
+  Spåra: 8
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap:
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+weapons:
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }

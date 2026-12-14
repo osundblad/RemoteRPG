@@ -1,0 +1,71 @@
+type: NPC
+name: Kattman
+description: |
+  **Djurfolk** – Monsterbok II, s. 57
+
+  - Hemvist: 2G, 3G · Vanlighet: Sällsynt · Antal: 1 eller 3–7
+  - Förflyttning: L10 · Naturligt skydd: Inget
+  - Anfall: 2 Klor (1T6), 2 Nävar (1T3), 1 Spark (1T6), 1 Bett (1T8)
+  - Förmågor: indragbara klor; utomhus i mörker ser de ungefär som människor i skymning; mycket skickliga klättrare
+  - KP:s tärningskolumn visar "10" i boken (troligen tryckfel)
+stats:
+  STY: ${sty=2D6+4}
+  SMI: ${smi=2D6+9}
+  FYS: ${fys=2D6+5}
+  STO: ${sto=2D3+4}
+  INT: ${2D6+6}
+  PSY: ${3D6}
+  KAR: ${3D6}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 16
+  # Tjuvfärdigheter
+  Smyga: 17
+  Smyga Osedd:
+  Gömma Sig: 14
+  # Vapen
+  Klor: 5
+  Nävar: 5
+  Spark: 5
+  Bett: 5
+  # Övrigt
+  Klättra: 15
+  Spåra: 12
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap:
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+weapons:
+  Klor: { damage: 1T6, skill: Klor, type: melee }
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }
+  Bett: { damage: 1T8, skill: Bett, type: melee }

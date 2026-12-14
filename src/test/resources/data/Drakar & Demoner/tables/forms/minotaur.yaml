@@ -1,0 +1,73 @@
+type: NPC
+name: Minotaur
+size: 2
+description: |
+  **Djurfolk** – Monsterbok II, s. 59
+
+  - Hemvist: Varierar · Vanlighet: Sällsynt · Antal: Varierar
+  - Förflyttning: L12 · Naturligt skydd: 3 poängs hud
+  - Anfall: 1 Bett (1T6, halv SB), 2 Nävar (1T3), 1 Spark (1T6), 1 Stångning (1T6)
+  - Skadebonus: +1T10 (bettet bara halv SB)
+  - Förmågor: kan inte använda magi
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde
+stats:
+  STY: ${sty=4D6+21}
+  SMI: ${smi=3D6+2}
+  FYS: ${fys=3D6+2}
+  STO: ${sto=3D6+12}
+  INT: ${2D6+3}
+  PSY: ${3D6}
+  KAR: ${2D6+2}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 4
+  # Tjuvfärdigheter
+  Smyga: 2
+  Smyga Osedd:
+  Gömma Sig: 3
+  # Vapen
+  Bett: 8
+  Nävar: 10
+  Spark: 5
+  Stångning: 6
+  Tvåhands dubbelyxa: 14
+  # Övrigt
+  Klättra: 4
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 3
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 3
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 3
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap: 3
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap: 3
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap: 3
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 3
+weapons:
+  Bett: { damage: 1T6, skill: Bett, type: melee }
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }
+  Stångning: { damage: 1T6, skill: Stångning, type: melee }

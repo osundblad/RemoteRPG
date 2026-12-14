@@ -1,0 +1,66 @@
+type: NPC
+name: Magir
+description: |
+  **Människoraser** – Monsterbok II, s. 7
+
+  - Hemvist: Överallt, G · Vanlighet: Mycket sällsynt · Antal: 1–30
+  - Förflyttning: L10 · Naturligt skydd: Inget
+  - Anfall: 2 Nävar (1T3), 1 Spark (1T6), ett avståndsvapen
+  - Förmågor: telepati med andra magir; blir 600–800 år
+stats:
+  STY: ${sty=2D6+1}
+  SMI: ${smi=2D6+3}
+  FYS: ${fys=4D6+1}
+  STO: ${sto=2D6}
+  INT: ${3D6}
+  PSY: ${5D6}
+  KAR: ${2D6+2}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 8
+  # Tjuvfärdigheter
+  Smyga: 7
+  Smyga Osedd:
+  Gömma Sig: 10
+  # Vapen
+  Nävar: 5
+  Spark: 5
+  Avståndsvapen: 4
+  # Övrigt
+  Klättra: 6
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap:
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+weapons:
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }

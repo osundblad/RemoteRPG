@@ -1,0 +1,73 @@
+type: NPC
+name: Kentaur
+size: 2
+description: |
+  **Djurfolk** – Monsterbok II, s. 58
+
+  - Hemvist: 2 · Vanlighet: Sällsynt · Antal: Varierar
+  - Förflyttning: L24 · Naturligt skydd: 1 poäng skinn
+  - Anfall: 2 Nävar (1T3), 1 Hovspark (1T8)
+  - Skadebonus: +1T6
+  - Förmågor: kan inte lära sig rida eller klättra; utmärkta på att hoppa; lever omkring 200 år
+  - Sjunga och Spela instrument står som B4 och B3 i boken
+  - Fyrbent kropp (häst med människoöverkropp); träfftabellen är ändå den humanoida
+stats:
+  STY: ${sty=3D6+6}
+  SMI: ${smi=3D6}
+  FYS: ${fys=3D6}
+  STO: ${sto=4D6+12}
+  INT: ${3D6}
+  PSY: ${3D6}
+  KAR: ${3D6}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 12
+  # Tjuvfärdigheter
+  Smyga: 4
+  Smyga Osedd:
+  Gömma Sig: 4
+  # Vapen
+  Nävar: 5
+  Hovspark: 4
+  Spjut: 8
+  Båge: 5
+  # Övrigt
+  Sjunga: 4
+  Spela instrument: 3
+  Astrologi: 10
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 1
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 1
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 1
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap: 1
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap: 1
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap: 1
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 1
+weapons:
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Hovspark: { damage: 1T8, skill: Hovspark, type: melee }

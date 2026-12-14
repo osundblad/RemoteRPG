@@ -2000,7 +2000,9 @@ campaign. The players never see them.
   (`.json` or `.json5`, the format of the magic-item project, or a ZIP of them; tables that exist are replaced after
   asking), and **Download** / **Download all** write them back. A new, empty project offers the sample tables that
   come with RemoteRPG (with no projects yet, the list of projects offers them too, as a project of their own) (those of `systems/Drakar & Demoner/tables/`): press the set to add its tables and forms, as if
-  their files were uploaded.
+  their files were uploaded. Besides an orc band and a crocodile, Drakar & Demoner's set has a form for each of the 56
+  creatures of Monsterbok II, from Anka to Älva: an NPC whose abilities are rolled with the book's dice (where the book
+  gives only a typical value, dice that average it) and whose hit points follow from FYS and STO.
 - A `.json` or `.json5` file is always read as a table first. When it is not clearly one (it does not parse but has
   `$[...]` or `${...}` tags, or it parses but has no `entries`), the upload asks whether it is a **Table** or a
   **Form** and says why, before anything is saved. When several files (or a ZIP) are uploaded, **Skip** leaves those

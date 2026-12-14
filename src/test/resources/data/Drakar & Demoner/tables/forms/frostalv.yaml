@@ -1,0 +1,67 @@
+type: NPC
+name: Frostalv
+description: |
+  **Älvfolk – Alver** – Monsterbok II, s. 20
+
+  - Hemvist: 5, 11 · Vanlighet: Sällsynt · Antal: 2-20
+  - Förflyttning: L10 · Naturligt skydd: Inget
+  - Anfall: 2 Nävar (1T3), 1 Spark (1T6)
+  - Förmågor: tål kyla ned till -50 °C; tappar 1 SMI per grad över +20 °C
+stats:
+  STY: ${sty=2D6+5}
+  SMI: ${smi=3D6+3}
+  FYS: ${fys=2D6+8}
+  STO: ${sto=2D4+5}
+  INT: ${3D6}
+  PSY: ${3D6}
+  KAR: ${3D6+2}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 10
+  # Tjuvfärdigheter
+  Smyga: 6
+  Smyga Osedd:
+  Gömma Sig: 8
+  # Vapen
+  Nävar: 5
+  Spark: 5
+  Båge: 9
+  Svärd: 4
+  # Övrigt
+  Klättra: 8
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap:
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+weapons:
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }

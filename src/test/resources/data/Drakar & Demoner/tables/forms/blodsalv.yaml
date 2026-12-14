@@ -1,0 +1,70 @@
+type: NPC
+name: Blodsalv
+description: |
+  **Älvfolk – Alver** – Monsterbok II, s. 19
+
+  - Hemvist: Se ovan (jätteekar i Ereb Altor) · Vanlighet: Mycket sällsynt · Antal: 1-20
+  - Förflyttning: L10 · Naturligt skydd: Inget
+  - Anfall: 2 Nävar (1T3), 2 Klor (1T4), 1 Spark (1T6)
+  - Förmågor: ungefär var tionde kan tala och läsa tankar telepatiskt; bor i förstenade jätteekar; hatar andra alver
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde
+stats:
+  STY: ${sty=2D6+3}
+  SMI: ${smi=3D6+3}
+  FYS: ${fys=3D6}
+  STO: ${sto=3D6}
+  INT: ${3D6+3}
+  PSY: ${3D6}
+  KAR: ${3D6}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 10
+  # Tjuvfärdigheter
+  Smyga: 12
+  Smyga Osedd:
+  Gömma Sig: 14
+  # Vapen
+  Nävar: 5
+  Klor: 8
+  Spark: 5
+  Båge: 8
+  Svärd: 5
+  # Övrigt
+  Klättra: 14
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap:
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+weapons:
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Klor: { damage: 1T4, skill: Klor, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }

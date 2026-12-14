@@ -1,0 +1,72 @@
+type: NPC
+name: Anka
+size: 0.5
+description: |
+  **Djurfolk** – Monsterbok II, s. 55
+
+  - Hemvist: Varierar · Vanlighet: Sällsynt · Antal: Varierar
+  - Förflyttning: L10 · Naturligt skydd: Inget
+  - Anfall: 2 Nävar (1T3), 1 Spark (1T6)
+  - Förmågor: inga särskilda; tre raser (svarta pirater, vita handelsmän, bruna krigare)
+  - Rasfärdigheter: Värdera bara vita ankor; Närstridsvapen och Avståndsvapen bruna och svarta ankor; Segla & navigera bara svarta ankor
+stats:
+  STY: ${sty=2D6}
+  SMI: ${smi=2D6+6}
+  FYS: ${fys=2D6+6}
+  STO: ${sto=1D4+2}
+  INT: ${3D6}
+  PSY: ${3D6}
+  KAR: ${2D6+1}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 6
+  # Tjuvfärdigheter
+  Smyga: 6
+  Smyga Osedd:
+  Gömma Sig: 6
+  # Vapen
+  Nävar: 4
+  Spark: 4
+  Närstridsvapen: 8
+  Avståndsvapen: 6
+  # Övrigt
+  Klättra: 4
+  Simma: 20
+  Värdera: 14
+  Segla & navigera: 10
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap:
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+weapons:
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }

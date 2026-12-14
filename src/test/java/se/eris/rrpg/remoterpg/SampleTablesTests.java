@@ -61,9 +61,9 @@ class SampleTablesTests {
 
     @Test
     void listsTheSampleSetsOfTheSystemsThatHaveTables() {
-        // systems/Drakar & Demoner/tables: six tables (.json) and three forms (.yaml, in its forms folder); RuneQuest has
-        // none yet.
-        assertThat(samples.list(gm)).containsExactly(new SampleSetDto(DND, 6, 3));
+        // systems/Drakar & Demoner/tables: six tables (.json) and 59 forms (.yaml, in its forms folder: the orc band's
+        // two, the crocodile and the 56 creatures of Monsterbok II); RuneQuest has none yet.
+        assertThat(samples.list(gm)).containsExactly(new SampleSetDto(DND, 6, 59));
     }
 
     @Test
@@ -78,7 +78,8 @@ class SampleTablesTests {
         List<GeneratorTableSummaryDto> tables = generator.tables(gm, OWNER, project);
         assertThat(tables).hasSize(6).allSatisfy(t -> assertThat(t.problem()).isNull());
         assertThat(generator.forms(gm, OWNER, project)).extracting(GeneratorFormSummaryDto::name)
-                .containsExactlyInAnyOrder("krokodil.yaml", "orch ledare.yaml", "orch normal.yaml");
+                .hasSize(59)
+                .contains("krokodil.yaml", "orch ledare.yaml", "orch normal.yaml", "orch.yaml", "titan.yaml", "älva.yaml");
         assertThat(rolls.roll(gm, OWNER, project, new GeneratorRollRequest(tables.getFirst().name(), 1, List.of(),
                 "value=20"))).hasSize(1);
         assertThat(generator.table(gm, OWNER, project, "orchmöte").warnings()).isEmpty();
