@@ -45,6 +45,9 @@ import se.eris.rrpg.remoterpg.dto.StyleWallsCommand;
 import se.eris.rrpg.remoterpg.dto.SwapEntriesCommand;
 import se.eris.rrpg.remoterpg.service.CombatTracker;
 import se.eris.rrpg.remoterpg.dto.AddHandoutCommand;
+import se.eris.rrpg.remoterpg.dto.RemoveClockCommand;
+import se.eris.rrpg.remoterpg.dto.UpdateClockCommand;
+import se.eris.rrpg.remoterpg.dto.AddClockCommand;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
@@ -122,6 +125,7 @@ import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.FloorCommands;
 import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.ClockCommands;
 import se.eris.rrpg.remoterpg.service.HandoutCommands;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
@@ -146,6 +150,7 @@ public class BoardMessageController {
     private final TurnTracker turnTracker;
     private final NoteCommands noteCommands;
     private final HandoutCommands handoutCommands;
+    private final ClockCommands clockCommands;
     private final ObjectCommands objectCommands;
     private final FloorCommands floorCommands;
     private final WallCommands wallCommands;
@@ -183,7 +188,9 @@ public class BoardMessageController {
                                   DiceRolls dice, ParticipantSockets sockets, DragRelays drags,
                                   DragSnapshots dragSnapshots, UnfinishedDrags unfinished, GmViewRequests gmView,
                                   CommandThrottles throttles, CombatTracker combats, SheetRolls sheetRolls,
-                                  HandoutCommands handoutCommands, TableSignals signals, SafetyCards safetyCards) {
+                                  HandoutCommands handoutCommands, TableSignals signals, SafetyCards safetyCards,
+                                  ClockCommands clockCommands) {
+        this.clockCommands = clockCommands;
         this.combats = combats;
         this.signals = signals;
         this.safetyCards = safetyCards;
@@ -381,6 +388,26 @@ public class BoardMessageController {
     public void removeHandout(@DestinationVariable UUID sessionId, @Payload RemoveHandoutCommand cmd,
                               ParticipantPrincipal actor) {
         publisher.publish(sessionId, handoutCommands.remove(actor, sessionId, cmd));
+    }
+
+    // ---- clocks (made, changed and deleted by the GM; on no map; filled over REST, see ClockController) ----
+
+    @MessageMapping("/session/{sessionId}/clock/add")
+    public void addClock(@DestinationVariable UUID sessionId, @Payload AddClockCommand cmd,
+                         ParticipantPrincipal actor) {
+        publisher.publish(sessionId, clockCommands.add(actor, sessionId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/clock/update")
+    public void updateClock(@DestinationVariable UUID sessionId, @Payload UpdateClockCommand cmd,
+                            ParticipantPrincipal actor) {
+        publisher.publish(sessionId, clockCommands.update(actor, sessionId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/clock/remove")
+    public void removeClock(@DestinationVariable UUID sessionId, @Payload RemoveClockCommand cmd,
+                            ParticipantPrincipal actor) {
+        publisher.publish(sessionId, clockCommands.remove(actor, sessionId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/add")

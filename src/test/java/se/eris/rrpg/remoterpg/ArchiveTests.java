@@ -6,6 +6,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import se.eris.rrpg.remoterpg.domain.ClockKind;
 import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
@@ -22,13 +23,17 @@ import se.eris.rrpg.remoterpg.domain.WallThickness;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
+import se.eris.rrpg.remoterpg.dto.AddClockCommand;
 import se.eris.rrpg.remoterpg.dto.AddHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.CreatureDto;
 import se.eris.rrpg.remoterpg.dto.CreatureSource;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
+import se.eris.rrpg.remoterpg.dto.ClockDto;
+import se.eris.rrpg.remoterpg.dto.FillClockRequest;
 import se.eris.rrpg.remoterpg.dto.HandoutDto;
 import se.eris.rrpg.remoterpg.dto.UpdateCreaturesRequest;
+import se.eris.rrpg.remoterpg.dto.UpdateClockCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.BackgroundColorCommand;
 import se.eris.rrpg.remoterpg.dto.HatchingCommand;
@@ -107,6 +112,7 @@ import se.eris.rrpg.remoterpg.service.HitLocations;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto;
 import se.eris.rrpg.remoterpg.dto.HitLocationTableDto;
 import se.eris.rrpg.remoterpg.dto.HitPointsDto;
+import se.eris.rrpg.remoterpg.service.ClockCommands;
 import se.eris.rrpg.remoterpg.service.HandoutCommands;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.MapService;
@@ -195,6 +201,8 @@ class ArchiveTests {
     CampaignTests campaignTests;
     @Autowired
     HandoutCommands handoutCommands;
+    @Autowired
+    ClockCommands clockCommands;
     @Autowired
     CampaignCreatures campaignCreatures;
     @Autowired
@@ -636,6 +644,33 @@ class ArchiveTests {
         assertThat(back.getLast().imageId()).isNull();
         assertThat(board(snapshots, new ParticipantPrincipal(older.participantId(), older.sessionId(), Role.GM),
                 older.sessionId()).handouts()).isEmpty();
+    }
+
+    @Test
+    void clocksComeBackAsTheyWere_andOlderArchivesHaveNone() throws IOException {
+        UUID guards = UUID.randomUUID();
+        clockCommands.add(gm, sessionId, new AddClockCommand(guards, "Guards alerted", 6, ClockKind.DANGER, true));
+        clockCommands.update(gm, sessionId, new UpdateClockCommand(guards, null, null, null, null, true, true));
+        clockCommands.fill(gm, sessionId, guards, new FillClockRequest(4, null, null));
+        clockCommands.add(gm, sessionId, new AddClockCommand(UUID.randomUUID(), "Win the Duke's trust", 8,
+                ClockKind.PROGRESS, false));
+        byte[] archive = export(sessionId);
+        byte[] before = rewrite(archive, campaign -> {
+            campaign.remove("clocks");
+            return campaign;
+        });
+
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
+        SessionInfo older = importArchive(new ByteArrayInputStream(before));
+
+        assertThat(board(snapshots, new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM),
+                imported.sessionId()).clocks())
+                .extracting(ClockDto::name, ClockDto::segments, ClockDto::filled, ClockDto::kind, ClockDto::shown,
+                        ClockDto::pinned, ClockDto::playersFill)
+                .containsExactly(tuple("Guards alerted", 6, 4, ClockKind.DANGER, true, true, true),
+                        tuple("Win the Duke's trust", 8, 0, ClockKind.PROGRESS, false, false, false));
+        assertThat(board(snapshots, new ParticipantPrincipal(older.participantId(), older.sessionId(), Role.GM),
+                older.sessionId()).clocks()).isEmpty();
     }
 
     @Test

@@ -125,6 +125,10 @@ public final class Rows {
                              boolean discordPost) {
     }
 
+    public record ClockRow(UUID id, UUID sessionId, String name, int segments, int filled, String kind, boolean shown,
+                           boolean pinned, boolean playersFill, Instant createdAt) {
+    }
+
     /** A player a handout is for. They keep no order of their own: they are shown in the order of the campaign's. */
     public record HandoutPlayerRow(UUID handoutId, UUID participantId) {
     }

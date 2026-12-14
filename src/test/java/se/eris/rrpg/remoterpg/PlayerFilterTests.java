@@ -43,7 +43,8 @@ class PlayerFilterTests {
 
     /** Every kind of event, without a map: decided without failing (those that need their payload are left out). */
     @ParameterizedTest
-    @EnumSource(value = EventType.class, mode = EnumSource.Mode.EXCLUDE, names = {"MAP_ADDED", "MAP_UPDATED", "ROLLED"})
+    @EnumSource(value = EventType.class, mode = EnumSource.Mode.EXCLUDE, names = {"MAP_ADDED", "MAP_UPDATED", "ROLLED",
+            "CLOCK_UPDATED"})
     void anEventWithoutAMapIsDecidedWithoutFailing(EventType type) {
         BoardEvent event = BoardEvent.builder().type(type).participant(participant()).build();
 

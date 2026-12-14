@@ -79,6 +79,10 @@ public enum EventType {
     HANDOUT_OPENED,
     /** A handout was deleted (players: or is no longer one they may read). */
     HANDOUT_REMOVED,
+    /** A clock was made or changed (players: a shown one). */
+    CLOCK_UPDATED,
+    /** A clock was deleted (players: or hidden from them). */
+    CLOCK_REMOVED,
     /** GM: the campaign's Discord channel was connected, disconnected or changed, or stopped taking messages. */
     DISCORD_CHANGED,
     /** The campaign's planned sessions changed: everybody's client asks for them again. */

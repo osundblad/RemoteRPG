@@ -8,6 +8,7 @@ export * from './models/combat';
 export * from './models/creatures';
 export * from './models/distances';
 export * from './models/events';
+export * from './models/clocks';
 export * from './models/handouts';
 export * from './models/discord';
 export * from './models/images';

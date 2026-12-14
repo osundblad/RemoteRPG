@@ -3,6 +3,8 @@ package se.eris.rrpg.remoterpg.service;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.Clock;
+import se.eris.rrpg.remoterpg.domain.ClockKind;
 import se.eris.rrpg.remoterpg.domain.Handout;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
@@ -18,6 +20,7 @@ import se.eris.rrpg.remoterpg.dto.CampaignArchive;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.GearEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.CreatureEntry;
 import se.eris.rrpg.remoterpg.dto.CreatureDto;
+import se.eris.rrpg.remoterpg.dto.CampaignArchive.ClockEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.HandoutEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.ImageEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.MapEntry;
@@ -41,6 +44,7 @@ import se.eris.rrpg.remoterpg.dto.HitPointsDto;
 import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.ClockRepository;
 import se.eris.rrpg.remoterpg.repository.HandoutRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
@@ -98,6 +102,7 @@ public class ArchiveService {
     private final SheetArchive sheetArchive;
     private final SheetLayouts sheetLayouts;
     private final HandoutRepository handouts;
+    private final ClockRepository clocks;
     private final CampaignCreatures campaignCreatures;
     private final JsonMapper json;
     private final JsonMapper json5;
@@ -109,8 +114,9 @@ public class ArchiveService {
                           CharacterSheets characterSheets, SheetArchive sheetArchive,
                           CampaignSkills campaignSkills, CampaignGears campaignGears,
                           JsonMapper json, SheetLayouts sheetLayouts, HandoutRepository handouts,
-                          CampaignCreatures campaignCreatures) {
+                          CampaignCreatures campaignCreatures, ClockRepository clocks) {
         this.mapArchive = mapArchive;
+        this.clocks = clocks;
         this.campaignCreatures = campaignCreatures;
         this.handouts = handouts;
         this.sheetLayouts = sheetLayouts;
@@ -312,7 +318,11 @@ public class ArchiveService {
                         .toList(),
                 rules.resources().isEmpty() ? null : rules.resources(),
                 rules.rests(),
-                rules.safetyCard());
+                rules.safetyCard(),
+                clocks.findBySessionId(sessionId).stream()
+                        .map(c -> new ClockEntry(c.getName(), c.getSegments(), c.getFilled(), c.getKind(),
+                                c.isShown(), c.isPinned(), c.isPlayersFill(), c.getCreatedAt()))
+                        .toList());
 
         ZipOutputStream zip = new ZipOutputStream(out);
         zip.putNextEntry(new ZipEntry(CAMPAIGN_FILE));
@@ -363,6 +373,7 @@ public class ArchiveService {
         }
         Map<String, CampaignState> states = importLists(sessionId, archive);
         importHandouts(sessionId, archive, imageIds);
+        importClocks(sessionId, archive);
         importCreatures(sessionId, archive, imageIds);
         // Copies of a character live on different maps, so their new character ids are shared across the maps.
         Map<UUID, UUID> characterIds = new HashMap<>();
@@ -410,6 +421,26 @@ public class ArchiveService {
             }
             handout.setRecapOf(entry.recapOf());
             handouts.save(handout);
+        }
+    }
+
+    /** The archive's clocks, as they were: how many are filled is kept within their segments. */
+    private void importClocks(UUID sessionId, CampaignArchive archive) {
+        List<ClockEntry> entries = ArchiveFile.listOf(archive.clocks());
+        if (entries.size() > BoardValidation.MAX_CLOCKS_PER_CAMPAIGN) {
+            throw Errors.badRequest("Too many clocks");
+        }
+        for (ClockEntry entry : entries) {
+            int segments = BoardValidation.clockSegments(entry.segments());
+            Clock clock = new Clock(UUID.randomUUID(), sessionId, BoardValidation.clockName(entry.name()), segments,
+                    entry.kind() == null ? ClockKind.DANGER : entry.kind(), entry.shown());
+            clock.setFilled(Math.clamp(entry.filled(), 0, segments));
+            clock.setPinned(entry.pinned());
+            clock.setPlayersFill(entry.playersFill());
+            if (entry.createdAt() != null) {
+                clock.setCreatedAt(entry.createdAt());
+            }
+            clocks.save(clock);
         }
     }
 

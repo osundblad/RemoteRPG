@@ -458,6 +458,15 @@ export const ICONS = {
       'M10 12h5',
     ],
   },
+  /** A circle cut in four, two quarters filled: the campaign's clocks. */
+  clocks: {
+    paths: [
+      'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18Z',
+      'M12 3v18',
+      'M3 12h18',
+      'M12 3a9 9 0 0 1 9 9h-9Z',
+    ],
+  },
   /** A megaphone: opens a handout on the players' screens now. */
   'open-for-players': {
     paths: ['m3 11 18-5v12L3 14v-3z', 'M11.6 16.8a3 3 0 1 1-5.8-1.6'],

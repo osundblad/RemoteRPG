@@ -125,7 +125,7 @@ class UndoForgettingTests {
                 new MapObjectRepository(play.state()), new MapFloorRepository(play.state()), mock(FogService.class),
                 mock(CharacterSheets.class), new CampaignStateRepository(play.state()),
                 new ParticipantRepository(play.state()), stash, new TokenCache(play.state()), play.state(), room(),
-                mock(HandoutCommands.class));
+                mock(HandoutCommands.class), mock(ClockCommands.class));
 
         play.inTransaction(() -> {
             assertThat(undo.restore(gm, campaign, new RestoreCommand(undoId))).hasSize(1);

@@ -178,6 +178,12 @@ class StompRoutesTests {
             new Command(APP + "/handout/open", "{\"handoutId\":\"{handout}\"}", event("HANDOUT_OPENED")),
             new Command(APP + "/handout/remove", "{\"handoutId\":\"{handout}\"}", event("HANDOUT_REMOVED")),
 
+            new Command(APP + "/clock/add", "{\"id\":\"{new}\",\"name\":\"Guards alerted\",\"segments\":6,"
+                    + "\"kind\":\"DANGER\",\"shown\":true}", event("CLOCK_UPDATED")),
+            new Command(APP + "/clock/update", "{\"clockId\":\"{clock}\",\"pinned\":true}",
+                    event("CLOCK_UPDATED")),
+            new Command(APP + "/clock/remove", "{\"clockId\":\"{clock}\"}", event("CLOCK_REMOVED")),
+
             new Command(MAP + "/object/add", "{\"name\":\"Crate\",\"x\":250,\"y\":250,\"width\":50,\"height\":50,"
                     + "\"round\":false,\"color\":\"#885522\"}", event("OBJECT_ADDED")),
             new Command(MAP + "/object/move", "{\"objectId\":\"{object}\",\"x\":260,\"y\":260,\"rotation\":0,"
@@ -320,7 +326,7 @@ class StompRoutesTests {
     private static final Set<String> GM_ONLY = Set.of(
             "token/copy", "token/assign", "token/reveal", "token/vision", "settings", "light", "fog/recalculate",
             "fog/reset", "note/add", "note/move", "note/update", "note/remove", "handout/add", "handout/update",
-            "handout/open", "handout/remove", "object/add", "object/update",
+            "handout/open", "handout/remove", "clock/add", "clock/update", "clock/remove", "object/add", "object/update",
             "object/duplicate", "object/reorder", "object/remove", "floor/add", "floor/update", "floor/reorder",
             "floor/remove", "wall/add", "wall/add-many", "wall/toggle", "wall/reveal", "wall/hide", "wall/erase-piece",
             "wall/erase-parts", "wall/style", "wall/move", "wall/place", "wall/remove", "stroke/clear", "maps/add", "maps/reorder", "rename", "reveal", "grid", "hatching", "hatching-color",
@@ -400,7 +406,7 @@ class StompRoutesTests {
     void everyDestinationIsKnown_noneLost() {
         assertThat(destinations()).containsExactlyInAnyOrderElementsOf(COMMANDS.stream()
                 .map(Command::destination).toList());
-        assertThat(COMMANDS).hasSize(113);
+        assertThat(COMMANDS).hasSize(116);
         assertThat(GM_ONLY).allSatisfy(command -> assertThat(COMMANDS).map(StompRoutesTests::shortName)
                 .contains(command));
     }
@@ -991,6 +997,11 @@ class StompRoutesTests {
                 case "handout" -> {
                     gm.command(command("handout/add"), "{\"id\":\"" + id + "\",\"title\":\"Letter\"}",
                             "HANDOUT_UPDATED");
+                    yield id;
+                }
+                case "clock" -> {
+                    gm.command(command("clock/add"), "{\"id\":\"" + id + "\",\"name\":\"Guards alerted\","
+                            + "\"segments\":6,\"shown\":true}", "CLOCK_UPDATED");
                     yield id;
                 }
                 case "undo" -> {

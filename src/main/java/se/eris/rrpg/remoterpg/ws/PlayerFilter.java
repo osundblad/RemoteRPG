@@ -44,6 +44,10 @@ public class PlayerFilter {
             case MAP_UPDATED -> event.map().revealed() ? event
                     : event.playersKnew() ? BoardEvent.mapRemoved(event.mapId(), true) : null;
             case MAP_REMOVED -> event.playersKnew() ? event : null;
+            // Likewise clocks: only shown ones, and one hidden or deleted that they knew disappears.
+            case CLOCK_UPDATED -> event.clock().shown() ? event
+                    : event.playersKnew() ? BoardEvent.clockRemoved(event.clock().id(), true) : null;
+            case CLOCK_REMOVED -> event.playersKnew() ? event : null;
             case SETTINGS_CHANGED, SESSION_RENAMED, STATES_CHANGED, HIT_POINTS_CHANGED, STATS_CHANGED, RESOURCES_CHANGED,
                  SKILLS_CHANGED,
                  GEAR_CHANGED, SHEET_LAYOUT_CHANGED, PARTICIPANT_JOINED, PARTICIPANT_CONNECTED,

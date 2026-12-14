@@ -79,6 +79,7 @@ import { BoardSelection } from './board/board-selection';
 import { BoardShortcuts } from './board/board-shortcuts';
 import { BoardTools } from './board/board-tools';
 import { BoardUndo } from './board/board-undo';
+import { ClockStrip } from '../board/clock-strip';
 import { BoardView } from './board/board-view';
 import { PanelLayout } from './board/panel-layout';
 
@@ -125,6 +126,7 @@ interface SheetSource {
     CreatureClashDialog,
     TurnNotice,
     SafetyCardNotices,
+    ClockStrip,
     ErrorBanner,
     MapTabs,
     BoardToolbar,
@@ -422,6 +424,13 @@ interface SheetSource {
             }
           </div>
         }
+        <!-- The clocks on the board, at the bottom left of the part of it in sight. -->
+        <app-clock-strip
+          class="clock-strip"
+          [clocks]="store.campaign()?.clocks ?? []"
+          [isGm]="store.isGm()"
+          (opened)="toolbar()?.showClock($event)"
+        />
         @if (showGettingStarted()) {
           <app-getting-started
             [joinCode]="store.board()?.joinCode ?? null"
@@ -675,6 +684,14 @@ interface SheetSource {
       max-width: calc(
         100% - var(--cover-left, 0px) - var(--cover-right, 0px) - 2 * var(--space-md)
       );
+    }
+
+    /* The clocks on the board: at the bottom left of the part of it the panels leave in sight. */
+    .clock-strip {
+      position: absolute;
+      bottom: var(--space-md);
+      left: calc(var(--cover-left, 0px) + var(--space-md));
+      z-index: var(--z-board-notice);
     }
 
     /* Discord posts stopped: a warning that waits for the GM, marked by its icon as well as its color. */

@@ -1911,3 +1911,61 @@ test('the GM gives the players a handout: revealed it waits in their Handouts, o
     .click();
   await expect(row).toBeVisible();
 });
+
+test('the GM puts a clock on the board: players see it fill, fill it once allowed, and hear when it is full', async ({
+  browser,
+}) => {
+  const gm = await (await browser.newContext()).newPage();
+  const player = await (await browser.newContext()).newPage();
+  await gm.goto('/');
+  await createGame(gm, 'Clock campaign');
+  await expectConnected(gm);
+  const joinCode = await joinCodeOf(gm);
+  await player.goto(`/#/join/${joinCode}`);
+  await joinAs(player, 'Alice');
+  await expectConnected(player);
+  await expect(player.getByRole('button', { name: 'Clocks section' })).toHaveCount(0);
+
+  // The GM makes a danger of four segments, shown to the players, and puts it on the board.
+  await show(gm, 'Clocks');
+  const list = gm.locator('app-clock-list');
+  await list.getByRole('button', { name: 'Clock' }).click();
+  await list.getByLabel('Name').fill('Guards alerted');
+  await list.getByRole('button', { name: '4', exact: true }).click();
+  await list.getByLabel('Show to players').check();
+  await list.getByRole('button', { name: 'Add' }).click();
+  await list.getByRole('button', { name: 'Put on the board: Guards alerted' }).click();
+
+  const onBoard = player.locator('app-clock-strip .clock');
+  await expect(onBoard).toHaveAttribute('title', 'Danger · Guards alerted 0/4');
+  await expect(player.getByRole('button', { name: 'Clocks section' })).toBeVisible();
+
+  // Three segments from the pie: Alice sees it, and the GM can take it back.
+  await list.locator('app-clock-pie path').nth(2).click();
+  await expect(onBoard).toHaveAttribute('title', 'Danger · Guards alerted 3/4');
+  await gm
+    .locator('app-notice-card')
+    .filter({ hasText: 'Guards alerted 0/4 → 3/4' })
+    .getByRole('button', { name: 'Undo' })
+    .click();
+  await expect(onBoard).toHaveAttribute('title', 'Danger · Guards alerted 0/4');
+
+  // Players can fill it: Alice fills it from the board, and everybody hears it is full.
+  await list.locator('app-clock-pie path').nth(2).click();
+  await list.locator('li').filter({ hasText: 'Guards alerted' }).hover();
+  await list.getByRole('button', { name: 'Change Guards alerted' }).click();
+  await list.getByLabel('Players can fill it').check();
+  await list.getByRole('button', { name: 'Save' }).click();
+  await player.locator('app-clock-strip li').hover();
+  await player.getByRole('button', { name: 'Fill a segment of Guards alerted' }).click();
+  await expect(
+    player.locator('app-notice-card').filter({ hasText: 'Clock full: Guards alerted' }),
+  ).toBeVisible();
+  await expect(
+    gm.locator('app-notice-card').filter({ hasText: 'Clock full: Guards alerted' }),
+  ).toBeVisible();
+
+  // Hidden again, it is gone from Alice's board.
+  await list.getByRole('button', { name: 'Hide Guards alerted' }).click();
+  await expect(player.locator('app-clock-strip li')).toHaveCount(0);
+});

@@ -9,6 +9,8 @@ import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.Clock;
+import se.eris.rrpg.remoterpg.domain.ClockKind;
 import se.eris.rrpg.remoterpg.domain.Handout;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
@@ -43,6 +45,7 @@ import se.eris.rrpg.remoterpg.store.Rows.FogStateRow;
 import se.eris.rrpg.remoterpg.store.Rows.GameMapRow;
 import se.eris.rrpg.remoterpg.store.Rows.GameSessionRow;
 import se.eris.rrpg.remoterpg.store.Rows.HandoutPlayerRow;
+import se.eris.rrpg.remoterpg.store.Rows.ClockRow;
 import se.eris.rrpg.remoterpg.store.Rows.HandoutRow;
 import se.eris.rrpg.remoterpg.store.Rows.HitLocationRow;
 import se.eris.rrpg.remoterpg.store.Rows.HitLocationTableRow;
@@ -517,6 +520,27 @@ public final class Kinds {
                 return h;
             });
 
+    public static final Kind<Clock> CLOCK = new Kind<>("clock", Clock.class,
+            RowTable.of("clock", ClockRow.class, "id"), List.of(), Policy.DELAYED,
+            "session_id", "session_id", Clock::getId, Clock::getSessionId, Clock::getSessionId,
+            c -> Stored.of(new ClockRow(c.getId(), c.getSessionId(), c.getName(), c.getSegments(), c.getFilled(),
+                    c.getKind().name(), c.isShown(), c.isPinned(), c.isPlayersFill(), micros(c.getCreatedAt()))),
+            stored -> {
+                ClockRow row = (ClockRow) stored.row();
+                Clock c = new Clock();
+                c.setId(row.id());
+                c.setSessionId(row.sessionId());
+                c.setName(row.name());
+                c.setSegments(row.segments());
+                c.setFilled(row.filled());
+                c.setKind(ClockKind.valueOf(row.kind()));
+                c.setShown(row.shown());
+                c.setPinned(row.pinned());
+                c.setPlayersFill(row.playersFill());
+                c.setCreatedAt(row.createdAt());
+                return c;
+            });
+
     /** A map's fog state; its bitmaps are copied both ways, so what is kept never shares an array with an entity. */
     public static final Kind<FogState> FOG_STATE = new Kind<>("fog", FogState.class,
             RowTable.of("fog_state", FogStateRow.class, "map_id"), List.of(), Policy.DELAYED, null, "map_id",
@@ -535,7 +559,7 @@ public final class Kinds {
     /** Every kind, a thing's before those of the things that point at it. */
     public static final List<Kind<?>> ALL = List.of(GAME_SESSION, PARTICIPANT, GAME_MAP, CAMPAIGN_STATE,
             CAMPAIGN_SKILL, CAMPAIGN_STAT, CAMPAIGN_GEAR, CAMPAIGN_CREATURE, HIT_LOCATION_TABLE, HIT_LOCATION,
-            CHARACTER_SHEET, TOKEN, WALL, MAP_OBJECT, MAP_FLOOR, STROKE, NOTE, FOG_STATE, HANDOUT);
+            CHARACTER_SHEET, TOKEN, WALL, MAP_OBJECT, MAP_FLOOR, STROKE, NOTE, FOG_STATE, HANDOUT, CLOCK);
 
     /** The kind whose ids a thing of this kind is known by: the map's for the fog, which is kept per map. */
     public static Kind<?> idKind(Kind<?> kind) {

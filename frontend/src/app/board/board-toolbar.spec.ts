@@ -467,6 +467,7 @@ describe('BoardToolbar', () => {
       'Floors section',
       'Notes section',
       'Handouts section',
+      'Clocks section',
       'Sheet section',
     ]);
     expect(title()).toBe('Play');
@@ -663,8 +664,9 @@ describe('BoardToolbar', () => {
       'Walls section',
       'Floors section',
       'Notes section',
-      'Sheet section',
       'Handouts section',
+      'Sheet section',
+      'Clocks section',
     ];
     expect(stripLabels(root)).toEqual(order);
     expect(stripLabels(create(true, true).fixture.nativeElement)).toEqual(order);
@@ -882,6 +884,43 @@ describe('BoardToolbar', () => {
       fixture.componentRef.setInput('unreadHandouts', new Set());
       fixture.detectChanges();
       expect(icon().querySelector('.badge')).toBeNull();
+    });
+  });
+
+  describe('Clocks section', () => {
+    const guards = {
+      id: 'g',
+      name: 'Guards alerted',
+      segments: 6,
+      filled: 2,
+      kind: 'DANGER',
+      shown: true,
+      pinned: true,
+      playersFill: false,
+    } as const;
+
+    it("is the GM's after Handouts, and a player's once a clock is shown to them", () => {
+      const gm = stripLabels(create(true, false).fixture.nativeElement);
+      expect(gm.indexOf('Clocks section')).toBe(gm.indexOf('Handouts section') + 1);
+
+      const { fixture } = create(false, false);
+      expect(stripLabels(fixture.nativeElement)).not.toContain('Clocks section');
+      fixture.componentRef.setInput('board', { clocks: [guards] } as unknown as BoardState);
+      fixture.detectChanges();
+      expect(stripLabels(fixture.nativeElement)).toContain('Clocks section');
+    });
+
+    it('opens at the clock picked on the board, marked', () => {
+      const { fixture } = create(true, false);
+      fixture.componentRef.setInput('board', { clocks: [guards] } as unknown as BoardState);
+      fixture.detectChanges();
+
+      fixture.componentInstance.showClock('g');
+      fixture.detectChanges();
+
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelector('.content > .head > .title')?.textContent?.trim()).toBe('Clocks');
+      expect(root.querySelector('.clock-list li.focused')?.getAttribute('data-clock')).toBe('g');
     });
   });
 

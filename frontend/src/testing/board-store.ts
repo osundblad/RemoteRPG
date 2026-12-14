@@ -3,6 +3,7 @@ import { vi } from 'vitest';
 import { BoardStore } from '../app/core/board.store';
 import { CampaignCommands } from '../app/core/commands/campaign-commands';
 import { CampaignImages } from '../app/core/commands/campaign-images';
+import { ClockCommands } from '../app/core/commands/clock-commands';
 import { CombatCommands } from '../app/core/commands/combat-commands';
 import { DrawingCommands } from '../app/core/commands/drawing-commands';
 import { FloorCommands } from '../app/core/commands/floor-commands';
@@ -19,6 +20,7 @@ import { WallCommands } from '../app/core/commands/wall-commands';
 const COMMANDS = [
   CampaignCommands,
   CampaignImages,
+  ClockCommands,
   CombatCommands,
   DrawingCommands,
   FloorCommands,
