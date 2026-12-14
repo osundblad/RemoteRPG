@@ -588,6 +588,41 @@ describe('HelpPage', () => {
     expect(disconnected).toBe(true);
   });
 
+  it('keeps the section being read in the middle half of its contents, the sections around it in sight', async () => {
+    const { harness, root } = await open();
+    // The contents 800px high, scrolling as a browser does (never above their top), each entry 20px.
+    const nav = root.querySelector<HTMLElement>('nav#contents')!;
+    let scrollTop = 0;
+    Object.defineProperties(nav, {
+      offsetTop: { value: 0 },
+      clientHeight: { value: 800 },
+      scrollTop: { get: () => scrollTop, set: (top: number) => (scrollTop = Math.max(0, top)) },
+    });
+    nav.querySelectorAll('a').forEach((entry, i) =>
+      Object.defineProperties(entry, {
+        offsetTop: { value: 20 * i },
+        offsetHeight: { value: 20 },
+      }),
+    );
+    const outline = helpGuide(usage).outline;
+    expect(outline.length).toBeGreaterThan(40);
+    const read = (i: number) => {
+      const heading = root.querySelector(`[id="${outline[i].id}"]`)!;
+      observed!([{ isIntersecting: true, target: heading, boundingClientRect: { top: 0 } }]);
+      harness.detectChanges();
+    };
+
+    read(15); // 300px down: in the middle half
+    expect(scrollTop).toBe(0);
+    // 700px down, in sight but with the sections after it hidden below: it comes to the middle.
+    read(35);
+    expect(scrollTop).toBe(300);
+    read(30); // 600px down, 300px into what shows: in the middle half again
+    expect(scrollTop).toBe(300);
+    read(5); // above what shows: back to the top
+    expect(scrollTop).toBe(0);
+  });
+
   it('starts with the links to the guides, About and the terms, Help marked, and the way back home, and ends with it', async () => {
     const { root } = await open();
     const nav = root.querySelector('main > app-support-nav')!;
