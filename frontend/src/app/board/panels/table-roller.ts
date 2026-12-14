@@ -3,6 +3,7 @@ import { firstValueFrom } from 'rxjs';
 import { attributeLines } from '../../core/generator';
 import { FilledForm } from '../../core/generator-models';
 import { errorText } from '../../core/api-error';
+import { NAME_ORDER } from '../../core/search';
 import { GeneratorApiService } from '../../core/generator-api.service';
 import { readString, write } from '../../core/storage';
 import { BoardActions } from '../../pages/board/board-actions';
@@ -35,6 +36,9 @@ export interface TableRollShown {
 const CHOICE_KEY = 'rrpg.tableRollerChoice';
 /** How many rolls stay listed, newest first. */
 const KEPT = 5;
+
+/** Tables and forms by name, as the browser's language sorts them. */
+const byName = (a: { name: string }, b: { name: string }) => NAME_ORDER.compare(a.name, b.name);
 
 /** The key a choice is kept and offered under. */
 export function choiceKey(choice: Pick<RollableChoice, 'projectId' | 'kind' | 'name'>): string {
@@ -218,7 +222,7 @@ export class TableRoller {
     }
   }
 
-  /** Lists the tables (those that can be rolled) and forms of the GM's projects. */
+  /** Lists the tables (those that can be rolled) and forms of the GM's projects, each in {@link NAME_ORDER}. */
   async load(): Promise<void> {
     this.loading.set(true);
     this.error.set(null);
@@ -233,13 +237,14 @@ export class TableRoller {
           return [
             ...tables
               .filter((t) => !t.problem)
+              .sort(byName)
               .map((t): RollableChoice => ({
                 projectId: p.id,
                 projectName: p.name,
                 kind: 'table',
                 name: t.name,
               })),
-            ...forms.map((f): RollableChoice => ({
+            ...[...forms].sort(byName).map((f): RollableChoice => ({
               projectId: p.id,
               projectName: p.name,
               kind: 'form',

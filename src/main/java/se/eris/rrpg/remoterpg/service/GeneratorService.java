@@ -14,6 +14,7 @@ import se.eris.rrpg.remoterpg.dto.GeneratorFormSummaryDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectsDto;
+import se.eris.rrpg.remoterpg.dto.GeneratorSearchTextsDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorTableDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorTableSummaryDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
@@ -35,6 +36,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -231,6 +233,27 @@ public class GeneratorService {
         return forms.findByProjectIdOrderByNameAsc(projectId).stream()
                 .map(f -> new GeneratorFormSummaryDto(f.getName(), f.getUpdatedAt()))
                 .toList();
+    }
+
+    /**
+     * The texts the project's tables and forms are found by in its search: a table's {@link TableJson#searchLines()
+     * lines} (one that cannot be read, kept to be fixed or saved before it was checked: the text it was stored with)
+     * and a form's own text.
+     */
+    @Transactional(readOnly = true)
+    public GeneratorSearchTextsDto texts(ParticipantPrincipal actor, String owner, UUID projectId) {
+        readable(actor, owner, projectId);
+        Map<String, String> tableTexts = new LinkedHashMap<>();
+        for (GeneratorTable table : tables.findByProjectIdOrderByNameAsc(projectId)) {
+            TableJson content = GeneratorRolls.readTable(json, table);
+            tableTexts.put(table.getName(),
+                    content == null ? table.getContent() : String.join("\n", content.searchLines()));
+        }
+        Map<String, String> formTexts = new LinkedHashMap<>();
+        for (GeneratorForm form : forms.findByProjectIdOrderByNameAsc(projectId)) {
+            formTexts.put(form.getName(), form.getContent());
+        }
+        return new GeneratorSearchTextsDto(tableTexts, formTexts);
     }
 
     @Transactional(readOnly = true)

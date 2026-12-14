@@ -112,23 +112,29 @@ describe('creatures', () => {
 
   it('offer those used lately first with nothing typed, else the names holding the text, those starting with it first', () => {
     const library = [creature('Wolf'), creature('Cave troll'), creature('Orc'), creature('Troll')];
-    expect(creatureChoices(library, '').map((c) => c.name)).toEqual([
-      'Cave troll',
-      'Orc',
-      'Troll',
-      'Wolf',
+    const names = (typed: string, recent?: string[]) =>
+      creatureChoices(library, typed, recent).map((c) => c.item.name);
+    expect(names('')).toEqual(['Cave troll', 'Orc', 'Troll', 'Wolf']);
+    expect(names(' ', ['Wolf', 'Orc'])).toEqual(['Wolf', 'Orc', 'Cave troll', 'Troll']);
+    expect(names('TROLL [1-3]')).toEqual(['Troll', 'Cave troll']);
+    expect(names('dragon')).toEqual([]);
+  });
+
+  it('find creatures by the name their form gives, then by their form, saying which line of it', () => {
+    const library = [
+      creature('Grottroll', 'c1', {
+        form: 'type: NPC\nname: Troll\ndescription: |\n  **Stenfolk** – s. 40\n',
+      }),
+      creature('Vätte', 'c2', { form: 'type: NPC\ndescription: |\n  **Svartfolk** – s. 54\n' }),
+    ];
+    expect(creatureChoices(library, 'troll')).toEqual([{ item: library[0], rank: 0, line: null }]);
+    expect(creatureChoices(library, 'svartfolk')).toEqual([
+      { item: library[1], rank: 2, line: 'Svartfolk – s. 54' },
     ]);
-    expect(creatureChoices(library, ' ', ['Wolf', 'Orc']).map((c) => c.name)).toEqual([
-      'Wolf',
-      'Orc',
-      'Cave troll',
-      'Troll',
+    expect(creatureChoices(library, 'folk').map((c) => c.item.name)).toEqual([
+      'Grottroll',
+      'Vätte',
     ]);
-    expect(creatureChoices(library, 'TROLL [1-3]').map((c) => c.name)).toEqual([
-      'Troll',
-      'Cave troll',
-    ]);
-    expect(creatureChoices(library, 'dragon')).toEqual([]);
   });
 
   describe('spread', () => {
@@ -291,13 +297,15 @@ describe('creatures', () => {
       expect(sameForm(null, null)).toBe(false);
     });
 
-    it('offer the forms whose label or rolled name holds what is typed', () => {
+    it('offer the forms whose label or rolled name holds what is typed, then those whose text does', () => {
       const forms = npcForms(projects);
-      const labels = (typed: string) => formChoices(forms, typed).map((f) => f.label);
-      expect(labels('')).toEqual(['orch normal', 'bandit', 'guard', 'troll']);
+      const labels = (typed: string) => formChoices(forms, typed).map((f) => f.item.label);
+      expect(labels('')).toEqual(['bandit', 'orch normal', 'troll', 'guard']);
       expect(labels('ORCH')).toEqual(['orch normal']);
       expect(labels('vak')).toEqual(['guard']);
       expect(labels('orch [2-4]')).toEqual(['orch normal']);
+      expect(formChoices(forms, 'sty')).toEqual([{ item: forms[0], rank: 2, line: 'STY: ${3T6}' }]);
+      expect(labels('a')).toEqual(['bandit', 'orch normal', 'guard', 'troll']);
     });
 
     it('find the creature copied from a form', () => {

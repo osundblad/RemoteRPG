@@ -811,7 +811,7 @@ describe('AddTokenPanel', () => {
       const pickForm = (made: ReturnType<typeof adding>, label: string) => {
         made.openBook();
         const option = [...made.root.querySelectorAll<HTMLElement>('li[role=option]')].find((li) =>
-          li.querySelector('.more')?.textContent?.trim().startsWith(label),
+          li.title.includes(`from ${label} (`),
         )!;
         option.click();
         made.fixture.detectChanges();
@@ -826,10 +826,17 @@ describe('AddTokenPanel', () => {
           'This campaign',
           'Table projects',
         ]);
-        expect(options()).toEqual(['Orc', 'Orch', 'bandit']); // the name the form gives first
+        expect(options()).toEqual(['Orc', 'bandit', 'Orch']); // by the name the form gives
+        // One project, no name given twice: the file and project are left to the hover text.
         expect(
           [...root.querySelectorAll('li[role=option] .more')].slice(1).map((m) => m.textContent),
-        ).toEqual(['orch normal · Drakar & Demoner', 'bandit · Drakar & Demoner']);
+        ).toEqual(['', '']);
+        expect(
+          [...root.querySelectorAll<HTMLElement>('li[role=option]')].slice(1).map((li) => li.title),
+        ).toEqual([
+          'Each Add rolls new NPCs from bandit (Drakar & Demoner)',
+          'Each Add rolls new NPCs from orch normal (Drakar & Demoner)',
+        ]);
 
         type('Orch');
         expect(options()).toEqual(['Orch']); // by the name it gives
@@ -841,8 +848,8 @@ describe('AddTokenPanel', () => {
         const copy: Creature = { ...wolf, id: 'c8', name: 'Orch chief', source: orchForm };
         const made = adding([copy], { projects });
         made.openBook();
-        expect(made.root.querySelectorAll('li[role=option] .more')[1]?.textContent).toBe(
-          'orch normal · Drakar & Demoner · in campaign as Orch chief',
+        expect(made.root.querySelectorAll('li[role=option] .more')[2]?.textContent).toBe(
+          'in campaign as Orch chief',
         );
       });
 
@@ -916,6 +923,79 @@ describe('AddTokenPanel', () => {
         await broken.settle();
         expect(broken.emitted).toEqual([]);
         expect(broken.alert()).not.toBeNull();
+      });
+
+      it('offers every form, however many, telling those that give the same name apart by file and project', () => {
+        const many: CampaignTableProject[] = [
+          {
+            id: 'p1',
+            name: 'Drakar & Demoner',
+            tables: [],
+            forms: [
+              ...Array.from({ length: 60 }, (_, i) => ({
+                name: `vätte ${i + 1}.yaml`,
+                content: 'type: NPC\n',
+              })),
+              { name: 'orch.yaml', content: 'type: NPC\nname: Orch\n' },
+            ],
+          },
+          {
+            id: 'p2',
+            name: 'Husregler',
+            tables: [],
+            forms: [{ name: 'orch normal.yaml', content: 'type: NPC\nname: Orch\n' }],
+          },
+        ];
+        const made = adding([], { projects: many });
+        made.openBook();
+        expect(made.options()).toHaveLength(62);
+        expect(made.options().slice(0, 4)).toEqual(['Orch', 'Orch', 'vätte 1', 'vätte 2']);
+        expect(made.options().at(-1)).toBe('vätte 60');
+        const more = [...made.root.querySelectorAll('li[role=option] .more')].map(
+          (m) => m.textContent,
+        );
+        expect(more.slice(0, 3)).toEqual([
+          'orch · Drakar & Demoner',
+          'orch normal · Husregler',
+          'Drakar & Demoner',
+        ]);
+        expect(made.root.querySelector('li.none')?.textContent?.trim()).toBe(
+          'None saved in this campaign yet.',
+        );
+      });
+
+      it('finds forms by their text too, after those found by name, showing the line found', () => {
+        const told: CampaignTableProject[] = [
+          {
+            id: 'p1',
+            name: 'Drakar & Demoner',
+            tables: [],
+            forms: [
+              {
+                name: 'vätte.yaml',
+                content: 'type: NPC\nname: Vätte\ndescription: |\n  **Svartfolk** – s. 54\n',
+              },
+              { name: 'svartfolk.yaml', content: 'type: NPC\nname: Svartfolk\n' },
+            ],
+          },
+        ];
+        const made = adding([orc], { projects: told });
+        made.openBook();
+        made.type('svartfolk');
+        expect(made.options()).toEqual(['Svartfolk', 'Vätte']);
+        expect(
+          [...made.root.querySelectorAll('li[role=option] .more')].map((m) => m.textContent),
+        ).toEqual(['', 'Svartfolk – s. 54']);
+        expect(made.root.querySelector('li.none')?.textContent?.trim()).toBe(
+          'No creature of the campaign matches that.',
+        );
+        made.type('dragon'); // a new NPC's name: the list closes
+        expect(made.root.querySelector('[role=listbox]')).toBeNull();
+        made.openBook();
+        expect(made.options()).toEqual([]);
+        expect(made.root.querySelector('li.none')?.textContent?.trim()).toBe(
+          'Nothing matches that.',
+        );
       });
 
       it('says when the server could not roll a form, without blocking Add', async () => {

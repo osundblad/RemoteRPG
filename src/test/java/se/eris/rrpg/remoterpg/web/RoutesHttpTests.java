@@ -122,6 +122,7 @@ class RoutesHttpTests {
             "GET /api/generator/projects/{projectId}/tables",
             "GET /api/generator/projects/{projectId}/tables/{name}",
             "GET /api/generator/projects/{projectId}/tables/{name}/variables",
+            "GET /api/generator/projects/{projectId}/texts",
             "GET /api/generator/samples",
             "POST /api/generator/projects",
             "POST /api/generator/projects/{projectId}/forms",
@@ -338,7 +339,7 @@ class RoutesHttpTests {
     @Test
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
-        assertThat(ROUTES).hasSize(148).containsAll(OPEN);
+        assertThat(ROUTES).hasSize(149).containsAll(OPEN);
     }
 
     /**

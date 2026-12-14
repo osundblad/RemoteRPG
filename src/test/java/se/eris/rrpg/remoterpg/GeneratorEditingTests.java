@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.dto.GeneratorFormRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorRollRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorSearchTextsDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorTableSummaryDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
@@ -38,6 +39,7 @@ import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
 
 /** Changing and deleting the generator's projects, tables and forms, and what an upload refuses or replaces. */
 @ApplicationTest
@@ -300,6 +302,43 @@ class GeneratorEditingTests {
 
             assertThat(result.added()).isEmpty();
             assertThat(result.errors()).containsExactly("huge.txt: a form has at most 200000 characters");
+        }
+    }
+
+    @Nested
+    class SearchTexts {
+
+        @Test
+        void giveWhatEachTableGivesAndEachFormsText() {
+            String orc = "type: NPC\nname: Orc\ndescription: Svartfolk\n";
+            generator.upload(aliceGm, alice, project, files("towns.json", TOWNS, "orc.yaml", orc), false);
+            generator.createTable(aliceGm, alice, project, "villages");
+
+            GeneratorSearchTextsDto texts = generator.texts(aliceGm, alice, project);
+
+            assertThat(texts.tables()).containsExactly(entry("towns", "Hamlet\nPort"), entry("villages", ""));
+            assertThat(texts.forms()).containsExactly(entry("orc.yaml", orc));
+        }
+
+        @Test
+        void giveATableKeptToBeFixedAsItWasUploaded() {
+            String ports = "{\"table\": {\"name\": \"ports\", \"entries\": [{\"result\": \"x\", "
+                    + "\"attributes\": {\"a\": null}}]}}";
+            generator.upload(aliceGm, alice, project, files("ports.json", ports), false);
+
+            assertThat(generator.texts(aliceGm, alice, project).tables().get("ports"))
+                    .contains("\"result\"", "\"a\"", "null");
+        }
+
+        @Test
+        void areReadAsTheProjectIs_byItsOwnerOrAnyGmWhenPublic() {
+            generator.upload(aliceGm, alice, project, files("towns.json", TOWNS), false);
+            UUID secret = generator.create(aliceGm, alice, new GeneratorProjectRequest("Secret", "", false)).id();
+
+            assertThat(generator.texts(bobGm, bob, project).tables()).containsOnlyKeys("towns");
+            assertThat(generator.texts(aliceGm, alice, secret).tables()).isEmpty();
+            assertThatThrownBy(() -> generator.texts(bobGm, bob, secret))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
         }
     }
 

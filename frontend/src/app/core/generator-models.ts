@@ -149,6 +149,15 @@ export interface GeneratorFormSummary {
 }
 
 /**
+ * The texts a project's tables and forms are found by in its search on the Tables page, by name: what a table gives
+ * (its rows' results and attributes, its sub-tables' names and theirs, one a line) and a form's own text.
+ */
+export interface GeneratorSearchTexts {
+  tables: Record<string, string>;
+  forms: Record<string, string>;
+}
+
+/**
  * A form: text (YAML, JSON, plain text...) whose tags are filled in when it is rolled. {@code $[table]} or
  * {@code $[table.result]} is a roll's result, {@code $[table.attribute]} its attribute's values; parameters follow a
  * space ({@code $[table race:elf, magic]}); {@code name=expression} among them sets a variable for the roll

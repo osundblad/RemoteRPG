@@ -8,6 +8,7 @@ import {
   GeneratorProjectInput,
   GeneratorProjects,
   GeneratorRollResult,
+  GeneratorSearchTexts,
   GeneratorTable,
   GeneratorTableSummary,
   GeneratorUploadResult,
@@ -87,6 +88,11 @@ export class GeneratorApiService {
 
   forms(projectId: string): Observable<GeneratorFormSummary[]> {
     return this.http.get<GeneratorFormSummary[]>(`/api/generator/projects/${projectId}/forms`);
+  }
+
+  /** The texts the project's tables and forms are found by in its search. */
+  texts(projectId: string): Observable<GeneratorSearchTexts> {
+    return this.http.get<GeneratorSearchTexts>(`/api/generator/projects/${projectId}/texts`);
   }
 
   form(projectId: string, name: string): Observable<GeneratorForm> {

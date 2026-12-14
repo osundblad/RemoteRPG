@@ -1,5 +1,6 @@
 import { hasDice } from './creature-form';
 import { madeKind } from './generator';
+import { Found, NAME_ORDER, search } from './search';
 import {
   CampaignStat,
   CampaignTableProject,
@@ -64,33 +65,30 @@ export function creatureNamed(creatures: readonly Creature[], name: string): Cre
 }
 
 /**
- * The creatures to offer for what is typed: those whose name holds it (ignoring case and a range), those starting
- * with it first; with nothing typed, all of them, those used lately first in the order they were used.
+ * The creatures to offer for what is typed (without a range), as {@link search} finds them: by their name or the one
+ * their form gives, else by their form's text. With nothing typed, all of them, those used lately first in the order
+ * they were used.
  */
 export function creatureChoices(
   creatures: readonly Creature[],
   typed: string,
   recent: readonly string[] = [],
-): Creature[] {
-  const text = typedCreatureName(typed).toLowerCase();
+): Found<Creature>[] {
+  const text = typedCreatureName(typed);
   if (!text) {
     const rank = (c: Creature) => {
       const at = recent.indexOf(c.id ?? '');
       return at < 0 ? recent.length : at;
     };
-    return [...creatures].sort((a, b) => rank(a) - rank(b) || byName(a, b));
+    return [...creatures]
+      .sort((a, b) => rank(a) - rank(b) || NAME_ORDER.compare(a.name, b.name))
+      .map((item): Found<Creature> => ({ item, rank: 0, line: null }));
   }
-  return creatures
-    .filter((c) => c.name.toLowerCase().includes(text))
-    .sort(
-      (a, b) =>
-        Number(!a.name.toLowerCase().startsWith(text)) -
-          Number(!b.name.toLowerCase().startsWith(text)) || byName(a, b),
-    );
-}
-
-function byName(a: Creature, b: Creature): number {
-  return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+  return search(creatures, text, {
+    title: (c) => c.name,
+    names: (c) => [c.name, rolledName(c.form)],
+    text: (c) => c.form,
+  });
 }
 
 /**
@@ -246,7 +244,7 @@ export function sameForm(a: TableForm | null, b: TableForm | null): boolean {
 }
 
 /** The name a form gives on its own line ("name: Orch"), when it is plain text and not rolled. */
-function rolledName(content: string): string | null {
+export function rolledName(content: string): string | null {
   const line = /^name:[ \t]*(.*?)[ \t]*$/m.exec(content)?.[1] ?? '';
   const name = line.replace(/^(["'])(.*)\1$/, '$2').trim();
   return name && !/[$#{}[\]]/.test(name) ? name : null;
@@ -258,15 +256,15 @@ export function formTitle(form: NpcForm): string {
 }
 
 /**
- * The table projects' forms offered for what is typed: those whose name, or the name they give, holds the text
- * (ignoring case and a range); all of them with nothing typed.
+ * The table projects' forms offered for what is typed (without a range), as {@link search} finds them: by their name
+ * or the one they give, else by their text; all of them with nothing typed, by {@link formTitle}.
  */
-export function formChoices(forms: readonly NpcForm[], typed: string): NpcForm[] {
-  const text = typedCreatureName(typed).toLowerCase();
-  return forms.filter(
-    (f) =>
-      !text || f.label.toLowerCase().includes(text) || !!f.rolledName?.toLowerCase().includes(text),
-  );
+export function formChoices(forms: readonly NpcForm[], typed: string): Found<NpcForm>[] {
+  return search(forms, typedCreatureName(typed), {
+    title: formTitle,
+    names: (f) => [f.label, f.rolledName],
+    text: (f) => f.content,
+  });
 }
 
 /** The creature of the library copied from the form, if any (the first). */
