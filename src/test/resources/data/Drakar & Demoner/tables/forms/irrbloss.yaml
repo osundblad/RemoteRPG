@@ -1,0 +1,68 @@
+type: NPC
+name: Irrbloss
+labels: [Älvfolk]
+size: 0.5
+description: |
+  **Älvfolk – Övriga** – Monsterbok II, s. 28
+
+  - Hemvist: 2, 3 · Vanlighet: Mycket sällsynt · Antal: 1-6
+  - Förflyttning: F14 · Naturligt skydd: eldklotet ger abs 1 per effektgrad
+  - Anfall: 2 Nävar (1), 1 Spark (1T2)
+  - Förmågor: svävar i ett eldklot som verkar som besvärjelsen ELD (ett klot, +1 effektgrad per offrad PSY); immun mot eld, hetta och bländning; dubbel skada av vatten och kyla
+  - Eldklotet har STO 1-5 (STO 1 gäller själva varelsen)
+  - Finna Ting heter "Finna dolda ting" i boken
+  - Boken anger fasta grundegenskaper (under rubriken "Tärning"); tärningarna har dem som medelvärde, utom STO 1 som är fast
+stats:
+  STY: ${sty=1D3}
+  SMI: ${smi=3D6+3}
+  FYS: ${fys=2D6}
+  STO: ${sto=1}
+  INT: ${3D6}
+  PSY: ${3D6}
+  KAR: ${3D6}
+skills:
+  # Uppfattning
+  Finna Ting: 10
+  Lyssna:
+  Upptäcka fara: 18
+  # Tjuvfärdigheter
+  Smyga: 16
+  Smyga Osedd:
+  Gömma Sig: 3
+  # Vapen
+  Nävar: 3
+  Spark: 3
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap:
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+weapons:
+  Nävar: { damage: 1, skill: Nävar, type: melee }
+  Spark: { damage: 1T2, skill: Spark, type: melee }

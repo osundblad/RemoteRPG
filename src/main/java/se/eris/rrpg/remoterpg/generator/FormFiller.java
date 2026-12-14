@@ -82,6 +82,21 @@ public final class FormFiller {
     }
 
     /**
+     * A form filled in as {@link #fill(String, List, Evaluator, RollBudget.Output)} fills a text, without its labels
+     * ({@link FormLabels}; {@code yaml} says how the form keeps them): they say what the form is, and are no part of
+     * what it makes. A {@link LineException} says the line of the form as it is written, its labels counted.
+     */
+    public static String fill(String form, boolean yaml, List<Table> tables, Evaluator evaluator,
+                              RollBudget.Output output) {
+        FormLabels.Stripped stripped = FormLabels.strip(form, yaml);
+        try {
+            return fill(stripped.text(), tables, evaluator, output);
+        } catch (LineException e) {
+            throw e.atLine(stripped.originalLine(e.line()));
+        }
+    }
+
+    /**
      * The text with its tags filled in. {@code roller} rolls a table with the variables it may read,
      * {@code expressions} evaluates an expression; what they throw is passed on as a {@link LineException} that says
      * the line of the tag or expression, except a missing variable, which leaves the tag as it is until the variable is
@@ -186,6 +201,11 @@ public final class FormFiller {
         /** The line of the form that the tag or expression is on, from 1. */
         public int line() {
             return line;
+        }
+
+        /** The same failure on the line {@code other}: the line it is on in the form as written. */
+        LineException atLine(int other) {
+            return other == line ? this : new LineException(other, (RuntimeException) getCause());
         }
     }
 

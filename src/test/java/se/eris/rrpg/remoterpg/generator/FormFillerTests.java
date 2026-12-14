@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
+import se.eris.rrpg.remoterpg.generator.engine.BasicEvaluator;
 import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
@@ -382,6 +383,26 @@ class FormFillerTests {
                 });
         // A tag that waits for a variable set on a later line, and fails once it has it, still says its own line.
         assertThatThrownBy(() -> FormFiller.fill("a: $[wolves n=$late]\nb: ${late=2}", wolvesMissing, dice))
+                .isInstanceOfSatisfying(FormFiller.LineException.class, e -> assertThat(e.line()).isEqualTo(1));
+    }
+
+    @Test
+    void aFormIsFilledInWithoutItsLabels_andAFailureSaysItsLineAsWritten() {
+        BasicEvaluator evaluator = new BasicEvaluator();
+
+        assertThat(FormFiller.fill("type: NPC\nlabels: [Svartfolk]\nname: X\n", true, List.of(), evaluator,
+                new RollBudget.Output())).isEqualTo("type: NPC\nname: X\n");
+        assertThat(FormFiller.fill("---\nlabels: [Fälla]\n---\nEn fälla.\n", false, List.of(), evaluator,
+                new RollBudget.Output())).isEqualTo("En fälla.\n");
+        // A text form's labels line outside a front matter is its text.
+        assertThat(FormFiller.fill("labels: [A]\n", false, List.of(), evaluator, new RollBudget.Output()))
+                .isEqualTo("labels: [A]\n");
+        assertThatThrownBy(() -> FormFiller.fill("type: NPC\nname: X\nlabels:\n  - A\nhp: ${nd(3,}\n", true,
+                List.of(), evaluator, new RollBudget.Output()))
+                .isInstanceOfSatisfying(FormFiller.LineException.class, e -> assertThat(e.line()).isEqualTo(5));
+        // Before its labels, a line is where it was.
+        assertThatThrownBy(() -> FormFiller.fill("hp: ${nd(3,}\nlabels: [A]\n", true, List.of(), evaluator,
+                new RollBudget.Output()))
                 .isInstanceOfSatisfying(FormFiller.LineException.class, e -> assertThat(e.line()).isEqualTo(1));
     }
 

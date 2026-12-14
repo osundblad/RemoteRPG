@@ -1,0 +1,69 @@
+type: NPC
+name: Troglodyt
+labels: [Stenfolk]
+description: |
+  **Stenfolk** – Monsterbok II, s. 45
+
+  - Hemvist: 8 · Vanlighet: Sällsynt · Antal: 1-40
+  - Förflyttning: L10 · Naturligt skydd: Inget
+  - Anfall: 2 Nävar (1T3), 1 Spark (1T6), Ett närstridsvapen
+  - Förmågor: mörkerseende som dvärgar; undviker solljus; lever 50–70 år
+  - Skadebonus: +1T4
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde
+stats:
+  STY: ${sty=3D6+5}
+  SMI: ${smi=2D6+1}
+  FYS: ${fys=3D6+2}
+  STO: ${sto=3D6+9}
+  INT: ${2D6}
+  PSY: ${3D6}
+  KAR: ${2D6+2}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 4
+  # Tjuvfärdigheter
+  Smyga: 6
+  Smyga Osedd:
+  Gömma Sig: 5
+  # Vapen
+  Nävar: 5
+  Spark: 5
+  Närstridsvapen: 4
+  # Övrigt
+  Klättra: 4
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap:
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+weapons:
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }

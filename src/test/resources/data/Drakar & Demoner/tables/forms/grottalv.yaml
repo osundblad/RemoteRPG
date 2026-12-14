@@ -1,25 +1,37 @@
 type: NPC
-name: Orchledare
+name: Grottalv
+labels: [Älvfolk]
+description: |
+  **Älvfolk – Alver** – Monsterbok II, s. 21
+
+  - Hemvist: 5, 8 · Vanlighet: Mycket sällsynt · Antal: 1-10
+  - Förflyttning: L10 · Naturligt skydd: Inget
+  - Anfall: 2 Nävar (1T3), 1 Spark (1T6)
+  - Förmågor: "ser" med ljud som fladdermöss, även i totalt mörker och osynliga varelser
 stats:
-  STY: ${sty=nd(4,6)+3}
-  SMI: ${smi=nd(2,6)+3}
-  FYS: ${fys=nd(3,6)+3}
-  STO: ${sto=nd(3,6)}
-  INT: ${nd(3,6)}
-  PSY: ${nd(3,6)}
-  KAR: ${nd(3,6)+2}
+  STY: ${sty=2D6+2}
+  SMI: ${smi=3D6+2}
+  FYS: ${fys=2D6+3}
+  STO: ${sto=2D4+5}
+  INT: ${4D6}
+  PSY: ${3D6}
+  KAR: ${3D6}
 skills:
   # Uppfattning
   Finna Ting:
-  Lyssna: ${nd(2,6)+2}
-  Upptäcka fara: ${ndl(2,4,6)}
+  Lyssna:
+  Upptäcka fara: 17
   # Tjuvfärdigheter
-  Smyga:
+  Smyga: 5
   Smyga Osedd:
-  Gömma Sig:
+  Gömma Sig: 5
   # Vapen
-  $[närstridsvapen.result ras:orch]: ${round($sty/3)+nd(2,6)+3}
-  $[avståndsvapen.result ras:orch]: ${round($smi/3)+nd(2,6)+3}
+  Nävar: 5
+  Spark: 5
+  Kastspjut: 4
+  Stridshammare: 10
+  # Övrigt
+  Klättra: 4
 hp:
   total: ${hp=ceil(($fys+$sto)/2)}
   locations:
@@ -52,5 +64,5 @@ hp:
       hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
       ap:
 weapons:
-  $[närstridsvapen.gear ras:orch]
-  $[avståndsvapen.gear ras:orch]
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }

@@ -18,6 +18,8 @@ target/
 *.iws
 *.iml
 *.ipr
+### JetBrains Air ###
+.awb
 
 ### NetBeans ###
 /nbproject/private/
@@ -50,5 +52,3 @@ src/main/resources/static/
 ### database backups (see README, "Backups") ###
 /backups/
 
-### JetBrains Air ###
-.awb

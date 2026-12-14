@@ -1,25 +1,37 @@
 type: NPC
-name: Orch
+name: Skogsalv
+labels: [Älvfolk]
+description: |
+  **Älvfolk – Alver** – Monsterbok II, s. 27
+
+  - Hemvist: 2G, 3G · Vanlighet: Ovanlig · Antal: 1-20
+  - Förflyttning: L10 · Naturligt skydd: Inget
+  - Anfall: 2 Nävar (1T3), 1 Spark (1T6)
+  - Förmågor: +10 på Gömma sig i skog; bor i trädkronor
 stats:
-  STY: ${sty=nd(4,6)}
-  SMI: ${smi=nd(2,6)+3}
-  FYS: ${fys=nd(3,6)}
-  STO: ${sto=nd(3,6)}
-  INT: ${nd(3,6)}
-  PSY: ${nd(3,6)}
-  KAR: ${nd(2,6)}
+  STY: ${sty=2D6+3}
+  SMI: ${smi=3D6+3}
+  FYS: ${fys=3D6}
+  STO: ${sto=2D4+6}
+  INT: ${4D6}
+  PSY: ${3D6}
+  KAR: ${3D6+2}
 skills:
   # Uppfattning
   Finna Ting:
-  Lyssna: ${nd(2,6)+2}
-  Upptäcka fara: ${ndl(2,4,6)}
+  Lyssna:
+  Upptäcka fara: 8
   # Tjuvfärdigheter
-  Smyga:
+  Smyga: 8
   Smyga Osedd:
-  Gömma Sig:
+  Gömma Sig: 6
   # Vapen
-  $[närstridsvapen.result ras:orch]: ${round($sty/3)+nd(2,6)}
-  $[avståndsvapen.result ras:orch]: ${round($smi/3)+nd(2,6)}
+  Nävar: 5
+  Spark: 5
+  Båge: 8
+  Svärd: 3
+  # Övrigt
+  Klättra: 12
 hp:
   total: ${hp=ceil(($fys+$sto)/2)}
   locations:
@@ -52,5 +64,5 @@ hp:
       hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
       ap:
 weapons:
-  $[närstridsvapen.gear ras:orch]
-  $[avståndsvapen.gear ras:orch]
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }

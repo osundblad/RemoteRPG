@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.dto.GeneratorRollRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorRollResultDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorVariableDto;
 import se.eris.rrpg.remoterpg.generator.FormFiller;
+import se.eris.rrpg.remoterpg.generator.FormLabels;
 import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.generator.TableVariables;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
@@ -100,7 +101,7 @@ public class GeneratorRolls {
         List<String> results = new ArrayList<>(times);
         for (int i = 0; i < times; i++) {
             try {
-                String filled = FormFiller.fill(form.getContent(), models, evaluator, output);
+                String filled = FormFiller.fill(form.getContent(), FormLabels.isYaml(form.getName()), models, evaluator, output);
                 output.spend(name, filled.length());
                 results.add(filled);
             } catch (IllegalArgumentException | IllegalStateException e) {
@@ -176,7 +177,7 @@ public class GeneratorRolls {
                             "Table %s rolls the form %s, which the project does not have"
                                     .formatted(roll.table(), name))));
             for (int i = 0; i < roll.count(); i++) {
-                String filled = FormFiller.fill(text, models, evaluator, output);
+                String filled = FormFiller.fill(text, FormLabels.isYaml(roll.form()), models, evaluator, output);
                 output.spend(roll.form(), filled.length());
                 made.add(new GeneratorMadeDto(roll.form(), filled));
             }

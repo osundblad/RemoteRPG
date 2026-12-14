@@ -274,7 +274,7 @@ describe('CampaignCreaturesEditor', () => {
     expect(row('Ghost').querySelector('.more')?.textContent?.trim()).toBe('rolled each time');
   });
 
-  it('shows only the creatures and forms whose name has the text searched for', async () => {
+  it('shows only the creatures and forms whose name, or else form, has the text searched for', async () => {
     const { root, names, type } = await create([orc, wolf], stats, null, hitPoints, {
       projects: [
         {
@@ -291,10 +291,14 @@ describe('CampaignCreaturesEditor', () => {
     expect(root.querySelectorAll('ul[aria-label="Forms of the table projects"] > li')).toHaveLength(
       1,
     );
+    expect(root.querySelector('.found')).toBeNull();
+    type(search, 'axe');
+    expect(names()).toEqual(['Orc']);
+    expect(root.querySelector('.found')?.textContent).toBe('Axe: 40');
+    type(search, 'label:troll');
+    expect(names()).toEqual([]);
     type(search, 'dragon');
-    expect(root.querySelector('li.none')?.textContent?.trim()).toBe(
-      'No creature has that in its name.',
-    );
+    expect(root.querySelector('li.none')?.textContent?.trim()).toBe('No creature matches that.');
     expect(root.querySelector('ul[aria-label="Forms of the table projects"]')).toBeNull();
   });
 
@@ -816,6 +820,41 @@ describe('CampaignCreaturesEditor', () => {
           size: 2,
           source: orchForm,
         }),
+      ]);
+    });
+
+    it("keeps the form's labels on what is added from it, copied or rolled", async () => {
+      const labelled: CampaignTableProject[] = [
+        {
+          ...projects[0],
+          forms: [
+            {
+              name: 'orch normal.yaml',
+              content: orchText.replace('size: 2\n', 'size: 2\nlabels: [Svartfolk]\n'),
+            },
+          ],
+        },
+      ];
+      rolled = 0;
+      const made = await create([orc, wolf], stats, null, hitPoints, {
+        projects: labelled,
+        rolls: orch,
+      });
+      const { library, names, button, settle, root, type } = made;
+      await copyForm(made, 'orch normal');
+      await openForm(made, 'orch normal');
+      button('Add this one to campaign')!.click();
+      await settle();
+
+      type(root.querySelector('input[type=search]') as HTMLInputElement, 'label:svartfolk');
+      expect(names()).toEqual(['Orch', 'Orch copy']);
+
+      button('Save')!.click();
+      await settle();
+      expect(library.save.mock.calls[0][0].saved.map((c: Creature) => [c.name, c.form])).toEqual([
+        // Copied, the form is written again as a whole, as YAML pads a list.
+        ['Orch', 'labels: [ Svartfolk ]\n# Starka\nstats:\n  STR: ${3T6}\n'],
+        ['Orch copy', 'labels: [Svartfolk]\nstats:\n  STR: 10\n'],
       ]);
     });
 

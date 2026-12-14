@@ -12,8 +12,12 @@ import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
@@ -27,6 +31,7 @@ import java.util.stream.IntStream;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record TableJson(String name,
+                        List<String> labels,
                         String type,
                         List<String> parameters,
                         Map<String, List<String>> attributes,
@@ -38,13 +43,30 @@ public record TableJson(String name,
     public static final String TYPE_RANGE = "range";
     public static final String DEFAULT_TYPE = TYPE_WEIGHT;
 
-    /** Lists keep a null element as written, so that {@link TableValidator} can say where it is rather than failing. */
+    /**
+     * Lists keep a null element as written, so that {@link TableValidator} can say where it is rather than failing.
+     * The labels, which say what the table is for finding it (only a project's own tables', not its sub-tables', are
+     * read), are kept trimmed, once each whatever their case, as first written; blank ones are left out.
+     */
     public TableJson {
+        labels = labels(labels);
         type = type == null ? DEFAULT_TYPE : type;
         parameters = copy(parameters);
         attributes = attributes == null ? Map.of() : attributes;
         entries = copy(entries);
         subTables = copy(subTables);
+    }
+
+    private static List<String> labels(List<String> labels) {
+        if (labels == null) {
+            return List.of();
+        }
+        Set<String> seen = new HashSet<>();
+        return labels.stream()
+                .filter(Objects::nonNull)
+                .map(String::strip)
+                .filter(label -> !label.isEmpty() && seen.add(label.toLowerCase(Locale.ROOT)))
+                .toList();
     }
 
     private static <T> List<T> copy(List<T> list) {
@@ -55,8 +77,14 @@ public record TableJson(String name,
         this(name, null, null, null, entries, subTables, null);
     }
 
+    /** A table without labels. */
+    public TableJson(String name, String type, List<String> parameters, Map<String, List<String>> attributes,
+                     List<EntryJson> entries, List<TableJson> subTables, String value) {
+        this(name, null, type, parameters, attributes, entries, subTables, value);
+    }
+
     public TableJson withName(String newName) {
-        return new TableJson(newName, type, parameters, attributes, entries, subTables, value);
+        return new TableJson(newName, labels, type, parameters, attributes, entries, subTables, value);
     }
 
     /** A table name as it is stored: trimmed, with spaces as underscores (the UI shows underscores as spaces). */
@@ -66,8 +94,42 @@ public record TableJson(String name,
 
     /** The table with its own and its sub-tables' names as {@link #tableName(String)} stores them. */
     public TableJson withTableNames() {
-        return new TableJson(tableName(name), type, parameters, attributes, entries,
+        return new TableJson(tableName(name), labels, type, parameters, attributes, entries,
                 subTables.stream().map(sub -> sub == null ? null : sub.withTableNames()).toList(), value);
+    }
+
+    /**
+     * What the table gives, as its project's search finds it, one line each: its attributes ({@code kind: path}), its
+     * rows' results and attributes, then each sub-table's name (with spaces, as the UI shows it) and its lines. Weights,
+     * ranges, parameters and expressions are left out: they say how the table rolls, not what it gives.
+     */
+    public List<String> searchLines() {
+        List<String> lines = new ArrayList<>();
+        addAttributes(lines, attributes);
+        for (EntryJson entry : entries) {
+            if (entry != null) {
+                if (entry.result() != null && !entry.result().isBlank()) {
+                    lines.add(entry.result());
+                }
+                addAttributes(lines, entry.attributes());
+            }
+        }
+        for (TableJson sub : subTables) {
+            if (sub != null) {
+                if (sub.name() != null) {
+                    lines.add(sub.name().replace('_', ' '));
+                }
+                lines.addAll(sub.searchLines());
+            }
+        }
+        return lines;
+    }
+
+    private static void addAttributes(List<String> lines, Map<String, List<String>> attributes) {
+        if (attributes != null) {
+            attributes.forEach((key, values) -> lines.add(values == null || values.isEmpty() ? key
+                    : key + ": " + String.join(", ", values.stream().map(String::valueOf).toList())));
+        }
     }
 
     /** Whether a row of the table, or of one of its sub-tables, has the form filled in. */
@@ -78,7 +140,7 @@ public record TableJson(String name,
 
     /** The table with a form that its rows, or its sub-tables', have filled in under another name. */
     public TableJson withFormRenamed(String from, String to) {
-        return new TableJson(name, type, parameters, attributes,
+        return new TableJson(name, labels, type, parameters, attributes,
                 entries.stream().map(e -> e == null ? null : e.withFormRenamed(from, to)).toList(),
                 subTables.stream().map(sub -> sub == null ? null : sub.withFormRenamed(from, to)).toList(), value);
     }

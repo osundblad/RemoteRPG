@@ -1,0 +1,75 @@
+type: NPC
+name: Grottroll
+labels: [Svartfolk]
+size: 2
+description: |
+  **Svartfolk** – Monsterbok II, s. 52
+
+  - Hemvist: 8 · Vanlighet: Sällsynt · Antal: 1–5
+  - Förflyttning: L12 · Naturligt skydd: 4 poängs hud
+  - Anfall: 2 Nävar (1T3), 1 Spark (1T6), 1 Bett (1T6, halv SB), 2 Klor (1T8)
+  - Skadebonus: +1T6 (bettet bara halv SB)
+  - Förmågor (alla troll): skräckväckande inom 15 m (PSY-kontroll, annars Skräcktabellen); stank ger illamående inom 5 m (FYS-kontroll) och skrämmer djur; regenererar 3 KP/SR utom skada från magi, eld eller magiska vapen; PSY-kontroll för att gå närmare än 3 m till eld; perfekt mörkersyn men suddig syn i dagsljus; kan aldrig lära sig magi
+  - Förmågor (grottroll): blir till sten i direkt solljus; halverade FV på allt dagtid
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde
+stats:
+  STY: ${sty=3D6+14}
+  SMI: ${smi=2D6+3}
+  FYS: ${fys=3D6+2}
+  STO: ${sto=3D6+14}
+  INT: ${2D6}
+  PSY: ${3D6}
+  KAR: ${1D3+1}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 4
+  # Tjuvfärdigheter
+  Smyga: 2
+  Smyga Osedd:
+  Gömma Sig: 2
+  # Vapen
+  Nävar: 9
+  Spark: 4
+  Bett: 5
+  Klor: 7
+  Närstridsvapen: 4
+  # Övrigt
+  Klättra: 2
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 4
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 4
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 4
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap: 4
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap: 4
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap: 4
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 4
+weapons:
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }
+  Bett: { damage: 1T6, skill: Bett, type: melee }
+  Klor: { damage: 1T8, skill: Klor, type: melee }

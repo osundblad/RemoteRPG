@@ -1,4 +1,15 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  inject,
+  Injector,
+  OnInit,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { TabPanel, Tabs } from '../ui/tabs';
 import { NoticeService } from '../ui/notices';
 import { downloadBlob, downloadText, safeFileName } from '../core/download';
@@ -18,6 +29,7 @@ import {
   GeneratorForm,
   GeneratorFormSummary,
   GeneratorProject,
+  GeneratorSearchTexts,
   GeneratorTable,
   GeneratorTableSummary,
   GeneratorUploadResult,
@@ -25,6 +37,17 @@ import {
   SampleSet,
 } from '../core/generator-models';
 import { errorText } from '../core/api-error';
+import { formLabel, rolledName } from '../core/creatures';
+import { formLabels, withFormLabels } from '../core/form-labels';
+import {
+  countLabels,
+  labelMatches,
+  namesLabel,
+  parseQuery,
+  toggleLabelQuery,
+  withTableLabels,
+} from '../core/labels';
+import { NAME_ORDER, search } from '../core/search';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { Icon } from '../ui/icon';
 import { HasUnsavedChanges, UnsavedDrafts } from '../ui/unsaved-drafts';
@@ -34,6 +57,8 @@ import { GeneratorRollPanel } from './generator-roll-panel';
 import { GeneratorTableEditor } from './generator-table-editor';
 import { GeneratorTableRawEditor } from './generator-table-raw-editor';
 import { GeneratorUpload } from './generator-upload';
+import { ItemLabels } from './item-labels';
+import { SearchField } from '../ui/search-field';
 import { SECTION_HEADING_STYLES } from './page-styles';
 import { valueOf } from '../ui/dom-events';
 
@@ -67,6 +92,8 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
     GeneratorTableRawEditor,
     GeneratorUpload,
     Icon,
+    ItemLabels,
+    SearchField,
   ],
   host: { '(window:focus)': 'onFocus()' },
   template: `
@@ -78,103 +105,238 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
 
     <div class="layout">
       <aside class="tables" aria-label="Tables and forms">
-        <div class="file-actions">
-          @if (mine()) {
-            <app-generator-upload
-              [projectId]="projectId"
-              [afterUpload]="afterUpload"
-              [(uploading)]="uploading"
-              (problem)="error.set($event)"
-            />
+        <div class="find">
+          <div class="file-actions">
+            @if (mine()) {
+              <app-generator-upload
+                [projectId]="projectId"
+                [afterUpload]="afterUpload"
+                [(uploading)]="uploading"
+                (problem)="error.set($event)"
+              />
+            }
+            <button
+              type="button"
+              class="small with-icon"
+              [disabled]="tables().length === 0 && forms().length === 0"
+              title="Download every table as table files in a ZIP, with the forms in a forms folder"
+              (click)="downloadAll()"
+            >
+              <app-icon name="export" [size]="14" />
+              Download all
+            </button>
+          </div>
+          <app-search-field
+            label="Search tables and forms"
+            placeholder="Search tables and forms..."
+            tip="Finds tables and forms by name or label, then by what they hold (a form's text, a table's rows). Enter opens the first found, Escape clears."
+            [labels]="projectLabels()"
+            [(value)]="query"
+            (enter)="openFirstFound($event)"
+            (escape)="clearSearch($event)"
+          />
+          @if (nothingFound()) {
+            <p class="empty" role="status">Nothing matches "{{ query().trim() }}".</p>
           }
-          <button
-            type="button"
-            class="small with-icon"
-            [disabled]="tables().length === 0 && forms().length === 0"
-            title="Download every table as table files in a ZIP, with the forms in a forms folder"
-            (click)="downloadAll()"
-          >
-            <app-icon name="export" [size]="14" />
-            Download all
-          </button>
         </div>
-        <h2>Tables</h2>
-        <ul class="plain-list">
-          @for (t of tables(); track t.name) {
-            <li>
-              <button
-                type="button"
-                class="table-button ellipsis"
-                [title]="shown(t.name)"
-                [class.active]="t.name === selected()"
-                [attr.aria-current]="t.name === selected() ? 'true' : null"
-                (click)="select(t.name)"
-              >
-                {{ shown(t.name) }}
-                @if (t.problem) {
-                  <span class="to-fix" [title]="'Needs fixing in the Raw tab: ' + t.problem">
-                    <app-icon name="info" [size]="12" />
-                    <span class="sr-only">(needs fixing)</span>
-                  </span>
+        <div class="lists">
+          @if (projectLabels().length) {
+            <section class="list" aria-labelledby="labels-heading">
+              <div class="list-heading">
+                <h2 id="labels-heading">
+                  Labels
+                  <span class="count">· {{ labelCountText() }}</span>
+                </h2>
+              </div>
+              <ul class="plain-list label-list" aria-label="Labels">
+                @for (label of shownLabels(); track label.key) {
+                  @let chosen = namesLabel(parsedQuery(), label.name);
+                  <li>
+                    <button
+                      type="button"
+                      class="tag match"
+                      [class.chosen]="chosen"
+                      [attr.aria-pressed]="chosen"
+                      [title]="
+                        chosen
+                          ? 'Stop showing only what is labelled ' + label.name
+                          : 'Show only what is labelled ' + label.name
+                      "
+                      (click)="toggleLabel(label.name)"
+                    >
+                      {{ label.name }} <span class="count">{{ label.count }}</span>
+                    </button>
+                  </li>
+                } @empty {
+                  <li class="empty">No label matches.</li>
                 }
-              </button>
-            </li>
-          } @empty {
-            <li class="empty">No tables yet.</li>
+              </ul>
+            </section>
           }
-        </ul>
-        @if (mine()) {
-          <form class="new-table" (submit)="createTable($event)">
-            <input
-              type="text"
-              aria-label="New table name"
-              placeholder="New table"
-              maxlength="100"
-              [value]="newTable()"
-              (input)="newTable.set(valueOf($event))"
-            />
-            <button type="submit" class="small" [disabled]="!newTableName()">Add</button>
-          </form>
-          @if (newTable().trim() && shown(newTableName()) !== newTable().trim()) {
-            <p class="hint">Saved as {{ shown(newTableName()) || '...' }}</p>
-          }
-        }
+          <section class="list" aria-labelledby="tables-heading">
+            <div class="list-heading">
+              <h2 id="tables-heading">
+                Tables
+                <span class="count">· {{ countText(foundTables().length, tables().length) }}</span>
+              </h2>
+              @if (mine()) {
+                <button
+                  type="button"
+                  class="small with-icon"
+                  title="Add a table"
+                  [attr.aria-expanded]="adding() === 'table'"
+                  (click)="startAdding('table')"
+                >
+                  <app-icon name="plus" [size]="14" />
+                  New
+                </button>
+              }
+            </div>
+            @if (adding() === 'table') {
+              <form class="new-table" (submit)="createTable($event)">
+                <input
+                  #newName
+                  type="text"
+                  aria-label="New table name"
+                  placeholder="Table name"
+                  maxlength="100"
+                  [value]="newTable()"
+                  (input)="newTable.set(valueOf($event))"
+                  (keydown.escape)="stopAdding($event)"
+                />
+                <button type="submit" class="small" [disabled]="!newTableName()">Add</button>
+              </form>
+              @if (newTable().trim() && shown(newTableName()) !== newTable().trim()) {
+                <p class="hint">Saved as {{ shown(newTableName()) || '...' }}</p>
+              }
+            }
+            <ul class="plain-list" aria-label="Tables">
+              @for (found of foundTables(); track found.item.name) {
+                @let item = found.item;
+                <li>
+                  <button
+                    type="button"
+                    class="table-button ellipsis"
+                    [title]="shown(item.name)"
+                    [class.active]="item.name === selected()"
+                    [attr.aria-current]="item.name === selected() ? 'true' : null"
+                    (click)="select(item.name)"
+                  >
+                    {{ shown(item.name) }}
+                    @if (item.problem) {
+                      <span class="to-fix" [title]="'Needs fixing in the Raw tab: ' + item.problem">
+                        <app-icon name="info" [size]="12" />
+                        <span class="sr-only">(needs fixing)</span>
+                      </span>
+                    }
+                    @if (found.line) {
+                      <span class="found">{{ found.line }}</span>
+                    }
+                  </button>
+                </li>
+              } @empty {
+                <li class="empty">
+                  @if (!searching()) {
+                    No tables yet.
+                  } @else if (offerNew() && mine()) {
+                    <!-- Hidden while its name field, given what was searched for, is open -->
+                    @if (adding() !== 'table') {
+                      <button
+                        type="button"
+                        class="small with-icon"
+                        (click)="startAdding('table', query())"
+                      >
+                        <app-icon name="plus" [size]="14" />
+                        New table "{{ query().trim() }}"
+                      </button>
+                    }
+                  } @else {
+                    No table matches.
+                  }
+                </li>
+              }
+            </ul>
+          </section>
 
-        <h2 class="forms-heading">Forms</h2>
-        <ul class="plain-list" aria-label="Forms">
-          @for (f of forms(); track f.name) {
-            <li>
-              <button
-                type="button"
-                class="table-button ellipsis"
-                [title]="f.name"
-                [class.active]="f.name === selected()"
-                [attr.aria-current]="f.name === selected() ? 'true' : null"
-                (click)="select(f.name)"
-              >
-                {{ f.name }}
-              </button>
-            </li>
-          } @empty {
-            <li class="empty">No forms yet.</li>
-          }
-        </ul>
-        @if (mine()) {
-          <form class="new-table" (submit)="createForm($event)">
-            <input
-              type="text"
-              aria-label="New form name"
-              placeholder="New form"
-              maxlength="100"
-              [value]="newForm()"
-              (input)="newForm.set(valueOf($event))"
-            />
-            <button type="submit" class="small" [disabled]="!newFormName()">Add</button>
-          </form>
-          @if (newForm().trim() && newFormName() !== newForm().trim()) {
-            <p class="hint">Saved as {{ newFormName() || '...' }}</p>
-          }
-        }
+          <section class="list" aria-labelledby="forms-heading">
+            <div class="list-heading">
+              <h2 id="forms-heading">
+                Forms
+                <span class="count">· {{ countText(foundForms().length, forms().length) }}</span>
+              </h2>
+              @if (mine()) {
+                <button
+                  type="button"
+                  class="small with-icon"
+                  title="Add a form"
+                  [attr.aria-expanded]="adding() === 'form'"
+                  (click)="startAdding('form')"
+                >
+                  <app-icon name="plus" [size]="14" />
+                  New
+                </button>
+              }
+            </div>
+            @if (adding() === 'form') {
+              <form class="new-table" (submit)="createForm($event)">
+                <input
+                  #newName
+                  type="text"
+                  aria-label="New form name"
+                  placeholder="Form name"
+                  maxlength="100"
+                  [value]="newForm()"
+                  (input)="newForm.set(valueOf($event))"
+                  (keydown.escape)="stopAdding($event)"
+                />
+                <button type="submit" class="small" [disabled]="!newFormName()">Add</button>
+              </form>
+              @if (newForm().trim() && newFormName() !== newForm().trim()) {
+                <p class="hint">Saved as {{ newFormName() || '...' }}</p>
+              }
+            }
+            <ul class="plain-list" aria-label="Forms">
+              @for (found of foundForms(); track found.item.name) {
+                @let item = found.item;
+                <li>
+                  <button
+                    type="button"
+                    class="table-button ellipsis"
+                    [title]="item.name"
+                    [class.active]="item.name === selected()"
+                    [attr.aria-current]="item.name === selected() ? 'true' : null"
+                    (click)="select(item.name)"
+                  >
+                    {{ item.name }}
+                    @if (found.line) {
+                      <span class="found">{{ found.line }}</span>
+                    }
+                  </button>
+                </li>
+              } @empty {
+                <li class="empty">
+                  @if (!searching()) {
+                    No forms yet.
+                  } @else if (offerNew() && mine()) {
+                    <!-- Hidden while its name field, given what was searched for, is open -->
+                    @if (adding() !== 'form') {
+                      <button
+                        type="button"
+                        class="small with-icon"
+                        (click)="startAdding('form', query())"
+                      >
+                        <app-icon name="plus" [size]="14" />
+                        New form "{{ query().trim() }}"
+                      </button>
+                    }
+                  } @else {
+                    No form matches.
+                  }
+                </li>
+              }
+            </ul>
+          </section>
+        </div>
       </aside>
 
       <section
@@ -253,6 +415,17 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
               </button>
             }
           </div>
+          @if (mine() || openLabels().length) {
+            <app-item-labels
+              class="item-labels"
+              [labels]="openLabels()"
+              [known]="projectLabels()"
+              [readOnly]="!mine()"
+              [disabled]="!!labelsLocked()"
+              [disabledTitle]="labelsLocked() ?? ''"
+              (changed)="setLabels($event)"
+            />
+          }
           @if (saveError(); as message) {
             <pre class="problem save-error" role="alert">{{ message }}</pre>
           }
@@ -383,16 +556,78 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
         min-height: 0;
         overflow: auto;
       }
-      .tables {
+      /* The buttons and the search stay put; the lists below them scroll. */
+      .layout > .tables {
         display: flex;
         flex-direction: column;
         gap: var(--space-sm);
-        align-items: stretch;
+        overflow: hidden;
+      }
+      .find {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-xs);
+      }
+      .find .empty {
+        margin: 0;
+      }
+      .lists {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 0.8rem;
+      }
+      .list {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-xs);
+      }
+      /* Each heading, with its New button, stays in sight while its own list scrolls under it. */
+      .list-heading {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-xs);
+        background: var(--bg);
+      }
+      .list-heading h2 {
+        margin: 0;
+      }
+      .count {
+        color: var(--muted);
+        font-weight: normal;
+        font-size: var(--text-sm);
       }
       .tables ul {
         display: flex;
         flex-direction: column;
         gap: var(--space-xs);
+      }
+      /* The labels wrap like words, each a tag with how many carry it; the one the search names is filled. */
+      .tables ul.label-list {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+      }
+      .label-list .count {
+        color: var(--muted);
+      }
+      .label-list .chosen {
+        background: var(--accent-fill);
+        border-color: transparent;
+        color: #fff;
+      }
+      .label-list .chosen .count {
+        color: inherit;
+      }
+      .item-labels {
+        display: block;
+        margin: var(--space-xs) 0;
       }
       .to-fix {
         color: var(--error);
@@ -401,6 +636,16 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
         width: 100%;
         text-align: left;
         padding: var(--space-xs) var(--space-sm);
+        /* Scrolled into view below the sticky heading, not under it. */
+        scroll-margin-top: 2.4rem;
+      }
+      /* The line of its text a table or form was found by, under its name. */
+      .found {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        color: var(--muted);
+        font-size: var(--text-sm);
       }
       .new-table {
         display: flex;
@@ -451,14 +696,11 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
       ul.warnings {
         padding: var(--space-sm) var(--space-md) var(--space-sm) var(--space-2xl);
       }
-      .forms-heading {
-        margin-top: 0.8rem;
-      }
       .file-actions {
         display: flex;
         flex-wrap: wrap;
         gap: var(--space-xs);
-        margin-bottom: 0.4rem;
+        margin-bottom: var(--space-2xs);
       }
       .form-name {
         min-width: 10rem;
@@ -546,6 +788,91 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
 
   protected readonly formNames = computed(() => this.forms().map((f) => f.name));
 
+  /** What the search field holds: the lists show what {@link search} finds for it. */
+  protected readonly query = signal('');
+  protected readonly searching = computed(() => !!this.query().trim());
+  protected readonly parsedQuery = computed(() => parseQuery(this.query()));
+  /** The texts the tables and forms are found by after their names, by name; read with the lists. */
+  private readonly tableTexts = signal<ReadonlyMap<string, string>>(new Map());
+  private readonly formTexts = signal<ReadonlyMap<string, string>>(new Map());
+  /** The labels of the tables that have some, by name; read with the texts. */
+  private readonly tableLabels = signal<ReadonlyMap<string, readonly string[]>>(new Map());
+  /** The labels of the forms, read from their texts (once each, not as the search is typed). */
+  private readonly formLabelMap = computed(
+    () => new Map([...this.formTexts()].map(([name, text]) => [name, formLabels(name, text)])),
+  );
+  /** The labels of the project's tables and forms, with how many carry each. */
+  protected readonly projectLabels = computed(() =>
+    countLabels([...this.tableLabels().values(), ...this.formLabelMap().values()]),
+  );
+  /** The labels the list shows: those the search's words find, and those it asks for. */
+  protected readonly shownLabels = computed(() => {
+    const query = this.parsedQuery();
+    return this.projectLabels().filter(
+      (label) =>
+        namesLabel(query, label.name) ||
+        query.words.every((word) => labelMatches(label.name, word)),
+    );
+  });
+  /** The tables the search finds, best first: by name or label, else by what they give. */
+  protected readonly foundTables = computed(() =>
+    search(
+      this.tables(),
+      this.query(),
+      {
+        title: (t) => this.shown(t.name),
+        names: (t) => [this.shown(t.name)],
+        labels: (t) => this.tableLabels().get(t.name) ?? [],
+        text: (t) => this.tableTexts().get(t.name),
+      },
+      { operators: true },
+    ),
+  );
+  /** The forms the search finds, best first: by file name, the name they give or a label, else by their text. */
+  protected readonly foundForms = computed(() =>
+    search(
+      this.forms(),
+      this.query(),
+      {
+        title: (f) => f.name,
+        names: (f) => [formLabel(f.name), rolledName(this.formTexts().get(f.name) ?? '')],
+        labels: (f) => this.formLabelMap().get(f.name) ?? [],
+        text: (f) => this.formTexts().get(f.name),
+      },
+      { operators: true },
+    ),
+  );
+  /** Whether the search finds neither a table nor a form. */
+  protected readonly nothingFound = computed(
+    () => this.searching() && !this.foundTables().length && !this.foundForms().length,
+  );
+  /** Whether New offers what was searched for as the name: when nothing is found, and no label was asked for. */
+  protected readonly offerNew = computed(
+    () =>
+      this.nothingFound() && this.parsedQuery().tokens.every((token) => token.label === undefined),
+  );
+  /** The labels of the open table or form, as its draft has them. */
+  protected readonly openLabels = computed<readonly string[]>(() =>
+    this.savedForm()
+      ? formLabels(this.formKindName(), this.formDraft())
+      : (this.draft()?.labels ?? []),
+  );
+  /** Why the open item's labels can't be changed now; null when they can. */
+  protected readonly labelsLocked = computed(() => {
+    if (this.savedForm()) {
+      return null;
+    }
+    if (this.saved()?.table === null) {
+      return 'Fix this table in the Raw tab first';
+    }
+    return this.rawError() ? 'Fix the JSON first' : null;
+  });
+  /** Which name field is open under its heading, to add a table or a form; null: neither. */
+  protected readonly adding = signal<'table' | 'form' | null>(null);
+  private readonly newName = viewChild<ElementRef<HTMLInputElement>>('newName');
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+
   /** The table or form to roll. */
   protected readonly rollTable = signal('');
 
@@ -557,6 +884,8 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
 
   constructor() {
     this.drafts.track(this.dirty);
+    // A name field opened to add a table or form is typed in at once.
+    effect(() => this.newName()?.nativeElement.focus());
   }
 
   ngOnInit(): void {
@@ -574,6 +903,95 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
   }
 
   protected readonly valueOf = valueOf;
+
+  /** A list's count beside its heading: how many there are, or while searching, how many of them were found. */
+  protected countText(found: number, total: number): string {
+    return this.searching() ? `${found} of ${total}` : `${total}`;
+  }
+
+  /** The Labels heading's count: how many labels there are, or how many of them the search's words find. */
+  protected labelCountText(): string {
+    const total = this.projectLabels().length;
+    return this.parsedQuery().words.length
+      ? `${this.shownLabels().length} of ${total}`
+      : `${total}`;
+  }
+
+  /** A label of the list clicked: shows only what carries it, or, when the search names it already, all again. */
+  protected toggleLabel(name: string): void {
+    this.query.set(toggleLabelQuery(this.query(), name));
+  }
+
+  protected readonly namesLabel = namesLabel;
+
+  /** The open form's name as it will be saved, which says how it keeps its labels. */
+  private formKindName(): string {
+    return toFormName(this.formNameDraft()) || this.savedForm()?.name || '';
+  }
+
+  /** The open table's or form's labels changed: an unsaved change, saved or reverted with the rest. */
+  protected setLabels(labels: readonly string[]): void {
+    if (this.savedForm()) {
+      this.formDraft.set(withFormLabels(this.formKindName(), this.formDraft() ?? '', labels));
+      return;
+    }
+    const draft = this.draft();
+    if (draft && !this.labelsLocked()) {
+      this.draft.set(withTableLabels(draft, labels));
+      this.syncRaw();
+    }
+  }
+
+  /** Enter in the search: opens the best found, a table before a form found as well. */
+  protected openFirstFound(event: Event): void {
+    event.preventDefault();
+    const tables = this.foundTables();
+    const forms = this.foundForms();
+    const best =
+      forms.length && (!tables.length || forms[0].rank < tables[0].rank) ? forms[0] : tables[0];
+    if (this.searching() && best) {
+      this.select(best.item.name);
+    }
+  }
+
+  /** Escape in the search: empties it, showing every table and form again. */
+  protected clearSearch(event: Event): void {
+    if (this.query()) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.query.set('');
+    }
+  }
+
+  /**
+   * Opens the name field under the heading to add a table or a form, with the name given (what was searched for, when
+   * nothing was found); the button again closes it.
+   */
+  protected startAdding(kind: 'table' | 'form', name = ''): void {
+    if (this.adding() === kind && !name) {
+      this.adding.set(null);
+      return;
+    }
+    (kind === 'table' ? this.newTable : this.newForm).set(name.trim());
+    this.adding.set(kind);
+  }
+
+  /** Escape in a name field: closes it without adding. */
+  protected stopAdding(event: Event): void {
+    event.stopPropagation();
+    this.adding.set(null);
+  }
+
+  /** Scrolls the list to the open table or form, once it is shown: on arrival, and after adding one. */
+  private revealSelected(): void {
+    afterNextRender(
+      () =>
+        this.host.nativeElement
+          .querySelector('.table-button[aria-current="true"]')
+          ?.scrollIntoView?.({ block: 'nearest' }),
+      { injector: this.injector },
+    );
+  }
 
   /** Table names with spaces for underscores; form names are file names and stay as they are. */
   protected shown(name: string): string {
@@ -685,6 +1103,8 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
             t.name === name ? { ...t, updatedAt: saved.updatedAt, problem: null } : t,
           ),
         );
+        // What the search finds it by; the save is done whether or not these come
+        void this.loadTexts().catch(() => undefined);
       }
     } catch (e) {
       if (this.saved() === opened) {
@@ -724,6 +1144,8 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
           this.rollTable.set(saved.name);
         }
         await this.loadTables();
+      } else {
+        this.formTexts.update((texts) => new Map(texts).set(saved.name, saved.content));
       }
     } catch (e) {
       if (this.savedForm() === form) {
@@ -748,8 +1170,11 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
     try {
       const created = await firstValueFrom(this.api.createForm(this.projectId, name));
       this.newForm.set('');
+      this.adding.set(null);
+      this.query.set('');
       await this.loadTables();
       this.showForm(created, true);
+      this.revealSelected();
     } catch (e) {
       this.error.set(errorText(e, 'Could not add the form.'));
     }
@@ -769,8 +1194,11 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
     try {
       const created = await firstValueFrom(this.api.createTable(this.projectId, name));
       this.newTable.set('');
+      this.adding.set(null);
+      this.query.set('');
       await this.loadTables();
       this.show(created);
+      this.revealSelected();
     } catch (e) {
       this.error.set(errorText(e, 'Could not add the table.'));
     }
@@ -850,6 +1278,7 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
         (this.tables()[0] ?? this.forms()[0])?.name;
       if (first) {
         await this.open(first);
+        this.revealSelected();
       }
     } catch (e) {
       this.error.set(errorText(e, 'Could not open the project.'));
@@ -883,19 +1312,37 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
     }
   }
 
-  /** The table and form lists. */
+  /**
+   * The table and form lists, in {@link NAME_ORDER} (as the browser's language sorts them, not as the server's
+   * database does), and the texts they are found by.
+   */
   private async loadTables(): Promise<void> {
-    const [tables, forms] = await Promise.all([
+    const [tables, forms, texts] = await Promise.all([
       firstValueFrom(this.api.tables(this.projectId)),
       firstValueFrom(this.api.forms(this.projectId)),
+      firstValueFrom(this.api.texts(this.projectId)),
     ]);
-    this.tables.set(tables);
-    this.forms.set(forms);
+    this.tables.set(
+      [...tables].sort((a, b) => NAME_ORDER.compare(this.shown(a.name), this.shown(b.name))),
+    );
+    this.forms.set([...forms].sort((a, b) => NAME_ORDER.compare(a.name, b.name)));
+    this.setTexts(texts);
     const names = [...tables, ...forms].map((t) => t.name);
     if (!names.includes(this.rollTable())) {
       const selected = this.selected();
       this.rollTable.set(selected && names.includes(selected) ? selected : (names[0] ?? ''));
     }
+  }
+
+  /** The texts the search finds the tables and forms by, read again after a table was saved. */
+  private async loadTexts(): Promise<void> {
+    this.setTexts(await firstValueFrom(this.api.texts(this.projectId)));
+  }
+
+  private setTexts(texts: GeneratorSearchTexts): void {
+    this.tableTexts.set(new Map(Object.entries(texts.tables)));
+    this.formTexts.set(new Map(Object.entries(texts.forms)));
+    this.tableLabels.set(new Map(Object.entries(texts.tableLabels ?? {})));
   }
 
   private async open(name: string): Promise<void> {

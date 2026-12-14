@@ -1,0 +1,67 @@
+type: NPC
+name: Älva
+labels: [Älvfolk]
+size: 0.5
+description: |
+  **Älvfolk – Övriga** – Monsterbok II, s. 37
+
+  - Hemvist: 2 · Vanlighet: Sällsynt · Antal: 1-20
+  - Förflyttning: L6/F10 · Naturligt skydd: Inget
+  - Anfall: 2 Nävar (1), 1 Spark (1T2), Båge
+  - Förmågor: flyger; kan bli osynlig och läsa tankar; magiska pilar som söver (1T6 timmar) eller ger glömska av senaste timmen, E10, måste ta sig igenom rustning; långbågen räknas som kortbåge
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde
+stats:
+  STY: ${sty=1D3+1}
+  SMI: ${smi=3D6+2}
+  FYS: ${fys=1D3+1}
+  STO: ${sto=1D3}
+  INT: ${3D6}
+  PSY: ${3D6}
+  KAR: ${3D6}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 12
+  # Tjuvfärdigheter
+  Smyga: 16
+  Smyga Osedd:
+  Gömma Sig: 15
+  # Vapen
+  Nävar: 3
+  Spark: 3
+  Båge: 12
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap:
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+weapons:
+  Nävar: { damage: "1", skill: Nävar, type: melee }
+  Spark: { damage: 1T2, skill: Spark, type: melee }

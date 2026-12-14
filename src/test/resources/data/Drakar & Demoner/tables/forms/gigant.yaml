@@ -1,0 +1,70 @@
+type: NPC
+name: Gigant
+labels: [Stenfolk]
+size: 2
+description: |
+  **Stenfolk** – Monsterbok II, s. 41
+
+  - Hemvist: 5B, 8B · Vanlighet: Sällsynt · Antal: 2-20
+  - Förflyttning: L16 · Naturligt skydd: 2 poängs hud
+  - Anfall: 2 Nävar (1T3), 1 Spark (1T6), Ett närstridsvapen
+  - Förmågor: mörkerseende som dvärgar; bär oftast läder+plåt och dubbelyxa (som hillebard) utanför sina städer
+  - Skadebonus: +2T6
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde
+stats:
+  STY: ${sty=4D6+20}
+  SMI: ${smi=2D6+2}
+  FYS: ${fys=3D6+8}
+  STO: ${sto=4D6+26}
+  INT: ${3D6}
+  PSY: ${3D6}
+  KAR: ${2D6}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 7
+  # Tjuvfärdigheter
+  Smyga: 1
+  Smyga Osedd:
+  Gömma Sig: 1
+  # Vapen
+  Nävar: 5
+  Spark: 5
+  Närstridsvapen: 6
+  # Övrigt
+  Klättra: 4
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 2
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 2
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 2
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap: 2
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap: 2
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap: 2
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap: 2
+weapons:
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }

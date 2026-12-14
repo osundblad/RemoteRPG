@@ -1,0 +1,74 @@
+type: NPC
+name: Satyr
+labels: [Älvfolk]
+description: |
+  **Älvfolk – Övriga** – Monsterbok II, s. 36
+
+  - Hemvist: 2G · Vanlighet: Sällsynt · Antal: 1-10
+  - Förflyttning: L20 · Naturligt skydd: Inget
+  - Anfall: 1 Stångning (1T8), 2 Nävar (1T3), 1 Spark (1T6), Spjut, Båge
+  - Förmågor: panflöjt ger harmonistbesvärjelser (SÖVA, FÖRÄLSKELSE, FÖLJE, MASSDANS, PARALYSERAD, HELA E10; RASERA E1), en timme per dygn; bredbladigt långspjut eller långbåge
+  - Sjunga B4, Spela instrument B5 (B-värden i boken, inte FV)
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde
+stats:
+  STY: ${sty=3D6+6}
+  SMI: ${smi=3D6+3}
+  FYS: ${fys=3D6}
+  STO: ${sto=2D6+3}
+  INT: ${3D6}
+  PSY: ${3D6}
+  KAR: ${2D6+1}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 10
+  # Tjuvfärdigheter
+  Smyga: 4
+  Smyga Osedd:
+  Gömma Sig: 8
+  # Vapen
+  Stångning: 5
+  Nävar: 5
+  Spark: 5
+  Spjut: 8
+  Båge: 6
+  # Övrigt
+  Klättra: 4
+  Sjunga:
+  Spela instrument:
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap:
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+weapons:
+  Stångning: { damage: 1T8, skill: Stångning, type: melee }
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }

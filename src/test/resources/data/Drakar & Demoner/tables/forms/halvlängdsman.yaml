@@ -1,0 +1,69 @@
+type: NPC
+name: Halvlängdsman
+labels: [Människor]
+size: 0.5
+description: |
+  **Människoraser** – Monsterbok II, s. 5
+
+  - Hemvist: 2, 3, 4, 5 · Vanlighet: Ovanlig · Antal: Varierar
+  - Förflyttning: L8 · Naturligt skydd: Inget
+  - Anfall: 2 Nävar (1T3), 1 Spark (1T6), ett närstridsvapen, ett avståndsvapen
+  - Förmågor: blir 80–110 år; kan läsa av om någon har goda eller onda avsikter mot dem (1T100 under INT×5)
+stats:
+  STY: ${sty=2D6}
+  SMI: ${smi=4D6}
+  FYS: ${fys=2D6+6}
+  STO: ${sto=1D3+2}
+  INT: ${3D6}
+  PSY: ${2D6+6}
+  KAR: ${3D6}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 7
+  # Tjuvfärdigheter
+  Smyga: 12
+  Smyga Osedd:
+  Gömma Sig: 17
+  # Vapen
+  Nävar: 4
+  Spark: 4
+  Närstridsvapen: 2
+  Avståndsvapen: 4
+  # Övrigt
+  Klättra: 3
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap:
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+weapons:
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }

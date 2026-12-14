@@ -903,8 +903,10 @@ When the campaign has a creature of that name, a dialog asks whether to **Replac
 and **Save as…** is the default. A creature's name can't end in a number, as the NPCs made from it are numbered after
 it, and two creatures can't have the same name in any case. A notice says where it went.
 
-**Adding one:** in the **+ NPC** form, typing in **Name** lists what has the text in its name, and the book at the end
-of the field lists it all: **This campaign**, the campaign's creatures (those used lately first), then **Table
+**Adding one:** in the **+ NPC** form, typing in **Name** lists what holds the text, found as on the Tables page (by
+name or a label of its form first, then by the form's text, with the line found instead of the creature's line, such
+as `Label: Svartfolk`; `label:` is no search here, as Name is the tokens' name too), and the book at the end of
+the field lists it all: **This campaign**, the campaign's creatures (those used lately first), then **Table
 projects**, the NPC forms of the campaign's table projects. A creature shows its picture, a die when it rolls its
 values, and a line such as `2×2 · HP 9–14 · 1–2 weapons`, the ranges of 20 sample rolls. Pick one with a click, or with
 the arrow keys and Enter; Enter with none marked adds the name as typed. Typing a creature's whole name picks it too,
@@ -919,15 +921,19 @@ doesn't (a stat, a hit location, an attribute) is named under **Left out** and n
 be rolled is dimmed and marked **Problem**; picking it says why, with **Edit on Campaign page**, and adds nothing until
 it is fixed.
 
-A table project's form shows the name it gives its NPCs, then the form's name and project (`orch normal · Drakar &
-Demoner`), and `in campaign as Orch` when a creature was copied from it. Picking one empties **Name**: left empty,
+A table project's form shows the name it gives its NPCs; after it, the form's name only when another form gives the
+same name (`orch`), the project only when the campaign links more than one, and `in campaign as Orch` when a
+creature was copied from it. Hovering it shows the form's name and project. Picking one empties **Name**: left empty,
 each NPC is named as the form names it, or type a name for them all. Picking it also rolls a sample, which shows what
 is wrong with the form, if anything (with **Edit in Tables**, which opens the form on the Tables page, to fix it), and
 takes the size and color the form gives.
-Only the list picks a form, never typing its name. The bundled Drakar & Demoner forms **orch normal** and **orch
-ledare** roll an Orch and an Orchledare.
+Only the list picks a form, never typing its name. The bundled Drakar & Demoner forms roll the creatures of
+Monsterbok II (**orch** rolls an Orch).
 
-**Campaign › Creatures** has two lists, and one search box for both. **Campaign creatures** lists the campaign's
+**Campaign › Creatures** has two lists, and one search box for both, which finds as + NPC does (a creature found by
+its form shows the line found after its name), and with `label:` as on the Tables page, completed the same way. A
+creature added from a table project's form, copied or rolled, keeps the form's labels in its form's text. **Campaign
+creatures** lists the campaign's
 creatures by name, each with its picture, its die when it rolls, its line, and **Doesn't fit** when its form has something the
 campaign doesn't (or **Problem** when it can't be rolled; the reason shows on hover). Click a creature (the arrow
 before it points down while it is open) to open it, and again to close it:
@@ -939,7 +945,7 @@ with spaces. **Edit sheet** shows the form on the campaign's full sheet instead:
 for every NPC, or dice such as `3T6` or `2T6+3`, rolled for each; cells whose value is a formula or comes from a table
 are greyed (change those in the text), what the form rolls into the gear is listed under it, and **Done** writes the
 changes into the text, keeping its comments and order. **Download creature** saves it as a sheet file with its look,
-or with its picture as a ZIP archive of both. A creature copied from a table project says so (`Copied from orch normal
+or with its picture as a ZIP archive of both. A creature copied from a table project says so (`Copied from orch
 · Drakar & Demoner`). **New creature** opens **Edit sheet** at once, with the campaign's stats and hit points to fill
 in. Tick creatures to **Delete** several; **Select all** ticks all those the search shows. **Upload creatures** reads
 sheet files (a PC's file makes a creature too) and ZIP archives of them with their pictures beside them; a creature
@@ -2023,11 +2029,40 @@ campaign. The players never see them.
   development, every GM shares one local owner). Create as many as you like; tick **Public** to let every other GM
   use and download a project, read only. **Public projects** finds other GMs' public projects by name, description or
   GM.
-- In a project, the **tables** are listed on the left. **Add** creates an empty table, **Upload** adds table files
-  (`.json` or `.json5`, the format of the magic-item project, or a ZIP of them; tables that exist are replaced after
-  asking), and **Download** / **Download all** write them back. A new, empty project offers the sample tables that
+- In a project, the **tables** and then the **forms** are listed on the left, each in alphabetical order as your
+  browser's language sorts it (in Swedish, å, ä and ö after z) and with numbers by value (`Room 2` before `Room 10`).
+  Each list's heading says how many it has and stays in sight while the list scrolls under it; **New** beside it opens
+  a name field there (Enter adds, Escape closes), and the new table or form opens, scrolled into view (as does the one a
+  link opens). **Upload** adds table files (`.json` or `.json5`, the format of the magic-item project, or a ZIP of
+  them; tables that exist are replaced after asking), and **Download** / **Download all** write them back.
+- **Search tables and forms**, above the lists, shows only those holding every word typed, ignoring case and anywhere
+  in a word (`alv` finds Blodsalv): first those whose name starts with it, then those whose name or label holds it (a
+  form's name is its file name, or the name it gives its NPCs), then those whose text does (a form's own text; a
+  table's rows, attributes and sub-tables), each with the line found under its name. The headings say how many were
+  found (`Forms · 9 of 57`). Enter opens the first found; Escape, or the × in the field, empties it. When nothing is
+  found, **New table "…"** and **New form "…"** offer what was searched for as the name (not while the search asks
+  for a label).
+- **Labels** say what kind of thing a table or form is, side by side rather than in folders: one can carry several
+  (Halvalv is both Människor and Älvfolk), and a label is the same whatever its case. When some carry labels, the
+  **Labels** list above the tables shows them with how many carry each. A word in the search finds a label as it finds
+  a name, by its beginning too (`människa` finds Människor: the 14 human races and cultures, each with `Label:
+  Människor` under it, then dvärg and rese, whose text has the word), and the list keeps only the labels it finds.
+  Click a label to show only what carries it: the search gets `label:Människor` and the label is marked; click it again
+  to take it out. `label:` can be typed too (`label:"two words"` for a label with a space); with several, all must be
+  carried, and the other words search among what they leave (`label:människa halv` finds Halvalv, Halvlängdsman and
+  Halvorch). Typing `lab` offers `label:`, and after it the labels that match, with their counts: Tab takes the first,
+  or the one marked with the arrow keys (Enter takes a marked one too); Escape closes the list. The Drakar & Demoner
+  forms carry Monsterbok II's groups: Människor 14, Älvfolk 19, Svartfolk 9, Djurfolk 8, Stenfolk 7, Nymfer 4 and
+  Humanoider 2.
+- An open table or form shows its labels above the editor: **×** takes one off, and **+ Label** finds one of the
+  project's (with how many carry it) or, with Enter, creates the one typed. It is a change like any other: **Save**
+  keeps it, **Revert** drops it. In the file, a YAML form has them after its `name:` (`labels: [Människor, Älvfolk]`),
+  another form at the top between two `---` lines, and a table as `"labels"`; written there they count the same.
+  Rolling leaves them out of what it makes. A new, empty project offers the sample tables that
   come with RemoteRPG (with no projects yet, the list of projects offers them too, as a project of their own) (those of `systems/Drakar & Demoner/tables/`): press the set to add its tables and forms, as if
-  their files were uploaded.
+  their files were uploaded. Besides an orc band and a crocodile, Drakar & Demoner's set has a form for each of the 56
+  creatures of Monsterbok II, from Anka to Älva: an NPC whose abilities are rolled with the book's dice (where the book
+  gives only a typical value, dice that average it) and whose hit points follow from FYS and STO.
 - A `.json` or `.json5` file is always read as a table first. When it is not clearly one (it does not parse but has
   `$[...]` or `${...}` tags, or it parses but has no `entries`), the upload asks whether it is a **Table** or a
   **Form** and says why, before anything is saved. When several files (or a ZIP) are uploaded, **Skip** leaves those

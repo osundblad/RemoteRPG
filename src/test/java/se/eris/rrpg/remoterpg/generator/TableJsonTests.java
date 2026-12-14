@@ -9,7 +9,10 @@ import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 import se.eris.rrpg.remoterpg.generator.engine.table.TableEvaluation;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
@@ -42,6 +45,36 @@ class TableJsonTests {
         assertThat(model).isInstanceOf(RangeTable.class);
         assertThat(TableEvaluation.fromTables(RollContext.of(new BasicEvaluator(), Parameters.empty(), variables),
                 List.of(model)).roll("skade_bonus").string()).isEqualTo("3d6");
+    }
+
+    @Test
+    void labelsAreReadAndWritten_onlyWhenThereAreSome() {
+        JsonMapper json = JsonMapper.builder().build();
+        TableJson read = json.readValue("""
+                {"name": "loot", "labels": ["Skatter", "Fällor"], "entries": [{"result": "x"}]}
+                """, TableJson.class);
+
+        assertThat(read.labels()).containsExactly("Skatter", "Fällor");
+        assertThat(json.writeValueAsString(read)).startsWith("{\"name\":\"loot\",\"labels\":[\"Skatter\",\"Fällor\"]");
+        assertThat(json.writeValueAsString(new TableJson("t", List.of(), List.of()))).doesNotContain("labels");
+    }
+
+    @Test
+    void labelsAreKeptTrimmed_onceWhateverTheirCase_withoutBlanks() {
+        TableJson table = new TableJson("t", Arrays.asList(" Skog ", "skog", null, " ", "Fälla", "FÄLLA"), null, null,
+                null, List.of(), List.of(), null);
+
+        assertThat(table.labels()).containsExactly("Skog", "Fälla");
+        assertThat(new TableJson("t", null, null, null, List.of(), List.of(), null).labels()).isEmpty();
+    }
+
+    @Test
+    void renamingAndRenamingAFormKeepTheLabels() {
+        TableJson table = new TableJson("a table", List.of("Skog"), null, null, null, List.of(), List.of(), null);
+
+        assertThat(table.withName("other").labels()).containsExactly("Skog");
+        assertThat(table.withTableNames().labels()).containsExactly("Skog");
+        assertThat(table.withFormRenamed("a.yaml", "b.yaml").labels()).containsExactly("Skog");
     }
 
     @Test
@@ -101,5 +134,28 @@ class TableJsonTests {
         assertThat(renamed.entries().get(1)).isEqualTo(table.entries().get(1));
         assertThat(renamed.subTables().getFirst().entries().getFirst().forms())
                 .containsExactly(entry("orch.yaml", "(1) + (2)"));
+    }
+
+    @Test
+    void theSearchFindsWhatTheTableGives_notHowItRolls() {
+        TableJson coins = new TableJson("old_coins", List.of(
+                new EntryJson(null, null, "Copper", null, null, null, null, null, null)), List.of());
+        TableJson treasure = new TableJson("treasure", "weight", List.of("level"),
+                Map.of("kind", List.of("loot")),
+                Arrays.asList(
+                        new EntryJson(3, null, "Gold", Map.of("value", Arrays.asList("10", null)), null,
+                                List.of("rich"), List.of("$x = 3"), 1, null),
+                        null,
+                        new EntryJson(null, null, " ", null, Map.of("rich", "+2"), null, null, null, null),
+                        new EntryJson(null, null, null, null, null, null, null, null, null)),
+                Arrays.asList(coins, null, new TableJson(null, List.of(), List.of())), null);
+
+        assertThat(treasure.searchLines())
+                .containsExactly("kind: loot", "Gold", "value: 10, null", "old coins", "Copper");
+        Map<String, List<String>> bare = new LinkedHashMap<>();
+        bare.put("a", null);
+        bare.put("b", List.of());
+        assertThat(new TableJson("t", null, null, bare, List.of(), List.of(), null).searchLines())
+                .containsExactly("a", "b");
     }
 }

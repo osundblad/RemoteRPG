@@ -1,0 +1,70 @@
+type: NPC
+name: Hustomte
+labels: [Älvfolk]
+size: 0.5
+description: |
+  **Älvfolk – Övriga** – Monsterbok II, s. 29
+
+  - Hemvist: 2BC, 3BC, 4BC · Vanlighet: Mycket sällsynt · Antal: 1
+  - Förflyttning: L6 · Naturligt skydd: Inget
+  - Anfall: 2 Nävar (1), 1 Spark (1T2)
+  - Förmågor: magisk luva gör honom osynlig (1 PSY per minut); styr vädret kring sitt hus (1 PSY per minut); bär aldrig vapen eller rustning
+  - Finna Ting heter "Finna dolda ting" i boken
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde
+stats:
+  STY: ${sty=1D3+2}
+  SMI: ${smi=3D6+3}
+  FYS: ${fys=2D4+1}
+  STO: ${sto=1D3+2}
+  INT: ${3D6}
+  PSY: ${3D6}
+  KAR: ${3D6}
+skills:
+  # Uppfattning
+  Finna Ting: 16
+  Lyssna:
+  Upptäcka fara: 16
+  # Tjuvfärdigheter
+  Smyga: 18
+  Smyga Osedd:
+  Gömma Sig: 18
+  # Vapen
+  Nävar: 5
+  Spark: 5
+  # Övrigt
+  Klättra: 8
+  Kontrollera väder: 15
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap:
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+weapons:
+  Nävar: { damage: 1, skill: Nävar, type: melee }
+  Spark: { damage: 1T2, skill: Spark, type: melee }

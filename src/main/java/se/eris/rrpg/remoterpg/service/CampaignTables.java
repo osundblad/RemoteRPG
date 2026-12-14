@@ -120,7 +120,7 @@ public class CampaignTables {
         List<String> filled = new ArrayList<>(times);
         try {
             for (int i = 0; i < times; i++) {
-                String text = FormFiller.fill(form, tables.list(), evaluator, output);
+                String text = FormFiller.fill(form, true, tables.list(), evaluator, output);
                 output.spend(what, text.length());
                 filled.add(text);
             }

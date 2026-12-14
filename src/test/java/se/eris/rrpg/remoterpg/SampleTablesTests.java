@@ -61,9 +61,9 @@ class SampleTablesTests {
 
     @Test
     void listsTheSampleSetsOfTheSystemsThatHaveTables() {
-        // systems/Drakar & Demoner/tables: six tables (.json) and three forms (.yaml, in its forms folder); RuneQuest has
-        // none yet.
-        assertThat(samples.list(gm)).containsExactly(new SampleSetDto(DND, 6, 3));
+        // systems/Drakar & Demoner/tables: six tables (.json) and 57 forms (.yaml, in its forms folder: the crocodile
+        // and the 56 creatures of Monsterbok II); RuneQuest has none yet.
+        assertThat(samples.list(gm)).containsExactly(new SampleSetDto(DND, 6, 57));
     }
 
     @Test
@@ -78,22 +78,25 @@ class SampleTablesTests {
         List<GeneratorTableSummaryDto> tables = generator.tables(gm, OWNER, project);
         assertThat(tables).hasSize(6).allSatisfy(t -> assertThat(t.problem()).isNull());
         assertThat(generator.forms(gm, OWNER, project)).extracting(GeneratorFormSummaryDto::name)
-                .containsExactlyInAnyOrder("krokodil.yaml", "orch ledare.yaml", "orch normal.yaml");
+                .hasSize(57)
+                .contains("krokodil.yaml", "orch.yaml", "titan.yaml", "älva.yaml")
+                .doesNotContain("orch normal.yaml", "orch ledare.yaml");
         assertThat(rolls.roll(gm, OWNER, project, new GeneratorRollRequest(tables.getFirst().name(), 1, List.of(),
                 "value=20"))).hasSize(1);
         assertThat(generator.table(gm, OWNER, project, "orchmöte").warnings()).isEmpty();
         assertThat(rolls.roll(gm, OWNER, project, Dtos.generatorRoll("orchmöte", 10, List.of())))
                 .allSatisfy(roll -> {
-                    long orcs = roll.made().stream().filter(m -> m.form().equals("orch normal.yaml")).count();
+                    // Monsterbok II's Orch, the leader of a band too: one more than its warriors.
+                    long orcs = roll.made().size();
                     assertThat(roll.result()).isIn(orcs == 1
                             ? List.of("En ensam vilsen orch")
                             : List.of(orcs + " orch scouter", orcs + " orch krigare",
-                                    orcs + " orch krigare och en ledare"));
-                    assertThat(roll.made()).allSatisfy(m -> assertThat(m.text())
-                            .startsWith(m.form().equals("orch normal.yaml") ? "type: NPC\nname: Orch\n"
-                                    : "type: NPC\nname: Orchledare\n")
-                            .doesNotContain("${", "$["));
-                    assertThat(roll.made()).hasSize((int) orcs + (roll.result().endsWith("och en ledare") ? 1 : 0));
+                                    (orcs - 1) + " orch krigare och en ledare"));
+                    assertThat(roll.made()).allSatisfy(m -> {
+                        assertThat(m.form()).isEqualTo("orch.yaml");
+                        assertThat(m.text()).startsWith("type: NPC\nname: Orch\ndescription: |\n")
+                                .doesNotContain("${", "$[", "labels:");
+                    });
                 });
     }
 

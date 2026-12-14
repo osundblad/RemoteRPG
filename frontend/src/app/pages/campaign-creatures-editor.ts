@@ -30,8 +30,11 @@ import {
   MAX_FORM_LENGTH,
 } from '../core/creature-form';
 import { CreatureLibrary } from '../core/creature-library';
+import { formLabels, withFormLabels } from '../core/form-labels';
+import { countLabels } from '../core/labels';
 import {
   copyOf,
+  creatureChoices,
   creatureNamed,
   creatureSummary,
   endsInNumber,
@@ -68,6 +71,7 @@ import { Modal, ModalActions } from '../ui/modal';
 import { NoticeService } from '../ui/notices';
 import { SaveBar } from '../ui/save-bar';
 import { SaveRun } from '../ui/save-run';
+import { SearchField } from '../ui/search-field';
 import { SegmentedControl } from '../ui/segmented-control';
 
 /** A creature in the list being edited: a key that stays while it is edited (new ones have no id yet). */
@@ -129,20 +133,20 @@ let nextKey = 0;
     NgTemplateOutlet,
     RouterLink,
     SaveBar,
+    SearchField,
     SegmentedControl,
   ],
   template: `
     @if (loadProblem(); as text) {
       <p class="problem" role="alert">{{ text }}</p>
     }
-    <input
-      type="search"
+    <app-search-field
       class="search"
-      aria-label="Search creatures"
+      label="Search creatures"
       placeholder="Search creatures and forms..."
-      title="Shows the creatures and forms whose name has the text in it"
-      [value]="query()"
-      (input)="query.set(valueOf($event))"
+      tip="Shows the creatures and forms whose name or label has the text in it, else whose form has it."
+      [labels]="searchLabels()"
+      [(value)]="query"
     />
     <section aria-labelledby="campaign-creatures-heading">
       <div class="list-head">
@@ -198,6 +202,9 @@ let nextKey = 0;
                   <span class="picture" [style.background]="c.color"></span>
                 }
                 <span class="name ellipsis">{{ c.name || 'New creature' }}</span>
+                @if (foundLines().get(c); as line) {
+                  <span class="found ellipsis" title="Found in its form">{{ line }}</span>
+                }
                 @if (rolls(c.form)) {
                   <span class="badge" title="Rolled anew for each NPC added"
                     ><app-icon name="dice" [size]="12"
@@ -336,7 +343,7 @@ let nextKey = 0;
         } @empty {
           <li class="none">
             @if (draft().length) {
-              No creature has that in its name.
+              No creature matches that.
             } @else {
               No creatures yet. A creature is an NPC you add again and again, with fixed or rolled
               values.
@@ -377,7 +384,8 @@ let nextKey = 0;
       <p class="hint">{{ formsHint() }}</p>
       @if (formsShown().length) {
         <ul class="plain-list creatures" aria-label="Forms of the table projects">
-          @for (f of formsShown(); track formKey(f)) {
+          @for (found of formsShown(); track formKey(found.item)) {
+            @let f = found.item;
             @let key = 'form:' + formKey(f);
             @let copy = copyOf(f, creatures());
             <li [class.open]="openKey() === key">
@@ -397,7 +405,7 @@ let nextKey = 0;
                   <span class="picture die"><app-icon name="dice" [size]="16" /></span>
                   <span class="name ellipsis">{{ formTitle(f) }}</span>
                   <span class="more ellipsis"
-                    >{{ f.label }} · {{ f.project
+                    >{{ found.line ? found.line + ' · ' : '' }}{{ f.label }} · {{ f.project
                     }}{{ copy ? ' · in campaign as ' + copy.name : '' }}</span
                   >
                 </button>
@@ -705,6 +713,13 @@ let nextKey = 0;
       font-size: var(--text-sm);
       text-align: right;
     }
+    /* The line of its form a creature was found by: dimmed, giving way to the name and marks. */
+    .found {
+      flex: 0 1 auto;
+      min-width: 0;
+      color: var(--muted);
+      font-size: var(--text-sm);
+    }
     .mark {
       flex: none;
       padding: 0 var(--space-xs);
@@ -830,14 +845,34 @@ export class CampaignCreaturesEditor {
   protected readonly creatures = computed(() => this.draft().map((r) => r.creature));
   protected readonly room = computed(() => MAX_CREATURES - this.draft().length);
 
-  /** Shows only the creatures and forms whose name has this in it. */
+  /**
+   * Shows only the creatures and forms that hold this, as + NPC finds them (see {@link creatureChoices} and
+   * {@link formChoices}): by name or the name their form gives, else by their form's text.
+   */
   protected readonly query = signal('');
+  /** The creatures the search finds, best first. */
+  private readonly found = computed(() =>
+    creatureChoices(this.creatures(), this.query(), [], { operators: true }),
+  );
+  /** The labels of the creatures' forms and the table projects' forms, which the search completes. */
+  protected readonly searchLabels = computed(() =>
+    countLabels([
+      ...this.creatures().map((c) => formLabels('creature.yaml', c.form)),
+      ...this.library.forms().map((f) => formLabels(f.form.name, f.content)),
+    ]),
+  );
+  /** The creatures the search finds, in the order they are kept (a row does not move while its name is edited). */
   protected readonly shown = computed(() => {
-    const text = this.query().trim().toLowerCase();
-    return text
-      ? this.draft().filter((r) => r.creature.name.toLowerCase().includes(text))
-      : this.draft();
+    if (!this.query().trim()) {
+      return this.draft();
+    }
+    const found = new Set(this.found().map((f) => f.item));
+    return this.draft().filter((r) => found.has(r.creature));
   });
+  /** The line of its form each creature found only by its form was found by. */
+  protected readonly foundLines = computed(
+    () => new Map(this.found().flatMap((f) => (f.line ? [[f.item, f.line] as const] : []))),
+  );
   /** The rows ticked, by key. */
   protected readonly chosen = signal<ReadonlySet<string>>(new Set());
   protected readonly someChosen = computed(() =>
@@ -901,8 +936,10 @@ export class CampaignCreaturesEditor {
     return this.draft().length > MAX_CREATURES ? `At most ${MAX_CREATURES} creatures.` : null;
   });
 
-  /** The NPC forms of the campaign's table projects, whose name has the search's text in it. */
-  protected readonly formsShown = computed(() => formChoices(this.library.forms(), this.query()));
+  /** The NPC forms of the campaign's table projects that the search finds, best first. */
+  protected readonly formsShown = computed(() =>
+    formChoices(this.library.forms(), this.query(), { operators: true }),
+  );
   /** What the list of the table projects' forms is, or why it is empty. */
   protected readonly formsHint = computed(() => {
     const linked = this.board()?.tablesProjectIds ?? [];
@@ -1050,7 +1087,8 @@ export class CampaignCreaturesEditor {
     this.addRow({
       ...this.blank(),
       name: this.freeName(libraryName(sample.name ?? formTitle(form))),
-      form: parts.form,
+      // The labels of the form it was rolled from, which rolling leaves out of what it makes.
+      form: withFormLabels('creature.yaml', parts.form, formLabels(form.form.name, form.content)),
       description: parts.description,
       size: sample.look.size ?? 1,
       color: sample.look.color ?? this.settings.tokenPaletteColors()[0],

@@ -60,6 +60,12 @@ describe('generator table helpers', () => {
   it('tells when the JSON is not a table', () => {
     expect(parseTableJson('[]')).toEqual({ error: 'The table must be a JSON object.' });
     expect(parseTableJson('{"entries": []}')).toEqual({ error: 'The table needs a "name".' });
+    expect(parseTableJson('{"name": "paths", "labels": "Vägar"}')).toEqual({
+      error: 'The table paths: "labels" must be a list.',
+    });
+    expect(parseTableJson('{"name": "paths", "labels": ["Vägar", 3]}')).toEqual({
+      error: 'The table paths: "labels" item 2 must be text.',
+    });
     expect(parseTableJson('{"name": "paths", "entries": {}}')).toEqual({
       error: 'The table paths: "entries" must be a list.',
     });

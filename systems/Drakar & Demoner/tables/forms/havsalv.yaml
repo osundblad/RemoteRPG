@@ -1,0 +1,71 @@
+type: NPC
+name: Havsalv
+labels: [Älvfolk]
+description: |
+  **Älvfolk – Alver** – Monsterbok II, s. 23
+
+  - Hemvist: 12 · Vanlighet: Mycket sällsynt · Antal: 2-10
+  - Förflyttning: L10/S24 · Naturligt skydd: Inget
+  - Anfall: 2 Nävar (1T3), 1 Spark (1T6)
+  - Förmågor: andas både luft och vatten; dyker till 100 m utan problem
+  - Alla FV halveras på land (värdena gäller i vatten)
+  - Simma står som B5 i boxen
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde
+stats:
+  STY: ${sty=1D4+2}
+  SMI: ${smi=3D6}
+  FYS: ${fys=3D6}
+  STO: ${sto=2D6+3}
+  INT: ${3D6+3}
+  PSY: ${3D6+1}
+  KAR: ${2D6+1}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 12
+  # Tjuvfärdigheter
+  Smyga: 8
+  Smyga Osedd:
+  Gömma Sig: 10
+  # Vapen
+  Nävar: 2
+  Spark: 2
+  Spjut: 12
+  Svärd: 4
+  # Övrigt
+  Simma: 5
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap:
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+weapons:
+  Nävar: { damage: 1T3, skill: Nävar, type: melee }
+  Spark: { damage: 1T6, skill: Spark, type: melee }

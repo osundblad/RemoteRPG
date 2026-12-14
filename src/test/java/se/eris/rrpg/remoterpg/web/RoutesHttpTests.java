@@ -122,6 +122,7 @@ class RoutesHttpTests {
             "GET /api/generator/projects/{projectId}/tables",
             "GET /api/generator/projects/{projectId}/tables/{name}",
             "GET /api/generator/projects/{projectId}/tables/{name}/variables",
+            "GET /api/generator/projects/{projectId}/texts",
             "GET /api/generator/samples",
             "POST /api/generator/projects",
             "POST /api/generator/projects/{projectId}/forms",
