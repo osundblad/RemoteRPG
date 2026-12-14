@@ -91,6 +91,6 @@ public class BoardSettings {
         return new SessionSettings(rules.playersMoveAnyPc(), rules.playersAddTokens(), rules.playersDraw(),
                 rules.doorThickness(), rules.tokenSnap(), rules.initiative(), rules.mediumWallThickness(),
                 rules.thickWallThickness(), rules.campaignImageId(), rules.tests(), rules.distances(),
-                rules.safetyCard());
+                rules.safetyCard(), session.getTime());
     }
 }

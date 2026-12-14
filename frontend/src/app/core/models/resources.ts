@@ -78,9 +78,14 @@ export interface ResourceChanged {
   from: number | null;
 }
 
-/** A rest the GM gave: its name, the PCs who rested (by name), and what taking it back is asked with. */
+/**
+ * A rest the GM gave: its name, the PCs who rested (by name), what taking it back is asked with, and from when to when
+ * it moved the in-game time on (null or missing: it did not).
+ */
 export interface RestDone {
   undoId: string;
   rest: string;
   names: string[];
+  from?: number | null;
+  to?: number | null;
 }

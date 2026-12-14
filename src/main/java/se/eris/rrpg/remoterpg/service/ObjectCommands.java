@@ -271,7 +271,7 @@ public class ObjectCommands {
         double width = objectSize(cmd.width());
         double height = cmd.round() ? width : objectSize(cmd.height());
         Integer visionLimit = visionLimit(cmd.visionLimit());
-        Light light = visionLimit == null ? light(cmd.light()) : null; // darkness gives no light
+        Light light = visionLimit == null ? objectLight(cmd.light()) : null; // darkness gives no light
         boolean affectsVision = cmd.blocksVision() || visionLimit != null;
         boolean viewChanged = object.isBlocksVision() != cmd.blocksVision()
                 || !Objects.equals(object.getVisionLimit(), visionLimit)

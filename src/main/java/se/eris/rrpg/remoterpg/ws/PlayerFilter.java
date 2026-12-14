@@ -1,9 +1,11 @@
 package se.eris.rrpg.remoterpg.ws;
 
 import org.springframework.stereotype.Component;
+import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CombatLogLine;
 import se.eris.rrpg.remoterpg.dto.EventType;
+import se.eris.rrpg.remoterpg.dto.LightOutDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.StateEndedDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
@@ -48,7 +50,16 @@ public class PlayerFilter {
             case CLOCK_UPDATED -> event.clock().shown() ? event
                     : event.playersKnew() ? BoardEvent.clockRemoved(event.clock().id(), true) : null;
             case CLOCK_REMOVED -> event.playersKnew() ? event : null;
-            case SETTINGS_CHANGED, SESSION_RENAMED, STATES_CHANGED, HIT_POINTS_CHANGED, STATS_CHANGED, RESOURCES_CHANGED,
+            // Lights that burnt out: the PCs' on maps the players know; an NPC's is the GM's business.
+            case LIGHTS_OUT -> {
+                List<LightOutDto> shown = event.lightsOut() == null ? List.of() : event.lightsOut().stream()
+                        .filter(l -> l.type() == TokenType.PC && fog.isRevealed(l.mapId())).toList();
+                yield shown.isEmpty() ? null : BoardEvent.lightsOut(shown);
+            }
+            // The in-game time without what it is now, while the players may not see it
+            case SETTINGS_CHANGED -> event.settings() == null ? event
+                    : BoardEvent.settingsChanged(event.settings().forPlayers());
+            case SESSION_RENAMED, STATES_CHANGED, HIT_POINTS_CHANGED, STATS_CHANGED, RESOURCES_CHANGED,
                  SKILLS_CHANGED,
                  GEAR_CHANGED, SHEET_LAYOUT_CHANGED, PARTICIPANT_JOINED, PARTICIPANT_CONNECTED,
                  PARTICIPANT_DISCONNECTED, PARTICIPANT_REMOVED, PARTICIPANT_UPDATED, SCHEDULE_CHANGED,

@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.store;
 
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.Combat;
+import se.eris.rrpg.remoterpg.domain.GameTime;
 import se.eris.rrpg.remoterpg.domain.GearEffects;
 import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.Light;
@@ -28,6 +29,9 @@ public final class JsonColumn<T> {
 
     /** The campaign's rules; missing options get their defaults, and no rules are the defaults. */
     public static final JsonColumn<CampaignRules> RULES = withDefault(CampaignRules.class, CampaignRules.DEFAULT);
+
+    /** A campaign's in-game time; missing values get their defaults, and none is the time not kept. */
+    public static final JsonColumn<GameTime> GAME_TIME = withDefault(GameTime.class, GameTime.DEFAULT);
 
     /** A sheet layout; null stays null (the default layout, or the full sheet's). */
     public static final JsonColumn<SheetLayoutNode> LAYOUT = nullable(SheetLayoutNode.class);

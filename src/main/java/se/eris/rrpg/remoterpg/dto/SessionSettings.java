@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.Distances;
+import se.eris.rrpg.remoterpg.domain.GameTime;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.TestRules;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
@@ -23,20 +24,22 @@ import java.util.UUID;
  * @param tests               how the tests rolled from a sheet's skills and stats are rolled and judged
  * @param distances           how long a square is and how its diagonals count, as the ruler shows distances
  * @param safetyCard          everybody has the safety card on the board
+ * @param time                the in-game time; the players get it without what it is now while they may not see it
+ *                            ({@link #forPlayers})
  */
 public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens, boolean playersDraw,
                               int doorThickness, TokenSnap tokenSnap, InitiativeRules initiative,
                               int mediumWallThickness, int thickWallThickness, UUID campaignImageId,
-                              TestRules tests, Distances distances, boolean safetyCard) {
+                              TestRules tests, Distances distances, boolean safetyCard, GameTime time) {
 
     /** The default door thickness in world pixels when none is given. */
     public static final int DEFAULT_DOOR_THICKNESS = 16;
 
-    /** The settings with the default wall thicknesses, and the safety card. */
+    /** The settings with the default wall thicknesses, the safety card, and no in-game time. */
     public SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens, boolean playersDraw,
                            int doorThickness, TokenSnap tokenSnap, InitiativeRules initiative) {
         this(playersMoveAnyPc, playersAddTokens, playersDraw, doorThickness, tokenSnap, initiative, 0, 0, null, null,
-                null, true);
+                null, true, null);
     }
 
     /**
@@ -62,11 +65,22 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
         if (distances == null) {
             distances = Distances.DEFAULT;
         }
+        if (time == null) {
+            time = GameTime.DEFAULT;
+        }
+    }
+
+    /** The settings as the players get them: the in-game time without what it is now while they may not see it. */
+    public SessionSettings forPlayers() {
+        GameTime shown = time.forPlayers();
+        return shown == time ? this : new SessionSettings(playersMoveAnyPc, playersAddTokens, playersDraw,
+                doorThickness, tokenSnap, initiative, mediumWallThickness, thickWallThickness, campaignImageId, tests,
+                distances, safetyCard, shown);
     }
 
     /**
-     * Deserialisation entry point: a message that leaves out the door thickness, the token snap or the safety card (an
-     * older client) is accepted and falls back to the defaults, instead of being rejected for a missing value.
+     * Deserialisation entry point: a message that leaves out the door thickness, the token snap, the safety card or the
+     * in-game time (an older client) is accepted and falls back to the defaults, instead of being rejected for a missing value.
      */
     @JsonCreator
     public static SessionSettings of(@JsonProperty("playersMoveAnyPc") boolean playersMoveAnyPc,
@@ -80,11 +94,12 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
                                      @JsonProperty("campaignImageId") UUID campaignImageId,
                                      @JsonProperty("tests") TestRules tests,
                                      @JsonProperty("distances") Distances distances,
-                                     @JsonProperty("safetyCard") Boolean safetyCard) {
+                                     @JsonProperty("safetyCard") Boolean safetyCard,
+                                     @JsonProperty("time") GameTime time) {
         return new SessionSettings(playersMoveAnyPc, playersAddTokens, playersDraw,
                 doorThickness == null ? DEFAULT_DOOR_THICKNESS : doorThickness, tokenSnap, initiative,
                 mediumWallThickness == null ? 0 : mediumWallThickness,
                 thickWallThickness == null ? 0 : thickWallThickness, campaignImageId, tests, distances,
-                safetyCard == null || safetyCard);
+                safetyCard == null || safetyCard, time);
     }
 }

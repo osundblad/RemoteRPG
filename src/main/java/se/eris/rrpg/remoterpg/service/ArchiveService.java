@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.GameTime;
 import se.eris.rrpg.remoterpg.domain.Clock;
 import se.eris.rrpg.remoterpg.domain.ClockKind;
 import se.eris.rrpg.remoterpg.domain.Handout;
@@ -322,7 +323,8 @@ public class ArchiveService {
                 clocks.findBySessionId(sessionId).stream()
                         .map(c -> new ClockEntry(c.getName(), c.getSegments(), c.getFilled(), c.getKind(),
                                 c.isShown(), c.isPinned(), c.isPlayersFill(), c.getCreatedAt()))
-                        .toList());
+                        .toList(),
+                session.getTime());
 
         ZipOutputStream zip = new ZipOutputStream(out);
         zip.putNextEntry(new ZipEntry(CAMPAIGN_FILE));
@@ -469,6 +471,7 @@ public class ArchiveService {
                 hitPoints == null ? null : hitPoints.hitRollsInLog(), fields(archive), null, initiative(archive),
                 archive.mediumWallThickness(), archive.thickWallThickness(), null, tests(archive),
                 distances(archive), null, resources(archive), rests(archive), archive.safetyCard()));
+        session.setTime(archive.time() == null ? GameTime.DEFAULT : TimeKeeper.checked(archive.time()));
         List<HitLocationTableDto> tableList = hitLocationTables(hitPoints);
         session.setOwnerUserId(userId);
         sessions.save(session);

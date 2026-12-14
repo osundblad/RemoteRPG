@@ -83,7 +83,7 @@ public final class Kinds {
             s -> Stored.of(new GameSessionRow(s.getId(), s.getName(), s.getJoinCode(),
                     JsonColumn.RULES.write(s.getRules()), JsonColumn.LAYOUT.write(s.getSheetLayout()),
                     JsonColumn.LAYOUT.write(s.getSheetPanelLayout()), micros(s.getCreatedAt()),
-                    s.getOwnerUserId())),
+                    s.getOwnerUserId(), JsonColumn.GAME_TIME.write(s.getTime()))),
             stored -> {
                 GameSessionRow row = (GameSessionRow) stored.row();
                 GameSession s = new GameSession();
@@ -95,6 +95,7 @@ public final class Kinds {
                 s.setSheetPanelLayout(JsonColumn.LAYOUT.read(row.sheetPanelLayout()));
                 s.setCreatedAt(row.createdAt());
                 s.setOwnerUserId(row.ownerUserId());
+                s.setTime(JsonColumn.GAME_TIME.read(row.gameTime()));
                 return s;
             });
 

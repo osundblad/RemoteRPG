@@ -46,10 +46,13 @@ public class TurnTracker {
     private final CampaignStateRepository campaignStates;
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
+    /** The in-game time, which a turn moves on by the campaign's turn length. */
+    private final TimeKeeper time;
 
     public TurnTracker(BoardAccess access, TokenRepository tokens, GameMapRepository maps,
-                       CampaignStateRepository campaignStates, TokenCache tokenCache) {
+                       CampaignStateRepository campaignStates, TokenCache tokenCache, TimeKeeper time) {
         this.tokenCache = tokenCache;
+        this.time = time;
         this.access = access;
         this.tokens = tokens;
         this.maps = maps;
@@ -83,7 +86,8 @@ public class TurnTracker {
 
     /**
      * The New turn button (GM): the counter moves on by one, the states that last turns count down, and nobody has
-     * acted any more, except those still in a state that keeps them from acting. On a map whose states are off the
+     * acted any more, except those still in a state that keeps them from acting. The in-game time moves on by the
+     * campaign's turn length, when it has one. On a map whose states are off the
      * tokens keep their states as they are, neither counted down nor cleared (see {@link #setStatesEnabled}).
      */
     public List<BoardEvent> nextTurn(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
@@ -96,6 +100,7 @@ public class TurnTracker {
         if (!ended.isEmpty()) {
             events.add(BoardEvent.statesEnded(mapId, ended));
         }
+        events.addAll(time.turnPassed(sessionId));
         return events;
     }
 

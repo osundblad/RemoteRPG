@@ -110,3 +110,6 @@ tests:
 distances:
   square: 1 m
   diagonals: true distance
+# In-game time, once the GM keeps it: a melee round is 12 seconds.
+time:
+  round: 12 seconds

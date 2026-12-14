@@ -11,7 +11,17 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { DEFAULT_VISION_RADIUS, MAX_VISION_RADIUS, Participant, Token } from '../../core/models';
+import { errorText } from '../../core/api-error';
+import { TimeCommands } from '../../core/commands/time-commands';
+import { burntOut, lightState, timeRunning } from '../../core/game-time';
+import {
+  DEFAULT_VISION_RADIUS,
+  GameTime,
+  MAX_VISION_RADIUS,
+  Participant,
+  Token,
+} from '../../core/models';
+import { NoticeService } from '../../ui/notices';
 import { sizeOf } from '../../core/token-size';
 import { lengthText } from '../distances';
 import { tokenSizeChoices } from '../token-size-choices';
@@ -67,6 +77,14 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
               </legend>
             }
             <app-description-view [text]="t.description" />
+            @if (dark() && lightText(t); as light) {
+              <p class="light-left">
+                Light: {{ light }}
+                @if (canEdit() && burntOut(t.light)) {
+                  <button type="button" class="small" (click)="relight(t)">Light a new one</button>
+                }
+              </p>
+            }
           </fieldset>
         }
       } @else {
@@ -145,6 +163,7 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
               title="Lights what is around it on dark maps"
               [light]="t.light ?? null"
               [square]="actions.square()"
+              [burns]="isGm() && timeKept()"
               (lightChange)="actions.setTokenLight(t.id, $event)"
             />
           }
@@ -209,6 +228,14 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
     p {
       margin: 0;
     }
+    .light-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-xs) var(--space-sm);
+      margin-top: var(--space-xs);
+      font-size: var(--text-sm);
+    }
     ${CARD_CORNER_STYLES}
   `,
 })
@@ -233,6 +260,10 @@ export class SelectedTokenPanel {
   readonly dark = input(false);
   /** The vision, in squares, the map gives a PC when its vision is activated. */
   readonly defaultVision = input(DEFAULT_VISION_RADIUS);
+  /** The campaign's in-game time: while it is kept, lights burn down, and the card tells how long they have left. */
+  readonly time = input<GameTime | null>(null);
+  protected readonly timeKept = computed(() => timeRunning(this.time()));
+  protected readonly burntOut = burntOut;
   /**
    * Renames the token and changes its color, owner and vision, and its picture: a new one to upload, an existing token
    * image to reuse (searched here), or none.
@@ -282,6 +313,24 @@ export class SelectedTokenPanel {
   }
 
   protected readonly maxVision = MAX_VISION_RADIUS;
+
+  /** What the token's light has left ("40 min left", "burnt out"), while it burns down; null else. */
+  protected lightText(token: Token): string | null {
+    const time = this.time();
+    return lightState(token.light, timeRunning(time) ? time.now : null);
+  }
+
+  /** Lights a new light in place of the token's burnt out one. */
+  protected async relight(token: Token): Promise<void> {
+    try {
+      // Got when needed, so the card needs no HTTP until a light is lit anew.
+      await this.injector.get(TimeCommands).relight(token.id);
+    } catch (e) {
+      this.injector
+        .get(NoticeService)
+        .error(errorText(e, `Could not light a new one for ${token.label}.`));
+    }
+  }
 
   /** Sends the new name, unless nothing changed; a blank name puts the token's name back. */
   protected onName(event: Event): void {

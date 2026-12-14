@@ -133,6 +133,30 @@ export interface SessionSettings {
    * is happening; missing from an older server: on.
    */
   safetyCard?: boolean;
+  /** The campaign's in-game time (missing from an older server: not kept). */
+  time?: GameTime;
+}
+
+/**
+ * A campaign's in-game time: whether the GM keeps it, what it is now (seconds from Day 1 at 00:00), whether the
+ * players see it, and how long a round, a turn outside fights and each rest take, which move it on by themselves.
+ */
+export interface GameTime {
+  /** The GM keeps in-game time: it shows and moves only then. */
+  kept: boolean;
+  /**
+   * The time now, in seconds from Day 1 at 00:00; null until the GM first keeps it, and for the players while they
+   * may not see it.
+   */
+  now: number | null;
+  /** The players see the time, and hear when it jumps. */
+  playersSee: boolean;
+  /** How long a round of a fight takes, in seconds. */
+  roundSeconds: number;
+  /** How long a turn outside fights takes, in minutes; null when turns do not move the time. */
+  turnMinutes: number | null;
+  /** How long each rest takes, in minutes, by the rest's name; a rest without one does not move the time. */
+  restMinutes: Record<string, number>;
 }
 
 export interface ServerError {

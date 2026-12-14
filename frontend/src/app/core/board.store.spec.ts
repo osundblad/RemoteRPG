@@ -619,6 +619,25 @@ describe('BoardStore', () => {
       expect(seen).toEqual(['m1@1', 'm2@2']);
     });
 
+    it('hands on the lights that burnt out as they go out, leaving the board as it was', async () => {
+      const { store, connected, event } = setup(() => of(snapshot('m1', 'm2')));
+      await connected();
+      const before = store.board();
+      const seen: string[][] = [];
+      store.lightsOut.subscribe((out) => seen.push(out.map((l) => l.label)));
+      const out = (label: string) => ({
+        tokenId: `t-${label}`,
+        mapId: 'm2',
+        label,
+        ownerParticipantId: null,
+      });
+
+      event({ type: 'LIGHTS_OUT', lightsOut: [out('Vasana'), out('Brom')] });
+
+      expect(seen).toEqual([['Vasana', 'Brom']]);
+      expect(store.board()).toBe(before);
+    });
+
     it('hands on every measure as it comes, from the topic of the view shown', async () => {
       const { store, connected, event, playersEvent } = setup(() => of(snapshot('m1', 'm2')));
       await connected();

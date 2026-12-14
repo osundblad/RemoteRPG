@@ -3,6 +3,7 @@ import {
   Floor,
   FogUpdate,
   Glow,
+  LightOut,
   MapInfo,
   MapObject,
   MapState,
@@ -383,6 +384,14 @@ export interface ClockRemoved extends EventOf<'CLOCK_REMOVED'> {
   clockId: string;
 }
 
+/**
+ * Lights tokens carried burnt out as the in-game time moved on, on any of the campaign's maps; players hear of their
+ * PCs' on maps they know.
+ */
+export interface LightsOut extends EventOf<'LIGHTS_OUT'> {
+  lightsOut: LightOut[];
+}
+
 /** A handout deleted, or (for a player) no longer one they may read. */
 export interface HandoutRemoved extends EventOf<'HANDOUT_REMOVED'> {
   handoutId: string;
@@ -462,6 +471,7 @@ export type BoardEvent =
   | DiscordChanged
   | ScheduleChanged
   | LogsChanged
+  | LightsOut
   | GmViewEvent
   | PingEvent
   | MeasureEvent

@@ -596,7 +596,7 @@ through; a player is told in a notice when someone else changes their PC's.
 one rest is a button named as the campaign names it, more a menu that says whom it is for and what each brings back.
 It fills (or empties) what comes back on it, the Dice log says so (_Long rest: Brom, Vasana_), its players get a
 notice, and **Undo** takes it back for 30 minutes (until the server restarts). The button shows only while a rest
-brings something back. The bundled Dungeons & Dragons 5E file has Inspiration, Hit Dice, death saves and spell slots
+brings something back, or moves the [in-game time](#in-game-time) on. The bundled Dungeons & Dragons 5E file has Inspiration, Hit Dice, death saves and spell slots
 with a short and a long rest that heals; RuneQuest has magic points as many as POW.
 
 ### Table projects (GM)
@@ -1265,6 +1265,7 @@ light are only drawn.
   as far as the PC's vision reaches.
 - **Carried lights and dark sight:** on a dark map the PC/NPC editor (the pencil) has **Carries a light**, for the GM and for the player
   controlling the PC, and for PCs **Dark sight (squares)**, for the GM: how far of its vision it sees without light.
+  While the GM keeps the [in-game time](#in-game-time), a carried light can burn for a while and go out.
 - **Ambient light** is what the map looks like where nothing lights it. When it is at least as bright as **Light to see
   by (%)**, as under the moon, the PCs see half their vision without any lights; in darker places they see only what is
   lit, and by dark sight. The line below says how bright it is. At 0% they always see that far. The GM sees through half of
@@ -1494,7 +1495,41 @@ On the board, pointing at a clock gives − and + to whoever may fill it, and a 
 clock goes in the Dice log for all to see (*Guards alerted 3/6 → 4/6*), a hidden one's nowhere. When a clock is
 full, everyone who sees it gets a notice (**Clock full: Guards alerted**) and the clock pulses once on the board.
 
-Clocks go into the campaign archive. In-game time, and lights that burn out, come later.
+Clocks go into the campaign archive.
+
+### In-game time
+
+The GM can keep the day and hour in the game: tick **Keep in-game time** on the **Campaign** page under **Game
+System** › **Time**, say on which day and at what time it starts (Day 1 at 08:00 unless you say otherwise) and press
+**Save**. The time then shows in the top bar after the safety card, as _Day 3 · 14:20_, with a sun by day and a moon
+from 18:00 to 06:00.
+
+**The GM** moves it with a click on it: **+10 minutes**, **+1 hour**, **Next morning (06:00)**, **+1 day**, a while
+typed in the field (`2h 30m`, `45m`, `1d`, or a number of minutes; `-15m` moves it back) or **Set day and time…**. Each
+move goes in the Dice log (_Time: Day 1 · 22:00 → Day 2 · 06:00_) and is told in a notice with **Undo**; quick moves
+in a row share one notice, and Undo takes them all back. The time also moves by itself:
+
+- each **round** of a fight, when the fight ends (10 seconds a round unless the campaign says otherwise);
+- **New turn** outside a fight, when the campaign gives a turn a length (**A turn outside fights takes**);
+- a **rest**, when the campaign gives it a length: the [Rest button](#resources-and-rests) then shows even for a rest
+  that brings nothing back, and its notice and Dice log line say what time it is after it.
+
+**Players** see the time and get a notice when it jumps an hour or more (_8 hours pass. It is now Day 4 · 06:00._).
+Untick **Players see the time** to keep it to the GMs; the GM's time then shows a slashed eye.
+
+**Lights that burn out:** while the time is kept, the GM can give a light a PC or NPC carries a length in its editor
+(**Burns for**: **Forever**, **1 hour**, **6 hours** or **Other…**, such as `90m`). It burns down only while lit, and
+goes out by itself when its time is over: the GM is told of every light that went out, each player of their own PCs',
+with **Light a new one**. The card of a PC/NPC on a [dark map](#light-and-darkness) says what its light has left
+(_Light: 40 min left_, _Light: burnt out_, with **Light a new one** for the GM and whoever may move it), so does the tip
+when pointing at it, and an amber flame on its rim marks the last ten minutes. Putting a light out keeps what it has
+left; lighting it again goes on from there. Undo on a move of the time lights again what it put out.
+
+How long a round, a turn and each rest take is part of the [game system's file](#game-system-and-campaign-files)
+(`time: { round: 6 seconds, rests: { Long rest: 8 hours } }`); whether the time is kept, and what it is now, belong to
+the campaign and go into its archive. The bundled files have rounds of 6 seconds with a short rest of an hour and a long
+rest of 8 hours (Dungeons & Dragons 5E), rounds of 12 seconds (RuneQuest), and rounds of 10 seconds, turns of a quarter
+of an hour, **Kort vila** (15 minutes) and **Lång vila** (6 hours, heals) for Drakar & Demoner.
 
 ### Safety tools
 
@@ -1770,7 +1805,7 @@ the **Campaign** page (**Campaign** in the top bar). Everybody in the campaign s
 
 The campaign's files are under **Files** on that page: **Download System** / **Upload System** (under **Game System**)
 for everything under **Game System** below them: the PC/NPC states, hit points, stats, derived values, resources and
-rests, initiative, tests, distances, skills, gear and sheet layout (to reuse in another campaign; uploading replaces them, and what the
+rests, initiative, tests, distances, the lengths of time (a round, a turn, each rest), skills, gear and sheet layout (to reuse in another campaign; uploading replaces them, and what the
 file leaves out is emptied), and **Download campaign** for everything in it,
 pictures too (a backup, or to move it to another server; for the campaign's owner when it has one).
 **Import as new campaign** makes a new campaign from such a file, with you as its game master, and offers to open it;

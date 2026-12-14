@@ -1,3 +1,4 @@
+import { NO_TIME } from '../../core/game-time';
 import { DifficultyRings } from '../difficulty-ring';
 import { signal } from '@angular/core';
 import { SettingsService } from '../../core/settings.service';
@@ -316,6 +317,31 @@ describe('TokenList', () => {
     expect(heading('Bo')).toEqual(['Bo', 'Controlled by Player who left']);
     expect(heading('Orc')).toEqual(['Orc', 'Controlled by GM']);
     expect(root.querySelector('app-states-tip')).toBeNull();
+  });
+
+  it('tells in the tip what a light that burns down has left, on a dark map while the time is kept', () => {
+    const light = { range: 4, color: '#ffcc88', intensity: 1, shadows: true, lit: true };
+    const tokens = [
+      token('1', 'Pip', 'PC', { light: { ...light, burnsFor: 3600, outAt: 1000 + 2400 } }),
+      token('2', 'Bo', 'PC', { light }),
+    ];
+    const time = { ...NO_TIME, kept: true, now: 1000 };
+    const { fixture, root } = setup(tokens, { time, dark: true });
+    const lightOf = (name: string) => {
+      const row = [...root.querySelectorAll<HTMLElement>('[role=listitem]')].find((r) =>
+        r.textContent?.includes(name),
+      )!;
+      row.dispatchEvent(new MouseEvent('mouseenter'));
+      fixture.detectChanges();
+      const shown = root.querySelector('app-states-tip .light')?.textContent?.trim() ?? null;
+      row.dispatchEvent(new MouseEvent('mouseleave'));
+      fixture.detectChanges();
+      return shown;
+    };
+    expect(lightOf('Pip')).toBe('Light: 40 min left');
+    expect(lightOf('Bo')).toBeNull();
+    fixture.componentRef.setInput('dark', false);
+    expect(lightOf('Pip')).toBeNull();
   });
 
   it("puts the token's card beside the whole row, clear of the other rows", () => {

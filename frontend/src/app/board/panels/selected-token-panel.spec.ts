@@ -1,6 +1,10 @@
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { Participant, Token } from '../../core/models';
+import { HttpErrorResponse } from '@angular/common/http';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TimeCommands } from '../../core/commands/time-commands';
+import { HOUR, NO_TIME } from '../../core/game-time';
+import { GameTime, Light, Participant, Token } from '../../core/models';
+import { NoticeService } from '../../ui/notices';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 import { clearImage, colorSwatch, pickColor } from '../../../testing/dom-helpers';
 import { SelectedTokenPanel } from './selected-token-panel';
@@ -451,5 +455,102 @@ describe('SelectedTokenPanel for a PC', () => {
       }
       expect(field(setup(dormantPc).el, 'Carries a light')).toBeUndefined();
     });
+  });
+});
+
+describe('SelectedTokenPanel with a light that burns down', () => {
+  /** Day 1 at 08:00. */
+  const now = 8 * HOUR;
+  const running: GameTime = { ...NO_TIME, kept: true, now };
+  const torch: Light = {
+    range: 4,
+    color: '#ffcc88',
+    intensity: 1,
+    shadows: true,
+    lit: true,
+    burnsFor: HOUR,
+    outAt: now + 2400,
+  };
+  const burntOut: Light = { ...torch, lit: false, outAt: null, left: 0 };
+
+  let relight: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    provideBoardActions();
+    relight = vi.fn(async () => undefined);
+    TestBed.configureTestingModule({
+      providers: [{ provide: TimeCommands, useValue: { relight } }],
+    });
+  });
+
+  /** The card of a PC carrying the light, not being edited. */
+  function card(
+    light: Light | null,
+    { time = running as GameTime | null, dark = true, canEdit = true, isGm = true } = {},
+  ) {
+    const made = setup({ ...dormantPc, light }, isGm, true, false);
+    made.fixture.componentRef.setInput('time', time);
+    made.fixture.componentRef.setInput('dark', dark);
+    made.fixture.componentRef.setInput('canEdit', canEdit);
+    made.fixture.detectChanges();
+    const line = () => made.el.querySelector('.light-left');
+    const text = () => line()?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+    const button = () => line()?.querySelector('button') ?? null;
+    return { ...made, line, text, button };
+  }
+
+  it('tells how long a lit light has left', () => {
+    const { text, button } = card(torch);
+    expect(text()).toBe('Light: 40 min left');
+    expect(button()).toBeNull();
+  });
+
+  it('tells what a light put out has left', () => {
+    expect(card({ ...torch, lit: false, outAt: null, left: 1800 }).text()).toBe(
+      'Light: put out, 30 min left',
+    );
+  });
+
+  it('offers a new one for a burnt out light, to whoever may edit the token', async () => {
+    const { text, button } = card(burntOut, { isGm: false });
+    expect(text()).toBe('Light: burnt out Light a new one');
+    button()!.click();
+    await vi.waitFor(() => expect(relight).toHaveBeenCalledWith('pc1'));
+    expect(card(burntOut, { canEdit: false }).button()).toBeNull();
+  });
+
+  it('tells when a new one could not be lit', async () => {
+    relight.mockRejectedValue(
+      new HttpErrorResponse({ status: 403, error: { message: 'You may not move that token' } }),
+    );
+    card(burntOut).button()!.click();
+    await vi.waitFor(() =>
+      expect(
+        TestBed.inject(NoticeService)
+          .notices()
+          .map((n) => n.text),
+      ).toEqual(['You may not move that token']),
+    );
+  });
+
+  it('says nothing of a light that burns for ever, while the time is not kept, or on a lit map', () => {
+    expect(card({ ...torch, burnsFor: null }).line()).toBeNull();
+    expect(card(torch, { time: null }).line()).toBeNull();
+    expect(card(torch, { time: { ...running, kept: false } }).line()).toBeNull();
+    expect(card(torch, { dark: false }).line()).toBeNull();
+    expect(card(null).line()).toBeNull();
+  });
+
+  it('asks how long a light burns only of the GM, while the time is kept', () => {
+    const burnsAsked = (isGm: boolean, time: GameTime | null) => {
+      const made = setup({ ...dormantPc, light: torch }, isGm);
+      made.fixture.componentRef.setInput('dark', true);
+      made.fixture.componentRef.setInput('time', time);
+      made.fixture.detectChanges();
+      return made.el.querySelector('select[name=burnsFor]') !== null;
+    };
+    expect(burnsAsked(true, running)).toBe(true);
+    expect(burnsAsked(false, running)).toBe(false);
+    expect(burnsAsked(true, null)).toBe(false);
+    expect(burnsAsked(true, { ...running, now: null })).toBe(false);
   });
 });

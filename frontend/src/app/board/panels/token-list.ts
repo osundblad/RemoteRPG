@@ -22,6 +22,7 @@ import {
   Combat,
   CombatLogLine,
   DEFAULT_VISION_RADIUS,
+  GameTime,
   InitiativeRules,
   NewTokenMode,
   Participant,
@@ -31,6 +32,7 @@ import {
   Token,
   TokenType,
 } from '../../core/models';
+import { lightState, timeRunning } from '../../core/game-time';
 import { amountText, highestFor, isOverMax } from '../../core/resource-amounts';
 import { ResourceChanges } from '../resource-changes';
 import { offeredRests, RestButton } from './rest-button';
@@ -213,6 +215,7 @@ const NPC_FILTER_TEXTS: Readonly<
           [resources]="resources()"
           [pcs]="pcNames()"
           [mapId]="map"
+          [time]="time()"
         />
       }
     </ng-template>
@@ -269,6 +272,7 @@ const NPC_FILTER_TEXTS: Readonly<
         [resources]="tip.resources"
         [label]="tip.label"
         [owner]="tip.owner"
+        [light]="tip.light"
         [description]="tip.description"
         [anchor]="tip.anchor"
       />
@@ -904,6 +908,17 @@ export class TokenList {
   readonly resources = input<readonly Resource[]>([]);
   /** The campaign's rests, which the GM gives the PCs on the map with Rest. */
   readonly rests = input<readonly Rest[]>([]);
+  /**
+   * The campaign's in-game time: while it is kept, a rest with a length moves it on, and on a dark map the tip tells
+   * what a light that burns down has left.
+   */
+  readonly time = input<GameTime | null>(null);
+  /** Whether the map is dark, where lights count. */
+  readonly dark = input(false);
+  private readonly timeNow = computed(() => {
+    const time = this.time();
+    return timeRunning(time) ? time.now : null;
+  });
   /** The shown map, which Rest is for. */
   readonly mapId = input<string | null>(null);
 
@@ -1027,7 +1042,7 @@ export class TokenList {
     () =>
       this.isGm() &&
       !this.combat() &&
-      offeredRests(this.rests(), this.resources()).some((o) => !o.problem),
+      offeredRests(this.rests(), this.resources(), this.time()).some((o) => !o.problem),
   );
 
   /** The PCs on the map, each character once, by name: those a rest is for. */
@@ -1213,6 +1228,7 @@ export class TokenList {
       resources: token.resources ?? [],
       label: token.label,
       owner: controllerName(token, this.participants()),
+      light: this.dark() ? (lightState(token.light, this.timeNow()) ?? '') : '',
       description: token.description,
       anchor: hover.anchor,
     };

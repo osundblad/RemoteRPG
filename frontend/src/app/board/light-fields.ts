@@ -1,4 +1,5 @@
-import { Component, input, output } from '@angular/core';
+import { Component, input, output, signal } from '@angular/core';
+import { DAY, durationText, HOUR, MINUTE, parseDuration } from '../core/game-time';
 import { DEFAULT_SQUARE, Light, MAX_VISION_RADIUS, SquareScale } from '../core/models';
 import { lengthText } from './distances';
 import { readNumberField } from '../core/number-field';
@@ -17,6 +18,27 @@ export const NEW_LIGHT: Light = {
   lit: true,
 };
 
+/** The shortest and the longest a light may burn, in seconds, as the server takes it. */
+const MIN_BURN = MINUTE;
+const MAX_BURN = 30 * DAY;
+
+/** How long a token's light burns from new: the choices, in seconds ("" for ever, "other" for one typed). */
+export const BURN_CHOICES: readonly { value: string; label: string }[] = [
+  { value: '', label: 'Forever' },
+  { value: String(HOUR), label: '1 hour' },
+  { value: String(6 * HOUR), label: '6 hours' },
+  { value: 'other', label: 'Other…' },
+];
+
+/** The choice of {@link BURN_CHOICES} a light's length is. */
+export function burnChoice(light: Light): string {
+  const burnsFor = light.burnsFor ?? null;
+  if (burnsFor === null) {
+    return '';
+  }
+  return BURN_CHOICES.some((c) => c.value === String(burnsFor)) ? String(burnsFor) : 'other';
+}
+
 /** Fire, lamplight, daylight, moonlight and magic. */
 export const LIGHT_COLORS: readonly string[] = [
   '#ff994d',
@@ -30,7 +52,10 @@ export const LIGHT_COLORS: readonly string[] = [
   '#ff4d4d',
 ];
 
-/** Whether something gives light, and how far, in what color, how brightly, and whether walls stop it. */
+/**
+ * Whether something gives light, and how far, in what color, how brightly, and whether walls stop it; with
+ * {@code burns} (the GM's token, while the in-game time is kept), also how long it burns before it goes out.
+ */
 @Component({
   selector: 'app-light-fields',
   imports: [ColorPicker],
@@ -54,6 +79,31 @@ export const LIGHT_COLORS: readonly string[] = [
         />
         Lit
       </label>
+      @if (burns()) {
+        <label
+          class="field"
+          title="How long it burns from new, in in-game time; it goes out by itself when that is over"
+          >Burns for
+          <select name="burnsFor" (change)="onBurnChoice(l, $event)">
+            @for (c of burnChoices; track c.value) {
+              <option [value]="c.value" [selected]="shownChoice(l) === c.value">
+                {{ c.label }}
+              </option>
+            }
+          </select>
+        </label>
+        @if (shownChoice(l) === 'other') {
+          <label class="field"
+            >How long
+            <input
+              name="burnsForOther"
+              placeholder="90m, 2h 30m"
+              [value]="l.burnsFor ? durationText(l.burnsFor) : ''"
+              (change)="onBurnsFor(l, $event)"
+            />
+          </label>
+        }
+      }
       <label class="field">
         <span
           >Reaches (squares)
@@ -119,6 +169,8 @@ export class LightFields {
   readonly square = input<SquareScale>(DEFAULT_SQUARE);
   protected readonly lengthText = lengthText;
   readonly title = input('');
+  /** Offer how long it burns: the GM's token, while the in-game time is kept. */
+  readonly burns = input(false);
   /** The light as changed; null when it gives none. */
   readonly lightChange = output<Light | null>();
 
@@ -127,6 +179,34 @@ export class LightFields {
   protected readonly minRange = MIN_RANGE;
   protected readonly maxRange = MAX_VISION_RADIUS;
   protected readonly checkedOf = checkedOf;
+  protected readonly burnChoices = BURN_CHOICES;
+  protected readonly durationText = durationText;
+  /** Other… picked, while no length of its own is typed yet. */
+  private readonly otherPicked = signal(false);
+
+  protected shownChoice(light: Light): string {
+    return this.otherPicked() ? 'other' : burnChoice(light);
+  }
+
+  protected onBurnChoice(light: Light, event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+    this.otherPicked.set(value === 'other');
+    if (value !== 'other') {
+      this.change(light, { burnsFor: value === '' ? null : Number(value) });
+    }
+  }
+
+  /** A length typed (90m, 2h 30m), between a minute and 30 days; anything else puts the field back. */
+  protected onBurnsFor(light: Light, event: Event): void {
+    const field = event.target as HTMLInputElement;
+    const seconds = parseDuration(field.value);
+    if (seconds === null || seconds < MIN_BURN || seconds > MAX_BURN) {
+      field.value = light.burnsFor ? durationText(light.burnsFor) : '';
+      return;
+    }
+    this.otherPicked.set(false);
+    this.change(light, { burnsFor: seconds });
+  }
 
   protected percent(light: Light): number {
     return Math.round(light.intensity * 100);

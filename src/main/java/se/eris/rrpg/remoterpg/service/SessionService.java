@@ -61,6 +61,8 @@ public class SessionService {
     private final Rests rests;
     /** The safety cards no GM got yet, forgotten with the campaign. */
     private final SafetyCards safetyCards;
+    /** The moves of the in-game time the GM can take back, forgotten with the campaign. */
+    private final TimeKeeper time;
     private final UndoStash undo;
     private final LightService lights;
     private final PlayState state;
@@ -73,8 +75,9 @@ public class SessionService {
                           CampaignStates campaignStates,
                           HitLocations hitLocations, CampaignStats campaignStats, DiceRolls diceRolls,
                           AppUserRepository users, CampaignMembers members, UndoStash undo, LightService lights,
-                          PlayState state, Rests rests, SafetyCards safetyCards) {
+                          PlayState state, Rests rests, SafetyCards safetyCards, TimeKeeper time) {
         this.members = members;
+        this.time = time;
         this.rests = rests;
         this.safetyCards = safetyCards;
         this.undo = undo;
@@ -210,6 +213,7 @@ public class SessionService {
             presence.removeSession(sessionId);
             diceRolls.forget(sessionId);
             rests.forget(sessionId);
+            time.forget(sessionId);
             safetyCards.forgetCampaign(sessionId);
             undo.forgetCampaign(sessionId);
             lights.forget(mapIds);

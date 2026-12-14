@@ -181,6 +181,39 @@ describe('TokenLayer', () => {
     });
   });
 
+  it('marks a token whose light is about to go out with a flame in its lower right, on a dark map', () => {
+    const { tokens } = layer();
+    const now = 8 * 3600;
+    const torch = { range: 4, color: '#ffcc88', intensity: 1, shadows: true, lit: true };
+    const burning = (left: number) => ({
+      ...alice,
+      light: { ...torch, burnsFor: 3600, outAt: now + left },
+    });
+    const flame = (
+      carrier: Token,
+      { dark = true, timeNow = now as number | null } = {},
+    ): boolean => {
+      tokens.sync(renderState({ tokens: [carrier], dark, timeNow }), null, null);
+      return tokens.views.get('alice')!.lightBadge.visible;
+    };
+
+    expect(flame(burning(600))).toBe(true);
+    expect(flame(burning(60))).toBe(true);
+    const badge = tokens.views.get('alice')!.lightBadge;
+    expect(badge.x).toBeGreaterThan(0);
+    expect(badge.y).toBeGreaterThan(0);
+
+    expect(flame(burning(601))).toBe(false);
+    expect(flame(burning(0))).toBe(false); // out: the light is gone, not about to go
+    expect(flame(burning(300), { dark: false })).toBe(false);
+    expect(flame(burning(300), { timeNow: null })).toBe(false);
+    expect(flame({ ...alice, light: torch })).toBe(false); // burns for ever
+    expect(flame({ ...alice, light: { ...torch, lit: false, burnsFor: 3600, left: 300 } })).toBe(
+      false,
+    );
+    expect(flame(alice)).toBe(false);
+  });
+
   it('marks a token that has acted, only while turns are tracked', () => {
     const { tokens } = layer();
     const acted = { ...orc, acted: true };

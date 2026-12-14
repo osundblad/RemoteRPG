@@ -10,6 +10,7 @@ import {
   DERIVED_SECTIONS,
   DerivedSection,
   DerivedValue,
+  GameTime,
   Gear,
   GearInput,
   HitPoints,
@@ -52,6 +53,7 @@ import { readHitPoints, tableEntry } from './hit-location-yaml';
 import { countFormula, DEFAULT_INITIATIVE } from './initiative-presets';
 import { sameTestRules } from './test-presets';
 import { distancesEntry, readDistances } from './distances-file';
+import { readTime, timeEntry, TimeLengths } from './time-file';
 import { readResources, readRests, resourcesEntry } from './resources-yaml';
 const DEFAULT_ICON = 'stunned';
 
@@ -77,6 +79,7 @@ const KEYS = [
   'initiative',
   'tests',
   'distances',
+  'time',
   'sheet layout',
   'sheet panel layout',
 ];
@@ -185,6 +188,8 @@ export interface CampaignSettings {
   tests: TestRules;
   /** How long a square is and how diagonals count; the defaults when the file has none. */
   distances: Distances;
+  /** How long a round, a turn outside fights and each rest take in in-game time; the defaults when the file has none. */
+  time: TimeLengths;
   /** How the sheets are laid out; null for the default layout. */
   sheetLayout: SheetLayout | null;
   /** How the Sheet panel shows them; null for as the full sheet. */
@@ -279,6 +284,9 @@ export type CampaignSettingsFile =
  * distances:
  *   square: 5 ft
  *   diagonals: alternate
+ * time:
+ *   round: 6 seconds
+ *   rests: { Short rest: 1 hour, Long rest: 8 hours }
  * sheet layout:
  *   - row:
  *       - stats: { columns: 2 }
@@ -310,7 +318,8 @@ export type CampaignSettingsFile =
  * out when the level only marks the roll. Distances (left out when they are the defaults, squares of 1.5 m with each
  * diagonal counting 1, cones of 53°) have the square's length and unit (just a number: squares only), how diagonals
  * count (each counts 1, alternate (1, 2, 1) or true distance) and, when they are not 53°, the cones' angle in degrees
- * (90). Resources and rests are written as {@link resourcesEntry} says.
+ * (90). Resources and rests are written as {@link resourcesEntry} says, and the time's lengths as {@link timeEntry}
+ * says.
  */
 export function campaignSettingsToYaml(
   stats: readonly CampaignStat[],
@@ -329,6 +338,7 @@ export function campaignSettingsToYaml(
   distances: Distances = DEFAULT_DISTANCES,
   resources: readonly Resource[] = [],
   rests: readonly Rest[] = [],
+  time: GameTime | null = null,
 ): string {
   const file = {
     version: RULES_FILE_VERSION,
@@ -404,6 +414,10 @@ export function campaignSettingsToYaml(
   if (distancesWritten) {
     (file as Record<string, unknown>)['distances'] = distancesWritten;
   }
+  const timeWritten = timeEntry(time);
+  if (timeWritten) {
+    (file as Record<string, unknown>)['time'] = timeWritten;
+  }
   if (sheetLayout?.children.length) {
     (file as Record<string, unknown>)['sheet layout'] = sheetLayoutToFile(sheetLayout);
   }
@@ -416,6 +430,11 @@ export function campaignSettingsToYaml(
   flowEntries(doc, 'weapons');
   flowEntries(doc, 'resources');
   flowEntries(doc, 'rests');
+  // the rests' lengths on one line, as the bundled files write them
+  const restLengths = doc.getIn(['time', 'rests'], true);
+  if (isMap(restLengths)) {
+    restLengths.flow = true;
+  }
   for (const list of ['levels', 'difficulties']) {
     const entries = doc.getIn(['tests', list], true);
     if (isSeq(entries)) {
@@ -834,6 +853,7 @@ export function campaignSettingsFromYaml(
     initiative: readInitiative(file['initiative'], ignored),
     tests: readTests(file['tests'], ignored),
     distances: readDistances(file['distances'], ignored),
+    time: readTime(file['time'], ignored),
     fields: readAttributes(entryAsWritten(doc, attributesKey), attributesKey, ignored),
     ...readResourcesAndRests(file, ignored),
     sheetLayout: sheetLayoutFromFile(file['sheet layout'], names, ignored),

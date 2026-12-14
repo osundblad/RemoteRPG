@@ -16,7 +16,8 @@ public final class Rows {
     }
 
     public record GameSessionRow(UUID id, String name, String joinCode, String rules, String sheetLayout,
-                                 String sheetPanelLayout, Instant createdAt, UUID ownerUserId) {
+                                 String sheetPanelLayout, Instant createdAt, UUID ownerUserId,
+                                 String gameTime) {
     }
 
     public record ParticipantRow(UUID id, UUID sessionId, String displayName, String role, String rejoinKeyHash,

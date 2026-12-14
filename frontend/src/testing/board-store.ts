@@ -12,6 +12,7 @@ import { NoteCommands } from '../app/core/commands/note-commands';
 import { ObjectCommands } from '../app/core/commands/object-commands';
 import { SheetCommands } from '../app/core/commands/sheet-commands';
 import { TableCommands } from '../app/core/commands/table-commands';
+import { TimeCommands } from '../app/core/commands/time-commands';
 import { TokenCommands } from '../app/core/commands/token-commands';
 import { TurnCommands } from '../app/core/commands/turn-commands';
 import { WallCommands } from '../app/core/commands/wall-commands';
@@ -29,6 +30,7 @@ const COMMANDS = [
   ObjectCommands,
   SheetCommands,
   TableCommands,
+  TimeCommands,
   TokenCommands,
   TurnCommands,
   WallCommands,

@@ -219,7 +219,7 @@ public class ObjectImportService {
         }
         object.setBlocksVision(Boolean.TRUE.equals(entry.blocksVision()));
         object.setVisionLimit(BoardValidation.visionLimit(entry.visionLimit()));
-        object.setLight(object.isDarkness() ? null : BoardValidation.light(entry.light()));
+        object.setLight(object.isDarkness() ? null : BoardValidation.objectLight(entry.light()));
         return object;
     }
 
