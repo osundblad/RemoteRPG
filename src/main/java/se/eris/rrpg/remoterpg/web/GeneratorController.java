@@ -23,6 +23,7 @@ import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectsDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorRollRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorRollResultDto;
+import se.eris.rrpg.remoterpg.dto.GeneratorSearchTextsDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorTableDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorTableSummaryDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
@@ -158,6 +159,12 @@ public class GeneratorController {
     public void deleteTable(@PathVariable UUID projectId, @PathVariable String name, GeneratorUser user) {
         generator.deleteTable(user.actor(), user.owner(), projectId, name);
         tablesChanged(projectId);
+    }
+
+    /** The texts the project's tables and forms are found by in its search on the Tables page. */
+    @GetMapping("/projects/{projectId}/texts")
+    public GeneratorSearchTextsDto texts(@PathVariable UUID projectId, GeneratorUser user) {
+        return generator.texts(user.actor(), user.owner(), projectId);
     }
 
     @GetMapping("/projects/{projectId}/forms")

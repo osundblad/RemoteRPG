@@ -274,7 +274,7 @@ describe('CampaignCreaturesEditor', () => {
     expect(row('Ghost').querySelector('.more')?.textContent?.trim()).toBe('rolled each time');
   });
 
-  it('shows only the creatures and forms whose name has the text searched for', async () => {
+  it('shows only the creatures and forms whose name, or else form, has the text searched for', async () => {
     const { root, names, type } = await create([orc, wolf], stats, null, hitPoints, {
       projects: [
         {
@@ -291,10 +291,12 @@ describe('CampaignCreaturesEditor', () => {
     expect(root.querySelectorAll('ul[aria-label="Forms of the table projects"] > li')).toHaveLength(
       1,
     );
+    expect(root.querySelector('.found')).toBeNull();
+    type(search, 'axe');
+    expect(names()).toEqual(['Orc']);
+    expect(root.querySelector('.found')?.textContent).toBe('Axe: 40');
     type(search, 'dragon');
-    expect(root.querySelector('li.none')?.textContent?.trim()).toBe(
-      'No creature has that in its name.',
-    );
+    expect(root.querySelector('li.none')?.textContent?.trim()).toBe('No creature matches that.');
     expect(root.querySelector('ul[aria-label="Forms of the table projects"]')).toBeNull();
   });
 

@@ -40,6 +40,7 @@ import {
   typedCreatureName,
 } from '../../core/creatures';
 import { expandRange, isRange } from '../../core/range-names';
+import { Found } from '../../core/search';
 import { MAX_COUNT } from '../../pages/board/board-tokens';
 import { Icon } from '../../ui/icon';
 import { sheetFromYaml } from '../../core/sheet-yaml';
@@ -187,7 +188,8 @@ export interface NewTokenStart {
                 @if (formOptions().length) {
                   <li class="group" role="presentation">This campaign</li>
                 }
-                @for (c of choices(); track c.id; let i = $index) {
+                @for (found of choices(); track found.item.id; let i = $index) {
+                  @let c = found.item;
                   @let spread = library.spread(c.form);
                   <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the options are picked from the keyboard in the name field (arrows and Enter) -->
                   <li
@@ -211,24 +213,21 @@ export interface NewTokenStart {
                         ><app-icon name="dice" [size]="12"
                       /></span>
                     }
-                    <span class="more">{{ spread?.problem ? 'Problem' : summary(c, spread) }}</span>
+                    <span class="more">{{
+                      spread?.problem ? 'Problem' : (found.line ?? summary(c, spread))
+                    }}</span>
                   </li>
                 } @empty {
-                  <li class="none">
-                    {{
-                      library.creatures().length
-                        ? 'No creature has that in its name.'
-                        : 'No creatures yet. Make some on Campaign › Creatures, or link a table project there.'
-                    }}
-                  </li>
+                  <li class="none">{{ noChoices() }}</li>
                 }
                 @if (formOptions().length) {
                   <li class="group" role="presentation">Table projects</li>
                   @for (
-                    f of formOptions();
-                    track f.form.projectId + '/' + f.form.name;
+                    found of formOptions();
+                    track found.item.form.projectId + '/' + found.item.form.name;
                     let j = $index
                   ) {
+                    @let f = found.item;
                     @let i = choices().length + j;
                     @let copy = copyOf(f, library.creatures());
                     <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the options are picked from the keyboard in the name field (arrows and Enter) -->
@@ -237,16 +236,13 @@ export interface NewTokenStart {
                       [id]="listId + '-' + i"
                       [class.active]="i === highlighted()"
                       [attr.aria-selected]="i === highlighted()"
-                      title="Each Add rolls new NPCs from this form"
+                      [title]="'Each Add rolls new NPCs from ' + f.label + ' (' + f.project + ')'"
                       (mousedown)="$event.preventDefault()"
                       (click)="pickForm(f)"
                     >
                       <span class="picture die"><app-icon name="dice" [size]="14" /></span>
                       <span class="name form-name ellipsis">{{ formTitle(f) }}</span>
-                      <span class="more rolled ellipsis"
-                        >{{ f.label }} · {{ f.project
-                        }}{{ copy ? ' · in campaign as ' + copy.name : '' }}</span
-                      >
+                      <span class="more rolled ellipsis">{{ formMore(found, copy) }}</span>
                     </li>
                   }
                 }
@@ -674,19 +670,46 @@ export class AddTokenPanel {
   );
   protected readonly listShown = computed(() => this.libraryShown() && this.listOpen());
   /**
-   * The creatures for what is typed, at most 50 (see {@link creatureChoices}); all of them while one is picked or a
-   * form, as the name typed then names the NPCs.
+   * The creatures for what is typed (see {@link creatureChoices}); all of them while one is picked or a form, as the
+   * name typed then names the NPCs.
    */
   protected readonly choices = computed(() =>
     creatureChoices(
       this.library.creatures(),
       this.picked() ? '' : this.label(),
       this.library.recent(),
-    ).slice(0, 50),
+    ),
   );
   /** The table projects' NPC forms for what is typed, rolled each time; all of them while something is picked. */
   protected readonly formOptions = computed(() =>
-    formChoices(this.library.forms(), this.picked() ? '' : this.label()).slice(0, 50),
+    formChoices(this.library.forms(), this.picked() ? '' : this.label()),
+  );
+  /** What the list says when it offers none of the campaign's creatures. */
+  protected readonly noChoices = computed(() => {
+    const creatures = this.library.creatures().length;
+    if (!creatures && !this.library.forms().length) {
+      return 'No creatures yet. Make some on Campaign › Creatures, or link a table project there.';
+    }
+    if (!this.formOptions().length) {
+      return 'Nothing matches that.';
+    }
+    return creatures
+      ? 'No creature of the campaign matches that.'
+      : 'None saved in this campaign yet.';
+  });
+  /** The names (ignoring case) that more than one of the projects' forms give their NPCs. */
+  private readonly sharedTitles = computed(() => {
+    const seen = new Set<string>();
+    const shared = new Set<string>();
+    for (const form of this.library.forms()) {
+      const title = formTitle(form).toLocaleLowerCase();
+      (seen.has(title) ? shared : seen).add(title);
+    }
+    return shared;
+  });
+  /** Whether the forms come from more than one table project. */
+  private readonly manyProjects = computed(
+    () => new Set(this.library.forms().map((f) => f.project)).size > 1,
   );
   /** Whether a creature or a form is picked. */
   private readonly picked = computed(() => !!this.creature() || !!this.form());
@@ -724,6 +747,24 @@ export class AddTokenPanel {
   protected readonly rolls = hasDice;
   protected readonly formTitle = formTitle;
   protected readonly copyOf = copyOf;
+
+  /**
+   * What a form's line says after its name, short as the list is narrow: the line of its text that was found (when
+   * only its text holds what is typed), else its file's name when another form gives the same name; its project when
+   * the forms come from more than one; and the creature copied from it. Hovering the line gives the file and project.
+   */
+  protected formMore(found: Found<NpcForm>, copy: Creature | undefined): string {
+    const form = found.item;
+    const shared =
+      !!form.rolledName && this.sharedTitles().has(form.rolledName.toLocaleLowerCase());
+    return [
+      found.line ?? (shared ? form.label : null),
+      this.manyProjects() ? form.project : null,
+      copy ? 'in campaign as ' + copy.name : null,
+    ]
+      .filter((part) => !!part)
+      .join(' · ');
+  }
 
   /** How many squares across the tokens added are: 1 again with each button that opens the form. */
   protected readonly size = linkedSignal<NewTokenStart | null, number>({
@@ -831,8 +872,8 @@ export class AddTokenPanel {
       }
     } else if (event.key === 'Enter') {
       const i = this.listShown() ? this.highlighted() : -1;
-      const creature = i >= 0 ? this.choices()[i] : undefined;
-      const form = i >= 0 ? this.formOptions()[i - this.choices().length] : undefined;
+      const creature = i >= 0 ? this.choices()[i]?.item : undefined;
+      const form = i >= 0 ? this.formOptions()[i - this.choices().length]?.item : undefined;
       if (creature || form) {
         event.preventDefault();
         if (creature) {

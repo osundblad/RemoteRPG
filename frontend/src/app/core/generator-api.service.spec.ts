@@ -94,4 +94,14 @@ describe('GeneratorApiService', () => {
       name: 'Fantasy',
     });
   });
+
+  it("reads the texts a project's tables and forms are found by", () => {
+    const { api, http } = setup();
+    let texts: unknown;
+    api.texts('p1').subscribe((t) => (texts = t));
+    const request = http.expectOne('/api/generator/projects/p1/texts');
+    expect(request.request.method).toBe('GET');
+    request.flush({ tables: { paths: 'turns left' }, forms: { 'orc.yaml': 'type: NPC' } });
+    expect(texts).toEqual({ tables: { paths: 'turns left' }, forms: { 'orc.yaml': 'type: NPC' } });
+  });
 });

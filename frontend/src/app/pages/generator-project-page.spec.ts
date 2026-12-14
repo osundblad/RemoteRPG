@@ -4,7 +4,7 @@ import { By } from '@angular/platform-browser';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { Observable, of, Subject, throwError } from 'rxjs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { boardErrors, provideBoardStore } from '../../testing/board-store';
 import {
   GeneratorForm,
@@ -89,6 +89,9 @@ async function render(
       }),
     ),
     forms: vi.fn(() => of([{ name: 'orc.yaml', updatedAt: '' }])),
+    texts: vi.fn(() =>
+      of({ tables: { paths: 'turns [direction]' }, forms: { 'orc.yaml': orc.content } }),
+    ),
     form: vi.fn(() => of(orc)),
     saveForm: vi.fn((_: string, __: string, name: string, content: string) =>
       of({ ...orc, name, content, warnings: [] }),
@@ -328,6 +331,236 @@ describe('GeneratorProjectPage', () => {
     const gone = await render(true, {}, { open: 'dragon.yaml' });
     expect(gone.api.table).toHaveBeenCalledWith('p1', 'paths');
     expect(gone.api.form).not.toHaveBeenCalled();
+  });
+
+  describe('finding tables and forms', () => {
+    const tables = [
+      { name: 'weather', updatedAt: '' },
+      { name: 'Room_10', updatedAt: '' },
+      { name: 'room_2', updatedAt: '' },
+      { name: 'paths', updatedAt: '' },
+    ];
+    const texts = {
+      tables: { weather: 'Rain\nkind: wet', paths: 'turns [direction]', Room_10: '', room_2: '' },
+      forms: {
+        'vätte.yaml': 'type: NPC\nname: Vätte\ndescription: |\n  **Svartfolk** – s. 54\n',
+        'orc.yaml': 'type: NPC\nname: Orch\ndescription: Svartfolk\n',
+        'blodsalv.yaml': 'type: NPC\n',
+      },
+    };
+    /** The server's lists, in an order of their own; forms added are listed from then on. */
+    const lists = () => {
+      const forms = [
+        { name: 'vätte.yaml', updatedAt: '' },
+        { name: 'orc.yaml', updatedAt: '' },
+        { name: 'blodsalv.yaml', updatedAt: '' },
+      ];
+      return {
+        tables: vi.fn(() => of(tables)),
+        forms: vi.fn(() => of([...forms])),
+        texts: vi.fn(() => of(texts)),
+        form: vi.fn((_: string, name: string) => of({ ...orc, name })),
+        createForm: vi.fn((_: string, name: string) => {
+          forms.push({ name, updatedAt: '' });
+          return of({ ...orc, name, content: '', warnings: [] });
+        }),
+        createTable: vi.fn((_: string, name: string) =>
+          of({ ...paths, name, table: { name, entries: [] }, warnings: [] }),
+        ),
+      };
+    };
+    /** The names a list shows, without the line a search found them by. */
+    const listed = (root: HTMLElement, label: string) =>
+      [...root.querySelectorAll(`ul[aria-label="${label}"] .table-button`)].map((b) =>
+        [...b.childNodes]
+          .filter((n) => n.nodeType === Node.TEXT_NODE)
+          .map((n) => n.textContent)
+          .join('')
+          .trim(),
+      );
+    const lines = (root: HTMLElement) =>
+      [...root.querySelectorAll('.table-button .found')].map((l) => l.textContent);
+    const headings = (root: HTMLElement) =>
+      [...root.querySelectorAll('.list-heading h2')].map((h) => h.textContent?.trim());
+    const search = (root: HTMLElement) =>
+      root.querySelector('input[aria-label="Search tables and forms"]') as HTMLInputElement;
+    const typeIn = (
+      page: Awaited<ReturnType<typeof render>>,
+      input: HTMLInputElement,
+      text: string,
+    ) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      page.fixture.detectChanges();
+    };
+    const press = (
+      page: Awaited<ReturnType<typeof render>>,
+      input: HTMLInputElement,
+      key: string,
+    ) => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true, bubbles: true }));
+      page.fixture.detectChanges();
+    };
+    const scrolled: Element[] = [];
+
+    beforeEach(() => {
+      scrolled.length = 0;
+      Object.defineProperty(Element.prototype, 'scrollIntoView', {
+        configurable: true,
+        value(this: Element) {
+          scrolled.push(this);
+        },
+      });
+    });
+
+    afterEach(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
+
+    it("lists them in alphabetical order, numbers by value, whatever the server's order, and opens the first", async () => {
+      const { root, api } = await render(true, lists());
+
+      expect(listed(root, 'Tables')).toEqual(['paths', 'room 2', 'Room 10', 'weather']);
+      expect(listed(root, 'Forms')).toEqual(['blodsalv.yaml', 'orc.yaml', 'vätte.yaml']);
+      expect(headings(root)).toEqual(['Tables · 4', 'Forms · 3']);
+      expect(api.table).toHaveBeenCalledWith('p1', 'paths');
+      expect(scrolled.map((b) => b.textContent?.trim())).toEqual(['paths']);
+    });
+
+    it('scrolls the list to the table or form the link opens', async () => {
+      await render(true, lists(), { open: 'vätte.yaml' });
+      expect(scrolled.map((b) => b.textContent?.trim())).toEqual(['vätte.yaml']);
+    });
+
+    it('finds by name, then by text with the line found; Enter opens the best, Escape shows all again', async () => {
+      const page = await render(true, lists());
+      const { root, api } = page;
+      const field = search(root);
+
+      typeIn(page, field, 'svartfolk');
+      expect(listed(root, 'Tables')).toEqual([]);
+      expect(root.querySelector('ul[aria-label="Tables"] .empty')?.textContent?.trim()).toBe(
+        'No table matches.',
+      );
+      expect(listed(root, 'Forms')).toEqual(['orc.yaml', 'vätte.yaml']);
+      expect(lines(root)).toEqual(['description: Svartfolk', 'Svartfolk – s. 54']);
+      expect(headings(root)).toEqual(['Tables · 0 of 4', 'Forms · 2 of 3']);
+
+      typeIn(page, field, 'ORCH');
+      expect(listed(root, 'Forms')).toEqual(['orc.yaml']); // the name it gives
+      expect(lines(root)).toEqual([]);
+      press(page, field, 'Enter');
+      await page.settle();
+      expect(api.form).toHaveBeenCalledWith('p1', 'orc.yaml');
+
+      typeIn(page, field, 'wet');
+      expect(listed(root, 'Tables')).toEqual(['weather']);
+      expect(lines(root)).toEqual(['kind: wet']);
+
+      press(page, field, 'Escape');
+      expect(field.value).toBe('');
+      expect(listed(root, 'Tables')).toHaveLength(4);
+      expect(listed(root, 'Forms')).toHaveLength(3);
+    });
+
+    it('adds a form from New under its heading, opening it in sight', async () => {
+      const api = lists();
+      const page = await render(true, api);
+      const { root } = page;
+      const newButtons = [...root.querySelectorAll<HTMLButtonElement>('.list-heading button')];
+      expect(newButtons.map((b) => b.textContent?.trim())).toEqual(['New', 'New']);
+
+      newButtons[1].click();
+      page.fixture.detectChanges();
+      const name = root.querySelector('input[aria-label="New form name"]') as HTMLInputElement;
+      expect(document.activeElement).toBe(name);
+      expect(newButtons[1].getAttribute('aria-expanded')).toBe('true');
+      press(page, name, 'Escape');
+      expect(root.querySelector('input[aria-label="New form name"]')).toBeNull();
+
+      newButtons[1].click();
+      page.fixture.detectChanges();
+      const again = root.querySelector('input[aria-label="New form name"]') as HTMLInputElement;
+      typeIn(page, again, 'zombie');
+      expect(root.querySelector('.list .hint')?.textContent).toBe('Saved as zombie.txt');
+      again.form!.requestSubmit();
+      await page.settle();
+
+      expect(api.createForm).toHaveBeenCalledWith('p1', 'zombie.txt');
+      expect(root.querySelector('input[aria-label="New form name"]')).toBeNull();
+      expect(listed(root, 'Forms')).toContain('zombie.txt');
+      expect(root.querySelector('.table-button.active')?.textContent?.trim()).toBe('zombie.txt');
+      expect(scrolled.at(-1)?.textContent?.trim()).toBe('zombie.txt');
+    });
+
+    it('offers what was searched for as the name of a new one when nothing matches', async () => {
+      const api = lists();
+      const page = await render(true, api);
+      const { root } = page;
+      typeIn(page, search(root), 'zombie');
+      expect(root.querySelector('.find [role=status]')?.textContent).toBe(
+        'Nothing matches "zombie".',
+      );
+      const offers = [...root.querySelectorAll<HTMLButtonElement>('.list .empty button')];
+      expect(offers.map((b) => b.textContent?.trim())).toEqual([
+        'New table "zombie"',
+        'New form "zombie"',
+      ]);
+
+      offers[0].click();
+      page.fixture.detectChanges();
+      const name = root.querySelector('input[aria-label="New table name"]') as HTMLInputElement;
+      expect(name.value).toBe('zombie');
+      expect(
+        [...root.querySelectorAll('.list .empty button')].map((b) => b.textContent?.trim()),
+      ).toEqual(['New form "zombie"']);
+      name.form!.requestSubmit();
+      await page.settle();
+      expect(api.createTable).toHaveBeenCalledWith('p1', 'zombie');
+      expect(search(root).value).toBe('');
+    });
+
+    it('finds a table or form by what was saved in it since the page opened', async () => {
+      const saved = { ...texts, tables: { ...texts.tables, paths: 'ends' } };
+      const api = { ...lists(), texts: vi.fn(() => of(texts)) };
+      const page = await render(true, api);
+      const { root, fixture, button, settle } = page;
+      api.texts.mockReturnValue(of(saved));
+
+      const result = root.querySelector('input.result') as HTMLInputElement;
+      result.value = 'ends';
+      result.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      button('Save')!.click();
+      await settle();
+      typeIn(page, search(root), 'ends');
+      expect(listed(root, 'Tables')).toEqual(['paths']);
+      expect(lines(root)).toEqual(['ends']);
+
+      typeIn(page, search(root), '');
+      await openOrc(page);
+      const text = root.querySelector('textarea[aria-label="Form text"]') as HTMLTextAreaElement;
+      text.value = 'type: NPC\nname: Orch\nnote: zombie\n';
+      text.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      button('Save')!.click();
+      await settle();
+      typeIn(page, search(root), 'zombie');
+      expect(listed(root, 'Forms')).toEqual(['orc.yaml']);
+      expect(lines(root)).toEqual(['note: zombie']);
+    });
+
+    it("offers nothing to add in another game master's project", async () => {
+      const page = await render(false, lists());
+      const { root } = page;
+      expect(root.querySelectorAll('.list-heading button')).toHaveLength(0);
+      typeIn(page, search(root), 'zombie');
+      expect(root.querySelectorAll('.list .empty button')).toHaveLength(0);
+      expect([...root.querySelectorAll('.list .empty')].map((e) => e.textContent?.trim())).toEqual([
+        'No table matches.',
+        'No form matches.',
+      ]);
+    });
   });
 
   it('keeps what is open in the address, so a table or form has a link of its own', async () => {

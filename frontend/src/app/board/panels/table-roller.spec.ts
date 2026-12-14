@@ -121,6 +121,39 @@ describe('TableRoller', () => {
     ]);
   });
 
+  it("offers each project's tables, then forms, in alphabetical order, numbers by value", async () => {
+    const { open, select } = setup({
+      tables: (id: string) =>
+        of(
+          id === 'p1'
+            ? [
+                { name: 'room 10', updatedAt: '', problem: null },
+                { name: 'Room 2', updatedAt: '', problem: null },
+                { name: 'paths', updatedAt: '', problem: null },
+              ]
+            : [],
+        ),
+      forms: (id: string) =>
+        of(
+          id === 'p1'
+            ? [
+                { name: 'vätte.yaml', updatedAt: '' },
+                { name: 'orc.yaml', updatedAt: '' },
+              ]
+            : [],
+        ),
+    });
+    await open();
+    const options = [...select().querySelectorAll('optgroup')[0].querySelectorAll('option')];
+    expect(options.map((o) => o.textContent?.trim())).toEqual([
+      'paths',
+      'Room 2',
+      'room 10',
+      'Form: orc.yaml',
+      'Form: vätte.yaml',
+    ]);
+  });
+
   it('rolls a table and shows its result and attributes as text, the newest first', async () => {
     const { open, rollNow, results, roll } = setup();
     await open();

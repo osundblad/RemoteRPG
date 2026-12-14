@@ -70,6 +70,40 @@ public record TableJson(String name,
                 subTables.stream().map(sub -> sub == null ? null : sub.withTableNames()).toList(), value);
     }
 
+    /**
+     * What the table gives, as its project's search finds it, one line each: its attributes ({@code kind: path}), its
+     * rows' results and attributes, then each sub-table's name (with spaces, as the UI shows it) and its lines. Weights,
+     * ranges, parameters and expressions are left out: they say how the table rolls, not what it gives.
+     */
+    public List<String> searchLines() {
+        List<String> lines = new ArrayList<>();
+        addAttributes(lines, attributes);
+        for (EntryJson entry : entries) {
+            if (entry != null) {
+                if (entry.result() != null && !entry.result().isBlank()) {
+                    lines.add(entry.result());
+                }
+                addAttributes(lines, entry.attributes());
+            }
+        }
+        for (TableJson sub : subTables) {
+            if (sub != null) {
+                if (sub.name() != null) {
+                    lines.add(sub.name().replace('_', ' '));
+                }
+                lines.addAll(sub.searchLines());
+            }
+        }
+        return lines;
+    }
+
+    private static void addAttributes(List<String> lines, Map<String, List<String>> attributes) {
+        if (attributes != null) {
+            attributes.forEach((key, values) -> lines.add(values == null || values.isEmpty() ? key
+                    : key + ": " + String.join(", ", values.stream().map(String::valueOf).toList())));
+        }
+    }
+
     /** Whether a row of the table, or of one of its sub-tables, has the form filled in. */
     public boolean rollsForm(String form) {
         return entries.stream().anyMatch(e -> e != null && e.forms() != null && e.forms().containsKey(form))
