@@ -11,7 +11,7 @@ description: |
   - Skadebonus: +1T6
   - Förmågor: kan inte lära sig rida eller klättra; utmärkta på att hoppa; lever omkring 200 år
   - Sjunga och Spela instrument står som B4 och B3 i boken
-  - Fyrbent kropp (häst med människoöverkropp); träfftabellen är ändå den humanoida
+  - Fyrbent kropp (häst med människoöverkropp): träfftabellen Kentaurer, varje kroppsdel sin andel av KP
 stats:
   STY: ${sty=3D6+6}
   SMI: ${smi=3D6}
@@ -39,35 +39,48 @@ skills:
   Spela instrument: 3
   Astrologi: 10
 hp:
+  table: Kentaurer
   total: ${hp=ceil(($fys+$sto)/2)}
   locations:
     1:
-      name: Höger ben
-      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      name: Höger bakben
+      hp: ${ceil($hp/4)}
       ap: 1
     2:
-      name: Vänster ben
-      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      name: Vänster bakben
+      hp: ${ceil($hp/4)}
       ap: 1
     3:
-      name: Mage
-      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      name: Bakkropp (häst)
+      hp: ${ceil($hp/2)}
       ap: 1
     4:
-      name: Bröstkorg
-      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      name: Framkropp (häst)
+      hp: ${ceil($hp/2)}
       ap: 1
     5:
-      name: Höger arm
-      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      name: Höger framben
+      hp: ${ceil($hp/4)}
       ap: 1
     6:
-      name: Vänster arm
-      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      name: Vänster framben
+      hp: ${ceil($hp/4)}
       ap: 1
     7:
+      name: Bröstkorg (människa)
+      hp: ${ceil($hp/3)}
+      ap: 1
+    8:
+      name: Höger arm
+      hp: ${ceil($hp/5)}
+      ap: 1
+    9:
+      name: Vänster arm
+      hp: ${ceil($hp/5)}
+      ap: 1
+    10:
       name: Huvud
-      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      hp: ${ceil($hp/4)}
       ap: 1
 weapons:
   Nävar: { damage: 1T3, skill: Nävar, type: melee }

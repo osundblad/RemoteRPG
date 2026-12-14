@@ -9,7 +9,7 @@ description: |
   - Anfall: 2 Nävar (1T3), 1 Svanssnärt (1T6), 1 Kram (1T4+3)
   - Förmågor: giftbett (STY 15) om bettet går igenom rustning och gör minst 1 KP – medvetslös 1T6+10 timmar; immun mot naturlig eld; Kram = ringla sig runt offret, som måste besegra serpentens STY med halva sin egen för att komma loss och inte kan göra något annat under tiden
   - Bettet har inget eget FV eller skadevärde i rutan
-  - Ormkropp med människoöverkropp; träfftabellen är ändå den humanoida
+  - Ormkropp med människoöverkropp: träfftabellen Serpent, varje kroppsdel sin andel av KP
   - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde
 stats:
   STY: ${sty=3D6}
@@ -33,35 +33,32 @@ skills:
   Svanssnärt: 5
   Kram: 8
 hp:
+  table: Serpent
   total: ${hp=ceil(($fys+$sto)/2)}
   locations:
     1:
-      name: Höger ben
-      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      name: Svans
+      hp: ${ceil($hp/3)}
       ap: 1
     2:
-      name: Vänster ben
-      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      name: Kropp
+      hp: ${ceil($hp/2)}
       ap: 1
     3:
-      name: Mage
-      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      name: Bröstkorg (människa)
+      hp: ${ceil($hp/3)}
       ap: 1
     4:
-      name: Bröstkorg
-      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      name: Höger arm
+      hp: ${ceil($hp/5)}
       ap: 1
     5:
-      name: Höger arm
-      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      name: Vänster arm
+      hp: ${ceil($hp/5)}
       ap: 1
     6:
-      name: Vänster arm
-      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
-      ap: 1
-    7:
       name: Huvud
-      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      hp: ${ceil($hp/4)}
       ap: 1
 weapons:
   Nävar: { damage: 1T3, skill: Nävar, type: melee }
