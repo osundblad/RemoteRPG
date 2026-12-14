@@ -590,18 +590,22 @@ describe('HelpPage', () => {
 
   it('keeps the section being read in the middle half of its contents, the sections around it in sight', async () => {
     const { harness, root } = await open();
-    // The contents 800px high, scrolling as a browser does (never above their top), each entry 20px.
+    // The contents stuck to the top of a page read far down, 800px high, scrolling as a browser does (never above
+    // their top), each entry 20px. As in a browser, the entries' offsetTop counts from the sticky contents, and
+    // theirs from the top of the page.
     const nav = root.querySelector<HTMLElement>('nav#contents')!;
     let scrollTop = 0;
     Object.defineProperties(nav, {
-      offsetTop: { value: 0 },
+      offsetTop: { value: 40_000 },
       clientHeight: { value: 800 },
       scrollTop: { get: () => scrollTop, set: (top: number) => (scrollTop = Math.max(0, top)) },
+      getBoundingClientRect: { value: () => ({ top: 0 }) },
     });
     nav.querySelectorAll('a').forEach((entry, i) =>
       Object.defineProperties(entry, {
         offsetTop: { value: 20 * i },
         offsetHeight: { value: 20 },
+        getBoundingClientRect: { value: () => ({ top: 20 * i - scrollTop }) },
       }),
     );
     const outline = helpGuide(usage).outline;
