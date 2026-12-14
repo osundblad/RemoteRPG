@@ -1,5 +1,6 @@
 type: NPC
 name: Reptilman
+labels: [Djurfolk]
 description: |
   **Djurfolk** – Monsterbok II, s. 60
 

@@ -561,6 +561,176 @@ describe('GeneratorProjectPage', () => {
         'No form matches.',
       ]);
     });
+    describe('by labels', () => {
+      /** The lists of tables and forms, a table and two forms labelled. */
+      const labelled = () => ({
+        ...lists(),
+        texts: vi.fn(() =>
+          of({
+            ...texts,
+            forms: {
+              ...texts.forms,
+              'vätte.yaml': 'type: NPC\nname: Vätte\nlabels: [Svartfolk]\n',
+              'orc.yaml': 'type: NPC\nname: Orch\nlabels: [svartfolk, Människor]\n',
+            },
+            tableLabels: { weather: ['Väder'] },
+          }),
+        ),
+      });
+      const labelList = (root: HTMLElement) =>
+        [...root.querySelectorAll('ul[aria-label="Labels"] button')].map((b) =>
+          b.textContent?.replace(/\s+/g, ' ').trim(),
+        );
+      const labelButton = (root: HTMLElement, name: string) =>
+        [...root.querySelectorAll('ul[aria-label="Labels"] button')].find((b) =>
+          b.textContent?.trim().startsWith(name),
+        ) as HTMLButtonElement;
+
+      it('are listed with how many carry them, and a click shows only what carries one', async () => {
+        const page = await render(true, labelled());
+        const { root, fixture } = page;
+
+        expect(headings(root)[0]).toBe('Labels · 3');
+        expect(labelList(root)).toEqual(['Människor 1', 'Svartfolk 2', 'Väder 1']);
+
+        labelButton(root, 'Svartfolk').click();
+        fixture.detectChanges();
+
+        expect(search(root).value).toBe('label:Svartfolk ');
+        expect(labelButton(root, 'Svartfolk').getAttribute('aria-pressed')).toBe('true');
+        expect(listed(root, 'Tables')).toEqual([]);
+        expect(listed(root, 'Forms')).toEqual(['orc.yaml', 'vätte.yaml']);
+
+        labelButton(root, 'Svartfolk').click();
+        fixture.detectChanges();
+        expect(search(root).value).toBe('');
+        expect(listed(root, 'Forms')).toHaveLength(3);
+      });
+
+      it('find as names do, and label: keeps only what carries one', async () => {
+        const page = await render(true, labelled());
+        const { root } = page;
+
+        typeIn(page, search(root), 'människa');
+        expect(listed(root, 'Forms')).toEqual(['orc.yaml']);
+        expect(lines(root)).toEqual(['Label: Människor']);
+        expect(headings(root)[0]).toBe('Labels · 1 of 3');
+        expect(labelList(root)).toEqual(['Människor 1']);
+
+        typeIn(page, search(root), 'label:svartfolk vät');
+        expect(listed(root, 'Forms')).toEqual(['vätte.yaml']);
+
+        // Nothing carries it: no table or form is offered by that name.
+        typeIn(page, search(root), 'label:troll');
+        expect(root.querySelector('.find .empty')?.textContent).toContain('Nothing matches');
+        expect(root.querySelectorAll('.list .empty button')).toHaveLength(0);
+      });
+
+      it('are completed in the search', async () => {
+        const page = await render(true, labelled());
+        const { root } = page;
+        const field = search(root);
+        field.dispatchEvent(new Event('focus'));
+
+        typeIn(page, field, 'lab');
+        press(page, field, 'Tab');
+        expect(field.value).toBe('label:');
+        expect(
+          [...root.querySelectorAll('[role=option] .text')].map((o) => o.textContent).sort(),
+        ).toEqual(['Människor', 'Svartfolk', 'Väder']);
+      });
+
+      it('are put on the open form as an unsaved change of its text, and saved with it', async () => {
+        const page = await render(true, labelled());
+        const { root, api, fixture, button, settle } = page;
+        await openOrc(page);
+        const text = () =>
+          root.querySelector('textarea[aria-label="Form text"]') as HTMLTextAreaElement;
+
+        (root.querySelector('app-item-labels button.add') as HTMLButtonElement).click();
+        fixture.detectChanges();
+        const find = root.querySelector(
+          'input[aria-label="Find or create a label"]',
+        ) as HTMLInputElement;
+        typeIn(page, find, 'Skog');
+        press(page, find, 'Enter');
+
+        expect(text().value).toBe('type: NPC\nname: $[namn]\nlabels: [Skog]\n');
+        expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
+        button('Save')!.click();
+        await settle();
+        expect(api.saveForm).toHaveBeenCalledWith(
+          'p1',
+          'orc.yaml',
+          'orc.yaml',
+          'type: NPC\nname: $[namn]\nlabels: [Skog]\n',
+        );
+        expect(labelList(root)).toContain('Skog 1');
+      });
+
+      it('are put on the open table, in its JSON too, and taken off by Revert', async () => {
+        const page = await render(true, labelled());
+        const { root, api, fixture, button, settle } = page;
+        (
+          [...root.querySelectorAll('.table-button')].find(
+            (b) => b.textContent?.trim() === 'paths',
+          ) as HTMLButtonElement
+        ).click();
+        await settle();
+
+        (root.querySelector('app-item-labels button.add') as HTMLButtonElement).click();
+        fixture.detectChanges();
+        const find = root.querySelector(
+          'input[aria-label="Find or create a label"]',
+        ) as HTMLInputElement;
+        typeIn(page, find, 'väd');
+        press(page, find, 'Enter');
+
+        expect(
+          [...root.querySelectorAll('app-item-labels .row > .tag')].map((t) =>
+            t.firstChild?.textContent?.trim(),
+          ),
+        ).toEqual(['Väder']);
+        button('Revert')!.click();
+        fixture.detectChanges();
+        expect(root.querySelectorAll('app-item-labels .row > .tag')).toHaveLength(0);
+
+        // The search stays open for another label.
+        const again = root.querySelector(
+          'input[aria-label="Find or create a label"]',
+        ) as HTMLInputElement;
+        typeIn(page, again, 'Vägar');
+        press(page, again, 'Enter');
+        button('Raw')!.click();
+        fixture.detectChanges();
+        const raw = root.querySelector('textarea[aria-label="Table JSON"]') as HTMLTextAreaElement;
+        expect(JSON.parse(raw.value)).toMatchObject({ name: 'paths', labels: ['Vägar'] });
+        button('Save')!.click();
+        await settle();
+        expect(api.saveTable).toHaveBeenCalledWith(
+          'p1',
+          'paths',
+          expect.objectContaining({ name: 'paths', labels: ['Vägar'] }),
+        );
+      });
+
+      it("are only shown in another game master's project", async () => {
+        const content = 'type: NPC\nname: Orch\nlabels: [svartfolk, Människor]\n';
+        const page = await render(false, {
+          ...labelled(),
+          form: vi.fn((_: string, name: string) => of({ ...orc, name, content })),
+        });
+        const { root } = page;
+        await openOrc(page);
+
+        expect(root.querySelector('app-item-labels button')).toBeNull();
+        expect(
+          [...root.querySelectorAll('app-item-labels .row > .tag')].map((t) =>
+            t.textContent?.trim(),
+          ),
+        ).toEqual(['svartfolk', 'Människor']);
+      });
+    });
   });
 
   it('keeps what is open in the address, so a table or form has a link of its own', async () => {

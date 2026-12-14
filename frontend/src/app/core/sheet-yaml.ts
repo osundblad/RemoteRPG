@@ -68,6 +68,8 @@ const KEYS = [
   'gear',
   'weapons',
   'resources',
+  // What a creature's form is, for finding it among the others: no part of its sheet.
+  'labels',
 ];
 const RESOURCE_KEYS = ['max', 'current'];
 const HP_KEYS = ['table', 'total', 'locations', 'ap'];

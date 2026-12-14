@@ -321,13 +321,25 @@ class GeneratorEditingTests {
         }
 
         @Test
+        void giveTheLabelsOfTheTablesThatHaveSome() {
+            String loot = "{\"table\": {\"name\": \"loot\", \"labels\": [\"Skatter\", \"Fällor\"], "
+                    + "\"entries\": [{\"result\": \"gold\"}]}}";
+            generator.upload(aliceGm, alice, project, files("towns.json", TOWNS, "loot.json", loot), false);
+
+            assertThat(generator.texts(aliceGm, alice, project).tableLabels())
+                    .containsExactly(entry("loot", List.of("Skatter", "Fällor")));
+        }
+
+        @Test
         void giveATableKeptToBeFixedAsItWasUploaded() {
             String ports = "{\"table\": {\"name\": \"ports\", \"entries\": [{\"result\": \"x\", "
                     + "\"attributes\": {\"a\": null}}]}}";
             generator.upload(aliceGm, alice, project, files("ports.json", ports), false);
 
-            assertThat(generator.texts(aliceGm, alice, project).tables().get("ports"))
-                    .contains("\"result\"", "\"a\"", "null");
+            GeneratorSearchTextsDto texts = generator.texts(aliceGm, alice, project);
+
+            assertThat(texts.tables().get("ports")).contains("\"result\"", "\"a\"", "null");
+            assertThat(texts.tableLabels()).isEmpty();
         }
 
         @Test

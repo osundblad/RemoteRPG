@@ -1,5 +1,6 @@
 type: NPC
 name: Titan
+labels: [Stenfolk]
 size: 4
 description: |
   **Stenfolk** – Monsterbok II, s. 44

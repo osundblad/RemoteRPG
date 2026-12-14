@@ -1,0 +1,209 @@
+[
+  {
+    "case": "a YAML form's labels after its name",
+    "yaml": true,
+    "form": "type: NPC\nname: Orch\nlabels: [Svartfolk, Människor]\nstats:\n  STY: 3\n",
+    "stripped": "type: NPC\nname: Orch\nstats:\n  STY: 3\n",
+    "from": 3,
+    "removed": 1,
+    "labels": ["Svartfolk", "Människor"]
+  },
+  {
+    "case": "a list of indented items",
+    "yaml": true,
+    "form": "type: NPC\nlabels:\n  - Svartfolk\n  - Djurfolk\nname: X\n",
+    "stripped": "type: NPC\nname: X\n",
+    "from": 2,
+    "removed": 3,
+    "labels": ["Svartfolk", "Djurfolk"]
+  },
+  {
+    "case": "a list whose items are not indented",
+    "yaml": true,
+    "form": "type: NPC\nlabels:\n- A\n- B\nstats: {}\n",
+    "stripped": "type: NPC\nstats: {}\n",
+    "from": 2,
+    "removed": 3,
+    "labels": ["A", "B"]
+  },
+  {
+    "case": "one label without brackets",
+    "yaml": true,
+    "form": "type: NPC\nlabels: Svartfolk\n",
+    "stripped": "type: NPC\n",
+    "from": 2,
+    "removed": 1,
+    "labels": ["Svartfolk"]
+  },
+  {
+    "case": "a blank line between items",
+    "yaml": true,
+    "form": "labels:\n  - A\n\n  - B\nname: X\n",
+    "stripped": "name: X\n",
+    "from": 1,
+    "removed": 4,
+    "labels": ["A", "B"]
+  },
+  {
+    "case": "a blank line after the entry stays",
+    "yaml": true,
+    "form": "type: NPC\nlabels: [A]\n\ndescription: |\n  text\n",
+    "stripped": "type: NPC\n\ndescription: |\n  text\n",
+    "from": 2,
+    "removed": 1,
+    "labels": ["A"]
+  },
+  {
+    "case": "labels inside a description are text",
+    "yaml": true,
+    "form": "description: |\n  labels: [A]\nname: X\n",
+    "stripped": "description: |\n  labels: [A]\nname: X\n",
+    "from": null,
+    "removed": 0,
+    "labels": []
+  },
+  {
+    "case": "Windows line breaks",
+    "yaml": true,
+    "form": "type: NPC\r\nlabels: [A]\r\nname: X\r\n",
+    "stripped": "type: NPC\r\nname: X\r\n",
+    "from": 2,
+    "removed": 1,
+    "labels": ["A"]
+  },
+  {
+    "case": "no labels",
+    "yaml": true,
+    "form": "type: NPC\nname: X\n",
+    "stripped": "type: NPC\nname: X\n",
+    "from": null,
+    "removed": 0,
+    "labels": []
+  },
+  {
+    "case": "keys that only begin with labels",
+    "yaml": true,
+    "form": "labelsx: 1\nlabels_old: [A]\n",
+    "stripped": "labelsx: 1\nlabels_old: [A]\n",
+    "from": null,
+    "removed": 0,
+    "labels": []
+  },
+  {
+    "case": "only the first entry",
+    "yaml": true,
+    "form": "labels: [A]\nname: X\nlabels: [B]\n",
+    "stripped": "name: X\nlabels: [B]\n",
+    "from": 1,
+    "removed": 1,
+    "labels": ["A"]
+  },
+  {
+    "case": "the last line, without a line break",
+    "yaml": true,
+    "form": "type: NPC\nlabels: [A]",
+    "stripped": "type: NPC\n",
+    "from": 2,
+    "removed": 1,
+    "labels": ["A"]
+  },
+  {
+    "case": "a comment ends the entry",
+    "yaml": true,
+    "form": "labels:\n  - A\n# note\nname: X\n",
+    "stripped": "# note\nname: X\n",
+    "from": 1,
+    "removed": 2,
+    "labels": ["A"]
+  },
+  {
+    "case": "a YAML document that begins with ---",
+    "yaml": true,
+    "form": "---\ntype: NPC\nlabels: [A]\n",
+    "stripped": "---\ntype: NPC\n",
+    "from": 3,
+    "removed": 1,
+    "labels": ["A"]
+  },
+  {
+    "case": "labels with spaces and quotes",
+    "yaml": true,
+    "form": "type: NPC\nlabels: [\"Övriga humanoider\", 'Skog', 12]\n",
+    "stripped": "type: NPC\n",
+    "from": 2,
+    "removed": 1,
+    "labels": ["Övriga humanoider", "Skog", "12"]
+  },
+  {
+    "case": "a text form's front matter",
+    "yaml": false,
+    "form": "---\nlabels: [Fälla, Skog]\n---\nDu hittar $[fynd].\n",
+    "stripped": "Du hittar $[fynd].\n",
+    "from": 1,
+    "removed": 3,
+    "labels": ["Fälla", "Skog"]
+  },
+  {
+    "case": "blank lines in a front matter",
+    "yaml": false,
+    "form": "---\n\nlabels: [A]\n\n--- \ntext\n",
+    "stripped": "text\n",
+    "from": 1,
+    "removed": 5,
+    "labels": ["A"]
+  },
+  {
+    "case": "a text that begins with a rule",
+    "yaml": false,
+    "form": "---\n# Rubrik\n---\ntext\n",
+    "stripped": "---\n# Rubrik\n---\ntext\n",
+    "from": null,
+    "removed": 0,
+    "labels": []
+  },
+  {
+    "case": "a front matter with more than labels is text",
+    "yaml": false,
+    "form": "---\ntitle: x\nlabels: [A]\n---\ntext\n",
+    "stripped": "---\ntitle: x\nlabels: [A]\n---\ntext\n",
+    "from": null,
+    "removed": 0,
+    "labels": []
+  },
+  {
+    "case": "a front matter that is not closed is text",
+    "yaml": false,
+    "form": "---\nlabels: [A]\ntext\n",
+    "stripped": "---\nlabels: [A]\ntext\n",
+    "from": null,
+    "removed": 0,
+    "labels": []
+  },
+  {
+    "case": "a byte order mark before the front matter",
+    "yaml": false,
+    "form": "\ufeff---\nlabels: [A]\n---\ntext\n",
+    "stripped": "\ufefftext\n",
+    "from": 1,
+    "removed": 3,
+    "labels": ["A"]
+  },
+  {
+    "case": "a text form's labels line outside a front matter is text",
+    "yaml": false,
+    "form": "labels: [A]\ntext\n",
+    "stripped": "labels: [A]\ntext\n",
+    "from": null,
+    "removed": 0,
+    "labels": []
+  },
+  {
+    "case": "a front matter with Windows line breaks",
+    "yaml": false,
+    "form": "---\r\nlabels: [A]\r\n---\r\ntext\r\n",
+    "stripped": "text\r\n",
+    "from": 1,
+    "removed": 3,
+    "labels": ["A"]
+  }
+]

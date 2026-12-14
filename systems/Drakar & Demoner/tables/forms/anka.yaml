@@ -1,5 +1,6 @@
 type: NPC
 name: Anka
+labels: [Djurfolk]
 size: 0.5
 description: |
   **Djurfolk** – Monsterbok II, s. 55

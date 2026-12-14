@@ -1,5 +1,6 @@
 type: NPC
 name: Älva
+labels: [Älvfolk]
 size: 0.5
 description: |
   **Älvfolk – Övriga** – Monsterbok II, s. 37

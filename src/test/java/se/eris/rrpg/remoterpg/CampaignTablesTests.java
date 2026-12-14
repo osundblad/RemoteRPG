@@ -219,6 +219,17 @@ class CampaignTablesTests {
         }
 
         @Test
+        void aCreaturesLabels_areNoPartOfWhatItMakes_andAFailureSaysItsLineAsWritten() {
+            link(morganOwns, monsters);
+
+            List<CreatureRollDto> rolled = rollTexts(1, "type: NPC\nname: Rat\nlabels: [Djurfolk]\nhp: 3\n",
+                    "type: NPC\nlabels:\n  - Djurfolk\nhp: ${nd(3,}\n");
+
+            assertThat(rolled.getFirst()).isEqualTo(CreatureRollDto.rolled(List.of("type: NPC\nname: Rat\nhp: 3\n")));
+            assertThat(rolled.get(1).problem()).startsWith("Line 4: ").contains("nd(3,");
+        }
+
+        @Test
         void diceAreRolledAnewEachTime_withinTheirBounds() {
             List<String> rolls = rollTexts(100, "a: ${1T1}\nb: ${1T6}\nc: ${sty=2T6} ${$sty * 5}").getFirst().rolls();
 

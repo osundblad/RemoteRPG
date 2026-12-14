@@ -48,6 +48,36 @@ class TableJsonTests {
     }
 
     @Test
+    void labelsAreReadAndWritten_onlyWhenThereAreSome() {
+        JsonMapper json = JsonMapper.builder().build();
+        TableJson read = json.readValue("""
+                {"name": "loot", "labels": ["Skatter", "Fällor"], "entries": [{"result": "x"}]}
+                """, TableJson.class);
+
+        assertThat(read.labels()).containsExactly("Skatter", "Fällor");
+        assertThat(json.writeValueAsString(read)).startsWith("{\"name\":\"loot\",\"labels\":[\"Skatter\",\"Fällor\"]");
+        assertThat(json.writeValueAsString(new TableJson("t", List.of(), List.of()))).doesNotContain("labels");
+    }
+
+    @Test
+    void labelsAreKeptTrimmed_onceWhateverTheirCase_withoutBlanks() {
+        TableJson table = new TableJson("t", Arrays.asList(" Skog ", "skog", null, " ", "Fälla", "FÄLLA"), null, null,
+                null, List.of(), List.of(), null);
+
+        assertThat(table.labels()).containsExactly("Skog", "Fälla");
+        assertThat(new TableJson("t", null, null, null, List.of(), List.of(), null).labels()).isEmpty();
+    }
+
+    @Test
+    void renamingAndRenamingAFormKeepTheLabels() {
+        TableJson table = new TableJson("a table", List.of("Skog"), null, null, null, List.of(), List.of(), null);
+
+        assertThat(table.withName("other").labels()).containsExactly("Skog");
+        assertThat(table.withTableNames().labels()).containsExactly("Skog");
+        assertThat(table.withFormRenamed("a.yaml", "b.yaml").labels()).containsExactly("Skog");
+    }
+
+    @Test
     void theValueIsReadAndWrittenAsJson() {
         JsonMapper json = JsonMapper.builder().build();
         TableJson read = json.readValue("""

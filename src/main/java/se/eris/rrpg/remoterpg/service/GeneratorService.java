@@ -244,16 +244,20 @@ public class GeneratorService {
     public GeneratorSearchTextsDto texts(ParticipantPrincipal actor, String owner, UUID projectId) {
         readable(actor, owner, projectId);
         Map<String, String> tableTexts = new LinkedHashMap<>();
+        Map<String, List<String>> tableLabels = new LinkedHashMap<>();
         for (GeneratorTable table : tables.findByProjectIdOrderByNameAsc(projectId)) {
             TableJson content = GeneratorRolls.readTable(json, table);
             tableTexts.put(table.getName(),
                     content == null ? table.getContent() : String.join("\n", content.searchLines()));
+            if (content != null && !content.labels().isEmpty()) {
+                tableLabels.put(table.getName(), content.labels());
+            }
         }
         Map<String, String> formTexts = new LinkedHashMap<>();
         for (GeneratorForm form : forms.findByProjectIdOrderByNameAsc(projectId)) {
             formTexts.put(form.getName(), form.getContent());
         }
-        return new GeneratorSearchTextsDto(tableTexts, formTexts);
+        return new GeneratorSearchTextsDto(tableTexts, formTexts, tableLabels);
     }
 
     @Transactional(readOnly = true)

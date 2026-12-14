@@ -1,6 +1,7 @@
 import { hasDice } from './creature-form';
 import { madeKind } from './generator';
-import { Found, NAME_ORDER, search } from './search';
+import { formLabels } from './form-labels';
+import { Found, NAME_ORDER, search, SearchOptions } from './search';
 import {
   CampaignStat,
   CampaignTableProject,
@@ -64,15 +65,19 @@ export function creatureNamed(creatures: readonly Creature[], name: string): Cre
   return key ? creatures.find((c) => c.name.toLowerCase() === key) : undefined;
 }
 
+/** A creature's form is a sheet in YAML, keeping its labels as an entry of its own, as this name says. */
+const CREATURE_FORM = 'creature.yaml';
+
 /**
- * The creatures to offer for what is typed (without a range), as {@link search} finds them: by their name or the one
- * their form gives, else by their form's text. With nothing typed, all of them, those used lately first in the order
- * they were used.
+ * The creatures to offer for what is typed (without a range), as {@link search} finds them: by their name, the one
+ * their form gives or a label of their form, else by their form's text. With nothing typed, all of them, those used
+ * lately first in the order they were used.
  */
 export function creatureChoices(
   creatures: readonly Creature[],
   typed: string,
   recent: readonly string[] = [],
+  options: SearchOptions = {},
 ): Found<Creature>[] {
   const text = typedCreatureName(typed);
   if (!text) {
@@ -84,11 +89,17 @@ export function creatureChoices(
       .sort((a, b) => rank(a) - rank(b) || NAME_ORDER.compare(a.name, b.name))
       .map((item): Found<Creature> => ({ item, rank: 0, line: null }));
   }
-  return search(creatures, text, {
-    title: (c) => c.name,
-    names: (c) => [c.name, rolledName(c.form)],
-    text: (c) => c.form,
-  });
+  return search(
+    creatures,
+    text,
+    {
+      title: (c) => c.name,
+      names: (c) => [c.name, rolledName(c.form)],
+      labels: (c) => formLabels(CREATURE_FORM, c.form),
+      text: (c) => c.form,
+    },
+    options,
+  );
 }
 
 /**
@@ -256,15 +267,25 @@ export function formTitle(form: NpcForm): string {
 }
 
 /**
- * The table projects' forms offered for what is typed (without a range), as {@link search} finds them: by their name
- * or the one they give, else by their text; all of them with nothing typed, by {@link formTitle}.
+ * The table projects' forms offered for what is typed (without a range), as {@link search} finds them: by their name,
+ * the one they give or a label, else by their text; all of them with nothing typed, by {@link formTitle}.
  */
-export function formChoices(forms: readonly NpcForm[], typed: string): Found<NpcForm>[] {
-  return search(forms, typedCreatureName(typed), {
-    title: formTitle,
-    names: (f) => [f.label, f.rolledName],
-    text: (f) => f.content,
-  });
+export function formChoices(
+  forms: readonly NpcForm[],
+  typed: string,
+  options: SearchOptions = {},
+): Found<NpcForm>[] {
+  return search(
+    forms,
+    typedCreatureName(typed),
+    {
+      title: formTitle,
+      names: (f) => [f.label, f.rolledName],
+      labels: (f) => formLabels(f.form.name, f.content),
+      text: (f) => f.content,
+    },
+    options,
+  );
 }
 
 /** The creature of the library copied from the form, if any (the first). */

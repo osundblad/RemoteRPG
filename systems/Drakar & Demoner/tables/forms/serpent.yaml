@@ -1,5 +1,6 @@
 type: NPC
 name: Serpent
+labels: [Djurfolk]
 description: |
   **Djurfolk** – Monsterbok II, s. 61
 

@@ -1,5 +1,6 @@
 type: NPC
 name: Karkion
+labels: [Djurfolk]
 description: |
   **Djurfolk** – Monsterbok II, s. 56
 

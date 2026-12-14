@@ -886,6 +886,29 @@ class GeneratorTests {
     }
 
     @Test
+    void aTablesLabelsAreKept_whenItIsSavedRenamedDownloadedAndUploadedAgain() throws Exception {
+        GeneratorProjectDto p = project("Labelled", false);
+        generator.upload(aliceGm, alice, p.id(), files("loot.json",
+                "{\"table\": {\"name\": \"loot\", \"labels\": [\"Skatter\"], \"entries\": [{\"result\": \"x\"}]}}"),
+                false);
+        assertThat(generator.table(aliceGm, alice, p.id(), "loot").table().labels()).containsExactly("Skatter");
+
+        generator.saveTable(aliceGm, alice, p.id(), "loot", new TableJson("treasure", List.of("Skatter", "Fällor"),
+                null, null, null, List.of(new EntryJson(1, null, "gold", null, null, null, null, null, null)),
+                List.of(), null));
+        assertThat(generator.table(aliceGm, alice, p.id(), "treasure").table().labels())
+                .containsExactly("Skatter", "Fällor");
+
+        ByteArrayOutputStream zip = new ByteArrayOutputStream();
+        generator.download(aliceGm, alice, p.id(), zip);
+        GeneratorProjectDto copy = project("Labelled copy", false);
+        generator.upload(aliceGm, alice, copy.id(), Map.of("tables.zip", zip.toByteArray()), false);
+
+        assertThat(generator.table(aliceGm, alice, copy.id(), "treasure").table().labels())
+                .containsExactly("Skatter", "Fällor");
+    }
+
+    @Test
     void aZipIsReadUpToTwoThousandFiles() throws Exception {
         ByteArrayOutputStream zip = new ByteArrayOutputStream();
         try (ZipOutputStream out = new ZipOutputStream(zip)) {
@@ -930,6 +953,19 @@ class GeneratorTests {
                 .allSatisfy(roll -> assertThat(roll.attributes()).containsEntry("typ", List.of("vapen")));
     }
 
+    @Test
+    void aFormsLabelsAreNoPartOfWhatItMakes_whetherItIsYamlOrText() {
+        GeneratorProjectDto p = project("Labelled forms", false);
+        generator.upload(aliceGm, alice, p.id(), files(
+                "rat.yaml", "type: NPC\nname: Rat\nlabels: [Djurfolk]\nhp: ${1T1}\n",
+                "trap.txt", "---\nlabels: [Fällor]\n---\nEn fälla: ${1T1}.\n"), false);
+
+        assertThat(rolls.rollForm(aliceGm, alice, p.id(), "rat.yaml", new GeneratorFormRollRequest(1)))
+                .containsExactly("type: NPC\nname: Rat\nhp: 1\n");
+        assertThat(rolls.rollForm(aliceGm, alice, p.id(), "trap.txt", new GeneratorFormRollRequest(1)))
+                .containsExactly("En fälla: 1.\n");
+    }
+
     /** Every system's tables and forms (json, json5, yaml) upload cleanly, and every form rolls in full. */
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"Drakar & Demoner", "RuneQuest"})
@@ -946,13 +982,14 @@ class GeneratorTests {
             assertThat(rolls.rollForm(aliceGm, alice, p.id(), summary.name(), new GeneratorFormRollRequest(10)))
                     .as(summary.name())
                     .hasSize(10)
-                    .allSatisfy(text -> assertThat(text).doesNotContain("$[").doesNotContain("${"));
+                    .allSatisfy(text -> assertThat(text).doesNotContain("$[").doesNotContain("${")
+                            .doesNotContainPattern("(?m)^labels:"));
         }
     }
 
     /**
-     * Drakar & Demoner's humanoids (the forms with the seven humanoid hit locations: the orcs and the creatures of
-     * Monsterbok II) roll their hit points from FYS and STO as the orc forms do: the total is (FYS + STO) / 2 rounded
+     * Drakar & Demoner's humanoids (the forms with the seven humanoid hit locations: the creatures of Monsterbok II)
+     * roll their hit points from FYS and STO as the Orch does: the total is (FYS + STO) / 2 rounded
      * up, and each location the smaller of a quarter of it (rounded down) and a fifth (rounded up), plus 3 for the
      * chest, 1 for an arm and 2 for the others.
      */
@@ -986,7 +1023,7 @@ class GeneratorTests {
             }
         }
 
-        assertThat(humanoids).hasSize(58).contains("orch normal.yaml", "orch ledare.yaml", "dvärg.yaml", "titan.yaml");
+        assertThat(humanoids).hasSize(56).contains("orch.yaml", "dvärg.yaml", "titan.yaml");
     }
 
     /** A hit location of a filled-in sheet: its name (group 1) and hit points (group 2). */

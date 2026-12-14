@@ -38,6 +38,15 @@ import {
 } from '../core/generator-models';
 import { errorText } from '../core/api-error';
 import { formLabel, rolledName } from '../core/creatures';
+import { formLabels, withFormLabels } from '../core/form-labels';
+import {
+  countLabels,
+  labelMatches,
+  namesLabel,
+  parseQuery,
+  toggleLabelQuery,
+  withTableLabels,
+} from '../core/labels';
 import { NAME_ORDER, search } from '../core/search';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { Icon } from '../ui/icon';
@@ -48,6 +57,8 @@ import { GeneratorRollPanel } from './generator-roll-panel';
 import { GeneratorTableEditor } from './generator-table-editor';
 import { GeneratorTableRawEditor } from './generator-table-raw-editor';
 import { GeneratorUpload } from './generator-upload';
+import { ItemLabels } from './item-labels';
+import { SearchField } from '../ui/search-field';
 import { SECTION_HEADING_STYLES } from './page-styles';
 import { valueOf } from '../ui/dom-events';
 
@@ -81,6 +92,8 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
     GeneratorTableRawEditor,
     GeneratorUpload,
     Icon,
+    ItemLabels,
+    SearchField,
   ],
   host: { '(window:focus)': 'onFocus()' },
   template: `
@@ -113,22 +126,53 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
               Download all
             </button>
           </div>
-          <input
-            type="search"
-            class="search"
-            aria-label="Search tables and forms"
+          <app-search-field
+            label="Search tables and forms"
             placeholder="Search tables and forms..."
-            title="Finds tables and forms by name, then by what they hold (a form's text, a table's rows). Enter opens the first found, Escape clears."
-            [value]="query()"
-            (input)="query.set(valueOf($event))"
-            (keydown.enter)="openFirstFound($event)"
-            (keydown.escape)="clearSearch($event)"
+            tip="Finds tables and forms by name or label, then by what they hold (a form's text, a table's rows). Enter opens the first found, Escape clears."
+            [labels]="projectLabels()"
+            [(value)]="query"
+            (enter)="openFirstFound($event)"
+            (escape)="clearSearch($event)"
           />
           @if (nothingFound()) {
             <p class="empty" role="status">Nothing matches "{{ query().trim() }}".</p>
           }
         </div>
         <div class="lists">
+          @if (projectLabels().length) {
+            <section class="list" aria-labelledby="labels-heading">
+              <div class="list-heading">
+                <h2 id="labels-heading">
+                  Labels
+                  <span class="count">· {{ labelCountText() }}</span>
+                </h2>
+              </div>
+              <ul class="plain-list label-list" aria-label="Labels">
+                @for (label of shownLabels(); track label.key) {
+                  @let chosen = namesLabel(parsedQuery(), label.name);
+                  <li>
+                    <button
+                      type="button"
+                      class="tag match"
+                      [class.chosen]="chosen"
+                      [attr.aria-pressed]="chosen"
+                      [title]="
+                        chosen
+                          ? 'Stop showing only what is labelled ' + label.name
+                          : 'Show only what is labelled ' + label.name
+                      "
+                      (click)="toggleLabel(label.name)"
+                    >
+                      {{ label.name }} <span class="count">{{ label.count }}</span>
+                    </button>
+                  </li>
+                } @empty {
+                  <li class="empty">No label matches.</li>
+                }
+              </ul>
+            </section>
+          }
           <section class="list" aria-labelledby="tables-heading">
             <div class="list-heading">
               <h2 id="tables-heading">
@@ -194,7 +238,7 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
                 <li class="empty">
                   @if (!searching()) {
                     No tables yet.
-                  } @else if (nothingFound() && mine()) {
+                  } @else if (offerNew() && mine()) {
                     <!-- Hidden while its name field, given what was searched for, is open -->
                     @if (adding() !== 'table') {
                       <button
@@ -273,7 +317,7 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
                 <li class="empty">
                   @if (!searching()) {
                     No forms yet.
-                  } @else if (nothingFound() && mine()) {
+                  } @else if (offerNew() && mine()) {
                     <!-- Hidden while its name field, given what was searched for, is open -->
                     @if (adding() !== 'form') {
                       <button
@@ -371,6 +415,17 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
               </button>
             }
           </div>
+          @if (mine() || openLabels().length) {
+            <app-item-labels
+              class="item-labels"
+              [labels]="openLabels()"
+              [known]="projectLabels()"
+              [readOnly]="!mine()"
+              [disabled]="!!labelsLocked()"
+              [disabledTitle]="labelsLocked() ?? ''"
+              (changed)="setLabels($event)"
+            />
+          }
           @if (saveError(); as message) {
             <pre class="problem save-error" role="alert">{{ message }}</pre>
           }
@@ -513,9 +568,6 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
         flex-direction: column;
         gap: var(--space-xs);
       }
-      .search {
-        padding: var(--space-xs) var(--space-sm);
-      }
       .find .empty {
         margin: 0;
       }
@@ -555,6 +607,22 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
         display: flex;
         flex-direction: column;
         gap: var(--space-xs);
+      }
+      /* The labels wrap like words, each a tag with how many carry it; the one the search names is filled. */
+      .tables ul.label-list {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+      }
+      .label-list .count {
+        color: var(--muted);
+      }
+      .label-list .chosen {
+        background: var(--accent-fill);
+      }
+      .item-labels {
+        display: block;
+        margin: var(--space-xs) 0;
       }
       .to-fix {
         color: var(--error);
@@ -718,29 +786,82 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
   /** What the search field holds: the lists show what {@link search} finds for it. */
   protected readonly query = signal('');
   protected readonly searching = computed(() => !!this.query().trim());
+  protected readonly parsedQuery = computed(() => parseQuery(this.query()));
   /** The texts the tables and forms are found by after their names, by name; read with the lists. */
   private readonly tableTexts = signal<ReadonlyMap<string, string>>(new Map());
   private readonly formTexts = signal<ReadonlyMap<string, string>>(new Map());
-  /** The tables the search finds, best first: by name, else by what they give. */
+  /** The labels of the tables that have some, by name; read with the texts. */
+  private readonly tableLabels = signal<ReadonlyMap<string, readonly string[]>>(new Map());
+  /** The labels of the forms, read from their texts (once each, not as the search is typed). */
+  private readonly formLabelMap = computed(
+    () => new Map([...this.formTexts()].map(([name, text]) => [name, formLabels(name, text)])),
+  );
+  /** The labels of the project's tables and forms, with how many carry each. */
+  protected readonly projectLabels = computed(() =>
+    countLabels([...this.tableLabels().values(), ...this.formLabelMap().values()]),
+  );
+  /** The labels the list shows: those the search's words find, and those it asks for. */
+  protected readonly shownLabels = computed(() => {
+    const query = this.parsedQuery();
+    return this.projectLabels().filter(
+      (label) =>
+        namesLabel(query, label.name) ||
+        query.words.every((word) => labelMatches(label.name, word)),
+    );
+  });
+  /** The tables the search finds, best first: by name or label, else by what they give. */
   protected readonly foundTables = computed(() =>
-    search(this.tables(), this.query(), {
-      title: (t) => this.shown(t.name),
-      names: (t) => [this.shown(t.name)],
-      text: (t) => this.tableTexts().get(t.name),
-    }),
+    search(
+      this.tables(),
+      this.query(),
+      {
+        title: (t) => this.shown(t.name),
+        names: (t) => [this.shown(t.name)],
+        labels: (t) => this.tableLabels().get(t.name) ?? [],
+        text: (t) => this.tableTexts().get(t.name),
+      },
+      { operators: true },
+    ),
   );
-  /** The forms the search finds, best first: by file name or the name they give, else by their text. */
+  /** The forms the search finds, best first: by file name, the name they give or a label, else by their text. */
   protected readonly foundForms = computed(() =>
-    search(this.forms(), this.query(), {
-      title: (f) => f.name,
-      names: (f) => [formLabel(f.name), rolledName(this.formTexts().get(f.name) ?? '')],
-      text: (f) => this.formTexts().get(f.name),
-    }),
+    search(
+      this.forms(),
+      this.query(),
+      {
+        title: (f) => f.name,
+        names: (f) => [formLabel(f.name), rolledName(this.formTexts().get(f.name) ?? '')],
+        labels: (f) => this.formLabelMap().get(f.name) ?? [],
+        text: (f) => this.formTexts().get(f.name),
+      },
+      { operators: true },
+    ),
   );
-  /** Whether the search finds neither a table nor a form: then New offers what was searched for as the name. */
+  /** Whether the search finds neither a table nor a form. */
   protected readonly nothingFound = computed(
     () => this.searching() && !this.foundTables().length && !this.foundForms().length,
   );
+  /** Whether New offers what was searched for as the name: when nothing is found, and no label was asked for. */
+  protected readonly offerNew = computed(
+    () =>
+      this.nothingFound() && this.parsedQuery().tokens.every((token) => token.label === undefined),
+  );
+  /** The labels of the open table or form, as its draft has them. */
+  protected readonly openLabels = computed<readonly string[]>(() =>
+    this.savedForm()
+      ? formLabels(this.formKindName(), this.formDraft())
+      : (this.draft()?.labels ?? []),
+  );
+  /** Why the open item's labels can't be changed now; null when they can. */
+  protected readonly labelsLocked = computed(() => {
+    if (this.savedForm()) {
+      return null;
+    }
+    if (this.saved()?.table === null) {
+      return 'Fix this table in the Raw tab first';
+    }
+    return this.rawError() ? 'Fix the JSON first' : null;
+  });
   /** Which name field is open under its heading, to add a table or a form; null: neither. */
   protected readonly adding = signal<'table' | 'form' | null>(null);
   private readonly newName = viewChild<ElementRef<HTMLInputElement>>('newName');
@@ -781,6 +902,39 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
   /** A list's count beside its heading: how many there are, or while searching, how many of them were found. */
   protected countText(found: number, total: number): string {
     return this.searching() ? `${found} of ${total}` : `${total}`;
+  }
+
+  /** The Labels heading's count: how many labels there are, or how many of them the search's words find. */
+  protected labelCountText(): string {
+    const total = this.projectLabels().length;
+    return this.parsedQuery().words.length
+      ? `${this.shownLabels().length} of ${total}`
+      : `${total}`;
+  }
+
+  /** A label of the list clicked: shows only what carries it, or, when the search names it already, all again. */
+  protected toggleLabel(name: string): void {
+    this.query.set(toggleLabelQuery(this.query(), name));
+  }
+
+  protected readonly namesLabel = namesLabel;
+
+  /** The open form's name as it will be saved, which says how it keeps its labels. */
+  private formKindName(): string {
+    return toFormName(this.formNameDraft()) || this.savedForm()?.name || '';
+  }
+
+  /** The open table's or form's labels changed: an unsaved change, saved or reverted with the rest. */
+  protected setLabels(labels: readonly string[]): void {
+    if (this.savedForm()) {
+      this.formDraft.set(withFormLabels(this.formKindName(), this.formDraft() ?? '', labels));
+      return;
+    }
+    const draft = this.draft();
+    if (draft && !this.labelsLocked()) {
+      this.draft.set(withTableLabels(draft, labels));
+      this.syncRaw();
+    }
   }
 
   /** Enter in the search: opens the best found, a table before a form found as well. */
@@ -1183,6 +1337,7 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
   private setTexts(texts: GeneratorSearchTexts): void {
     this.tableTexts.set(new Map(Object.entries(texts.tables)));
     this.formTexts.set(new Map(Object.entries(texts.forms)));
+    this.tableLabels.set(new Map(Object.entries(texts.tableLabels ?? {})));
   }
 
   private async open(name: string): Promise<void> {

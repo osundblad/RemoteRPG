@@ -1,5 +1,6 @@
 type: NPC
 name: Gigant
+labels: [Stenfolk]
 size: 2
 description: |
   **Stenfolk** – Monsterbok II, s. 41
