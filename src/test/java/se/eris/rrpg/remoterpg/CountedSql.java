@@ -20,7 +20,9 @@ import java.util.concurrent.atomic.AtomicLong;
 /**
  * Counts the connections taken from the database's pool and the statements prepared on them, Hibernate's and plain
  * SQL's alike: for tests of what reaches the database ("nothing", "one insert"). Import it with the
- * {@link TestcontainersConfiguration}; {@link Counter} is a bean.
+ * {@link TestcontainersConfiguration}; {@link Counter} is a bean. What the application's {@code @Scheduled} tasks do
+ * is left out: they run on their own timer (the session reminders every minute), and a test that happened to run
+ * meanwhile counted their reads as its own.
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class CountedSql {
@@ -49,6 +51,14 @@ public class CountedSql {
 
     /** A data source that counts. */
     private interface Counted {
+    }
+
+    /** The start of the names of the threads the {@code @Scheduled} tasks run on (see {@code SchedulingConfig}). */
+    private static final String SCHEDULED_TASKS = "app-scheduler-";
+
+    /** Whether this is a {@code @Scheduled} task's doing rather than a test's. */
+    private static boolean scheduled() {
+        return Thread.currentThread().getName().startsWith(SCHEDULED_TASKS);
     }
 
     /** What reached the database since the last {@link #clear()}. */
@@ -92,10 +102,12 @@ public class CountedSql {
         }
 
         private Connection counted(Connection connection) {
-            connections.incrementAndGet();
+            if (!scheduled()) {
+                connections.incrementAndGet();
+            }
             return (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(),
                     new Class<?>[]{Connection.class}, (_, method, args) -> {
-                        switch (method.getName()) {
+                        switch (scheduled() ? "" : method.getName()) {
                             case "prepareStatement", "prepareCall" -> statements.add((String) args[0]);
                             case "createStatement" -> statements.add("(a statement without SQL)");
                             default -> {
