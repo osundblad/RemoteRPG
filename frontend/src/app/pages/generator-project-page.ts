@@ -619,6 +619,11 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
       }
       .label-list .chosen {
         background: var(--accent-fill);
+        border-color: transparent;
+        color: #fff;
+      }
+      .label-list .chosen .count {
+        color: inherit;
       }
       .item-labels {
         display: block;

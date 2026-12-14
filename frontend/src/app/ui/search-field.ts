@@ -196,19 +196,28 @@ export class SearchField {
     }
   }
 
-  /** Puts the completion in place of the part it completes, the caret after it. */
+  /**
+   * Puts the completion in place of the part it completes, the caret after it: in the field at once, so that a key
+   * pressed before the next render (its keyup, or the next letter) finds them there and not the text before.
+   */
   protected take(completion: Completion): void {
     const text = this.value();
     const next = text.slice(0, completion.start) + completion.insert + text.slice(completion.end);
     const at = completion.start + completion.insert.length;
+    const box = this.box().nativeElement;
+    box.value = next;
+    box.setSelectionRange(at, at);
     this.value.set(next);
     this.caret.set(at);
     this.active.set(-1);
+    // Should a completion clicked in the list have taken the focus, it goes back to the field. Not else: what was
+    // typed before this render moved the caret on.
     afterNextRender(
       () => {
-        const box = this.box().nativeElement;
-        box.focus();
-        box.setSelectionRange(at, at);
+        if (box.ownerDocument.activeElement !== box) {
+          box.focus();
+          box.setSelectionRange(at, at);
+        }
       },
       { injector: this.injector },
     );
