@@ -78,6 +78,27 @@ describe('SearchField', () => {
     expect(shown()).toEqual([]);
   });
 
+  it('puts a completion into the field at once, so what is typed next goes after it', () => {
+    const { box, type, fixture } = create();
+    box.focus();
+    type('orc lab');
+    box.setSelectionRange(7, 7);
+
+    // No rendering between the keys, as when they come faster than a frame.
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', cancelable: true }));
+    expect(box.value).toBe('orc label:');
+    expect([box.selectionStart, box.selectionEnd]).toEqual([10, 10]);
+    box.dispatchEvent(new KeyboardEvent('keyup', { key: 'Tab' }));
+    box.setRangeText('m', 10, 10, 'end');
+    box.dispatchEvent(new Event('input'));
+    // The render after it leaves the caret where the typing took it.
+    fixture.detectChanges();
+    expect(box.selectionStart).toBe(11);
+    box.setRangeText('ä', 11, 11, 'end');
+    box.dispatchEvent(new Event('input'));
+    expect(box.value).toBe('orc label:mä');
+  });
+
   it('takes a completion marked with the arrows on Enter; else Enter is the page’s', () => {
     const { box, type, key, host } = create();
     type('label:');
