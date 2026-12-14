@@ -2,13 +2,14 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { colorSwatch, pickColor } from '../../testing/dom-helpers';
 import { Light } from '../core/models';
-import { LightFields, NEW_LIGHT } from './light-fields';
+import { burnChoice, LightFields, NEW_LIGHT } from './light-fields';
 
 describe('LightFields', () => {
-  function setup(light: Light | null) {
+  function setup(light: Light | null, burns = false) {
     const fixture = TestBed.createComponent(LightFields);
     fixture.componentRef.setInput('light', light);
     fixture.componentRef.setInput('label', 'Gives light');
+    fixture.componentRef.setInput('burns', burns);
     const changes: (Light | null)[] = [];
     fixture.componentInstance.lightChange.subscribe((l) => changes.push(l));
     fixture.detectChanges();
@@ -18,7 +19,13 @@ describe('LightFields', () => {
       input(name).value = value;
       input(name).dispatchEvent(new Event('change'));
     };
-    return { fixture, el, input, type, changes };
+    const select = () => el.querySelector<HTMLSelectElement>('select[name=burnsFor]');
+    const pick = (value: string) => {
+      select()!.value = value;
+      select()!.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    };
+    return { fixture, el, input, type, changes, select, pick };
   }
   const torch: Light = { range: 4, color: '#ffcc88', intensity: 0.5, shadows: true, lit: true };
 
@@ -76,5 +83,61 @@ describe('LightFields', () => {
       [30, 0.5],
       [4, 0.1],
     ]);
+  });
+
+  describe('how long it burns', () => {
+    it("is only asked with burns (the GM's token, while the time is kept)", () => {
+      expect(setup(torch).select()).toBeNull();
+      TestBed.resetTestingModule();
+      const { select } = setup(torch, true);
+      expect([...select()!.options].map((o) => [o.value, o.textContent?.trim()])).toEqual([
+        ['', 'Forever'],
+        ['3600', '1 hour'],
+        ['21600', '6 hours'],
+        ['other', 'Other…'],
+      ]);
+      expect(select()!.value).toBe('');
+    });
+
+    it('is one of the choices, or for ever', () => {
+      const { pick, changes, input } = setup(torch, true);
+      pick('3600');
+      pick('');
+      expect(changes).toEqual([
+        { ...torch, burnsFor: 3600 },
+        { ...torch, burnsFor: null },
+      ]);
+      expect(input('burnsForOther')).toBeNull();
+    });
+
+    it('is typed after Other…, at least a minute, putting back what is no while', () => {
+      const { pick, type, input, changes, fixture } = setup(torch, true);
+      pick('other');
+      expect(changes).toEqual([]);
+      expect(input('burnsForOther').value).toBe('');
+
+      type('burnsForOther', 'abc');
+      type('burnsForOther', '30s');
+      expect(changes).toEqual([]);
+      expect(input('burnsForOther').value).toBe('');
+
+      type('burnsForOther', '90m');
+      expect(changes).toEqual([{ ...torch, burnsFor: 5400 }]);
+
+      // the server's echo: a length of its own shows as Other…, with the length written out
+      fixture.componentRef.setInput('light', { ...torch, burnsFor: 5400 });
+      fixture.detectChanges();
+      expect(input('burnsForOther').value).toBe('1 hour 30 minutes');
+      type('burnsForOther', 'never');
+      expect(input('burnsForOther').value).toBe('1 hour 30 minutes');
+    });
+
+    it('shows a length that is no choice as Other…', () => {
+      expect(burnChoice({ ...torch, burnsFor: 7200 })).toBe('other');
+      expect(burnChoice({ ...torch, burnsFor: 21600 })).toBe('21600');
+      expect(burnChoice(torch)).toBe('');
+      const { select } = setup({ ...torch, burnsFor: 7200 }, true);
+      expect(select()!.value).toBe('other');
+    });
   });
 });

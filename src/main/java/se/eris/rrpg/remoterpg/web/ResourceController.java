@@ -20,6 +20,7 @@ import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
 import se.eris.rrpg.remoterpg.service.Rests;
 import se.eris.rrpg.remoterpg.service.RulesUpdate;
+import se.eris.rrpg.remoterpg.service.TimeKeeper;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
 import java.util.List;
@@ -81,28 +82,45 @@ public class ResourceController {
         return new ResourceChangedDto(set.change().sheetFor(actor), note.roll().id(), note.from());
     }
 
-    /** GM: gives the PCs on a map one of the campaign's rests; a line in the Dice log names them. */
+    /**
+     * GM: gives the PCs on a map one of the campaign's rests; a line in the Dice log names them, and another tells how
+     * it moved the in-game time on, when it did.
+     */
     @PostMapping("/sessions/{sessionId}/rest")
     public RestDto rest(@PathVariable UUID sessionId, @RequestBody RestRequest request, ParticipantPrincipal actor) {
         Rests.Done done = rests.rest(actor, sessionId, request);
         done.changes().forEach(publisher::publishSheet);
         RestDto rest = done.rest();
-        String text = rest.rest() + ": " + String.join(", ", rest.names());
+        String text = rest.names().isEmpty() ? rest.rest() : rest.rest() + ": " + String.join(", ", rest.names());
         roll(sessionId, dice.note(sessionId,
                 new DiceRolls.Noted(rest.undoId(), actor.participantId(), null, false, done.pcs()), null, 0, 0,
                 (_, _) -> text).roll());
+        TimeKeeper.Moved moved = done.time();
+        if (moved != null) {
+            moved.events().forEach(publisher.to(sessionId));
+            roll(sessionId, dice.note(sessionId,
+                    new DiceRolls.Noted(moved.id(), actor.participantId(), null, moved.hidden(), List.of()), null, 0,
+                    0, (_, _) -> moved.line(rest.rest())).roll());
+        }
         return rest;
     }
 
-    /** GM: takes back a rest, striking its line in the Dice log through; returns how many sheets changed back. */
+    /**
+     * GM: takes back a rest, and the in-game time it moved on, striking their lines in the Dice log through; returns how
+     * many sheets changed back.
+     */
     @PostMapping("/sessions/{sessionId}/rest/undo")
     public int undoRest(@PathVariable UUID sessionId, @RequestBody RestUndoRequest request,
                         ParticipantPrincipal actor) {
         UUID id = request == null ? null : request.undoId();
-        List<CharacterSheets.Change> changes = rests.undo(actor, sessionId, id);
-        changes.forEach(publisher::publishSheet);
+        Rests.Undone undone = rests.undo(actor, sessionId, id);
+        undone.changes().forEach(publisher::publishSheet);
+        undone.events().forEach(publisher.to(sessionId));
         dice.undo(sessionId, actor.participantId(), id).ifPresent(line -> roll(sessionId, line));
-        return changes.size();
+        if (undone.timeId() != null) {
+            dice.undo(sessionId, actor.participantId(), undone.timeId()).ifPresent(line -> roll(sessionId, line));
+        }
+        return undone.changes().size();
     }
 
     private void roll(UUID sessionId, RollDto roll) {

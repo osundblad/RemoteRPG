@@ -1,4 +1,5 @@
 import { currentEntry, nextEntry, tokensOf } from '../core/combat';
+import { timeRunning } from '../core/game-time';
 import {
   afterNextRender,
   Component,
@@ -447,6 +448,7 @@ export class BoardCanvas implements OnDestroy {
         campaignStates,
         showStateTurns,
         totalHpShown,
+        timeNow: timeRunning(settings.time) ? settings.time.now : null,
         turnTokenIds: tokensOf(currentEntry(map.combat)),
         nextTokenIds: tokensOf(nextEntry(map.combat)),
       });

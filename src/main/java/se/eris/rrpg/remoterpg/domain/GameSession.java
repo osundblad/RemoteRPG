@@ -26,6 +26,9 @@ public class GameSession {
     /** The GM's options for the campaign; replaced as a whole when one changes. */
     private CampaignRules rules = CampaignRules.DEFAULT;
 
+    /** The campaign's in-game time; changed with play, so kept apart from the rules. */
+    private GameTime time = GameTime.DEFAULT;
+
     /** How the campaign's sheets are laid out (see SheetLayouts); null for the default layout. */
     private SheetLayoutNode sheetLayout;
 

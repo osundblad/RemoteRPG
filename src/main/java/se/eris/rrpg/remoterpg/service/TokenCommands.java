@@ -3,6 +3,8 @@ package se.eris.rrpg.remoterpg.service;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.GameTime;
+import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenSize;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
@@ -60,11 +62,14 @@ public class TokenCommands {
     private final MapRoom room;
     /** The fights on the maps, which the tokens deleted leave. */
     private final CombatTracker combats;
+    /** The in-game time, which the lights tokens carry burn down in. */
+    private final TimeKeeper time;
 
     public TokenCommands(BoardAccess access, TokenRepository tokens, GameSessionRepository sessions, FogService fog,
                          CharacterSheets sheets, UndoStash undo, DragSnapshots drags, TokenCache tokenCache,
-                         MapRoom room, CombatTracker combats) {
+                         MapRoom room, CombatTracker combats, TimeKeeper time) {
         this.combats = combats;
+        this.time = time;
         this.tokenCache = tokenCache;
         this.room = room;
         this.drags = drags;
@@ -366,17 +371,63 @@ public class TokenCommands {
         return BoardEvent.tokenUpdated(mapId, tokenCache.dto(saved));
     }
 
-    /** The light a token carries: for the GM, and for a player who may move it. */
-    public BoardEvent setLight(ParticipantPrincipal actor, UUID sessionId, UUID mapId, SetTokenLightCommand cmd) {
+    /**
+     * The light a token carries: for the GM, and for a player who may move it. How long it burns for is the GM's; it
+     * burns down in in-game time from when it is lit (see {@link TimeKeeper#burning}), and a burning one is the same on
+     * the character's tokens on other maps, so it follows them there.
+     */
+    public List<BoardEvent> setLight(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                     SetTokenLightCommand cmd) {
         access.mapFor(actor, sessionId, mapId);
         Token token = token(mapId, cmd.tokenId());
         if (!actor.isGm() && !access.mayMove(actor, sessionId, token)) {
             throw Errors.forbidden("You may not light this token");
         }
-        token.setLight(BoardValidation.light(cmd.light()));
+        Light before = token.getLight();
+        token.setLight(TimeKeeper.burning(before, BoardValidation.light(cmd.light()), actor.isGm(), now(sessionId)));
+        return lightChanged(sessionId, token, before);
+    }
+
+    /**
+     * Lights a new light in place of a token's burnt out one (Light a new one): for the GM, and for a player who may
+     * move it; on the character's other maps too.
+     *
+     * @throws org.springframework.web.server.ResponseStatusException 400 when the token carries no light, 404 for a
+     *                                                                token not in the campaign
+     */
+    public List<BoardEvent> relight(ParticipantPrincipal actor, UUID sessionId, UUID tokenId) {
+        Token token = tokens.findById(tokenId).filter(t -> sessionId.equals(t.getSessionId()))
+                .orElseThrow(() -> Errors.notFound("Token not found"));
+        access.mapFor(actor, sessionId, token.getMapId());
+        if (!actor.isGm() && !access.mayMove(actor, sessionId, token)) {
+            throw Errors.forbidden("You may not light this token");
+        }
+        Light before = token.getLight();
+        if (before == null) {
+            throw Errors.badRequest("It carries no light");
+        }
+        token.setLight(TimeKeeper.relit(before, now(sessionId)));
+        return lightChanged(sessionId, token, before);
+    }
+
+    /** The token's light changed: it is saved, the fog follows, and a burning light goes with it to its other maps. */
+    private List<BoardEvent> lightChanged(UUID sessionId, Token token, Light before) {
+        UUID mapId = token.getMapId();
         Token saved = tokens.save(token);
         fog.autoRecalculate(mapId);
-        return BoardEvent.tokenUpdated(mapId, tokenCache.dto(saved));
+        List<BoardEvent> events = new ArrayList<>();
+        events.add(BoardEvent.tokenUpdated(mapId, tokenCache.dto(saved)));
+        Light light = saved.getLight();
+        if (light != null && (light.burnsFor() != null || before != null && before.burnsFor() != null)) {
+            events.addAll(time.carryOver(sessionId, saved));
+        }
+        return events;
+    }
+
+    /** The campaign's in-game time now, while it is kept; else null. */
+    private Long now(UUID sessionId) {
+        GameTime kept = sessions.require(sessionId).getTime();
+        return kept.running() ? kept.now() : null;
     }
 
     /** The token on the map; 400 without an id, 404 when there is none. */

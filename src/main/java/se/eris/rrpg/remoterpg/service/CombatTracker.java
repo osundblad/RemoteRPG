@@ -61,7 +61,8 @@ import java.util.stream.Collectors;
  * The fights on the maps of a campaign that uses initiative (see {@link Combat}): who acts when, and whose turn it is.
  * A fight counts its rounds with the map's turns ({@link TurnTracker}), so the states on the PCs and NPCs count down
  * at each new round as they do without one, and it keeps the tokens' acted marks: a PC/NPC is marked once its turn is
- * over, and the marks are cleared at a new round.
+ * over, and the marks are cleared at a new round. Each round moves the campaign's in-game time on by the length of a
+ * round ({@link TimeKeeper}), the first one too; Previous back into the round before takes it back.
  * <p>
  * The GM may do anything with a fight. A player rolls or types their own PCs' values while they are gathered, ends
  * their own turn, and holds and acts with their own entries; an entry is a player's when they control all of its
@@ -96,13 +97,16 @@ public class CombatTracker {
     private final FightLog fightLog;
     private final FightHistory history;
     private final PlayState state;
+    /** The in-game time, which each round moves on. */
+    private final TimeKeeper time;
 
     public CombatTracker(BoardAccess access, GameMapRepository maps, TokenRepository tokens,
                          GameSessionRepository sessions, ParticipantRepository participants, TurnTracker turns,
                          TokenCache tokenCache, SheetCampaigns sheetCampaigns, InitiativeRolls rolls,
                          ApplicationEventPublisher publisher, FightLog fightLog, FightHistory history,
-                         PlayState state) {
+                         PlayState state, TimeKeeper time) {
         this.access = access;
+        this.time = time;
         this.maps = maps;
         this.tokens = tokens;
         this.sessions = sessions;
@@ -152,6 +156,7 @@ public class CombatTracker {
         // In round 1, not the round an earlier fight on the map ended in
         fight.log("The fight starts", false);
         fight.mapChanged = true;
+        fight.rounds = 1;
         fight.touched(turns.resetActed(map));
         fight.gather(added);
         fight.order.sort(fight.combat.getEntries());
@@ -730,6 +735,8 @@ public class CombatTracker {
         /** The lines for the fight's log. */
         final List<CombatLogLine> log = new ArrayList<>();
         boolean mapChanged;
+        /** How many rounds began (less those taken back), which move the in-game time on. */
+        int rounds;
         /** The fight starts: its log and turns for Previous start anew. */
         boolean fresh;
         private SheetCampaign campaign;
@@ -897,6 +904,7 @@ public class CombatTracker {
             combat.setEntries(before.getEntries());
             combat.setDeck(before.getDeck());
             if (map.getTurn() != step.roundBefore()) {
+                rounds -= map.getTurn() - step.roundBefore();
                 map.setTurn(step.roundBefore());
                 mapChanged = true;
             }
@@ -1248,6 +1256,7 @@ public class CombatTracker {
             boolean joker = combat.getEntries().stream().map(CombatEntry::getCard)
                     .anyMatch(card -> card != null && InitiativeCards.joker(rules.deck(), card));
             touched(turns.countOn(map, this::countsAtNewRound, ended));
+            rounds++;
             for (CombatEntry entry : combat.getEntries()) {
                 entry.setActed(false);
                 entry.setPassed(false);
@@ -1370,6 +1379,9 @@ public class CombatTracker {
                             || token == null || token.getType() != TokenType.PC && !token.isRevealed());
                 }
                 events.add(BoardEvent.statesEnded(mapId, ended));
+            }
+            if (rounds != 0) {
+                events.addAll(time.roundsPassed(map.getSessionId(), rounds));
             }
             boolean over = map.getCombat() == null;
             List<CombatLogLine> lines = over ? List.of() : List.copyOf(log);

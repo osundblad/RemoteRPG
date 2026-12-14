@@ -19,7 +19,8 @@ export interface TipAnchor {
 }
 
 /**
- * A popup with a PC's or NPC's name, who controls it and its description, the weapons it has on, each with the icon of
+ * A popup with a PC's or NPC's name, who controls it, what its light has left while it burns down in in-game time, and
+ * its description, the weapons it has on, each with the icon of
  * its type, and their damage and durability when the viewer is told them, then the states it
  * is in, with their icons and the turns they have left, then its wounds, then the resources everyone sees (with none
  * of them, just the name), next to
@@ -42,6 +43,9 @@ export interface TipAnchor {
       }
       @if (owner()) {
         <p class="owner">Controlled by {{ owner() }}</p>
+      }
+      @if (light()) {
+        <p class="light">Light: {{ light() }}</p>
       }
       @if (description()?.trim()) {
         <app-description-view class="description" [text]="description()!" />
@@ -121,6 +125,9 @@ export interface TipAnchor {
     .owner {
       margin: 0;
       color: var(--muted);
+    }
+    .light {
+      margin: 0;
     }
     .description {
       display: block;
@@ -208,6 +215,8 @@ export class StatesTip {
   readonly label = input('');
   /** Who controls the token, said under the heading ("Controlled by Alice"); empty leaves it out. */
   readonly owner = input('');
+  /** What the light it carries has left while the in-game time is kept ("8 min left", "burnt out"); '' for none. */
+  readonly light = input('');
   /** The token's description (Markdown), shown formatted under the heading; null or blank leaves it out. */
   readonly description = input<string | null>(null);
   readonly anchor = input.required<TipAnchor>();

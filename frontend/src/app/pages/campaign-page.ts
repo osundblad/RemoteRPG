@@ -17,6 +17,7 @@ import { CampaignGearEditor } from './campaign-gear-editor';
 import { CampaignCreaturesEditor } from './campaign-creatures-editor';
 import { CampaignInitiativeEditor } from './campaign-initiative-editor';
 import { CampaignTestsEditor } from './campaign-tests-editor';
+import { CampaignTimeEditor } from './campaign-time-editor';
 import { CampaignDistancesEditor } from './campaign-distances-editor';
 import { CampaignArchive } from './campaign-archive';
 import { CampaignNameEditor } from './campaign-name-editor';
@@ -45,6 +46,7 @@ type Fold =
   | 'resources'
   | 'initiative'
   | 'tests'
+  | 'time'
   | 'distances'
   | 'creatures'
   | 'skills'
@@ -61,6 +63,7 @@ const FOLDS: readonly Fold[] = [
   'resources',
   'initiative',
   'tests',
+  'time',
   'distances',
   'creatures',
   'skills',
@@ -114,6 +117,7 @@ function storeOpen(open: readonly Fold[]): void {
     CampaignFieldsEditor,
     CampaignInitiativeEditor,
     CampaignTestsEditor,
+    CampaignTimeEditor,
     CampaignDistancesEditor,
     HitLocationsEditor,
     InfoTip,
@@ -381,6 +385,18 @@ function storeOpen(open: readonly Fold[]): void {
                 />
               </summary>
               <app-campaign-tests-editor />
+            </details>
+            <details class="fold" [open]="open().has('time')" (toggle)="setOpen('time', $event)">
+              <summary class="heading">
+                <h3>Time</h3>
+                <app-info-tip
+                  (click)="$event.preventDefault()"
+                  tipId="time-info"
+                  label="About in-game time"
+                  text="The day and hour in the game, shown in the board's top bar while the GM keeps it. The GM moves it on there; rounds, turns outside fights and rests move it on as long as they take. Lights PCs and NPCs carry can burn for a while and go out."
+                />
+              </summary>
+              <app-campaign-time-editor />
             </details>
           </div>
         </section>

@@ -8,6 +8,7 @@ import {
   Text,
   Texture,
 } from 'pixi.js';
+import { lightLow } from '../../core/game-time';
 import { Token } from '../../core/models';
 import type { MoveDistances } from '../../core/settings.service';
 import { footprintCentres, footprintSquares, sizeOf } from '../../core/token-size';
@@ -56,6 +57,8 @@ const LANDING_SQUARES_ALPHA = 0.12;
 const ACTED_TINT = 0x737373;
 const NO_TINT = 0xffffff;
 const ACTED_BADGE_RADIUS = 10;
+/** The flame of a light that is about to go out: amber, as fire. */
+const LIGHT_BADGE_COLOR = 0xd97706;
 /**
  * Badges (Total HP wound, states): at most this many on a token (the last one then counts the rest), placed along the
  * rim.
@@ -98,6 +101,8 @@ export interface TokenView {
   name: Text;
   /** The tick shown while the token has acted this turn. */
   actedBadge: Graphics;
+  /** The amber flame shown while the light it carries is in its last ten minutes (on a dark map). */
+  lightBadge: Container;
   /** The ring shown while it is the token's turn in a fight, or (fainter) next. */
   turnRing: Graphics;
   /** The badges of its Total HP wound and the states it is in, rebuilt when {@code badgesSignature} changes. */
@@ -224,6 +229,7 @@ export class TokenLayer {
       const acted = state.turnsEnabled && token.acted;
       view.face.tint = acted ? ACTED_TINT : NO_TINT;
       view.actedBadge.visible = acted;
+      view.lightBadge.visible = state.dark && lightLow(token.light, state.timeNow ?? null);
       view.turnRing.visible = turn.has(token.id) || next.has(token.id);
       view.turnRing.alpha = turn.has(token.id) ? 1 : NEXT_RING_ALPHA;
       this.syncBadges(
@@ -728,6 +734,30 @@ export class TokenLayer {
     actedBadge.visible = false;
     container.addChild(actedBadge);
 
+    // An amber flame in the lower right corner while the light it carries is about to go out.
+    const lightBadge = new Container();
+    lightBadge.addChild(
+      new Graphics()
+        .circle(0, 0, STATE_BADGE_RADIUS)
+        .fill({ color: LIGHT_BADGE_COLOR })
+        .stroke({ width: 1.5, color: 0xffffff }),
+    );
+    lightBadge.position.set(corner, corner);
+    lightBadge.visible = false;
+    container.addChild(lightBadge);
+    this.loadBadgeIcon('state-burning')
+      .then((texture) => {
+        if (lightBadge.destroyed) {
+          return;
+        }
+        const icon = new Sprite(texture);
+        icon.anchor.set(0.5);
+        icon.scale.set(STATE_ICON_SIZE / texture.width);
+        lightBadge.addChild(icon);
+        this.board.requestRender();
+      })
+      .catch((error) => console.error('Could not draw the flame of a light', error));
+
     const badges = new Container();
     container.addChild(badges);
 
@@ -760,6 +790,7 @@ export class TokenLayer {
       signature,
       selection,
       actedBadge,
+      lightBadge,
       turnRing,
       badges,
       badgesSignature: '',

@@ -143,6 +143,8 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
                       [trackExperience]="b.trackExperience ?? false"
                       [resources]="b.resources ?? []"
                       [rests]="b.rests ?? []"
+                      [time]="b.settings.time ?? null"
+                      [dark]="map()?.dark ?? false"
                       [mapId]="map()?.id ?? null"
                       [showStateTurns]="showStateTurns()"
                       [woundsShown]="b.hitPoints.enabled"
@@ -169,6 +171,7 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
                         [dark]="map()?.dark ?? false"
                         [fogEnabled]="map()?.fogEnabled ?? false"
                         [defaultVision]="map()?.defaultVisionRadius ?? defaultVision"
+                        [time]="b.settings.time ?? null"
                       />
                       @if (canSeeSheet()) {
                         <button

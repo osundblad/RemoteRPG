@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
 import se.eris.rrpg.remoterpg.domain.Clock;
+import se.eris.rrpg.remoterpg.domain.GameTime;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.SquareScale;
@@ -83,6 +84,9 @@ public final class BoardValidation {
     /** How far the weakest light reaches, in squares, and how bright the faintest is. */
     static final double MIN_LIGHT_RANGE = 0.5;
     static final double MIN_LIGHT_INTENSITY = 0.1;
+    /** The shortest and longest a light can burn for, in seconds of in-game time: a minute, and 30 days. */
+    static final long MIN_BURN = 60;
+    static final long MAX_BURN = 30 * GameTime.DAY;
 
     public static final int MAX_NOTES_PER_MAP = 200;
 
@@ -329,8 +333,19 @@ public final class BoardValidation {
             throw Errors.badRequest("Brightness must be between " + MIN_LIGHT_INTENSITY + " and 1");
         }
         String color = solidColor(light.color(), "Light color");
+        Long burnsFor = light.burnsFor();
+        if (burnsFor != null && (burnsFor < MIN_BURN || burnsFor > MAX_BURN)) {
+            throw Errors.badRequest("A light burns for between a minute and " + MAX_BURN / GameTime.DAY + " days");
+        }
+        // when it goes out, and how long it has left, follow from the time (see TimeKeeper.burning)
         return new Light(Math.round(light.range() * 10) / 10.0, color, round(light.intensity()), light.shadows(),
-                light.lit());
+                light.lit(), burnsFor, null, null);
+    }
+
+    /** The light of an object after checking it ({@link #light}): an object's light never burns out. */
+    static Light objectLight(Light light) {
+        Light checked = light(light);
+        return checked == null ? null : checked.withBurnsFor(null);
     }
 
     /** How far a token sees in the dark, in squares. */

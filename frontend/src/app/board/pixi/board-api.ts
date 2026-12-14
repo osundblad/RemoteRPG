@@ -314,6 +314,11 @@ export interface RenderState {
   showStateTurns: boolean;
   /** Whether the campaign tracks hit points with Total HP, so a token that has lost some shows a blood drop badge. */
   totalHpShown?: boolean;
+  /**
+   * The in-game time now while the GM keeps it (missing or null: not kept): on a dark map, a token whose light is in
+   * its last ten minutes shows an amber flame.
+   */
+  timeNow?: number | null;
   /** The tokens whose turn it is in the map's fight, ringed for everybody (missing: none). */
   turnTokenIds?: readonly string[];
   /** The tokens whose turn comes next, with a fainter ring (missing: none). */

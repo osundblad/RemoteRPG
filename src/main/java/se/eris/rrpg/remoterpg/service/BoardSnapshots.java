@@ -99,7 +99,7 @@ public class BoardSnapshots {
                 session.getId(),
                 session.getName(),
                 actor.isGm() ? session.getJoinCode() : null,
-                BoardSettings.settingsOf(session),
+                seesAll ? BoardSettings.settingsOf(session) : BoardSettings.settingsOf(session).forPlayers(),
                 boards,
                 members.participantDtos(session),
                 campaignStates.list(sessionId),

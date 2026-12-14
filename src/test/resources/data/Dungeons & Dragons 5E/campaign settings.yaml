@@ -214,3 +214,7 @@ tests:
 distances:
   square: 5 ft
   diagonals: each counts 1
+# In-game time, once the GM keeps it: a round is 6 seconds, a short rest at least an hour, a long rest 8 hours.
+time:
+  round: 6 seconds
+  rests: { Short rest: 1 hour, Long rest: 8 hours }

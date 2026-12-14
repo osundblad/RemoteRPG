@@ -10,6 +10,7 @@ import se.eris.rrpg.remoterpg.domain.Resource;
 import se.eris.rrpg.remoterpg.domain.ResourceValue;
 import se.eris.rrpg.remoterpg.domain.Rest;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.RestDto;
 import se.eris.rrpg.remoterpg.dto.RestRequest;
 import se.eris.rrpg.remoterpg.dto.RollDto;
@@ -44,8 +45,9 @@ import java.util.function.Supplier;
 /**
  * The rests the GM gives the PCs on a map ({@link Rest}): each brings back the resources that come back with it or with
  * a rest before it in the campaign's list (fills them, or empties those that count up), and heals the PCs fully when
- * one of those rests heals. What the PCs had before is kept for {@link #KEEP}, in memory (lost at a restart), so that
- * the GM can take a rest back.
+ * one of those rests heals. While the campaign keeps its in-game time, a rest with a length moves it on by as much
+ * ({@link TimeKeeper}), also when it brings nothing back. What the PCs had before is kept for {@link #KEEP}, in memory
+ * (lost at a restart), so that the GM can take a rest back, and its time with it.
  */
 @Service
 @Transactional
@@ -61,38 +63,51 @@ public class Rests {
     private final SheetCampaigns campaigns;
     private final SheetProjection projection;
     private final TokenCache tokenCache;
+    private final TimeKeeper time;
     private final Clock clock;
     private final ConcurrentMap<UUID, Deque<Given>> given = new ConcurrentHashMap<>();
 
     @Autowired
     public Rests(CharacterSheetRepository sheets, GameMapRepository maps, SheetCampaigns campaigns,
-                 SheetProjection projection, TokenCache tokenCache) {
-        this(sheets, maps, campaigns, projection, tokenCache, Clock.systemUTC());
+                 SheetProjection projection, TokenCache tokenCache, TimeKeeper time) {
+        this(sheets, maps, campaigns, projection, tokenCache, time, Clock.systemUTC());
     }
 
     Rests(CharacterSheetRepository sheets, GameMapRepository maps, SheetCampaigns campaigns,
-          SheetProjection projection, TokenCache tokenCache, Clock clock) {
+          SheetProjection projection, TokenCache tokenCache, TimeKeeper time, Clock clock) {
         this.sheets = sheets;
         this.maps = maps;
         this.campaigns = campaigns;
         this.projection = projection;
         this.tokenCache = tokenCache;
+        this.time = time;
         this.clock = clock;
     }
 
     /**
-     * What a rest did: the rest as the GM gets it, the sheets it changed, and the PCs it was for (the Dice log's line
-     * names them).
+     * What a rest did: the rest as the GM gets it, the sheets it changed, the PCs it was for (the Dice log's line
+     * names them), and how it moved the in-game time (null: it did not).
      */
-    public record Done(RestDto rest, List<CharacterSheets.Change> changes, List<RollDto.PcRoll> pcs) {
+    public record Done(RestDto rest, List<CharacterSheets.Change> changes, List<RollDto.PcRoll> pcs,
+                       TimeKeeper.Moved time) {
+    }
+
+    /**
+     * What taking a rest back did: the sheets it changed, the events of the in-game time going back, and the id of the
+     * time's line in the Dice log (null: the rest did not move it).
+     */
+    public record Undone(List<CharacterSheets.Change> changes, List<BoardEvent> events, UUID timeId) {
     }
 
     /** What a rest changed on a sheet: its values before and after. */
     private record Step(Values before, Values after) {
     }
 
-    /** A rest that can be taken back, when it was given, and what it changed by character. */
-    private record Given(UUID id, Instant at, Map<UUID, Step> steps) {
+    /**
+     * A rest that can be taken back, when it was given, what it changed by character, and its move of the in-game time
+     * (null: none).
+     */
+    private record Given(UUID id, Instant at, Map<UUID, Step> steps, UUID timeId) {
     }
 
     /** What a rest changes on a sheet: how much it has of each resource, and its current HP. */
@@ -110,7 +125,8 @@ public class Rests {
      * many of its tokens are there.
      *
      * @throws org.springframework.web.server.ResponseStatusException 400 when the campaign has no such rest, the rest
-     *                                                                brings nothing back, or the map has no PCs; 404
+     *                                                                brings nothing back and takes no in-game time, or
+     *                                                                the map has no PCs and it takes none; 404
      *                                                                for a map not in the campaign; 409 during a fight
      *                                                                on it
      */
@@ -142,12 +158,13 @@ public class Rests {
         boolean heals = rests.subList(0, index + 1).stream().anyMatch(Rest::heals);
         List<Resource> back = rules.resources().stream()
                 .filter(r -> r.rest() != null && covered.contains(r.rest().toLowerCase(Locale.ROOT))).toList();
-        if (back.isEmpty() && !heals) {
+        long seconds = time.restSeconds(sessionId, rest.name());
+        if (back.isEmpty() && !heals && seconds == 0) {
             throw Errors.badRequest(rest.name() + " brings nothing back: no resource comes back with it, and it heals"
                     + " nobody");
         }
         List<TokenDto> pcs = pcsOn(sessionId, map.getId());
-        if (pcs.isEmpty()) {
+        if (pcs.isEmpty() && seconds == 0) {
             throw Errors.badRequest("There are no PCs on this map");
         }
         List<CharacterSheets.Change> changes = new ArrayList<>();
@@ -171,19 +188,22 @@ public class Rests {
                 steps.put(pc.characterId(), new Step(before, after));
             }
         }
+        TimeKeeper.Moved moved = time.pass(sessionId, seconds, true);
         UUID id = UUID.randomUUID();
-        keep(sessionId, new Given(id, clock.instant(), Map.copyOf(steps)));
-        return new Done(new RestDto(id, rest.name(), pcs.stream().map(TokenDto::label).toList()), changes,
-                pcs.stream().map(t -> new RollDto.PcRoll(t.id(), t.label(), List.of())).toList());
+        keep(sessionId, new Given(id, clock.instant(), Map.copyOf(steps), moved == null ? null : moved.id()));
+        RestDto done = new RestDto(id, rest.name(), pcs.stream().map(TokenDto::label).toList(),
+                moved == null ? null : moved.from(), moved == null ? null : moved.to());
+        return new Done(done, changes, pcs.stream().map(t -> new RollDto.PcRoll(t.id(), t.label(), List.of()))
+                .toList(), moved);
     }
 
     /**
-     * Takes back a rest (GM): puts back what each sheet had before it, of what is still as the rest left it.
+     * Takes back a rest (GM): puts back what each sheet had before it, of what is still as the rest left it, and the
+     * in-game time it moved on, with the lights that went out meanwhile.
      *
-     * @return the sheets changed
      * @throws org.springframework.web.server.ResponseStatusException 404 when the rest can no longer be taken back
      */
-    public List<CharacterSheets.Change> undo(ParticipantPrincipal actor, UUID sessionId, UUID id) {
+    public Undone undo(ParticipantPrincipal actor, UUID sessionId, UUID id) {
         Authorization.requireGm(actor, sessionId);
         Given rest = take(sessionId, id);
         if (rest == null) {
@@ -197,7 +217,8 @@ public class Rests {
                 changes.add(projection.change(campaign, characterId, sheet, false));
             }
         }));
-        return changes;
+        List<BoardEvent> events = rest.timeId() == null ? null : time.takeBack(sessionId, rest.timeId());
+        return new Undone(changes, events == null ? List.of() : events, events == null ? null : rest.timeId());
     }
 
     /** The PC tokens on the map, one per character, by name. */

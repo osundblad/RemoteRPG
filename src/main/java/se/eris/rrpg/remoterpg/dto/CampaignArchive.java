@@ -4,6 +4,7 @@ import se.eris.rrpg.remoterpg.domain.ClockKind;
 import se.eris.rrpg.remoterpg.domain.SquareScale;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
 import se.eris.rrpg.remoterpg.domain.Combat;
+import se.eris.rrpg.remoterpg.domain.GameTime;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.TestRules;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
@@ -59,7 +60,8 @@ import java.util.UUID;
  * missing (none) from archives made before it. {@code resources} are what the sheets spend and get back and
  * {@code rests} the rests that bring them back, both missing (none, and the one rest "Rest") from archives made before
  * resources. {@code safetyCard} is whether everybody has the safety card, missing (on) from archives made before it.
- * {@code clocks} are the campaign's clocks, missing (none) from archives made before clocks.
+ * {@code clocks} are the campaign's clocks, missing (none) from archives made before clocks. {@code time} is its
+ * in-game time, missing (not kept) from archives made before it.
  */
 public record CampaignArchive(
         int formatVersion,
@@ -96,7 +98,8 @@ public record CampaignArchive(
         List<Resource> resources,
         List<Rest> rests,
         Boolean safetyCard,
-        List<ClockEntry> clocks) {
+        List<ClockEntry> clocks,
+        GameTime time) {
 
     public static final int FORMAT_VERSION = 1;
 

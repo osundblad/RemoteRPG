@@ -73,6 +73,7 @@ import { BoardMapFiles } from './board/board-map-files';
 import { BoardFloors } from './board/board-floors';
 import { BoardFollowing } from './board/board-following';
 import { ResourceNotices } from './board/resource-notices';
+import { TimeNotices } from './board/time-notices';
 import { BoardMenus } from './board/board-menus';
 import { BoardPreview } from './board/board-preview';
 import { BoardSelection } from './board/board-selection';
@@ -174,6 +175,7 @@ interface SheetSource {
       [selfId]="store.me()?.participantId ?? null"
       [signals]="store.board()?.signals ?? noSignals"
       [safetyCard]="store.board()?.settings?.safetyCard !== false"
+      [time]="store.campaign()?.settings?.time ?? null"
       [joinCode]="store.board()?.joinCode ?? null"
       [connection]="store.connection()"
       [tool]="tools.toolShown()"
@@ -542,6 +544,7 @@ interface SheetSource {
         [resources]="tip.resources"
         [label]="tip.label"
         [owner]="tip.owner"
+        [light]="tip.light"
         [anchor]="tip.anchor"
       />
     }
@@ -762,6 +765,8 @@ export class BoardPage implements BoardView {
   protected readonly following = new BoardFollowing(this.canvas);
   /** Notices to a player when someone else changed what their PCs have. */
   private readonly resourceNotices = new ResourceNotices();
+  /** Notices of the in-game time's jumps and of the lights that burnt out. */
+  private readonly timeNotices = new TimeNotices();
   protected readonly shortcuts = new BoardShortcuts({
     canvas: this.canvas,
     toolbar: this.toolbar,

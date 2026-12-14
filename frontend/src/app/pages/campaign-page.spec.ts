@@ -207,6 +207,7 @@ describe('CampaignPage', () => {
       'Sheet layout',
       'States',
       'Tests',
+      'Time',
     ]);
     expect(headings(root, 'h2')).toEqual(['Discord', 'Creatures', 'Table projects']);
     expect(system.nextElementSibling?.querySelector('summary h2')?.textContent?.trim()).toBe(
@@ -228,14 +229,15 @@ describe('CampaignPage', () => {
     expect(folds()[9].querySelector('a')?.getAttribute('href')).toBe('/campaign/sheet-designer');
     expect(folds()[10].querySelector('app-campaign-states-editor')).not.toBeNull();
     expect(folds()[11].querySelector('app-campaign-tests-editor')).not.toBeNull();
-    expect(folds()[12].querySelector('app-campaign-creatures-editor')).not.toBeNull();
-    expect(folds()[13].querySelector('app-campaign-table-projects-editor')).not.toBeNull();
+    expect(folds()[12].querySelector('app-campaign-time-editor')).not.toBeNull();
+    expect(folds()[13].querySelector('app-campaign-creatures-editor')).not.toBeNull();
+    expect(folds()[14].querySelector('app-campaign-table-projects-editor')).not.toBeNull();
     expect(folds()[9].querySelector('.hint + a.button')?.textContent?.trim()).toBe(
       'Sheet designer',
     );
-    expect(folds().map((d) => d.open)).toEqual(Array(14).fill(false));
+    expect(folds().map((d) => d.open)).toEqual(Array(15).fill(false));
     (folds()[8].querySelector('summary') as HTMLElement).click();
-    expect(folds().map((d) => d.open)).toEqual(Array.from({ length: 14 }, (_, i) => i === 8));
+    expect(folds().map((d) => d.open)).toEqual(Array.from({ length: 15 }, (_, i) => i === 8));
   });
 
   it("has the campaign's Discord channel, then the safety card, before its files, saying in its heading how it is", () => {
@@ -288,7 +290,7 @@ describe('CampaignPage', () => {
       create()
         .folds()
         .map((d) => d.open),
-    ).toEqual(Array.from({ length: 14 }, (_, i) => [2, 4, 6].includes(i)));
+    ).toEqual(Array.from({ length: 15 }, (_, i) => [2, 4, 6].includes(i)));
     expect(localStorage.getItem('rrpg.campaignView')).toBeNull();
   });
 

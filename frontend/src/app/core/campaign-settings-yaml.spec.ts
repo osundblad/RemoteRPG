@@ -1,3 +1,4 @@
+import { DEFAULT_TIME_LENGTHS } from './time-file';
 import { describe, expect, it } from 'vitest';
 import {
   campaignSettingsFromYaml,
@@ -380,6 +381,7 @@ describe('campaign settings files', () => {
       initiative: null,
       tests: DEFAULT_TESTS,
       distances: DEFAULT_DISTANCES,
+      time: DEFAULT_TIME_LENGTHS,
       sheetLayout: null,
       sheetPanelLayout: null,
       ignored: [],
@@ -490,6 +492,7 @@ describe('campaign settings files', () => {
       initiative: null,
       tests: DEFAULT_TESTS,
       distances: DEFAULT_DISTANCES,
+      time: DEFAULT_TIME_LENGTHS,
       sheetLayout: null,
       sheetPanelLayout: null,
       ignored: [],
@@ -568,6 +571,7 @@ describe('campaign settings files', () => {
       initiative: null,
       tests: DEFAULT_TESTS,
       distances: DEFAULT_DISTANCES,
+      time: DEFAULT_TIME_LENGTHS,
       sheetLayout: null,
       sheetPanelLayout: null,
       ignored: expect.any(Array),
@@ -998,6 +1002,7 @@ describe('campaign settings files', () => {
       ]);
       expect(read('distances: 5 ft\n')).toMatchObject({
         distances: DEFAULT_DISTANCES,
+        time: DEFAULT_TIME_LENGTHS,
         ignored: ['distances 5 ft'],
       });
       expect(read('distances:\n  diagonals: alternate\n').distances).toEqual({

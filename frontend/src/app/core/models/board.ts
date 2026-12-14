@@ -68,6 +68,22 @@ export interface Light {
   shadows: boolean;
   /** Whether it is lit. */
   lit: boolean;
+  /** A token's: how long it burns from new, in seconds of in-game time; null or missing: for ever (the GM's). */
+  burnsFor?: number | null;
+  /** While lit and burning down: the in-game time it goes out, in seconds from Day 1 at 00:00. */
+  outAt?: number | null;
+  /** While not lit: how long it has left to burn, in seconds, 0 when it burnt out; null or missing: a new one. */
+  left?: number | null;
+}
+
+/** A light a token carried that burnt out as the in-game time moved on. */
+export interface LightOut {
+  tokenId: string;
+  mapId: string;
+  /** The token's name. */
+  label: string;
+  /** The player who controls the PC; null for an NPC or a PC of nobody's. */
+  ownerParticipantId: string | null;
 }
 
 /** Where a light of a dark map shines: from its place as far as its radius (board pixels) within the polygon. */

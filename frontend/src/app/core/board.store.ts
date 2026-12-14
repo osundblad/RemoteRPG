@@ -24,6 +24,7 @@ import {
   CharacterSheet,
   GmView,
   Handout,
+  LightOut,
   Measure,
   AreaTemplate,
   Ping,
@@ -143,6 +144,9 @@ export class BoardStore {
    * everyone sees, and rests.
    */
   readonly incomingNote: Observable<Roll> = this.notes.asObservable();
+  private readonly burntOut = new Subject<LightOut[]>();
+  /** The lights tokens carried that burnt out as the in-game time moved on, as they go out, on any map. */
+  readonly lightsOut: Observable<LightOut[]> = this.burntOut.asObservable();
   private readonly opened = new Subject<Handout>();
   /**
    * Each handout the GM opens on the players' screens, as it comes: for a player one they may read, to open; for the
@@ -765,6 +769,10 @@ export class BoardStore {
     }
     if (event.type === 'PING') {
       this.pings.next({ mapId: event.mapId, ping: event.ping });
+      return;
+    }
+    if (event.type === 'LIGHTS_OUT') {
+      this.burntOut.next(event.lightsOut);
       return;
     }
     if (event.type === 'SAFETY_CARD' || event.type === 'SAFETY_CARD_DONE') {

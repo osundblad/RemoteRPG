@@ -521,6 +521,10 @@ derived values:
   förflyttning:
     section: stats
     formula: $[förflyttning value=$SMI+$FYS+$STO, ras=$ras ?? '']
+# Kort vila only moves the in-game time on, a quarter of an hour; Lång vila heals fully.
+rests:
+  Kort vila:
+  Lång vila: { heals: true }
 initiative:
   value: roll
   # The rules of 1987 to 1994: 1T10 + SMI every round, highest first; the tied roll again
@@ -575,6 +579,11 @@ tests:
 distances:
   square: 1.5 m
   diagonals: each counts 1
+# In-game time, once the GM keeps it: a round is 10 seconds, a turn outside fights a quarter of an hour.
+time:
+  round: 10 seconds
+  turn: 15 minutes
+  rests: { Kort vila: 15 minutes, Lång vila: 6 hours }
 sheet layout:
   column:
     - row:

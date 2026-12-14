@@ -10,6 +10,7 @@ import { BoardStore } from '../../core/board.store';
 import { currentEntry, entryName } from '../../core/combat';
 import { TokenCommands } from '../../core/commands/token-commands';
 import { TurnCommands } from '../../core/commands/turn-commands';
+import { lightState, timeRunning } from '../../core/game-time';
 import { TokenState } from '../../core/models';
 import { BoardObjects } from './board-objects';
 import { BoardTokens } from './board-tokens';
@@ -83,11 +84,14 @@ export class BoardMenus {
           resources: [],
           label: '',
           owner: '',
+          light: '',
           anchor: badge,
         };
       }
     }
     const owner = controllerName(token, this.store.board()?.participants ?? []);
+    const time = this.store.board()?.settings?.time;
+    const light = map.dark ? lightState(token.light, timeRunning(time) ? time.now : null) : null;
     return {
       states,
       weapons: token.weapons ?? [],
@@ -95,6 +99,7 @@ export class BoardMenus {
       resources: token.resources ?? [],
       label: token.label,
       owner,
+      light: light ?? '',
       anchor: hover,
     };
   });

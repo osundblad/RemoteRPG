@@ -4,7 +4,8 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeSavePicker } from '../../testing/save-picker';
-import { CampaignState, HitPoints } from '../core/models';
+import { NO_TIME } from '../core/game-time';
+import { CampaignState, GameTime, HitPoints } from '../core/models';
 import { UnsavedDrafts } from '../ui/unsaved-drafts';
 import { CampaignSettingsFile } from './campaign-settings-file';
 import { NoticeService } from '../ui/notices';
@@ -50,12 +51,14 @@ describe('CampaignSettingsFile', () => {
   let saveInitiative: ReturnType<typeof vi.fn>;
   let saveTests: ReturnType<typeof vi.fn>;
   let saveDistances: ReturnType<typeof vi.fn>;
+  let saveTime: ReturnType<typeof vi.fn>;
   let saveResources: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     saveInitiative = vi.fn(async () => undefined);
     saveTests = vi.fn(async () => undefined);
     saveDistances = vi.fn(async () => undefined);
+    saveTime = vi.fn(async () => undefined);
     saveResources = vi.fn(async () => undefined);
     saveCampaignStats = vi.fn(async () => undefined);
     saveCampaignSkills = vi.fn(async () => undefined);
@@ -66,7 +69,7 @@ describe('CampaignSettingsFile', () => {
   });
 
   /** The component, on a page with {@link UnsavedDrafts} when {@code onPage}. */
-  function create(onPage = false) {
+  function create(onPage = false, time?: GameTime) {
     TestBed.configureTestingModule({
       providers: [
         ...(onPage ? [UnsavedDrafts] : []),
@@ -77,7 +80,7 @@ describe('CampaignSettingsFile', () => {
             skills: [{ id: 'k1', name: 'Listen', group: false }],
             states: [stunned],
             hitPoints,
-            settings: { initiative: null },
+            settings: { initiative: null, time },
             resources: [
               {
                 id: 'mp',
@@ -102,6 +105,7 @@ describe('CampaignSettingsFile', () => {
           saveHitPoints,
           saveCampaignGear,
           saveSheetLayouts,
+          saveTime,
         }),
       ],
     });
@@ -305,6 +309,67 @@ describe('CampaignSettingsFile', () => {
       diagonals: 'EACH_COUNTS_ONE',
       cones: 'DEGREES_53',
     });
+  });
+
+  it('replaces the lengths of time after the distances, keeping whether the time is kept and what it is now', async () => {
+    const kept: GameTime = {
+      kept: true,
+      now: 1000,
+      playersSee: false,
+      roundSeconds: 10,
+      turnMinutes: 15,
+      restMinutes: { Nap: 20 },
+    };
+    const { upload, button, settle, root } = create(false, kept);
+    await upload(
+      'stats:\n  SMI: Smidighet\ntime:\n  round: 6 seconds\n  rests: { Long rest: 8 hours }\n',
+    );
+    expect(root.textContent).toContain('distances, lengths of time, gear');
+    button('Replace').click();
+    await settle();
+
+    expect(saveTime).toHaveBeenCalledWith({
+      ...kept,
+      roundSeconds: 6,
+      turnMinutes: null,
+      restMinutes: { 'Long rest': 480 },
+    });
+    expect(saveTime.mock.invocationCallOrder[0]).toBeGreaterThan(
+      saveDistances.mock.invocationCallOrder[0],
+    );
+    expect(saveCampaignGear.mock.invocationCallOrder[0]).toBeGreaterThan(
+      saveTime.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('gives a campaign without a time the defaults of a file without one', async () => {
+    const { upload, button, settle } = create();
+    await upload('stats:\n  SMI: Smidighet\n');
+    button('Replace').click();
+    await settle();
+    expect(saveTime).toHaveBeenCalledWith(NO_TIME);
+  });
+
+  it('writes the lengths of time to the file, and nothing of the time while they are the defaults', async () => {
+    const { button, settle } = create(false, {
+      ...NO_TIME,
+      kept: true,
+      now: 5000,
+      roundSeconds: 6,
+      restMinutes: { 'Long rest': 480 },
+    });
+    const { written } = fakeSavePicker();
+    button('Download System').click();
+    await settle();
+    expect(written[0]).toContain('time:\n  round: 6 seconds\n  rests: { Long rest: 8 hours }\n');
+    expect(written[0]).not.toContain('5000');
+
+    TestBed.resetTestingModule();
+    const plain = create(false, { ...NO_TIME, kept: true, now: 5000 });
+    const second = fakeSavePicker();
+    plain.button('Download System').click();
+    await plain.settle();
+    expect(second.written[0]).not.toContain('time:');
   });
 
   it('says when the initiative was refused, after the hit points were replaced', async () => {

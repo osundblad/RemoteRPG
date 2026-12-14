@@ -16,6 +16,8 @@ import { gearFromInput } from '../core/gear';
 import { DEFAULT_TESTS, Gear, GearInput } from '../core/models';
 import { Icon } from '../ui/icon';
 import { distancesOf } from '../board/distances';
+import { TimeCommands } from '../core/commands/time-commands';
+import { NO_TIME } from '../core/game-time';
 import { STATE_ICONS } from '../ui/icons';
 import { UnsavedDrafts } from '../ui/unsaved-drafts';
 import { NoticeService } from '../ui/notices';
@@ -88,6 +90,7 @@ function listed(items: readonly string[]): string {
 export class CampaignSettingsFile {
   private readonly store = inject(BoardStore);
   private readonly campaignCommands = inject(CampaignCommands);
+  private readonly timeCommands = inject(TimeCommands);
   /** The drafts of the page's sections, which a replacement starts again from what is saved. */
   private readonly drafts = inject(UnsavedDrafts, { optional: true });
 
@@ -109,7 +112,7 @@ export class CampaignSettingsFile {
       ? ' Unsaved changes in the sections below are discarded.'
       : '';
     return (
-      `The stats, skills, resources, rests, PC/NPC states, hit points, initiative, tests, distances, gear, weapons and sheet layout are replaced by those in ${p.fileName}. ` +
+      `The stats, skills, resources, rests, PC/NPC states, hit points, initiative, tests, distances, lengths of time, gear, weapons and sheet layout are replaced by those in ${p.fileName}. ` +
       `Stats and hit locations not in it are taken off every sheet, and states not in it off every PC and NPC; ` +
       `sheets keep their values in skills not in it, and their gear and weapons.${left}${unsaved}`
     );
@@ -144,6 +147,7 @@ export class CampaignSettingsFile {
         distancesOf(board.settings.distances),
         board.resources ?? [],
         board.rests ?? [],
+        board.settings.time ?? null,
       ),
     ).catch(() => this.notices.error(`Could not save ${name}.`));
   }
@@ -169,7 +173,9 @@ export class CampaignSettingsFile {
   }
 
   /**
-   * Stats, then skills, then states, then hit points, then initiative, then tests, then distances, then gear; a refusal stops there and says why, and which were
+   * Stats, then skills, then states, then hit points, then initiative, then tests, then distances, then the lengths of
+   * time (a round, a turn, each rest; the campaign keeps whether it keeps the time, and what it is now), then gear; a
+   * refusal stops there and says why, and which were
    * replaced already (each is saved on its own), so the GM knows what the campaign has now.
    */
   protected async replace(): Promise<void> {
@@ -212,6 +218,8 @@ export class CampaignSettingsFile {
       replaced.push('tests');
       await this.campaignCommands.saveDistances(p.distances);
       replaced.push('distances');
+      await this.timeCommands.saveTime({ ...(board.settings.time ?? NO_TIME), ...p.time });
+      replaced.push('lengths of time');
       const stats = this.store.board()?.stats ?? [];
       const library = this.store.board()?.gear ?? [];
       const fromFile = (g: GearInput, weapon: boolean): Gear => ({

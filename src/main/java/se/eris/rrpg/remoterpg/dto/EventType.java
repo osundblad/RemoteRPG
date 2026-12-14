@@ -83,6 +83,8 @@ public enum EventType {
     CLOCK_UPDATED,
     /** A clock was deleted (players: or hidden from them). */
     CLOCK_REMOVED,
+    /** Lights tokens carried burnt out as the in-game time moved on (players: their PCs' on maps they know). */
+    LIGHTS_OUT,
     /** GM: the campaign's Discord channel was connected, disconnected or changed, or stopped taking messages. */
     DISCORD_CHANGED,
     /** The campaign's planned sessions changed: everybody's client asks for them again. */

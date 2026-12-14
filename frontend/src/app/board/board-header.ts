@@ -12,7 +12,14 @@ import {
 } from '@angular/core';
 import { AppVersionService } from '../core/app-version';
 import { ConnectionState } from '../core/board-socket.service';
-import { NO_SIGNALS, Participant, SafetyCardKind, TableSignals, TokenSnap } from '../core/models';
+import {
+  GameTime,
+  NO_SIGNALS,
+  Participant,
+  SafetyCardKind,
+  TableSignals,
+  TokenSnap,
+} from '../core/models';
 import { BoardActions } from '../pages/board/board-actions';
 import { CopyButton } from '../ui/copy-button';
 import { Icon } from '../ui/icon';
@@ -25,6 +32,7 @@ import { anyModalOpen, Modal } from '../ui/modal';
 import { AboutCredits } from '../ui/about-credits';
 import { DiscordAnnounce } from './discord-announce';
 import { BoardSchedule } from '../schedule/board-schedule';
+import { BoardTime } from './game-time/board-time';
 import { menuItemFor } from '../ui/menu-keys';
 
 /** How the top bar's tooltip words where tokens land while Move is in hand. */
@@ -44,7 +52,7 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
 /**
  * Top bar: campaign (the GM renames it with a double-click), People (how many are connected, and a gold hand while
  * hands are up; a box with who is in the game, and for the GM the invite link and join code above them), a player's
- * hand to raise, the safety card (a menu of what to ask for), the tool in hand with its color (with Move, a grid
+ * hand to raise, the safety card (a menu of what to ask for), the in-game time while the GM keeps it, the tool in hand with its color (with Move, a grid
  * while tokens snap), the player view switch (GM), the connection when it is lost (while connected only screen readers
  * hear of it), the GM's random tables and Campaign page and everybody's help (icons, with words where there is room),
  * and last who you are: a menu with what is seldom needed during play (Away, Game sessions, Settings, About, and
@@ -61,6 +69,7 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
     AboutCredits,
     DiscordAnnounce,
     BoardSchedule,
+    BoardTime,
   ],
   template: `
     @if (renaming()) {
@@ -209,6 +218,7 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
         }
       </span>
     }
+    <app-board-time [time]="time()" [isGm]="isGm()" />
     @if (isGm() && joinCode()) {
       <app-confirm-dialog
         [open]="confirmingNewCode()"
@@ -684,6 +694,8 @@ export class BoardHeader {
   readonly signals = input<TableSignals>(NO_SIGNALS);
   /** Whether the campaign has the safety card on (the GM's switch on the Campaign page). */
   readonly safetyCard = input(true);
+  /** The campaign's in-game time, shown after the safety card while the GM keeps it. */
+  readonly time = input<GameTime | null>(null);
   /** Raises hands, says the viewer is away, and plays the safety card. */
   protected readonly actions = inject(BoardActions);
   protected readonly safetyChoices = SAFETY_CHOICES;

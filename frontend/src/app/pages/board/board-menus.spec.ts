@@ -289,6 +289,52 @@ describe('BoardMenus', () => {
     });
   });
 
+  describe('the light a PC/NPC carries', () => {
+    const now = 8 * 3600;
+    const torch = { range: 4, color: '#ffcc88', intensity: 1, shadows: true, lit: true };
+
+    function carrying(
+      light: object | null,
+      { dark = true, time = { kept: true, now } as object | null } = {},
+    ) {
+      const test = setup(true);
+      test.store.board.set({
+        states: [],
+        participants: [],
+        hitPoints: { enabled: false },
+        settings: {
+          time: time && { roundSeconds: 10, restMinutes: {}, playersSee: true, ...time },
+        },
+      } as never);
+      test.map.update((m) => ({
+        ...m,
+        dark,
+        tokens: [{ ...m.tokens[0], light } as unknown as Token],
+      }));
+      test.menus.tokenHover.set({ tokenId: 'orc', left: 0, top: 0, right: 40, bottom: 40 });
+      return test.menus.hoverTip()?.light;
+    }
+
+    it('tells in the tip how long it has left, on a dark map while the time is kept', () => {
+      expect(carrying({ ...torch, burnsFor: 3600, outAt: now + 480 })).toBe('8 min left');
+      TestBed.resetTestingModule();
+      expect(carrying({ ...torch, lit: false, burnsFor: 3600, left: 0 })).toBe('burnt out');
+    });
+
+    it('tells nothing of a light that burns for ever, on a lit map, or while the time is not kept', () => {
+      const burning = { ...torch, burnsFor: 3600, outAt: now + 480 };
+      expect(carrying(torch)).toBe('');
+      TestBed.resetTestingModule();
+      expect(carrying(burning, { dark: false })).toBe('');
+      TestBed.resetTestingModule();
+      expect(carrying(burning, { time: null })).toBe('');
+      TestBed.resetTestingModule();
+      expect(carrying(burning, { time: { kept: false, now } })).toBe('');
+      TestBed.resetTestingModule();
+      expect(carrying(null)).toBe('');
+    });
+  });
+
   describe('the badges on a PC/NPC', () => {
     const poison = { id: 's1', name: 'Poisoned', icon: 'blind', hasDuration: true, mayAct: true };
     const totalHp = { name: 'Total HP', down: false, currentHp: 5, maxHp: 12, level: 'HEAVY' };
@@ -333,6 +379,7 @@ describe('BoardMenus', () => {
         resources: [],
         label: '',
         owner: '',
+        light: '',
         anchor: { key: 's1', left: 1, top: 2, right: 19, bottom: 20 },
       });
     });

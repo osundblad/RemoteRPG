@@ -668,7 +668,7 @@ class MapArchive {
             object.setRevealed(entry.revealed());
             object.setBlocksVision(Boolean.TRUE.equals(entry.blocksVision()));
             object.setVisionLimit(BoardValidation.visionLimit(entry.visionLimit()));
-            object.setLight(object.isDarkness() ? null : BoardValidation.light(entry.light()));
+            object.setLight(object.isDarkness() ? null : BoardValidation.objectLight(entry.light()));
             object.setOpacity(entry.opacity() == null ? 1 : BoardValidation.opacity(entry.opacity()));
             object.setCreatedAt(createdAt(entry.createdAt()));
             UUID id = objects.save(object).getId();

@@ -37,7 +37,8 @@ import java.util.UUID;
  * {@code clock} is a clock made or changed and {@code clockId} one deleted; the players get only shown ones, and lose one
  * hidden from them or deleted that they knew ({@code playersKnew}).
  * {@code signals} are who said they are away and whose hands are up, and {@code safetyCard} a safety card played or
- * got, which never says who played it.
+ * got, which never says who played it. {@code lightsOut} are the lights tokens carried that burnt out as the in-game
+ * time moved on, on any of the campaign's maps.
  */
 @Builder
 public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenId, boolean settled, StrokeDto stroke,
@@ -56,7 +57,7 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                          String sessionName, SheetLayoutNode sheetLayout,
                          SheetLayoutNode sheetPanelLayout, HandoutDto handout, UUID handoutId,
                          List<Resource> resources, List<Rest> rests, TableSignalsDto signals,
-                         SafetyCardDto safetyCard, ClockDto clock, UUID clockId,
+                         SafetyCardDto safetyCard, ClockDto clock, UUID clockId, List<LightOutDto> lightsOut,
                          @JsonIgnore boolean playersKnew, @JsonIgnore List<Private> privately) {
 
     /**
@@ -178,6 +179,11 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
     /** A clock deleted; {@code playersKnew} whether it was shown, so the players lose it too. */
     public static BoardEvent clockRemoved(UUID clockId, boolean playersKnew) {
         return of(EventType.CLOCK_REMOVED, null).clockId(clockId).playersKnew(playersKnew).build();
+    }
+
+    /** Lights tokens carried burnt out, on any of the campaign's maps, as the in-game time moved on. */
+    public static BoardEvent lightsOut(List<LightOutDto> out) {
+        return of(EventType.LIGHTS_OUT, null).lightsOut(List.copyOf(out)).build();
     }
 
     /** A handout deleted, or no longer one the player may read; {@code privately} for the players who could. */

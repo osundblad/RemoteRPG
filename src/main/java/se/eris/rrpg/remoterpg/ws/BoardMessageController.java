@@ -313,7 +313,7 @@ public class BoardMessageController {
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/light")
     public void setTokenLight(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                               @Payload SetTokenLightCommand cmd, ParticipantPrincipal actor) {
-        publisher.publish(sessionId, tokenCommands.setLight(actor, sessionId, mapId, cmd));
+        tokenCommands.setLight(actor, sessionId, mapId, cmd).forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/light")
