@@ -36,6 +36,12 @@ class BundledDataCopiesTests {
     private static final Set<String> COPIED = Set.of("tables", "gear", "characters", "monsters",
             "campaign settings.yaml");
 
+    /**
+     * Pictures among them, such as the monsters' images: no test reads them, so they need no copy (a copy of each
+     * would only double their weight in the repository).
+     */
+    private static final Pattern PICTURE = Pattern.compile("(?i).+\\.(png|jpe?g|webp|gif|avif)");
+
     /** The spec that reads each sheet of the characters and monsters against its system's settings. */
     private static final Path SHEETS_SPEC = Path.of("frontend", "src", "app", "core", "bundled-sheets.spec.ts");
 
@@ -63,6 +69,7 @@ class BundledDataCopiesTests {
 
         assertThat(files(SYSTEMS).keySet().stream()
                 .filter(file -> COPIED.contains(file.split("/")[1]))
+                .filter(file -> !PICTURE.matcher(file).matches())
                 .filter(file -> !copies.containsKey(file)))
                 .as("files of systems/ without a copy in %s", COPIES)
                 .isEmpty();
