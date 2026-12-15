@@ -151,7 +151,8 @@ public class PlayerFilter {
 
     /**
      * A token the players can see, without what the GM keeps from them; an NPC dropped outside the field of vision, or
-     * hidden again by the GM, disappears for them. Drag updates are not repeated for hidden tokens, to avoid noise.
+     * hidden again by the GM, disappears for them. Drag updates are not repeated for hidden tokens, to avoid noise, and
+     * of a change to one they could not see before either ({@code playersKnew}) they hear nothing.
      */
     private BoardEvent token(BoardEvent event, UUID mapId) {
         TokenDto token = event.token();
@@ -163,8 +164,9 @@ public class PlayerFilter {
                 default -> BoardEvent.tokenMoved(mapId, shown, event.settled());
             };
         }
-        return gone(event, EventType.TOKEN_UPDATED, EventType.TOKEN_MOVED) ? BoardEvent.tokenRemoved(mapId, token.id())
-                : null;
+        boolean knew = event.type() != EventType.TOKEN_UPDATED || event.playersKnew();
+        return knew && gone(event, EventType.TOKEN_UPDATED, EventType.TOKEN_MOVED)
+                ? BoardEvent.tokenRemoved(mapId, token.id()) : null;
     }
 
     /** An object the players can see; hidden again, or dropped in unexplored territory, it disappears for them. */

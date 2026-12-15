@@ -476,6 +476,8 @@ public class TokenCommands {
         if (cmd == null || cmd.gridShape() == null) {
             throw Errors.badRequest("The grid's shape is required");
         }
+        // What the players saw before the change
+        FogContext seen = fog.context(mapId);
         Map<UUID, BoardPoint> places = new LinkedHashMap<>();
         if (cmd.restore() != null) {
             if (cmd.restore().size() > MAX_TOKENS_PER_MAP) {
@@ -492,7 +494,6 @@ public class TokenCommands {
             }
         } else if (cmd.gridShape() != map.getGridShape()) {
             // The PCs and the NPCs the players see settle first, so where they land tells nothing of the hidden ones.
-            FogContext seen = fog.context(mapId);
             Map<Boolean, List<GridPlacement.Piece>> pieces = tokens.findByMapIdOrderByCreatedAt(mapId).stream()
                     .collect(Collectors.partitioningBy(
                             t -> seen.tokenVisible(t.getType(), t.isRevealed(), t.getX(), t.getY(), t.getSize()),
@@ -505,10 +506,13 @@ public class TokenCommands {
         boolean vision = false;
         for (Map.Entry<UUID, BoardPoint> place : places.entrySet()) {
             Token token = token(mapId, place.getKey());
+            // Of an NPC they could not see the players hear nothing, unless it moved into their sight.
+            boolean knew = seen.tokenVisible(token.getType(), token.isRevealed(), token.getX(), token.getY(),
+                    token.getSize());
             token.setX(onBoard(place.getValue().x()));
             token.setY(onBoard(place.getValue().y()));
             vision |= token.affectsVision();
-            events.add(BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token))));
+            events.add(BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token)), knew));
         }
         events.add(BoardEvent.mapUpdated(MapDto.from(map)));
         if (vision) {

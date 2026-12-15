@@ -18,6 +18,7 @@ import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MapGridCommand;
 import se.eris.rrpg.remoterpg.dto.MapTokenSnapCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
+import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -26,9 +27,11 @@ import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
+import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -58,6 +61,8 @@ class HexMapTests {
     TokenCommands tokenCommands;
     @Autowired
     MapService maps;
+    @Autowired
+    PlayerFilter filter;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -158,6 +163,38 @@ class HexMapTests {
     }
 
     @Test
+    void ofNpcsHiddenFromThePlayersAGridChangeTellsThemNothing_norDoesItsUndo() {
+        placement(TokenSnap.GRID);
+        TokenDto hero = add(TokenType.PC, "Hero", 35, 35, 1);
+        TokenDto goblin = add(TokenType.NPC, "Goblin", 175, 175, 1);
+        tokenCommands.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(goblin.id(), true));
+        List<UUID> hidden = List.of(add(TokenType.NPC, "Lurker", 315, 315, 1).id(),
+                add(TokenType.NPC, "Ogre", 455, 175, 2).id());
+
+        List<BoardEvent> changed = forPlayers(grid(HEX));
+        List<BoardEvent> undone = forPlayers(tokenCommands.setGridShape(gm, sessionId, mapId, new MapGridCommand(
+                GridShape.SQUARES, List.of(new MapGridCommand.TokenPlace(hero.id(), 35, 35),
+                new MapGridCommand.TokenPlace(hidden.getFirst(), 315, 315)))));
+
+        assertThat(changed).extracting(BoardEvent::type)
+                .containsExactly(EventType.TOKEN_UPDATED, EventType.TOKEN_UPDATED, EventType.MAP_UPDATED);
+        assertThat(changed.subList(0, 2)).extracting(e -> e.token().id()).containsExactly(hero.id(), goblin.id());
+        assertThat(undone).extracting(BoardEvent::type).containsExactly(EventType.TOKEN_UPDATED, EventType.MAP_UPDATED);
+        assertThat(undone.getFirst().token().id()).isEqualTo(hero.id());
+    }
+
+    @Test
+    void onSquaresABigTokenLandingAtTheEdgeOfTheCoordinatesStaysWithinThemToo() {
+        placement(TokenSnap.GRID);
+        TokenDto ogre = add(TokenType.NPC, "Ogre", 500, 500, 2);
+
+        TokenDto moved = tokenCommands.moveToken(gm, sessionId, mapId,
+                new MoveTokenCommand(ogre.id(), MAX_COORDINATE, -MAX_COORDINATE, null, true)).token();
+
+        assertThat(point(moved)).isEqualTo(new BoardPoint(MAX_COORDINATE, -MAX_COORDINATE));
+    }
+
+    @Test
     void aTokenLandingOnAHexAtTheEdgeOfTheCoordinatesStaysWithinThem_soTheCampaignsDownloadImportsAgain() {
         placement(TokenSnap.GRID);
         grid(GridShape.HEX_POINTY);
@@ -221,6 +258,11 @@ class HexMapTests {
         refused(() -> restore(new MapGridCommand.TokenPlace(hero.id(), 1e9, 0)), HttpStatus.BAD_REQUEST,
                 "Coordinate out of range");
         assertThat(map(gm).gridShape()).isEqualTo(GridShape.SQUARES);
+    }
+
+    /** What the players get of the events. */
+    private List<BoardEvent> forPlayers(List<BoardEvent> events) {
+        return events.stream().map(filter::forPlayers).filter(Objects::nonNull).toList();
     }
 
     private void restore(MapGridCommand.TokenPlace place) {
