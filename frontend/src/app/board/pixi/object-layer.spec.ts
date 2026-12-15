@@ -1,6 +1,7 @@
 import { Container, Point } from 'pixi.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeBoard, mapObject, press, renderState } from '../../../testing/pixi-board';
+import { hexCentre, hexCorners } from '../../core/hexes';
 import { FogMask } from '../fog-mask';
 import { OVERHEAD_FADED_ALPHA } from '../object-alpha';
 import type { Viewer } from './board-context';
@@ -177,6 +178,28 @@ describe('ObjectLayer', () => {
     const { objects } = layer({ isGm: false, selectedId: 'crate' });
     objects.sync(renderState({ objects: [crate], isGm: false }), null, null, null);
     expect(drawn(objects, 'crate').getChildByLabel(LOCK_BADGE_LABEL)).toBeNull();
+  });
+
+  it('lands an object snapped on a hex map in the middle of a hex, on a corner or on a side middle', () => {
+    const { objects, callbacks } = layer({ gridShape: 'HEX_POINTY' });
+    objects.sync(renderState({ objects: [chest] }), null, null, null);
+    const container = drawn(objects, 'chest');
+    const middle = hexCentre('HEX_POINTY', { q: 4, r: 3 });
+    const corner = hexCorners('HEX_POINTY', { q: 4, r: 3 })[0];
+
+    objects.startDrag('chest', container, press(420, 140));
+    objects.dragTo(new Point(middle.x + 4, middle.y - 3), true);
+    expect(container.position).toMatchObject({ x: Math.round(middle.x), y: Math.round(middle.y) });
+    objects.dragTo(new Point(corner.x - 3, corner.y + 2), true);
+    objects.endDrag();
+    expect(callbacks.moveObject).toHaveBeenLastCalledWith(
+      'chest',
+      Math.round(corner.x),
+      Math.round(corner.y),
+      45,
+      true,
+      'm1',
+    );
   });
 
   it('drags an object from where it was grabbed, sending where it is at most every 40 ms, and where it ends', () => {

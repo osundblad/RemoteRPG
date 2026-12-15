@@ -131,6 +131,13 @@ export function hexSnapPoint(shape: GridShape, x: number, y: number): HexPoint {
   return best!;
 }
 
+/** The point of a hex map's grid nearest (x, y): the middle, a corner or a side's middle of the hex it is in. */
+export function nearestHexPoint(shape: GridShape, x: number, y: number): HexPoint {
+  const middle = hexCentre(shape, hexAt(shape, x, y));
+  const edge = hexSnapPoint(shape, x, y);
+  return squaredTo(edge, x, y) < squaredTo(middle, x, y) ? edge : middle;
+}
+
 /**
  * A move of (dx, dy) on a hex map put on the nearest whole number of hex steps, so what is on the hexes' corners and
  * side middles stays on them.
