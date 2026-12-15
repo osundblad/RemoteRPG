@@ -54,6 +54,37 @@ public final class TokenSize {
     }
 
     /**
+     * Whether {@code test} holds for the middle of any square or hex of the footprint of a token of this size centred
+     * at ({@code x}, {@code y}) on a grid of {@code shape}: on hexes the middles of the hexes it would take where it
+     * would land ({@link Hexes#footprint}), moved along with it when it is not on them.
+     */
+    public static boolean anyCellCentre(GridShape shape, double x, double y, double size,
+                                        BiPredicate<Double, Double> test) {
+        if (!shape.hexes()) {
+            return anySquareCentre(x, y, size, test);
+        }
+        BoardPoint spot = Hexes.spot(shape, x, y, size);
+        for (Hexes.Hex hex : Hexes.footprint(shape, x, y, size)) {
+            BoardPoint middle = Hexes.centre(shape, hex);
+            if (test.test(x + middle.x() - spot.x(), y + middle.y() - spot.y())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Where a token's centre goes when it changes size on a grid of {@code shape}: on squares its footprint's top left
+     * stays ({@link #resized(double, double, double)}); on hexes, whose footprints grow all round, its centre stays.
+     */
+    public static BoardPoint resized(GridShape shape, double x, double y, double from, double to) {
+        if (shape.hexes()) {
+            return new BoardPoint(x, y);
+        }
+        return new BoardPoint(resized(x, from, to), resized(y, from, to));
+    }
+
+    /**
      * Where a token's centre goes on one axis (x or y) when it changes size: its footprint's top left stays where it is,
      * so it grows to the right and down, and shrinking back puts it back where it was.
      */

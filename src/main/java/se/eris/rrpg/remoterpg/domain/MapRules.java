@@ -10,7 +10,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
  * <p>What is not an option stays a column of the map: its id and campaign (the database's keys and index), its name,
  * picture, size and origin, whether the players know it, its tab order, when it was made, its turn and its fight.
  *
- * @param showGrid            the square grid is drawn over the picture (default true)
+ * @param showGrid            the grid is drawn over the picture (default true)
  * @param imageScale          the picture's scale (default 1)
  * @param imageOffsetX        how far the picture is moved right, in board pixels (default 0)
  * @param imageOffsetY        how far the picture is moved down, in board pixels (default 0)
@@ -41,6 +41,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
  *                            ({@link CampaignRules#tokenSnap()}, from before each map had its own)
  * @param highestAbove        how far above the ground the PCs and NPCs may go, in squares (default 0)
  * @param deepestBelow        how far below the ground they may go, in squares (default 0)
+ * @param gridShape           whether the grid is squares or hexes (default {@link GridShape#SQUARES})
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX, Integer imageOffsetY,
@@ -49,11 +50,12 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
                        Boolean statesEnabled, Boolean stateTurnsGmOnly, PlacementArea pcArea,
                        PlacementArea npcArea, PlacementArea objectArea, Boolean dark, String ambientLight,
                        Integer ambientSight, Boolean bakedLighting, Boolean hatching, String hatchingColor,
-                       SquareScale scale, TokenSnap tokenSnap, Integer highestAbove, Integer deepestBelow) {
+                       SquareScale scale, TokenSnap tokenSnap, Integer highestAbove, Integer deepestBelow,
+                       GridShape gridShape) {
 
     /** A map's options before the GM changed any. */
     public static final MapRules DEFAULT = new MapRules(null, null, null, null, null, null, null, null, null, null,
-            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     public MapRules {
         showGrid = showGrid == null || showGrid;
@@ -76,6 +78,7 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
         hatching = hatching != null && hatching;
         highestAbove = highestAbove == null ? 0 : highestAbove;
         deepestBelow = deepestBelow == null ? 0 : deepestBelow;
+        gridShape = gridShape == null ? GridShape.SQUARES : gridShape;
     }
 
     /** The options of the map as it is now. */
@@ -85,7 +88,7 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
                 m.isAutoRecalculateFog(), m.getDefaultVisionRadius(), m.isTurnsEnabled(), m.isStatesEnabled(),
                 m.isStateTurnsGmOnly(), m.getPcArea(), m.getNpcArea(), m.getObjectArea(), m.isDark(),
                 m.getAmbientLight(), m.getAmbientSight(), m.isBakedLighting(), m.isHatching(), m.getHatchingColor(),
-                m.getScale(), m.getTokenSnap(), m.getHighestAbove(), m.getDeepestBelow());
+                m.getScale(), m.getTokenSnap(), m.getHighestAbove(), m.getDeepestBelow(), m.getGridShape());
     }
 
     /** Gives the map these options. */
@@ -116,5 +119,6 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
         m.setTokenSnap(tokenSnap);
         m.setHighestAbove(highestAbove);
         m.setDeepestBelow(deepestBelow);
+        m.setGridShape(gridShape);
     }
 }

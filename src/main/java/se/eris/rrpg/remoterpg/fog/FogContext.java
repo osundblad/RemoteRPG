@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.fog;
 
+import se.eris.rrpg.remoterpg.domain.GridShape;
 import se.eris.rrpg.remoterpg.domain.TokenSize;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
@@ -15,12 +16,14 @@ import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 /**
  * What the players are allowed to know about a session: the visible and explored bitmaps, the parts of walls the PCs
  * have looked at and their exact fields of vision (Base64 encoded {@link Sights}; on a dark map those of what is lit
- * apart, else null), or nothing at all when fog of war is off (then they may see everything).
+ * apart, else null), or nothing at all when fog of war is off (then they may see everything). {@code shape} is the
+ * map's grid, whose squares or hexes a token's footprint is in.
  */
 public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, SeenWalls seenWalls, String sight,
-                         String litSight) {
+                         String litSight, GridShape shape) {
 
-    private static final FogContext DISABLED = new FogContext(false, null, null, SeenWalls.none(), "", null);
+    private static final FogContext DISABLED = new FogContext(false, null, null, SeenWalls.none(), "", null,
+            GridShape.SQUARES);
 
     public static FogContext disabled() {
         return DISABLED;
@@ -28,14 +31,14 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
 
     /**
      * PC tokens are always known to the players. NPC tokens only once the GM has revealed them, and with fog of war
-     * on only while the centre of a square of their footprint (see {@link TokenSize}) is in the visible area: for a
-     * token of one square, its own centre.
+     * on only while the middle of a square or hex of their footprint (see {@link TokenSize#anyCellCentre}) is in the
+     * visible area: for a token of one square or hex, its own centre.
      */
     public boolean tokenVisible(TokenType type, boolean revealed, double x, double y, double size) {
         if (type == TokenType.PC) {
             return true;
         }
-        return revealed && (!enabled || TokenSize.anySquareCentre(x, y, size, visible::at));
+        return revealed && (!enabled || TokenSize.anyCellCentre(shape, x, y, size, visible::at));
     }
 
     /**
