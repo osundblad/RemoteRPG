@@ -81,6 +81,8 @@ public final class BoardValidation {
     static final int MAX_STATE_TURNS = 99;
 
     static final int MAX_VISION_RADIUS = 30;
+    /** How far above or below the ground a token may be, in squares: well past any flight a fight needs. */
+    static final int MAX_ELEVATION = 999;
     /** How far the weakest light reaches, in squares, and how bright the faintest is. */
     static final double MIN_LIGHT_RANGE = 0.5;
     static final double MIN_LIGHT_INTENSITY = 0.1;
@@ -378,6 +380,20 @@ public final class BoardValidation {
         if (!Double.isFinite(value) || Math.abs(value) > MAX_COORDINATE) {
             throw Errors.badRequest("Coordinate out of range");
         }
+    }
+
+    /** Refuses a height above or below the ground of more than {@link #MAX_ELEVATION} squares. */
+    static int elevation(int squares) {
+        if (squares < -MAX_ELEVATION || squares > MAX_ELEVATION) {
+            throw Errors.badRequest("Above the ground must be between -" + MAX_ELEVATION + " and " + MAX_ELEVATION
+                    + " squares");
+        }
+        return squares;
+    }
+
+    /** A height above the ground a measure or template sends: none is the ground, more is refused as above. */
+    static int elevationOrGround(Integer squares) {
+        return squares == null ? 0 : elevation(squares.intValue());
     }
 
     /** A token's size (see {@link TokenSize}): {@code orElse} when not given; refused when not one of the sizes. */

@@ -2,12 +2,15 @@ import { Container, Graphics, Point } from 'pixi.js';
 import type { SquareScale, TemplateShape, Token, Wall } from '../../core/models';
 import { sizeOf } from '../../core/token-size';
 import { BoardPoint, distanceLabel } from '../distances';
+import { riseText } from '../elevation';
 import { parseColor } from '../geometry';
 import { RenderScheduler } from '../render-scheduler';
 import {
   apexOf,
+  caughtAtHeights,
   LineOfFireCatch,
   lineOfFireCatch,
+  lineOfFireRise,
   Template,
   templateArea,
   TemplateRules,
@@ -364,7 +367,12 @@ export class TemplateLayer {
       {
         name: view.name,
         eye: eyeOf(mine, view, context.gm),
-        detail: lineOfFireText(caught, crossings.length, context.gm),
+        detail: [
+          riseText(lineOfFireRise(template, caught.target), context.square),
+          lineOfFireText(caught, crossings.length, context.gm),
+        ]
+          .filter(Boolean)
+          .join(' · '),
         close: view.ended && (mine || context.gm),
       },
     );
@@ -432,7 +440,14 @@ export class TemplateLayer {
       return {
         shape,
         catches: (tokens, originTokenId) =>
-          tokensTouched(shape, tokens, originTokenId, TOKEN_RADIUS),
+          caughtAtHeights(view.template, tokens, context.rules.diagonals, (at, standing) =>
+            tokensTouched(
+              at === view.template ? shape : templateShape(at, context.rules, GRID_SIZE),
+              standing,
+              originTokenId,
+              TOKEN_RADIUS,
+            ),
+          ),
       };
     }
     const area = templateArea(view.template, context.rules, GRID_SIZE);
@@ -442,7 +457,15 @@ export class TemplateLayer {
     fill.fill({ color, alpha: SQUARES_ALPHA });
     return {
       shape,
-      catches: (tokens, originTokenId) => tokensInside(area, tokens, originTokenId, GRID_SIZE),
+      catches: (tokens, originTokenId) =>
+        caughtAtHeights(view.template, tokens, context.rules.diagonals, (at, standing) =>
+          tokensInside(
+            at === view.template ? area : templateArea(at, context.rules, GRID_SIZE),
+            standing,
+            originTokenId,
+            GRID_SIZE,
+          ),
+        ),
     };
   }
 

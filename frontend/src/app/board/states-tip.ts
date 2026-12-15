@@ -44,6 +44,9 @@ export interface TipAnchor {
       @if (owner()) {
         <p class="owner">Controlled by {{ owner() }}</p>
       }
+      @if (height()) {
+        <p class="height">{{ height() }}</p>
+      }
       @if (light()) {
         <p class="light">Light: {{ light() }}</p>
       }
@@ -126,7 +129,8 @@ export interface TipAnchor {
       margin: 0;
       color: var(--muted);
     }
-    .light {
+    .light,
+    .height {
       margin: 0;
     }
     .description {
@@ -215,6 +219,8 @@ export class StatesTip {
   readonly label = input('');
   /** Who controls the token, said under the heading ("Controlled by Alice"); empty leaves it out. */
   readonly owner = input('');
+  /** How high it is, when off the ground ("40 ft above the ground (8 squares)"); '' on it. */
+  readonly height = input('');
   /** What the light it carries has left while the in-game time is kept ("8 min left", "burnt out"); '' for none. */
   readonly light = input('');
   /** The token's description (Markdown), shown formatted under the heading; null or blank leaves it out. */

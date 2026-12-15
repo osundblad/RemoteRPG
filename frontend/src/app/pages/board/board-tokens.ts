@@ -1,5 +1,6 @@
-import { inject, Injectable } from '@angular/core';
+import { DestroyRef, inject, Injectable } from '@angular/core';
 import { TokenMove } from '../../board/board-canvas';
+import { elevationOf, MAX_ELEVATION, steppedElevation } from '../../board/elevation';
 import { freeSpots, Spot } from '../../board/free-spots';
 import {
   areaSpots,
@@ -32,6 +33,9 @@ const LATELY_MS = 10_000;
 /** The most NPCs one add makes, as a range does. */
 export const MAX_COUNT = 50;
 
+/** How long after the last change of a PC/NPC's height (a key held, or pressed again) it goes to the server. */
+export const ELEVATION_SEND_MS = 400;
+
 /**
  * What the board page does to tokens: adds them (one per number of an NPC's range, in the map's PC or NPC area),
  * copies them from other maps, changes their names, colors and pictures, moves, turns and removes them, remembering
@@ -49,6 +53,21 @@ export class BoardTokens {
   private readonly view = lazyBoardView();
   /** The NPCs added lately, by map, which the map may not hold yet. */
   private lately: { mapId: string; name: string; at: number }[] = [];
+  /**
+   * The PCs and NPCs raised or lowered here whose new height has not been sent yet, by id: the map each is on, how high
+   * it was before and is to be, and the wait for the next change.
+   */
+  private readonly rising = new Map<
+    string,
+    { mapId: string; before: number; to: number; timer: ReturnType<typeof setTimeout> }
+  >();
+
+  constructor() {
+    // A height still waiting goes out when the board is left.
+    inject(DestroyRef).onDestroy(() =>
+      [...this.rising.keys()].forEach((id) => this.sendElevation(id)),
+    );
+  }
 
   /**
    * The GM may mark any PC or NPC as acted or in a state; a player only the ones they control. A GM viewing the board
@@ -279,6 +298,59 @@ export class BoardTokens {
   /** Reuses an already stored token image as the token's picture (no re-upload). */
   setTokenImage(tokenId: string, imageId: string): void {
     this.changeToken(tokenId, { imageId });
+  }
+
+  /**
+   * Raises a PC/NPC {@code by} squares, or lowers it (negative), as the keys do: down it stops at the ground, unless it
+   * is below it already (see {@link steppedElevation}).
+   */
+  stepElevation(token: Token, by: number): void {
+    const now = this.rising.get(token.id)?.to ?? elevationOf(token);
+    this.setElevation(token.id, steppedElevation(now, by));
+  }
+
+  /**
+   * Puts a PC/NPC this many squares above the ground (below it when negative). It shows here at once; the server gets
+   * it once no change has followed for {@link ELEVATION_SEND_MS}, so a key held or pressed again and again is one
+   * change, and one step for Ctrl+Z.
+   */
+  setElevation(tokenId: string, elevation: number): void {
+    const map = this.store.board()?.maps.find((m) => m.tokens.some((t) => t.id === tokenId));
+    const token = map?.tokens.find((t) => t.id === tokenId);
+    if (!map || !token) {
+      return;
+    }
+    const to = Math.max(-MAX_ELEVATION, Math.min(MAX_ELEVATION, Math.round(elevation)));
+    const waiting = this.rising.get(tokenId);
+    if (waiting) {
+      clearTimeout(waiting.timer);
+    }
+    this.rising.set(tokenId, {
+      mapId: map.id,
+      before: waiting?.before ?? elevationOf(token),
+      to,
+      timer: setTimeout(() => this.sendElevation(tokenId), ELEVATION_SEND_MS),
+    });
+    this.tokenCommands.showTokenElevation(tokenId, to, map.id);
+  }
+
+  /** Sends the height a PC/NPC was given here, unless it is back where it was, and keeps the step to undo it. */
+  private sendElevation(tokenId: string): void {
+    const waiting = this.rising.get(tokenId);
+    this.rising.delete(tokenId);
+    if (!waiting) {
+      return;
+    }
+    clearTimeout(waiting.timer);
+    const there = this.store
+      .board()
+      ?.maps.find((m) => m.id === waiting.mapId)
+      ?.tokens.some((t) => t.id === tokenId);
+    if (!there || waiting.to === waiting.before) {
+      return;
+    }
+    this.tokenCommands.setTokenElevation(tokenId, waiting.to, waiting.mapId);
+    this.undo.elevationChanged(waiting.mapId, tokenId, waiting.before);
   }
 
   /** A new size: the server keeps the top left of its footprint where it was, so it grows to the right and down. */

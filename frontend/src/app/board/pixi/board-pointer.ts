@@ -885,10 +885,18 @@ export class BoardPointer {
       return; // let right/middle button bubble up to the stage so the board can still be panned
     }
     this.callbacks.hoverToken(null, 0, 0, 0);
-    const view = this.tokens.views.get(id);
+    const pressed = this.tokens.views.get(id);
+    // Not the viewer's to move: one of theirs under it takes the press (a PC under a harpy flying over it), else the
+    // board pans as if the token were not there.
+    const view =
+      pressed && !this.tokens.canDrag(pressed.token)
+        ? this.tokens.movableUnder(e.global, id)
+        : pressed;
     if (!view || !this.tokens.canDrag(view.token)) {
-      return; // not the viewer's to move: the board pans as if the token were not there
+      return;
     }
+    id = view.token.id;
+    container = view.container;
     e.stopPropagation();
     if (e.ctrlKey || e.metaKey) {
       this.callbacks.selectToken(id);

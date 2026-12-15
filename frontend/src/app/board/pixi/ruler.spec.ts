@@ -64,6 +64,40 @@ describe('Ruler', () => {
     expect(ruler.starts()).toBe(1);
   });
 
+  it('sends how high its ends are, from a PC/NPC off the ground, the ground elsewhere', () => {
+    // A harpy 4 squares up at (385, 35), over a goblin on the ground in the same square; an ogre 2 squares tall.
+    const { ruler, sent, layer } = setup({
+      tokens: [
+        token({ id: 'goblin', x: 385, y: 35 }),
+        token({ id: 'harpy', x: 385, y: 35, elevation: 4 }),
+        token({ id: 'ogre', x: 105, y: 105, size: 2, elevation: 0 }),
+      ],
+    });
+
+    ruler.start({ x: 10, y: 20 }, false);
+    ruler.follow({ x: 390, y: 30 }, false);
+    expect(layer.get(MY_MEASURE)?.line).toEqual({
+      fromX: 35,
+      fromY: 35,
+      toX: 385,
+      toY: 35,
+      fromElevation: 0,
+      toElevation: 4,
+    });
+
+    // From the ogre's head (its second square up) to the harpy.
+    ruler.end();
+    ruler.start({ x: 105, y: 105 }, false);
+    vi.advanceTimersByTime(DRAG_SEND_INTERVAL_MS);
+    ruler.follow({ x: 390, y: 30 }, false);
+    expect(sent).toHaveBeenLastCalledWith(
+      'm1',
+      expect.objectContaining({ fromElevation: 1, toElevation: 4 }),
+      false,
+      false,
+    );
+  });
+
   it("goes to a token's square, the one nearest the other end for a token on a corner, and anywhere with Alt", () => {
     // The orc stands on a corner (Half grid), between four squares.
     const { ruler, layer } = setup();

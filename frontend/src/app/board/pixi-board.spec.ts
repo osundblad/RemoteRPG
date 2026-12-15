@@ -378,6 +378,28 @@ describe('PixiBoard', () => {
     expect(callbacks.moveToken).toHaveBeenLastCalledWith('orc', 240, 260, 0, true, 'm1');
   });
 
+  it('gives a press on a token a player may not move to their own PC under it, else pans', async () => {
+    const { board, app, callbacks, naturalSize } = await makeBoard();
+    const hero = { ...orc, id: 'hero', type: 'PC' as const, ownerParticipantId: 'p1' };
+    const harpy = { ...orc, id: 'harpy', elevation: 4 };
+    board.render(renderState({ isGm: false, myParticipantId: 'p1', tokens: [hero, harpy] }));
+    naturalSize();
+    const harpyDisc = tokensOf(board).views.get('harpy')!.container;
+
+    harpyDisc.emit('pointerdown', pointer(140, 210));
+    app.stage.emit('globalpointermove', pointer(210, 210));
+    app.stage.emit('pointerup', pointer(210, 210));
+    expect(callbacks.selectToken).toHaveBeenCalledWith('hero');
+    expect(callbacks.moveToken).toHaveBeenLastCalledWith('hero', 210, 210, 0, true, 'm1');
+
+    // The harpy alone: the board pans.
+    board.render(renderState({ isGm: false, myParticipantId: 'p1', tokens: [harpy] }));
+    callbacks.moveToken.mockClear();
+    harpyDisc.emit('pointerdown', pointer(140, 210));
+    app.stage.emit('pointerup', pointer(140, 210));
+    expect(callbacks.moveToken).not.toHaveBeenCalled();
+  });
+
   it('pings where a press is held still, dropping the drag, unless that is turned off', async () => {
     const { board, callbacks, app, naturalSize } = await makeBoard();
     board.render(renderState({ tokens: [orc] }));

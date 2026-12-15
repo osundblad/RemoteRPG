@@ -1,4 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { elevationDescription, elevationOf } from '../elevation';
 import { CHOICE_HINT, DifficultyRings, ringPoint } from '../difficulty-ring';
 import { FileButton } from '../../ui/file-button';
 import {
@@ -272,6 +273,7 @@ const NPC_FILTER_TEXTS: Readonly<
         [resources]="tip.resources"
         [label]="tip.label"
         [owner]="tip.owner"
+        [height]="tip.height"
         [light]="tip.light"
         [description]="tip.description"
         [anchor]="tip.anchor"
@@ -1228,6 +1230,7 @@ export class TokenList {
       resources: token.resources ?? [],
       label: token.label,
       owner: controllerName(token, this.participants()),
+      height: elevationDescription(elevationOf(token), this.actions.square()) ?? '',
       light: this.dark() ? (lightState(token.light, this.timeNow()) ?? '') : '',
       description: token.description,
       anchor: hover.anchor,

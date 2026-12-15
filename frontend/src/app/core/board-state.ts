@@ -454,6 +454,19 @@ export function withTokenPosition(
   }));
 }
 
+/** Optimistic local update of how high a token is above the ground, in squares: changed here, before the server says so. */
+export function withTokenElevation(
+  state: BoardState,
+  mapId: string,
+  tokenId: string,
+  elevation: number,
+): BoardState {
+  return withMap(state, mapId, (m) => ({
+    ...m,
+    tokens: m.tokens.map((t) => (t.id === tokenId ? { ...t, elevation } : t)),
+  }));
+}
+
 /** Optimistic local update of an object's position and rotation: where a drag or turn ended, or one undone. */
 export function withObjectPlacement(
   state: BoardState,

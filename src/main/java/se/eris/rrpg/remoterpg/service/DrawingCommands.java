@@ -309,10 +309,12 @@ public class DrawingCommands {
         boolean shown = !actor.isGm() || cmd.isShown();
         if (cmd.cleared()) {
             return BoardEvent.measured(mapId, new MeasureDto(actor.participantId(), null, null, null, null, true,
-                    shown));
+                    shown, 0, 0));
         }
         return BoardEvent.measured(mapId, new MeasureDto(actor.participantId(), coordinate(cmd.fromX()),
-                coordinate(cmd.fromY()), coordinate(cmd.toX()), coordinate(cmd.toY()), cmd.isEnded(), shown));
+                coordinate(cmd.fromY()), coordinate(cmd.toX()), coordinate(cmd.toY()), cmd.isEnded(), shown,
+                BoardValidation.elevationOrGround(cmd.fromElevation()),
+                BoardValidation.elevationOrGround(cmd.toElevation())));
     }
 
     /**
@@ -343,7 +345,9 @@ public class DrawingCommands {
         }
         return BoardEvent.templatePlaced(mapId, new TemplateDto(actor.participantId(), cmd.shape(),
                 coordinate(cmd.originX()), coordinate(cmd.originY()), originSize, cmd.originTokenId(),
-                coordinate(cmd.towardX()), coordinate(cmd.towardY()), round(size), cmd.isEnded(), shown, null));
+                coordinate(cmd.towardX()), coordinate(cmd.towardY()), round(size), cmd.isEnded(), shown, null,
+                BoardValidation.elevationOrGround(cmd.originElevation()),
+                BoardValidation.elevationOrGround(cmd.towardElevation())));
     }
 
     /**

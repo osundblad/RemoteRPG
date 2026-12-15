@@ -213,6 +213,9 @@ export interface MeasureLine {
   fromY: number;
   toX: number;
   toY: number;
+  /** How high its ends are above the ground, in squares (missing: the ground). */
+  fromElevation?: number;
+  toElevation?: number;
 }
 
 export interface RenderState {

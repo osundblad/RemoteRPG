@@ -190,6 +190,12 @@ export class BoardUndo {
         }
         return left.length > 0;
       }
+      case 'elevation':
+        if (!map?.tokens.some((t) => t.id === step.tokenId)) {
+          return false;
+        }
+        this.tokenCommands.setTokenElevation(step.tokenId, step.before, step.mapId);
+        return true;
       case 'floor-edit': {
         const now = map?.floors?.find((f) => f.id === step.floor.id);
         if (!now) {
@@ -351,6 +357,11 @@ export class BoardUndo {
     if (mapId && ids.length) {
       this.history.push({ kind: 'wall-move', mapId, ids: [...ids], dx, dy });
     }
+  }
+
+  /** A PC/NPC was raised or lowered from {@code before} squares above the ground: Ctrl+Z puts it back there. */
+  elevationChanged(mapId: string, tokenId: string, before: number): void {
+    this.history.push({ kind: 'elevation', mapId, tokenId, before });
   }
 
   /** A floor on the shown map was changed, from what it was: Ctrl+Z makes it that again. */

@@ -279,6 +279,8 @@ describe('SettingsPage', () => {
       'Hold to rotate objects',
       'Lock or unlock object',
       'Mark selected PC/NPC as acted',
+      'Raise the selected PC/NPC a square (Shift: 5)',
+      'Lower the selected PC/NPC a square (Shift: 5)',
       'Fight: end the turn (with Shift: back one turn, GM)',
       'Fight: hold the turn',
       'Update FoW',
@@ -300,6 +302,8 @@ describe('SettingsPage', () => {
       'Turn object right 15° (selected walls too; Shift: a quarter turn)',
       'Hold to rotate objects',
       'Mark selected PC/NPC as acted',
+      'Raise the selected PC/NPC a square (Shift: 5)',
+      'Lower the selected PC/NPC a square (Shift: 5)',
       'Fight: end the turn (with Shift: back one turn, GM)',
       'Fight: hold the turn',
     ]);
@@ -318,6 +322,14 @@ describe('SettingsPage', () => {
     key.click();
     key.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', bubbles: true }));
     expect(settings.shortcuts().move).toBe('q');
+
+    // Page Up and Page Down too, but no other named key.
+    key.click();
+    key.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    key.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true }));
+    fixture.detectChanges();
+    expect(settings.shortcuts().move).toBe('pagedown');
+    expect(key.textContent?.trim()).toBe('Page Down');
   });
 
   it('puts the draw palette, pencil width, eraser colors, wall palette and door thickness on the draw tab', () => {

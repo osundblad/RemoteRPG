@@ -544,6 +544,7 @@ interface SheetSource {
         [resources]="tip.resources"
         [label]="tip.label"
         [owner]="tip.owner"
+        [height]="tip.height"
         [light]="tip.light"
         [anchor]="tip.anchor"
       />

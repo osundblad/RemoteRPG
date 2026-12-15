@@ -65,6 +65,17 @@ export function setupBoardCommands() {
     importObjects: vi.fn(() => Promise.resolve(1)),
     removeToken: vi.fn(),
     updateToken: vi.fn(),
+    // Shown here at once, as the store does.
+    showTokenElevation: vi.fn((tokenId: string, elevation: number, mapId: string) =>
+      maps.update((all) =>
+        all.map((m) =>
+          m.id === mapId
+            ? { ...m, tokens: m.tokens.map((t) => (t.id === tokenId ? { ...t, elevation } : t)) }
+            : m,
+        ),
+      ),
+    ),
+    setTokenElevation: vi.fn(),
     updateObject: vi.fn(),
     eraseAlong: vi.fn(),
     eraseWallParts: vi.fn(),
@@ -99,6 +110,7 @@ export function setupBoardCommands() {
     strokesStyled: vi.fn(),
     strokesMoved: vi.fn(),
     strokesPlaced: vi.fn(),
+    elevationChanged: vi.fn(),
   };
   TestBed.configureTestingModule({
     providers: [

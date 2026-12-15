@@ -151,6 +151,31 @@ describe('TemplateTool', () => {
     expect(sent).toHaveBeenCalledTimes(2);
   });
 
+  it('sends how high the PC/NPC it starts from and a line of fire’s target are, when off the ground', () => {
+    const { tool, sent } = setup({
+      tokens: [
+        token({ id: 'orc', x: 175, y: 245, elevation: 2 }),
+        token({ id: 'harpy', x: 455, y: 245, elevation: 6 }),
+      ],
+    });
+
+    tool.start('CIRCLE', { x: 175, y: 245 }, false);
+    expect(sent.mock.lastCall?.[1]).toMatchObject({ originTokenId: 'orc', originElevation: 2 });
+    expect(sent.mock.lastCall?.[1]).not.toHaveProperty('towardElevation');
+    tool.end();
+
+    tool.start('LINE_OF_FIRE', { x: 175, y: 245 }, false);
+    vi.advanceTimersByTime(DRAG_SEND_INTERVAL_MS);
+    tool.follow({ x: 460, y: 240 }, false);
+    // Four squares across and four up: four as each diagonal counts 1.
+    expect(sent.mock.lastCall?.[1]).toMatchObject({
+      originElevation: 2,
+      towardX: 455,
+      towardElevation: 6,
+      size: 4,
+    });
+  });
+
   it('stays once let go of, said again every few seconds, until the next one takes its place', () => {
     const { tool, layer, sent } = setup();
     tool.start('CONE', { x: 70, y: 105 }, false);

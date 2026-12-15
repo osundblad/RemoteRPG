@@ -60,6 +60,7 @@ import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.FloorDto;
 import se.eris.rrpg.remoterpg.dto.NoteDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.SetTokenElevationCommand;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
@@ -729,6 +730,43 @@ class ArchiveTests {
         assertThat(board(snapshots, newGm, imported.sessionId()).tablesProjectIds()).isEmpty();
         assertThat(campaignCreatures.list(newGm, imported.sessionId()))
                 .extracting(CreatureDto::name, CreatureDto::form).containsExactly(tuple("Orch", ""));
+    }
+
+    @Test
+    void tokensComeBackAsHighAboveTheGround_andThoseFromArchivesMadeBeforeOnTheGround() throws IOException {
+        UUID harpy = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Harpy", null, 70,
+                70, "#777777", null, null, null, null)).token().id();
+        tokenCommands.setElevation(gm, sessionId, mapId, new SetTokenElevationCommand(harpy, 6));
+        tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Worm", null, 35, 35,
+                "#777777", null, null, null, null)).token();
+        byte[] archive = export(sessionId);
+        byte[] before = rewrite(archive, campaign -> {
+            campaign.get("maps").forEach(map -> map.get("tokens")
+                    .forEach(token -> ((ObjectNode) token).remove("elevation")));
+            return campaign;
+        });
+
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
+        SessionInfo older = importArchive(new ByteArrayInputStream(before));
+
+        assertThat(board(snapshots, new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM),
+                imported.sessionId()).maps().getFirst().tokens()).extracting(TokenDto::label, TokenDto::elevation)
+                .containsExactlyInAnyOrder(tuple("Harpy", 6), tuple("Worm", 0));
+        assertThat(board(snapshots, new ParticipantPrincipal(older.participantId(), older.sessionId(), Role.GM),
+                older.sessionId()).maps().getFirst().tokens()).extracting(TokenDto::elevation).containsOnly(0);
+    }
+
+    @Test
+    void aTokenFurtherFromTheGroundThanAllowedIsRefused() throws IOException {
+        tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Harpy", null, 70, 70,
+                "#777777", null, null, null, null));
+        byte[] archive = rewrite(export(sessionId), campaign -> {
+            campaign.get("maps").forEach(map -> map.get("tokens")
+                    .forEach(token -> ((ObjectNode) token).put("elevation", 5000)));
+            return campaign;
+        });
+
+        refused(() -> importArchive(new ByteArrayInputStream(archive)), HttpStatus.BAD_REQUEST, "Above the ground");
     }
 
     @Test
@@ -1457,7 +1495,8 @@ class ArchiveTests {
                         t.color(), null, t.imageId() == null ? null : nameId(imageNames.get(t.imageId())),
                         t.visionRadius(), t.revealed(), null, t.rotation(), t.acted(),
                         t.states().stream().map(s -> new TokenStateDto(none, s.turnsLeft())).toList(), List.of(), List.of(),
-                        t.darkSight(), t.light(), t.size(), List.of())).toList(),
+                        t.darkSight(), t.light(), t.size(), List.of(), t.elevation()))
+                        .toList(),
                 map.strokes().stream().map(s -> new StrokeDto(none, s.color(), s.width(), s.points(),
                         s.playerDrawn(), null)).toList(),
                 map.walls().stream().map(w -> new WallDto(none, w.x1(), w.y1(), w.x2(), w.y2(), w.kind(),

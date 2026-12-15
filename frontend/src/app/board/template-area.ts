@@ -9,6 +9,15 @@ import {
   SizedPoint,
   squaresBetween,
 } from './distances';
+import {
+  elevationOf,
+  endLevels,
+  heightOf,
+  levelGap,
+  levelsAt,
+  levelsOf,
+  nearestLevels,
+} from './elevation';
 import { distanceToSegment, Segment } from './geometry';
 
 /** The shapes in the order the Play section offers them: the line of fire first, used every round. */
@@ -53,6 +62,11 @@ export interface TemplateOrigin extends BoardPoint {
   size?: number;
   /** The token it starts from, which is never inside it. */
   tokenId?: string;
+  /**
+   * How high the token it starts from is above the ground, in squares; missing on the ground, as for a point. An area
+   * reaches as far above and below as across from there.
+   */
+  elevation?: number;
 }
 
 /** A square of the board, by column and row (the square from col·S to (col+1)·S across). */
@@ -78,6 +92,11 @@ export interface Template {
   toward: BoardPoint;
   /** Its radius (circle), length (cone, line, line of fire) or side (square), in squares. */
   size: number;
+  /**
+   * How high a line of fire's target is above the ground, in squares, as its placer saw it (they may see what others
+   * do not); missing without one (the ground).
+   */
+  towardElevation?: number;
 }
 
 /** The squares an area covers, and the point it is measured from. */
@@ -135,6 +154,7 @@ export function templateOrigin(
         y: nearest.y,
         size: footprintSquares(nearest.size ?? 1),
         ...(nearest.id ? { tokenId: nearest.id } : {}),
+        ...(nearest.elevation ? { elevation: nearest.elevation } : {}),
       };
     }
   }
@@ -587,7 +607,8 @@ function steps(
  * Where a line of fire from {@code origin} ends for a pointer at {@code pointer}, and how long it is: on the middle of
  * the PC or NPC under the pointer (one the placer sees, not the one it starts from), else on the middle of the square
  * under it, or with Alt on the pointer itself. Its length is what the ruler measures between the two, the campaign's
- * diagonals counting, at most {@link MAX_LINE_OF_FIRE_SQUARES}.
+ * diagonals counting, at most {@link MAX_LINE_OF_FIRE_SQUARES}, a target higher or lower than the shooter too; with it
+ * goes how high the target is ({@code towardElevation}; missing on the ground, as on a bare square).
  */
 export function lineOfFireTo(
   origin: TemplateOrigin,
@@ -597,7 +618,7 @@ export function lineOfFireTo(
   diagonals: Diagonals,
   radius: number,
   square: number,
-): { toward: BoardPoint; size: number } {
+): { toward: BoardPoint; size: number; towardElevation?: number } {
   const end = rulerEnd(
     pointer,
     tokens.filter((token) => !origin.tokenId || token.id !== origin.tokenId),
@@ -609,12 +630,17 @@ export function lineOfFireTo(
     y: origin.y,
     free,
     ...(origin.size ? { size: origin.size } : {}),
+    ...(origin.elevation !== undefined ? { elevation: origin.elevation } : {}),
   };
   const [from, to] = placeEnds(start, end, square);
+  const [fromLevel, toLevel] = nearestLevels(endLevels(start), endLevels(end));
   // A token's middle as it is; any other end on the middle of its square, as the ruler counts it.
   const toward = end.size === undefined ? to : { x: end.x, y: end.y };
-  const size = Math.min(MAX_LINE_OF_FIRE_SQUARES, measureSquares(from, to, diagonals, square));
-  return { toward, size };
+  const size = Math.min(
+    MAX_LINE_OF_FIRE_SQUARES,
+    measureSquares(from, to, diagonals, square, toLevel - fromLevel),
+  );
+  return end.elevation ? { toward, size, towardElevation: end.elevation } : { toward, size };
 }
 
 /** Whom a line of fire catches: the PC or NPC it ends on, and those in the way. */
@@ -627,9 +653,11 @@ export interface LineOfFireCatch<T> {
  * Whom a line of fire catches of the PCs and NPCs shown ({@code radius} the disc of a token of one square): its
  * target, the one whose disc its end lies on (the nearest middle of several), and those in the way, whose discs it
  * touches between its ends. The one it starts from never counts, and neither do those standing where it starts or ends
- * (a rider on a mount, a swarm round its target), whose discs hold one of its ends.
+ * (a rider on a mount, a swarm round its target), whose discs hold one of its ends. Up and down, the line runs from the
+ * middle of the shooter's height to the middle of its target's (the ground at a bare end), and a PC or NPC is in the way
+ * only where the line passes its disc within its height: an arrow at a harpy flies over the fighter in between.
  */
-export function lineOfFireCatch<T extends Pick<Token, 'id' | 'x' | 'y' | 'size'>>(
+export function lineOfFireCatch<T extends Pick<Token, 'id' | 'x' | 'y' | 'size' | 'elevation'>>(
   template: Template,
   tokens: readonly T[],
   radius: number,
@@ -640,24 +668,146 @@ export function lineOfFireCatch<T extends Pick<Token, 'id' | 'x' | 'y' | 'size'>
   const reach = (token: T) => radius * sizeOf(token);
   const holds = (token: T, point: BoardPoint) =>
     Math.hypot(token.x - point.x, token.y - point.y) <= reach(token) + EPS;
+  const aimedAt = template.towardElevation;
+  const nearer = (token: T, than: T) => {
+    const distance = Math.hypot(token.x - to.x, token.y - to.y);
+    const thanDistance = Math.hypot(than.x - to.x, than.y - to.y);
+    // Of two as near (a harpy over a goblin), the one as high as its placer aimed.
+    return (
+      distance < thanDistance ||
+      (distance === thanDistance &&
+        (token.elevation ?? 0) === aimedAt &&
+        (than.elevation ?? 0) !== aimedAt)
+    );
+  };
   let target: T | null = null;
   for (const token of others) {
-    if (
-      holds(token, to) &&
-      (!target ||
-        Math.hypot(token.x - to.x, token.y - to.y) < Math.hypot(target.x - to.x, target.y - to.y))
-    ) {
+    if (holds(token, to) && (!target || nearer(token, target))) {
       target = token;
     }
   }
+  const startHeight = from.size
+    ? (from.elevation ?? 0) + heightOf(from.size) / 2
+    : (from.elevation ?? 0);
+  const endHeight = target
+    ? (aimedAt ?? elevationOf(target)) + heightOf(target.size) / 2
+    : (aimedAt ?? 0);
   const inTheWay = others.filter(
     (token) =>
       token !== target &&
       !holds(token, from) &&
       !holds(token, to) &&
-      distanceToSegment(token.x, token.y, from.x, from.y, to.x, to.y) < reach(token),
+      distanceToSegment(token.x, token.y, from.x, from.y, to.x, to.y) < reach(token) &&
+      passesWithin(token, from, to, reach(token), startHeight, endHeight),
   );
   return { target, inTheWay };
+}
+
+/**
+ * How much higher (lower when negative) a line of fire's end is than its start, in squares, as the ruler counts it:
+ * between the levels of the shooter and the target nearest each other; from or to a bare square, the ground.
+ */
+export function lineOfFireRise(
+  template: Template,
+  target: Pick<Token, 'size' | 'elevation'> | null,
+): number {
+  const end = target
+    ? { elevation: template.towardElevation ?? elevationOf(target), levels: levelsOf(target.size) }
+    : { elevation: template.towardElevation ?? 0, levels: 1 };
+  const [from, to] = nearestLevels(endLevels(template.origin), end);
+  return to - from;
+}
+
+/**
+ * Whether a line from {@code from}, {@code startHeight} squares up, to {@code to}, {@code endHeight} up, is within the
+ * height of a PC or NPC (from its height above the ground, as tall as it is wide) where it passes over its disc
+ * ({@code reach} pixels round its middle).
+ */
+function passesWithin(
+  token: Pick<Token, 'x' | 'y' | 'size' | 'elevation'>,
+  from: BoardPoint,
+  to: BoardPoint,
+  reach: number,
+  startHeight: number,
+  endHeight: number,
+): boolean {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const length2 = dx * dx + dy * dy;
+  // Where along the line (0 at its start, 1 at its end) it is within the disc: a quadratic's roots.
+  let enters = 0;
+  let leaves = 1;
+  if (length2 > EPS) {
+    const fx = from.x - token.x;
+    const fy = from.y - token.y;
+    const b = (fx * dx + fy * dy) / length2;
+    const c = (fx * fx + fy * fy - reach * reach) / length2;
+    const root = Math.sqrt(Math.max(0, b * b - c));
+    enters = Math.max(0, -b - root);
+    leaves = Math.min(1, -b + root);
+  }
+  const heightAt = (t: number) => startHeight + (endHeight - startHeight) * t;
+  const low = Math.min(heightAt(enters), heightAt(leaves));
+  const high = Math.max(heightAt(enters), heightAt(leaves));
+  const bottom = elevationOf(token);
+  const top = bottom + heightOf(token.size);
+  return high >= bottom - EPS && low <= top + EPS;
+}
+
+/**
+ * Whom an area catches, up and down too: it reaches as far above and below the levels it starts from (those of the PC
+ * or NPC it was pressed on, or the ground) as it reaches across: a cone, line area or square as high as it is long; a
+ * circle is a ball, as wide at each height as the ruler allows there, so its whole radius at its own height and less
+ * further up or down (under "each counts 1", as the ruler counts, the same all the way). {@code flat} says whom an area
+ * catches on the ground, as drawn; it is asked once for each height the PCs and NPCs stand at.
+ */
+export function caughtAtHeights<T extends Pick<Token, 'size' | 'elevation'>>(
+  template: Template,
+  tokens: readonly T[],
+  diagonals: Diagonals,
+  flat: (template: Template, tokens: readonly T[]) => T[],
+): T[] {
+  const from = endLevels(template.origin);
+  const byGap = new Map<number, T[]>();
+  for (const token of tokens) {
+    const gap = levelGap(from, levelsAt(token));
+    byGap.set(gap, [...(byGap.get(gap) ?? []), token]);
+  }
+  const caught = new Set<T>();
+  for (const [gap, standing] of byGap) {
+    const reach = gap === 0 ? template.size : widthAtHeight(template, gap, diagonals);
+    if (reach === null) {
+      continue;
+    }
+    for (const token of flat(
+      reach === template.size ? template : { ...template, size: reach },
+      standing,
+    )) {
+      caught.add(token);
+    }
+  }
+  return tokens.filter((token) => caught.has(token));
+}
+
+/**
+ * How far across an area reaches {@code gap} squares above or below where it starts, in squares; null when it does
+ * not reach that high. A circle narrows as a ball does, the way the ruler counts; the other shapes reach as high as
+ * their size, as wide all the way.
+ */
+function widthAtHeight(template: Template, gap: number, diagonals: Diagonals): number | null {
+  if (gap > template.size) {
+    return null;
+  }
+  if (template.shape !== 'CIRCLE') {
+    return template.size;
+  }
+  // The widest whole tenth of a square across that the ruler counts within the radius together with the gap.
+  for (let tenths = Math.round(template.size * 10); tenths > 0; tenths--) {
+    if (squaresBetween(tenths / 10, 0, diagonals, gap) <= template.size + EPS) {
+      return tenths / 10;
+    }
+  }
+  return null;
 }
 
 /**

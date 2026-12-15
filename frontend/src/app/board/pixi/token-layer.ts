@@ -13,6 +13,8 @@ import { Token } from '../../core/models';
 import type { MoveDistances } from '../../core/settings.service';
 import { footprintCentres, footprintSquares, sizeOf } from '../../core/token-size';
 import { IconName, iconSvg } from '../../ui/icons';
+import type { SquareScale } from '../../core/models/distances';
+import { elevationMark, elevationOf } from '../elevation';
 import { FogMask } from '../fog-mask';
 import { initials, parseColor, tokenDrop } from '../geometry';
 import { badgeIcon, badgesSignature, TokenBadge, tokenBadges } from '../state-badges';
@@ -79,6 +81,13 @@ const STATE_BADGE_STEP = 40;
 const MIN_BADGE_RING = 21;
 /** How far below a token's rim its name starts, in board pixels. */
 const NAME_GAP = 4;
+/**
+ * The line under the name of a PC/NPC off the ground ("↑ 40 ft", "↓ 3 m"): a little smaller than the name, sky blue
+ * above the ground and earth brown below it, with the names' dark outline.
+ */
+const HEIGHT_FONT_SIZE = TOKEN_NAME_FONT_SIZE - 2;
+const ABOVE_COLOR = 0x7dd3fc;
+const BELOW_COLOR = 0xd9a066;
 /** The initials on a token of one square; smaller on a ½ token, larger on bigger ones up to twice this. */
 const INITIALS_FONT_SIZE = 20;
 
@@ -99,6 +108,8 @@ export interface TokenView {
    * more important token's name (see {@link TokenLayer.arrangeNames}).
    */
   name: Text;
+  /** How high it is above the ground, under its name and shown with it; empty (and left out) on the ground. */
+  height: Text;
   /** The tick shown while the token has acted this turn. */
   actedBadge: Graphics;
   /** The amber flame shown while the light it carries is in its last ten minutes (on a dark map). */
@@ -193,6 +204,8 @@ export class TokenLayer {
   private hoveredId: string | null = null;
   /** The badge under the pointer, and its token. */
   private hoveredBadge: { id: string; key: string } | null = null;
+  /** How long a square is, for how high a token is: from the last state shown. */
+  private square: SquareScale | null = null;
 
   /**
    * Shows the tokens of the state. The one being dragged or turned ({@code turningId}) keeps where the pointer put
@@ -200,6 +213,7 @@ export class TokenLayer {
    */
   sync(state: RenderState, fog: FogMask | null, turningId: string | null): void {
     const seen = new Set<string>();
+    this.square = state.square;
     const turn = new Set(state.turnTokenIds ?? []);
     const next = new Set(state.nextTokenIds ?? []);
     for (const token of state.tokens) {
@@ -209,11 +223,13 @@ export class TokenLayer {
       if (!view || view.signature !== signature) {
         view?.container.destroy({ children: true });
         view?.name.destroy();
+        view?.height.destroy();
         view = this.createView(token, signature, state);
         this.views.set(token.id, view);
         this.layer.addChild(view.container);
       }
       view.token = token;
+      this.showHeight(view);
       // The game master sees every token, but dims the ones the players cannot see: as the server tells, those of
       // which not the centre of a single square of their footprint is in view.
       view.container.alpha =
@@ -258,6 +274,7 @@ export class TokenLayer {
       if (!seen.has(id)) {
         view.container.destroy({ children: true });
         view.name.destroy();
+        view.height.destroy();
         this.views.delete(id);
         if (this.drag?.id === id || turningId === id) {
           this.drag = null;
@@ -276,14 +293,28 @@ export class TokenLayer {
   /** Sizes the token names for the zoom, so they stay readable when zoomed out. */
   fitNames(): void {
     const scale = tokenNameScale(this.board.view.scale);
-    this.views.forEach((view) => view.name.scale.set(scale));
+    this.views.forEach((view) => {
+      view.name.scale.set(scale);
+      view.height.scale.set(scale);
+    });
     this.arrangeNames();
+  }
+
+  /** Writes how high a token is under its name, in the map's unit, tinted up or down; nothing on the ground. */
+  private showHeight(view: TokenView): void {
+    const elevation = elevationOf(view.token);
+    const text = (this.square && elevationMark(elevation, this.square)) ?? '';
+    if (view.height.text !== text) {
+      view.height.text = text;
+      view.height.style.fill = elevation < 0 ? BELOW_COLOR : ABOVE_COLOR;
+    }
   }
 
   /**
    * Shows the names that do not run into each other and leaves out the rest, the more important first: the token
-   * dragged, the selected one, the one under the pointer, then the PCs, then the NPCs, each in the order they were
-   * added. Done again whenever the names change size or tokens move.
+   * dragged, the selected one, the one under the pointer, then those off the ground (whose height the line under the
+   * name tells), then the PCs, then the NPCs, each in the order they were added. A name's box takes in that line.
+   * Done again whenever the names change size or tokens move.
    */
   arrangeNames(): void {
     const { selectedId } = this.board.viewer;
@@ -298,20 +329,23 @@ export class TokenLayer {
       if (id === this.hoveredId) {
         return 2;
       }
-      return view.token.type === 'PC' ? 3 : 4;
+      if (elevationOf(view.token) !== 0) {
+        return 3;
+      }
+      return view.token.type === 'PC' ? 4 : 5;
     };
     // Sorting keeps the order of equals: the order the tokens were added in.
     const views = [...this.views.values()].sort((a, b) => rank(a) - rank(b));
     const boxes: NameBox[] = views.map((view) => {
       const { x, y } = view.container.position;
       const top = y + view.radius + NAME_GAP;
-      const half = view.name.width / 2;
+      const half = Math.max(view.name.width, view.height.text ? view.height.width : 0) / 2;
       return {
         id: view.token.id,
         left: x - half,
         top,
         right: x + half,
-        bottom: top + view.name.height,
+        bottom: top + nameHeight(view) + (view.height.text ? view.height.height : 0),
       };
     });
     const { shown, faded } = arrangeNames(boxes);
@@ -325,6 +359,11 @@ export class TokenLayer {
       // Dimmed along with its token (the GM's NPCs the players cannot see).
       name.alpha = container.alpha * (shown.has(id) ? 1 : fadedNameOpacity);
       name.zIndex = shown.has(id) ? 1 : 0;
+      const { height } = view;
+      height.position.set(name.x, name.y + nameHeight(view));
+      height.visible = name.visible && height.text !== '';
+      height.alpha = name.alpha;
+      height.zIndex = name.zIndex;
     });
   }
 
@@ -340,8 +379,8 @@ export class TokenLayer {
 
   /**
    * Draws the selected token ({@code selectedId}) and its name in {@link front}, over the other tokens and their names,
-   * and the one being dragged over it in turn; a token no longer either goes back to the top of the others. The others
-   * keep the order they were added in.
+   * and the one being dragged over it in turn; a token no longer either goes back to the top of the others as high
+   * above the ground. The others are drawn the higher over the lower, those as high in the order they were added.
    */
   private raise(selectedId: string | null): void {
     const raised = [selectedId, this.drag?.id ?? null]
@@ -350,13 +389,50 @@ export class TokenLayer {
     for (const view of this.views.values()) {
       if (!raised.includes(view) && view.container.parent === this.front) {
         this.layer.addChild(view.container);
-        this.names.addChild(view.name);
+        this.names.addChild(view.name, view.height);
       }
     }
-    const order = raised.flatMap((view) => [view.container, view.name]);
+    const order = raised.flatMap((view) => [view.container, view.name, view.height]);
     if (order.some((child, i) => this.front.children[i] !== child)) {
       this.front.addChild(...order);
     }
+    this.stackByHeight();
+  }
+
+  /**
+   * Puts the tokens of {@link layer} in the order they are drawn in: the lower first, those as high in the order they
+   * are in now. Not by their zIndex, which would make {@link front} sort its own as well.
+   */
+  private stackByHeight(): void {
+    const heights = new Map<Container, number>();
+    this.views.forEach((view) => heights.set(view.container, elevationOf(view.token)));
+    const children = this.layer.children;
+    // Sorting keeps the order of equals.
+    const stacked = [...children].sort((a, b) => (heights.get(a) ?? 0) - (heights.get(b) ?? 0));
+    if (stacked.some((child, i) => children[i] !== child)) {
+      this.layer.addChild(...stacked);
+    }
+  }
+
+  /**
+   * The token the viewer may move whose disc is under {@code global} (a point on the screen), other than
+   * {@code exceptId}: the one drawn on top of several. A press on a token the viewer may not move goes on to it, so a
+   * player can still take their PC from under a harpy flying over it.
+   */
+  movableUnder(global: Point, exceptId: string): TokenView | null {
+    const drawnOrder = [...this.layer.children, ...this.front.children];
+    const byContainer = new Map([...this.views.values()].map((view) => [view.container, view]));
+    for (let i = drawnOrder.length - 1; i >= 0; i--) {
+      const view = byContainer.get(drawnOrder[i] as Container);
+      if (!view || view.token.id === exceptId || !this.canDrag(view.token)) {
+        continue;
+      }
+      const local = view.container.toLocal(global);
+      if (Math.hypot(local.x, local.y) <= view.radius) {
+        return view;
+      }
+    }
+    return null;
   }
 
   /** Makes every token take the pointer or not, for the tool now in hand. */
@@ -704,7 +780,19 @@ export class TokenLayer {
     });
     name.anchor.set(0.5, 0);
     name.scale.set(tokenNameScale(this.board.view.scale));
-    this.names.addChild(name); // placed under the token by arrangeNames
+    const height = new Text({
+      text: '',
+      style: {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: HEIGHT_FONT_SIZE,
+        fontWeight: '700',
+        fill: ABOVE_COLOR,
+        stroke: { color: 0x000000, width: 4 },
+      },
+    });
+    height.anchor.set(0.5, 0);
+    height.scale.set(tokenNameScale(this.board.view.scale));
+    this.names.addChild(name, height); // placed under the token by arrangeNames
 
     const selection = markUi(
       new Graphics().circle(0, 0, radius + 6).stroke({ width: 3, color: SELECTION_COLOR }),
@@ -786,6 +874,7 @@ export class TokenLayer {
       face,
       pointer,
       name,
+      height,
       token,
       signature,
       selection,
@@ -949,4 +1038,9 @@ export class TokenLayer {
         ? 'crosshair'
         : 'grab';
   }
+}
+
+/** How tall a token's name is drawn, nothing for none (an empty text still measures a line). */
+function nameHeight(view: TokenView): number {
+  return view.name.text ? view.name.height : 0;
 }

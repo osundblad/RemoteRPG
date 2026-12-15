@@ -319,6 +319,24 @@ describe('TokenList', () => {
     expect(root.querySelector('app-states-tip')).toBeNull();
   });
 
+  it('tells in the tip how high a PC/NPC is, when off the ground', () => {
+    const tokens = [token('1', 'Harpy', 'NPC', { elevation: 6 }), token('2', 'Orc', 'NPC')];
+    const { fixture, root } = setup(tokens);
+    const height = (name: string) => {
+      const row = [...root.querySelectorAll<HTMLElement>('[role=listitem]')].find((r) =>
+        r.textContent?.includes(name),
+      )!;
+      row.dispatchEvent(new MouseEvent('mouseenter'));
+      fixture.detectChanges();
+      const shown = root.querySelector('app-states-tip .height')?.textContent?.trim() ?? null;
+      row.dispatchEvent(new MouseEvent('mouseleave'));
+      fixture.detectChanges();
+      return shown;
+    };
+    expect(height('Harpy')).toBe('9 m above the ground (6 squares)');
+    expect(height('Orc')).toBeNull();
+  });
+
   it('tells in the tip what a light that burns down has left, on a dark map while the time is kept', () => {
     const light = { range: 4, color: '#ffcc88', intensity: 1, shadows: true, lit: true };
     const tokens = [

@@ -27,6 +27,8 @@ export type UndoStep =
   /** Objects pasted here, to take away again. */
   | { kind: 'remove-objects'; mapId: string; ids: string[] }
   | { kind: 'floor-edit'; mapId: string; floor: Floor }
+  /** A PC/NPC raised or lowered (by keys held or pressed again and again, one step), with how high it was before. */
+  | { kind: 'elevation'; mapId: string; tokenId: string; before: number }
   /** Walls whose look was changed, as they looked before (an empty color: the default look). */
   | { kind: 'wall-style'; mapId: string; walls: WallStyleBefore[] }
   /** Walls put elsewhere (turned), with where each was before. */

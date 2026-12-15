@@ -221,5 +221,7 @@ describe('keyLabel', () => {
     expect(keyLabel(' ')).toBe('Space');
     expect(keyLabel('w')).toBe('W');
     expect(keyLabel('')).toBe('Unset');
+    expect(keyLabel('pageup')).toBe('Page Up');
+    expect(keyLabel('pagedown')).toBe('Page Down');
   });
 });

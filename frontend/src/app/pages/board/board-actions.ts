@@ -324,6 +324,11 @@ export class BoardActions {
     this.tokens.setTokenSize(tokenId, size);
   }
 
+  /** How high a PC/NPC is above the ground, in squares (below it when negative); Ctrl+Z puts it back. */
+  setTokenElevation(tokenId: string, elevation: number): void {
+    this.tokens.setElevation(tokenId, elevation);
+  }
+
   /** Uploads a picture file and makes it the token's picture. */
   setTokenPicture(tokenId: string, file: File): Promise<void> {
     return this.tokens.setTokenPicture(tokenId, file);

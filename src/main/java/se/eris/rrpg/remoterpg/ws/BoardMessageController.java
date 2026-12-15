@@ -102,6 +102,7 @@ import se.eris.rrpg.remoterpg.dto.RollCommand;
 import se.eris.rrpg.remoterpg.dto.SheetRollCommand;
 import se.eris.rrpg.remoterpg.dto.SetActedCommand;
 import se.eris.rrpg.remoterpg.dto.SetRoleCommand;
+import se.eris.rrpg.remoterpg.dto.SetTokenElevationCommand;
 import se.eris.rrpg.remoterpg.dto.SetTokenLightCommand;
 import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
 import se.eris.rrpg.remoterpg.dto.SetTurnCommand;
@@ -314,6 +315,12 @@ public class BoardMessageController {
     public void setTokenLight(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                               @Payload SetTokenLightCommand cmd, ParticipantPrincipal actor) {
         tokenCommands.setLight(actor, sessionId, mapId, cmd).forEach(publisher.to(sessionId));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/token/elevation")
+    public void setTokenElevation(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                  @Payload SetTokenElevationCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, tokenCommands.setElevation(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/light")

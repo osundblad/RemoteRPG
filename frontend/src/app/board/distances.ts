@@ -18,9 +18,17 @@ export interface DistanceLabel {
 /**
  * How many squares a step of {@code dx} by {@code dy} squares is, as the campaign counts diagonals: each diagonal step
  * as one (the longer side), alternately one and two (1, 2, 1...: half the diagonal steps, rounded down, count twice),
- * or as far as it really is.
+ * or as far as it really is. A {@code rise} up or down (in squares) counts as a third direction: the count on the
+ * ground, then that and the rise counted the same way, as one more step. So under "each counts 1" it is the longest of
+ * the three and under "true distance" the straight distance; under "alternate" it is near (the help says so).
  */
-export function squaresBetween(dx: number, dy: number, diagonals: Diagonals): number {
+export function squaresBetween(dx: number, dy: number, diagonals: Diagonals, rise = 0): number {
+  const ground = flatSquares(dx, dy, diagonals);
+  return rise ? flatSquares(ground, rise, diagonals) : ground;
+}
+
+/** How many squares a step of {@code dx} by {@code dy} squares is on the ground: see {@link squaresBetween}. */
+function flatSquares(dx: number, dy: number, diagonals: Diagonals): number {
   const across = Math.abs(dx);
   const down = Math.abs(dy);
   switch (diagonals) {
@@ -36,14 +44,18 @@ export function squaresBetween(dx: number, dy: number, diagonals: Diagonals): nu
   }
 }
 
-/** How many squares lie between two points on the board ({@code square} pixels a square), as diagonals count. */
+/**
+ * How many squares lie between two points on the board ({@code square} pixels a square), as diagonals count; with the
+ * second {@code rise} squares higher (lower when negative) than the first.
+ */
 export function measureSquares(
   from: BoardPoint,
   to: BoardPoint,
   diagonals: Diagonals,
   square: number,
+  rise = 0,
 ): number {
-  return squaresBetween((to.x - from.x) / square, (to.y - from.y) / square, diagonals);
+  return squaresBetween((to.x - from.x) / square, (to.y - from.y) / square, diagonals, rise);
 }
 
 /** A number with at most one decimal, without a trailing ".0": 35, 10.5, 2.1. */
@@ -98,11 +110,17 @@ export interface RulerEnd extends BoardPoint {
    * token of more than a square is measured from its square nearest the other end.
    */
   size?: number;
+  /** How high the token it is the middle of is above the ground, in squares; missing on the ground or for the pointer. */
+  elevation?: number;
 }
 
-/** A token as the ruler sees it: its middle, and its size in squares across (missing: 1). */
+/**
+ * A token as the ruler sees it: its middle, its size in squares across (missing: 1) and how high it is above the
+ * ground in squares (missing: on it).
+ */
 export interface SizedPoint extends BoardPoint {
   size?: number;
+  elevation?: number;
 }
 
 /** How near a grid line (in squares) a point counts as on it, as a token placed on Half grid is. */
@@ -126,13 +144,24 @@ export function rulerEnd(
   let nearestDistance = Infinity;
   for (const token of tokens) {
     const distance = Math.hypot(token.x - point.x, token.y - point.y);
-    if (distance <= radius * (token.size ?? 1) && distance <= nearestDistance) {
+    // Of tokens as near (a bird over a goblin), the higher: the one drawn on top.
+    if (
+      distance <= radius * (token.size ?? 1) &&
+      (distance < nearestDistance ||
+        (distance === nearestDistance && (token.elevation ?? 0) >= (nearest?.elevation ?? 0)))
+    ) {
       nearest = token;
       nearestDistance = distance;
     }
   }
   return nearest
-    ? { x: nearest.x, y: nearest.y, free, size: nearest.size ?? 1 }
+    ? {
+        x: nearest.x,
+        y: nearest.y,
+        free,
+        size: nearest.size ?? 1,
+        ...(nearest.elevation ? { elevation: nearest.elevation } : {}),
+      }
     : { x: point.x, y: point.y, free };
 }
 

@@ -326,12 +326,12 @@ public record CampaignArchive(
     public record TokenEntry(TokenType type, String label, String description, double x, double y, String color,
                              UUID imageId, int visionRadius, Instant createdAt, Boolean revealed, UUID characterId,
                              Double rotation, Boolean acted, List<TokenStateEntry> states, Integer darkSight,
-                             Light light, UUID id, Double size) {
+                             Light light, UUID id, Double size, Integer elevation) {
 
         /** The token in these states, without its character's sheet; an NPC hidden. */
         public TokenEntry fresh(List<TokenStateEntry> states, boolean acted) {
             return new TokenEntry(type, label, description, x, y, color, imageId, visionRadius, createdAt, false, null,
-                    rotation, acted, states, darkSight, light, id, size);
+                    rotation, acted, states, darkSight, light, id, size, elevation);
         }
     }
 

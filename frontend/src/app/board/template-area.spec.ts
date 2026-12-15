@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { Diagonals, Token } from '../core/models';
 import {
   apexOf,
+  caughtAtHeights,
   lineOfFireCatch,
+  lineOfFireRise,
   lineOfFireTo,
   MAX_LINE_OF_FIRE_SQUARES,
   MAX_TEMPLATE_SQUARES,
@@ -287,10 +289,18 @@ describe('templateOrigin', () => {
       tokenId: 'pip',
     });
     expect(
-      templateOrigin('CONE', at(5.5, 5.5), [{ ...at(5.5, 5.5), size: 0.5 }], false, 30, S),
+      templateOrigin(
+        'CONE',
+        at(5.5, 5.5),
+        [{ ...at(5.5, 5.5), size: 0.5, elevation: 3 }],
+        false,
+        30,
+        S,
+      ),
     ).toEqual({
       ...at(5.5, 5.5),
       size: 1,
+      elevation: 3,
     });
   });
 
@@ -572,6 +582,92 @@ describe('a line of fire', () => {
     expect(covered.apex).toEqual(shooter);
   });
 
+  describe('up and down', () => {
+    const harpy = { ...token('harpy', 6.5, 2.5), elevation: 3 };
+
+    it('is as long as the ruler counts to a target higher up, and says how high it is', () => {
+      const tokens = [archer, harpy];
+      const straight = lineOfFireTo(
+        shooter,
+        at(6.6, 2.4),
+        tokens,
+        false,
+        'TRUE_DISTANCE',
+        RADIUS,
+        S,
+      );
+      expect(straight.size).toBeCloseTo(5);
+      expect(straight.towardElevation).toBe(3);
+      expect(
+        lineOfFireTo(shooter, at(6.6, 2.4), tokens, false, 'EACH_COUNTS_ONE', RADIUS, S).size,
+      ).toBe(4);
+      // To a bare square, the ground: no height goes with it.
+      expect(
+        lineOfFireTo(shooter, at(4.5, 4.5), tokens, false, 'EACH_COUNTS_ONE', RADIUS, S),
+      ).toEqual({
+        toward: at(4.5, 4.5),
+        size: 2,
+      });
+    });
+
+    it('starts half way up the shooter, a ½ one half as tall', () => {
+      // At an eagle a square up and 10 squares away, past a bat a square up, nearly half way.
+      const template: Template = {
+        shape: 'LINE_OF_FIRE',
+        origin: { ...at(2.5, 2.5), size: 1, tokenId: 'archer' },
+        toward: at(12.5, 2.5),
+        size: 10,
+        towardElevation: 1,
+      };
+      const eagle = { ...token('eagle', 12.5, 2.5), elevation: 1 };
+      const bat = { ...token('bat', 7.25, 2.5), elevation: 1 };
+      // From half a square up the arrow has climbed to the bat's height where it leaves the bat's disc.
+      expect(lineOfFireCatch(template, [eagle, bat], RADIUS).inTheWay).toEqual([bat]);
+      // From a quarter of a square up (a ½ pixie) it is still under it there.
+      const pixie = { ...template, origin: { ...template.origin, size: 0.5 } };
+      expect(lineOfFireCatch(pixie, [eagle, bat], RADIUS).inTheWay).toEqual([]);
+    });
+
+    it('flies over those below it on the way, and is stopped by those it passes at their height', () => {
+      const template: Template = {
+        shape: 'LINE_OF_FIRE',
+        origin: shooter,
+        toward: at(8.5, 2.5),
+        size: 6,
+        towardElevation: 6,
+      };
+      const caught = lineOfFireCatch(
+        template,
+        [
+          archer,
+          { ...token('eagle', 8.5, 2.5), elevation: 6 },
+          token('fighter', 5.5, 2.5), // halfway, the arrow is 3.5 squares up
+          { ...token('bat', 5.5, 2.6), elevation: 3 }, // and passes right through it
+          { ...token('goblin', 8.5, 2.5) }, // under the eagle: not the target, not in the way
+        ],
+        RADIUS,
+      );
+      expect(caught.target?.id).toBe('eagle');
+      expect(caught.inTheWay.map((t) => t.id)).toEqual(['bat']);
+    });
+
+    it('rises from the shooter to its target, between their levels nearest each other', () => {
+      const line: Template = {
+        shape: 'LINE_OF_FIRE',
+        origin: shooter,
+        toward: at(6.5, 2.5),
+        size: 5,
+      };
+      expect(lineOfFireRise({ ...line, towardElevation: 3 }, harpy)).toBe(3);
+      expect(lineOfFireRise(line, null)).toBe(0);
+      // From a giant 3 squares tall to a bat 2 squares up: from its head, the second square, level.
+      const giant: Template = { ...line, origin: { ...at(2.5, 2.5), size: 3, elevation: 0 } };
+      expect(lineOfFireRise({ ...giant, towardElevation: 2 }, { size: 1, elevation: 2 })).toBe(0);
+      // From a bird 4 squares up down to a bare square.
+      expect(lineOfFireRise({ ...line, origin: { ...shooter, elevation: 4 } }, null)).toBe(-4);
+    });
+  });
+
   describe('catches', () => {
     const template: Template = {
       shape: 'LINE_OF_FIRE',
@@ -638,6 +734,72 @@ describe('a line of fire', () => {
       { x: 3, y: 0 },
       { x: 5, y: 0 },
       { x: 7, y: 0 },
+    ]);
+  });
+});
+
+describe('caughtAtHeights', () => {
+  /** Whom an area catches on the ground in these specs: those within its size of where it starts. */
+  const flat = <T extends { x: number; y: number }>(template: Template, tokens: readonly T[]) =>
+    tokens.filter(
+      (t) =>
+        Math.hypot(t.x - template.origin.x, t.y - template.origin.y) / S <= template.size + 1e-9,
+    );
+  const at10 = (dx: number, elevation: number, id: string) => ({
+    id,
+    ...at(10 + dx, 10),
+    elevation,
+  });
+
+  it('takes a cone, line or square as high as it is long, above and below', () => {
+    const cone: Template = { shape: 'CONE', origin: at(10, 10), toward: at(20, 10), size: 3 };
+    const tokens = [
+      at10(1, 0, 'ground'),
+      at10(1, 3, 'high'),
+      at10(1, 4, 'higher'),
+      at10(1, -3, 'deep'),
+    ];
+    expect(caughtAtHeights(cone, tokens, 'EACH_COUNTS_ONE', flat).map((t) => t.id)).toEqual([
+      'ground',
+      'high',
+      'deep',
+    ]);
+  });
+
+  it('takes a circle as a ball, as wide at each height as the ruler allows there', () => {
+    const circle: Template = { shape: 'CIRCLE', origin: at(10, 10), toward: at(10, 10), size: 2 };
+    const tokens = [
+      at10(1.9, 0, 'edge'),
+      at10(1.9, 1, 'edge up'),
+      at10(1, 1, 'near up'),
+      at10(0, 2, 'top'),
+    ];
+    // Each diagonal counts 1: as wide all the way up.
+    expect(caughtAtHeights(circle, tokens, 'EACH_COUNTS_ONE', flat).map((t) => t.id)).toEqual([
+      'edge',
+      'edge up',
+      'near up',
+      'top',
+    ]);
+    // As far as it really is: a square up it is 1.7 across; two up, its radius, it is a point, which catches nobody.
+    expect(caughtAtHeights(circle, tokens, 'TRUE_DISTANCE', flat).map((t) => t.id)).toEqual([
+      'edge',
+      'near up',
+    ]);
+  });
+
+  it('counts from the levels of the PC or NPC it starts from', () => {
+    // From a dragon 5 squares up, 2 tall: a cone 2 long reaches from 3 to 8 squares up.
+    const breath: Template = {
+      shape: 'CONE',
+      origin: { ...at(10, 10), size: 2, tokenId: 'dragon', elevation: 5 },
+      toward: at(20, 10),
+      size: 2,
+    };
+    const tokens = [at10(1, 0, 'ground'), at10(1, 3, 'tower'), at10(1, 8, 'bird')];
+    expect(caughtAtHeights(breath, tokens, 'EACH_COUNTS_ONE', flat).map((t) => t.id)).toEqual([
+      'tower',
+      'bird',
     ]);
   });
 });

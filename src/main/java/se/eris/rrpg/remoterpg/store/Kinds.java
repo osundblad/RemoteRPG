@@ -321,7 +321,7 @@ public final class Kinds {
                     name(t.getType()), t.getLabel(), t.getX(), t.getY(), t.getRotation(), t.getColor(),
                     t.getOwnerParticipantId(), t.getImageId(), t.getVisionRadius(), t.getDarkSight(),
                     JsonColumn.LIGHT.write(t.getLight()), t.isRevealed(), t.isActed(), micros(t.getCreatedAt()),
-                    t.getSize()),
+                    t.getSize(), t.getElevation()),
                     List.of(indexed(t.getStates(), (s, i) -> new TokenStateRow(t.getId(), s.getStateId(),
                                     s.getTurnsLeft(), i, s.getTurnOf())),
                             indexed(t.getWounds(), (w, i) -> new TokenWoundRow(t.getId(), i, w.getName(),
@@ -346,6 +346,7 @@ public final class Kinds {
                 t.setVisionRadius(row.visionRadius());
                 t.setDarkSight(row.darkSight());
                 t.setSize(row.size());
+                t.setElevation(row.elevation());
                 t.setLight(JsonColumn.LIGHT.read(row.light()));
                 t.setRevealed(row.revealed());
                 t.setActed(row.acted());
