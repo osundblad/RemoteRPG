@@ -289,6 +289,26 @@ export const SNAP_CHOICES: readonly SegmentOption<TokenSnap>[] = [
   },
 ];
 
+/**
+ * The placement choices on a hex map: no Half, as a hex has no half steps (a map on Half lands tokens as on Grid).
+ */
+export const HEX_SNAP_CHOICES: readonly SegmentOption<TokenSnap>[] = [
+  {
+    value: 'FREE',
+    label: 'Free placement',
+    text: 'Free',
+    title:
+      'Free placement: tokens land wherever they are let go (hold Alt while dragging to land one in a hex)',
+  },
+  {
+    value: 'GRID',
+    label: 'Grid',
+    text: 'Grid',
+    title:
+      "Grid: everybody's tokens land in the middle of a hex, a big one where hexes meet; they move freely while dragged, and a ring shows where they will land",
+  },
+];
+
 export const DRAW_TOOLS: readonly Tool[] = DRAW_BUTTONS.map((b) => b.tool);
 export const WALL_TOOLS: readonly Tool[] = WALL_BUTTONS.map((b) => b.tool);
 /** The tools a floor is drawn with. */
