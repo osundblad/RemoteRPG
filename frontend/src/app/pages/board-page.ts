@@ -917,6 +917,10 @@ export class BoardPage implements BoardView {
     this.toolbar()?.showSheet();
   }
 
+  showMapPanel(): void {
+    this.sidePanel()?.showSection('Map');
+  }
+
   confirmRemoval(participant: Participant): void {
     this.participantToRemove.set(participant);
   }

@@ -3,13 +3,18 @@ import {
   elevationDescription,
   elevationMark,
   elevationOf,
+  elevationRangeOf,
+  keepsOnTheGround,
   levelGap,
   levelsAt,
   levelsOf,
   MAX_ELEVATION,
+  movedByLimits,
   nearestLevels,
+  rangeText,
   riseText,
   steppedElevation,
+  towardRange,
 } from './elevation';
 
 const feet = { size: 5, unit: 'ft' };
@@ -46,15 +51,90 @@ describe('elevation', () => {
     expect(riseText(0, feet)).toBeNull();
   });
 
-  it('goes up by a key as far as allowed, and down only as far as the ground', () => {
-    expect(steppedElevation(0, 1)).toBe(1);
-    expect(steppedElevation(-3, 5)).toBe(2);
-    expect(steppedElevation(MAX_ELEVATION - 2, 5)).toBe(MAX_ELEVATION);
-    expect(steppedElevation(3, -5)).toBe(0);
-    expect(steppedElevation(6, -1)).toBe(5);
-    // On the ground or below it (typed there), a key down leaves it where it is.
-    expect(steppedElevation(0, -1)).toBe(0);
-    expect(steppedElevation(-2, -5)).toBe(-2);
+  describe("within the map's limits", () => {
+    /** A lake 3 squares deep under a sky 5 squares high. */
+    const lake = { deepest: 3, highest: 5 };
+    const ground = { deepest: 0, highest: 0 };
+
+    it('reads the limits from the map; a map without them keeps everybody on the ground', () => {
+      expect(elevationRangeOf({ highestAbove: 5, deepestBelow: 3 })).toEqual(lake);
+      expect(elevationRangeOf({})).toEqual(ground);
+      expect(elevationRangeOf(null)).toEqual(ground);
+      expect(keepsOnTheGround(ground)).toBe(true);
+      expect(keepsOnTheGround({ deepest: 0, highest: 1 })).toBe(false);
+      expect(keepsOnTheGround({ deepest: 1, highest: 0 })).toBe(false);
+    });
+
+    it('steps a square or five, up and down through the ground, as far as the limits', () => {
+      expect(steppedElevation(0, 1, lake)).toBe(1);
+      expect(steppedElevation(0, -1, lake)).toBe(-1);
+      expect(steppedElevation(-1, 1, lake)).toBe(0);
+      expect(steppedElevation(4, 1, lake)).toBe(5);
+      expect(steppedElevation(5, 1, lake)).toBe(5);
+      expect(steppedElevation(-3, -1, lake)).toBe(-3);
+      expect(steppedElevation(0, 5, lake)).toBe(5);
+      expect(steppedElevation(0, -5, lake)).toBe(-3);
+      expect(steppedElevation(0, 5, { deepest: 0, highest: MAX_ELEVATION })).toBe(5);
+    });
+
+    it('lands a step of five that would cross the ground on it', () => {
+      expect(steppedElevation(2, -5, lake)).toBe(0);
+      expect(steppedElevation(-2, 5, lake)).toBe(0);
+      expect(steppedElevation(5, -5, lake)).toBe(0);
+    });
+
+    it('stops a held key at the ground once; a new press goes on', () => {
+      expect(steppedElevation(1, -1, lake, true)).toBe(0);
+      expect(steppedElevation(0, -1, lake, true)).toBe(0);
+      expect(steppedElevation(0, 1, lake, true)).toBe(0);
+      expect(steppedElevation(0, -5, lake, true)).toBe(0);
+      expect(steppedElevation(0, -1, lake)).toBe(-1);
+      expect(steppedElevation(-1, -1, lake, true)).toBe(-2);
+    });
+
+    it('keeps everybody on the ground on a map without room', () => {
+      expect(steppedElevation(0, 1, ground)).toBe(0);
+      expect(steppedElevation(0, -5, ground)).toBe(0);
+    });
+
+    it('from outside the limits, where the GM put it, only goes back toward them', () => {
+      expect(steppedElevation(-3, 1, ground)).toBe(-2);
+      expect(steppedElevation(-3, -1, ground)).toBe(-3);
+      expect(steppedElevation(-3, 5, ground)).toBe(0);
+      expect(steppedElevation(8, 1, lake)).toBe(8);
+      expect(steppedElevation(8, -1, lake)).toBe(7);
+      expect(steppedElevation(-1, 1, ground, true)).toBe(0);
+    });
+
+    it("brings a player's height within the limits, or no further out than it is", () => {
+      expect(towardRange(0, 4, lake)).toBe(4);
+      expect(towardRange(0, 9, lake)).toBe(5);
+      expect(towardRange(0, -9, lake)).toBe(-3);
+      expect(towardRange(8, 9, lake)).toBe(8);
+      expect(towardRange(8, -1, lake)).toBe(-1);
+      expect(towardRange(-6, -7, lake)).toBe(-6);
+      expect(towardRange(-6, 9, lake)).toBe(5);
+      expect(towardRange(-2, 0, ground)).toBe(0);
+    });
+
+    it('moves those within the old limits into new ones, and leaves those the GM put outside', () => {
+      const shallow = { deepest: 1, highest: 2 };
+      expect(movedByLimits(-3, lake, shallow)).toBe(-1);
+      expect(movedByLimits(5, lake, shallow)).toBe(2);
+      expect(movedByLimits(1, lake, shallow)).toBe(1);
+      expect(movedByLimits(0, lake, ground)).toBe(0);
+      expect(movedByLimits(-5, lake, shallow)).toBe(-5);
+      expect(movedByLimits(8, lake, shallow)).toBe(8);
+    });
+
+    it('says how far the map lets them go', () => {
+      expect(rangeText(ground)).toBe('on the ground only');
+      expect(rangeText({ deepest: 0, highest: 4 })).toBe('up to 4 squares above the ground');
+      expect(rangeText({ deepest: 1, highest: 0 })).toBe('down to 1 square below the ground');
+      expect(rangeText({ deepest: 10, highest: 4 })).toBe(
+        'from 10 squares below to 4 above the ground',
+      );
+    });
   });
 
   it('makes a PC/NPC as tall as it is wide, one of ½ a square one square', () => {

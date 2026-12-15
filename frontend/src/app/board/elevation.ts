@@ -52,14 +52,87 @@ export function riseText(rise: number, scale: SquareScale): string | null {
 }
 
 /**
- * The height a key press takes a PC/NPC to, {@code by} squares up or down: going down it stops at the ground, so a
- * stray press never sends it under; below the ground is only for typing, and there a key down leaves it as it is.
+ * How far below and above the ground a map lets its PCs/NPCs go, in squares of where their feet are; 0 and 0 keeps
+ * everybody on the ground, which is always within it. The GM may put one outside it; players and keys only bring it
+ * back toward it. As the server's ElevationRange.
  */
-export function steppedElevation(current: number, by: number): number {
-  if (by >= 0) {
-    return Math.min(MAX_ELEVATION, current + by);
+export interface ElevationRange {
+  /** How far below the ground, 0 or more. */
+  deepest: number;
+  /** How far above the ground, 0 or more. */
+  highest: number;
+}
+
+/** The range a map lets its PCs/NPCs go within (missing limits: on the ground). */
+export function elevationRangeOf(
+  map: { highestAbove?: number; deepestBelow?: number } | null | undefined,
+): ElevationRange {
+  return { deepest: map?.deepestBelow ?? 0, highest: map?.highestAbove ?? 0 };
+}
+
+/** Whether the map keeps everybody on the ground: it gives no room above or below. */
+export function keepsOnTheGround(range: ElevationRange): boolean {
+  return range.deepest === 0 && range.highest === 0;
+}
+
+/**
+ * Where a PC/NPC at {@code now} goes when a player (or a key) asks for {@code wanted}: as near as the range allows,
+ * or, from outside it, as near as no further out than it is now.
+ */
+export function towardRange(now: number, wanted: number, range: ElevationRange): number {
+  return Math.max(Math.min(lowestOf(range), now), Math.min(Math.max(range.highest, now), wanted));
+}
+
+/** The lowest height within the range: 0 rather than -0 on a map that gives no room below. */
+function lowestOf(range: ElevationRange): number {
+  return 0 - range.deepest;
+}
+
+/**
+ * Where a PC/NPC at this height goes when the map's range changes from {@code before} to {@code after}: one within the
+ * old range moves to the nearest height within the new one; one outside it was put there by the GM and stays.
+ */
+export function movedByLimits(
+  elevation: number,
+  before: ElevationRange,
+  after: ElevationRange,
+): number {
+  const within = elevation >= lowestOf(before) && elevation <= before.highest;
+  return within ? Math.max(lowestOf(after), Math.min(after.highest, elevation)) : elevation;
+}
+
+/**
+ * The height a key press takes a PC/NPC to, {@code by} squares up or down, within the map's range (from outside it,
+ * only toward it). A step that would cross the ground lands on it, and a held key (a repeat) does not leave it: so a
+ * held key stops at the ground once, and a new press goes on.
+ */
+export function steppedElevation(
+  current: number,
+  by: number,
+  range: ElevationRange,
+  held = false,
+): number {
+  const to = current + by;
+  const crosses = (current > 0 && to < 0) || (current < 0 && to > 0);
+  return towardRange(current, crosses || (held && current === 0) ? 0 : to, range);
+}
+
+/**
+ * The map's range in words, for tips: "on the ground only", "up to 4 squares above the ground", "down to 10 squares
+ * below the ground", "from 10 squares below to 4 above the ground".
+ */
+export function rangeText(range: ElevationRange): string {
+  const { deepest, highest } = range;
+  if (keepsOnTheGround(range)) {
+    return 'on the ground only';
   }
-  return current <= 0 ? current : Math.max(0, current + by);
+  if (!deepest) {
+    return `up to ${squaresText(highest)} above the ground`;
+  }
+  if (!highest) {
+    return `down to ${squaresText(deepest)} below the ground`;
+  }
+  return `from ${squaresText(deepest)} below to ${highest} above the ground`;
 }
 
 /** How many whole squares tall a PC/NPC is: as tall as it is wide, one of ½ a square as one. */

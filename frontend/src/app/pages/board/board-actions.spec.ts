@@ -29,13 +29,19 @@ describe('BoardActions', () => {
       setTokenLight: vi.fn(),
       setScale: vi.fn(),
       setTokenSnap: vi.fn(),
-      activeMap: signal<{ scale?: SquareScale | null; tokenSnap?: TokenSnap | null } | null>(null),
+      activeMap: signal<{
+        scale?: SquareScale | null;
+        tokenSnap?: TokenSnap | null;
+        highestAbove?: number;
+        deepestBelow?: number;
+      } | null>(null),
       board: signal<{ settings: { distances?: Distances; tokenSnap?: TokenSnap } } | null>(null),
     };
     const commands = {
       removeToken: vi.fn(),
       lightObjects: vi.fn(),
       uploadMap: vi.fn(async () => undefined),
+      setElevationLimits: vi.fn(),
     };
     const selection = { selectToken: vi.fn(), selectObject: vi.fn() };
     const view = {
@@ -104,6 +110,17 @@ describe('BoardActions', () => {
     expect(actions.tokenSnap()).toBe('GRID');
     store.activeMap.set({ tokenSnap: 'HALF' });
     expect(actions.tokenSnap()).toBe('HALF');
+  });
+
+  it("gives how far above and below the ground the shown map lets PCs/NPCs go, and sets it through the tokens' commands", () => {
+    const { actions, store, commands } = setup();
+    expect(actions.elevationRange()).toEqual({ deepest: 0, highest: 0 });
+
+    store.activeMap.set({ highestAbove: 4, deepestBelow: 10 });
+    expect(actions.elevationRange()).toEqual({ deepest: 10, highest: 4 });
+
+    actions.setElevationLimits({ highestAbove: 2 });
+    expect(commands.setElevationLimits).toHaveBeenCalledExactlyOnceWith({ highestAbove: 2 });
   });
 
   it("selects through the page's selection and centres, shows sheets and confirms through its view", () => {

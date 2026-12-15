@@ -396,6 +396,22 @@ public final class BoardValidation {
         return squares == null ? 0 : elevation(squares.intValue());
     }
 
+    /**
+     * How far above or below the ground a map lets PCs and NPCs go ({@code name} says which), in squares: refused when
+     * below 0 or above {@link #MAX_ELEVATION}.
+     */
+    static int elevationLimit(int squares, String name) {
+        if (squares < 0 || squares > MAX_ELEVATION) {
+            throw Errors.badRequest(name + " must be between 0 and " + MAX_ELEVATION + " squares");
+        }
+        return squares;
+    }
+
+    /** As {@link #elevationLimit}, but none (from an archive made before maps had the limits) is 0. */
+    static int elevationLimitOrNone(Integer squares, String name) {
+        return squares == null ? 0 : elevationLimit(squares, name);
+    }
+
     /** A token's size (see {@link TokenSize}): {@code orElse} when not given; refused when not one of the sizes. */
     static double tokenSize(Double size, double orElse) {
         if (size == null) {

@@ -25,7 +25,13 @@ import { NoticeService } from '../../ui/notices';
 import { keyLabel, SettingsService } from '../../core/settings.service';
 import { sizeOf } from '../../core/token-size';
 import { lengthText } from '../distances';
-import { elevationDescription, elevationOf, MAX_ELEVATION } from '../elevation';
+import {
+  elevationDescription,
+  elevationOf,
+  keepsOnTheGround,
+  MAX_ELEVATION,
+  rangeText,
+} from '../elevation';
 import { tokenSizeChoices } from '../token-size-choices';
 import { readNumberField } from '../../core/number-field';
 import { BoardActions } from '../../pages/board/board-actions';
@@ -162,36 +168,39 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
               (picked)="actions.setTokenSize(t.id, $event)"
             />
           </div>
-          <div class="elevation">
-            <label class="field" [title]="elevationTitle()">
-              <span
-                >Above the ground (squares)
-                @if (elevationLength(t); as length) {
-                  <span class="length">· {{ length }}</span>
-                }
-              </span>
-              <input
-                type="number"
-                name="elevation"
-                step="1"
-                [min]="-maxElevation"
-                [max]="maxElevation"
-                [value]="elevationOf(t)"
-                (change)="onElevation($event)"
-              />
-            </label>
-            @if (elevationOf(t) !== 0) {
-              <button
-                type="button"
-                class="icon"
-                aria-label="Back to the ground"
-                title="Back to the ground"
-                (click)="actions.setTokenElevation(t.id, 0)"
-              >
-                <app-icon name="land" [size]="14" />
-              </button>
-            }
-          </div>
+          <!-- The GM may type any height; players only where the map gives room. -->
+          @if (isGm() || !keepsOnTheGround(actions.elevationRange())) {
+            <div class="elevation">
+              <label class="field" [title]="elevationTitle()">
+                <span
+                  >Above the ground (squares)
+                  @if (elevationLength(t); as length) {
+                    <span class="length">· {{ length }}</span>
+                  }
+                </span>
+                <input
+                  type="number"
+                  name="elevation"
+                  step="1"
+                  [min]="elevationLimits(t).min"
+                  [max]="elevationLimits(t).max"
+                  [value]="elevationOf(t)"
+                  (change)="onElevation($event)"
+                />
+              </label>
+              @if (elevationOf(t) !== 0) {
+                <button
+                  type="button"
+                  class="icon"
+                  aria-label="Back to the ground"
+                  title="Back to the ground"
+                  (click)="actions.setTokenElevation(t.id, 0)"
+                >
+                  <app-icon name="land" [size]="14" />
+                </button>
+              }
+            </div>
+          }
           @if (dark()) {
             <app-light-fields
               label="Carries a light"
@@ -365,21 +374,41 @@ export class SelectedTokenPanel {
   }
 
   protected readonly maxVision = MAX_VISION_RADIUS;
-  protected readonly maxElevation = MAX_ELEVATION;
   protected readonly elevationOf = elevationOf;
   protected readonly elevationDescription = elevationDescription;
 
-  /** The field's tip, naming the keys as the user has them. */
+  protected readonly keepsOnTheGround = keepsOnTheGround;
+
+  /** The field's tip, naming the keys as the user has them and how far the map lets PCs/NPCs go. */
   protected readonly elevationTitle = computed(() => {
     const shortcuts = this.settings.shortcuts();
     const keys = `${keyLabel(shortcuts.raise)}/${keyLabel(shortcuts.lower)}`;
     const mac =
       shortcuts.raise === 'pageup' && shortcuts.lower === 'pagedown' ? ' (Fn+↑/↓ on a Mac)' : '';
+    const range = this.actions.elevationRange();
+    const map = !this.isGm()
+      ? `This map: ${rangeText(range)}, as the GM set it.`
+      : keepsOnTheGround(range)
+        ? 'This map keeps everybody on the ground until Map › Scale gives it room; you may type any height here.'
+        : `This map: ${rangeText(range)}, as Map › Scale sets it; you may type any height here.`;
     return (
       'How high it is: flying, on a roof, levitating; below 0 under the ground. ' +
-      `${keys}${mac} change it, Shift by 5; the ruler counts it.`
+      `${keys}${mac} change it within the map's limits, Shift by 5; the ruler counts it. ${map}`
     );
   });
+
+  /**
+   * How high and low the field goes: anywhere for the GM; for a player within the map's limits, or as far out as the
+   * PC/NPC is now, where the GM put it.
+   */
+  protected elevationLimits(token: Token): { min: number; max: number } {
+    if (this.isGm()) {
+      return { min: -MAX_ELEVATION, max: MAX_ELEVATION };
+    }
+    const { deepest, highest } = this.actions.elevationRange();
+    const now = elevationOf(token);
+    return { min: Math.min(0 - deepest, now), max: Math.max(highest, now) };
+  }
 
   /** How far above the ground the height typed is in the map's unit, "9 m"; below it "3 m below"; none on it. */
   protected elevationLength(token: Token): string | null {
@@ -426,7 +455,8 @@ export class SelectedTokenPanel {
   }
 
   /**
-   * Puts the PC/NPC as high as typed, in whole squares, below the ground too; a cleared field puts its height back.
+   * Puts the PC/NPC as high as typed, in whole squares, below the ground too: anywhere for the GM, within the map's
+   * limits for a player. A cleared field puts its height back.
    */
   protected onElevation(event: Event): void {
     const token = this.token();
@@ -435,8 +465,7 @@ export class SelectedTokenPanel {
     }
     const elevation = readNumberField(event.target as HTMLInputElement, {
       current: elevationOf(token),
-      min: -MAX_ELEVATION,
-      max: MAX_ELEVATION,
+      ...this.elevationLimits(token),
       decimals: 0,
     });
     if (elevation !== null) {

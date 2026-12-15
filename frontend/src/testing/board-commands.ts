@@ -56,6 +56,10 @@ export function setupBoardCommands() {
     activeMapId: computed(() => shownMap()),
     seesAsGm: signal(true),
     viewAsPlayers: signal(false),
+    viewer: signal<{ role: 'GM' | 'PLAYER'; participantId: string }>({
+      role: 'GM',
+      participantId: 'g1',
+    }),
     ...boardErrors(),
     uploadImage: vi.fn(() => new Promise<string>((resolve) => (uploaded = resolve))),
     addToken: vi.fn(),
@@ -76,6 +80,7 @@ export function setupBoardCommands() {
       ),
     ),
     setTokenElevation: vi.fn(),
+    setElevationLimits: vi.fn(),
     updateObject: vi.fn(),
     eraseAlong: vi.fn(),
     eraseWallParts: vi.fn(),
@@ -97,6 +102,7 @@ export function setupBoardCommands() {
     viewCenter: vi.fn(() => ({ x: 400, y: 300 })),
     viewRect: vi.fn(() => viewRect()),
     centerOn: vi.fn(),
+    showMapPanel: vi.fn(),
   };
   const undo = {
     deleted: vi.fn(),

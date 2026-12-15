@@ -254,6 +254,8 @@ public record CampaignArchive(
      * from archives made before the generator kept designs. {@code scale} is how long a square is on the map, null for
      * the campaign's, and missing from archives made before the ruler. {@code tokenSnap} is where tokens may be put
      * down on the map, null for the campaign's, and missing from archives made before each map had its own.
+     * {@code highestAbove} and {@code deepestBelow} are how far above and below the ground the PCs and NPCs may go on
+     * the map, in squares; missing from archives made before maps had them, whose maps keep everybody on the ground.
      */
     public record MapEntry(
             UUID id,
@@ -299,7 +301,9 @@ public record CampaignArchive(
             String hatchingColor,
             BackgroundDesignDto backgroundDesign,
             SquareScale scale,
-            TokenSnap tokenSnap) {
+            TokenSnap tokenSnap,
+            Integer highestAbove,
+            Integer deepestBelow) {
 
         /** The map with these tokens, hidden, and without what the PCs have seen and done on it, or a fight. */
         public MapEntry fresh(List<TokenEntry> tokens) {
@@ -308,7 +312,7 @@ public record CampaignArchive(
                     createdAt, tokens, walls, strokes, notes, null, objects, backgroundColor, defaultVisionRadius,
                     turnsEnabled, null, statesEnabled, stateTurnsGmOnly, pcArea, npcArea, objectArea, dark,
                     ambientLight, bakedLighting, ambientSight, floors, null, hatching, hatchingColor,
-                    backgroundDesign, scale, tokenSnap);
+                    backgroundDesign, scale, tokenSnap, highestAbove, deepestBelow);
         }
     }
 

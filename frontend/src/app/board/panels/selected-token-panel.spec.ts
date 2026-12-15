@@ -414,7 +414,12 @@ describe('SelectedTokenPanel', () => {
       const { el, fixture, actions } = setup({ ...npc, elevation: 6 });
       const row = elevation(el).closest('label')!;
       expect(row.textContent).toContain('· 9 m');
-      expect(row.title).toContain('Page Up/Page Down (Fn+↑/↓ on a Mac) change it, Shift by 5');
+      expect(row.title).toContain(
+        "Page Up/Page Down (Fn+↑/↓ on a Mac) change it within the map's limits, Shift by 5",
+      );
+      expect(row.title).toContain(
+        'This map keeps everybody on the ground until Map › Scale gives it room; you may type any height here.',
+      );
 
       land(el)!.click();
       expect(actions.setTokenElevation).toHaveBeenCalledWith('n1', 0);
@@ -422,6 +427,48 @@ describe('SelectedTokenPanel', () => {
       fixture.componentRef.setInput('token', { ...npc, elevation: -2 });
       fixture.detectChanges();
       expect(row.textContent).toContain('· 3 m below');
+    });
+
+    it("names the map's limits to the GM, who may still type any height", () => {
+      const { el, fixture, actions } = setup(npc);
+      actions.elevationRange.set({ deepest: 0, highest: 4 });
+      fixture.detectChanges();
+
+      const input = elevation(el);
+      expect(input.closest('label')!.title).toContain(
+        'This map: up to 4 squares above the ground, as Map › Scale sets it; you may type any height here.',
+      );
+      expect([input.min, input.max]).toEqual(['-999', '999']);
+      input.value = '-7';
+      input.dispatchEvent(new Event('change'));
+      expect(actions.setTokenElevation).toHaveBeenCalledWith('n1', -7);
+    });
+
+    it('shows a player the field only where the map gives room, and keeps it within it', () => {
+      const hero = { ...npc, type: 'PC' as const, ownerParticipantId: 'alice' };
+      const { el, fixture, actions } = setup(hero, false);
+      expect(elevation(el)).toBeFalsy();
+
+      actions.elevationRange.set({ deepest: 2, highest: 4 });
+      fixture.detectChanges();
+      const input = elevation(el);
+      expect(input.closest('label')!.title).toContain(
+        'This map: from 2 squares below to 4 above the ground, as the GM set it.',
+      );
+      expect([input.min, input.max]).toEqual(['-2', '4']);
+      for (const typed of ['9', '-1']) {
+        input.value = typed;
+        input.dispatchEvent(new Event('change'));
+      }
+      expect(actions.setTokenElevation.mock.calls).toEqual([
+        ['n1', 4],
+        ['n1', -1],
+      ]);
+
+      // Where the GM put it, beyond the limits, the field reaches it.
+      fixture.componentRef.setInput('token', { ...hero, elevation: -6 });
+      fixture.detectChanges();
+      expect([elevation(el).min, elevation(el).max]).toEqual(['-6', '4']);
     });
 
     it('tells on the card how high it is, nothing on the ground', () => {

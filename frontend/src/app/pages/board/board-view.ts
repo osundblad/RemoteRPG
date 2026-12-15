@@ -17,6 +17,8 @@ export abstract class BoardView {
   abstract contentBounds(): Bounds | null;
   /** The shown map's background picture size in pixels, for fitting the picture to the grid. */
   abstract pictureSize(): { width: number; height: number } | null;
+  /** Shows the Map section of the tools panel, where the GM gives the map room above and below the ground. */
+  abstract showMapPanel(): void;
   /** Shows the selected PC/NPC's sheet in the tools panel, its one home. */
   abstract showSheet(): void;
   /** Asks the GM to confirm removing a player from the game. */

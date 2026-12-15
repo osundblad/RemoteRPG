@@ -39,6 +39,8 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
  * @param scale               how long a square is on this map; null for the campaign's ({@link Distances#square()})
  * @param tokenSnap           where tokens may be put down on this map; null for the campaign's
  *                            ({@link CampaignRules#tokenSnap()}, from before each map had its own)
+ * @param highestAbove        how far above the ground the PCs and NPCs may go, in squares (default 0)
+ * @param deepestBelow        how far below the ground they may go, in squares (default 0)
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX, Integer imageOffsetY,
@@ -47,11 +49,11 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
                        Boolean statesEnabled, Boolean stateTurnsGmOnly, PlacementArea pcArea,
                        PlacementArea npcArea, PlacementArea objectArea, Boolean dark, String ambientLight,
                        Integer ambientSight, Boolean bakedLighting, Boolean hatching, String hatchingColor,
-                       SquareScale scale, TokenSnap tokenSnap) {
+                       SquareScale scale, TokenSnap tokenSnap, Integer highestAbove, Integer deepestBelow) {
 
     /** A map's options before the GM changed any. */
     public static final MapRules DEFAULT = new MapRules(null, null, null, null, null, null, null, null, null, null,
-            null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     public MapRules {
         showGrid = showGrid == null || showGrid;
@@ -72,6 +74,8 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
         ambientSight = ambientSight == null ? GameMap.DEFAULT_AMBIENT_SIGHT : ambientSight;
         bakedLighting = bakedLighting != null && bakedLighting;
         hatching = hatching != null && hatching;
+        highestAbove = highestAbove == null ? 0 : highestAbove;
+        deepestBelow = deepestBelow == null ? 0 : deepestBelow;
     }
 
     /** The options of the map as it is now. */
@@ -81,7 +85,7 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
                 m.isAutoRecalculateFog(), m.getDefaultVisionRadius(), m.isTurnsEnabled(), m.isStatesEnabled(),
                 m.isStateTurnsGmOnly(), m.getPcArea(), m.getNpcArea(), m.getObjectArea(), m.isDark(),
                 m.getAmbientLight(), m.getAmbientSight(), m.isBakedLighting(), m.isHatching(), m.getHatchingColor(),
-                m.getScale(), m.getTokenSnap());
+                m.getScale(), m.getTokenSnap(), m.getHighestAbove(), m.getDeepestBelow());
     }
 
     /** Gives the map these options. */
@@ -110,5 +114,7 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
         m.setHatchingColor(hatchingColor);
         m.setScale(scale);
         m.setTokenSnap(tokenSnap);
+        m.setHighestAbove(highestAbove);
+        m.setDeepestBelow(deepestBelow);
     }
 }
