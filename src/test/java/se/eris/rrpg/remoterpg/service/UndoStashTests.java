@@ -4,9 +4,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
+import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -154,11 +156,13 @@ class UndoStashTests {
         UUID deletedPicture = UUID.randomUUID();
         UUID duplicate = UUID.randomUUID();
         UUID kept = UUID.randomUUID();
-        UndoStash.Board board = new UndoStash.Board(-70, 0, 2100, 1400, null);
+        UndoStash.Board board = new UndoStash.Board(-70, 0, 2100, 1400, null, null);
         UUID replaced = UUID.randomUUID();
         stash.entry(replaced, session, map, gm).picture = new UndoStash.Picture(deletedPicture, 1.5, 3, 4, board);
         UUID merged = UUID.randomUUID();
-        stash.entry(merged, session, map, gm).picture = new UndoStash.Picture(duplicate, 1, 0, 0, null);
+        UndoStash.Board leftDuplicate = new UndoStash.Board(0, 0, 700, 700, null,
+                new UndoStash.Left(duplicate, 1400, 1050));
+        stash.entry(merged, session, map, gm).picture = new UndoStash.Picture(duplicate, 1, 0, 0, leftDuplicate);
         UUID none = UUID.randomUUID();
         stash.entry(none, session, map, gm).picture = new UndoStash.Picture(null, 1, 0, 0, null);
 
@@ -168,7 +172,59 @@ class UndoStashTests {
         assertThat(stash.peek(replaced, session, gm).picture)
                 .isEqualTo(new UndoStash.Picture(null, 1.5, 3, 4, board));
         assertThat(stash.peek(merged, session, gm).picture.imageId()).isEqualTo(kept);
+        // the map shows the one kept now, so what the PCs explored still fits it
+        assertThat(stash.peek(merged, session, gm).picture.board().left())
+                .isEqualTo(new UndoStash.Left(kept, 1400, 1050));
         assertThat(stash.peek(none, session, gm).picture.imageId()).isNull();
+    }
+
+    @Test
+    void aMapsFogStartedOver_isForgottenFromItsPicturesKept_butTheBoardStaysToBePutBack() {
+        UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, new TestClock());
+        FogService.Bitmaps fog = new FogService.Bitmaps(new byte[4], new byte[4], new byte[1], null, null);
+        UndoStash.Left left = new UndoStash.Left(UUID.randomUUID(), 700, 700);
+        UUID onThisMap = UUID.randomUUID();
+        stash.entry(onThisMap, session, map, gm).picture =
+                new UndoStash.Picture(null, 1, 0, 0, new UndoStash.Board(0, 0, 2100, 1400, fog, left));
+        UUID removal = UUID.randomUUID();
+        stash.entry(removal, session, map, gm).picture = new UndoStash.Picture(null, 1, 0, 0, null);
+        UUID onAnotherMap = UUID.randomUUID();
+        UUID otherMap = UUID.randomUUID();
+        stash.entry(onAnotherMap, session, otherMap, gm).picture =
+                new UndoStash.Picture(null, 1, 0, 0, new UndoStash.Board(0, 0, 2100, 1400, fog, left));
+        UUID inAnotherCampaign = UUID.randomUUID();
+        UUID otherSession = UUID.randomUUID();
+        stash.entry(inAnotherCampaign, otherSession, map, gm).picture =
+                new UndoStash.Picture(null, 1, 0, 0, new UndoStash.Board(0, 0, 2100, 1400, fog, left));
+
+        stash.forgetFog(session, map);
+
+        assertThat(stash.peek(onThisMap, session, gm).picture.board())
+                .isEqualTo(new UndoStash.Board(0, 0, 2100, 1400, null, left));
+        assertThat(stash.peek(removal, session, gm).picture.board()).isNull();
+        assertThat(stash.peek(onAnotherMap, session, gm).picture.board().fog()).isSameAs(fog);
+        assertThat(stash.peek(inAnotherCampaign, otherSession, gm).picture.board().fog()).isSameAs(fog);
+    }
+
+    @Test
+    void aMapsPictureKept_isMeasuredAtOnce_makingRoomInItsCampaign() {
+        TestClock clock = new TestClock();
+        UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, 1_000, 1_000_000, clock);
+        UUID older = UUID.randomUUID();
+        stash.entry(older, session, map, gm).strokes.add(strokeOf(400));
+        clock.now = clock.now.plusSeconds(1);
+        FogService.Bitmaps fog = new FogService.Bitmaps(new byte[300], new byte[300], null, null, null);
+        UndoStash.Picture picture = new UndoStash.Picture(null, 1, 0, 0,
+                new UndoStash.Board(0, 0, 2100, 1400, fog, new UndoStash.Left(UUID.randomUUID(), 700, 700)));
+        UUID undoId = UUID.randomUUID();
+        ParticipantPrincipal actor = new ParticipantPrincipal(gm, session, Role.GM);
+
+        stash.keepPicture(undoId, actor, session, map, picture);
+
+        // 300 + 600 for the picture and its fog, with the older deletion over the campaign's 1000: that one goes now
+        assertThatThrownBy(() -> stash.peek(older, session, gm)).hasMessageContaining("Too late");
+        assertThat(stash.peek(undoId, session, gm).picture).isEqualTo(picture);
+        stash.keepPicture(null, actor, session, map, picture); // without an undo id nothing is kept
     }
 
     @Test
@@ -182,9 +238,9 @@ class UndoStashTests {
         assertThat(deleted.size()).isEqualTo(300);
 
         FogService.Bitmaps fog = new FogService.Bitmaps(new byte[100], new byte[100], new byte[10], null, new byte[5]);
-        deleted.picture = new UndoStash.Picture(null, 1, 0, 0, new UndoStash.Board(0, 0, 700, 700, fog));
+        deleted.picture = new UndoStash.Picture(null, 1, 0, 0, new UndoStash.Board(0, 0, 700, 700, fog, null));
         assertThat(deleted.size()).isEqualTo(300 + 215);
-        deleted.picture = new UndoStash.Picture(null, 1, 0, 0, new UndoStash.Board(0, 0, 700, 700, null));
+        deleted.picture = new UndoStash.Picture(null, 1, 0, 0, new UndoStash.Board(0, 0, 700, 700, null, null));
         assertThat(deleted.size()).isEqualTo(300);
     }
 

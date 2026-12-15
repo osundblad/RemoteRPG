@@ -122,6 +122,7 @@ public class FogService {
     private final TokenCache tokenCache;
     private final BoardCaches caches;
     private final LightChanges lights;
+    private final UndoStash undo;
 
     /*
      * The runner is handed this service's method before the constructor ends, but calls it only once a run is asked
@@ -130,8 +131,9 @@ public class FogService {
     @SuppressWarnings("this-escape")
     public FogService(GameMapRepository maps, FogStateRepository states, ApplicationEventPublisher events,
                       PlatformTransactionManager transactions, @Qualifier("fogExecutor") Executor fogExecutor,
-                      BoardCaches caches, PlayState state, LightChanges lights) {
+                      BoardCaches caches, PlayState state, LightChanges lights, UndoStash undo) {
         this.lights = lights;
+        this.undo = undo;
         this.tokenCache = caches.tokens();
         this.caches = caches;
         this.maps = maps;
@@ -261,6 +263,7 @@ public class FogService {
         FogContext before = lockedContext(mapId);
         GameMap map = foggedMap(mapId);
         states.findById(mapId).ifPresent(states::delete);
+        undo.forgetFog(map.getSessionId(), mapId); // an undone picture must not bring back what was explored
         if (map.isAutoRecalculateFog()) {
             recalculate(map, before, false);
         } else {
@@ -317,6 +320,7 @@ public class FogService {
      */
     public void onMapReplaced(GameMap map, FogContext before) {
         states.findById(map.getId()).ifPresent(states::delete);
+        undo.forgetFog(map.getSessionId(), map.getId()); // nor what was explored of the map before
         if (map.isFogEnabled()) {
             publish(map, before, fogOf(map, null), null);
             autoRecalculate(map.getId());
@@ -335,28 +339,22 @@ public class FogService {
 
     /**
      * The board is again where and as large as it was when {@code kept} was taken from it (see {@link #kept}): the undo
-     * of a picture change. Its fog state becomes that again, so the players see what the PCs had explored then; with
-     * none kept, it starts over as after any change of the board's size. {@code before} is what the players saw,
-     * captured by the caller with {@link #lockedContext} before it modified the map.
+     * of a picture change. What the PCs had explored then and the walls they had seen come back; what they see is
+     * worked out from where they are now, as for a new picture, since what they saw then may be hidden from them now.
+     * With none kept, the fog starts over as after any change of the board's size. {@code before} is what the players
+     * saw, captured by the caller with {@link #lockedContext} before it modified the map.
      */
     void putBack(GameMap map, FogContext before, Bitmaps kept) {
         if (kept == null) {
             onWorldSizeChanged(map, before);
             return;
         }
+        // The recalculation takes only what was explored and seen of the walls from it; with fog off, turning it on
+        // recalculates.
         write(map.getId(), kept);
-        if (!map.isFogEnabled()) {
-            return;
+        if (map.isFogEnabled()) {
+            recalculate(map, before, false);
         }
-        int x = map.getOriginX();
-        int y = map.getOriginY();
-        int width = map.getWorldWidth();
-        int height = map.getWorldHeight();
-        FogContext after = new FogContext(true, FogGrid.fromBytes(x, y, width, height, kept.visible()),
-                FogGrid.fromBytes(x, y, width, height, kept.explored()), SeenWalls.fromBytes(kept.seenWalls()),
-                base64(kept.sight()), base64(kept.litSight()), map.getGridShape());
-        publish(map, before, after, null);
-        autoRecalculate(map.getId()); // the PCs may have moved since
     }
 
     /**

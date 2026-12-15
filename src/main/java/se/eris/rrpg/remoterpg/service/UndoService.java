@@ -225,13 +225,18 @@ public class UndoService {
     /**
      * Puts the map's picture back as it was before the GM replaced or removed it, with its scale and offset; where the
      * change gave the board the new picture's size, the board's corner and size come back too, and with them what the
-     * PCs had explored then (see {@link FogService#putBack}). A picture the campaign deleted meanwhile does not come
-     * back (see {@link UndoStash#forgetImage}).
+     * PCs had explored then (see {@link FogService#putBack}), while the map still shows what the change left and its fog
+     * was not started over since (see {@link UndoStash#forgetFog}); otherwise the fog starts over. A picture the
+     * campaign deleted meanwhile does not come back (see {@link UndoStash#forgetImage}).
      */
     private BoardEvent putBackPicture(GameMap map, UndoStash.Picture picture) {
         UndoStash.Board board = picture.board();
         FogContext before = board == null ? null : fog.lockedContext(map.getId());
-        map.setMapImageId(picture.imageId());
+        // What was explored belongs to the map as the change left it: after anything else, the fog starts over.
+        boolean fogFits = board != null && board.left() != null && board.left().isOn(map);
+        // Kept up to date as the campaign deletes and merges pictures; one it no longer has is none.
+        UUID imageId = picture.imageId();
+        map.setMapImageId(access.hasImage(map.getSessionId(), imageId) ? imageId : null);
         map.setImageScale(picture.scale());
         map.setImageOffsetX(picture.offsetX());
         map.setImageOffsetY(picture.offsetY());
@@ -240,7 +245,7 @@ public class UndoService {
             map.setOriginY(board.originY());
             map.setWorldWidth(board.width());
             map.setWorldHeight(board.height());
-            fog.putBack(map, before, board.fog());
+            fog.putBack(map, before, fogFits ? board.fog() : null);
         }
         return BoardEvent.mapUpdated(MapDto.from(map));
     }

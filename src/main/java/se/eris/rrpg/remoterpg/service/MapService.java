@@ -368,8 +368,10 @@ public class MapService {
         access.requireImage(sessionId, imageId);
         requireWorldSize(width, height);
         FogContext before = fog.lockedContext(mapId);
-        undo.keep(undoId, actor, sessionId, mapId, kept -> kept.picture =
-                UndoStash.Picture.of(map, UndoStash.Board.of(map, fog.kept(mapId))));
+        if (undoId != null) {
+            undo.keepPicture(undoId, actor, sessionId, mapId, UndoStash.Picture.of(map,
+                    UndoStash.Board.of(map, fog.kept(mapId), new UndoStash.Left(imageId, width, height))));
+        }
         becomePicture(map, imageId, 1.0, width, height); // a new picture starts at its natural size
         fog.onWorldSizeChanged(map, before);
         return BoardEvent.mapUpdated(MapDto.from(map));
@@ -407,7 +409,7 @@ public class MapService {
      */
     public BoardEvent clearImage(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UUID undoId) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
-        undo.keep(undoId, actor, sessionId, mapId, kept -> kept.picture = UndoStash.Picture.of(map, null));
+        undo.keepPicture(undoId, actor, sessionId, mapId, UndoStash.Picture.of(map, null));
         map.setMapImageId(null);
         map.setImageScale(1.0);
         map.setImageOffsetX(0);

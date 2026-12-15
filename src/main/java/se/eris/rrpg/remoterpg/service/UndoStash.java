@@ -149,6 +149,19 @@ public class UndoStash {
             return new Picture(otherImageId, scale, offsetX, offsetY, board);
         }
 
+        /** The same, now that duplicates were merged: each picture in it is the one it was merged into, if any. */
+        Picture replacing(Map<UUID, UUID> replaced) {
+            Board merged = board == null || board.left() == null ? board
+                    : board.leaving(board.left().showing(ImageReferences.replacing(replaced, board.left().imageId())));
+            return new Picture(ImageReferences.replacing(replaced, imageId), scale, offsetX, offsetY, merged);
+        }
+
+        /** The same without the fog state kept with the board, which putting it back then starts over. */
+        Picture withoutFog() {
+            return board == null || board.fog() == null ? this : new Picture(imageId, scale, offsetX, offsetY,
+                    new Board(board.originX(), board.originY(), board.width(), board.height(), null, board.left()));
+        }
+
         /** About how much memory it holds, in characters (as {@link Deleted#size()}). */
         long size() {
             return 300 + (board == null || board.fog() == null ? 0 : board.fog().size());
@@ -156,13 +169,37 @@ public class UndoStash {
     }
 
     /**
-     * The board of a map before a new picture gave it its own size: its top left corner and size, and its fog state then
-     * (null when it had none).
+     * The board of a map before a new picture gave it its own size: its top left corner and size, its fog state then
+     * (null when it had none), and the picture the change {@code left} on the map. The fog state fits the board only
+     * as long as the map has nothing else since: putting it back over another picture, another board or a fog started
+     * over would show the players what was explored of something else.
      */
-    record Board(int originX, int originY, int width, int height, FogService.Bitmaps fog) {
+    record Board(int originX, int originY, int width, int height, FogService.Bitmaps fog, Left left) {
 
-        static Board of(GameMap map, FogService.Bitmaps fog) {
-            return new Board(map.getOriginX(), map.getOriginY(), map.getWorldWidth(), map.getWorldHeight(), fog);
+        static Board of(GameMap map, FogService.Bitmaps fog, Left left) {
+            return new Board(map.getOriginX(), map.getOriginY(), map.getWorldWidth(), map.getWorldHeight(), fog,
+                    left);
+        }
+
+        Board leaving(Left other) {
+            return new Board(originX, originY, width, height, fog, other);
+        }
+    }
+
+    /**
+     * The picture a change gave a map, on the board it gave it: the picture's own size, from the top left corner (as
+     * {@link MapService} makes a new picture's board).
+     */
+    record Left(UUID imageId, int width, int height) {
+
+        /** Whether the map still shows that picture on that board. */
+        boolean isOn(GameMap map) {
+            return imageId.equals(map.getMapImageId()) && map.getOriginX() == 0 && map.getOriginY() == 0
+                    && map.getWorldWidth() == width && map.getWorldHeight() == height;
+        }
+
+        Left showing(UUID otherImageId) {
+            return new Left(otherImageId, width, height);
         }
     }
 
@@ -204,6 +241,34 @@ public class UndoStash {
         Deleted kept = entry(undoId, sessionId, mapId, actor.participantId());
         if (kept != null) {
             add.accept(kept);
+        }
+    }
+
+    /**
+     * Keeps a map's picture as it was before the actor replaced or removed it with {@code undoId}, for them to put back.
+     * Unlike the deletions that {@link #keep} fills after the trim, it is all there at once, so it is measured with the
+     * rest straight away. Nothing is kept without an undo id.
+     */
+    synchronized void keepPicture(UUID undoId, ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                  Picture picture) {
+        Deleted kept = entry(undoId, sessionId, mapId, actor.participantId());
+        if (kept != null) {
+            kept.picture = picture;
+            trim(kept);
+        }
+    }
+
+    /**
+     * Forgets the fog state kept with the map's pictures, now that the map's fog started over (the GM reset the
+     * exploration, or another map was imported into it): putting a picture back then starts the fog over too, rather
+     * than bring back what was explored before.
+     */
+    synchronized void forgetFog(UUID sessionId, UUID mapId) {
+        for (Deleted deleted : byUndoId.values()) {
+            Picture picture = deleted.picture;
+            if (picture != null && deleted.sessionId.equals(sessionId) && mapId.equals(deleted.mapId)) {
+                deleted.picture = picture.withoutFog();
+            }
         }
     }
 
@@ -317,7 +382,7 @@ public class UndoStash {
             }
             Picture picture = deleted.picture;
             if (picture != null) {
-                deleted.picture = picture.showing(ImageReferences.replacing(replaced, picture.imageId()));
+                deleted.picture = picture.replacing(replaced);
             }
         }
     }

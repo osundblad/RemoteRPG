@@ -2017,8 +2017,10 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
 - **Undo of a picture:** a new picture, and the trashcan after the picture's name (which asks first; the board keeps
   its size), each give a notice with **Undo**, as Ctrl+Z (Cmd+Z on a Mac) does: it puts back the picture before, lined
   up as it was, and the board's size and corner, with what the PCs had explored on it (a new picture starts the fog
-  over). A picture deleted from the campaign meanwhile does not come back; the rest does. As other undos, only for
-  the one who did it, for 30 minutes and until the server restarts.
+  over); what they see is worked out from where they stand now. Once the fog started over since (**Reset
+  exploration**, an imported dd2vtt map, another picture or another board size), it starts over again instead. A
+  picture deleted from the campaign meanwhile does not come back; the rest does. As other undos, only for the one who
+  did it, for 30 minutes and until the server restarts.
 - **Generated background:** **Generate...** in the **Background** group (GM only) opens the
   [background generator](#background-generator) in this tab, for the map shown, to make a picture of the ground
   instead of uploading one; its **Use as the map's background** makes it the map's picture. While the map's picture

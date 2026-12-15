@@ -14,6 +14,8 @@ import se.eris.rrpg.remoterpg.repository.FogStateRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.store.TestPlayState;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -41,6 +43,7 @@ class FogViewTests {
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final GameMapRepository maps = new GameMapRepository(play.state(), mock(JdbcTemplate.class));
     private final FogStateRepository states = new FogStateRepository(play.state());
+    private final UndoStash undo = new UndoStash(Duration.ofMinutes(30), 50, Clock.systemUTC());
     private final FogService fog;
 
     FogViewTests() {
@@ -54,7 +57,7 @@ class FogViewTests {
                 new ObjectCache(play.state()), new StrokeCache(play.state()), new NoteCache(play.state()),
                 new FloorCache(play.state()));
         fog = new FogService(maps, states, events, play.transactions(), Runnable::run, caches, play.state(),
-                new LightChanges(events));
+                new LightChanges(events), undo);
     }
 
     @Test
@@ -96,6 +99,27 @@ class FogViewTests {
             assertThat(fog.context(map.getId()).explored().cardinality()).isPositive(); // not committed yet
         });
         assertThat(fog.context(map.getId()).explored().cardinality()).isZero();
+    }
+
+    @Test
+    void anExplorationStartedOver_isForgottenFromTheMapsPicturesKeptForUndo() {
+        UUID gm = UUID.randomUUID();
+        FogService.Bitmaps explored = new FogService.Bitmaps(new byte[1], new byte[1], null, null, null);
+        UndoStash.Picture picture = new UndoStash.Picture(null, 1, 0, 0,
+                new UndoStash.Board(0, 0, 700, 700, explored, new UndoStash.Left(UUID.randomUUID(), 700, 700)));
+        UUID beforeReset = UUID.randomUUID();
+        undo.entry(beforeReset, campaign, map.getId(), gm).picture = picture;
+
+        play.inTransaction(() -> fog.resetExploration(map.getId()));
+
+        assertThat(undo.peek(beforeReset, campaign, gm).picture).isEqualTo(picture.withoutFog());
+        UUID beforeImport = UUID.randomUUID();
+        undo.entry(beforeImport, campaign, map.getId(), gm).picture = picture;
+
+        play.inTransaction(() -> fog.onMapReplaced(maps.findById(map.getId()).orElseThrow(),
+                fog.lockedContext(map.getId())));
+
+        assertThat(undo.peek(beforeImport, campaign, gm).picture.board().fog()).isNull();
     }
 
     @Test

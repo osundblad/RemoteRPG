@@ -3,6 +3,8 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.ImageType;
@@ -17,6 +19,9 @@ import se.eris.rrpg.remoterpg.dto.ImageScaleCommand;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.ResizeMapCommand;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
+import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
+import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.FogService;
@@ -26,6 +31,7 @@ import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.UndoService;
+import se.eris.rrpg.remoterpg.service.WallCommands;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
 import java.util.List;
@@ -217,9 +223,115 @@ class MapImageScaleTests {
         TokenCommands tokenCommands;
         @Autowired
         FogService fog;
+        @Autowired
+        WallCommands wallCommands;
+        @Autowired
+        FogChangeRecorder recorder;
+        @Autowired
+        StoredImageRepository storedImages;
 
         private UUID picture(String name) {
             return TestImages.store(images, sessionId, gm.participantId(), name, ImageType.BACKGROUND);
+        }
+
+        /** Aria, the player's PC, at ({@code x}, {@code y}), seeing 6 squares around her. */
+        private UUID ariaAt(int x, int y) {
+            UUID aria = tokenCommands.addToken(gm, sessionId, town,
+                    Dtos.addToken(TokenType.PC, "Aria", null, x, y, "#ff0000", player.participantId(), null))
+                    .token().id();
+            tokenCommands.setVision(gm, sessionId, town, Dtos.setVision(aria, 6));
+            return aria;
+        }
+
+        /** What Aria saw around her stays explored once she is gone. */
+        private void ariaExploredAround(int x, int y) {
+            UUID aria = ariaAt(x, y);
+            maps.updateFogSettings(gm, sessionId, town, new FogSettings(true, false));
+            tokenCommands.removeToken(gm, sessionId, town, Dtos.removeToken(aria));
+            assertThat(fog.context(town).explored().at(x, y)).isTrue();
+        }
+
+        private List<UUID> tokensSeenBy(ParticipantPrincipal who) {
+            AwaitFog.done(fog);
+            return map(who, town).tokens().stream().map(TokenDto::id).toList();
+        }
+
+        /** The tokens the players were sent with the town's fog since the {@code from}th change. */
+        private List<UUID> revealedToPlayersSince(int from) {
+            AwaitFog.done(fog);
+            return recorder.changes.subList(from, recorder.changes.size()).stream()
+                    .filter(c -> c.mapId().equals(town) && c.players() != null && c.players().fogUpdate() != null)
+                    .flatMap(c -> c.players().fogUpdate().revealedTokens().stream())
+                    .map(TokenDto::id)
+                    .toList();
+        }
+
+        @ParameterizedTest(name = "automatic fog: {0}")
+        @ValueSource(booleans = {true, false})
+        void whatThePcsSeeIsWhatTheySeeNow_notWhatTheySawWhenThePictureChanged(boolean automatic) {
+            UUID aria = ariaAt(350, 350);
+            maps.updateFogSettings(gm, sessionId, town, new FogSettings(true, automatic));
+            UUID undoId = UUID.randomUUID();
+            maps.setImage(gm, sessionId, town, picture("cave.png"), 2100, 1400, undoId); // the board keeps its size
+            tokenCommands.moveToken(player, sessionId, town, Dtos.moveToken(aria, 1750, 1150, true));
+            if (!automatic) {
+                wallCommands.recalculateFog(gm, sessionId, town);
+            }
+            UUID orc = tokenCommands.addToken(gm, sessionId, town,
+                    Dtos.addToken(TokenType.NPC, "Orc", null, 490, 350, "#00ff00", null, null)).token().id();
+            tokenCommands.setTokenRevealed(gm, sessionId, town, new RevealTokenCommand(orc, true));
+            assertThat(tokensSeenBy(player)).contains(aria).doesNotContain(orc); // where Aria no longer looks
+            int from = recorder.changes.size();
+
+            undo(gm, undoId);
+
+            assertThat(revealedToPlayersSince(from)).doesNotContain(orc);
+            assertThat(tokensSeenBy(player)).contains(aria).doesNotContain(orc);
+            assertThat(fog.context(town).visible().at(490, 350)).isFalse();
+            assertThat(fog.context(town).visible().at(1750, 1150)).isTrue();
+            assertThat(fog.context(town).explored().at(490, 350)).isTrue(); // explored before the picture changed
+        }
+
+        @Test
+        void afterTheExplorationWasReset_theFogStartsOver() {
+            ariaExploredAround(700, 700);
+            UUID undoId = UUID.randomUUID();
+            maps.setImage(gm, sessionId, town, picture("cave.png"), 1400, 1400, undoId);
+            fog.resetExploration(town);
+
+            undo(gm, undoId);
+
+            assertThat(map(gm, town).worldWidth()).isEqualTo(2100);
+            assertThat(fog.context(town).explored().at(700, 700)).isFalse();
+        }
+
+        @Test
+        void afterAnotherPicture_theFogStartsOver() {
+            ariaExploredAround(700, 700);
+            UUID undoId = UUID.randomUUID();
+            maps.setImage(gm, sessionId, town, picture("cave.png"), 1400, 1400, undoId);
+            maps.setImage(gm, sessionId, town, picture("forest.png"), 1400, 1400);
+
+            undo(gm, undoId);
+
+            assertThat(map(gm, town).mapImageId()).isNull();
+            assertThat(map(gm, town).worldWidth()).isEqualTo(2100);
+            assertThat(fog.context(town).explored().at(700, 700)).isFalse();
+        }
+
+        @Test
+        void onTheSamePictureAgain_theFogComesBack() {
+            ariaExploredAround(700, 700);
+            UUID cave = picture("cave.png");
+            UUID undoId = UUID.randomUUID();
+            maps.setImage(gm, sessionId, town, cave, 1400, 1400, undoId);
+            UUID removal = UUID.randomUUID();
+            maps.clearImage(gm, sessionId, town, removal);
+            undo(gm, removal); // cave again, on the board the first change left
+
+            undo(gm, undoId);
+
+            assertThat(fog.context(town).explored().at(700, 700)).isTrue();
         }
 
         private List<BoardEvent> undo(ParticipantPrincipal who, UUID undoId) {
@@ -329,6 +441,20 @@ class MapImageScaleTests {
             undo(gm, undoId);
             refused(() -> undo(gm, undoId), HttpStatus.NOT_FOUND, "Too late");
             assertThat(map(gm, town).mapImageId()).isNull();
+        }
+
+        @Test
+        void aPictureTheCampaignNoLongerHasDoesNotComeBack_howeverItWent() {
+            UUID first = picture("first.png");
+            maps.setImage(gm, sessionId, town, first, 1400, 1050);
+            UUID undoId = UUID.randomUUID();
+            maps.setImage(gm, sessionId, town, picture("second.png"), 700, 700, undoId);
+            storedImages.deleteById(first); // not through the campaign, which would tell the undo
+
+            undo(gm, undoId);
+
+            assertThat(map(gm, town).mapImageId()).isNull();
+            assertThat(map(gm, town).worldWidth()).isEqualTo(1400);
         }
 
         @Test
