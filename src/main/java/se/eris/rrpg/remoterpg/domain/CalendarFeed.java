@@ -47,12 +47,29 @@ public class CalendarFeed {
 
     /** When any other calendar last fetched it; null when none did. */
     private Instant otherFetchedAt;
+    /**
+     * How many times its user had been blocked when it was made (0 for a guest's): it shows their sessions only while
+     * that is still so and they are not blocked, so one made before a block shows nothing after it, also once they are
+     * let back in (see {@link AppUser#getTimesBlocked}).
+     */
+    @Column(nullable = false)
+    private int timesBlocked;
 
-    public CalendarFeed(String token, UUID userId, UUID participantId, Instant now) {
+    /**
+     * For a place's feed, the user whose place it was when it was made (null for a guest's): it shows the place's
+     * sessions only while the place is still theirs, so one made as a guest's shows nothing once a user has taken the
+     * place over. Null for a user's own feed.
+     */
+    private UUID placeUserId;
+
+    public CalendarFeed(String token, UUID userId, UUID participantId, UUID placeUserId, int timesBlocked,
+                        Instant now) {
         this.id = UUID.randomUUID();
         this.token = token;
         this.userId = userId;
         this.participantId = participantId;
+        this.placeUserId = placeUserId;
+        this.timesBlocked = timesBlocked;
         this.createdAt = now;
     }
 }

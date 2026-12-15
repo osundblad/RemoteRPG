@@ -163,7 +163,7 @@ class DevSignInConfiguration {
             Users.Account account = UserAccess.accountOf(token).orElseThrow();
             boolean isNew = users.userOf(account).isEmpty();
             // Not linked to whoever was signed in on the browser: each persona stays a user of their own.
-            users.signedIn(account, null);
+            Users.Recorded recorded = users.record(account, null);
             if (isNew) {
                 startAs(persona.get(), users.userOf(account).orElseThrow());
             }
@@ -176,6 +176,8 @@ class DevSignInConfiguration {
             SessionLogin.prepareForLogin(servlet);
             servlet.getSession(true).setAttribute(
                     HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, context);
+            // As SignIns keeps it for a real sign-in: it counts only until the persona is blocked next
+            UserAccess.keepSignIn(servlet.getSession(true), account, recorded.timesBlocked());
             return ServerResponse.seeOther(URI.create("/")).build();
         }
 

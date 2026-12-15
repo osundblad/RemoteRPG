@@ -34,6 +34,7 @@ import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -92,10 +93,14 @@ public class SessionController {
     @PostMapping("/sessions/join")
     public SessionInfo join(@Valid @RequestBody JoinSessionRequest request, HttpServletRequest httpRequest) {
         UUID userId = users.currentUserId(httpRequest).orElse(null);
-        SessionInfo info = joinThrottle.guard(httpRequest, () -> members.join(request, userId, joined ->
-                publisher.publish(joined.info().sessionId(), BoardEvent.participantJoined(joined.participant()))))
-                .info();
+        CampaignMembers.JoinResult joined = joinThrottle.guard(httpRequest, () -> members.join(request, userId,
+                made -> publisher.publish(made.info().sessionId(), BoardEvent.participantJoined(made.participant()))));
+        SessionInfo info = joined.info();
         logIn(info, httpRequest);
+        if (joined.takenOver()) {
+            // The place was a guest's until now: its connections from then (as its logins) work no more
+            sockets.close(info.participantId(), ParticipantSockets.ROLE_CHANGED);
+        }
         return info;
     }
 
@@ -115,9 +120,15 @@ public class SessionController {
         });
     }
 
-    /** Logs this browser in to the campaign it just created or joined, in the role it has there. */
+    /**
+     * Logs this browser in to the campaign it just created or joined, in the role it has there. The place is the
+     * signed-in user's (see {@link CampaignMembers#join}), or a guest's when nobody is: kept with that user and how
+     * many times they had been blocked when they signed in, as it was checked when the request came in.
+     */
     private void logIn(SessionInfo info, HttpServletRequest request) {
-        login.login(new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role()), request);
+        login.login(new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role()), request,
+                users.currentUser(request).map(me -> new UserAccess.KeptWith(me.getId(), me.getTimesBlocked()))
+                        .orElse(UserAccess.KeptWith.GUEST));
     }
 
     /** Who am I? Lets the SPA resume after a page reload. */
@@ -171,15 +182,21 @@ public class SessionController {
     @PostMapping("/me/logins/{participantId}")
     public SessionInfo enter(@PathVariable UUID participantId,
                              @RequestParam(defaultValue = "false") boolean asPlayer, HttpServletRequest request) {
-        ParticipantPrincipal known = login.all(request).stream()
+        Optional<ParticipantPrincipal> logged = login.all(request).stream()
                 .filter(p -> p.participantId().equals(participantId))
-                .findFirst()
+                .findFirst();
+        ParticipantPrincipal known = logged
                 .orElseGet(() -> members.ownParticipant(users.currentUserId(request).orElse(null), participantId));
+        // The login keeps what let this request in was made with: the browser's login of the place, or its sign-in
+        // as the place's user
+        UserAccess.KeptWith letInWith = (logged.isPresent() ? login.keptWith(request, participantId)
+                : users.currentUser(request).map(me -> new UserAccess.KeptWith(me.getId(), me.getTimesBlocked())))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Not your campaign"));
         // The role is checked again on every request; asPlayer makes a GM act as a player (see AccessControl.md).
         ParticipantPrincipal principal = new ParticipantPrincipal(known.participantId(), known.sessionId(),
                 known.role(), asPlayer);
         SessionInfo info = sessions.me(principal);
-        login.login(principal, request);
+        login.login(principal, request, letInWith);
         return info;
     }
 

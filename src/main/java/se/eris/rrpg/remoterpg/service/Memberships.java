@@ -29,7 +29,9 @@ public class Memberships {
     /**
      * A place in a campaign.
      *
-     * @param userId the signed-in user it is; null for a guest
+     * @param userId the signed-in user, when the place is theirs; null for a guest's, and for one of a user that the
+     *               browser reaches with a campaign login only (it then acts as a guest's: a campaign login of a user's
+     *               place reaches none of their other campaigns, nor their calendar of all of them)
      */
     public record Member(UUID participantId, UUID sessionId, Role role, UUID userId, String name) {
         public boolean gm() {
@@ -46,7 +48,7 @@ public class Memberships {
         if (!mine) {
             throw Errors.notFound("Not your campaign");
         }
-        return member(participant);
+        return member(participant, userId);
     }
 
     /** Every place of the browser's logins and the user's, each once. */
@@ -57,18 +59,20 @@ public class Memberships {
         logins.forEach(login -> {
             Participant participant = logged.get(login.participantId());
             if (participant != null && participant.getSessionId().equals(login.sessionId())) {
-                found.putIfAbsent(participant.getId(), member(participant));
+                found.putIfAbsent(participant.getId(), member(participant, userId));
             }
         });
         if (userId != null) {
             participants.findByUserIdOrderByCreatedAtDesc(userId)
-                    .forEach(participant -> found.putIfAbsent(participant.getId(), member(participant)));
+                    .forEach(participant -> found.putIfAbsent(participant.getId(), member(participant, userId)));
         }
         return List.copyOf(found.values());
     }
 
-    private static Member member(Participant participant) {
-        return new Member(participant.getId(), participant.getSessionId(), participant.getRole(),
-                participant.getUserId(), participant.getDisplayName());
+    /** The place as the browser signed in as the user ({@code null} for none) acts as it. */
+    private static Member member(Participant participant, UUID signedIn) {
+        UUID theirs = signedIn != null && signedIn.equals(participant.getUserId()) ? signedIn : null;
+        return new Member(participant.getId(), participant.getSessionId(), participant.getRole(), theirs,
+                participant.getDisplayName());
     }
 }

@@ -25,19 +25,28 @@ import se.eris.rrpg.remoterpg.dto.PlannedSessionDto;
 import se.eris.rrpg.remoterpg.dto.ScheduleChangeDto;
 import se.eris.rrpg.remoterpg.dto.ScheduleDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.CalendarFeedRepository;
 import se.eris.rrpg.remoterpg.repository.PlannedSessionRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -79,6 +88,44 @@ class SessionScheduleTests {
     PlannedSessionRepository planned;
     @Autowired
     CalendarFeedRepository feedRows;
+    @Autowired
+    AppUserRepository userRows;
+    @Autowired
+    UserAccess access;
+
+    /** The member's feed, asked for by a request let in now. */
+    private CalendarFeedDto feedAddress(Memberships.Member member) {
+        return feeds.address(member, letInNowAs(member));
+    }
+
+    /** A new address for the member's feed, asked for by a request let in now. */
+    private CalendarFeedDto feedRenew(Memberships.Member member) {
+        return feeds.renew(member, letInNowAs(member));
+    }
+
+    /**
+     * What a request let in now as the member was let in with: the sign-in as their user, or a campaign login of the
+     * place as it is now (its user and their count).
+     */
+    private UserAccess.KeptWith letInNowAs(Memberships.Member member) {
+        UUID user = member.userId() != null ? member.userId() : access.keptWithFor(member.participantId()).userId();
+        return new UserAccess.KeptWith(user, letInNow(user));
+    }
+
+    /** The user's feed, asked for by a request let in now. */
+    private CalendarFeedDto feedAddressOfUser(UUID user) {
+        return feeds.addressOfUser(user, letInNow(user));
+    }
+
+    /** A new address for the user's feed, asked for by a request let in now. */
+    private CalendarFeedDto feedRenewOfUser(UUID user) {
+        return feeds.renewOfUser(user, letInNow(user));
+    }
+
+    /** How many times the user has been blocked, as a request let in now was let in with; 0 for a guest. */
+    private int letInNow(UUID user) {
+        return user == null ? 0 : userRows.findById(user).orElseThrow().getTimesBlocked();
+    }
     @Autowired
     BrokerMessageRecorder broker;
 
@@ -543,11 +590,11 @@ class SessionScheduleTests {
         void aGuestsFeedHasTheirCampaign_madeOnce() {
             PlannedSessionDto session = plan(friday);
 
-            CalendarFeedDto address = feeds.address(alice);
+            CalendarFeedDto address = feedAddress(alice);
 
             assertThat(address.kind()).isEqualTo("GAME");
             assertThat(address.path()).startsWith(CalendarFeeds.PATH + "?key=");
-            assertThat(feeds.address(alice)).isEqualTo(address);
+            assertThat(feedAddress(alice)).isEqualTo(address);
             String calendar = feeds.render(key(address), "Apple Calendar");
             assertThat(calendar).contains("X-WR-CALNAME:The Haunted Keep (RemoteRPG)",
                     "UID:" + session.id() + "@remoterpg");
@@ -555,7 +602,7 @@ class SessionScheduleTests {
 
         @Test
         void eachFetchIsNoted_googlesApart() {
-            CalendarFeedDto address = feeds.address(alice);
+            CalendarFeedDto address = feedAddress(alice);
             assertThat(schedule.of(alice).feed().googleCheckedAt()).isNull();
 
             feeds.render(key(address), "Google-Calendar-Importer");
@@ -573,7 +620,7 @@ class SessionScheduleTests {
             PlannedSessionDto session = plan(friday);
             done(schedule.cancel(gm, session.id(), false));
 
-            String calendar = feeds.render(key(feeds.address(gm)), "Thunderbird");
+            String calendar = feeds.render(key(feedAddress(gm)), "Thunderbird");
 
             assertThat(calendar).contains("STATUS:CANCELLED", "SUMMARY:Cancelled: The Haunted Keep", "SEQUENCE:1");
         }
@@ -589,10 +636,10 @@ class SessionScheduleTests {
             PlannedSessionDto there = done(schedule.plan(erinsGm, at(friday.plus(Duration.ofDays(1)), null, false)))
                     .schedule().sessions().getFirst();
 
-            CalendarFeedDto address = feeds.address(memberships.of(List.of(), user, asPlayer));
+            CalendarFeedDto address = feedAddress(memberships.of(List.of(), user, asPlayer));
 
             assertThat(address.kind()).isEqualTo("ACCOUNT");
-            assertThat(feeds.addressOfUser(user)).isEqualTo(address);
+            assertThat(feedAddressOfUser(user)).isEqualTo(address);
             assertThat(feeds.render(key(address), "Outlook")).contains("X-WR-CALNAME:RemoteRPG",
                     "UID:" + here.id() + "@remoterpg", "UID:" + there.id() + "@remoterpg",
                     "SUMMARY:The Haunted Keep", "SUMMARY:Erin's game");
@@ -601,9 +648,9 @@ class SessionScheduleTests {
         @Test
         void aNewAddressEmptiesTheOld_whichIsGoneAfterAMonth() {
             plan(friday);
-            CalendarFeedDto old = feeds.address(alice);
+            CalendarFeedDto old = feedAddress(alice);
 
-            CalendarFeedDto renewed = feeds.renew(alice);
+            CalendarFeedDto renewed = feedRenew(alice);
 
             assertThat(renewed.path()).isNotEqualTo(old.path());
             assertThat(feeds.render(key(old), "Outlook")).doesNotContain("BEGIN:VEVENT");
@@ -617,12 +664,153 @@ class SessionScheduleTests {
                     .hasMessageContaining("410");
         }
 
+        /** An address replaced three months ago is forgotten: it is not found any more; one replaced since is kept. */
+        @Test
+        void anAddressReplacedThreeMonthsAgoIsForgotten() {
+            plan(friday);
+            CalendarFeedDto old = feedAddress(alice);
+            CalendarFeedDto since = feedRenew(alice);
+            CalendarFeedDto now = feedRenew(alice);
+            CalendarFeed longAgo = feedRows.findByToken(key(old)).orElseThrow();
+            longAgo.setReplacedAt(Instant.now().minus(CalendarFeeds.FORGOTTEN_AFTER).minusSeconds(60));
+            feedRows.saveAndFlush(longAgo);
+
+            feeds.forgetReplaced(Instant.now());
+
+            assertThatThrownBy(() -> feeds.render(key(old), "Outlook")).isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("404");
+            assertThat(feeds.render(key(since), "Outlook")).as("replaced just now").doesNotContain("BEGIN:VEVENT");
+            assertThat(feeds.render(key(now), "Outlook")).contains("BEGIN:VEVENT");
+        }
+
+        /**
+         * At most five addresses are made for one owner, a guest's place or a user, in a day (the first one counts
+         * too): asked for a sixth, the one in use stays; a day after the first, one more may be made.
+         */
+        @ParameterizedTest(name = "a user''s {0}")
+        @ValueSource(booleans = {false, true})
+        void atMostFiveAddressesAreMadeForOneOwnerADay(boolean user) {
+            UUID gil = user ? newUser("gil") : null;
+            Supplier<CalendarFeedDto> address = user ? () -> feedAddressOfUser(gil) : () -> feedAddress(alice);
+            Supplier<CalendarFeedDto> renew = user ? () -> feedRenewOfUser(gil) : () -> feedRenew(alice);
+            CalendarFeedDto first = address.get();
+            for (int made = 1; made < CalendarFeeds.MADE_AT_MOST; made++) {
+                renew.get();
+            }
+            CalendarFeedDto inUse = address.get();
+
+            assertThatThrownBy(renew::get).isInstanceOf(ResponseStatusException.class).hasMessageContaining("429");
+            assertThat(address.get().path()).as("the one in use").isEqualTo(inUse.path());
+            assertThat(feedRows.findByToken(key(inUse)).orElseThrow().getReplacedAt()).isNull();
+
+            CalendarFeed firstMade = feedRows.findByToken(key(first)).orElseThrow();
+            firstMade.setCreatedAt(firstMade.getCreatedAt().minus(CalendarFeeds.MADE_WITHIN));
+            feedRows.saveAndFlush(firstMade);
+            assertThat(renew.get().path()).as("a day after the first").isNotEqualTo(inUse.path());
+            assertThatThrownBy(renew::get).isInstanceOf(ResponseStatusException.class).hasMessageContaining("429");
+        }
+
+        /**
+         * New addresses asked for at the same moment, many of them, make no more than five a day either, and the others
+         * are refused; one address stays in use.
+         */
+        @ParameterizedTest(name = "a user''s {0}")
+        @ValueSource(booleans = {false, true})
+        void newAddressesAskedForAtTheSameMomentAreMadeNoMoreThanFiveADay(boolean user) throws Exception {
+            UUID ida = user ? newUser("ida") : null;
+            Supplier<CalendarFeedDto> renew = user ? () -> feedRenewOfUser(ida) : () -> feedRenew(alice);
+            if (user) {
+                feedAddressOfUser(ida);
+            } else {
+                feedAddress(alice);
+            }
+            int asked = 40;
+            CountDownLatch start = new CountDownLatch(1);
+            List<CompletableFuture<String>> answers = new ArrayList<>();
+            try (ExecutorService requests = Executors.newVirtualThreadPerTaskExecutor()) {
+                for (int i = 0; i < asked; i++) {
+                    answers.add(CompletableFuture.supplyAsync(() -> {
+                        try {
+                            start.await();
+                            renew.get();
+                            return "made";
+                        } catch (ResponseStatusException e) {
+                            return String.valueOf(e.getStatusCode().value());
+                        } catch (Exception e) {
+                            return e.getClass().getSimpleName();
+                        }
+                    }, requests));
+                }
+                start.countDown();
+            }
+
+            Map<String, Long> answered = answers.stream().map(CompletableFuture::join)
+                    .collect(Collectors.groupingBy(answer -> answer, Collectors.counting()));
+            assertThat(answered).containsExactlyInAnyOrderEntriesOf(Map.of("made", CalendarFeeds.MADE_AT_MOST - 1L,
+                    "429", asked - CalendarFeeds.MADE_AT_MOST + 1L));
+            Instant aDayAgo = Instant.now().minus(CalendarFeeds.MADE_WITHIN);
+            assertThat(user ? feedRows.countByUserIdAndCreatedAtAfter(ida, aDayAgo)
+                    : feedRows.countByParticipantIdAndCreatedAtAfter(alice.participantId(), aDayAgo))
+                    .isEqualTo(CalendarFeeds.MADE_AT_MOST);
+            assertThat(user ? feedRows.findByUserIdAndReplacedAtIsNull(ida)
+                    : feedRows.findByParticipantIdAndReplacedAtIsNull(alice.participantId())).isPresent();
+        }
+
+        /**
+         * A user's address made before they were last blocked (see BlockingHttpTests for the blocks themselves) shows
+         * nothing, nor does their schedule show it as theirs; asked for, it is replaced by a new one that shows their
+         * sessions.
+         */
+        @Test
+        void anAddressFromBeforeTheUsersLastBlockIsNotTheirsAnyMore() {
+            UUID user = newUser("gus");
+            SessionInfo theirs = sessions.create(new CreateSessionRequest("Gus's game", "GM"), user);
+            Memberships.Member gusGm = memberships.of(List.of(), user, theirs.participantId());
+            done(schedule.plan(gusGm, at(friday, null, false)));
+            CalendarFeedDto old = feedAddressOfUser(user);
+            assertThat(schedule.of(gusGm).feed()).isNotNull();
+            assertThat(feeds.render(key(old), "Outlook")).contains("BEGIN:VEVENT");
+
+            AppUser row = userRows.findById(user).orElseThrow();
+            row.setTimesBlocked(row.getTimesBlocked() + 1); // blocked once since, and let back in
+            userRows.saveAndFlush(row);
+
+            assertThat(schedule.of(gusGm).feed()).as("the old address's state").isNull();
+            assertThat(feeds.render(key(old), "Outlook")).doesNotContain("BEGIN:VEVENT");
+            CalendarFeedDto now = feedAddressOfUser(user);
+            assertThat(now.path()).isNotEqualTo(old.path());
+            assertThat(feeds.render(key(now), "Outlook")).contains("BEGIN:VEVENT");
+            assertThat(schedule.of(gusGm).feed()).isNotNull();
+        }
+
+        /**
+         * A request let in as a user before their last block (with the count they had then) is given no address and
+         * ends none of theirs, made since; one let in now is.
+         */
+        @Test
+        void aRequestLetInBeforeTheUsersLastBlockIsGivenNoAddress_andEndsNoneOfTheirs() {
+            UUID user = newUser("hal");
+            SessionInfo theirs = sessions.create(new CreateSessionRequest("Hal's game", "GM"), user);
+            done(schedule.plan(memberships.of(List.of(), user, theirs.participantId()), at(friday, null, false)));
+            AppUser row = userRows.findById(user).orElseThrow();
+            row.setTimesBlocked(1); // blocked once, and let back in
+            userRows.saveAndFlush(row);
+            CalendarFeedDto hers = feeds.addressOfUser(user, 1);
+
+            assertThatThrownBy(() -> feeds.addressOfUser(user, 0)).isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("404");
+            assertThatThrownBy(() -> feeds.renewOfUser(user, 0)).isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("404");
+            assertThat(feeds.render(key(hers), "Outlook")).as("hers, still in use").contains("BEGIN:VEVENT");
+            assertThat(feeds.addressOfUser(user, 1).path()).isEqualTo(hers.path());
+        }
+
         @Test
         void aSignedInUserMayRenewTheirsToo() {
             UUID user = newUser("fay");
-            CalendarFeedDto old = feeds.addressOfUser(user);
+            CalendarFeedDto old = feedAddressOfUser(user);
 
-            assertThat(feeds.renewOfUser(user).path()).isNotEqualTo(old.path());
+            assertThat(feedRenewOfUser(user).path()).isNotEqualTo(old.path());
         }
 
         @ParameterizedTest
@@ -636,7 +824,7 @@ class SessionScheduleTests {
         @Test
         void aRemovedGuestsFeedIsEmpty() {
             plan(friday);
-            CalendarFeedDto address = feeds.address(alice);
+            CalendarFeedDto address = feedAddress(alice);
 
             members.removeParticipant(campaign.gm(), campaign.sessionId(), alice.participantId());
 

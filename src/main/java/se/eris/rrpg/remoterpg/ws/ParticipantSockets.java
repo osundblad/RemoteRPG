@@ -76,7 +76,8 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
             public void afterConnectionEstablished(WebSocketSession session) throws Exception {
                 UUID participantId = participantOf(session);
                 CloseStatus refusal = participantId == null ? NOT_LOGGED_IN
-                        : opened(participantId, session) ? null : TOO_MANY;
+                        : !opened(participantId, session) ? TOO_MANY
+                        : stillHolds(participantId, session);
                 if (refusal != null) {
                     // Never handed on: none of its frames is handled, and its closing is not either
                     session.getAttributes().put(REFUSED_ATTRIBUTE, Boolean.TRUE);
@@ -104,10 +105,7 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
                     return;
                 }
                 // Not refused, so it has a participant
-                open.computeIfPresent(participantOf(session), (_, sessions) -> {
-                    sessions.remove(session);
-                    return sessions.isEmpty() ? null : sessions;
-                });
+                forgetConnection(participantOf(session), session);
                 super.afterConnectionClosed(session, status);
             }
         };
@@ -129,6 +127,30 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
         return added[0];
     }
 
+    /**
+     * Checks the login again once the connection is counted in as the participant's: its handshake checked it, but a
+     * block, removal or change of role made since closed the participant's connections before this one was among
+     * them. Null when it holds; else the connection is taken out again, and the status to close it with.
+     */
+    private CloseStatus stillHolds(UUID participantId, WebSocketSession session) {
+        CloseStatus refusal = switch (check.opening(session.getPrincipal())) {
+            case HOLDS -> null;
+            case DEMOTED -> ROLE_CHANGED;
+            case GONE, ENDED -> REMOVED;
+        };
+        if (refusal != null) {
+            forgetConnection(participantId, session);
+        }
+        return refusal;
+    }
+
+    private void forgetConnection(UUID participantId, WebSocketSession session) {
+        open.computeIfPresent(participantId, (_, sessions) -> {
+            sessions.remove(session);
+            return sessions.isEmpty() ? null : sessions;
+        });
+    }
+
     private static boolean refused(WebSocketSession session) {
         return Boolean.TRUE.equals(session.getAttributes().get(REFUSED_ATTRIBUTE));
     }
@@ -141,6 +163,27 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
     /** Closes every open connection of the participant, e.g. when the GM removes them from the game. */
     public void close(UUID participantId) {
         close(participantId, REMOVED);
+    }
+
+    /**
+     * Closes one open connection of the participant, by its id (the STOMP session's id), e.g. one whose login works no
+     * more while the participant's others do.
+     */
+    public void closeConnection(UUID participantId, String connectionId) {
+        Set<WebSocketSession> sessions = open.get(participantId);
+        if (sessions == null || connectionId == null) {
+            return;
+        }
+        for (WebSocketSession session : sessions) {
+            if (connectionId.equals(session.getId())) {
+                forgetConnection(participantId, session);
+                try {
+                    session.close(REMOVED);
+                } catch (IOException | RuntimeException e) {
+                    log.debug("Could not close a connection of participant {}", participantId, e);
+                }
+            }
+        }
     }
 
     /** Closes every open connection of the participant with the status, e.g. {@link #ROLE_CHANGED}. */

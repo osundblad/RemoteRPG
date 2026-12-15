@@ -1394,7 +1394,8 @@ Any GM of the game can plan, at most 20 sessions ahead and up to two years ahead
 
 **Add to calendar**, under the next session, subscribes your calendar to your own calendar address, which keeps it up
 to date: new sessions come in, moved ones move, and cancelled ones stay, as "Cancelled: …", until their time. Signed in,
-it has all your games, those you run too; as a guest, it has the one game.
+it has all your games, those you run too; as a guest, or on a device where you are in the game without signing in, it
+has the one game.
 
 - **Add to Google Calendar** opens Google Calendar, which asks to add it.
 - **Add to Apple Calendar or Outlook** opens your calendar app, which asks to subscribe.
@@ -1409,8 +1410,9 @@ Google Calendar may still show the old time. In Apple Calendar, set the calendar
 
 The address is personal. It shows your games' names, times and the GMs' notes (no players' names), and anyone with it
 can read them, so don't post it: the other players get their own. **Make a new address...**, in the address dialog,
-stops the old one at once in every calendar using it; add the new one afterwards. Signed in, you also find it under
-**Your calendar address** in the menu with your name at the top right of the home page.
+stops the old one at once in every calendar using it; add the new one afterwards. You can make five addresses a day,
+the first one included. Signed in, you also find it under **Your calendar address** in the menu with your name at the
+top right of the home page.
 
 ### Player view (GM)
 

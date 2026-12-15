@@ -505,10 +505,11 @@ class StompRoutesTests {
 
     /**
      * A player the game master removes: their open connection is closed as removed, once everybody was told, and one
-     * they open with the login they had (as one opened at that moment could) is closed at its first command.
+     * they open with the login they had (as one opened at that moment could) is closed as it opens, before any of its
+     * frames is handled.
      */
     @Test
-    void aRemovedPlayersConnectionsAreClosed_andANewOneAtItsFirstCommand() {
+    void aRemovedPlayersConnectionsAreClosed_andANewOneAsItOpens() {
         Board board = new Board();
         ParticipantPrincipal pat = board.join("Pat");
         Tab player = board.connect(pat);
@@ -518,19 +519,18 @@ class StompRoutesTests {
 
         assertThat(player.closeStatus()).isEqualTo(ParticipantSockets.REMOVED);
         Tab late = new Tab(login(pat));
-        late.connect();
-        late.send(board.command("roll"), "{\"notation\":\"1d6\",\"hidden\":false}");
         assertThat(late.closeStatus()).isEqualTo(ParticipantSockets.REMOVED);
+        late.send(board.command("roll"), "{\"notation\":\"1d6\",\"hidden\":false}");
         assertThat(board.gm.sync()).map(Frame::eventType).doesNotContain("ROLLED");
     }
 
     /**
      * A player the owner makes a game master, and a player again: each time their connections are closed with "Your
      * role changed", so the app logs in again in the new role; a connection opened with the game master's login they
-     * no longer have is closed at its first subscription, before it hears the GM topic.
+     * no longer have is closed as it opens, before it can subscribe to the GM topic.
      */
     @Test
-    void aConnectionIsClosedWhenItsParticipantsRoleChanges_andOneWithTheOldRoleAtItsFirstSubscription() {
+    void aConnectionIsClosedWhenItsParticipantsRoleChanges_andOneWithTheOldRoleAsItOpens() {
         Board board = new Board();
         ParticipantPrincipal pat = board.join("Pat");
         Tab asPlayer = board.connect(pat);
@@ -545,8 +545,6 @@ class StompRoutesTests {
         assertThat(asGm.closeStatus()).isEqualTo(ParticipantSockets.ROLE_CHANGED);
 
         Tab stale = new Tab(login(patAsGm));
-        stale.connect();
-        stale.subscribe(BoardEventPublisher.gmTopic(board.campaign));
         assertThat(stale.closeStatus()).isEqualTo(ParticipantSockets.ROLE_CHANGED);
     }
 

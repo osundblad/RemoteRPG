@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
@@ -123,7 +125,8 @@ public class AdminSessionController {
      * {@link SessionService#ownersGameMaster(UUID)}). A superadmin comes in as the campaign's game master (its owner's
      * participant, or the first GM), changing nothing about them: they do not rename the owner or take over a guest
      * game master, as joining with their key would. In a campaign nobody owns, a GM comes in as themselves (see
-     * {@link SessionService#gameMasterToEnter}).
+     * {@link SessionService#gameMasterToEnter}). Anyone but a superadmin comes in only as their own place, and is
+     * refused another's.
      */
     @PostMapping("/{sessionId}/enter")
     public SessionInfo enter(@PathVariable UUID sessionId, Principal principal, Optional<ParticipantPrincipal> login,
@@ -131,7 +134,18 @@ public class AdminSessionController {
         requireCanOpen(principal, login, request, sessionId);
         SessionInfo gm = apply(sessionId, sessions.gameMasterToEnter(sessionId, authorization.superadmin(principal),
                 login));
-        logins.login(new ParticipantPrincipal(gm.participantId(), sessionId, Role.GM), request);
+        // The place of the request's own login (a GM in a campaign nobody owns) is kept with what that login was kept
+        // with, the signed-in user's own place with the sign-in as it let this request in, another's (a superadmin's
+        // switch only) as the place is now
+        UserAccess.KeptWith place = users.keptWithFor(gm.participantId());
+        UserAccess.KeptWith letInWith = login.filter(own -> own.participantId().equals(gm.participantId()))
+                .flatMap(own -> logins.keptWith(request, own.participantId()))
+                .or(() -> users.currentUser(request).filter(me -> me.getId().equals(place.userId()))
+                        .map(me -> new UserAccess.KeptWith(me.getId(), me.getTimesBlocked())))
+                .or(() -> Optional.of(place).filter(_ -> authorization.superadmin(principal)))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Only the campaign's owner or a superadmin can switch to it"));
+        logins.login(new ParticipantPrincipal(gm.participantId(), sessionId, Role.GM), request, letInWith);
         return gm;
     }
 
