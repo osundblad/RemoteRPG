@@ -11,6 +11,7 @@ import {
 } from 'pixi.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBoard, token, wall } from '../../../testing/pixi-board';
+import { hexCentre } from '../../core/hexes';
 import { RenderScheduler } from '../render-scheduler';
 import { LIVE_MEASURE_MS } from './measure-layer';
 import {
@@ -155,6 +156,29 @@ describe('TemplateLayer', () => {
     expect(showing(fill)).toBe(true);
     // Four squares each way, 70 pixels a square.
     expect(fill.getLocalBounds()).toMatchObject({ x: -70, y: -70, width: 280, height: 280 });
+  });
+
+  it('on a hex map tints the hexes it covers, says hexes, and catches who stands in them', () => {
+    const centre = hexCentre('HEX_POINTY', { q: 3, r: 3 });
+    const goblinAt = hexCentre('HEX_POINTY', { q: 4, r: 3 });
+    const { templates } = layer({
+      rules: { diagonals: 'EACH_COUNTS_ONE', coneDegrees: 53, shape: 'HEX_POINTY' },
+      tokens: [token({ id: 'gob', x: goblinAt.x, y: goblinAt.y })],
+    });
+    templates.set(
+      'p-alice',
+      circle({ template: { shape: 'CIRCLE', origin: centre, toward: centre, size: 1 } }),
+    );
+
+    templates.draw();
+
+    expect(plates(templates)).toEqual([['Circle · 5 ft', '1 hex', '1 NPC', 'Alice']]);
+    const fill = templates.fill.children[0] as Graphics;
+    // Seven hexes: three across the middle row, and from the top corners of the row above to the bottom corners of the
+    // row below, two rows and a hex's height: five times its corners' distance from its middle.
+    const bounds = fill.getLocalBounds();
+    expect(bounds.width).toBeCloseTo(3 * 70);
+    expect(bounds.height).toBeCloseTo((5 * 70) / Math.sqrt(3));
   });
 
   it('tints the shape itself where tokens are not put on the squares, and catches those it overlaps', () => {

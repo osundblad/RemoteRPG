@@ -309,6 +309,37 @@ export const HEX_SNAP_CHOICES: readonly SegmentOption<TokenSnap>[] = [
   },
 ];
 
+/**
+ * The area templates on a hex map: no Square, which does not fit hexes, and the circle and cone starting where hexes
+ * meet or in a hex's middle.
+ */
+export const HEX_TEMPLATE_BUTTONS: readonly ToolButton[] = TEMPLATE_BUTTONS.filter(
+  (button) => button.tool !== 'square-area',
+).map((button) => {
+  switch (button.tool) {
+    case 'circle-area':
+      return {
+        ...button,
+        title:
+          "Circle: drag from its centre, in a hex's middle or where hexes meet, out to its radius; it takes the hexes the ruler counts within it. Pressed on a PC or NPC, it reaches its size beyond the hexes it stands on",
+      };
+    case 'cone-area':
+      return {
+        ...button,
+        title:
+          "Cone: drag from its point, in a hex's middle or where hexes meet, toward where it reaches; it takes the hexes at least half inside it, and 60° fits hexes best. Pressed on a PC or NPC, it starts on its edge, the way you drag",
+      };
+    case 'line-area':
+      return {
+        ...button,
+        title:
+          'Line area (lightning bolt): a hex wide, dragged from where it starts to where it reaches; it takes the hexes at least half inside it. Pressed on a PC or NPC, it starts on its edge, the way you drag',
+      };
+    default:
+      return button;
+  }
+});
+
 export const DRAW_TOOLS: readonly Tool[] = DRAW_BUTTONS.map((b) => b.tool);
 export const WALL_TOOLS: readonly Tool[] = WALL_BUTTONS.map((b) => b.tool);
 /** The tools a floor is drawn with. */
@@ -369,6 +400,13 @@ export const SNAP_HINTS: Record<TokenSnap, string> = {
   FREE: 'Hold Alt while dragging to land on half squares.',
   HALF: 'Tokens land on half squares on this map, as the GM set it; a ring shows where.',
   GRID: 'Tokens land in the middle of squares on this map, as the GM set it; a ring shows where.',
+};
+
+/** {@link SNAP_HINTS} on a hex map, where there is no Half and Alt lands a token in a hex. */
+export const HEX_SNAP_HINTS: Record<TokenSnap, string> = {
+  FREE: 'Hold Alt while dragging to land in a hex.',
+  HALF: 'Tokens land in the middle of hexes on this map, as the GM set it; a ring shows where.',
+  GRID: 'Tokens land in the middle of hexes on this map, as the GM set it; a ring shows where.',
 };
 
 /** The tool grids have four buttons a row (see {@code .compact button}). */

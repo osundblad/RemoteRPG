@@ -256,6 +256,7 @@ interface SheetSource {
         (clearAllDrawings)="tools.confirmClear.set('all')"
         (fitView)="canvas().resetView()"
         [tokenSnap]="tools.tokenSnap()"
+        [gridShape]="actions.gridShape()"
         [pingOnHold]="settings.pingOnHold()"
         [sheetToken]="pinnedToken()"
         [board]="store.campaign()"
