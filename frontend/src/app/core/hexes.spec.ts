@@ -5,7 +5,10 @@ import {
   hexAt,
   hexCentre,
   hexCorners,
+  hexesIn,
   hexesWithin,
+  hexShift,
+  hexSnapPoint,
   hexFootprint,
   hexNeighbours,
   hexSideMiddles,
@@ -141,5 +144,41 @@ describe('hexes', () => {
     expect(isHexes('HEX_POINTY')).toBe(true);
     expect(isHexes('SQUARES')).toBe(false);
     expect(isHexes(undefined)).toBe(false);
+  });
+
+  it.each<GridShape>(['HEX_FLAT', 'HEX_POINTY'])(
+    'finds the %s hexes whose middles lie in a rectangle, each once',
+    (shape) => {
+      const rect = { x: 100, y: 50, width: 400, height: 300 };
+      const found = hexesIn(shape, rect);
+      const keys = new Set(found.map((h) => `${h.q},${h.r}`));
+      expect(keys.size).toBe(found.length);
+      for (const hex of found) {
+        const c = hexCentre(shape, hex);
+        expect(c.x).toBeGreaterThanOrEqual(100);
+        expect(c.x).toBeLessThanOrEqual(500);
+        expect(c.y).toBeGreaterThanOrEqual(50);
+        expect(c.y).toBeLessThanOrEqual(350);
+      }
+      // Every hex whose middle is inside is found: those around them that are not found lie outside.
+      for (const hex of found) {
+        for (const next of hexNeighbours(hex)) {
+          const c = hexCentre(shape, next);
+          const inside = c.x >= 100 && c.x <= 500 && c.y >= 50 && c.y <= 350;
+          expect(keys.has(`${next.q},${next.r}`)).toBe(inside);
+        }
+      }
+    },
+  );
+
+  it('snaps to the nearest corner or side middle of the hex a point is in, and shifts by whole hex steps', () => {
+    const corner = hexCorners('HEX_POINTY', { q: 2, r: 3 })[5];
+    expect(hexSnapPoint('HEX_POINTY', corner.x + 2, corner.y + 1)).toEqual(corner);
+    const middle = hexSideMiddles('HEX_FLAT', { q: 2, r: 3 })[2];
+    expect(hexSnapPoint('HEX_FLAT', middle.x + 1, middle.y - 2)).toEqual(middle);
+    expect(hexShift('HEX_POINTY', 10, 5)).toEqual({ x: 0, y: 0 });
+    const step = hexShift('HEX_POINTY', 60, 70);
+    expect(step.x).toBeCloseTo(35);
+    expect(step.y).toBeCloseTo(HEX_ROW);
   });
 });

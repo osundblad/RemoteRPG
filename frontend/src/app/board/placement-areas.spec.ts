@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MapInfo } from '../core/models';
+import { hexCentre, hexFootprint } from '../core/hexes';
 import {
+  areaHexSpots,
   areaSpots,
   blockSize,
   blockSpot,
@@ -136,6 +138,43 @@ describe('areaSpots', () => {
       [],
     );
     expect(spots).toEqual([{ x: 2 * S, y: S / 2 }]);
+  });
+});
+
+describe('areaHexSpots', () => {
+  const key = (h: { q: number; r: number }) => `${h.q},${h.r}`;
+
+  it('puts new tokens in the middles of free hexes in the area, from its top row, never on one taken', () => {
+    const area = { x: 0, y: 0, width: 4 * S, height: 2 * S };
+    const pip = hexCentre('HEX_POINTY', { q: 0, r: 0 });
+    const spots = areaHexSpots(area, board(20, 20), [1, 1, 1], [{ ...pip, size: 1 }], 'HEX_POINTY');
+    expect(spots).toEqual([
+      hexCentre('HEX_POINTY', { q: 1, r: 0 }),
+      hexCentre('HEX_POINTY', { q: 2, r: 0 }),
+      hexCentre('HEX_POINTY', { q: 3, r: 0 }),
+    ]);
+  });
+
+  it('puts a token of 2 where three free hexes meet, whole on the board, its hexes taken then', () => {
+    const area = { x: 0, y: 0, width: 6 * S, height: 3 * S };
+    const spots = areaHexSpots(area, board(20, 20), [2, 2, 1], [], 'HEX_FLAT');
+    const hexes = spots.map((spot, i) => hexFootprint('HEX_FLAT', spot.x, spot.y, [2, 2, 1][i]));
+    expect(hexes.map((h) => h.length)).toEqual([3, 3, 1]);
+    const all = hexes.flat().map(key);
+    expect(new Set(all).size).toBe(all.length);
+    for (const hex of hexes.flat()) {
+      const c = hexCentre('HEX_FLAT', hex);
+      expect(c.x).toBeGreaterThanOrEqual(0);
+      expect(c.y).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('spills over toward the middle of the board once the area is full', () => {
+    // An area of one hex along the bottom of the board: the next token goes in the row above it.
+    const area = { x: 0, y: 9 * S, width: S, height: S };
+    const spots = areaHexSpots(area, board(10, 10), [1, 1], [], 'HEX_POINTY');
+    expect(spots[0].y).toBeGreaterThanOrEqual(9 * S);
+    expect(spots[1].y).toBeLessThan(spots[0].y);
   });
 });
 

@@ -232,6 +232,35 @@ function squaredTo(point: HexPoint, x: number, y: number): number {
   return dx * dx + dy * dy;
 }
 
+/**
+ * The hexes whose middles lie in a rectangle (its edges counting as in), row by row from the top (for flat-top hexes,
+ * column by column from the left), in board pixels.
+ */
+export function hexesIn(
+  shape: GridShape,
+  rect: { x: number; y: number; width: number; height: number },
+): Hex[] {
+  // Worked out for pointy-top hexes; flat-top ones are the same mirrored along the diagonal.
+  const flat = shape === 'HEX_FLAT';
+  const left = flat ? rect.y : rect.x;
+  const top = flat ? rect.x : rect.y;
+  const right = left + (flat ? rect.height : rect.width);
+  const bottom = top + (flat ? rect.width : rect.height);
+  const hexes: Hex[] = [];
+  for (
+    let r = Math.ceil((top - HEX_RADIUS) / HEX_ROW - 1e-9);
+    r <= Math.floor((bottom - HEX_RADIUS) / HEX_ROW + 1e-9);
+    r++
+  ) {
+    const first = Math.ceil((left - HEX_WIDTH / 2) / HEX_WIDTH - r / 2 - 1e-9);
+    const last = Math.floor((right - HEX_WIDTH / 2) / HEX_WIDTH - r / 2 + 1e-9);
+    for (let q = first; q <= last; q++) {
+      hexes.push({ q, r });
+    }
+  }
+  return hexes;
+}
+
 /** The hex fractional axial coordinates lie in, the one whose middle is nearest (rounded as cube coordinates). */
 function round(q: number, r: number): Hex {
   const s = -q - r;

@@ -1,4 +1,5 @@
 import { MapInfo, MapObject, PlacementArea, Token, TokenType } from '../core/models';
+import { Hex, hexCentre, hexCorners, hexesIn, hexFootprint, hexSpot } from '../core/hexes';
 import { footprintSquares, sizeOf } from '../core/token-size';
 import { SQUARE_PX } from './board-growth';
 import { Spot } from './free-spots';
@@ -174,6 +175,73 @@ export function areaSpots(
       }
     }
     return { x: area.x + width / 2, y: area.y + height / 2 };
+  });
+}
+
+/**
+ * Where new PCs or NPCs of these sizes go in an area on a hex map, as {@link areaSpots} on squares: in the middle of a
+ * free hex inside it (a token of 2 or 4 where three free hexes meet), from the top row down, then spilling over
+ * toward the middle of the board; never on a hex another token takes or off the board.
+ */
+export function areaHexSpots(
+  area: PlacementArea,
+  board: Board,
+  sizes: readonly number[],
+  tokens: readonly Pick<Token, 'x' | 'y' | 'size'>[],
+  shape: 'HEX_FLAT' | 'HEX_POINTY',
+): Spot[] {
+  const key = (hex: Hex) => `${hex.q},${hex.r}`;
+  const taken = new Set(tokens.flatMap((t) => hexFootprint(shape, t.x, t.y, sizeOf(t)).map(key)));
+  const towardsMiddle = area.y + area.height / 2 > board.originY + board.worldHeight / 2 ? -1 : 1;
+  const spill = MAX_SPILL_ROWS * SQUARE_PX;
+  const top = Math.max(board.originY, towardsMiddle > 0 ? area.y : area.y - spill);
+  const bottom = Math.min(
+    board.originY + board.worldHeight,
+    towardsMiddle > 0 ? area.y + area.height + spill : area.y + area.height,
+  );
+  const searched = { x: area.x, y: top, width: area.width, height: bottom - top };
+  const middles = hexesIn(shape, searched).map((hex) => hexCentre(shape, hex));
+  const corners = [
+    ...new Map(
+      hexesIn(shape, searched)
+        .flatMap((hex) => hexCorners(shape, hex))
+        .filter((p) => p.x >= area.x && p.x <= area.x + area.width && p.y >= top && p.y <= bottom)
+        .map((p) => [`${p.x},${p.y}`, p] as const),
+    ).values(),
+  ];
+  // Inside the area first, top row first; then the rows beyond it, nearest first.
+  const order = (p: Spot) => {
+    const outside =
+      p.y < area.y ? area.y - p.y : p.y > area.y + area.height ? p.y - area.y - area.height : 0;
+    return [outside, p.y, p.x];
+  };
+  const sorted = (spots: Spot[]) =>
+    spots.sort((a, b) => {
+      const [ka, kb] = [order(a), order(b)];
+      return ka[0] - kb[0] || ka[1] - kb[1] || ka[2] - kb[2];
+    });
+  const onBoardAll = (hexes: readonly Hex[]) =>
+    hexes.every((hex) => {
+      const c = hexCentre(shape, hex);
+      return (
+        c.x >= board.originX &&
+        c.x <= board.originX + board.worldWidth &&
+        c.y >= board.originY &&
+        c.y <= board.originY + board.worldHeight
+      );
+    });
+  const centres = sorted(middles);
+  const meetings = sorted(corners);
+  return sizes.map((size) => {
+    const candidates = footprintSquares(size) % 2 === 0 ? meetings : centres;
+    for (const spot of candidates) {
+      const hexes = hexFootprint(shape, spot.x, spot.y, size);
+      if (onBoardAll(hexes) && hexes.every((hex) => !taken.has(key(hex)))) {
+        hexes.forEach((hex) => taken.add(key(hex)));
+        return { x: spot.x, y: spot.y };
+      }
+    }
+    return hexSpot(shape, area.x + area.width / 2, area.y + area.height / 2, size);
   });
 }
 
