@@ -197,6 +197,14 @@ export const ICONS = {
   grid: {
     paths: [{ d: GRID_LINES, width: 1 }],
   },
+  /** Three hexes side by side: a hex grid, as {@code grid} is a square one. */
+  'hex-grid': {
+    paths: [
+      { d: 'M12.5 7.67L10 12H5L2.5 7.67L5 3.34h5Z', width: 1 },
+      { d: 'M20 12l-2.5 4.33h-5L10 12l2.5-4.33h5Z', width: 1 },
+      { d: 'M12.5 16.33L10 20.66H5l-2.5-4.33L5 12h5Z', width: 1 },
+    ],
+  },
   /** The straight-line pen over a faint grid: straight lines that snap to the grid. */
   'grid-line': {
     paths: [

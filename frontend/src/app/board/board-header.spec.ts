@@ -83,6 +83,20 @@ describe('BoardHeader tool', () => {
     );
   });
 
+  it('shows a hex grid after Move on a hex map, where Half lands tokens in hex middles too', () => {
+    const { fixture, root } = render(false);
+    fixture.componentRef.setInput('tool', toolDisplay('select'));
+    fixture.componentRef.setInput('toolSnap', 'HALF');
+    fixture.componentRef.setInput('gridShape', 'HEX_FLAT');
+    fixture.detectChanges();
+    const grid = fixture.debugElement.query(By.css('.tool app-icon.tool-snap'))
+      .componentInstance as Icon;
+    expect(grid.name()).toBe('hex-grid');
+    expect(root.querySelector('.tool')!.getAttribute('title')).toBe(
+      'Tool: Move, tokens land in the middle of hexes',
+    );
+  });
+
   it('shows players the tool after their People button too', () => {
     const { fixture, root } = render(false);
     fixture.componentRef.setInput('tool', toolDisplay('pen'));
