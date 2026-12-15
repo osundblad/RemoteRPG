@@ -2,7 +2,7 @@ import { FederatedPointerEvent, Graphics } from 'pixi.js';
 import { Point2 } from '../pinch';
 import { addsToSelection } from '../selection-keys';
 import { BoardContext } from './board-context';
-import { WALL_SNAP } from './segment-points';
+import { gridSnap } from '../grid-snap';
 
 /**
  * The selected items of a select tool dragged together (walls, drawings): a ghost of them follows the pointer, moved
@@ -56,9 +56,11 @@ export abstract class SelectionDrag<T extends { id: string }> {
       return;
     }
     const at = this.board.view.toBoard(e.global);
-    const snap = (d: number) => (e.altKey ? d : Math.round(d / WALL_SNAP) * WALL_SNAP);
-    drag.dx = snap(at.x - drag.start.x);
-    drag.dy = snap(at.y - drag.start.y);
+    const dx = at.x - drag.start.x;
+    const dy = at.y - drag.start.y;
+    const moved = e.altKey ? { dx, dy } : gridSnap(this.board.viewer.gridShape).shift(dx, dy);
+    drag.dx = moved.dx;
+    drag.dy = moved.dy;
     const g = this.preview.clear();
     if (drag.dx || drag.dy) {
       this.drawGhost(g, this.selected(), drag.dx, drag.dy);

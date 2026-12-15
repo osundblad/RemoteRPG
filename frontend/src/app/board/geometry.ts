@@ -180,23 +180,26 @@ export function rectangleSegments(
 
 /**
  * How far to move walls so the middle of their bounding box lands on {@code at}, in whole multiples of {@code step}
- * (half a square), so walls on that grid stay on it.
+ * (half a square), so walls on that grid stay on it; or put on the steps {@code shift} takes (a hex map's).
  */
 export function offsetTo(
   walls: readonly Segment[],
   at: { x: number; y: number },
   step: number,
+  shift?: (dx: number, dy: number) => { dx: number; dy: number },
 ): { dx: number; dy: number } {
   if (!walls.length) {
     return { dx: 0, dy: 0 };
   }
   const xs = walls.flatMap((w) => [w.x1, w.x2]);
   const ys = walls.flatMap((w) => [w.y1, w.y2]);
+  const dx = at.x - (Math.min(...xs) + Math.max(...xs)) / 2;
+  const dy = at.y - (Math.min(...ys) + Math.max(...ys)) / 2;
+  if (shift) {
+    return shift(dx, dy);
+  }
   const snap = (v: number) => Math.round(v / step) * step + 0;
-  return {
-    dx: snap(at.x - (Math.min(...xs) + Math.max(...xs)) / 2),
-    dy: snap(at.y - (Math.min(...ys) + Math.max(...ys)) / 2),
-  };
+  return { dx: snap(dx), dy: snap(dy) };
 }
 
 /** A drawing's points (x0, y0, x1, y1, ...) as segments from each point to the next, for the box and turning maths. */
@@ -211,13 +214,14 @@ export function pointSegments(points: readonly number[]): Segment[] {
 
 /**
  * Drawings (their points, x0, y0, ...) turned together {@code degrees} clockwise around the middle of their bounding
- * box, the middle put on the nearest multiple of {@code step}, as {@link turnedAround} turns walls; each point kept to
- * two decimals, as the server keeps them.
+ * box, the middle put on the nearest multiple of {@code step} (or where {@code pivot} puts it), as {@link turnedAround}
+ * turns walls; each point kept to two decimals, as the server keeps them.
  */
 export function turnedPoints(
   lists: readonly (readonly number[])[],
   degrees: number,
   step: number,
+  pivot?: (x: number, y: number) => { x: number; y: number },
 ): number[][] {
   const all = lists.flat();
   if (!all.length) {
@@ -225,9 +229,7 @@ export function turnedPoints(
   }
   const xs = all.filter((_, k) => k % 2 === 0);
   const ys = all.filter((_, k) => k % 2 === 1);
-  const snap = (v: number) => Math.round(v / step) * step;
-  const cx = snap((Math.min(...xs) + Math.max(...xs)) / 2);
-  const cy = snap((Math.min(...ys) + Math.max(...ys)) / 2);
+  const { x: cx, y: cy } = turnCentre(xs, ys, step, pivot);
   const a = (degrees * Math.PI) / 180;
   const [cos, sin] = [Math.cos(a), Math.sin(a)];
   const keep = (v: number) => Math.round(v * 100) / 100 + 0;
@@ -247,22 +249,22 @@ export function turnedPoints(
 
 /**
  * Walls turned together {@code degrees} clockwise around the middle of their bounding box, the middle put on the
- * nearest multiple of {@code step} (half a square), so a quarter turn keeps walls on that grid on it; their ends kept to
- * two decimals, as the server keeps them.
+ * nearest multiple of {@code step} (half a square), so a quarter turn keeps walls on that grid on it, or where
+ * {@code pivot} puts it (a hex's middle, round which a sixth of a turn keeps walls on a hex map's grid); their ends kept
+ * to two decimals, as the server keeps them.
  */
 export function turnedAround<T extends Segment & { id: string }>(
   walls: readonly T[],
   degrees: number,
   step: number,
+  pivot?: (x: number, y: number) => { x: number; y: number },
 ): (Segment & { id: string })[] {
   if (!walls.length) {
     return [];
   }
   const xs = walls.flatMap((w) => [w.x1, w.x2]);
   const ys = walls.flatMap((w) => [w.y1, w.y2]);
-  const snap = (v: number) => Math.round(v / step) * step;
-  const cx = snap((Math.min(...xs) + Math.max(...xs)) / 2);
-  const cy = snap((Math.min(...ys) + Math.max(...ys)) / 2);
+  const { x: cx, y: cy } = turnCentre(xs, ys, step, pivot);
   const a = (degrees * Math.PI) / 180;
   const cos = Math.cos(a);
   const sin = Math.sin(a);
@@ -276,6 +278,21 @@ export function turnedAround<T extends Segment & { id: string }>(
     const [x2, y2] = turn(w.x2, w.y2);
     return { id: w.id, x1, y1, x2, y2 };
   });
+}
+
+/** The middle of the box round these points, on the nearest multiple of {@code step} or where {@code pivot} puts it. */
+function turnCentre(
+  xs: readonly number[],
+  ys: readonly number[],
+  step: number,
+  pivot?: (x: number, y: number) => { x: number; y: number },
+): { x: number; y: number } {
+  const x = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const y = (Math.min(...ys) + Math.max(...ys)) / 2;
+  if (pivot) {
+    return pivot(x, y);
+  }
+  return { x: Math.round(x / step) * step, y: Math.round(y / step) * step };
 }
 
 /** How far off a wall's line a door's ends may be and it still lies along the wall, in map pixels (as the server). */
