@@ -56,6 +56,21 @@ class GridPlacementTests {
     }
 
     @Test
+    void theTokensThePlayersKnowSettleFirst_evenABigHiddenOneMovesOutOfTheirWay() {
+        BoardPoint corner = Hexes.nearestCorner(HEX, 140, 140);
+        Piece known = piece(corner.x() + 1, corner.y() + 1, 1);
+        Piece hidden = piece(corner.x(), corner.y(), 2);
+
+        Map<UUID, BoardPoint> moved = GridPlacement.settle(HEX, TokenSnap.GRID, List.of(known), List.of(hidden));
+
+        BoardPoint knownAt = moved.get(known.id());
+        assertThat(knownAt).isEqualTo(TokenSnap.GRID.snap(HEX, known.x(), known.y(), 1));
+        BoardPoint hiddenAt = moved.get(hidden.id());
+        assertThat(Hexes.footprint(HEX, hiddenAt.x(), hiddenAt.y(), 2))
+                .doesNotContain(Hexes.at(HEX, knownAt.x(), knownAt.y()));
+    }
+
+    @Test
     void aBigTokenKeepsItsPlace_andASmallOneInItsWayMovesOut() {
         BoardPoint corner = Hexes.nearestCorner(HEX, 140, 140);
         Piece small = piece(corner.x() + 1, corner.y() + 1, 1);
