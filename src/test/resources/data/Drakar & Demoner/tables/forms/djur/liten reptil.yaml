@@ -1,0 +1,34 @@
+type: NPC
+name: Liten reptil
+labels: [Djur, Reptiler]
+size: 0.5
+description: |
+  **Djur – Reptiler** – Monster bok I: Kampanj, s. 12
+
+  - Storlek: 10-70 cm · Exempel: småödlor, kameleont
+  - Förflyttning: L6 · Naturligt skydd: Inget
+  - Anfall: 1 Bett (eventuellt gift)
+  - Många reptiler, framför allt de mindre, har gift som kan verka på flera olika sätt
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=1}
+  STO: ${sto=1}
+  FYS: ${fys=1}
+  SMI: ${smi=3D6+5}
+  INT: 1
+  PSY: 1
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 5
+  # Tjuvfärdigheter
+  Gömma sig: 15
+  Smyga: 15
+  Smyga osedd:
+  # Vapen
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Bett: { damage: Eventuellt gift, type: melee }

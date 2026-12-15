@@ -1,0 +1,40 @@
+type: NPC
+name: Liten val
+labels: [Djur, Valar]
+size: 2
+description: |
+  **Djur – Valar** – Monster bok I: Kampanj, s. 14
+
+  - Storlek: 100-225 cm · Exempel: delfiner, tumlare, floddelfin
+  - Hemvist: 7, 13 · Vanlighet: Ovanlig · Antal: 1-10
+  - Förflyttning: S20 · Naturligt skydd: 2
+  - Anfall: 1 Bett (1T4), 1 Ramning (1T6)
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=3D6+7}
+  STO: ${sto=3D6+11}
+  FYS: ${fys=3D6+4}
+  SMI: ${smi=2D6+3}
+  INT: 3
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 12
+  # Tjuvfärdigheter
+  Gömma sig:
+  Smyga:
+  Smyga osedd:
+  # Vapen
+  Bett: 5
+  Ramning: 11
+  # Övrigt
+  Simma: 20
+  Navigera: 19
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Bett: { damage: "1T4{skadebonus}", skill: Bett, type: melee }
+  Ramning: { damage: "1T6{skadebonus}", skill: Ramning, type: melee }

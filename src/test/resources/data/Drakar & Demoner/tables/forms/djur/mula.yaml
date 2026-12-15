@@ -1,0 +1,38 @@
+type: NPC
+name: Mula
+labels: [Djur, Hovdjur]
+description: |
+  **Djur – Hovdjur** – Monster bok I: Kampanj, s. 9
+
+  - Storlek: 90-130 cm
+  - Hemvist: Varierar · Vanlighet: Ovanlig
+  - Förflyttning: L26 · Naturligt skydd: Inget
+  - Anfall: 1 Bett (1T4, halv SB), 2 Hovsparkar (1T8)
+  - Ston har -2 på STY och STO (gäller ej mulor)
+  - Partåiga hovdjur finns under Klövdjur
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=3D6+11}
+  STO: ${sto=3D6+6}
+  FYS: ${fys=3D6}
+  SMI: ${smi=3D6}
+  INT: 2
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 17
+  # Tjuvfärdigheter
+  Gömma sig:
+  Smyga:
+  Smyga osedd:
+  # Vapen
+  Bett: 8
+  Hovsparkar: 8
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Bett: { damage: 1T4, skill: Bett, type: melee }
+  Hovsparkar: { damage: "1T8{skadebonus}", skill: Hovsparkar, type: melee }

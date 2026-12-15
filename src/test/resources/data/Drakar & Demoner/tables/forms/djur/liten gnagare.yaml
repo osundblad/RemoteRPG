@@ -1,0 +1,35 @@
+type: NPC
+name: Liten gnagare
+labels: [Djur, Gnagare]
+size: 0.5
+description: |
+  **Djur – Gnagare** – Monster bok I: Kampanj, s. 8
+
+  - Storlek: 5-30 cm · Exempel: sork, hamster, lämmel, mus, ekorre, sjusovare, flygekorre, råtta
+  - Förflyttning: L8 · Naturligt skydd: Inget
+  - Anfall: 1 Bett (1T2)
+  - Lever uteslutande av växter
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=1}
+  STO: ${sto=1}
+  FYS: ${fys=1}
+  SMI: ${smi=3D6+4}
+  INT: 2
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 14
+  # Tjuvfärdigheter
+  Gömma sig: 18
+  Smyga:
+  Smyga osedd:
+  # Vapen
+  Bett: 5
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Bett: { damage: "1T2{skadebonus}", skill: Bett, type: melee }

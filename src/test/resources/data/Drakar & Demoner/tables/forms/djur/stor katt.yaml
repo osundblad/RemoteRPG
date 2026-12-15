@@ -1,0 +1,40 @@
+type: NPC
+name: Stor katt
+labels: [Djur, Kattdjur]
+description: |
+  **Djur – Kattdjur** – Monster bok I: Kampanj, s. 10
+
+  - Storlek: 185-225 cm · Exempel: lejon, tiger
+  - Förflyttning: L16 · Naturligt skydd: 2
+  - Anfall: 1 Bett (1T8), 2 Klor (1T6)
+  - Jagande köttätare; alla utom geparden kan dra in klorna och alla utom tigern avskyr vatten
+  - De flesta är mycket duktiga klättrare och lever i träden
+  - Sabeltandad tiger: se Härskartiger i häftet Legendariska varelser
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=4D6+13}
+  STO: ${sto=3D6+8}
+  FYS: ${fys=3D6+1}
+  SMI: ${smi=3D6+5}
+  INT: 2
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 17
+  # Tjuvfärdigheter
+  Gömma sig: 10
+  Smyga: 14
+  Smyga osedd:
+  # Vapen
+  Bett: 14
+  Klor: 14
+  # Övrigt
+  Klättra: 14
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Bett: { damage: "1T8{skadebonus}", skill: Bett, type: melee }
+  Klor: { damage: "1T6{skadebonus}", skill: Klor, type: melee }

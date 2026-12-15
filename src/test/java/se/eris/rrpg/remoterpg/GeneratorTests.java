@@ -1072,6 +1072,29 @@ class GeneratorTests {
         }
     }
 
+    /**
+     * Drakar & Demoner's animals (its forms/djur folder: the chapter Djur of Monster bok I) have no hit locations yet:
+     * each rolls only its total, (FYS + STO) / 2 rounded up as for the humanoids.
+     */
+    @Test
+    void theBundledAnimalsRollOnlyTheirTotalFromFysAndSto() throws Exception {
+        List<String> animals;
+        try (Stream<Path> files = Files.list(DATA.resolve("Drakar & Demoner", "tables", "forms", "djur"))) {
+            animals = files.map(f -> f.getFileName().toString()).sorted().toList();
+        }
+        GeneratorProjectDto p = project("Animals", false);
+        assertThat(generator.upload(aliceGm, alice, p.id(), bundledTables("Drakar & Demoner"), false).errors()).isEmpty();
+
+        assertThat(animals).hasSize(60).contains("varg.yaml", "stor björn.yaml", "jättebläckfisk.yaml", "åsna.yaml");
+        for (String animal : animals) {
+            for (String sheet : rolls.rollForm(aliceGm, alice, p.id(), animal, new GeneratorFormRollRequest(10))) {
+                int total = (sheetNumber(sheet, "FYS") + sheetNumber(sheet, "STO") + 1) / 2;
+
+                assertThat(sheet).as(animal).contains("\nhp:\n  total: " + total + "\nweapons:\n");
+            }
+        }
+    }
+
     /** A hit location of a filled-in sheet: its name (group 1) and hit points (group 2). */
     private static final Pattern HIT_LOCATION = Pattern.compile("^ {6}name: (.+)\\n {6}hp: (\\d+)$", Pattern.MULTILINE);
 

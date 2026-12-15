@@ -1,0 +1,41 @@
+type: NPC
+name: Jättebläckfisk
+labels: [Djur]
+size: 4
+description: |
+  **Djur – Jättebläckfisk** – Monster bok I: Kampanj, s. 10
+
+  - Hemvist: 13 · Vanlighet: Mycket sällsynt · Antal: 1
+  - Förflyttning: S12 · Naturligt skydd: 4
+  - Anfall: 2 Tentakelgrepp (1T6), 1 Tentakelsnärt (1T6, halv SB)
+  - Åtta armar och en avlång kropp som liknar en biskopshätta; tentaklerna kan bli upp till 20 meter långa
+  - Lyckas en tentakelattack har den slingrat sig runt offret, som kommer loss genom att övervinna bläckfiskens STY med sin egen på Motståndstabellen
+  - Vid ytan kan den snärta med tentaklerna mot varelser i t. ex. en båt
+  - Kan spruta ut ett moln av svart vätska, 10 x 10 x 10 meter, som förblindar alla varelser i det
+  - Dränker djur som inte kan andas under vatten (t. ex. valar och delfiner) och äter upp dem
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=4D6+21}
+  STO: ${sto=4D6+111}
+  FYS: ${fys=4D6+28}
+  SMI: ${smi=4D6+21}
+  INT: 0
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara:
+  # Tjuvfärdigheter
+  Gömma sig:
+  Smyga:
+  Smyga osedd:
+  # Vapen
+  Tentakelgrepp: 5
+  Tentakelsnärt: 5
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Tentakelgrepp: { damage: "1T6{skadebonus}", skill: Tentakelgrepp, type: melee }
+  Tentakelsnärt: { damage: 1T6, skill: Tentakelsnärt, type: melee }

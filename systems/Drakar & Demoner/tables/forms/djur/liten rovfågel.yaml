@@ -1,0 +1,40 @@
+type: NPC
+name: Liten rovfågel
+labels: [Djur, Rovfåglar]
+size: 0.5
+description: |
+  **Djur – Rovfåglar** – Monster bok I: Kampanj, s. 13
+
+  - Storlek: 30-60 cm · Exempel: bivråk, dvärgörn, de flesta ugglor, gamar
+  - Hemvist: Varierar · Vanlighet: Varierar · Antal: 1
+  - Förflyttning: L24 · Naturligt skydd: Inget
+  - Anfall: 1 Näbb (1T3), 2 Klor (1T6)
+  - Förflyttningen tredubblas i dykningar
+  - Smyga är att flyga ljudlöst
+  - Gamar påträffas i antal om 1-20
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=1D3}
+  STO: ${sto=1D3}
+  FYS: ${fys=1D3}
+  SMI: ${smi=3D6+5}
+  INT: 2
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 18
+  # Tjuvfärdigheter
+  Gömma sig: 10
+  Smyga: 16
+  Smyga osedd:
+  # Vapen
+  Näbb: 5
+  Klor: 9
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Näbb: { damage: "1T3{skadebonus}", skill: Näbb, type: melee }
+  Klor: { damage: "1T6{skadebonus}", skill: Klor, type: melee }

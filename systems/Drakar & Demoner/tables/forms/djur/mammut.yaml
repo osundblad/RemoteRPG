@@ -1,0 +1,47 @@
+type: NPC
+name: Mammut
+labels: [Djur, Elefanter]
+size: 3
+description: |
+  **Djur – Elefanter** – Monster bok I: Kampanj, s. 7
+
+  - Storlek: 300-400 cm
+  - Hemvist: 11 · Vanlighet: Sällsynt · Antal: 1-2
+  - Förflyttning: L20 · Naturligt skydd: 6
+  - Anfall: 1 Stångning (1T6), 1 Snabelsnärt (2T4), 1 Trampning (1T8)
+  - Växtätare; väger 4 000-6 000 kg men springer i omkring 60 km/h
+  - Honor har -7 på STY och STO; ungar har halverad STY och STO
+  - Kan tämjas, både unga och gamla, och kan som aporna använda redskap
+  - Dålig syn men gott minne, luktsinne och hörsel; betarna kan bli upp till 350 cm långa
+  - Utdöd art i vår värld
+  - Boken anger KP 17; här är KP (STO + FYS) / 2 som för de andra djuren
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=4D6+39}
+  STO: ${sto=4D6+39}
+  FYS: ${fys=3D6+12}
+  SMI: ${smi=3D6+2}
+  INT: 2
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 12
+  # Tjuvfärdigheter
+  Gömma sig:
+  Smyga:
+  Smyga osedd:
+  # Vapen
+  Stångning: 10
+  Snabelsnärt: 14
+  Trampning: 10
+  # Övrigt
+  Spåra: 16
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Stångning: { damage: "1T6{skadebonus}", skill: Stångning, type: melee }
+  Snabelsnärt: { damage: "2T4{skadebonus}", skill: Snabelsnärt, type: melee }
+  Trampning: { damage: "1T8{skadebonus}", skill: Trampning, type: melee }

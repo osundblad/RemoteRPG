@@ -1,0 +1,36 @@
+type: NPC
+name: Medelstor reptil
+labels: [Djur, Reptiler]
+description: |
+  **Djur – Reptiler** – Monster bok I: Kampanj, s. 12
+
+  - Storlek: 70-200 cm · Exempel: varan
+  - Förflyttning: L6 · Naturligt skydd: 3
+  - Anfall: 1 Bett (1T6), 2 Klor (1T4)
+  - Många reptiler, framför allt de mindre, har gift som kan verka på flera olika sätt
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=2D6}
+  STO: ${sto=2D6}
+  FYS: ${fys=3D6}
+  SMI: ${smi=3D6}
+  INT: 1
+  PSY: ${2D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 5
+  # Tjuvfärdigheter
+  Gömma sig: 10
+  Smyga: 10
+  Smyga osedd:
+  # Vapen
+  Bett: 10
+  Klor: 6
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Bett: { damage: "1T6{skadebonus}", skill: Bett, type: melee }
+  Klor: { damage: "1T4{skadebonus}", skill: Klor, type: melee }

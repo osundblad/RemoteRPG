@@ -1,0 +1,39 @@
+type: NPC
+name: Stor säl
+labels: [Djur, Sälar]
+size: 2
+description: |
+  **Djur – Sälar** – Monster bok I: Kampanj, s. 14
+
+  - Storlek: 250-500 cm · Exempel: sjölejon, sjöleopard, sjöbjörn, valross, sjöelefant
+  - Hemvist: 11, 12, 13 · Vanlighet: Ovanlig · Antal: 1-50
+  - Förflyttning: L2, S12 · Naturligt skydd: 8
+  - Anfall: 1 Bett (1T8), 1 Labb (1T6)
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=4D6+14}
+  STO: ${sto=4D6+18}
+  FYS: ${fys=4D6+28}
+  SMI: ${smi=1D4+2}
+  INT: 2
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 5
+  # Tjuvfärdigheter
+  Gömma sig:
+  Smyga:
+  Smyga osedd:
+  # Vapen
+  Bett: 10
+  Labb: 12
+  # Övrigt
+  Simma: 20
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Bett: { damage: "1T8{skadebonus}", skill: Bett, type: melee }
+  Labb: { damage: "1T6{skadebonus}", skill: Labb, type: melee }

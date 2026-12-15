@@ -1,0 +1,36 @@
+type: NPC
+name: Stor hund
+labels: [Djur, Hunddjur]
+description: |
+  **Djur – Hunddjur** – Monster bok I: Kampanj, s. 9
+
+  - Storlek: 80-125 cm · Exempel: vanlig hund, hyena, prärievarg
+  - Hemvist: Varierar · Vanlighet: Varierar · Antal: Varierar
+  - Förflyttning: L12 · Naturligt skydd: Inget
+  - Anfall: 1 Bett (1T6)
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=2D6+3}
+  STO: ${sto=2D6+2}
+  FYS: ${fys=3D6}
+  SMI: ${smi=3D6+2}
+  INT: 2
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 17
+  # Tjuvfärdigheter
+  Gömma sig: 8
+  Smyga: 7
+  Smyga osedd:
+  # Vapen
+  Bett: 5
+  # Övrigt
+  Spåra: 14
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Bett: { damage: "1T6{skadebonus}", skill: Bett, type: melee }
