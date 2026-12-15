@@ -1,5 +1,6 @@
 import type { FederatedPointerEvent, Graphics } from 'pixi.js';
-import { Floor, Stroke, Wall } from '../../core/models';
+import { Floor, GridShape, Stroke, Wall } from '../../core/models';
+import { gridSnap } from '../grid-snap';
 import { circleSegments, ellipseSegments, Segment } from '../geometry';
 import { pointsOf } from '../floor-geometry';
 import { Point2 } from '../pinch';
@@ -11,10 +12,12 @@ export const WALL_SNAP = GRID_SIZE / 2;
 /** About how long each segment of a circle wall is: half a square. */
 const CIRCLE_SEGMENT_LENGTH = GRID_SIZE / 2;
 
-/** {@code p} on the nearest half-square corner, or with {@code free} on the nearest whole board pixel. */
-export function snapToWallGrid(p: Point2, free: boolean): Point2 {
-  const snap = (v: number) => (free ? Math.round(v) : Math.round(v / WALL_SNAP) * WALL_SNAP);
-  return { x: snap(p.x), y: snap(p.y) };
+/**
+ * {@code p} on the nearest half-square corner (on a hex map, the nearest corner or side middle of a hex), or with
+ * {@code free} on the nearest whole board pixel.
+ */
+export function snapToWallGrid(p: Point2, free: boolean, shape: GridShape = 'SQUARES'): Point2 {
+  return free ? { x: Math.round(p.x), y: Math.round(p.y) } : gridSnap(shape).point(p.x, p.y);
 }
 
 /** {@code p} moved onto the nearest horizontal, vertical or 45° line through {@code from}, on whole board pixels. */
@@ -72,7 +75,9 @@ export function placedPoint(
   // Shift makes the circle wall an ellipse, and the room tool has no angle to lock
   const locks = viewer.tool !== 'circle-wall' && viewer.tool !== 'room-wall';
   const placed =
-    !toGrid && e.shiftKey && anchor && locks ? lockAngle(anchor, p) : snapToWallGrid(p, !toGrid);
+    !toGrid && e.shiftKey && anchor && locks
+      ? lockAngle(anchor, p)
+      : snapToWallGrid(p, !toGrid, viewer.gridShape);
   return { point: { x: view.clampX(placed.x), y: view.clampY(placed.y) }, snap: null };
 }
 

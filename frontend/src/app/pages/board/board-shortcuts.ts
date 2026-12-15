@@ -11,6 +11,7 @@ import { BoardCommands } from './board-commands';
 import type { BoardTools } from './board-tools';
 import { isTyping } from '../../board/typing';
 import { BoardStore } from '../../core/board.store';
+import { gridSnap } from '../../board/grid-snap';
 import { TableCommands } from '../../core/commands/table-commands';
 import { TurnCommands } from '../../core/commands/turn-commands';
 import { CombatCommands } from '../../core/commands/combat-commands';
@@ -100,6 +101,11 @@ export class BoardShortcuts {
   private readonly floors = inject(BoardFloors);
   private readonly commands = inject(BoardCommands);
   private readonly actions = inject(BoardActions);
+
+  /** The turn Shift takes the walls and drawings selected: a quarter, or a sixth on a hex map. */
+  private bigTurn(): number {
+    return gridSnap(this.store.activeMap()?.gridShape).bigTurn;
+  }
 
   /**
    * While the end-line key is held in a draw or wall tool: the eraser taken and the tool to return to. {@code code} is
@@ -570,22 +576,23 @@ export class BoardShortcuts {
       case 'rotateLeft':
       case 'rotateRight': {
         const direction = action === 'rotateLeft' ? -1 : 1;
-        // The drawings selected with the line select tool: 15° a turn, with Shift a quarter turn.
+        // The drawings selected with the line select tool: 15° a turn, with Shift a quarter turn (a sixth on hexes).
         const strokes = this.board.strokeSelection.selectedStrokes();
         if (strokes.length && this.board.canDraw()) {
           if (this.board.canvas().isBusy()) {
             return false;
           }
-          this.commands.rotateStrokes(strokes, direction * (shift ? 90 : 15));
+          this.commands.rotateStrokes(strokes, direction * (shift ? this.bigTurn() : 15));
           return true;
         }
-        // The walls selected with the wall select tool (the GM's): 15° a turn, with Shift a quarter turn.
+        // The walls selected with the wall select tool (the GM's): 15° a turn, with Shift a quarter turn (a sixth on
+        // hexes).
         const walls = this.board.wallSelection.selectedWalls();
         if (walls.length && this.store.seesAsGm()) {
           if (this.board.canvas().isBusy()) {
             return false;
           }
-          this.commands.rotateWalls(walls, direction * (shift ? 90 : 15));
+          this.commands.rotateWalls(walls, direction * (shift ? this.bigTurn() : 15));
           return true;
         }
         const token = this.selection.selectedToken();

@@ -114,6 +114,34 @@ export function hexSideMiddles(shape: GridShape, hex: Hex): HexPoint[] {
 }
 
 /**
+ * The corner or side middle of a hex nearest (x, y), where walls and floors' corners go on a hex map: of the hex the
+ * point lies in, which has the nearest of them on its edge. Of as near ones, the first corner, then the first middle.
+ */
+export function hexSnapPoint(shape: GridShape, x: number, y: number): HexPoint {
+  const hex = hexAt(shape, x, y);
+  let best: HexPoint | null = null;
+  let bestSquared = Infinity;
+  for (const point of [...hexCorners(shape, hex), ...hexSideMiddles(shape, hex)]) {
+    const squared = squaredTo(point, x, y);
+    if (squared < bestSquared) {
+      best = point;
+      bestSquared = squared;
+    }
+  }
+  return best!;
+}
+
+/**
+ * A move of (dx, dy) on a hex map put on the nearest whole number of hex steps, so what is on the hexes' corners and
+ * side middles stays on them.
+ */
+export function hexShift(shape: GridShape, dx: number, dy: number): HexPoint {
+  const origin = hexCentre(shape, { q: 0, r: 0 });
+  const to = hexCentre(shape, hexAt(shape, origin.x + dx, origin.y + dy));
+  return { x: to.x - origin.x + 0, y: to.y - origin.y + 0 };
+}
+
+/**
  * The corner nearest (x, y): one of the corners of the hex it lies in, the first in {@link hexCorners}'s order when
  * several are as near (compared by squared distances, as the server does).
  */
