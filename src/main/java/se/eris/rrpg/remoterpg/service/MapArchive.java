@@ -6,6 +6,7 @@ import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.domain.CombatDeck;
 import se.eris.rrpg.remoterpg.domain.CombatEntry;
 import se.eris.rrpg.remoterpg.domain.FogState;
+import se.eris.rrpg.remoterpg.domain.GridShape;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.ImageData;
 import se.eris.rrpg.remoterpg.domain.ImageType;
@@ -215,7 +216,8 @@ class MapArchive {
                 map.getScale(),
                 map.getTokenSnap(),
                 map.getHighestAbove(),
-                map.getDeepestBelow());
+                map.getDeepestBelow(),
+                map.getGridShape());
     }
 
     /** Writes the pictures' files to the archive, one at a time, so a large campaign is never in memory all at once. */
@@ -353,6 +355,7 @@ class MapArchive {
         map.setTokenSnap(entry.tokenSnap());
         map.setHighestAbove(BoardValidation.elevationLimitOrNone(entry.highestAbove(), "Highest above the ground"));
         map.setDeepestBelow(BoardValidation.elevationLimitOrNone(entry.deepestBelow(), "Deepest below the ground"));
+        map.setGridShape(entry.gridShape() == null ? GridShape.SQUARES : entry.gridShape());
         map.setAmbientSight(entry.ambientSight() == null ? GameMap.DEFAULT_AMBIENT_SIGHT
                 : MapService.ambientSight(entry.ambientSight()));
         map.setFogEnabled(entry.fogEnabled());

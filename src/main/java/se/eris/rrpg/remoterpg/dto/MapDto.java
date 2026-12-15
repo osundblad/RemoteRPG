@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.dto;
 
 import se.eris.rrpg.remoterpg.domain.SquareScale;
 import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.GridShape;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 
 import java.util.UUID;
@@ -11,7 +12,7 @@ import java.util.UUID;
  * placement areas are null where the map uses the default one, {@code scale} where the map's squares are as long as
  * the campaign's, and {@code tokenSnap} where tokens are put down as the campaign's {@link SessionSettings#tokenSnap()}
  * says. {@code highestAbove} and {@code deepestBelow} are how far above and below the ground the PCs and NPCs may go
- * on it, in squares.
+ * on it, in squares. {@code gridShape} is whether its grid is squares or hexes.
  */
 public record MapDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, boolean autoRecalculateFog,
                      boolean revealed, int originX, int originY, int worldWidth, int worldHeight,
@@ -21,7 +22,8 @@ public record MapDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, 
                      boolean turnsEnabled, int turn, boolean statesEnabled, boolean stateTurnsGmOnly,
                      AreaDto pcArea, AreaDto npcArea, AreaDto objectArea, boolean dark, String ambientLight,
                      int ambientSight, boolean bakedLighting, boolean hatching, String hatchingColor,
-                     SquareScale scale, TokenSnap tokenSnap, int highestAbove, int deepestBelow) {
+                     SquareScale scale, TokenSnap tokenSnap, int highestAbove, int deepestBelow,
+                     GridShape gridShape) {
 
     public static MapDto from(GameMap m) {
         return new MapDto(m.getId(), m.getName(), m.getMapImageId(), m.isFogEnabled(), m.isAutoRecalculateFog(),
@@ -32,6 +34,7 @@ public record MapDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, 
                 m.isTurnsEnabled(), m.getTurn(), m.isStatesEnabled(), m.isStateTurnsGmOnly(),
                 AreaDto.from(m.getPcArea()), AreaDto.from(m.getNpcArea()), AreaDto.from(m.getObjectArea()),
                 m.isDark(), m.getAmbientLight(), m.getAmbientSight(), m.isBakedLighting(), m.isHatching(),
-                m.getHatchingColor(), m.getScale(), m.getTokenSnap(), m.getHighestAbove(), m.getDeepestBelow());
+                m.getHatchingColor(), m.getScale(), m.getTokenSnap(), m.getHighestAbove(), m.getDeepestBelow(),
+                m.getGridShape());
     }
 }

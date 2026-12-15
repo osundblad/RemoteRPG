@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 class TokenSizeTests {
 
@@ -73,5 +74,43 @@ class TokenSizeTests {
     void resizingKeepsTheTopLeftWhereItWas(double centre, double from, double to, double expected) {
         assertThat(TokenSize.resized(centre, from, to)).isEqualTo(expected);
         assertThat(TokenSize.resized(TokenSize.resized(centre, from, to), to, from)).isEqualTo(centre);
+    }
+
+    @Test
+    void onHexesATokenIsLookedAtInTheMiddleOfEachOfItsHexes() {
+        List<double[]> one = new ArrayList<>();
+        TokenSize.anyCellCentre(GridShape.HEX_POINTY, 35, Hexes.RADIUS, 1, (x, y) -> one.add(new double[]{x, y}));
+        assertThat(one).containsExactly(new double[]{35, Hexes.RADIUS});
+
+        BoardPoint corner = Hexes.nearestCorner(GridShape.HEX_FLAT, 200, 200);
+        List<BoardPoint> three = new ArrayList<>();
+        TokenSize.anyCellCentre(GridShape.HEX_FLAT, corner.x(), corner.y(), 2,
+                (x, y) -> !three.add(new BoardPoint(x, y)));
+        assertThat(three).hasSize(3).allSatisfy(p -> assertThat(p.distanceTo(corner))
+                .isCloseTo(Hexes.RADIUS, within(1e-9)));
+
+        List<BoardPoint> twelve = new ArrayList<>();
+        TokenSize.anyCellCentre(GridShape.HEX_POINTY, 0, 0, 4, (x, y) -> !twelve.add(new BoardPoint(x, y)));
+        assertThat(twelve).hasSize(12);
+    }
+
+    @Test
+    void onHexesATokenOffTheGridIsLookedAtWhereItsHexesWouldBe_movedWithIt() {
+        BoardPoint middle = Hexes.centre(GridShape.HEX_POINTY, new Hexes.Hex(2, 1));
+        List<BoardPoint> seen = new ArrayList<>();
+        TokenSize.anyCellCentre(GridShape.HEX_POINTY, middle.x() + 10, middle.y() - 5, 3,
+                (x, y) -> !seen.add(new BoardPoint(x - 10, y + 5)));
+
+        assertThat(seen).hasSize(7).contains(middle);
+        assertThat(TokenSize.anyCellCentre(GridShape.HEX_POINTY, 0, 0, 3, (x, y) -> x > 60)).isTrue();
+        assertThat(TokenSize.anyCellCentre(GridShape.SQUARES, 35, 35, 1, (x, y) -> x == 35 && y == 35)).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1, 3", "3, 1", "0.5, 4", "4, 2"})
+    void onHexesResizingKeepsTheCentre_onSquaresTheTopLeft(double from, double to) {
+        assertThat(TokenSize.resized(GridShape.HEX_FLAT, 123, 45, from, to)).isEqualTo(new BoardPoint(123, 45));
+        assertThat(TokenSize.resized(GridShape.SQUARES, 123, 45, from, to))
+                .isEqualTo(new BoardPoint(TokenSize.resized(123, from, to), TokenSize.resized(45, from, to)));
     }
 }

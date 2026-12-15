@@ -195,6 +195,7 @@ public class BoardSnapshots {
                 map.getTokenSnap(),
                 map.getHighestAbove(),
                 map.getDeepestBelow(),
+                map.getGridShape(),
                 onMap.stream()
                         .filter(t -> seesAll || known.tokenVisible(t.type(), t.revealed(), t.x(), t.y(), t.size()))
                         .map(t -> seesAll ? t : t.redacted(map.isStateTurnsGmOnly())).toList(),

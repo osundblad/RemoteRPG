@@ -11,6 +11,7 @@ import se.eris.rrpg.remoterpg.dto.TemplateClearCommand;
 import se.eris.rrpg.remoterpg.dto.TemplateCommand;
 import se.eris.rrpg.remoterpg.dto.MapScaleCommand;
 import se.eris.rrpg.remoterpg.dto.MapElevationLimitsCommand;
+import se.eris.rrpg.remoterpg.dto.MapGridCommand;
 import se.eris.rrpg.remoterpg.dto.MapTokenSnapCommand;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -677,6 +678,12 @@ public class BoardMessageController {
     public void setElevationLimits(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                    @Payload MapElevationLimitsCommand cmd, ParticipantPrincipal actor) {
         tokenCommands.setElevationLimits(actor, sessionId, mapId, cmd).forEach(publisher.to(sessionId));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/grid-shape")
+    public void setGridShape(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                             @Payload MapGridCommand cmd, ParticipantPrincipal actor) {
+        tokenCommands.setGridShape(actor, sessionId, mapId, cmd).forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/token-snap")

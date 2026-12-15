@@ -8,6 +8,8 @@ import se.eris.rrpg.remoterpg.domain.GameTime;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenSize;
+import se.eris.rrpg.remoterpg.domain.BoardPoint;
+import se.eris.rrpg.remoterpg.domain.GridPlacement;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TokenWeapon;
@@ -22,6 +24,7 @@ import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.MapDto;
 import se.eris.rrpg.remoterpg.dto.MapElevationLimitsCommand;
+import se.eris.rrpg.remoterpg.dto.MapGridCommand;
 import se.eris.rrpg.remoterpg.dto.SetTokenElevationCommand;
 import se.eris.rrpg.remoterpg.dto.SetTokenLightCommand;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
@@ -34,7 +37,9 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -117,9 +122,8 @@ public class TokenCommands {
         requireColor(cmd.color());
         double size = tokenSize(cmd.size(), TokenSize.DEFAULT);
         room.requireTokenRoom(mapId, 1);
-        TokenSnap snap = snapOf(map);
-        Token token = new Token(sessionId, mapId, type, label, snap.snap(cmd.x(), size), snap.snap(cmd.y(), size),
-                cmd.color(), owner, imageId);
+        BoardPoint at = snapOf(map).snap(map.getGridShape(), cmd.x(), cmd.y(), size);
+        Token token = new Token(sessionId, mapId, type, label, at.x(), at.y(), cmd.color(), owner, imageId);
         token.setSize(size);
         token.setDescription(sheets.create(actor, sessionId, token.getCharacterId(), cmd.sheet(), cmd.description()));
         token.getWeapons().addAll(sheets.weapons(token.getCharacterId()));
@@ -194,8 +198,9 @@ public class TokenCommands {
             SpotDto spot = positions == null ? spread(cmd.x(), cmd.y(), i, sources.size(), step)
                     : positions.get(ids.indexOf(source.getId()));
             double size = source.getSize();
-            Token copy = new Token(sessionId, mapId, source.getType(), source.getLabel(), snap.snap(spot.x(), size),
-                    snap.snap(spot.y(), size), source.getColor(), source.getOwnerParticipantId(), source.getImageId());
+            BoardPoint at = snap.snap(map.getGridShape(), spot.x(), spot.y(), size);
+            Token copy = new Token(sessionId, mapId, source.getType(), source.getLabel(), at.x(), at.y(),
+                    source.getColor(), source.getOwnerParticipantId(), source.getImageId());
             copy.setSize(size);
             copy.setCharacterId(source.getCharacterId());
             copy.setDescription(source.getDescription());
@@ -226,8 +231,9 @@ public class TokenCommands {
         double rotation = cmd.rotation() == null ? token.getRotation() : rotation(cmd.rotation());
         // Only where it lands is snapped: a position under way is relayed as it is, so the drag glides for everybody.
         TokenSnap snap = cmd.done() ? snapOf(map) : TokenSnap.FREE;
-        double x = snap.snap(cmd.x(), token.getSize());
-        double y = snap.snap(cmd.y(), token.getSize());
+        BoardPoint at = snap.snap(map.getGridShape(), cmd.x(), cmd.y(), token.getSize());
+        double x = at.x();
+        double y = at.y();
         if (cmd.done()) {
             boolean moved = token.getX() != x || token.getY() != y;
             token.setX(x);
@@ -291,7 +297,7 @@ public class TokenCommands {
     /**
      * Renames a token and sets its color, picture and size. The GM may edit any token; a player only a token they own.
      * The description is its character's, set with the sheet. A new size keeps the top left of its footprint where it
-     * was (see {@link TokenSize#resized}), put down as the map places tokens.
+     * was on squares, and its centre on hexes (see {@link TokenSize#resized}), put down as the map places tokens.
      */
     public BoardEvent updateToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UpdateTokenCommand cmd) {
         GameMap map = access.mapFor(actor, sessionId, mapId);
@@ -308,9 +314,10 @@ public class TokenCommands {
         token.setImageId(cmd.imageId());
         boolean resized = size != token.getSize();
         if (resized) {
-            TokenSnap snap = snapOf(map);
-            token.setX(onBoard(snap.snap(TokenSize.resized(token.getX(), token.getSize(), size), size)));
-            token.setY(onBoard(snap.snap(TokenSize.resized(token.getY(), token.getSize(), size), size)));
+            BoardPoint grown = TokenSize.resized(map.getGridShape(), token.getX(), token.getY(), token.getSize(), size);
+            BoardPoint at = snapOf(map).snap(map.getGridShape(), grown.x(), grown.y(), size);
+            token.setX(onBoard(at.x()));
+            token.setY(onBoard(at.y()));
             token.setSize(size);
         }
         BoardEvent event = BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token)));
@@ -439,6 +446,57 @@ public class TokenCommands {
                 token.setElevation(moved);
                 events.add(BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token))));
             }
+        }
+        return events;
+    }
+
+    /**
+     * GM only: makes a map's grid squares or hexes. When the shape changes and tokens may not go anywhere on the map,
+     * its PCs and NPCs move into the new grid, each to the nearest place where it fits ({@link GridPlacement}); with
+     * {@link MapGridCommand#restore()} (the GM's Undo of such a change), the tokens named go back exactly where they
+     * were and none other moves. The tokens' changes come first and the map's last, so a client has them all when it
+     * sees the new grid.
+     *
+     * @throws org.springframework.web.server.ResponseStatusException 400 without a shape, or for a place out of range;
+     *                                                                404 for a token to restore that is not on the map
+     */
+    public List<BoardEvent> setGridShape(ParticipantPrincipal actor, UUID sessionId, UUID mapId, MapGridCommand cmd) {
+        GameMap map = access.gmMap(actor, sessionId, mapId);
+        if (cmd == null || cmd.gridShape() == null) {
+            throw Errors.badRequest("The grid's shape is required");
+        }
+        Map<UUID, BoardPoint> places = new LinkedHashMap<>();
+        if (cmd.restore() != null) {
+            if (cmd.restore().size() > MAX_TOKENS_PER_MAP) {
+                throw Errors.badRequest("Too many tokens");
+            }
+            for (MapGridCommand.TokenPlace place : cmd.restore()) {
+                if (place == null || place.tokenId() == null) {
+                    throw Errors.badRequest("Token id is required");
+                }
+                requireCoordinate(place.x());
+                requireCoordinate(place.y());
+                token(mapId, place.tokenId());
+                places.put(place.tokenId(), new BoardPoint(place.x(), place.y()));
+            }
+        } else if (cmd.gridShape() != map.getGridShape()) {
+            List<GridPlacement.Piece> pieces = tokens.findByMapIdOrderByCreatedAt(mapId).stream()
+                    .map(t -> new GridPlacement.Piece(t.getId(), t.getX(), t.getY(), t.getSize())).toList();
+            places.putAll(GridPlacement.settle(cmd.gridShape(), snapOf(map), pieces));
+        }
+        map.setGridShape(cmd.gridShape());
+        List<BoardEvent> events = new ArrayList<>();
+        boolean vision = false;
+        for (Map.Entry<UUID, BoardPoint> place : places.entrySet()) {
+            Token token = token(mapId, place.getKey());
+            token.setX(onBoard(place.getValue().x()));
+            token.setY(onBoard(place.getValue().y()));
+            vision |= token.affectsVision();
+            events.add(BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token))));
+        }
+        events.add(BoardEvent.mapUpdated(MapDto.from(map)));
+        if (vision) {
+            fog.autoRecalculate(mapId);
         }
         return events;
     }

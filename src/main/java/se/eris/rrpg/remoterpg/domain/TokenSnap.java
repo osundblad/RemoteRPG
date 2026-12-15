@@ -4,7 +4,8 @@ import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 
 /**
  * Where the GM lets tokens be put down, for everyone: anywhere, on the half-square grid (square centres, corners and
- * edge midpoints) or on whole squares. Token positions are their centres, the squares starting at 0.
+ * edge midpoints) or on whole squares (or hexes, see {@link #snap(GridShape, double, double, double)}). Token
+ * positions are their centres, the squares starting at 0.
  */
 public enum TokenSnap {
     /** Anywhere. */
@@ -18,8 +19,23 @@ public enum TokenSnap {
     GRID;
 
     /**
-     * The coordinate (x or y, in board pixels) the centre of a token of {@code size} (see {@link TokenSize}) at
-     * {@code value} is put down at.
+     * Where the centre of a token of {@code size} (see {@link TokenSize}) put down at (x, y) on a map with a grid of
+     * {@code shape} goes. On hexes Half acts as Grid: a token lands in the middle of a hex, or one of even size where
+     * three hexes meet ({@link Hexes#spot}).
+     */
+    public BoardPoint snap(GridShape shape, double x, double y, double size) {
+        if (this == FREE) {
+            return new BoardPoint(x, y);
+        }
+        if (shape.hexes()) {
+            return Hexes.spot(shape, x, y, size);
+        }
+        return new BoardPoint(snap(x, size), snap(y, size));
+    }
+
+    /**
+     * On squares, the coordinate (x or y, in board pixels) the centre of a token of {@code size} (see
+     * {@link TokenSize}) at {@code value} is put down at.
      */
     public double snap(double value, double size) {
         return switch (this) {
