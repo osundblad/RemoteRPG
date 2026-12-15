@@ -373,6 +373,22 @@ describe('SelectedTokenPanel', () => {
       expect(segments(el)[2].title).toBe('2 × 2 squares · 3 m across');
     });
 
+    it('counts size, vision and dark sight in hexes on a hex map', () => {
+      const { el, fixture, actions } = setup(npc);
+      actions.gridShape.set('HEX_FLAT');
+      fixture.detectChanges();
+      expect(segments(el)[0].closest('.field')!.textContent).toContain('Size (hexes)');
+      expect(segments(el)[2].title).toBe('3 hexes · 3 m across');
+      expect(el.textContent).not.toContain('(squares)');
+
+      TestBed.resetTestingModule();
+      provideBoardActions();
+      const pc = setup({ ...dormantPc, visionRadius: 6 });
+      pc.actions.gridShape.set('HEX_FLAT');
+      pc.fixture.detectChanges();
+      expect(pc.el.textContent).toContain('Vision (hexes)');
+    });
+
     it('sends the size picked, for the GM and for a player on a PC they control', () => {
       const asGm = setup(npc);
       segments(asGm.el)[3].querySelector('input')!.dispatchEvent(new Event('change'));
@@ -427,6 +443,16 @@ describe('SelectedTokenPanel', () => {
       fixture.componentRef.setInput('token', { ...npc, elevation: -2 });
       fixture.detectChanges();
       expect(row.textContent).toContain('· 3 m below');
+    });
+
+    it('counts the height in hexes on a hex map', () => {
+      const { el, fixture, actions } = setup(npc);
+      actions.gridShape.set('HEX_POINTY');
+      actions.elevationRange.set({ deepest: 0, highest: 4 });
+      fixture.detectChanges();
+      const row = elevation(el).closest('label')!;
+      expect(row.textContent).toContain('Above the ground (hexes)');
+      expect(row.title).toContain('This map: up to 4 hexes above the ground');
     });
 
     it("names the map's limits to the GM, who may still type any height", () => {

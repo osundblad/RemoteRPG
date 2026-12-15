@@ -35,7 +35,7 @@ import { VttImportDialog } from '../vtt-import-dialog';
 import { NoticeService } from '../../ui/notices';
 import { Icon } from '../../ui/icon';
 import { SegmentedControl, SegmentOption } from '../../ui/segmented-control';
-import { BoardAxis, hexCount, isHexes, squaresForHexes } from '../../core/hexes';
+import { BoardAxis, gridPitch, hexCount, isHexes, squaresForHexes } from '../../core/hexes';
 import { HEX_SNAP_CHOICES, SNAP_CHOICES } from '../tool-buttons';
 import { checkedOf, numberOf } from '../../ui/dom-events';
 import { elevationRangeOf, keepsOnTheGround, MAX_ELEVATION } from '../elevation';
@@ -105,6 +105,7 @@ export const MIN_OPACITY_PERCENT = 5;
         <app-vtt-import-dialog
           [fileName]="chosen.file.name"
           [hasPicture]="!!map()?.mapImageId"
+          [hexes]="hexes()"
           [hasWalls]="hasWalls()"
           [hasLights]="hasLights()"
           [hasFloors]="!!map()?.floors?.length"
@@ -159,14 +160,18 @@ export const MIN_OPACITY_PERCENT = 5;
             />
           </label>
           <label class="field"
-            >Squares
+            >{{ hexes() ? 'Hexes' : 'Squares' }}
             <input
               type="number"
               min="0.5"
               [max]="max"
               step="0.5"
-              aria-label="Image width in squares"
-              title="How many squares wide the image is; changing it scales the image to match the grid"
+              [attr.aria-label]="'Image width in ' + cells()"
+              [title]="
+                hexes()
+                  ? 'How many hexes across the image is, middle to middle; changing it scales the image to match the grid. Line up the grid... fits a picture with hexes of its own.'
+                  : 'How many squares wide the image is; changing it scales the image to match the grid'
+              "
               [value]="squaresShown()"
               [disabled]="!map()?.mapImageId"
               (focus)="startSquares()"
@@ -424,6 +429,7 @@ export const MIN_OPACITY_PERCENT = 5;
       <legend>Scale</legend>
       <app-square-scale-fields
         label="Map square"
+        [hexes]="hexes()"
         [scale]="actions.square()"
         [disabled]="!map()"
         (committed)="setSquare($event)"
@@ -445,13 +451,10 @@ export const MIN_OPACITY_PERCENT = 5;
           The campaign's, until you give this map its own: a land, a ship's deck.
         </p>
       }
-      <!-- The room above and below the ground: lengths of this map, in its squares. -->
-      <label
-        class="field limit"
-        title="The most a PC/NPC's Above the ground may be on this map: where its feet are, so a cave 3 squares high is 2. Players and the keys stay within it; you may type any height in the editor."
-      >
+      <!-- The room above and below the ground: lengths of this map, in its squares or hexes. -->
+      <label class="field limit" [title]="highestTitle()">
         <span
-          >Highest above the ground (squares)
+          >Highest above the ground ({{ cells() }})
           @if (limitLength(range().highest); as length) {
             <span class="length">· {{ length }}</span>
           }
@@ -472,7 +475,7 @@ export const MIN_OPACITY_PERCENT = 5;
         title="How far below the ground a PC/NPC may go on this map: under water, down a chasm. Players and the keys stay within it; you may type any height in the editor."
       >
         <span
-          >Deepest below the ground (squares)
+          >Deepest below the ground ({{ cells() }})
           @if (limitLength(range().deepest); as length) {
             <span class="length">· {{ length }}</span>
           }
@@ -815,6 +818,11 @@ export class MapPanel {
 
   /** What the board is counted in: squares, or on a hex map the hexes it shows (one cut off counting). */
   protected readonly cells = computed(() => (this.hexes() ? 'hexes' : 'squares'));
+  protected readonly highestTitle = computed(
+    () =>
+      `The most a PC/NPC's Above the ground may be on this map: where its feet are, so a cave 3 ${this.cells()} high ` +
+      'is 2. Players and the keys stay within it; you may type any height in the editor.',
+  );
   /** One square or hex, in words. */
   protected readonly cell = computed(() => (this.hexes() ? 'hex' : 'square'));
   /** The steps Line up the grid... guessed between the two clicks, for the GM to check. */
@@ -963,7 +971,9 @@ export class MapPanel {
       return this.squaresOnFocus;
     }
     const width = this.pictureWidth();
-    return width === null ? null : roundScale(((this.scalePercent() / 100) * width) / SQUARE_PX);
+    return width === null
+      ? null
+      : roundScale(((this.scalePercent() / 100) * width) / this.pitchAcross());
   }
 
   protected startSquares(): void {
@@ -979,7 +989,7 @@ export class MapPanel {
     if (!(squares > 0) || width === null) {
       return; // an empty or half-typed field, or no picture yet
     }
-    const percent = roundScale(((squares * SQUARE_PX) / width) * 100);
+    const percent = roundScale(((squares * this.pitchAcross()) / width) * 100);
     if (percent < MIN_SCALE_PERCENT || percent > MAX_SCALE_PERCENT) {
       this.squaresOutOfRange = percent; // maybe half-typed: only explained if the field is left like this
       return;
@@ -999,6 +1009,11 @@ export class MapPanel {
       this.squaresOutOfRange = null;
     }
     (event.target as HTMLInputElement).value = String(this.squaresShown() ?? '');
+  }
+
+  /** How far apart the middles of the map's squares or hexes are across the board, in pixels. */
+  private pitchAcross(): number {
+    return gridPitch(this.actions.gridShape(), 'across');
   }
 
   private pictureWidth(): number | null {

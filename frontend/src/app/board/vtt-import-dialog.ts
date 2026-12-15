@@ -15,6 +15,9 @@ import { ColorPicker } from './color-picker';
   template: `
     <app-modal heading="Import map" (cancelled)="cancelled.emit()">
       <p class="file">{{ fileName() }}</p>
+      @if (hexes()) {
+        <p class="hint">The map keeps its hexes; the file's grid is squares.</p>
+      }
       <label class="field check">
         <input
           type="checkbox"
@@ -120,6 +123,8 @@ export class VttImportDialog {
   readonly fileName = input.required<string>();
   /** Whether the map has a picture, which the file's replaces. */
   readonly hasPicture = input(false);
+  /** Whether the map has hexes, which it keeps: the file knows only squares. */
+  readonly hexes = input(false);
   /** Whether the map has walls, doors, windows, or objects that are nothing but obstacles. */
   readonly hasWalls = input(false);
 

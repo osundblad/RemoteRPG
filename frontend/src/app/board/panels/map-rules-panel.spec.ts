@@ -89,6 +89,10 @@ describe('MapRulesPanel', () => {
     actions.square.set({ size: 1, unit: '' });
     fixture.detectChanges();
     expect(label()).toMatch(/^Default vision \(squares\) The vision a PC/);
+
+    actions.gridShape.set('HEX_POINTY');
+    fixture.detectChanges();
+    expect(label()).toMatch(/^Default vision \(hexes\) The vision a PC/);
   });
 
   it("sets the map's default vision, kept to whole squares from 1 to 30", () => {

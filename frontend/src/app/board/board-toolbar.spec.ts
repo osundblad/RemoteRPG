@@ -346,6 +346,21 @@ describe('BoardToolbar', () => {
       expect(moveButton(root).title).toContain('Tokens land in the middle of hexes');
     });
 
+    it('on a hex map tells of whole hexes and hex sides where the select and eraser tips tell of half squares', () => {
+      const { fixture } = create(true, false);
+      const root = fixture.nativeElement as HTMLElement;
+      fixture.componentRef.setInput('gridShape', 'HEX_POINTY');
+      fixture.detectChanges();
+      const tip = (label: string) =>
+        root.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.title;
+      open(fixture, 'Walls');
+      expect(tip('Select walls')).toContain('(by whole hexes; hold Alt to move freely)');
+      expect(tip('Erase wall parts')).toContain('(hold Alt to erase whole halves of hex sides)');
+      open(fixture, 'Draw');
+      expect(tip('Select lines')).toContain('(by whole hexes; hold Alt to move freely)');
+      expect(root.textContent).not.toContain('half squares');
+    });
+
     it('says in the Move tooltip where tokens land, for everybody', () => {
       for (const isGm of [true, false]) {
         const { fixture } = create(isGm, false);

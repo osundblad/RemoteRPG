@@ -34,6 +34,7 @@ import {
 } from '../elevation';
 import { tokenSizeChoices } from '../token-size-choices';
 import { readNumberField } from '../../core/number-field';
+import { isHexes } from '../../core/hexes';
 import { BoardActions } from '../../pages/board/board-actions';
 import { DescriptionView } from '../description-view';
 import { ImageColorSelector } from '../image-color-selector';
@@ -85,7 +86,10 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
               </legend>
             }
             <app-description-view [text]="t.description" />
-            @if (elevationDescription(elevationOf(t), actions.square()); as height) {
+            @if (
+              elevationDescription(elevationOf(t), actions.square(), actions.gridShape());
+              as height
+            ) {
               <p class="height">{{ height }}</p>
             }
             @if (dark() && lightText(t); as light) {
@@ -156,7 +160,7 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
             title="How many squares across it is. It grows to the right and down, keeping its top left corner."
           >
             <span
-              >Size (squares)
+              >Size ({{ cells() }})
               @if (lengthText(sizeOf(t), actions.square()); as length) {
                 <span class="length">· {{ length }}</span>
               }
@@ -173,7 +177,7 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
             <div class="elevation">
               <label class="field" [title]="elevationTitle()">
                 <span
-                  >Above the ground (squares)
+                  >Above the ground ({{ cells() }})
                   @if (elevationLength(t); as length) {
                     <span class="length">· {{ length }}</span>
                   }
@@ -207,6 +211,7 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
               title="Lights what is around it on dark maps"
               [light]="t.light ?? null"
               [square]="actions.square()"
+              [hexes]="cells() === 'hexes'"
               [burns]="isGm() && timeKept()"
               (lightChange)="actions.setTokenLight(t.id, $event)"
             />
@@ -215,7 +220,7 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
             @if (fogEnabled()) {
               <label class="field">
                 <span
-                  >Vision (squares)
+                  >Vision ({{ cells() }})
                   @if (lengthText(t.visionRadius, actions.square()); as length) {
                     <span class="length">· {{ length }}</span>
                   }
@@ -234,7 +239,7 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
                   title="How far of its vision it sees without light; the rest must be lit"
                 >
                   <span
-                    >Dark sight (squares)
+                    >Dark sight ({{ cells() }})
                     @if (lengthText(t.darkSight ?? 0, actions.square()); as length) {
                       <span class="length">· {{ length }}</span>
                     }
@@ -329,11 +334,17 @@ export class SelectedTokenPanel {
    * image to reuse (searched here), or none.
    */
   protected readonly actions = inject(BoardActions);
+  /** What heights are counted in: squares, or hexes on a hex map. */
+  protected readonly cells = computed(() =>
+    isHexes(this.actions.gridShape()) ? 'hexes' : 'squares',
+  );
   private readonly settings = inject(SettingsService);
   protected readonly lengthText = lengthText;
   protected readonly sizeOf = sizeOf;
   /** The sizes to pick from, with how wide each is on this map. */
-  protected readonly sizeChoices = computed(() => tokenSizeChoices(this.actions.square()));
+  protected readonly sizeChoices = computed(() =>
+    tokenSizeChoices(this.actions.square(), this.actions.gridShape()),
+  );
 
   /** Set while a text field has focus, so values echoed back by the server do not overwrite what is typed. */
   protected typing = false;
@@ -387,10 +398,10 @@ export class SelectedTokenPanel {
       shortcuts.raise === 'pageup' && shortcuts.lower === 'pagedown' ? ' (Fn+↑/↓ on a Mac)' : '';
     const range = this.actions.elevationRange();
     const map = !this.isGm()
-      ? `This map: ${rangeText(range)}, as the GM set it.`
+      ? `This map: ${rangeText(range, this.actions.gridShape())}, as the GM set it.`
       : keepsOnTheGround(range)
         ? 'This map keeps everybody on the ground until Map › Scale gives it room; you may type any height here.'
-        : `This map: ${rangeText(range)}, as Map › Scale sets it; you may type any height here.`;
+        : `This map: ${rangeText(range, this.actions.gridShape())}, as Map › Scale sets it; you may type any height here.`;
     return (
       'How high it is: flying, on a roof, levitating; below 0 under the ground. ' +
       `${keys}${mac} change it within the map's limits, Shift by 5; the ruler counts it. ${map}`

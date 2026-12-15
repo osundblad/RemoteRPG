@@ -103,7 +103,7 @@ export class BoardMenus {
       resources: token.resources ?? [],
       label: token.label,
       owner,
-      height: elevationDescription(elevationOf(token), square) ?? '',
+      height: elevationDescription(elevationOf(token), square, map.gridShape ?? 'SQUARES') ?? '',
       light: light ?? '',
       anchor: hover,
     };

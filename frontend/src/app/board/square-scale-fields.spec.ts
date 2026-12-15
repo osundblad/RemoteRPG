@@ -28,6 +28,16 @@ describe('SquareScaleFields', () => {
     expect([size.value, unit.value]).toEqual(['5', 'ft']);
   });
 
+  it('reads "1 hex =" on a hex map, a hex across as long as a square', () => {
+    const { fixture, root, unit } = create({ size: 5, unit: '' });
+    fixture.componentRef.setInput('hexes', true);
+    fixture.detectChanges();
+
+    expect(root.textContent).toContain('1 hex =');
+    expect(root.querySelector('[aria-label="Map square: length of a hex"]')).not.toBeNull();
+    expect(unit.placeholder).toBe('hexes');
+  });
+
   it('tells of each change as it is typed, and once more when a field is done with', () => {
     const { size, unit, edited, committed } = create();
 

@@ -47,8 +47,10 @@ import { usesArrowKeys } from './typing';
 import { valueOf } from '../ui/dom-events';
 import { isTouchScreen, PlayTools } from './play-tools';
 import { ToolRow } from './tool-row';
+import { isHexes } from '../core/hexes';
 import {
   drawButtonsFor,
+  onHexes,
   DRAW_TOOLS,
   FLOOR_BUTTONS,
   FLOOR_DRAW_TOOLS,
@@ -294,7 +296,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
 
             @if (section === 'Walls') {
               <div class="group">
-                <app-tool-row [buttons]="wallButtons" [(tool)]="tool" />
+                <app-tool-row [buttons]="wallButtons()" [(tool)]="tool" />
                 <app-color-palette
                   label="Wall color"
                   [(color)]="wallColor"
@@ -670,7 +672,10 @@ export class BoardToolbar {
   /** First row of the wall palette; customizable on the settings page. */
   readonly wallPresetColors = input<readonly string[]>(DEFAULT_WALL_PALETTE);
 
-  protected readonly drawButtons = computed(() => drawButtonsFor(this.isGm()));
+  protected readonly drawButtons = computed(() => {
+    const buttons = drawButtonsFor(this.isGm());
+    return isHexes(this.gridShape()) ? buttons.map(onHexes) : buttons;
+  });
   /**
    * Which section is shown, Play pinned at the top or not, the order of the icons, and whether the panel is put away.
    * The sections are those the viewer has: Draw only while they may draw, Walls for the GM. The page reads it to know
@@ -714,7 +719,7 @@ export class BoardToolbar {
     return section === 'Draw'
       ? this.drawButtons()
       : section === 'Walls'
-        ? this.wallButtons
+        ? this.wallButtons()
         : section === 'Floors'
           ? this.floorButtons
           : [];
@@ -766,12 +771,10 @@ export class BoardToolbar {
 
   protected readonly floorButtons = FLOOR_BUTTONS;
 
-  protected readonly wallButtons: readonly ToolButton[] = [
-    WALL_SELECT,
-    ...WALL_BUTTONS,
-    WALL_ERASER,
-    WALL_PART_ERASER,
-  ];
+  protected readonly wallButtons = computed<readonly ToolButton[]>(() => {
+    const buttons = [WALL_SELECT, ...WALL_BUTTONS, WALL_ERASER, WALL_PART_ERASER];
+    return isHexes(this.gridShape()) ? buttons.map(onHexes) : buttons;
+  });
 
   protected readonly noteButton = NOTE_BUTTON;
   /** Touch screens get hints of fingers rather than the mouse and keys. */
@@ -905,7 +908,7 @@ export class BoardToolbar {
     }
     const tool = this.tool();
     const drawing = this.canDraw() && this.drawButtons().some((b) => b.tool === tool);
-    const building = this.isGm() && this.wallButtons.some((b) => b.tool === tool);
+    const building = this.isGm() && this.wallButtons().some((b) => b.tool === tool);
     const flooring = this.isGm() && isFloorTool(tool);
     if (!drawing && !building && (!flooring || shift)) {
       return false;
@@ -916,7 +919,7 @@ export class BoardToolbar {
       const buttons = drawing
         ? this.drawButtons()
         : building
-          ? this.wallButtons
+          ? this.wallButtons()
           : this.floorButtons;
       const tools = buttons.map((b) => b.tool);
       const next = gridStep(
