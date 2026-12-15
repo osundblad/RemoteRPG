@@ -85,8 +85,8 @@ function pathOf(url: string): string {
 const SHORT_COMMIT = 8;
 
 /**
- * The line the home page shows an approved user under its name, e.g. "Version 2026-12-15 · c570d8df", and its title,
- * "Built 2026-12-15 05:41 UTC from commit c570d8df". The date and time are UTC's, as the deploy tags' are
+ * The line that ends an approved user's account menu on the home page, e.g. "Version 2026-12-15 · c570d8df", and its
+ * title, "Built 2026-12-15 05:41 UTC from commit c570d8df". The date and time are UTC's, as the deploy tags' are
  * (deployed-20261215-054335), so both say the same day wherever the browser is. "Version" comes first, so the commit is
  * not taken for an invitation code.
  */

@@ -73,7 +73,7 @@ export interface AuthStatus {
   /** What the admins put at the top of the home page for everybody; null for none. */
   notice?: string | null;
   /**
-   * The build the server runs, which the home page shows under its name: told only to approved users, never to an
+   * The build the server runs, which ends the home page's account menu: told only to approved users, never to an
    * account waiting for approval nor on a server that needs no sign-in; null otherwise.
    */
   version?: AppVersion | null;

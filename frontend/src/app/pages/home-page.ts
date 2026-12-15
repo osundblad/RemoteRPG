@@ -79,15 +79,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     <main class="home">
       <header class="top">
         <div class="brand">
-          <div class="name">
-            <img class="logo" src="logo.svg" alt="" width="72" height="72" />
-            <div class="words">
-              <h1>RemoteRPG</h1>
-              @if (versionLine(); as version) {
-                <p class="version" [title]="version.title">{{ version.text }}</p>
-              }
-            </div>
-          </div>
+          <h1><img class="logo" src="logo.svg" alt="" width="72" height="72" />RemoteRPG</h1>
           <p class="tagline">Your shared tabletop for paper RPGs, over the internet.</p>
         </div>
         <nav class="corner" aria-label="Help, account and support">
@@ -97,6 +89,9 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
             <app-account-menu [label]="name">
               <ng-container *ngTemplateOutlet="signedIn" />
               <ng-container *ngTemplateOutlet="addSignIn" />
+              @if (versionLine(); as version) {
+                <p class="version" [title]="version.title">{{ version.text }}</p>
+              }
             </app-account-menu>
           } @else if (auth.status()?.loginRequired) {
             <app-account-menu label="Sign in">
@@ -408,33 +403,12 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       justify-content: space-between;
       gap: var(--space-lg);
     }
-    .name {
+    h1 {
       display: flex;
       align-items: center;
       gap: var(--space-md);
-    }
-    .words {
-      position: relative;
-    }
-    h1 {
       margin: 0;
       font-size: 2.6rem;
-      /* Only as tall as its letters, which leaves room below them, beside the logo, for the version. */
-      line-height: 1;
-    }
-    /*
-     * Under the name, in the room the logo leaves beside it, so that the name does not move when the line comes (a
-     * moment after the page, with the answer about the sign-in) and stands where it does for those who never see it.
-     */
-    .version {
-      position: absolute;
-      top: 100%;
-      left: 0;
-      margin: 0;
-      white-space: nowrap;
-      color: var(--muted);
-      font-size: var(--text-sm);
-      line-height: 1.2;
     }
     .logo {
       filter: drop-shadow(0 0 14px color-mix(in srgb, var(--accent) 33%, transparent));
@@ -480,6 +454,14 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     }
     .sign-out {
       margin: 0;
+    }
+    /* Last in the menu, under a rule: looked for when reporting a problem, so out of the way the rest of the time. */
+    .version {
+      margin: 0;
+      padding-top: var(--space-md);
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: var(--text-xs);
     }
     .field {
       display: flex;
@@ -981,7 +963,7 @@ export class HomePage implements OnInit {
   /** An admin or superadmin: they manage the users. */
   protected readonly isAdmin = this.auth.isAdmin;
 
-  /** The build the server runs, under the name; the server tells it only to approved users. */
+  /** The build the server runs, last in the account menu; the server tells it only to approved users. */
   protected readonly versionLine = computed(() => {
     const version = this.auth.status()?.version;
     return version ? versionLine(version) : null;

@@ -14,7 +14,7 @@ import java.util.UUID;
  * what the admins put at the top of the home page for everybody (see SiteNotice), null for none.
  * {@code signInMethods} are the ways the signed-in user signs in already, of the same names as {@code providers}: the
  * home page offers them the others to add; none when not signed in. {@code version} is the build the server runs
- * (see AppBuild), which the home page shows under its name: told only to approved users (USER and up), never to an
+ * (see AppBuild), which ends the home page's account menu: told only to approved users (USER and up), never to an
  * account waiting for approval, which anybody can make, nor on a server that needs no sign-in; null otherwise.
  */
 public record AuthStatus(boolean loginRequired, boolean canHost, String email, String role, List<String> providers,

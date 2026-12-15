@@ -167,6 +167,49 @@ describe('HomePage links', () => {
     expect(el.querySelector('.gm-tools app-inline-edit')).toBeNull();
   });
 
+  it('ends the menu of an approved user with the version the server runs, and leaves the heading alone', async () => {
+    const el = await render({
+      loginRequired: true,
+      canHost: true,
+      email: 'olle@example.com',
+      role: 'USER',
+      displayName: 'Olle',
+      version: {
+        builtAt: '2026-12-15T05:41:23Z',
+        commit: 'c570d8df0123456789abcdef0123456789abcdef',
+      },
+    });
+
+    const panel = el.querySelector('app-account-menu .panel')!;
+    const version = panel.lastElementChild!;
+    expect(version.matches('p.version')).toBe(true);
+    expect(version.textContent?.trim()).toBe('Version 2026-12-15 · c570d8df');
+    expect(version.getAttribute('title')).toBe('Built 2026-12-15 05:41 UTC from commit c570d8df');
+    expect(el.querySelectorAll('.version')).toHaveLength(1);
+    expect(el.querySelector('header .brand')?.textContent).not.toContain('Version');
+  });
+
+  it('shows no version where the server tells none: not signed in, waiting for approval, or no sign-in at all', async () => {
+    for (const status of [
+      { loginRequired: true, canHost: false, email: null },
+      {
+        loginRequired: true,
+        canHost: false,
+        email: 'new@example.com',
+        role: 'PENDING',
+        displayName: 'New',
+        version: null,
+      },
+      { loginRequired: false, canHost: true, email: null },
+    ] satisfies AuthStatus[]) {
+      TestBed.resetTestingModule();
+      const el = await render(status);
+
+      expect(el.querySelector('.version')).toBeNull();
+      expect(el.textContent).not.toContain('Version');
+    }
+  });
+
   it("offers the signed-in user their calendar address, with all their games' sessions", async () => {
     const el = await render(
       {
@@ -229,55 +272,13 @@ describe('HomePage notice', () => {
 });
 
 describe('HomePage heading', () => {
-  /** An approved user, whom the server tells which build runs. */
-  const approved: AuthStatus = {
-    loginRequired: true,
-    canHost: true,
-    email: 'olle@example.com',
-    role: 'USER',
-    displayName: 'Olle',
-    version: {
-      builtAt: '2026-12-15T05:41:23Z',
-      commit: 'c570d8df0123456789abcdef0123456789abcdef',
-    },
-  };
-
   it('shows the logo beside the name', async () => {
     const el = await render({ loginRequired: false, canHost: true, email: null });
 
-    const logo = el.querySelector('.brand .name > img.logo') as HTMLImageElement;
+    const logo = el.querySelector('h1 img.logo') as HTMLImageElement;
     expect(logo.getAttribute('src')).toBe('logo.svg');
     expect(logo.getAttribute('alt')).toBe(''); // the heading's text names it
-    expect(logo.nextElementSibling?.querySelector('h1')?.textContent?.trim()).toBe('RemoteRPG');
-  });
-
-  it('shows an approved user the version under the name, outside the heading, with when and what it was built from', async () => {
-    const el = await render(approved);
-
-    const version = el.querySelector('.brand .words h1 + p.version')!;
-    expect(version.textContent?.trim()).toBe('Version 2026-12-15 · c570d8df');
-    expect(version.getAttribute('title')).toBe('Built 2026-12-15 05:41 UTC from commit c570d8df');
     expect(el.querySelector('h1')?.textContent?.trim()).toBe('RemoteRPG');
-  });
-
-  it('shows no version where the server tells none: not signed in, waiting for approval, or no sign-in at all', async () => {
-    for (const status of [
-      { loginRequired: true, canHost: false, email: null },
-      {
-        loginRequired: true,
-        canHost: false,
-        email: 'new@example.com',
-        role: 'PENDING',
-        version: null,
-      },
-      { loginRequired: false, canHost: true, email: null },
-    ] satisfies AuthStatus[]) {
-      TestBed.resetTestingModule();
-      const el = await render(status);
-
-      expect(el.querySelector('.version')).toBeNull();
-      expect(el.querySelector('h1')?.textContent?.trim()).toBe('RemoteRPG');
-    }
   });
 });
 
