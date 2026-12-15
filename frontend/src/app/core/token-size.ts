@@ -1,4 +1,5 @@
-import type { Token } from './models';
+import { hexCentre, hexFootprint, hexSpot, isHexes } from './hexes';
+import type { GridShape, Token } from './models';
 
 /** How many squares across a PC or NPC token may be (as TokenSize on the server), the default 1 among them. */
 export const TOKEN_SIZES = [0.5, 1, 2, 3, 4] as const;
@@ -15,14 +16,24 @@ export function footprintSquares(size: number): number {
 
 /**
  * The centre of each square of the footprint of a token of this size centred at (x, y), {@code square} pixels wide:
- * the token's own centre for one of a square. What the players' fog looks at, as the server does.
+ * the token's own centre for one of a square. On hexes the middles of the hexes it would take where it would land
+ * ({@link hexFootprint}), moved along with it when it is not on them. What the players' fog looks at, as the server
+ * does.
  */
 export function footprintCentres(
   x: number,
   y: number,
   size: number,
   square: number,
+  shape: GridShape = 'SQUARES',
 ): { x: number; y: number }[] {
+  if (isHexes(shape)) {
+    const spot = hexSpot(shape, x, y, size);
+    return hexFootprint(shape, x, y, size).map((hex) => {
+      const middle = hexCentre(shape, hex);
+      return { x: x + middle.x - spot.x, y: y + middle.y - spot.y };
+    });
+  }
   const across = footprintSquares(size);
   const first = (-(across - 1) / 2) * square;
   const centres: { x: number; y: number }[] = [];

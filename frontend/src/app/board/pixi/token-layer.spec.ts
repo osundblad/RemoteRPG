@@ -2,6 +2,7 @@ import { Point } from 'pixi.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeBoard, press, renderState, token } from '../../../testing/pixi-board';
 import { Token } from '../../core/models';
+import { hexAt, hexCentre, nearestHexCorner } from '../../core/hexes';
 import { FogMask } from '../fog-mask';
 import type { Viewer } from './board-context';
 import { TokenEvents, TokenLayer } from './token-layer';
@@ -179,6 +180,28 @@ describe('TokenLayer', () => {
       expect(tokens.landing.position).toMatchObject({ x: 175, y: 245 });
       expect(tokens.landing.getLocalBounds().width).toBeLessThan(70);
     });
+  });
+
+  it('lands a token on hexes in the middle of a hex, a big one where three meet with its hexes under the ring', () => {
+    const { tokens, callbacks } = layer({ tokenSnap: 'GRID', gridShape: 'HEX_POINTY' });
+    const ogre = token({ id: 'ogre', x: 140, y: 140, size: 2 });
+    tokens.sync(renderState({ tokens: [ogre, orc] }), null, null);
+
+    tokens.startDrag('ogre', tokens.views.get('ogre')!.container, press(140, 140));
+    tokens.dragTo(new Point(200, 230), false);
+    const corner = nearestHexCorner('HEX_POINTY', 200, 230);
+    expect(tokens.landing.position).toMatchObject(corner);
+    // Three hexes, about two hex widths across, rather than one disc.
+    expect(tokens.landing.getLocalBounds().width).toBeGreaterThan(2 * 70 - 3);
+    tokens.endDrag();
+    expect(callbacks.moveToken).toHaveBeenLastCalledWith('ogre', corner.x, corner.y, 0, true, 'm1');
+
+    tokens.startDrag('orc', tokens.views.get('orc')!.container, press(140, 210));
+    tokens.dragTo(new Point(150, 228), false);
+    expect(tokens.landing.position).toMatchObject(
+      hexCentre('HEX_POINTY', hexAt('HEX_POINTY', 150, 228)),
+    );
+    expect(tokens.landing.getLocalBounds().width).toBeLessThan(70);
   });
 
   it('marks a token whose light is about to go out with a flame in its lower right, on a dark map', () => {

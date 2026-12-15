@@ -28,6 +28,7 @@ import {
   wallSpans,
   wallSteps,
 } from './geometry';
+import { hexAt, hexCentre, nearestHexCorner } from '../core/hexes';
 
 describe('turnedPoints', () => {
   it('turns drawings a quarter clockwise around their middle on the grid, and back exactly', () => {
@@ -421,6 +422,16 @@ describe('geometry', () => {
     expect(tokenDrop(50, 20, 'GRID', false, 70)).toEqual({ x: 35, y: 35 });
     expect(tokenDrop(80, 100, 'HALF', true, 70)).toEqual({ x: 70, y: 105 });
     expect(tokenDrop(80, 100, 'GRID', true, 70)).toEqual({ x: 105, y: 105 });
+  });
+
+  it('drops a token on hexes in the middle of a hex or where three meet, Half and Alt as Grid', () => {
+    const middle = hexCentre('HEX_FLAT', hexAt('HEX_FLAT', 150, 160));
+    const corner = nearestHexCorner('HEX_FLAT', 150, 160);
+    expect(tokenDrop(150, 160, 'FREE', false, 70, 1, 'HEX_FLAT')).toEqual({ x: 150, y: 160 });
+    expect(tokenDrop(150, 160, 'FREE', true, 70, 1, 'HEX_FLAT')).toEqual(middle);
+    expect(tokenDrop(150, 160, 'HALF', false, 70, 1, 'HEX_FLAT')).toEqual(middle);
+    expect(tokenDrop(150, 160, 'GRID', false, 70, 3, 'HEX_FLAT')).toEqual(middle);
+    expect(tokenDrop(150, 160, 'GRID', false, 70, 2, 'HEX_FLAT')).toEqual(corner);
   });
 
   it('drops a token an even number of squares across on the nearest grid corner, so it covers whole squares', () => {

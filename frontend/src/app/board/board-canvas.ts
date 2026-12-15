@@ -436,6 +436,7 @@ export class BoardCanvas implements OnDestroy {
         mediumWallThickness: settings.mediumWallThickness ?? DEFAULT_WALL_WIDTHS.medium,
         thickWallThickness: settings.thickWallThickness ?? DEFAULT_WALL_WIDTHS.thick,
         tokenSnap: tokenSnapOf(map, settings),
+        gridShape: map.gridShape ?? 'SQUARES',
         square: squareOf(map, settings.distances),
         diagonals: distancesOf(settings.distances).diagonals,
         coneDegrees: coneDegrees(distancesOf(settings.distances).cones),
