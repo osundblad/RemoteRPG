@@ -59,12 +59,16 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
   be exploited on `main` without the change is a hole already deployed, even when the change makes it worse, and it
   holds the pull request back when the change makes it critical or high. The result is the status `security-review`
   on the reviewed commit: `pending` ("Security review under way") while it is reviewed, then "Security review done",
-  never the counts or the details, and the pull request says no more (the repository is public). A merged commit's
-  status is never changed; an open pull request's goes back to `pending` when a critical or high hole turns up later
-  in what the change adds. Bringing `main` into a reviewed branch makes a new commit that is reviewed again, for how
-  the change and what `main` brought in meet, and the whole change too unless its diff and its status still stand.
-  Before setting the status and before merging, check that no draft advisory says `Blocks #N` for the pull request;
-  before merging also that the status was set by the owner's login and that no check run has its name, in any case.
+  never the counts or the details, and the pull request and its commits say no more (the repository is public, and
+  statuses and the earlier versions of edited text stay public). A merged commit's status is never changed; an
+  unmerged pull request's goes back to `pending` when a critical or high hole turns up later in what the change
+  adds. Bringing `main` into a reviewed branch makes a new commit that is reviewed again, for how the change and what
+  `main` brought in meet, and the whole change too unless its diff and its status still stand and no advisory blocks
+  it. A pull request held back is named, with each of its commits, in a draft advisory only the owner sees
+  (`Blocks #N`, `Blocks SHA`), until the hole is dealt with, whether or not the pull request is closed. Before
+  setting the status and before merging, read every line about blocking in the draft advisories, and the reports in
+  triage; before merging also check that the status was set by the owner's login and that no check run has its
+  name, in any case or spelling. A file git calls binary goes unread only when it is a picture by name and content.
   A finding left open, and a hole that can be exploited on `main` without the change, goes into a draft security
   advisory, which only the owner sees, where private vulnerability reports (`SECURITY.md`) arrive too. A hole
   already deployed (on stage too, which runs any branch with a copy of production's data, and is moved off it first)
