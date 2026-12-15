@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { withTokenPosition } from '../board-state';
+import { withTokenElevation, withTokenPosition } from '../board-state';
 import { AddTokenCommand, UpdateTokenCommand, Light } from '../models';
 import { BoardStore } from '../board.store';
 
@@ -51,6 +51,20 @@ export class TokenCommands {
   /** The light a token carries; null for none. */
   setTokenLight(tokenId: string, light: Light | null): void {
     this.store.sendToMap('token/light', { tokenId, light });
+  }
+
+  /**
+   * Shows a token this high above the ground (in squares) here only, before it is sent: keys held change it many times
+   * a second, and each change builds on the one before.
+   */
+  showTokenElevation(tokenId: string, elevation: number, mapId: string): void {
+    this.store.updateBoard((board) => withTokenElevation(board, mapId, tokenId, elevation));
+  }
+
+  /** How high a token is above the ground, in squares (below it when negative): shown here at once, and sent. */
+  setTokenElevation(tokenId: string, elevation: number, mapId: string): void {
+    this.showTokenElevation(tokenId, elevation, mapId);
+    this.store.sendToMap('token/elevation', { tokenId, elevation }, mapId);
   }
 
   /** GM only: shows an NPC to the players or hides it from them again. */

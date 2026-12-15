@@ -13,6 +13,7 @@ import {
   withFloors,
   withObjectOrder,
   withObjectPlacement,
+  withTokenElevation,
   withTokenPosition,
 } from './board-state';
 import {
@@ -460,6 +461,14 @@ describe('applyEvent', () => {
       ['p', 'CONNECTED'],
       ['c', 'DISCONNECTED'],
     ]);
+  });
+
+  it('puts a token this high above the ground, leaving the others as they are', () => {
+    const before = applyEvent(empty, event({ type: 'TOKEN_ADDED', token }));
+    const after = withTokenElevation(before, 'm1', 't1', 4);
+    expect(town(after).tokens[0]).toMatchObject({ elevation: 4, x: 1, y: 2 });
+    expect(town(before).tokens[0].elevation).toBeUndefined();
+    expect(withTokenElevation(before, 'm1', 'other', 4)).toEqual(before);
   });
 
   it('does not mutate the previous state', () => {

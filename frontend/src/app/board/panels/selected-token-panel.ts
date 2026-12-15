@@ -22,8 +22,10 @@ import {
   Token,
 } from '../../core/models';
 import { NoticeService } from '../../ui/notices';
+import { keyLabel, SettingsService } from '../../core/settings.service';
 import { sizeOf } from '../../core/token-size';
 import { lengthText } from '../distances';
+import { elevationDescription, elevationOf, MAX_ELEVATION } from '../elevation';
 import { tokenSizeChoices } from '../token-size-choices';
 import { readNumberField } from '../../core/number-field';
 import { BoardActions } from '../../pages/board/board-actions';
@@ -66,7 +68,7 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
                 type="button"
                 class="corner icon"
                 [attr.aria-label]="'Edit ' + t.label"
-                title="Edit the name and look"
+                [title]="'Edit this ' + t.type"
                 (click)="editRequested.emit()"
               >
                 <app-icon name="edit" [size]="14" />
@@ -77,6 +79,9 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
               </legend>
             }
             <app-description-view [text]="t.description" />
+            @if (elevationDescription(elevationOf(t), actions.square()); as height) {
+              <p class="height">{{ height }}</p>
+            }
             @if (dark() && lightText(t); as light) {
               <p class="light-left">
                 Light: {{ light }}
@@ -157,6 +162,36 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
               (picked)="actions.setTokenSize(t.id, $event)"
             />
           </div>
+          <div class="elevation">
+            <label class="field" [title]="elevationTitle()">
+              <span
+                >Above the ground (squares)
+                @if (elevationLength(t); as length) {
+                  <span class="length">· {{ length }}</span>
+                }
+              </span>
+              <input
+                type="number"
+                name="elevation"
+                step="1"
+                [min]="-maxElevation"
+                [max]="maxElevation"
+                [value]="elevationOf(t)"
+                (change)="onElevation($event)"
+              />
+            </label>
+            @if (elevationOf(t) !== 0) {
+              <button
+                type="button"
+                class="icon"
+                aria-label="Back to the ground"
+                title="Back to the ground"
+                (click)="actions.setTokenElevation(t.id, 0)"
+              >
+                <app-icon name="land" [size]="14" />
+              </button>
+            }
+          </div>
           @if (dark()) {
             <app-light-fields
               label="Carries a light"
@@ -228,6 +263,22 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
     p {
       margin: 0;
     }
+    .height {
+      margin-top: var(--space-xs);
+      font-size: var(--text-sm);
+    }
+    /* "· 12 m" after a field's name goes to the next line as one. */
+    .length {
+      white-space: nowrap;
+    }
+    .elevation {
+      display: flex;
+      align-items: flex-end;
+      gap: var(--space-xs);
+    }
+    .elevation .field {
+      flex: 1;
+    }
     .light-left {
       display: flex;
       flex-wrap: wrap;
@@ -269,6 +320,7 @@ export class SelectedTokenPanel {
    * image to reuse (searched here), or none.
    */
   protected readonly actions = inject(BoardActions);
+  private readonly settings = inject(SettingsService);
   protected readonly lengthText = lengthText;
   protected readonly sizeOf = sizeOf;
   /** The sizes to pick from, with how wide each is on this map. */
@@ -313,6 +365,28 @@ export class SelectedTokenPanel {
   }
 
   protected readonly maxVision = MAX_VISION_RADIUS;
+  protected readonly maxElevation = MAX_ELEVATION;
+  protected readonly elevationOf = elevationOf;
+  protected readonly elevationDescription = elevationDescription;
+
+  /** The field's tip, naming the keys as the user has them. */
+  protected readonly elevationTitle = computed(() => {
+    const shortcuts = this.settings.shortcuts();
+    const keys = `${keyLabel(shortcuts.raise)}/${keyLabel(shortcuts.lower)}`;
+    const mac =
+      shortcuts.raise === 'pageup' && shortcuts.lower === 'pagedown' ? ' (Fn+↑/↓ on a Mac)' : '';
+    return (
+      'How high it is: flying, on a roof, levitating; below 0 under the ground. ' +
+      `${keys}${mac} change it, Shift by 5; the ruler counts it.`
+    );
+  });
+
+  /** How far above the ground the height typed is in the map's unit, "9 m"; below it "3 m below"; none on it. */
+  protected elevationLength(token: Token): string | null {
+    const squares = elevationOf(token);
+    const length = squares ? lengthText(Math.abs(squares), this.actions.square()) : null;
+    return length && squares < 0 ? `${length} below` : length;
+  }
 
   /** What the token's light has left ("40 min left", "burnt out"), while it burns down; null else. */
   protected lightText(token: Token): string | null {
@@ -348,6 +422,25 @@ export class SelectedTokenPanel {
     this.name.set(label);
     if (label !== token.label) {
       this.actions.editToken(token.id, label);
+    }
+  }
+
+  /**
+   * Puts the PC/NPC as high as typed, in whole squares, below the ground too; a cleared field puts its height back.
+   */
+  protected onElevation(event: Event): void {
+    const token = this.token();
+    if (!token) {
+      return;
+    }
+    const elevation = readNumberField(event.target as HTMLInputElement, {
+      current: elevationOf(token),
+      min: -MAX_ELEVATION,
+      max: MAX_ELEVATION,
+      decimals: 0,
+    });
+    if (elevation !== null) {
+      this.actions.setTokenElevation(token.id, elevation);
     }
   }
 

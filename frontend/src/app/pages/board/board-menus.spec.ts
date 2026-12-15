@@ -379,9 +379,21 @@ describe('BoardMenus', () => {
         resources: [],
         label: '',
         owner: '',
+        height: '',
         light: '',
         anchor: { key: 's1', left: 1, top: 2, right: 19, bottom: 20 },
       });
+    });
+
+    it('tell how high the PC/NPC is in the whole tip, in the map’s unit, nothing on the ground', () => {
+      const { menus, map } = hurtOrc();
+      menus.tokenHover.set(on());
+      expect(menus.hoverTip()?.height).toBe('');
+
+      map.update((m) => ({ ...m, tokens: [{ ...m.tokens[0], elevation: 4 }] }));
+      expect(menus.hoverTip()?.height).toBe('6 m above the ground (4 squares)');
+      map.update((m) => ({ ...m, scale: { size: 5, unit: 'ft' } }));
+      expect(menus.hoverTip()?.height).toBe('20 ft above the ground (4 squares)');
     });
 
     it('list the resources everyone sees in the whole tip', () => {

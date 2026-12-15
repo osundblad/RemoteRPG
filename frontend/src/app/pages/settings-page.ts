@@ -17,6 +17,7 @@ import {
   MoveDistances,
   SelectionFollow,
   MAX_PEN_WIDTH,
+  NAMED_SHORTCUT_KEYS,
   SettingsService,
   SHORTCUT_ACTIONS,
 } from '../core/settings.service';
@@ -593,8 +594,9 @@ export class SettingsPage {
     if (this.rebinding() !== action) {
       return;
     }
-    // Only accept a single printable character (letters, digits); ignore modifiers and navigation keys.
-    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    // Only accept a single printable character (letters, digits) or Page Up/Down; ignore modifiers and other keys.
+    const named = event.key.toLowerCase() in NAMED_SHORTCUT_KEYS;
+    if ((event.key.length === 1 || named) && !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault();
       this.settings.setShortcut(action, event.key.toLowerCase());
       this.rebinding.set(null);

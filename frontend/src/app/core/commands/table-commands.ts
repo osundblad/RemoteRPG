@@ -91,13 +91,20 @@ export class TableCommands {
   }
 
   /**
-   * Measures with the ruler on a map, from one point to another (board pixels), or with no points takes the measure
-   * away. {@code ended} once let go of. A player's measure is shown to everybody; a GM's only with {@code shown}, which
-   * the server decides by the real role.
+   * Measures with the ruler on a map, from one point to another (board pixels), its ends that many squares above the
+   * ground (missing: on it), or with no points takes the measure away. {@code ended} once let go of. A player's measure
+   * is shown to everybody; a GM's only with {@code shown}, which the server decides by the real role.
    */
   measure(
     mapId: string,
-    line: { fromX: number; fromY: number; toX: number; toY: number } | null,
+    line: {
+      fromX: number;
+      fromY: number;
+      toX: number;
+      toY: number;
+      fromElevation?: number;
+      toElevation?: number;
+    } | null,
     ended: boolean,
     shown: boolean,
   ): void {

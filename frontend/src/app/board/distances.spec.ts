@@ -17,6 +17,18 @@ import {
 
 describe('distances', () => {
   describe('squaresBetween', () => {
+    it('counts a rise as a third direction, the way the campaign counts diagonals', () => {
+      // 3 across and 4 up: the longest of the three; the straight distance; on the ground 3, then 3 and 4 as one step.
+      expect(squaresBetween(3, 0, 'EACH_COUNTS_ONE', 4)).toBe(4);
+      expect(squaresBetween(3, 2, 'EACH_COUNTS_ONE', -1)).toBe(3);
+      expect(squaresBetween(3, 0, 'TRUE_DISTANCE', 4)).toBe(5);
+      expect(squaresBetween(2, 2, 'TRUE_DISTANCE', 1)).toBeCloseTo(3);
+      expect(squaresBetween(3, 0, 'ALTERNATE', 4)).toBe(5);
+      expect(squaresBetween(2, 2, 'ALTERNATE', 2)).toBe(4);
+      expect(squaresBetween(0, 0, 'ALTERNATE', -6)).toBe(6);
+      expect(squaresBetween(3, 4, 'ALTERNATE', 0)).toBe(squaresBetween(3, 4, 'ALTERNATE'));
+    });
+
     it('counts each diagonal step as one: the longer side', () => {
       expect(squaresBetween(3, 3, 'EACH_COUNTS_ONE')).toBe(3);
       expect(squaresBetween(-5, 2, 'EACH_COUNTS_ONE')).toBe(5);
@@ -42,6 +54,8 @@ describe('distances', () => {
   it('measures between points on the board, 70 pixels a square', () => {
     expect(measureSquares({ x: 35, y: 35 }, { x: 245, y: 105 }, 'EACH_COUNTS_ONE', 70)).toBe(3);
     expect(measureSquares({ x: 35, y: 35 }, { x: 175, y: 175 }, 'ALTERNATE', 70)).toBe(3);
+    // To a bird 4 squares up, 3 squares off.
+    expect(measureSquares({ x: 35, y: 35 }, { x: 245, y: 35 }, 'TRUE_DISTANCE', 70, 4)).toBe(5);
   });
 
   it('writes amounts with at most one decimal, without ".0"', () => {

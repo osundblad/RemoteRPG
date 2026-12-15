@@ -22,6 +22,7 @@ describe('BoardUndo', () => {
       board: computed(() => ({ maps: [map()] })),
       restoreDeleted: vi.fn(),
       moveToken: vi.fn(),
+      setTokenElevation: vi.fn(),
       moveObject: vi.fn(),
       eraseStroke: vi.fn(),
       removeWall: vi.fn(),
@@ -225,6 +226,18 @@ describe('BoardUndo', () => {
 
     undo.moving(at(0));
     undo.moved(at(3));
+    map.update((m) => ({ ...m, tokens: [] }));
+    expect(undo.undoLast()).toBe(false);
+  });
+
+  it('puts a PC/NPC back as high as it was, unless it is gone', () => {
+    const { undo, store, map } = setup();
+
+    undo.elevationChanged('m1', 'pip', 3);
+    expect(undo.undoLast()).toBe(true);
+    expect(store.setTokenElevation).toHaveBeenCalledWith('pip', 3, 'm1');
+
+    undo.elevationChanged('m1', 'pip', 0);
     map.update((m) => ({ ...m, tokens: [] }));
     expect(undo.undoLast()).toBe(false);
   });

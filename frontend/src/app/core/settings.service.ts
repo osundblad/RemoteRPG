@@ -24,7 +24,9 @@ export type ActionId =
   | 'lockObject'
   | 'nextTurn'
   | 'holdTurn'
-  | 'mapPicture';
+  | 'mapPicture'
+  | 'raise'
+  | 'lower';
 
 /** Who an action is offered to, used by the settings page to show the right rows. */
 export type ActionAudience = 'all' | 'player' | 'gm';
@@ -59,6 +61,8 @@ export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
   { id: 'rotateHold', label: 'Hold to rotate objects', audience: 'all' },
   { id: 'lockObject', label: 'Lock or unlock object', audience: 'gm' },
   { id: 'acted', label: 'Mark selected PC/NPC as acted', audience: 'all' },
+  { id: 'raise', label: 'Raise the selected PC/NPC a square (Shift: 5)', audience: 'all' },
+  { id: 'lower', label: 'Lower the selected PC/NPC a square (Shift: 5)', audience: 'all' },
   {
     id: 'nextTurn',
     label: 'Fight: end the turn (with Shift: back one turn, GM)',
@@ -75,6 +79,8 @@ export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
  * later entries win when keys are looked up.
  */
 const DEFAULT_SHORTCUTS: Record<ActionId, string> = {
+  raise: 'pageup',
+  lower: 'pagedown',
   ruler: 't',
   mapPicture: 'i',
   nextTurn: 'n',
@@ -128,12 +134,21 @@ export const MAX_CUSTOM_DICE = 20;
 /** The longest dice text a button may hold, as the server accepts. */
 const MAX_DICE_LENGTH = 200;
 
-/** How a shortcut key is shown: "Space" for the space bar, other keys in capitals, "Unset" for none. */
+/**
+ * The keys with names a shortcut may be besides a single character, as the browser names them; Fn+↑ and Fn+↓ on a Mac
+ * keyboard without them.
+ */
+export const NAMED_SHORTCUT_KEYS: Readonly<Record<string, string>> = {
+  pageup: 'Page Up',
+  pagedown: 'Page Down',
+};
+
+/** How a shortcut key is shown: "Space" for the space bar, "Page Up", other keys in capitals, "Unset" for none. */
 export function keyLabel(key: string): string {
   if (key === ' ') {
     return 'Space';
   }
-  return key ? key.toUpperCase() : 'Unset';
+  return NAMED_SHORTCUT_KEYS[key] ?? (key ? key.toUpperCase() : 'Unset');
 }
 
 /** The palettes of five colors each, offered in the color pickers. */

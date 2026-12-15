@@ -152,6 +152,8 @@ class StompRoutesTests {
             new Command(MAP + "/token/vision", "{\"tokenId\":\"{token}\",\"visionRadius\":5}", event("TOKEN_UPDATED")),
             new Command(MAP + "/token/light", "{\"tokenId\":\"{token}\",\"light\":{\"range\":3,\"color\":\"#ffffff\","
                     + "\"intensity\":1,\"shadows\":true,\"lit\":true}}", event("TOKEN_UPDATED")),
+            new Command(MAP + "/token/elevation", "{\"tokenId\":\"{token}\",\"elevation\":4}",
+                    event("TOKEN_UPDATED")),
             new Command(MAP + "/token/acted", "{\"tokenId\":\"{token}\",\"acted\":true}", event("TOKEN_UPDATED"))
                     .needing("turns"),
             new Command(MAP + "/token/state", "{\"tokenId\":\"{token}\",\"stateId\":\"{state}\",\"on\":true}",
@@ -406,7 +408,7 @@ class StompRoutesTests {
     void everyDestinationIsKnown_noneLost() {
         assertThat(destinations()).containsExactlyInAnyOrderElementsOf(COMMANDS.stream()
                 .map(Command::destination).toList());
-        assertThat(COMMANDS).hasSize(116);
+        assertThat(COMMANDS).hasSize(117);
         assertThat(GM_ONLY).allSatisfy(command -> assertThat(COMMANDS).map(StompRoutesTests::shortName)
                 .contains(command));
     }

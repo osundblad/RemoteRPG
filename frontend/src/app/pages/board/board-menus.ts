@@ -4,6 +4,8 @@ import { ObjectMenuChoice, stackEnds } from '../../board/object-menu';
 import { totalHpWound, WOUND_BADGE } from '../../board/state-badges';
 import { StateChange, TurnOf } from '../../board/state-menu';
 import { CreatureSaving } from '../../board/creature-saving';
+import { squareOf } from '../../board/distances';
+import { elevationDescription, elevationOf } from '../../board/elevation';
 import { TokenMenuChoice } from '../../board/token-menu';
 import { controllerName, fightEntryNames, shownStates } from '../../board/token-states';
 import { BoardStore } from '../../core/board.store';
@@ -84,6 +86,7 @@ export class BoardMenus {
           resources: [],
           label: '',
           owner: '',
+          height: '',
           light: '',
           anchor: badge,
         };
@@ -92,6 +95,7 @@ export class BoardMenus {
     const owner = controllerName(token, this.store.board()?.participants ?? []);
     const time = this.store.board()?.settings?.time;
     const light = map.dark ? lightState(token.light, timeRunning(time) ? time.now : null) : null;
+    const square = squareOf(map, this.store.board()?.settings?.distances);
     return {
       states,
       weapons: token.weapons ?? [],
@@ -99,6 +103,7 @@ export class BoardMenus {
       resources: token.resources ?? [],
       label: token.label,
       owner,
+      height: elevationDescription(elevationOf(token), square) ?? '',
       light: light ?? '',
       anchor: hover,
     };

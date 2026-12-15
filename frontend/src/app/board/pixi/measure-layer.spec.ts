@@ -110,6 +110,29 @@ describe('MeasureLayer', () => {
     expect(measures.layer.eventMode).toBe('passive');
   });
 
+  it('counts how much higher or lower its end is, and says so under the length', () => {
+    const { measures } = layer();
+
+    // Seven squares across to a bird 7 squares up: each diagonal counts 1, so 7 squares, 35 ft.
+    measures.set(
+      'p-alice',
+      measure({
+        line: { fromX: 35, fromY: 35, toX: 525, toY: 35, fromElevation: 0, toElevation: 7 },
+      }),
+    );
+    measures.draw();
+    expect(plates(measures)).toEqual([['35 ft', '7 squares', '35 ft higher', 'Alice']]);
+
+    measures.set(
+      'p-alice',
+      measure({
+        line: { fromX: 35, fromY: 35, toX: 105, toY: 35, fromElevation: 9, toElevation: 0 },
+      }),
+    );
+    measures.draw();
+    expect(plates(measures)).toEqual([['45 ft', '9 squares', '45 ft lower', 'Alice']]);
+  });
+
   it('puts the plate beyond the end, on the side the line goes', () => {
     const { measures } = layer();
     const plateOf = () =>

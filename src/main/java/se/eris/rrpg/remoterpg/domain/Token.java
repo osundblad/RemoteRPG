@@ -50,6 +50,12 @@ public class Token {
     /** How many squares across it is: ½, 1, 2, 3 or 4 (see {@link TokenSize}). */
     private double size = TokenSize.DEFAULT;
 
+    /**
+     * How high it is above the ground, in whole squares: flying, on a roof, levitating; below it when negative
+     * (burrowing, under water, in a pit). 0 is on the ground. A copy on another map starts on the ground.
+     */
+    private int elevation;
+
     /** How far this token sees, in board grid cells; only PC tokens provide vision. */
     private int visionRadius;
 

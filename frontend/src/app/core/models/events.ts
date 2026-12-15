@@ -100,7 +100,8 @@ export interface Ping {
 /**
  * A measure with the ruler, from where it starts to where it ends now, in board pixels; without the points (all null)
  * it is taken away. {@code ended} once the measurer let go; {@code shown} when everybody sees it (a player's always, a
- * game master's once shown).
+ * game master's once shown). {@code fromElevation} and {@code toElevation} are how high its ends are above the ground,
+ * in squares, as the measurer counted them (missing: the ground).
  */
 export interface Measure {
   participantId: string;
@@ -110,6 +111,8 @@ export interface Measure {
   toY: number | null;
   ended: boolean;
   shown: boolean;
+  fromElevation?: number;
+  toElevation?: number;
 }
 
 /** The shapes of an area template: a circle, a cone, a square and a line area a square wide. */
@@ -120,7 +123,9 @@ export type TemplateShape = 'LINE_OF_FIRE' | 'CIRCLE' | 'CONE' | 'SQUARE' | 'LIN
  * token's squares across and id; null for a point), the point it points or reaches toward, and its radius, length or
  * side in squares. Without a shape (all the rest null) it is taken away; {@code clearedBy} then names the game master
  * who took away another's. {@code ended} once the placer let go of it; {@code shown} when everybody sees it (a
- * player's always, a game master's once shown).
+ * player's always, a game master's once shown). {@code originElevation} and {@code towardElevation} are how high its
+ * start and the point it reaches toward are above the ground, in squares, as its placer counted them (missing: the
+ * ground).
  */
 export interface AreaTemplate {
   participantId: string;
@@ -135,6 +140,8 @@ export interface AreaTemplate {
   ended: boolean;
   shown: boolean;
   clearedBy?: string | null;
+  originElevation?: number;
+  towardElevation?: number;
 }
 
 /** An area template as its placer sends it: see {@link AreaTemplate}. */
@@ -147,6 +154,9 @@ export interface PlacedTemplate {
   towardX: number;
   towardY: number;
   size: number;
+  /** How high its start and its line of fire's target are above the ground, in squares; missing: on it. */
+  originElevation?: number;
+  towardElevation?: number;
 }
 
 /** Where the GM is looking: a map and the view onto it, shared with a player who asks to follow. */

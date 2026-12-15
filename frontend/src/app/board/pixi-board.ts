@@ -507,7 +507,15 @@ export class PixiBoard {
     }
     this.measures.set(measure.participantId, {
       mapId,
-      line: { fromX, fromY, toX, toY },
+      line: {
+        fromX,
+        fromY,
+        toX,
+        toY,
+        ...(measure.fromElevation || measure.toElevation
+          ? { fromElevation: measure.fromElevation ?? 0, toElevation: measure.toElevation ?? 0 }
+          : {}),
+      },
       ended: measure.ended,
       shown: measure.shown,
       color,
@@ -544,9 +552,14 @@ export class PixiBoard {
           y: originY,
           ...(template.originSize ? { size: template.originSize } : {}),
           ...(template.originTokenId ? { tokenId: template.originTokenId } : {}),
+          // From a PC/NPC, as high as its placer saw it; from a point, the ground.
+          ...(template.originSize && template.originElevation
+            ? { elevation: template.originElevation }
+            : {}),
         },
         toward: { x: towardX, y: towardY },
         size,
+        ...(template.towardElevation ? { towardElevation: template.towardElevation } : {}),
       },
       ended: template.ended,
       shown: template.shown,

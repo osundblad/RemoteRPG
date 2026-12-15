@@ -2,6 +2,8 @@ package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
@@ -57,7 +59,7 @@ class MeasureTests {
     }
 
     private static MeasureCommand line(boolean ended, boolean shown) {
-        return new MeasureCommand(35.0, 35.004, 245.0, 105.0, ended, shown);
+        return new MeasureCommand(35.0, 35.004, 245.0, 105.0, ended, shown, null, null);
     }
 
     @Test
@@ -67,7 +69,7 @@ class MeasureTests {
         assertThat(event.type()).isEqualTo(EventType.MEASURED);
         assertThat(event.mapId()).isEqualTo(mapId);
         assertThat(event.measure()).isEqualTo(new MeasureDto(player.participantId(), 35.0, 35.0, 245.0, 105.0, false,
-                true));
+                true, 0, 0));
         assertThat(filter.forPlayers(event)).isEqualTo(event);
     }
 
@@ -86,16 +88,16 @@ class MeasureTests {
     @Test
     void aMeasureWithoutPointsIsTakenAway_forThoseWhoSawIt() {
         BoardEvent cleared = drawingCommands.measure(player, sessionId, mapId,
-                new MeasureCommand(null, null, null, null, false, false));
+                new MeasureCommand(null, null, null, null, false, false, null, null));
         assertThat(cleared.measure()).isEqualTo(new MeasureDto(player.participantId(), null, null, null, null, true,
-                true));
+                true, 0, 0));
         assertThat(filter.forPlayers(cleared)).isEqualTo(cleared);
 
         BoardEvent gmCleared = drawingCommands.measure(gm, sessionId, mapId,
-                new MeasureCommand(null, null, null, null, false, false));
+                new MeasureCommand(null, null, null, null, false, false, null, null));
         assertThat(filter.forPlayers(gmCleared)).isNull();
         BoardEvent gmShownCleared = drawingCommands.measure(gm, sessionId, mapId,
-                new MeasureCommand(null, null, null, null, false, true));
+                new MeasureCommand(null, null, null, null, false, true, null, null));
         assertThat(filter.forPlayers(gmShownCleared)).isEqualTo(gmShownCleared);
     }
 
@@ -111,19 +113,42 @@ class MeasureTests {
     @Test
     void refusesMeasuresOffTheBoard_orHalfGiven() {
         refused(() -> drawingCommands.measure(gm, sessionId, mapId,
-                new MeasureCommand(Double.NaN, 0.0, 10.0, 10.0, false, false)), HttpStatus.BAD_REQUEST,
+                new MeasureCommand(Double.NaN, 0.0, 10.0, 10.0, false, false, null, null)), HttpStatus.BAD_REQUEST,
                 "Coordinate out of range");
         refused(() -> drawingCommands.measure(gm, sessionId, mapId,
-                new MeasureCommand(0.0, 0.0, null, 10.0, false, false)), HttpStatus.BAD_REQUEST,
+                new MeasureCommand(0.0, 0.0, null, 10.0, false, false, null, null)), HttpStatus.BAD_REQUEST,
                 "Coordinate out of range");
     }
 
     @Test
-    void whatIsLeftOutIsNo() {
+    void whatIsLeftOutIsNo_andTheGround() {
         BoardEvent event = drawingCommands.measure(gm, sessionId, mapId,
-                new MeasureCommand(0.0, 0.0, 70.0, 0.0, null, null));
+                new MeasureCommand(0.0, 0.0, 70.0, 0.0, null, null, null, null));
 
         assertThat(event.measure().ended()).isFalse();
         assertThat(event.measure().shown()).isFalse();
+        assertThat(event.measure().fromElevation()).isZero();
+        assertThat(event.measure().toElevation()).isZero();
+    }
+
+    /**
+     * From a PC on the ground to a bird 8 squares up: the heights go along as the measurer counted them, as the players
+     * may not see the bird.
+     */
+    @Test
+    void theHeightsOfItsEndsGoAlong() {
+        BoardEvent event = drawingCommands.measure(player, sessionId, mapId,
+                new MeasureCommand(35.0, 35.0, 245.0, 105.0, true, false, 0, 8));
+
+        assertThat(event.measure()).isEqualTo(new MeasureDto(player.participantId(), 35.0, 35.0, 245.0, 105.0, true,
+                true, 0, 8));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1000, -1000})
+    void refusesEndsFurtherFromTheGroundThanATokenMayBe(int elevation) {
+        refused(() -> drawingCommands.measure(player, sessionId, mapId,
+                new MeasureCommand(35.0, 35.0, 245.0, 105.0, true, false, elevation, 0)), HttpStatus.BAD_REQUEST,
+                "Above the ground must be between -999 and 999 squares");
     }
 }

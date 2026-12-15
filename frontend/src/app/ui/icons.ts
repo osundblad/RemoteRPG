@@ -300,6 +300,10 @@ export const ICONS = {
   'chevron-down': {
     paths: ['M6 9l6 6 6-6'],
   },
+  /** An arrow down onto the ground: back on the ground, for a PC or NPC above or below it. */
+  land: {
+    paths: ['M12 3v12', 'M7 10l5 5 5-5', 'M4 20h16'],
+  },
   /** A tick: done, e.g. a PC or NPC that has acted this turn. */
   check: {
     paths: ['M20 6 9 17l-5-5'],

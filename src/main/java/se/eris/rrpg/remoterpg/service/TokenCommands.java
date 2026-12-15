@@ -19,6 +19,7 @@ import se.eris.rrpg.remoterpg.dto.SpotDto;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
+import se.eris.rrpg.remoterpg.dto.SetTokenElevationCommand;
 import se.eris.rrpg.remoterpg.dto.SetTokenLightCommand;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
@@ -386,6 +387,21 @@ public class TokenCommands {
         Light before = token.getLight();
         token.setLight(TimeKeeper.burning(before, BoardValidation.light(cmd.light()), actor.isGm(), now(sessionId)));
         return lightChanged(sessionId, token, before);
+    }
+
+    /**
+     * How high a token is above the ground: for the GM, and for a player who may move it, as it is where the token is.
+     * Neither vision nor light changes with it, so the fog stays as it is.
+     */
+    public BoardEvent setElevation(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                   SetTokenElevationCommand cmd) {
+        access.mapFor(actor, sessionId, mapId);
+        Token token = token(mapId, cmd.tokenId());
+        if (!actor.isGm() && !access.mayMove(actor, sessionId, token)) {
+            throw Errors.forbidden("You may not move this token");
+        }
+        token.setElevation(BoardValidation.elevation(cmd.elevation()));
+        return BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token)));
     }
 
     /**

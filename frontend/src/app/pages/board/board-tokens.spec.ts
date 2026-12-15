@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MapState, Token } from '../../core/models';
-import { importableTokens, tokenUpdate } from './board-tokens';
+import { ELEVATION_SEND_MS, importableTokens, tokenUpdate } from './board-tokens';
 import { base, newNpc, setupBoardCommands as setup } from '../../../testing/board-commands';
 
 describe('importableTokens', () => {
@@ -276,5 +277,77 @@ describe('BoardTokens', () => {
       { tokenId: 'pip', label: 'Pip', color: '#123456', imageId: null },
       'm1',
     );
+  });
+});
+
+describe('BoardTokens: above the ground', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const pip = (maps: () => MapState[]) => maps()[0].tokens.find((t) => t.id === 'pip')!;
+
+  it('shows each key press at once, and sends the height once the presses stop, as one step to undo', () => {
+    const { tokens, store, undo, maps } = setup();
+
+    tokens.stepElevation(pip(maps), 1);
+    tokens.stepElevation(pip(maps), 5);
+    vi.advanceTimersByTime(ELEVATION_SEND_MS - 1);
+    tokens.stepElevation(pip(maps), 1);
+    expect(pip(maps).elevation).toBe(7);
+    expect(store.setTokenElevation).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(ELEVATION_SEND_MS);
+    expect(store.setTokenElevation).toHaveBeenCalledExactlyOnceWith('pip', 7, 'm1');
+    expect(undo.elevationChanged).toHaveBeenCalledExactlyOnceWith('m1', 'pip', 0);
+  });
+
+  it('builds on the height waiting to go even when the board shows another meanwhile', () => {
+    const { tokens, store, maps } = setup();
+
+    tokens.stepElevation(pip(maps), 5);
+    // An echo of some other change to Pip puts it back on the ground here.
+    maps.update((all) =>
+      all.map((m) => ({ ...m, tokens: m.tokens.map((t) => ({ ...t, elevation: 0 })) })),
+    );
+    tokens.stepElevation(pip(maps), 1);
+    vi.advanceTimersByTime(ELEVATION_SEND_MS);
+
+    expect(store.setTokenElevation).toHaveBeenCalledExactlyOnceWith('pip', 6, 'm1');
+  });
+
+  it('sends nothing when it ends where it began, or once the PC/NPC is gone', () => {
+    const { tokens, store, undo, maps } = setup();
+
+    tokens.stepElevation(pip(maps), 1);
+    tokens.stepElevation(pip(maps), -1);
+    vi.advanceTimersByTime(ELEVATION_SEND_MS);
+    tokens.setElevation('pip', 3);
+    maps.update((all) => all.map((m) => ({ ...m, tokens: [] })));
+    vi.advanceTimersByTime(ELEVATION_SEND_MS);
+    tokens.setElevation('pip', 4); // gone: nothing to show
+
+    expect(store.setTokenElevation).not.toHaveBeenCalled();
+    expect(undo.elevationChanged).not.toHaveBeenCalled();
+    expect(store.showTokenElevation).toHaveBeenCalledTimes(3);
+  });
+
+  it('takes a typed height in whole squares within what the server takes, below the ground too', () => {
+    const { tokens, store, maps } = setup();
+
+    tokens.setElevation('pip', -2.4);
+    expect(pip(maps).elevation).toBe(-2);
+    tokens.setElevation('pip', 5000);
+    vi.advanceTimersByTime(ELEVATION_SEND_MS);
+
+    expect(store.setTokenElevation).toHaveBeenCalledExactlyOnceWith('pip', 999, 'm1');
+  });
+
+  it('sends a height still waiting when the board is left', () => {
+    const { tokens, store } = setup();
+
+    tokens.setElevation('pip', 2);
+    TestBed.resetTestingModule();
+
+    expect(store.setTokenElevation).toHaveBeenCalledExactlyOnceWith('pip', 2, 'm1');
   });
 });

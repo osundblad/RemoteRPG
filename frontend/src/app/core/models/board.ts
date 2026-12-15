@@ -52,6 +52,11 @@ export interface Token {
   light?: Light | null;
   /** How many squares across it is: ½, 1, 2, 3 or 4 (missing: 1; see core/token-size). */
   size?: number;
+  /**
+   * How high it is above the ground, in whole squares (below it when negative: burrowing, under water); missing: on
+   * the ground. A copy on another map starts on the ground.
+   */
+  elevation?: number;
   /** How much of the resources everybody sees its character has: PCs only (missing: none). */
   resources?: ResourceAmount[];
 }

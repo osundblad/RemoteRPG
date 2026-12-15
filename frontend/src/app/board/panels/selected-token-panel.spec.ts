@@ -121,6 +121,7 @@ describe('SelectedTokenPanel', () => {
     fixture.componentInstance.editRequested.subscribe(() => asked++);
     const pencil = el.querySelector<HTMLButtonElement>('button.corner')!;
     expect(pencil.getAttribute('aria-label')).toBe('Edit Goblin');
+    expect(pencil.title).toBe('Edit this NPC');
     const legend = el.querySelector('legend')!;
     expect(legend.title).toBe('Goblin (NPC): double-click to edit');
 
@@ -382,6 +383,56 @@ describe('SelectedTokenPanel', () => {
       const asPlayer = setup({ ...npc, type: 'PC', ownerParticipantId: 'alice' }, false);
       segments(asPlayer.el)[0].querySelector('input')!.dispatchEvent(new Event('change'));
       expect(asPlayer.actions.setTokenSize).toHaveBeenCalledWith('n1', 0.5);
+    });
+  });
+
+  describe('above the ground', () => {
+    const elevation = (el: HTMLElement) => field(el, 'Above the ground') as HTMLInputElement;
+    const land = (el: HTMLElement) =>
+      el.querySelector<HTMLButtonElement>('button[aria-label="Back to the ground"]');
+
+    it('sends a height typed in whole squares, below the ground too, keeping it when cleared', () => {
+      const { el, actions } = setup(npc);
+      const input = elevation(el);
+      expect(input.value).toBe('0');
+      expect(input.min).toBe('-999');
+      expect(input.max).toBe('999');
+      expect(land(el)).toBeNull();
+
+      for (const typed of ['6', '-2.4', '', '5000']) {
+        input.value = typed;
+        input.dispatchEvent(new Event('change'));
+      }
+      expect(actions.setTokenElevation.mock.calls).toEqual([
+        ['n1', 6],
+        ['n1', -2],
+        ['n1', 999],
+      ]);
+    });
+
+    it('says how far that is on the map, and puts it back on the ground with one press', () => {
+      const { el, fixture, actions } = setup({ ...npc, elevation: 6 });
+      const row = elevation(el).closest('label')!;
+      expect(row.textContent).toContain('· 9 m');
+      expect(row.title).toContain('Page Up/Page Down (Fn+↑/↓ on a Mac) change it, Shift by 5');
+
+      land(el)!.click();
+      expect(actions.setTokenElevation).toHaveBeenCalledWith('n1', 0);
+
+      fixture.componentRef.setInput('token', { ...npc, elevation: -2 });
+      fixture.detectChanges();
+      expect(row.textContent).toContain('· 3 m below');
+    });
+
+    it('tells on the card how high it is, nothing on the ground', () => {
+      const { el, fixture } = setup({ ...npc, elevation: 6 }, true, true, false);
+      expect(el.querySelector('.height')?.textContent?.trim()).toBe(
+        '9 m above the ground (6 squares)',
+      );
+
+      fixture.componentRef.setInput('token', npc);
+      fixture.detectChanges();
+      expect(el.querySelector('.height')).toBeNull();
     });
   });
 

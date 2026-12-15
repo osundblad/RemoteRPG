@@ -92,6 +92,26 @@ describe('TokenCommands', () => {
     ]);
   });
 
+  it('shows a new height here at once, and sends it only when asked to', async () => {
+    const { sent, store } = await boardSession();
+    const tokens = TestBed.inject(TokenCommands);
+    const orc = () =>
+      store
+        .board()!
+        .maps.find((m) => m.id === 'm1')!
+        .tokens.find((t) => t.id === 'orc');
+
+    tokens.showTokenElevation('orc', 3, 'm1');
+    expect(orc()?.elevation).toBe(3);
+    expect(sent).toEqual([]);
+
+    tokens.setTokenElevation('orc', -1, 'm1');
+    expect(orc()?.elevation).toBe(-1);
+    expect(sent).toEqual([
+      { destination: 'map/m1/token/elevation', body: { tokenId: 'orc', elevation: -1 } },
+    ]);
+  });
+
   it('settles a drag on the map it was made on, after another map is shown', async () => {
     const { sent, store } = await boardSession();
     const tokens = TestBed.inject(TokenCommands);

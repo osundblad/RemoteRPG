@@ -227,6 +227,7 @@ export class TemplateTool {
         origin,
         toward: { x: rounded(line.toward.x), y: rounded(line.toward.y) },
         size: rounded(line.size),
+        ...(line.towardElevation !== undefined ? { towardElevation: line.towardElevation } : {}),
       };
     }
     let toward = placing.pointer;
@@ -295,7 +296,7 @@ export class TemplateTool {
   }
 }
 
-/** A template as it is sent. */
+/** A template as it is sent: the heights of its ends only when off the ground. */
 export function placedOf(template: Template): PlacedTemplate {
   const { shape, origin, toward, size } = template;
   return {
@@ -307,6 +308,8 @@ export function placedOf(template: Template): PlacedTemplate {
     towardX: toward.x,
     towardY: toward.y,
     size,
+    ...(origin.elevation ? { originElevation: origin.elevation } : {}),
+    ...(template.towardElevation ? { towardElevation: template.towardElevation } : {}),
   };
 }
 
@@ -322,6 +325,7 @@ function sameTemplate(a: Template, b: Template): boolean {
     a.origin.x === b.origin.x &&
     a.origin.y === b.origin.y &&
     a.toward.x === b.toward.x &&
-    a.toward.y === b.toward.y
+    a.toward.y === b.toward.y &&
+    a.towardElevation === b.towardElevation
   );
 }

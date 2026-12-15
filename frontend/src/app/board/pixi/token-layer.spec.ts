@@ -620,8 +620,8 @@ describe('TokenLayer', () => {
     board.viewer.selectedId = 'alice';
     tokens.setSelected('alice');
 
-    const { container, name } = tokens.views.get('alice')!;
-    expect(tokens.front.children).toEqual([container, name]);
+    const { container, name, height } = tokens.views.get('alice')!;
+    expect(tokens.front.children).toEqual([container, name, height]);
     // The orc's name stays in the names layer, which is drawn under the front one.
     expect(tokens.names.children).toContain(tokens.views.get('orc')!.name);
     expect(tokens.names.children).not.toContain(name);
@@ -641,7 +641,78 @@ describe('TokenLayer', () => {
     // Let go of without being selected (the board selects it at once): it goes back among the others.
     tokens.endDrag();
     expect(drawn(tokens)).toEqual(['alice', 'orc']);
-    expect(tokens.front.children).toHaveLength(2);
+    expect(tokens.front.children).toHaveLength(3); // its disc, name and height line
+  });
+
+  describe('above the ground', () => {
+    const harpy = token({ id: 'harpy', label: 'Harpy', x: 140, y: 210, elevation: 6 });
+    const mole = token({ id: 'mole', label: 'Mole', x: 140, y: 210, elevation: -2 });
+
+    it('says how high a PC/NPC is under its name, in the map’s unit, sky blue up and earth brown down', () => {
+      const { tokens } = layer();
+      tokens.sync(renderState({ tokens: [orc, harpy, mole] }), null, null);
+
+      const { name, height } = tokens.views.get('harpy')!;
+      expect(height.text).toBe('↑ 9 m');
+      expect(height.visible).toBe(true);
+      expect(height.parent).toBe(tokens.names);
+      expect(height.y).toBeCloseTo(name.y + name.height);
+      expect(height.style.fill).not.toEqual(tokens.views.get('mole')!.height.style.fill);
+      expect(tokens.views.get('mole')!.height.text).toBe('↓ 3 m');
+      // Nothing on the ground.
+      expect(tokens.views.get('orc')!.height.visible).toBe(false);
+
+      // Landed: the line goes; feet on a map counted in feet.
+      tokens.sync(
+        renderState({
+          tokens: [{ ...harpy, elevation: 0 }, mole],
+          square: { size: 5, unit: 'ft' },
+        }),
+        null,
+        null,
+      );
+      expect(tokens.views.get('harpy')!.height.visible).toBe(false);
+      expect(tokens.views.get('mole')!.height.text).toBe('↓ 10 ft');
+    });
+
+    it('draws the higher over the lower, as added when as high, and the selected one over all', () => {
+      const { tokens, board } = layer();
+      tokens.sync(renderState({ tokens: [harpy, orc, mole] }), null, null);
+      expect(drawn(tokens)).toEqual(['mole', 'orc', 'harpy']);
+
+      // The orc flies up past the harpy; the mole is selected.
+      board.viewer.selectedId = 'mole';
+      tokens.sync(renderState({ tokens: [harpy, { ...orc, elevation: 7 }, mole] }), null, null);
+      tokens.setSelected('mole');
+      expect(drawn(tokens)).toEqual(['harpy', 'orc', 'mole']);
+
+      // Let go of, it goes back below the others, and its line with its name.
+      board.viewer.selectedId = null;
+      tokens.setSelected(null);
+      expect(drawn(tokens)).toEqual(['mole', 'harpy', 'orc']);
+      expect(tokens.names.children).toContain(tokens.views.get('mole')!.height);
+    });
+
+    it('has a name off the ground win over one on it, PC or not', () => {
+      const { tokens } = layer();
+      const hero = token({ id: 'hero', type: 'PC', label: 'Hero of the hills', x: 140, y: 210 });
+      tokens.sync(renderState({ tokens: [hero, { ...harpy, x: 160 }] }), null, null);
+
+      expect(tokens.views.get('harpy')!.name.visible).toBe(true);
+      expect(tokens.views.get('harpy')!.name.alpha).toBe(1);
+      expect(tokens.views.get('hero')!.name.alpha).toBeLessThan(1);
+    });
+
+    it('finds a token the viewer may move under a press on one they may not, the one on top first', () => {
+      const { tokens } = layer({ canMoveAnyToken: false, myParticipantId: 'p1' });
+      const mine = { ...alice, x: 140, y: 210 };
+      const theirs = { ...alice, id: 'bob', ownerParticipantId: 'p2', x: 140, y: 210 };
+      tokens.sync(renderState({ tokens: [mine, theirs, harpy] }), null, null);
+
+      expect(tokens.movableUnder(new Point(150, 215), 'harpy')?.token.id).toBe('alice');
+      expect(tokens.movableUnder(new Point(140, 300), 'harpy')).toBeNull(); // off its disc
+      expect(tokens.movableUnder(new Point(150, 215), 'alice')).toBeNull();
+    });
   });
 
   describe('names', () => {

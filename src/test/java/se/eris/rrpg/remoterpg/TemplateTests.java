@@ -61,16 +61,17 @@ class TemplateTests {
     }
 
     private static TemplateCommand cone(boolean ended, boolean shown) {
-        return new TemplateCommand(TemplateShape.CONE, 70.0, 105.004, null, null, 490.0, 105.0, 4.0, ended, shown);
+        return new TemplateCommand(TemplateShape.CONE, 70.0, 105.004, null, null, 490.0, 105.0, 4.0, ended, shown,
+                null, null);
     }
 
     private static TemplateCommand sized(Double size, Integer originSize) {
         return new TemplateCommand(TemplateShape.CIRCLE, 70.0, 70.0, originSize, null, 140.0, 70.0, size, true,
-                false);
+                false, null, null);
     }
 
     private static TemplateCommand cleared(boolean shown) {
-        return new TemplateCommand(null, null, null, null, null, null, null, null, null, shown);
+        return new TemplateCommand(null, null, null, null, null, null, null, null, null, shown, null, null);
     }
 
     @Test
@@ -80,7 +81,7 @@ class TemplateTests {
         assertThat(event.type()).isEqualTo(EventType.TEMPLATE_PLACED);
         assertThat(event.mapId()).isEqualTo(mapId);
         assertThat(event.template()).isEqualTo(new TemplateDto(player.participantId(), TemplateShape.CONE, 70.0,
-                105.0, null, null, 490.0, 105.0, 4.0, false, true, null));
+                105.0, null, null, 490.0, 105.0, 4.0, false, true, null, 0, 0));
         assertThat(filter.forPlayers(event)).isEqualTo(event);
     }
 
@@ -88,7 +89,7 @@ class TemplateTests {
     void aTemplateFromAToken_namesItsFootprint() {
         UUID dragon = UUID.randomUUID();
         BoardEvent event = drawingCommands.template(player, sessionId, mapId, new TemplateCommand(
-                TemplateShape.CIRCLE, 105.0, 105.0, 3, dragon, 105.0, 105.0, 1.0, true, false));
+                TemplateShape.CIRCLE, 105.0, 105.0, 3, dragon, 105.0, 105.0, 1.0, true, false, null, null));
 
         assertThat(event.template().originSize()).isEqualTo(3);
         assertThat(event.template().originTokenId()).isEqualTo(dragon);
@@ -152,11 +153,29 @@ class TemplateTests {
     @Test
     void refusesTemplatesOffTheBoard_orHalfGiven() {
         refused(() -> drawingCommands.template(gm, sessionId, mapId, new TemplateCommand(TemplateShape.LINE,
-                Double.NaN, 0.0, null, null, 10.0, 10.0, 2.0, false, false)), HttpStatus.BAD_REQUEST,
+                Double.NaN, 0.0, null, null, 10.0, 10.0, 2.0, false, false, null, null)), HttpStatus.BAD_REQUEST,
                 "Coordinate out of range");
         refused(() -> drawingCommands.template(gm, sessionId, mapId, new TemplateCommand(TemplateShape.LINE,
-                0.0, 0.0, null, null, null, 10.0, 2.0, false, false)), HttpStatus.BAD_REQUEST,
+                0.0, 0.0, null, null, null, 10.0, 2.0, false, false, null, null)), HttpStatus.BAD_REQUEST,
                 "Coordinate out of range");
+    }
+
+    /** A dragon breathing from 8 squares up, at a harpy 2 squares below the ground: the viewers get both heights. */
+    @Test
+    void theHeightsOfItsEndsGoAlong() {
+        BoardEvent event = drawingCommands.template(gm, sessionId, mapId, new TemplateCommand(TemplateShape.CONE,
+                70.0, 105.0, 2, UUID.randomUUID(), 490.0, 105.0, 6.0, true, true, 8, -2));
+
+        assertThat(event.template().originElevation()).isEqualTo(8);
+        assertThat(event.template().towardElevation()).isEqualTo(-2);
+        assertThat(filter.forPlayers(event).template().originElevation()).isEqualTo(8);
+    }
+
+    @Test
+    void refusesEndsFurtherFromTheGroundThanATokenMayBe() {
+        refused(() -> drawingCommands.template(gm, sessionId, mapId, new TemplateCommand(TemplateShape.CONE,
+                70.0, 105.0, null, null, 490.0, 105.0, 6.0, true, true, 1000, null)), HttpStatus.BAD_REQUEST,
+                "Above the ground must be between -999 and 999 squares");
     }
 
     @ParameterizedTest
@@ -198,13 +217,13 @@ class TemplateTests {
 
     private static TemplateCommand lineOfFire(double length) {
         return new TemplateCommand(TemplateShape.LINE_OF_FIRE, 105.0, 105.0, 1, null, 1225.0, 245.0, length, true,
-                false);
+                false, null, null);
     }
 
     @Test
     void whatIsLeftOutIsNo() {
         BoardEvent event = drawingCommands.template(gm, sessionId, mapId, new TemplateCommand(TemplateShape.SQUARE,
-                0.0, 0.0, null, null, 70.0, 70.0, 1.0, null, null));
+                0.0, 0.0, null, null, 70.0, 70.0, 1.0, null, null, null, null));
 
         assertThat(event.template().ended()).isFalse();
         assertThat(event.template().shown()).isFalse();

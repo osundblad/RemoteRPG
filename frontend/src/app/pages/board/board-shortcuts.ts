@@ -1,6 +1,7 @@
 import { inject, Signal, WritableSignal } from '@angular/core';
 import { BoardCanvas } from '../../board/board-canvas';
 import { BoardToolbar, ToolTabSection } from '../../board/board-toolbar';
+import { ELEVATION_BIG_STEP, ELEVATION_STEP } from '../../board/elevation';
 import { heldEraserFor } from '../../board/tool-buttons';
 import { nextRotationStep } from '../../board/geometry';
 import { arrowStep } from '../../board/grid-step';
@@ -623,6 +624,17 @@ export class BoardShortcuts {
           return true;
         }
         return false;
+      }
+      case 'raise':
+      case 'lower': {
+        // The GM any PC/NPC, a player those they may move; a square, with Shift 5.
+        const token = this.selection.selectedToken();
+        if (!token || !this.tokens.mayMoveToken(token)) {
+          return false;
+        }
+        const squares = shift ? ELEVATION_BIG_STEP : ELEVATION_STEP;
+        this.tokens.stepElevation(token, action === 'raise' ? squares : -squares);
+        return true;
       }
       case 'acted': {
         // In a fight, on one's own turn, it ends the turn: the fight keeps who has acted.

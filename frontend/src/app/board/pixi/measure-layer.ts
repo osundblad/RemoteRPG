@@ -1,6 +1,7 @@
 import { Container, Graphics, Point } from 'pixi.js';
 import type { Diagonals, SquareScale } from '../../core/models';
 import { BoardPoint, distanceLabel, measureSquares, movedSquares } from '../distances';
+import { riseText } from '../elevation';
 import { parseColor } from '../geometry';
 import { RenderScheduler } from '../render-scheduler';
 import type { MeasureLine } from './board-api';
@@ -278,10 +279,13 @@ export class MeasureLayer {
       .circle(b.x, b.y, 4.5)
       .fill(color)
       .stroke({ width: 2, color: CASING, alpha: 0.7 });
-    const squares = measureSquares(from, to, context.diagonals, GRID_SIZE);
+    // The end higher or lower than the start (a bird, a PC on a roof) counts as a third direction.
+    const rise = (line.toElevation ?? 0) - (line.fromElevation ?? 0);
+    const squares = measureSquares(from, to, context.diagonals, GRID_SIZE, rise);
     view.plate.update(distanceLabel(squares, context.square), {
       name: view.name,
       eye: eyeOf(key === MY_MEASURE, view, context.private),
+      detail: riseText(rise, context.square) ?? '',
     });
     // Beyond the end, on the side the line goes, so it covers neither the line nor where it points.
     const dx = b.x - a.x;

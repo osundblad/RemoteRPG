@@ -1,4 +1,5 @@
 import { BoardPoint, placeEnds, RulerEnd, rulerEnd } from '../distances';
+import { endLevels, nearestLevels } from '../elevation';
 import type { MeasureLine } from './board-api';
 import {
   BoardContext,
@@ -19,6 +20,8 @@ export const MEASURE_KEEP_ALIVE_MS = 1_000;
 interface LiveMeasure {
   mapId: string;
   start: RulerEnd;
+  /** The end as picked now: a PC/NPC's middle, with its height, or the pointer (the ground). */
+  end: RulerEnd;
   from: BoardPoint;
   to: BoardPoint;
   /** Where the pointer last was on the board, to snap anew when Alt is pressed or let go of. */
@@ -74,6 +77,7 @@ export class Ruler {
     this.live = {
       mapId,
       start,
+      end: start,
       from,
       to,
       pointer: point,
@@ -93,8 +97,12 @@ export class Ruler {
       return;
     }
     live.pointer = point;
-    const [from, to] = placeEnds(live.start, this.pick(point, free), GRID_SIZE);
-    if (samePoint(from, live.from) && samePoint(to, live.to)) {
+    const end = this.pick(point, free);
+    const [from, to] = placeEnds(live.start, end, GRID_SIZE);
+    const sameHeight =
+      (end.elevation ?? null) === (live.end.elevation ?? null) && end.size === live.end.size;
+    live.end = end;
+    if (samePoint(from, live.from) && samePoint(to, live.to) && sameHeight) {
       return;
     }
     live.from = from;
@@ -248,6 +256,17 @@ function samePoint(a: BoardPoint, b: BoardPoint): boolean {
   return a.x === b.x && a.y === b.y;
 }
 
+/**
+ * The measure as shown and sent: its ends on their squares, and how high each is (the levels nearest each other),
+ * left out while both are on the ground.
+ */
 function lineOf(live: LiveMeasure): MeasureLine {
-  return { fromX: live.from.x, fromY: live.from.y, toX: live.to.x, toY: live.to.y };
+  const [fromElevation, toElevation] = nearestLevels(endLevels(live.start), endLevels(live.end));
+  return {
+    fromX: live.from.x,
+    fromY: live.from.y,
+    toX: live.to.x,
+    toY: live.to.y,
+    ...(fromElevation || toElevation ? { fromElevation, toElevation } : {}),
+  };
 }

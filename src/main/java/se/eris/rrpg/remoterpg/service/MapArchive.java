@@ -162,7 +162,8 @@ class MapArchive {
                                 t.getCharacterId(), t.getRotation(), t.isActed(), t.getStates().stream()
                                 .map(s -> new TokenStateEntry(stateNames.get(s.getStateId()), s.getTurnsLeft(),
                                         s.getTurnOf()))
-                                .toList(), t.getDarkSight(), t.getLight(), t.getId(), t.getSize()))
+                                .toList(), t.getDarkSight(), t.getLight(), t.getId(), t.getSize(),
+                                t.getElevation()))
                         .toList(),
                 walls.findByMapIdOrderByCreatedAt(mapId).stream()
                         .map(w -> new WallEntry(w.getId(), w.getX1(), w.getY1(), w.getX2(), w.getY2(), w.getKind(),
@@ -523,6 +524,7 @@ class MapArchive {
             Token token = new Token(sessionId, mapId, entry.type(), label, entry.x(), entry.y(), entry.color(), null,
                     imageId(entry.imageId(), imageIds));
             token.setSize(size);
+            token.setElevation(BoardValidation.elevationOrGround(entry.elevation()));
             token.setVisionRadius(visionRadius);
             token.setDarkSight(entry.darkSight() == null ? 0 : BoardValidation.darkSight(entry.darkSight()));
             token.setLight(BoardValidation.light(entry.light()));

@@ -43,6 +43,7 @@ describe('BoardShortcuts', () => {
       mayMark: vi.fn(() => true),
       mayMoveToken: vi.fn(() => true),
       rotateTokenTo: vi.fn(),
+      stepElevation: vi.fn(),
       rotateObjectTo: vi.fn(),
       editingAreas: signal(false),
       setEditingAreas: vi.fn(),
@@ -807,6 +808,27 @@ describe('BoardShortcuts', () => {
     selection.selectedObject.set({ id: 'chest', rotation: 0, locked: true } as MapObject);
     shortcuts.onKeydown(key('keydown', { key: 'e' }));
     expect(commands.rotateObjectTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('raises and lowers the selected PC/NPC a square with Page Up and Page Down, 5 with Shift, when the viewer may move it', () => {
+    const { shortcuts, selection, commands } = setup();
+    const pip = { id: 'pip' } as Token;
+    shortcuts.onKeydown(key('keydown', { key: 'PageUp' }));
+    expect(commands.stepElevation).not.toHaveBeenCalled(); // nothing selected
+
+    selection.selectedToken.set(pip);
+    const up = key('keydown', { key: 'PageUp' });
+    shortcuts.onKeydown(up);
+    shortcuts.onKeydown(key('keydown', { key: 'PageDown', shiftKey: true }));
+    expect(commands.stepElevation.mock.calls).toEqual([
+      [pip, 1],
+      [pip, -5],
+    ]);
+    expect(up.defaultPrevented).toBe(true); // the page does not scroll
+
+    commands.mayMoveToken.mockReturnValue(false);
+    shortcuts.onKeydown(key('keydown', { key: 'PageUp' }));
+    expect(commands.stepElevation).toHaveBeenCalledTimes(2);
   });
 
   it('locks the selected objects in place with L, as the primary one is not, for the GM only', () => {
