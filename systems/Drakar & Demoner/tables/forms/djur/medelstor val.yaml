@@ -11,6 +11,7 @@ description: |
   - Anfall: 1 Bett (1T10), 1 Ramning (1T8), 1 Horn (1T10)
   - Bara narvalen har Horn
   - Bardvalar som vågvalen har ingen Bett-attack
+  - Träfftabellen Fiskar och valar, varje kroppsdel sin andel av KP
   - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
 stats:
   STY: ${sty=4D6+37}
@@ -37,7 +38,29 @@ skills:
   Simma: 20
   Navigera: 19
 hp:
-  total: ${ceil(($fys+$sto)/2)}
+  table: Fiskar och valar
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Stjärt
+      hp: ${ceil($hp/3)}
+      ap: 4
+    2:
+      name: Kropp
+      hp: ${ceil($hp/2)}
+      ap: 4
+    3:
+      name: Höger fena
+      hp: ${ceil($hp/5)}
+      ap: 4
+    4:
+      name: Vänster fena
+      hp: ${ceil($hp/5)}
+      ap: 4
+    5:
+      name: Huvud
+      hp: ${ceil($hp/3)}
+      ap: 4
 weapons:
   Bett: { damage: "1T10{skadebonus}", skill: Bett, type: melee }
   Ramning: { damage: "1T8{skadebonus}", skill: Ramning, type: melee }

@@ -10,6 +10,7 @@ description: |
   - Anfall: 1 Bett (1T6), 2 Nävar (1T3)
   - Så gott som alla apor är växtätare som ibland äter insekter, ägg och fåglar
   - De flesta lever i träden i tropiska djungler; somliga lever bland klippor längre norrut
+  - Träfftabellen Humanoid, kroppsdelarna som för humanoiderna i Monsterbok II
   - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
 stats:
   STY: ${sty=3D6}
@@ -32,7 +33,36 @@ skills:
   Bett: 6
   Nävar: 6
 hp:
-  total: ${ceil(($fys+$sto)/2)}
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap:
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
 weapons:
   Bett: { damage: "1T6{skadebonus}", skill: Bett, type: melee }
   Nävar: { damage: "1T3{skadebonus}", skill: Nävar, type: melee }

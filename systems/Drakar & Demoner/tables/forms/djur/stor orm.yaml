@@ -10,6 +10,7 @@ description: |
   - Två slags ormar: kramormar och giftormar, som har giftblåsor
   - Så gott som alla små och medelstora ormar har något slags gift; förslag finns i Hur du skapar egna varelser (s. 17-18)
   - Anfaller med Bett eller Kram, inte båda
+  - Träfftabellen Ormar och maskar, varje kroppsdel sin andel av KP
   - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
 stats:
   STY: ${sty=3D6+12}
@@ -32,7 +33,21 @@ skills:
   Bett: 11
   Kram: 11
 hp:
-  total: ${ceil(($fys+$sto)/2)}
+  table: Ormar och maskar
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Svans
+      hp: ${ceil($hp/3)}
+      ap: 1
+    2:
+      name: Kropp
+      hp: ${ceil($hp/2)}
+      ap: 1
+    3:
+      name: Huvud
+      hp: ${ceil($hp/3)}
+      ap: 1
 weapons:
   Bett: { damage: "1T6{skadebonus}", skill: Bett, type: melee }
   Kram: { damage: "1T8{skadebonus}", skill: Kram, type: melee }

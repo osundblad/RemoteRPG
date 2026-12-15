@@ -13,6 +13,7 @@ description: |
   - Vid ytan kan den snärta med tentaklerna mot varelser i t. ex. en båt
   - Kan spruta ut ett moln av svart vätska, 10 x 10 x 10 meter, som förblindar alla varelser i det
   - Dränker djur som inte kan andas under vatten (t. ex. valar och delfiner) och äter upp dem
+  - Träfftabellen Bläckfiskar, varje kroppsdel sin andel av KP
   - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
 stats:
   STY: ${sty=4D6+21}
@@ -35,7 +36,49 @@ skills:
   Tentakelgrepp: 5
   Tentakelsnärt: 5
 hp:
-  total: ${ceil(($fys+$sto)/2)}
+  table: Bläckfiskar
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Arm 1
+      hp: ${ceil($hp/6)}
+      ap: 4
+    2:
+      name: Arm 2
+      hp: ${ceil($hp/6)}
+      ap: 4
+    3:
+      name: Arm 3
+      hp: ${ceil($hp/6)}
+      ap: 4
+    4:
+      name: Arm 4
+      hp: ${ceil($hp/6)}
+      ap: 4
+    5:
+      name: Arm 5
+      hp: ${ceil($hp/6)}
+      ap: 4
+    6:
+      name: Arm 6
+      hp: ${ceil($hp/6)}
+      ap: 4
+    7:
+      name: Arm 7
+      hp: ${ceil($hp/6)}
+      ap: 4
+    8:
+      name: Arm 8
+      hp: ${ceil($hp/6)}
+      ap: 4
+    9:
+      name: Kropp
+      hp: ${ceil($hp/2)}
+      ap: 4
+    10:
+      name: Huvud
+      hp: ${ceil($hp/3)}
+      ap: 4
 weapons:
   Tentakelgrepp: { damage: "1T6{skadebonus}", skill: Tentakelgrepp, type: melee }
   Tentakelsnärt: { damage: 1T6, skill: Tentakelsnärt, type: melee }

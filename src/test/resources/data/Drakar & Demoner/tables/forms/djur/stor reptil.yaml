@@ -10,6 +10,7 @@ description: |
   - Anfall: 1 Bett (1T8), 1 Svanssnärt (1T4)
   - Många reptiler, framför allt de mindre, har gift som kan verka på flera olika sätt
   - Gömma sig och Smyga 15 gäller i vatten; till lands är FV 5
+  - Träfftabellen Fyrbenta djur med lång svans, varje kroppsdel sin andel av KP
   - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
 stats:
   STY: ${sty=4D6+18}
@@ -32,7 +33,41 @@ skills:
   Bett: 14
   Svanssnärt: 12
 hp:
-  total: ${ceil(($fys+$sto)/2)}
+  table: Fyrbenta djur med lång svans
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Svans
+      hp: ${ceil($hp/5)}
+      ap: 6
+    2:
+      name: Höger bakben
+      hp: ${ceil($hp/4)}
+      ap: 6
+    3:
+      name: Vänster bakben
+      hp: ${ceil($hp/4)}
+      ap: 6
+    4:
+      name: Bakkropp
+      hp: ${ceil($hp/2)}
+      ap: 6
+    5:
+      name: Framkropp
+      hp: ${ceil($hp/2)}
+      ap: 6
+    6:
+      name: Höger framben
+      hp: ${ceil($hp/4)}
+      ap: 6
+    7:
+      name: Vänster framben
+      hp: ${ceil($hp/4)}
+      ap: 6
+    8:
+      name: Huvud
+      hp: ${ceil($hp/3)}
+      ap: 6
 weapons:
   Bett: { damage: "1T8{skadebonus}", skill: Bett, type: melee }
   Svanssnärt: { damage: "1T4{skadebonus}", skill: Svanssnärt, type: melee }

@@ -12,6 +12,7 @@ description: |
   - Förflyttningen tredubblas i dykningar
   - Smyga är att flyga ljudlöst
   - Gamar påträffas i antal om 1-20
+  - Träfftabellen Bevingade varelser, varje kroppsdel sin andel av KP
   - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
 stats:
   STY: ${sty=1D3}
@@ -34,7 +35,37 @@ skills:
   Näbb: 5
   Klor: 9
 hp:
-  total: ${ceil(($fys+$sto)/2)}
+  table: Bevingade varelser
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Stjärt / Svans
+      hp: ${ceil($hp/5)}
+      ap:
+    2:
+      name: Höger ben / klo
+      hp: ${ceil($hp/4)}
+      ap:
+    3:
+      name: Vänster ben / klo
+      hp: ${ceil($hp/4)}
+      ap:
+    4:
+      name: Kropp / Bål
+      hp: ${ceil($hp/2)}
+      ap:
+    5:
+      name: Höger vinge
+      hp: ${ceil($hp/4)}
+      ap:
+    6:
+      name: Vänster vinge
+      hp: ${ceil($hp/4)}
+      ap:
+    7:
+      name: Huvud
+      hp: ${ceil($hp/3)}
+      ap:
 weapons:
   Näbb: { damage: "1T3{skadebonus}", skill: Näbb, type: melee }
   Klor: { damage: "1T6{skadebonus}", skill: Klor, type: melee }

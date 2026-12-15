@@ -992,7 +992,8 @@ class GeneratorTests {
 
     /**
      * Drakar & Demoner's humanoids (the forms with the seven humanoid hit locations: the creatures of Monsterbok II but
-     * the Kentaur and the Serpent, which have tables of their own) roll their hit points from FYS and STO as the Orch
+     * the Kentaur and the Serpent, which have tables of their own, and the apes of Monster bok I) roll their hit points
+     * from FYS and STO as the Orch
      * does: the total is (FYS + STO) / 2 rounded up, and each location the smaller of a quarter of it (rounded down)
      * and a fifth (rounded up), plus 3 for the chest, 1 for an arm and 2 for the others.
      */
@@ -1026,8 +1027,8 @@ class GeneratorTests {
             }
         }
 
-        assertThat(humanoids).hasSize(54).contains("orch.yaml", "dvärg.yaml", "titan.yaml")
-                .doesNotContain("kentaur.yaml", "serpent.yaml");
+        assertThat(humanoids).hasSize(57).contains("orch.yaml", "dvärg.yaml", "titan.yaml", "liten apa.yaml",
+                "medelstor apa.yaml", "stor apa.yaml").doesNotContain("kentaur.yaml", "serpent.yaml", "varg.yaml");
     }
 
     /**
@@ -1078,26 +1079,119 @@ class GeneratorTests {
     }
 
     /**
-     * Drakar & Demoner's animals (its forms/djur folder: the chapter Djur of Monster bok I) have no hit locations yet:
-     * each rolls only its total, (FYS + STO) / 2 rounded up as for the humanoids.
+     * The tables Drakar & Demoner's animals (its forms/djur folder: the chapter Djur of Monster bok I) hit on, each
+     * with its animals: the apes on the humanoid table, the others on the table of their body, a form of its own
+     * beside them.
      */
+    static Stream<Arguments> animalsByTable() {
+        return Stream.of(
+                Arguments.of("Fyrbenta djur", List.of("åsna", "mula", "ponny", "liten häst", "stor häst",
+                        "bock och bagge", "get och får", "tamsvin", "litet klövdjur", "medelstort klövdjur",
+                        "stort klövdjur", "flodhäst", "noshörning", "liten björn", "medelstor björn", "stor björn",
+                        "liten hund", "medelstor hund", "stor hund", "varg", "ulv", "medelstor gnagare", "stor gnagare",
+                        "litet mårddjur", "medelstort mårddjur", "stort mårddjur", "mindre elefant", "större elefant",
+                        "skogselefant", "mammut", "mastodont")),
+                Arguments.of("Fyrbenta djur med lång svans", List.of("liten katt", "stor katt", "tamkatt",
+                        "liten gnagare", "liten reptil", "medelstor reptil", "stor reptil")),
+                Arguments.of("Bevingade varelser", List.of("liten rovfågel", "medelstor rovfågel", "stor rovfågel",
+                        "kondor")),
+                Arguments.of("Ormar och maskar", List.of("liten orm", "medelstor orm", "stor orm")),
+                Arguments.of("Spindlar", List.of("spindel", "skorpion")),
+                Arguments.of("Fiskar och valar", List.of("liten haj", "medelstor haj", "stor haj", "liten val",
+                        "medelstor val", "stor val", "liten säl", "medelstor säl", "stor säl")),
+                Arguments.of("Bläckfiskar", List.of("jättebläckfisk")),
+                Arguments.of("Humanoid", List.of("liten apa", "medelstor apa", "stor apa")));
+    }
+
+    /** Every animal of Drakar & Demoner's forms/djur folder hits on one table. */
     @Test
-    void theBundledAnimalsRollOnlyTheirTotalFromFysAndSto() throws Exception {
+    void theBundledAnimalsEachHitOnOneTable() throws Exception {
         List<String> animals;
         try (Stream<Path> files = Files.list(DATA.resolve("Drakar & Demoner", "tables", "forms", "djur"))) {
             animals = files.map(f -> f.getFileName().toString()).sorted().toList();
         }
-        GeneratorProjectDto p = project("Animals", false);
+
+        assertThat(animalsByTable().flatMap(a -> ((List<?>) a.get()[1]).stream().map(animal -> animal + ".yaml")))
+                .hasSize(60).containsExactlyInAnyOrderElementsOf(animals);
+    }
+
+    /**
+     * An animal rolls its total as a humanoid does, (FYS + STO) / 2 rounded up, and has the book's natural armour on
+     * every location. On a table of its own it names the table, and each location rolls the share of the total that
+     * the table's comment gives it (rounded up); on the humanoid table it names none and rolls as the Orch.
+     */
+    @ParameterizedTest
+    @MethodSource("animalsByTable")
+    void theBundledAnimalsRollTheShareOfTheirTable(String table, List<String> animals) throws Exception {
+        boolean humanoid = table.equals("Humanoid");
+        Map<String, Integer> parts = humanoid ? HUMANOID_PLUS : tableShares(table);
+        GeneratorProjectDto p = project("Animals on " + table, false);
         assertThat(generator.upload(aliceGm, alice, p.id(), bundledTables("Drakar & Demoner"), false).errors()).isEmpty();
+        if (!humanoid) {
+            assertThat(bundledBodies().get(table)).as("the locations of the form of %s", table)
+                    .containsExactlyElementsOf(parts.keySet());
+        }
 
-        assertThat(animals).hasSize(60).contains("varg.yaml", "stor björn.yaml", "jättebläckfisk.yaml", "åsna.yaml");
         for (String animal : animals) {
-            for (String sheet : rolls.rollForm(aliceGm, alice, p.id(), animal, new GeneratorFormRollRequest(10))) {
-                int total = (sheetNumber(sheet, "FYS") + sheetNumber(sheet, "STO") + 1) / 2;
+            for (String sheet : rolls.rollForm(aliceGm, alice, p.id(), animal + ".yaml",
+                    new GeneratorFormRollRequest(10))) {
+                Matcher armour = NATURAL_ARMOUR.matcher(sheet);
+                assertThat(armour.find()).as("the natural armour of %s", animal).isTrue();
+                String ap = armour.group(1).equals("Inget") ? "" : " " + armour.group(1);
+                int total = sheetNumber(sheet, "total");
+                Map<String, Integer> expected = new LinkedHashMap<>();
+                parts.forEach((location, part) -> expected.put(location, humanoid
+                        ? Math.min(total / 4, (total + 4) / 5) + part
+                        : (total + part - 1) / part));
+                Map<String, Integer> locations = new LinkedHashMap<>();
+                List<String> aps = new ArrayList<>();
+                LOCATION_WITH_AP.matcher(sheet).results().forEach(m -> {
+                    locations.put(m.group(1), Integer.parseInt(m.group(2)));
+                    aps.add(m.group(3));
+                });
 
-                assertThat(sheet).as(animal).contains("\nhp:\n  total: " + total + "\nweapons:\n");
+                assertThat(sheet.contains("\n  table: " + table + "\n")).as("%s names %s", animal, table)
+                        .isEqualTo(!humanoid);
+                assertThat(total).as("%s: the total of FYS and STO", animal)
+                        .isEqualTo((sheetNumber(sheet, "FYS") + sheetNumber(sheet, "STO") + 1) / 2);
+                assertThat(locations).as("%s: the locations of %d hit points", animal, total)
+                        .containsExactlyEntriesOf(expected);
+                assertThat(aps).as("%s: the natural armour on every location", animal).hasSize(expected.size())
+                        .containsOnly(ap);
             }
         }
+    }
+
+    /** The humanoid hit locations, in order, with what each adds to the Orch's share of the total. */
+    private static final Map<String, Integer> HUMANOID_PLUS = orderedMap("Höger ben", 2, "Vänster ben", 2, "Mage", 2,
+            "Bröstkorg", 3, "Höger arm", 1, "Vänster arm", 1, "Huvud", 2);
+
+    /** An animal's natural armour as its description gives it from the book: a number or {@code Inget}. */
+    private static final Pattern NATURAL_ARMOUR = Pattern.compile("Naturligt skydd: (\\d+|Inget)\n");
+
+    /** A hit location of a filled-in sheet: its name (group 1), hit points (group 2) and armour, if any (group 3). */
+    private static final Pattern LOCATION_WITH_AP = Pattern.compile(
+            "^ {6}name: (.+)\\n {6}hp: (\\d+)\\n {6}ap:(.*)$", Pattern.MULTILINE);
+
+    /** The share of the total hit points a location comment gives: {@code name: Huvud # 1/3 av KP}. */
+    private static final Pattern SHARE = Pattern.compile("^ {6}name: (.+?) # 1/(\\d+) av KP$", Pattern.MULTILINE);
+
+    /** A bundled hit location table's locations, in order, each with the share of the total its comment gives. */
+    private static Map<String, Integer> tableShares(String table) throws Exception {
+        Map<String, Integer> shares = new LinkedHashMap<>();
+        SHARE.matcher(Files.readString(DATA.resolve("Drakar & Demoner", "tables", "forms", table + ".yaml")))
+                .results().forEach(m -> shares.put(m.group(1), Integer.parseInt(m.group(2))));
+        assertThat(shares).as("the shares of %s", table).isNotEmpty();
+        return shares;
+    }
+
+    /** A map of its pairs in their order: key, value, key, value... */
+    private static Map<String, Integer> orderedMap(Object... pairs) {
+        Map<String, Integer> map = new LinkedHashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            map.put((String) pairs[i], (Integer) pairs[i + 1]);
+        }
+        return map;
     }
 
     /**
@@ -1125,8 +1219,9 @@ class GeneratorTests {
         assertThat(tables.keySet()).containsExactly("Humanoid");
         assertThat(bodies.keySet()).containsExactlyInAnyOrder("Fyrbenta kräldjur", "Fyrbenta djur",
                 "Fyrbenta djur med lång svans", "Bevingade varelser", "Ormar och maskar", "Spindlar", "Insekter",
-                "Kentaurer", "Serpent");
-        assertThat(hitOn).contains("Fyrbenta kräldjur", "Kentaurer", "Serpent").allSatisfy(table ->
+                "Kentaurer", "Serpent", "Fiskar och valar", "Bläckfiskar");
+        assertThat(hitOn).contains("Fyrbenta kräldjur", "Kentaurer", "Serpent", "Fyrbenta djur", "Fiskar och valar",
+                "Bläckfiskar").allSatisfy(table ->
                 assertThat(tables.containsKey(table) || bodies.containsKey(table))
                         .as("the table %s in the settings or a form of its own", table).isTrue());
     }

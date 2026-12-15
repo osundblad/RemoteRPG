@@ -8,6 +8,7 @@ description: |
   - Hemvist: 7 · Vanlighet: Ovanlig · Antal: 2-8
   - Förflyttning: L5/S4 · Naturligt skydd: 5
   - Anfall: 1 Bett (1T8)
+  - Träfftabellen Fyrbenta djur, varje kroppsdel sin andel av KP
   - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
 stats:
   STY: ${sty=4D6+20}
@@ -29,6 +30,36 @@ skills:
   # Vapen
   Bett: 5
 hp:
-  total: ${ceil(($fys+$sto)/2)}
+  table: Fyrbenta djur
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger bakben
+      hp: ${ceil($hp/4)}
+      ap: 5
+    2:
+      name: Vänster bakben
+      hp: ${ceil($hp/4)}
+      ap: 5
+    3:
+      name: Bakkropp
+      hp: ${ceil($hp/2)}
+      ap: 5
+    4:
+      name: Framkropp
+      hp: ${ceil($hp/2)}
+      ap: 5
+    5:
+      name: Höger framben
+      hp: ${ceil($hp/4)}
+      ap: 5
+    6:
+      name: Vänster framben
+      hp: ${ceil($hp/4)}
+      ap: 5
+    7:
+      name: Huvud
+      hp: ${ceil($hp/3)}
+      ap: 5
 weapons:
   Bett: { damage: "1T8{skadebonus}", skill: Bett, type: melee }
