@@ -167,6 +167,49 @@ describe('HomePage links', () => {
     expect(el.querySelector('.gm-tools app-inline-edit')).toBeNull();
   });
 
+  it('ends the menu of an approved user with the version the server runs, and leaves the heading alone', async () => {
+    const el = await render({
+      loginRequired: true,
+      canHost: true,
+      email: 'olle@example.com',
+      role: 'USER',
+      displayName: 'Olle',
+      version: {
+        builtAt: '2026-12-15T05:41:23Z',
+        commit: 'c570d8df0123456789abcdef0123456789abcdef',
+      },
+    });
+
+    const panel = el.querySelector('app-account-menu .panel')!;
+    const version = panel.lastElementChild!;
+    expect(version.matches('p.version')).toBe(true);
+    expect(version.textContent?.trim()).toBe('Version 2026-12-15 · c570d8df');
+    expect(version.getAttribute('title')).toBe('Built 2026-12-15 05:41 UTC from commit c570d8df');
+    expect(el.querySelectorAll('.version')).toHaveLength(1);
+    expect(el.querySelector('header .brand')?.textContent).not.toContain('Version');
+  });
+
+  it('shows no version where the server tells none: not signed in, waiting for approval, or no sign-in at all', async () => {
+    for (const status of [
+      { loginRequired: true, canHost: false, email: null },
+      {
+        loginRequired: true,
+        canHost: false,
+        email: 'new@example.com',
+        role: 'PENDING',
+        displayName: 'New',
+        version: null,
+      },
+      { loginRequired: false, canHost: true, email: null },
+    ] satisfies AuthStatus[]) {
+      TestBed.resetTestingModule();
+      const el = await render(status);
+
+      expect(el.querySelector('.version')).toBeNull();
+      expect(el.textContent).not.toContain('Version');
+    }
+  });
+
   it("offers the signed-in user their calendar address, with all their games' sessions", async () => {
     const el = await render(
       {

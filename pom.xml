@@ -15,6 +15,10 @@
     <description>RemoteRPG</description>
     <properties>
         <java.version>25</java.version>
+        <!-- The commit the build is made from, which the Dockerfile passes in (-Drrpg.commit); see build-info below. -->
+        <rrpg.commit>unknown</rrpg.commit>
+        <!-- An instant, as the build info's time must be (Maven's maven.build.timestamp is UTC). -->
+        <maven.build.timestamp.format>yyyy-MM-dd'T'HH:mm:ss'Z'</maven.build.timestamp.format>
     </properties>
     <dependencies>
         <dependency>
@@ -111,6 +115,27 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <executions>
+                    <!--
+                        META-INF/build-info.properties: when the jar was built and from which commit, which the server
+                        logs at startup and the home page shows approved users (see AppBuild).
+                    -->
+                    <execution>
+                        <goals>
+                            <goal>build-info</goal>
+                        </goals>
+                        <configuration>
+                            <!--
+                                When Maven built it (UTC), rather than the fixed time of the reproducible build
+                                (project.build.outputTimestamp, 1980-02-01 from Spring Boot's parent).
+                            -->
+                            <time>${maven.build.timestamp}</time>
+                            <additionalProperties>
+                                <commit>${rrpg.commit}</commit>
+                            </additionalProperties>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
