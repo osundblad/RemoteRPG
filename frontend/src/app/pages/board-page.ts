@@ -183,6 +183,7 @@ interface SheetSource {
       [tool]="tools.toolShown()"
       [toolColor]="tools.toolColor()"
       [toolSnap]="tools.toolSnap()"
+      [gridShape]="actions.gridShape()"
       [viewAsPlayers]="store.viewAsPlayers()"
       (viewAsPlayersChange)="store.setViewAsPlayers($event)"
       (renamed)="renameCampaign($event)"

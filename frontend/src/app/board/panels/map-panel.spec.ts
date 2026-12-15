@@ -320,6 +320,24 @@ describe('MapPanel', () => {
     expect(emitted).toEqual([{ left: 5, top: 2, right: 5, bottom: 3 }]);
   });
 
+  it('counts the hexes it shows on a hex map, and grows by the squares that show as many as typed', () => {
+    const { fixture, el, emitted, button, type } = setup(map());
+    providedBoardActions().gridShape.set('HEX_FLAT');
+    fixture.detectChanges();
+    const width = el.querySelector('input[aria-label="Board width in hexes"]') as HTMLInputElement;
+    const height = el.querySelector(
+      'input[aria-label="Board height in hexes"]',
+    ) as HTMLInputElement;
+    // 30 by 20 squares: flat-top hexes stand a row's height apart across, a hex's width down.
+    expect([width.value, height.value]).toEqual(['35', '20']);
+
+    type(width, '40');
+    type(height, '25');
+    button.click();
+    // 34 squares show 40 hexes across.
+    expect(emitted).toEqual([{ left: 2, top: 2, right: 2, bottom: 3 }]);
+  });
+
   it('captions the grid of squares that picks the part of the board kept in place', () => {
     const { el } = setup(map());
     const box = el.querySelector('.anchor-box')!;

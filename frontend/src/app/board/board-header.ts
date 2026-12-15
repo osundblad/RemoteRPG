@@ -12,8 +12,10 @@ import {
 } from '@angular/core';
 import { AppVersionService } from '../core/app-version';
 import { ConnectionState } from '../core/board-socket.service';
+import { isHexes } from '../core/hexes';
 import {
   GameTime,
+  GridShape,
   NO_SIGNALS,
   Participant,
   SafetyCardKind,
@@ -40,6 +42,12 @@ const SNAP_TEXT: Record<TokenSnap, string> = {
   FREE: 'tokens land anywhere',
   HALF: 'tokens land on half squares',
   GRID: 'tokens land in the middle of squares',
+};
+/** {@link SNAP_TEXT} on a hex map, where Half lands tokens as Grid does. */
+const HEX_SNAP_TEXT: Record<TokenSnap, string> = {
+  FREE: 'tokens land anywhere',
+  HALF: 'tokens land in the middle of hexes',
+  GRID: 'tokens land in the middle of hexes',
 };
 
 /** The safety card's choices, in the menu's order, with what each asks for. */
@@ -244,7 +252,7 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
       <span class="tool" role="status" [attr.aria-label]="toolText()" [title]="toolText()">
         <app-icon [name]="t.icon" [size]="16" />
         @if (toolSnap()) {
-          <app-icon class="tool-snap" name="grid" [size]="16" />
+          <app-icon class="tool-snap" [name]="hexes() ? 'hex-grid' : 'grid'" [size]="16" />
         }
         @if (toolColor(); as color) {
           <span
@@ -729,6 +737,9 @@ export class BoardHeader {
   readonly toolColor = input<string | null>(null);
   /** Where tokens snap while Move is in hand, shown as a grid after its icon; null when they go anywhere. */
   readonly toolSnap = input<TokenSnap | null>(null);
+  /** Whether the shown map's grid is squares or hexes, for the snap shown beside the tool. */
+  readonly gridShape = input<GridShape>('SQUARES');
+  protected readonly hexes = computed(() => isHexes(this.gridShape()));
   protected readonly toolText = computed(() => {
     const tool = this.tool();
     const color = this.toolColor();
@@ -736,7 +747,8 @@ export class BoardHeader {
     if (!tool) {
       return '';
     }
-    return `Tool: ${tool.label}${snap ? `, ${SNAP_TEXT[snap]}` : ''}${color ? `, color ${color}` : ''}`;
+    const words = this.hexes() ? HEX_SNAP_TEXT : SNAP_TEXT;
+    return `Tool: ${tool.label}${snap ? `, ${words[snap]}` : ''}${color ? `, color ${color}` : ''}`;
   });
   /** GM only: the board is shown as the players see it. */
   readonly viewAsPlayers = input(false);

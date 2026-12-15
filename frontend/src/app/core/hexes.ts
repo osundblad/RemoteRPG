@@ -268,6 +268,24 @@ export function hexesIn(
   return hexes;
 }
 
+/** Which way along the board: across (x) or down (y). */
+export type BoardAxis = 'across' | 'down';
+
+/** How far apart a hex map's hexes are along an axis: a hex's width one way, a row's height the other. */
+function hexPitch(shape: GridShape, axis: BoardAxis): number {
+  return (shape === 'HEX_POINTY') === (axis === 'across') ? HEX_WIDTH : HEX_ROW;
+}
+
+/** How many hexes of a hex map a board {@code pixels} long along {@code axis} shows, one cut off counting. */
+export function hexCount(shape: GridShape, pixels: number, axis: BoardAxis): number {
+  return Math.ceil(pixels / hexPitch(shape, axis) - 1e-9);
+}
+
+/** The fewest whole squares a board needs along {@code axis} to show {@code hexes} hexes (see {@link hexCount}). */
+export function squaresForHexes(shape: GridShape, hexes: number, axis: BoardAxis): number {
+  return Math.max(1, Math.floor(((hexes - 1) * hexPitch(shape, axis)) / HEX_WIDTH + 1e-9) + 1);
+}
+
 /** The hex fractional axial coordinates lie in, the one whose middle is nearest (rounded as cube coordinates). */
 function round(q: number, r: number): Hex {
   const s = -q - r;

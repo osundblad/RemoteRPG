@@ -35,7 +35,7 @@ import { VttImportDialog } from '../vtt-import-dialog';
 import { NoticeService } from '../../ui/notices';
 import { Icon } from '../../ui/icon';
 import { SegmentedControl, SegmentOption } from '../../ui/segmented-control';
-import { isHexes } from '../../core/hexes';
+import { BoardAxis, hexCount, isHexes, squaresForHexes } from '../../core/hexes';
 import { HEX_SNAP_CHOICES, SNAP_CHOICES } from '../tool-buttons';
 import { checkedOf, numberOf } from '../../ui/dom-events';
 import { elevationRangeOf, keepsOnTheGround, MAX_ELEVATION } from '../elevation';
@@ -313,9 +313,9 @@ export const MIN_OPACITY_PERCENT = 5;
           >Width
           <input
             type="number"
-            aria-label="Board width in squares"
+            [attr.aria-label]="'Board width in ' + cells()"
             [min]="currentColumns()"
-            [max]="max"
+            [max]="maxColumns()"
             step="1"
             [value]="columns()"
             (input)="columns.set(numberOf($event))"
@@ -325,9 +325,9 @@ export const MIN_OPACITY_PERCENT = 5;
           >Height
           <input
             type="number"
-            aria-label="Board height in squares"
+            [attr.aria-label]="'Board height in ' + cells()"
             [min]="currentRows()"
-            [max]="max"
+            [max]="maxRows()"
             step="1"
             [value]="rows()"
             (input)="rows.set(numberOf($event))"
@@ -715,11 +715,12 @@ export class MapPanel {
     if (!growth || !m) {
       return '';
     }
-    const columns = squaresOf(m.worldWidth) + growth.left + growth.right;
-    const rows = squaresOf(m.worldHeight) + growth.top + growth.bottom;
+    const width = (squaresOf(m.worldWidth) + growth.left + growth.right) * SQUARE_PX;
+    const height = (squaresOf(m.worldHeight) + growth.top + growth.bottom) * SQUARE_PX;
     const parts = [
-      `The board becomes ${columns} by ${rows} squares (now ${squaresOf(m.worldWidth)} by ` +
-        `${squaresOf(m.worldHeight)}), around the PCs/NPCs, objects, walls, floors, drawings and notes on it.`,
+      `The board becomes ${this.cellsOf(width, 'across')} by ${this.cellsOf(height, 'down')} ` +
+        `${this.cells()} (now ${this.cellsOf(m.worldWidth, 'across')} by ` +
+        `${this.cellsOf(m.worldHeight, 'down')}), around the PCs/NPCs, objects, walls, floors, drawings and notes on it.`,
     ];
     if (m.mapImageId) {
       parts.push(
@@ -747,8 +748,27 @@ export class MapPanel {
     }
   }
 
-  protected readonly currentColumns = computed(() => squaresOf(this.map()?.worldWidth));
-  protected readonly currentRows = computed(() => squaresOf(this.map()?.worldHeight));
+  /** What the board is counted in: squares, or on a hex map the hexes it shows (one cut off counting). */
+  protected readonly cells = computed(() => (this.hexes() ? 'hexes' : 'squares'));
+  /** How many squares or hexes a board this many pixels long shows along an axis. */
+  private cellsOf(pixels: number | undefined, axis: BoardAxis): number {
+    const shape = this.actions.gridShape();
+    return isHexes(shape) && pixels !== undefined
+      ? hexCount(shape, pixels, axis)
+      : squaresOf(pixels);
+  }
+  /** How many squares long a board must be along an axis to show this many squares or hexes. */
+  private squaresFor(cells: number, axis: BoardAxis): number {
+    const shape = this.actions.gridShape();
+    return isHexes(shape) ? squaresForHexes(shape, cells, axis) : cells;
+  }
+  /** The most squares or hexes the board may have along an axis. */
+  protected readonly maxColumns = computed(() => this.cellsOf(MAX_SQUARES * SQUARE_PX, 'across'));
+  protected readonly maxRows = computed(() => this.cellsOf(MAX_SQUARES * SQUARE_PX, 'down'));
+  protected readonly currentColumns = computed(() =>
+    this.cellsOf(this.map()?.worldWidth, 'across'),
+  );
+  protected readonly currentRows = computed(() => this.cellsOf(this.map()?.worldHeight, 'down'));
   protected readonly columns = linkedSignal(() => this.currentColumns());
   protected readonly rows = linkedSignal(() => this.currentRows());
   protected readonly shrinking = computed(
@@ -803,8 +823,8 @@ export class MapPanel {
     const rows = this.rows();
     return (
       this.map() !== null &&
-      valid(columns) &&
-      valid(rows) &&
+      valid(columns, this.maxColumns()) &&
+      valid(rows, this.maxRows()) &&
       !this.shrinking() &&
       (columns !== this.currentColumns() || rows !== this.currentRows())
     );
@@ -1059,10 +1079,11 @@ export class MapPanel {
   protected apply(): void {
     if (this.canApply()) {
       this.fitMessage.set(null);
+      const map = this.map();
       this.actions.growMap(
         growthForAnchor(
-          this.columns() - this.currentColumns(),
-          this.rows() - this.currentRows(),
+          this.squaresFor(this.columns(), 'across') - squaresOf(map?.worldWidth),
+          this.squaresFor(this.rows(), 'down') - squaresOf(map?.worldHeight),
           this.anchor(),
         ),
       );
@@ -1157,6 +1178,7 @@ function roundScale(percent: number): number {
   return Math.round(percent * 100) / 100;
 }
 
-function valid(squares: number): boolean {
-  return Number.isInteger(squares) && squares <= MAX_SQUARES;
+/** Whether a typed number of squares or hexes is whole and at most {@code max}. */
+function valid(cells: number, max: number): boolean {
+  return Number.isInteger(cells) && cells <= max;
 }

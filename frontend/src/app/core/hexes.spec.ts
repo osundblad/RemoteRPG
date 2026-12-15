@@ -5,6 +5,7 @@ import {
   hexAt,
   hexCentre,
   hexCorners,
+  hexCount,
   hexesIn,
   hexesWithin,
   hexShift,
@@ -16,6 +17,7 @@ import {
   hexSteps,
   isHexes,
   nearestHexCorner,
+  squaresForHexes,
 } from './hexes';
 import type { GridShape } from './models';
 
@@ -180,5 +182,24 @@ describe('hexes', () => {
     const step = hexShift('HEX_POINTY', 60, 70);
     expect(step.x).toBeCloseTo(35);
     expect(step.y).toBeCloseTo(HEX_ROW);
+  });
+
+  it('counts the hexes a board shows along each way, and the fewest squares that show as many', () => {
+    // Pointy-top hexes are a hex's width apart across and a row apart down; flat-top ones the other way round.
+    expect(hexCount('HEX_POINTY', 30 * 70, 'across')).toBe(30);
+    expect(hexCount('HEX_POINTY', 20 * 70, 'down')).toBe(Math.ceil((20 * 70) / HEX_ROW));
+    expect(hexCount('HEX_FLAT', 30 * 70, 'across')).toBe(35);
+    expect(hexCount('HEX_FLAT', 20 * 70, 'down')).toBe(20);
+    for (const shape of ['HEX_FLAT', 'HEX_POINTY'] as const) {
+      for (const axis of ['across', 'down'] as const) {
+        for (let hexes = 1; hexes <= 60; hexes++) {
+          const squares = squaresForHexes(shape, hexes, axis);
+          expect(hexCount(shape, squares * 70, axis)).toBeGreaterThanOrEqual(hexes);
+          if (squares > 1) {
+            expect(hexCount(shape, (squares - 1) * 70, axis)).toBeLessThan(hexes);
+          }
+        }
+      }
+    }
   });
 });
