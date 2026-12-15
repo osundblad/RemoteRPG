@@ -1,6 +1,7 @@
 import { Container, Sprite, Texture } from 'pixi.js';
 import { describe, expect, it, vi } from 'vitest';
 import { fakeBoard, floor, renderState } from '../../../testing/pixi-board';
+import { hexGridEdges } from '../hex-grid';
 import { MapLayer } from './map-layer';
 
 /** A map layer on the board of the tests, the view at its natural size. */
@@ -178,6 +179,24 @@ describe('MapLayer', () => {
 
     map.sync(renderState({ gridColor: '#ffffff' }));
     expect(strokes()).toEqual([{ width: 0.5, color: 0xffffff, alpha: 0.7 }]);
+  });
+
+  it('draws hexes when the map has them, each side once, in the same strokes as squares', () => {
+    const { map, board } = layer();
+    const moves = () => map.grid.context.instructions.filter((i) => i.action === 'stroke').length;
+    map.sync(renderState({ gridShape: 'HEX_FLAT' }));
+    const sides = hexGridEdges('HEX_FLAT', board.view.board).length;
+    const drawn = (map.grid.context.instructions[0]?.data as { path: { instructions: unknown[] } })
+      .path.instructions.length;
+    // A move and a line for each side.
+    expect(drawn).toBe(2 * sides);
+    expect(moves()).toBe(1);
+
+    map.sync(renderState({ gridShape: 'SQUARES' }));
+    const squares = (
+      map.grid.context.instructions[0]?.data as { path: { instructions: unknown[] } }
+    ).path.instructions.length;
+    expect(squares).toBe(2 * (21 + 16));
   });
 
   it('fades the grid out as the squares get small on the screen', () => {

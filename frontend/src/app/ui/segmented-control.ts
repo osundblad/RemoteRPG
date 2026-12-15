@@ -2,7 +2,7 @@ import { booleanAttribute, Component, input, output } from '@angular/core';
 import { Icon } from './icon';
 import { IconName } from './icons';
 
-/** One choice of a {@link SegmentedControl}: shown as its icon, or else its short text. */
+/** One choice of a {@link SegmentedControl}: shown as its icon, its short text, or both (the icon first). */
 export interface SegmentOption<T> {
   readonly value: T;
   /** What it is called, as a screen reader says it, e.g. "Free placement"; holds the short text, if any. */
@@ -42,8 +42,9 @@ let groups = 0;
         />
         @if (option.icon) {
           <app-icon [name]="option.icon" [size]="18" />
-        } @else {
-          {{ option.text }}
+        }
+        @if (option.text) {
+          <span class="words">{{ option.text }}</span>
         }
       </label>
     }
@@ -74,6 +75,7 @@ let groups = 0;
       color: var(--muted);
       font-size: var(--text-sm);
       white-space: nowrap;
+      gap: 0.3rem;
       cursor: pointer;
       user-select: none;
     }

@@ -1,6 +1,9 @@
 import rough from 'roughjs';
 import type { Op } from 'roughjs/bin/core';
 import { between, random } from '../../objects/noise';
+import { isHexes } from '../../core/hexes';
+import type { GridShape } from '../../core/models';
+import { hexGridEdges } from '../hex-grid';
 import { GRID_SIZE } from './board-context';
 import type { MapRect } from './pencil';
 
@@ -103,9 +106,17 @@ function near(stroke: readonly number[], area: MapRect): boolean {
 /**
  * The hand-drawn strokes of the grid lines in {@code area}, as Rough.js's path steps (move, cubic Bézier) in map
  * pixels: each line in a few long strokes ({@link strokesAlong}), as a hand draws a grid, so the lines run on through
- * the crossings. Only the strokes in or near the area.
+ * the crossings. Only the strokes in or near the area. A hex grid's sides are drawn one stroke each, as a hand draws
+ * hexes.
  */
-export function sketchedGrid(board: MapRect, area: MapRect): Op[] {
+export function sketchedGrid(board: MapRect, area: MapRect, shape: GridShape = 'SQUARES'): Op[] {
+  if (isHexes(shape)) {
+    return hexGridEdges(shape, board, area).flatMap((side) => {
+      const [x1, y1, x2, y2] = side;
+      const drawable = generator.line(x1, y1, x2, y2, { ...SKETCH, seed: edgeSeed(side) });
+      return drawable.sets.flatMap((set) => set.ops);
+    });
+  }
   return gridLines(board, area).flatMap((line) =>
     strokesAlong(line, edgeSeed(line))
       .filter((stroke) => near(stroke, area))

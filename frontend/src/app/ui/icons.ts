@@ -1094,6 +1094,14 @@ export const ICONS = {
   section: {
     paths: ['M3 4h18v16H3Z', 'M3 9h18', 'M7 13h6', 'M7 16h10'],
   },
+  /** A hexagon with a flat side at the top: hexes in columns. */
+  'hex-flat': {
+    paths: ['M3 12l4.5-7.8h9L21 12l-4.5 7.8h-9Z'],
+  },
+  /** A hexagon with a corner at the top: hexes in rows. */
+  'hex-pointy': {
+    paths: ['M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9Z'],
+  },
   /** A hexagon: a single stat, as STR or DEX. */
   stat: {
     paths: ['M12 2l9 5v10l-9 5-9-5V7Z', 'M9 12h6'],

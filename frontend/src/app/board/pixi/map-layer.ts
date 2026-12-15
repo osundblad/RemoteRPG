@@ -1,6 +1,8 @@
 import { Container, Graphics, Sprite } from 'pixi.js';
 import { parseColor } from '../geometry';
-import type { Floor } from '../../core/models';
+import { isHexes } from '../../core/hexes';
+import type { Floor, GridShape } from '../../core/models';
+import { hexGridEdges } from '../hex-grid';
 import type { RenderState } from './board-api';
 import { BoardContext, GRID_SIZE } from './board-context';
 import { DrawnWith, MapRect, pencilSprite, polylines } from './pencil';
@@ -11,7 +13,7 @@ const PENCIL_GRID_WIDTH = 1.2;
 
 /**
  * The bottom of the board: its background color, the map picture and the floors on it (cut off at the edge of the board,
- * so they never show outside the fog) and the square grid over them.
+ * so they never show outside the fog) and the grid of squares or hexes over them.
  */
 export class MapLayer {
   readonly backdrop = new Graphics();
@@ -27,6 +29,8 @@ export class MapLayer {
   private gridColor = '#ffffff';
   private backgroundColor = '#2b2d36';
   private gridOpacity = 0.5;
+  /** Whether the grid is squares or hexes. */
+  private gridShape: GridShape = 'SQUARES';
   private mapUrl: string | null = null;
   private mapRequest = 0;
   /** The URL of the map picture on the board now: the one texture let go when another picture replaces it. */
@@ -42,6 +46,7 @@ export class MapLayer {
     this.setBackgroundColor(state.backgroundColor);
     this.grid.visible = state.showGrid;
     this.setGridColor(state.gridColor);
+    this.setGridShape(state.gridShape);
     this.setGridOpacity(state.gridOpacity);
     this.picture.scale.set(state.imageScale);
     this.picture.position.set(state.imageOffsetX, state.imageOffsetY);
@@ -79,7 +84,14 @@ export class MapLayer {
     }
     this.gridScale = scale;
     const lines = (): void => {
-      const { x: left, y: top, width, height } = this.board.view.board;
+      const board = this.board.view.board;
+      if (isHexes(this.gridShape)) {
+        for (const [x1, y1, x2, y2] of hexGridEdges(this.gridShape, board)) {
+          this.grid.moveTo(x1, y1).lineTo(x2, y2);
+        }
+        return;
+      }
+      const { x: left, y: top, width, height } = board;
       for (let x = left; x <= left + width; x += GRID_SIZE) {
         this.grid.moveTo(x, top).lineTo(x, top + height);
       }
@@ -109,10 +121,12 @@ export class MapLayer {
   ): Sprite {
     // The width is the same on the screen at every zoom, as the grid's.
     const width = PENCIL_GRID_WIDTH / this.board.view.scale;
-    const lines = polylines(sketchedGrid(this.board.view.board, area)).map((points) => ({
-      points,
-      width,
-    }));
+    const lines = polylines(sketchedGrid(this.board.view.board, area, this.gridShape)).map(
+      (points) => ({
+        points,
+        width,
+      }),
+    );
     const sketch = pencilSprite(
       lines,
       area,
@@ -208,6 +222,14 @@ export class MapLayer {
     const squareOnScreen = GRID_SIZE * this.board.view.scale;
     const fade = Math.max(0, Math.min(1, (squareOnScreen - 6) / 26));
     this.grid.alpha = this.gridOpacity * fade;
+  }
+
+  private setGridShape(shape: GridShape): void {
+    if (shape !== this.gridShape) {
+      this.gridShape = shape;
+      this.gridScale = 0;
+      this.drawGrid();
+    }
   }
 
   private setGridColor(color: string): void {

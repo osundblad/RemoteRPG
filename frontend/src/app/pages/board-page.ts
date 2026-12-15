@@ -68,6 +68,7 @@ import { BoardActions } from './board/board-actions';
 import { BoardCommands } from './board/board-commands';
 import { BoardPlacing } from './board/board-placing';
 import { BoardObjects } from './board/board-objects';
+import { BoardGrid } from './board/board-grid';
 import { BoardTokens, importableTokens } from './board/board-tokens';
 import { BoardMapFiles } from './board/board-map-files';
 import { BoardFloors } from './board/board-floors';
@@ -155,6 +156,7 @@ interface SheetSource {
     BoardCommands,
     BoardObjects,
     BoardTokens,
+    BoardGrid,
     BoardMapFiles,
     BoardActions,
     BoardPreview,

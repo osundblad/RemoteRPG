@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { hexGridEdges } from '../hex-grid';
 import { GRID_SIZE } from './board-context';
 import {
   edgeSeed,
@@ -131,5 +132,19 @@ describe('sketchedGrid', () => {
         expect(Math.abs(off)).toBeLessThan(0.1 * GRID_SIZE);
       }
     }
+  });
+
+  it('draws a hex grid one side a stroke, near where each side runs', () => {
+    const sides = hexGridEdges('HEX_POINTY', BOARD, area);
+    const ops = sketchedGrid(BOARD, area, 'HEX_POINTY');
+    const moves = ops.filter((op) => op.op === 'move');
+    expect(moves).toHaveLength(sides.length);
+    expect(ops.filter((op) => op.op === 'bcurveTo')).toHaveLength(sides.length);
+    for (let k = 0; k < sides.length; k++) {
+      const [x1, y1] = sides[k];
+      const [sx, sy] = ops[2 * k].data;
+      expect(Math.hypot(sx - x1, sy - y1)).toBeLessThan(4);
+    }
+    expect(sketchedGrid(BOARD, area, 'HEX_POINTY')).toEqual(ops);
   });
 });

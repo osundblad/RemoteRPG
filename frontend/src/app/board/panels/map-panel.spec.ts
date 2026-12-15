@@ -133,12 +133,12 @@ describe('MapPanel', () => {
     };
   }
 
-  it('puts the picture first, as it is what a new map needs first, then the size, the grid, the scale and the hatching', () => {
+  it('puts the picture first, as it is what a new map needs first, then the grid it has, the size, the scale and the hatching', () => {
     const { el } = setup(map());
     expect([...el.querySelectorAll('legend')].map((l) => l.textContent?.trim())).toEqual([
       'Background',
-      'Size',
       'Grid',
+      'Size',
       'Scale',
       'Dyson hatching',
     ]);
@@ -594,12 +594,100 @@ describe('MapPanel', () => {
       fixture.detectChanges();
       expect(choices(el)).toEqual([]);
     });
+
+    it('has no Half on hexes, showing a map on Half as Grid, and hints at Grid while tokens land anywhere', () => {
+      const { fixture, el } = setup(map());
+      const actions = providedBoardActions();
+      actions.gridShape.set('HEX_FLAT');
+      fixture.detectChanges();
+      expect(choices(el).map((c) => c.getAttribute('aria-label'))).toEqual([
+        'Free placement',
+        'Grid',
+      ]);
+      expect(choices(el)[1].closest('label')?.title).toContain('land in the middle of a hex');
+      expect(el.querySelector('fieldset.grid .placement .hint')?.textContent).toContain(
+        'Pick Grid under Token placement to keep them in the hexes.',
+      );
+
+      actions.tokenSnap.set('HALF');
+      fixture.detectChanges();
+      expect(choices(el).map((c) => c.checked)).toEqual([false, true]);
+      expect(el.querySelector('fieldset.grid .placement .hint')).toBeNull();
+      // Picking Free sends it; Half stays the map's for squares again until then.
+      choices(el)[0].click();
+      expect(actions.setTokenSnap).toHaveBeenCalledWith('FREE');
+    });
   });
 
-  it('has an Overlay grid checkbox that follows the map and reports changes', () => {
+  describe('grid shape', () => {
+    const radios = (el: HTMLElement, label: string) => [
+      ...el.querySelectorAll<HTMLInputElement>(
+        `fieldset.grid [aria-label="${label}"] input[type=radio]`,
+      ),
+    ];
+
+    it('comes first in Grid, squares picked on a map that never had hexes', () => {
+      const { el } = setup(map());
+      const shape = el.querySelector('fieldset.grid .shape')!;
+      const placement = el.querySelector('fieldset.grid .placement')!;
+      expect(
+        shape.compareDocumentPosition(placement) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(radios(el, 'Grid shape').map((r) => r.closest('label')?.textContent?.trim())).toEqual([
+        'Squares',
+        'Hexes',
+      ]);
+      expect(radios(el, 'Grid shape').map((r) => r.checked)).toEqual([true, false]);
+      // Which hexes is asked only once there are hexes.
+      expect(radios(el, 'Hex orientation')).toEqual([]);
+    });
+
+    it('turns to hexes with a flat top, and back to squares', () => {
+      const { fixture, el } = setup(map());
+      const actions = providedBoardActions();
+      radios(el, 'Grid shape')[1].click();
+      expect(actions.setGridShape).toHaveBeenLastCalledWith('HEX_FLAT');
+
+      actions.gridShape.set('HEX_POINTY');
+      fixture.detectChanges();
+      expect(radios(el, 'Grid shape').map((r) => r.checked)).toEqual([false, true]);
+      // Hexes again keeps the hexes there are.
+      radios(el, 'Grid shape')[1].click();
+      expect(actions.setGridShape).toHaveBeenCalledTimes(1);
+      radios(el, 'Grid shape')[0].click();
+      expect(actions.setGridShape).toHaveBeenLastCalledWith('SQUARES');
+    });
+
+    it('on hexes asks which way they lie, flat or pointy top, as the picture has them', () => {
+      const { fixture, el } = setup(map());
+      const actions = providedBoardActions();
+      actions.gridShape.set('HEX_FLAT');
+      fixture.detectChanges();
+      const which = radios(el, 'Hex orientation');
+      expect(which.map((r) => r.closest('label')?.textContent?.trim())).toEqual([
+        'Flat top',
+        'Pointy top',
+      ]);
+      expect(which.map((r) => r.closest('label')?.querySelector('app-icon') !== null)).toEqual([
+        true,
+        true,
+      ]);
+      expect(which.map((r) => r.checked)).toEqual([true, false]);
+      expect(el.querySelector('fieldset.grid .shape-note')?.textContent?.trim()).toBe(
+        'Pick the one your picture has.',
+      );
+      which[1].click();
+      expect(actions.setGridShape).toHaveBeenLastCalledWith('HEX_POINTY');
+    });
+  });
+
+  it('has a Show grid lines checkbox that follows the map and reports changes', () => {
     const { fixture, el } = setup(map());
-    const box = el.querySelector('input[type=checkbox]') as HTMLInputElement;
-    expect(el.textContent).toContain('Overlay grid');
+    const box = el.querySelector('fieldset.grid input[type=checkbox]') as HTMLInputElement;
+    expect(box.closest('label')?.textContent?.trim()).toBe('Show grid lines');
+    expect(box.closest('label')?.title).toBe(
+      'Untick when the picture has its own grid; tokens still snap to it.',
+    );
     expect(box.checked).toBe(true);
     const emitted: boolean[] = [];
     providedBoardActions().setGridVisible.mockImplementation((v) => emitted.push(v));

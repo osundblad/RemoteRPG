@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import {
   BoardGrowth,
+  GridShape,
   MapInfo,
   MapState,
   SquareScale,
@@ -33,8 +34,9 @@ import { ImageColorSelector } from '../image-color-selector';
 import { VttImportDialog } from '../vtt-import-dialog';
 import { NoticeService } from '../../ui/notices';
 import { Icon } from '../../ui/icon';
-import { SegmentedControl } from '../../ui/segmented-control';
-import { SNAP_CHOICES } from '../tool-buttons';
+import { SegmentedControl, SegmentOption } from '../../ui/segmented-control';
+import { isHexes } from '../../core/hexes';
+import { HEX_SNAP_CHOICES, SNAP_CHOICES } from '../tool-buttons';
 import { checkedOf, numberOf } from '../../ui/dom-events';
 import { elevationRangeOf, keepsOnTheGround, MAX_ELEVATION } from '../elevation';
 import { lengthText } from '../distances';
@@ -227,6 +229,83 @@ export const MIN_OPACITY_PERCENT = 5;
         </div>
       }
     </fieldset>
+    <fieldset class="grid" [class.off]="!gridOn()">
+      <legend>Grid</legend>
+      <!-- Before the lines' checkbox, which governs only what follows it: a picture with its own grid wants snapping too. -->
+      @if (map()) {
+        <div class="field shape">
+          <app-segmented-control
+            label="Grid shape"
+            [options]="shapeChoices"
+            [value]="shapeKind()"
+            (picked)="pickShape($event)"
+          />
+          @if (hexes()) {
+            <app-segmented-control
+              label="Hex orientation"
+              fitWords
+              [options]="orientationChoices"
+              [value]="actions.gridShape()"
+              (picked)="actions.setGridShape($event)"
+            />
+            <p class="shape-note">Pick the one your picture has.</p>
+          }
+        </div>
+        <div class="field placement">
+          <span>Token placement</span>
+          <app-segmented-control
+            label="Token placement"
+            [options]="placementChoices()"
+            [value]="placementShown()"
+            (picked)="setTokenSnap($event)"
+          />
+          <p class="placement-note">
+            Where everybody's tokens land when let go; they move freely while dragged.
+          </p>
+          @if (hexes() && actions.tokenSnap() === 'FREE') {
+            <p class="hint">
+              Tokens land anywhere. Pick Grid under Token placement to keep them in the hexes.
+            </p>
+          }
+        </div>
+      }
+      <label
+        class="field check"
+        title="Untick when the picture has its own grid; tokens still snap to it."
+      >
+        <input
+          type="checkbox"
+          [checked]="map()?.showGrid ?? true"
+          (change)="actions.setGridVisible(checkedOf($event))"
+        />
+        Show grid lines
+      </label>
+      <label class="field"
+        >Grid opacity: {{ opacityPercent() }}%
+        <input
+          type="range"
+          [min]="minOpacity"
+          max="100"
+          step="1"
+          [value]="opacityPercent()"
+          [disabled]="!gridOn()"
+          (pointerdown)="draggingOpacity = true"
+          (pointerup)="draggingOpacity = false"
+          (input)="onOpacity($event)"
+          (change)="draggingOpacity = false; onOpacity($event)"
+        />
+      </label>
+      <label class="field"
+        >Grid color
+        <app-color-picker
+          name="gridColor"
+          [color]="map()?.gridColor ?? '#ffffff'"
+          [swatches]="settings.gridPaletteColors()"
+          [disabled]="!gridOn()"
+          (colorChange)="actions.setGridColor($event)"
+        />
+      </label>
+    </fieldset>
     <fieldset>
       <legend>Size</legend>
       <div class="size">
@@ -295,57 +374,6 @@ export const MIN_OPACITY_PERCENT = 5;
       (confirmed)="confirmFit()"
       (cancelled)="pendingFit.set(null)"
     />
-    <fieldset class="grid" [class.off]="!gridOn()">
-      <legend>Grid</legend>
-      <!-- Before the overlay's checkbox, which governs only what follows it: a picture with its own grid wants snapping too. -->
-      @if (map()) {
-        <div class="field placement">
-          <span>Token placement</span>
-          <app-segmented-control
-            label="Token placement"
-            [options]="snapChoices"
-            [value]="actions.tokenSnap()"
-            (picked)="setTokenSnap($event)"
-          />
-          <p class="placement-note">
-            Where everybody's tokens land when let go; they move freely while dragged.
-          </p>
-        </div>
-      }
-      <label class="field check">
-        <input
-          type="checkbox"
-          [checked]="map()?.showGrid ?? true"
-          (change)="actions.setGridVisible(checkedOf($event))"
-        />
-        Overlay grid
-      </label>
-      <label class="field"
-        >Grid opacity: {{ opacityPercent() }}%
-        <input
-          type="range"
-          [min]="minOpacity"
-          max="100"
-          step="1"
-          [value]="opacityPercent()"
-          [disabled]="!gridOn()"
-          (pointerdown)="draggingOpacity = true"
-          (pointerup)="draggingOpacity = false"
-          (input)="onOpacity($event)"
-          (change)="draggingOpacity = false; onOpacity($event)"
-        />
-      </label>
-      <label class="field"
-        >Grid color
-        <app-color-picker
-          name="gridColor"
-          [color]="map()?.gridColor ?? '#ffffff'"
-          [swatches]="settings.gridPaletteColors()"
-          [disabled]="!gridOn()"
-          (colorChange)="actions.setGridColor($event)"
-        />
-      </label>
-    </fieldset>
     <fieldset class="scale">
       <legend>Scale</legend>
       <app-square-scale-fields
@@ -558,7 +586,13 @@ export const MIN_OPACITY_PERCENT = 5;
     fieldset.hatching.off label:not(.check) {
       opacity: 0.45;
     }
+    .shape {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+    }
     .hatching-note,
+    .shape-note,
     .placement-note,
     .scale-note,
     .ground-note {
@@ -918,7 +952,65 @@ export class MapPanel {
     }
   }
 
-  protected readonly snapChoices = SNAP_CHOICES;
+  /** Whether the map's grid is hexes. */
+  protected readonly hexes = computed(() => isHexes(this.actions.gridShape()));
+
+  /** The kind of grid picked, squares or hexes, whichever way the hexes lie. */
+  protected readonly shapeKind = computed<'SQUARES' | 'HEXES'>(() =>
+    this.hexes() ? 'HEXES' : 'SQUARES',
+  );
+
+  protected readonly shapeChoices: readonly SegmentOption<'SQUARES' | 'HEXES'>[] = [
+    {
+      value: 'SQUARES',
+      label: 'Squares',
+      text: 'Squares',
+      title: 'Squares: a grid of squares, as on most battle maps',
+    },
+    {
+      value: 'HEXES',
+      label: 'Hexes',
+      text: 'Hexes',
+      title:
+        'Hexes: a grid of hexes, as on overland and many printed maps; tokens land in them, and the ruler and the templates count them',
+    },
+  ];
+
+  protected readonly orientationChoices: readonly SegmentOption<GridShape>[] = [
+    {
+      value: 'HEX_FLAT',
+      label: 'Flat top',
+      text: 'Flat top',
+      icon: 'hex-flat',
+      title: 'Flat top: hexes in columns, a flat side at the top, as on most overland maps',
+    },
+    {
+      value: 'HEX_POINTY',
+      label: 'Pointy top',
+      text: 'Pointy top',
+      icon: 'hex-pointy',
+      title: 'Pointy top: hexes in rows, a corner at the top',
+    },
+  ];
+
+  /** Where tokens may land, in the words of the map's grid: on hexes there is no Half. */
+  protected readonly placementChoices = computed(() =>
+    this.hexes() ? HEX_SNAP_CHOICES : SNAP_CHOICES,
+  );
+
+  /** The placement shown: on hexes a map on Half lands tokens as on Grid, so it shows as Grid. */
+  protected readonly placementShown = computed(() =>
+    this.hexes() && this.actions.tokenSnap() === 'HALF' ? 'GRID' : this.actions.tokenSnap(),
+  );
+
+  /** Makes the grid squares, or hexes (with a flat top until the GM picks the other). */
+  protected pickShape(kind: 'SQUARES' | 'HEXES'): void {
+    if (kind === 'SQUARES') {
+      this.actions.setGridShape('SQUARES');
+    } else if (!this.hexes()) {
+      this.actions.setGridShape('HEX_FLAT');
+    }
+  }
 
   protected readonly maxElevation = MAX_ELEVATION;
   protected readonly keepsOnTheGround = keepsOnTheGround;

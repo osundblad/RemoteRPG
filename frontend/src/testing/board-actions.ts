@@ -1,7 +1,13 @@
 import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Mock, vi } from 'vitest';
-import { CharacterSheet, DEFAULT_SQUARE, SquareScale, TokenSnap } from '../app/core/models';
+import {
+  CharacterSheet,
+  DEFAULT_SQUARE,
+  GridShape,
+  SquareScale,
+  TokenSnap,
+} from '../app/core/models';
 import { ElevationRange } from '../app/board/elevation';
 import { BoardActions } from '../app/pages/board/board-actions';
 
@@ -13,6 +19,7 @@ type Actions = Omit<
   | 'away'
   | 'square'
   | 'tokenSnap'
+  | 'gridShape'
   | 'elevationRange'
   | 'changedSheet'
   | 'editingAreas'
@@ -22,7 +29,7 @@ type Actions = Omit<
 >;
 
 /**
- * BoardActions with every action a mock, and the GM role, who is away, the shown map's square, token placement and room above and below the ground, the latest sheet change, whether the placement areas are
+ * BoardActions with every action a mock, and the GM role, who is away, the shown map's square, token placement, grid shape and room above and below the ground, the latest sheet change, whether the placement areas are
  * being edited, the open sheet windows (and those asked to open their form) and the objects selected as signals a spec sets (selecting objects updates the
  * last).
  */
@@ -31,6 +38,7 @@ export type BoardActionsDouble = { [K in keyof Actions]: Mock<Actions[K]> } & {
   away: WritableSignal<ReadonlySet<string>>;
   square: WritableSignal<SquareScale>;
   tokenSnap: WritableSignal<TokenSnap>;
+  gridShape: WritableSignal<GridShape>;
   elevationRange: WritableSignal<ElevationRange>;
   selectedObjectIds: WritableSignal<ReadonlySet<string>>;
   changedSheet: WritableSignal<CharacterSheet | null>;
@@ -81,6 +89,7 @@ export function boardActionsDouble(): BoardActionsDouble {
     setHatchingColor: vi.fn(),
     setScale: vi.fn(),
     setTokenSnap: vi.fn(),
+    setGridShape: vi.fn(),
     setElevationLimits: vi.fn(),
     setGridColor: vi.fn(),
     setGridOpacity: vi.fn(),
@@ -152,6 +161,7 @@ export function boardActionsDouble(): BoardActionsDouble {
     away: signal<ReadonlySet<string>>(new Set()),
     square: signal(DEFAULT_SQUARE),
     tokenSnap: signal<TokenSnap>('FREE'),
+    gridShape: signal<GridShape>('SQUARES'),
     elevationRange: signal<ElevationRange>({ deepest: 0, highest: 0 }),
     selectedObjectIds,
     changedSheet: signal<CharacterSheet | null>(null),

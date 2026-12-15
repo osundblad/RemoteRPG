@@ -18,6 +18,7 @@ import {
   BoardGrowth,
   CharacterSheet,
   ElevationLimits,
+  GridShape,
   ImageInfo,
   ImageUrlBuilder,
   MapObject,
@@ -40,6 +41,7 @@ import {
 } from '../../core/models';
 import { BoardPlacing } from './board-placing';
 import { BoardObjects } from './board-objects';
+import { BoardGrid } from './board-grid';
 import { BoardTokens } from './board-tokens';
 import { BoardMapFiles } from './board-map-files';
 import { BoardSelection } from './board-selection';
@@ -70,6 +72,7 @@ export class BoardActions {
   private readonly placing = inject(BoardPlacing);
   private readonly objects = inject(BoardObjects);
   private readonly tokens = inject(BoardTokens);
+  private readonly grid = inject(BoardGrid);
   private readonly mapFiles = inject(BoardMapFiles);
   private readonly selection = inject(BoardSelection);
   private readonly view = lazyBoardView();
@@ -202,6 +205,13 @@ export class BoardActions {
   /** How long a square of the shown map is, for a map of another scale; null for the campaign's. */
   setScale(scale: SquareScale | null): void {
     this.mapCommands.setScale(scale);
+  }
+
+  /**
+   * GM: makes the shown map's grid squares or hexes, for everybody; the PCs/NPCs it moves are told of, with Undo.
+   */
+  setGridShape(shape: GridShape): void {
+    this.grid.setShape(shape);
   }
 
   /** Where tokens may be put down on the shown map, for everybody. */
@@ -580,6 +590,8 @@ export class BoardActions {
   readonly tokenSnap: Signal<TokenSnap> = computed(() =>
     tokenSnapOf(this.store.activeMap(), this.store.board()?.settings),
   );
+  /** Whether the shown map's grid is squares or hexes: the Map panel's Grid shows it. */
+  readonly gridShape: Signal<GridShape> = this.grid.shape;
   /** How far above and below the ground the shown map lets its PCs/NPCs go: the editor and the Map panel show it. */
   readonly elevationRange: Signal<ElevationRange> = computed(
     () => elevationRangeOf(this.store.activeMap()),
