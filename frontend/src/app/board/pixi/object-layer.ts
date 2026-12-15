@@ -9,6 +9,7 @@ import {
   Sprite,
   Texture,
 } from 'pixi.js';
+import { isHexes, nearestHexPoint } from '../../core/hexes';
 import { MapObject } from '../../core/models';
 import { iconSvg } from '../../ui/icons';
 import { FogMask } from '../fog-mask';
@@ -428,7 +429,11 @@ export class ObjectLayer {
     const { view: boardView, callbacks } = this.board;
     const pointer = boardView.toBoard(screen);
     let target = { x: pointer.x + drag.offset.x, y: pointer.y + drag.offset.y };
-    if (snap) {
+    const shape = this.board.viewer.gridShape;
+    if (snap && isHexes(shape)) {
+      // On hexes: in the middle of a hex, on a corner or on a side's middle.
+      target = nearestHexPoint(shape, target.x, target.y);
+    } else if (snap) {
       const { width, height, rotation, round } = view.object;
       target = round
         ? snapToHalfSquares(target.x, target.y, GRID_SIZE)
