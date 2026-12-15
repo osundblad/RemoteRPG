@@ -1054,6 +1054,25 @@ describe('MapPanel', () => {
       expect(squares(el).value).toBe('60'); // 2800 px × 1.5 / 70 px per square
     });
 
+    it('on a hex map counts the picture in hexes across, middle to middle, and scales it to a count typed', () => {
+      providedBoardActions().pictureSize.mockReturnValue({ width: 2800, height: 2000 });
+      const { fixture, el, type } = setup(withPicture(1.5));
+      providedBoardActions().gridShape.set('HEX_FLAT');
+      fixture.detectChanges();
+      const hexes = el.querySelector(
+        'input[aria-label="Image width in hexes"]',
+      ) as HTMLInputElement;
+      // Flat-top hexes stand a row's height apart across: 4200 px / 60.62 px.
+      expect(hexes.value).toBe('69.28');
+      expect(hexes.title).toContain('Line up the grid...');
+      const emitted: number[] = [];
+      providedBoardActions().setImageScale.mockImplementation((s) => emitted.push(s));
+
+      hexes.dispatchEvent(new Event('focus'));
+      type(hexes, '40');
+      expect(emitted).toEqual([0.866]);
+    });
+
     it('scales the picture to the width typed in squares', () => {
       // The picture has loaded by the time the panel shows.
       providedBoardActions().pictureSize.mockReturnValue({ width: 2800, height: 2000 });

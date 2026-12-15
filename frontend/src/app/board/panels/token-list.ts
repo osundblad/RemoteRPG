@@ -1230,7 +1230,9 @@ export class TokenList {
       resources: token.resources ?? [],
       label: token.label,
       owner: controllerName(token, this.participants()),
-      height: elevationDescription(elevationOf(token), this.actions.square()) ?? '',
+      height:
+        elevationDescription(elevationOf(token), this.actions.square(), this.actions.gridShape()) ??
+        '',
       light: this.dark() ? (lightState(token.light, this.timeNow()) ?? '') : '',
       description: token.description,
       anchor: hover.anchor,

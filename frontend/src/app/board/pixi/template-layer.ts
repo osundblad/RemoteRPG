@@ -370,7 +370,11 @@ export class TemplateLayer {
         name: view.name,
         eye: eyeOf(mine, view, context.gm),
         detail: [
-          riseText(lineOfFireRise(template, caught.target), context.square),
+          riseText(
+            lineOfFireRise(template, caught.target),
+            context.square,
+            context.rules.shape ?? 'SQUARES',
+          ),
           lineOfFireText(caught, crossings.length, context.gm),
         ]
           .filter(Boolean)

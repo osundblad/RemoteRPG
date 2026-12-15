@@ -287,7 +287,7 @@ export class MeasureLayer {
     view.plate.update(distanceLabel(squares, context.square, context.shape), {
       name: view.name,
       eye: eyeOf(key === MY_MEASURE, view, context.private),
-      detail: riseText(rise, context.square) ?? '',
+      detail: riseText(rise, context.square, context.shape) ?? '',
     });
     // Beyond the end, on the side the line goes, so it covers neither the line nor where it points.
     const dx = b.x - a.x;

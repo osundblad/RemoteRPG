@@ -48,6 +48,7 @@ import { Icon } from '../../ui/icon';
 import { sheetFromYaml } from '../../core/sheet-yaml';
 import { SettingsService } from '../../core/settings.service';
 import { BoardActions } from '../../pages/board/board-actions';
+import { isHexes } from '../../core/hexes';
 import { ImageColorSelector } from '../image-color-selector';
 import { lengthText } from '../distances';
 import { tokenSizeChoices } from '../token-size-choices';
@@ -335,9 +336,9 @@ export interface NewTokenStart {
             />
           </label>
         }
-        <div class="field" title="How many squares across each token added is">
+        <div class="field" [title]="'How many ' + cells() + ' across each token added is'">
           <span
-            >Size (squares)
+            >Size ({{ cells() }})
             @if (lengthText(size(), actions.square()); as length) {
               <span class="length">· {{ length }}</span>
             }
@@ -781,7 +782,13 @@ export class AddTokenPanel {
     computation: () => 1,
   });
   /** The sizes to pick from, with how wide each is on this map. */
-  protected readonly sizeChoices = computed(() => tokenSizeChoices(this.actions.square()));
+  protected readonly sizeChoices = computed(() =>
+    tokenSizeChoices(this.actions.square(), this.actions.gridShape()),
+  );
+  /** What sizes are counted in: squares, or hexes on a hex map. */
+  protected readonly cells = computed(() =>
+    isHexes(this.actions.gridShape()) ? 'hexes' : 'squares',
+  );
   protected readonly lengthText = lengthText;
 
   /** A new picture to upload, or an existing token image to reuse; only one is kept at a time (GM only). */

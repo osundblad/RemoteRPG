@@ -1,8 +1,17 @@
-import { afterNextRender, Component, ElementRef, inject, input, output } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  ElementRef,
+  inject,
+  input,
+  output,
+  computed,
+} from '@angular/core';
 import { MapObject, MAX_VISION_RADIUS, UpdateObjectCommand } from '../../../core/models';
 import { lengthText } from '../../distances';
 import { readNumberField } from '../../../core/number-field';
 import { BoardActions } from '../../../pages/board/board-actions';
+import { isHexes } from '../../../core/hexes';
 import { ImageColorSelector } from '../../image-color-selector';
 import { LightFields } from '../../light-fields';
 import { ImageSelector } from '../../image-selector';
@@ -220,6 +229,7 @@ export function objectCommand(
           title="On a dark map it lights what is around it, also while the object is hidden"
           [light]="o.light ?? null"
           [square]="actions.square()"
+          [hexes]="hexes()"
           (lightChange)="actions.updateObject(command(o, { light: $event }))"
         />
       }
@@ -250,6 +260,8 @@ export class ObjectEditor {
 
   /** Changes, turns and pictures the object, and searches the object images for reusing an existing picture. */
   protected readonly actions = inject(BoardActions);
+  /** Whether the shown map has hexes, which lengths are counted in. */
+  protected readonly hexes = computed(() => isHexes(this.actions.gridShape()));
   protected readonly lengthText = lengthText;
 
   protected readonly maxVision = MAX_VISION_RADIUS;

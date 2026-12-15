@@ -16,6 +16,21 @@ describe('tokenSizeChoices', () => {
     );
   });
 
+  it.each(['HEX_FLAT', 'HEX_POINTY'] as const)(
+    'on %s maps tells how many hexes each size takes: 1, 3, 7 or 12',
+    (shape) => {
+      const choices = tokenSizeChoices({ size: 1.5, unit: 'm' }, shape);
+      expect(choices.map((c) => c.label)).toEqual([
+        '½ hex',
+        '1 hex',
+        '3 hexes',
+        '7 hexes',
+        '12 hexes',
+      ]);
+      expect(choices[2].title).toBe('3 hexes · 3 m across');
+    },
+  );
+
   it('says only the squares when the squares have no unit', () => {
     expect(tokenSizeChoices({ size: 1, unit: '' })[3].title).toBe('3 × 3 squares');
   });

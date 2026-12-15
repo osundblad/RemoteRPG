@@ -309,7 +309,8 @@ export class TokenLayer {
   /** Writes how high a token is under its name, in the map's unit, tinted up or down; nothing on the ground. */
   private showHeight(view: TokenView): void {
     const elevation = elevationOf(view.token);
-    const text = (this.square && elevationMark(elevation, this.square)) ?? '';
+    const text =
+      (this.square && elevationMark(elevation, this.square, this.board.viewer.gridShape)) ?? '';
     if (view.height.text !== text) {
       view.height.text = text;
       view.height.style.fill = elevation < 0 ? BELOW_COLOR : ABOVE_COLOR;

@@ -1,5 +1,6 @@
 import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
-import { MapExportOptions, MapFileFormat } from '../core/models';
+import { isHexes } from '../core/hexes';
+import { GridShape, MapExportOptions, MapFileFormat } from '../core/models';
 import { checkedOf } from '../ui/dom-events';
 import { Modal, ModalActions } from '../ui/modal';
 import { boardSquares, pictureResolutions } from './map-picture';
@@ -39,6 +40,9 @@ import { boardSquares, pictureResolutions } from './map-picture';
           of the picture. Not in the file: tokens, notes, darkness, and which doors are secret or
           open.
         </p>
+        @if (hexes()) {
+          <p class="hint">Hex maps are written as squares; the format has no hexes.</p>
+        }
         <label class="field check">
           <input
             type="checkbox"
@@ -96,7 +100,14 @@ import { boardSquares, pictureResolutions } from './map-picture';
   `,
 })
 export class MapExportDialog {
-  readonly map = input.required<{ name: string; worldWidth: number; worldHeight: number }>();
+  readonly map = input.required<{
+    name: string;
+    worldWidth: number;
+    worldHeight: number;
+    gridShape?: GridShape | null;
+  }>();
+  /** Whether the map has hexes, which the Universal VTT format cannot hold. */
+  protected readonly hexes = computed(() => isHexes(this.map().gridShape));
 
   readonly confirmed = output<MapExportOptions>();
   readonly cancelled = output<void>();

@@ -169,6 +169,23 @@ export const WALL_PART_ERASER: ToolButton = {
   hint: 'click a stretch between crossing walls, or drag over the parts to erase; Alt for half squares, Shift for whole walls.',
 };
 
+/** The words of the tips that tell of half squares, and what they say on a hex map. */
+const HEX_PHRASES: readonly (readonly [string, string])[] = [
+  ['(by half squares; hold Alt to move freely)', '(by whole hexes; hold Alt to move freely)'],
+  ['(hold Alt to erase whole half squares)', '(hold Alt to erase whole halves of hex sides)'],
+  ['Alt for half squares', 'Alt for halves of hex sides'],
+];
+
+/**
+ * A tool as a hex map has it: its tips tell of whole hexes and hex sides where they tell of half squares, as selected
+ * walls and drawings move by whole hexes there and the part eraser's Alt takes half a hex side at a time.
+ */
+export function onHexes(button: ToolButton): ToolButton {
+  const words = (text: string) =>
+    HEX_PHRASES.reduce((said, [squares, hexes]) => said.replace(squares, hexes), text);
+  return { ...button, title: words(button.title), hint: words(button.hint) };
+}
+
 /** The tools that lay floors, and the one that edits them. */
 export const FLOOR_BUTTONS: readonly ToolButton[] = [
   {

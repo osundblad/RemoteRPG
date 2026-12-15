@@ -51,6 +51,14 @@ describe('LightFields', () => {
     expect(label()).toBe('Reaches (squares)');
   });
 
+  it('counts the reach in hexes on a hex map', () => {
+    const { fixture, el } = setup(torch);
+    expect(el.textContent).toContain('Reaches (squares)');
+    fixture.componentRef.setInput('hexes', true);
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Reaches (hexes)');
+  });
+
   it('is put away', () => {
     const { input, changes } = setup(torch);
     input('light').click();

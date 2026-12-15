@@ -1,3 +1,5 @@
+import { isHexes } from '../core/hexes';
+import type { GridShape } from '../core/models';
 import { SquareScale } from '../core/models/distances';
 import { lengthText, squaresText } from './distances';
 
@@ -13,42 +15,58 @@ export function elevationOf(token: { elevation?: number | null }): number {
   return token.elevation ?? 0;
 }
 
-/** How long a number of squares is: "40 ft", or "8 squares" when the scale has no unit. */
-function lengthOf(squares: number, scale: SquareScale): string {
-  return lengthText(squares, scale) ?? squaresText(squares);
+/** How long a number of squares is: "40 ft", or "8 squares" ("8 hexes" on a hex map) when the scale has no unit. */
+function lengthOf(squares: number, scale: SquareScale, shape: GridShape): string {
+  return lengthText(squares, scale) ?? squaresText(squares, shape);
 }
 
 /** What shows under a PC/NPC's name when it is off the ground: "↑ 40 ft", "↓ 3 m", "↑ 8 squares"; null on it. */
-export function elevationMark(squares: number, scale: SquareScale): string | null {
+export function elevationMark(
+  squares: number,
+  scale: SquareScale,
+  shape: GridShape = 'SQUARES',
+): string | null {
   if (!squares) {
     return null;
   }
-  return `${squares > 0 ? '↑' : '↓'} ${lengthOf(Math.abs(squares), scale)}`;
+  return `${squares > 0 ? '↑' : '↓'} ${lengthOf(Math.abs(squares), scale, shape)}`;
 }
 
 /**
  * How high a PC/NPC is, in words: "40 ft above the ground (8 squares)", "3 m below the ground (2 squares)", "8 squares
- * above the ground" when the scale has no unit; null on the ground.
+ * above the ground" when the scale has no unit; null on the ground. On a hex map only the length, "40 ft above the
+ * ground", as hexes are no measure of height ("8 hexes above the ground" without a unit).
  */
-export function elevationDescription(squares: number, scale: SquareScale): string | null {
+export function elevationDescription(
+  squares: number,
+  scale: SquareScale,
+  shape: GridShape = 'SQUARES',
+): string | null {
   if (!squares) {
     return null;
   }
   const amount = Math.abs(squares);
   const where = squares > 0 ? 'above the ground' : 'below the ground';
   const length = lengthText(amount, scale);
-  return length ? `${length} ${where} (${squaresText(amount)})` : `${squaresText(amount)} ${where}`;
+  if (!length) {
+    return `${squaresText(amount, shape)} ${where}`;
+  }
+  return isHexes(shape) ? `${length} ${where}` : `${length} ${where} (${squaresText(amount)})`;
 }
 
 /**
  * A measure's plate line when its end is higher or lower than its start: "40 ft higher", "10 ft lower", "8 squares
  * higher"; null when both are as high.
  */
-export function riseText(rise: number, scale: SquareScale): string | null {
+export function riseText(
+  rise: number,
+  scale: SquareScale,
+  shape: GridShape = 'SQUARES',
+): string | null {
   if (!rise) {
     return null;
   }
-  return `${lengthOf(Math.abs(rise), scale)} ${rise > 0 ? 'higher' : 'lower'}`;
+  return `${lengthOf(Math.abs(rise), scale, shape)} ${rise > 0 ? 'higher' : 'lower'}`;
 }
 
 /**
@@ -119,20 +137,20 @@ export function steppedElevation(
 
 /**
  * The map's range in words, for tips: "on the ground only", "up to 4 squares above the ground", "down to 10 squares
- * below the ground", "from 10 squares below to 4 above the ground".
+ * below the ground", "from 10 squares below to 4 above the ground"; in hexes on a hex map.
  */
-export function rangeText(range: ElevationRange): string {
+export function rangeText(range: ElevationRange, shape: GridShape = 'SQUARES'): string {
   const { deepest, highest } = range;
   if (keepsOnTheGround(range)) {
     return 'on the ground only';
   }
   if (!deepest) {
-    return `up to ${squaresText(highest)} above the ground`;
+    return `up to ${squaresText(highest, shape)} above the ground`;
   }
   if (!highest) {
-    return `down to ${squaresText(deepest)} below the ground`;
+    return `down to ${squaresText(deepest, shape)} below the ground`;
   }
-  return `from ${squaresText(deepest)} below to ${highest} above the ground`;
+  return `from ${squaresText(deepest, shape)} below to ${highest} above the ground`;
 }
 
 /** How many whole squares tall a PC/NPC is: as tall as it is wide, one of ½ a square as one. */
