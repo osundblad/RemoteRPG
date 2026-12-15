@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import usage from '../../../../USAGE.md' with { loader: 'text' };
 import { provideBoardStore } from '../../testing/board-store';
 import { routes } from '../app.routes';
+import { GUIDES, guideHref } from './guides/guide-list';
 import { HelpPage } from './help-page';
 import { headingSlug, helpGuide, sectionHref, usageHtml } from './markdown-guide';
 
@@ -211,8 +212,13 @@ describe('the user guide', () => {
 
   it('links only to sections it has, and to the step-by-step guides', () => {
     const all = [...doc.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')];
-    const guides = all.filter((link) => link.getAttribute('href') === '#/guide');
-    expect(guides.length).toBe(1);
+    const guides = all.filter((link) => link.getAttribute('href')!.startsWith('#/guide'));
+    expect(guides.filter((link) => link.getAttribute('href') === '#/guide').length).toBe(1);
+    // A guide linked by itself is a written one.
+    const written = GUIDES.filter((g) => g.markdown).map((g) => guideHref(g.id));
+    for (const link of guides.filter((l) => l.getAttribute('href') !== '#/guide')) {
+      expect(written).toContain(link.getAttribute('href'));
+    }
     const links = all.filter((link) => !guides.includes(link));
     expect(links.length).toBeGreaterThan(30);
     for (const link of links) {

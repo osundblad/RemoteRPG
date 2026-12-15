@@ -1629,7 +1629,7 @@ middle of a square, a token under the pointer counting from the square it stands
 token between squares (on **Half** grid) counts from the one of them nearest the other end. A token of more than a
 square counts from the one of its squares nearest the other end (between two such, from the nearest two: side by side
 is one square). Before you press, a dot shows where the measure would start, or a ring round a token of more than a
-square. Hold **Alt** to measure freely. There are no waypoints: a measure is a straight
+square. Hold **Alt** to measure freely. On a [hex map](#hex-maps) it counts steps from hex to hex. There are no waypoints: a measure is a straight
 line.
 
 **Up and down.** A measure to or from a PC or NPC [above or below the ground](#the-pcnpc-panel) counts its height too: the
@@ -1665,7 +1665,7 @@ the squares, such as **Vision (squares) · 9 m**.
 
 The second row of the Play section places a template: first the **Line of fire**, for a shot, then an area a spell or a
 dragon's breath covers: **Circle**, **Cone**, **Square** and **Line area (lightning bolt)**. Take one and drag, as with
-the ruler:
+the ruler (on a [hex map](#hex-maps) they catch hexes, and there is no Square):
 
 - **Line of fire**: a thin line from the shooter to the target, to see whether a missile can reach a PC or NPC and who
   is in the way. Pressed on a PC or NPC, it starts at the token's middle; let go of on another, it ends at that one's
@@ -1738,7 +1738,8 @@ default, as most grid games count: D&D 5e, Dragonbane), **1,2,1 ...** (every oth
 and Pathfinder) or **exact** (as far as it really is, about 1.4 squares a step). **Cones** says how wide a cone
 [area template](#area-templates) is at its tip: **15°**, **30°**, **45°**, **53°** (as wide as it is long, the
 default: D&D 5e), **60°** or **90°** (a quarter of a circle: D&D 3.5, Pathfinder); with **1,2,1 ...** diagonals and
-53° cones, a hint says that those games use 90°.
+53° cones, a hint says that those games use 90°. On [hex maps](#hex-maps) there are no diagonal steps, so
+Diagonals counts only heights there, and 60° cones fit hexes best.
 **Save** saves them for everybody. A map of another scale, a land or a ship's deck, can have its own square under **Scale** in the Map panel.
 
 Vision and light stay stored in squares, so changing the distances changes how far nobody sees. The bundled systems
@@ -2033,11 +2034,12 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   (hidden objects, roofs and drawings as you choose), walls, doors, windows, and objects that block the view as
   obstacles (also hidden ones that show nothing, as those of an imported file), and the lights that are lit. The format has no objects, tokens or notes, no darkness, and no secret doors (one not yet found becomes a wall); it does not
   tell open doors from closed ones, and a window in it can always be looked through. More pixels per square give a sharper, larger file.
-- **Grid:** the **Grid** group under **Map** holds **Token placement**, the **Overlay grid** checkbox, **Grid opacity** and
-  **Grid color**. **Token placement** (Free, Half or Grid) says where everybody's tokens land on this map when let go, as
-  under Move a token in the table above; it works whether the overlay grid shows or not, as a picture with its own grid
-  wants snapping too. The rest are greyed out while Overlay grid is unticked. The **Overlay grid** checkbox (GM only) shows or hides the square grid over the picture, for the
-  GM and the players, per map. It is on by default. Hide it when the picture already has its own grid. **Grid color**
+- **Grid:** the **Grid** group under **Map**, above **Size**, starts with the grid's shape, **Squares** or **Hexes**,
+  and for hexes **Flat top** or **Pointy top**: pick the one your picture has (see [Hex maps](#hex-maps)). Under it
+  are **Token placement**, the **Show grid lines** checkbox, **Grid opacity** and **Grid color**. **Token placement** (Free, Half or Grid) says where everybody's tokens land on this map when let go, as
+  under Move a token in the table above; it works whether the grid lines show or not, as a picture with its own grid
+  wants snapping too. The rest are greyed out while Show grid lines is unticked. The **Show grid lines** checkbox (GM only) shows or hides the grid's lines over the picture, for the
+  GM and the players, per map. It is on by default. Untick it when the picture already has its own grid; tokens still snap to it. **Grid color**
   sets the color of the lines (white by default); pick one that stands out on your picture. The five colors offered
   in its picker are the **Grid palette** on the **Maps** tab of the settings page.
   **Grid opacity** is a slider (5-100%, 50% by default, per map) that makes the lines fainter or stronger. On top of
@@ -2070,19 +2072,28 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   plain wall to them, and the room behind it is rock until they find it and look in. It fades out when zoomed far
   out, as the grid does, and is drawn a part at a time on a large map.
 - **Image scale:** under **Map** (GM only, once the map has a picture) a slider scales the picture from 10% to 400% of its natural size, with a
-  reset icon at the end of its label, so the picture's own squares can be lined up with the overlay grid (70 pixels per
+  reset icon at the end of its label, so the picture's own squares can be lined up with the grid (70 pixels per
   square at 100%). The **Exact scale** field next to it takes the scale in 0.01% steps. The **Squares** field shows
   how many squares wide the picture is at the current scale; type the number of squares the picture should cover and
-  the scale follows (70 × squares ÷ the picture's width in pixels). The picture grows or shrinks from its own top-left corner, everybody sees
+  the scale follows (70 × squares ÷ the picture's width in pixels). On a hex map it is **Hexes**: how many hexes
+  across, counted from middle to middle. The picture grows or shrinks from its own top-left corner, everybody sees
   the change live, and the board size, tokens and fog stay as they are. Uploading a new picture resets the scale to
   100%.
 - **Image position:** the **X** and **Y** fields under **Offset (px)** in **Map** (GM only) move the picture on the board, in
   pixels from the board's original top-left corner (negative values move it up or left; 70 pixels is one square).
   The position does not change when the board grows up or left. The reset icon after the **X** and
-  **Y** fields puts it back at the original corner. Together with the scale this lets you put the picture's own squares exactly on the overlay grid.
+  **Y** fields puts it back at the original corner. Together with the scale this lets you put the picture's own squares exactly on the grid.
   Anything of the picture outside the board is cut off at its edge, so enlarge the board with **Set size** if you
   need more room.
-- **Board size:** every map has its own board size, 30 x 20 squares to begin with. In the **Size** box under **Map**, the GM enters **Width** and **Height** in squares (up to 200) and presses **Set size**. This works with or
+- **Line up the grid...:** under **Offset** (GM only, once the map has a picture) sets the scale and the position for
+  you, for a picture with squares or hexes of its own. Click the middle of a square (or hex) of the picture near an
+  edge, then the middle of one far away along a straight line of them (a row or a column of squares; for hexes, a line
+  through their sides), and say how many apart they are; a guess at the present scale is filled in. The picture is
+  scaled around the first click and moved so that click lies on the middle of the nearest square or hex of the map,
+  and a notice says the new scale, with **Undo**, which puts the scale and the position back. A second click too near
+  the first, or off a straight line, is asked for again. **Cancel**, Escape, another tool or another map stops it. On
+  a picture whose squares or hexes are slightly squashed (some scans), line up along the longer side.
+- **Board size:** every map has its own board size, 30 x 20 squares to begin with. In the **Size** box under **Map**, the GM enters **Width** and **Height** in squares (up to 200; on a [hex map](#hex-maps) in hexes, one cut off at the edge counting) and presses **Set size**. This works with or
   without a picture, so you can have a large empty grid. **Set size** can only grow the board. The 3 x 3 grid of
   buttons above it (**Keep in place**) picks the part of the board that stays in place: with the center (the default) it grows the same
   on all sides, with the top left the board grows right and down, with the bottom right it grows up and left, and so
@@ -2106,6 +2117,41 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   board, tinted and labelled. Drag one to move it, or a corner to resize it; they snap to the squares and are saved as
   you go. **Reset** puts an area back where it started. **Done**, Escape, or leaving the Map section hides them
   again. Only the GM ever sees them. Campaign downloads keep each map's areas.
+
+### Hex maps
+
+A map's grid can be hexes instead of squares: pick **Hexes** in the **Grid** group under **Map** (GM only), then
+**Flat top** (hexes in columns, a flat side at the top, as on most overland maps; the default) or **Pointy top**
+(hexes in rows, a corner at the top): the one your picture has. A hex is as wide across its flat sides as a square,
+so every length keeps its meaning. On a hex map, read hexes wherever this help says squares. What differs:
+
+- **Switching the grid:** under **Grid** placement the PCs and NPCs move to the nearest free hex (or square) in the
+  same change, big ones onto the points where three hexes meet, never onto one another; a notice says how many moved,
+  with **Undo**, which puts the grid and them back. Under **Free** nothing moves. Walls, objects and drawings never
+  move. Map files and campaign archives keep the grid.
+- **Token placement:** **Free** or **Grid**. Grid puts a token in the middle of a hex, one of 2 or 4 where three hexes
+  meet. **Half** is not offered; a map on Half acts as Grid. On Free a line in the panel says how to keep the tokens in
+  the hexes, and Alt while dragging lands a token in a hex. Placement areas put new PCs and NPCs in the middles of free
+  hexes.
+- **Sizes:** a token takes 1 hex (sizes ½ and 1), 3 (size 2), 7 (size 3) or 12 (size 4). In the fog of war a token
+  is seen when the middle of any of its hexes is.
+- **Measuring:** the Ruler and dragged PCs and NPCs count the steps from hex to hex, from middle to middle
+  (**6 m** with **4 hexes**). There are no diagonal steps, so the campaign's **Diagonals** counts only heights there.
+  Heights show only their length (**40 ft above the ground**).
+- **Area templates:** the hexes caught are marked. A circle catches the hexes the Ruler counts within its radius;
+  cones and lines the hexes at least half covered. There is no Square template, and 60° cones fit hexes best
+  (**Cones** under [Distances](#distances-gm)). Templates start in the middle or on a corner of a hex (Alt:
+  anywhere); a cone or line started in the middle of a hex starts at its edge, leaving that hex out. The Line of fire
+  ends in the middles of hexes.
+- **Walls, floors and grid lines** snap to the corners of the hexes and the middles of their sides. Selected walls and
+  drawings move and paste by whole hexes and turn by 60° with Shift; an object dragged with Alt lands in the middle of
+  a hex, on a corner or on a side's middle; the part eraser's Alt takes half a hex side at a time.
+- **Size** counts the hexes the board shows, one cut off at the edge counting.
+- **The hand-drawn picture** draws a pencil hex grid.
+- **dd2vtt:** an import keeps the map's hexes (the file's grid is squares); an export writes the map as squares, as
+  the format has no hexes.
+- **Lining up a picture:** **Line up the grid...** under the picture's **Offset** fits the board's hexes to the
+  picture's; the guide [Use a hex map picture](#/guide/hex-map-picture) walks through it.
 
 ## Rejoining
 

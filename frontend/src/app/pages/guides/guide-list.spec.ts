@@ -83,12 +83,13 @@ describe('the list of guides', () => {
     expect(childrenOf(null, 'player').map((g) => g.id)).toEqual(['join-and-play']);
   });
 
-  it('has the first three and Dyson hatching written, the second one where a game can be played', () => {
+  it('has the first three, Dyson hatching and the hex map picture written, the second one where a game can be played', () => {
     expect(written.map((g) => g.id)).toEqual([
       'start-a-game',
       'first-game',
       'drawing',
       'dyson-hatching',
+      'hex-map-picture',
     ]);
     expect(guideById('first-game')?.milestone).toBe('You can play now');
   });
@@ -102,12 +103,14 @@ describe('the list of guides', () => {
     // The guides between are still to come: Draw on the map leads on to Dyson hatching.
     expect(nextOf('drawing')?.id).toBe('dyson-hatching');
     expect(previousOf('dyson-hatching')?.id).toBe('drawing');
-    expect(nextOf('dyson-hatching')).toBeUndefined();
+    expect(nextOf('dyson-hatching')?.id).toBe('hex-map-picture');
+    expect(previousOf('hex-map-picture')?.id).toBe('dyson-hatching');
+    expect(nextOf('hex-map-picture')).toBeUndefined();
     expect(nextOf('no-such-guide')).toBeUndefined();
   });
 
   it('says where a guide is in the order, and nothing for one outside it', () => {
-    expect(stepOf('first-game')).toBe('Step 2 of 18');
+    expect(stepOf('first-game')).toBe('Step 2 of 19');
     expect(stepOf('join-and-play')).toBeNull();
     expect(stepOf('no-such-guide')).toBeNull();
   });
