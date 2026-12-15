@@ -43,6 +43,13 @@ class ManagementPortHttpTests {
         assertThat(get(managementPort, "/actuator/health").statusCode()).isEqualTo(200);
     }
 
+    /** Which build runs is for approved users only (see AppBuild): "info", which would tell it, is shown nowhere. */
+    @Test
+    void notEvenTheManagementPortTellsWhichBuildRuns() throws Exception {
+        assertThat(get(managementPort, "/actuator/info").statusCode()).isEqualTo(404);
+        assertThat(get(port, "/actuator/info").statusCode()).isEqualTo(404);
+    }
+
     @Test
     void thePortCaddyForwardsToHasNoManagementEndpoints() throws Exception {
         assertThat(get(port, "/actuator/connections").statusCode()).isEqualTo(404);
