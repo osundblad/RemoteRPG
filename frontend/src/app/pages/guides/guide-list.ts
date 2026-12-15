@@ -2,6 +2,7 @@
 import drawing from '../../../../../guides/drawing.md' with { loader: 'text' };
 import dysonHatching from '../../../../../guides/dyson-hatching.md' with { loader: 'text' };
 import firstGame from '../../../../../guides/first-game.md' with { loader: 'text' };
+import hexMapPicture from '../../../../../guides/hex-map-picture.md' with { loader: 'text' };
 import startAGame from '../../../../../guides/start-a-game.md' with { loader: 'text' };
 import { LinkResolver } from '../markdown-guide';
 
@@ -51,6 +52,7 @@ export const GUIDES: readonly GuideEntry[] = [
   guide('dyson-hatching', 'Dyson hatching', 'walls-and-fog', 16, dysonHatching),
   guide('people-and-roles', 'Co-GMs, players and guests', 'start-a-game', 17),
   guide('campaign-files', 'Save and share a campaign', 'start-a-game', 18),
+  guide('hex-map-picture', 'Use a hex map picture', 'first-game', 19, hexMapPicture),
   { ...guide('join-and-play', 'Join a game and play', null, null), track: 'player' },
 ];
 

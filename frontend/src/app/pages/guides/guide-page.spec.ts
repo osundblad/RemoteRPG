@@ -33,7 +33,7 @@ describe('GuidePage', () => {
   it('shows the guide, its place in the order and the guide to follow before it', () => {
     const root = open('first-game');
     expect(root.querySelector('h1')?.textContent).toBe('Tokens and a background');
-    expect(root.querySelector('.trail')?.textContent).toContain('Step 2 of 18');
+    expect(root.querySelector('.trail')?.textContent).toContain('Step 2 of 19');
     expect(links(root.querySelector('.trail'))).toEqual([['All step-by-step guides', '#/guide']]);
     expect(links(root.querySelector('.before'))).toEqual([
       ['Start a game and invite your players', '#/guide/start-a-game'],
@@ -62,7 +62,10 @@ describe('GuidePage', () => {
       'Put objects on the map (to come)',
       'Walls, doors and fog of war (to come)',
     ]);
-    expect(links(after)).toEqual([['Draw on the map', '#/guide/drawing']]);
+    expect(links(after)).toEqual([
+      ['Draw on the map', '#/guide/drawing'],
+      ['Use a hex map picture', '#/guide/hex-map-picture'],
+    ]);
   });
 
   it('links to the written guides before and after it', () => {
@@ -89,7 +92,7 @@ describe('GuidePage', () => {
     expect(root.querySelector('h1')?.textContent).toBe('Put objects on the map');
     expect(root.textContent).toContain('This guide is still to come.');
     expect(root.querySelector('article')).toBeNull();
-    expect(root.querySelector('.trail')?.textContent).toContain('Step 4 of 18');
+    expect(root.querySelector('.trail')?.textContent).toContain('Step 4 of 19');
   });
 
   it('puts the slim pictures beside their steps, and the wide ones under theirs', () => {
