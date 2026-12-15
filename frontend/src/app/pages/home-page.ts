@@ -20,6 +20,7 @@ import {
   telegramLoginUrl,
 } from '../core/auth-api.service';
 import { apiError, errorText } from '../core/api-error';
+import { versionLine } from '../core/app-version';
 import { AuthService } from '../core/auth.service';
 import { BoardStore } from '../core/board.store';
 import { AccountDeletionPreview, Schedule, SessionInfo, SignInProvider } from '../core/models';
@@ -88,6 +89,9 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
             <app-account-menu [label]="name">
               <ng-container *ngTemplateOutlet="signedIn" />
               <ng-container *ngTemplateOutlet="addSignIn" />
+              @if (versionLine(); as version) {
+                <p class="version" [title]="version.title">{{ version.text }}</p>
+              }
             </app-account-menu>
           } @else if (auth.status()?.loginRequired) {
             <app-account-menu label="Sign in">
@@ -450,6 +454,14 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     }
     .sign-out {
       margin: 0;
+    }
+    /* Last in the menu, under a rule: looked for when reporting a problem, so out of the way the rest of the time. */
+    .version {
+      margin: 0;
+      padding-top: var(--space-md);
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: var(--text-xs);
     }
     .field {
       display: flex;
@@ -950,6 +962,12 @@ export class HomePage implements OnInit {
 
   /** An admin or superadmin: they manage the users. */
   protected readonly isAdmin = this.auth.isAdmin;
+
+  /** The build the server runs, last in the account menu; the server tells it only to approved users. */
+  protected readonly versionLine = computed(() => {
+    const version = this.auth.status()?.version;
+    return version ? versionLine(version) : null;
+  });
 
   /** Signed in, but not approved yet: hosting waits for an admin. */
   protected awaitingApproval(): boolean {

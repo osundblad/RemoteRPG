@@ -72,6 +72,19 @@ export interface AuthStatus {
   userId?: string | null;
   /** What the admins put at the top of the home page for everybody; null for none. */
   notice?: string | null;
+  /**
+   * The build the server runs, which ends the home page's account menu: told only to approved users, never to an
+   * account waiting for approval nor on a server that needs no sign-in; null otherwise.
+   */
+  version?: AppVersion | null;
+}
+
+/** Which build of RemoteRPG the server runs. */
+export interface AppVersion {
+  /** When it was built, as an instant (ISO 8601). */
+  builtAt: string;
+  /** The git commit it was built from, "-dirty" after it for a stage build with changes not committed; null for none. */
+  commit: string | null;
 }
 
 /**

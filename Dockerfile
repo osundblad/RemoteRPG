@@ -25,7 +25,10 @@ COPY src src
 # The sample tables offered to empty table projects (see pom.xml).
 COPY systems systems
 COPY --from=frontend /build/frontend/dist/frontend/browser src/main/resources/static
-RUN ./mvnw -q -B -DskipTests package && mv target/RemoteRPG-*.jar /build/app.jar
+# The commit goes into the jar's build info too (see AppBuild). Declared just before it is used, so that a new commit
+# does not download the dependencies again.
+ARG GIT_COMMIT=unknown
+RUN ./mvnw -q -B -DskipTests -Drrpg.commit="$GIT_COMMIT" package && mv target/RemoteRPG-*.jar /build/app.jar
 
 # 3) Run
 FROM eclipse-temurin:25-jre@sha256:9d77fb5aea608a432ba5d27f56955e785b8f7f2f646672f702d1c662d4de556c
