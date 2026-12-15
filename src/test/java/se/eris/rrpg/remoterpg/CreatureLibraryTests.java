@@ -7,14 +7,20 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.dto.CreatureDto;
 import se.eris.rrpg.remoterpg.dto.CreatureSource;
+import se.eris.rrpg.remoterpg.dto.Dtos;
+import se.eris.rrpg.remoterpg.dto.EventType;
+import se.eris.rrpg.remoterpg.dto.HitLocationTableDto;
+import se.eris.rrpg.remoterpg.dto.HitPointsDto;
 import se.eris.rrpg.remoterpg.dto.UpdateCreaturesRequest;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CampaignCreatures;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.HitLocations;
 import se.eris.rrpg.remoterpg.service.ImageReferences;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -66,6 +72,8 @@ class CreatureLibraryTests {
     ImageReferences references;
     @Autowired
     PlayState state;
+    @Autowired
+    HitLocations hitLocations;
 
     TestCampaign campaign;
     UUID sessionId;
@@ -157,15 +165,15 @@ class CreatureLibraryTests {
             save(creature("Cultist")); // Save to library on the board, while the Campaign page had the library open.
 
             List<CreatureDto> library = creatures.update(gm, sessionId,
-                    new UpdateCreaturesRequest(List.of(creature("Goblin")), List.of(orc.id())));
+                    new UpdateCreaturesRequest(List.of(creature("Goblin")), List.of(orc.id()))).library();
 
             assertThat(library).extracting(CreatureDto::name).containsExactly("Cultist", "Goblin");
         }
 
         @Test
         void removingOneThatIsGoneAlready_isLeftAtThat() {
-            assertThat(creatures.update(gm, sessionId, new UpdateCreaturesRequest(null, List.of(UUID.randomUUID()))))
-                    .isEmpty();
+            assertThat(creatures.update(gm, sessionId, new UpdateCreaturesRequest(null, List.of(UUID.randomUUID())))
+                    .library()).isEmpty();
         }
 
         @Test
@@ -322,8 +330,87 @@ class CreatureLibraryTests {
         }
     }
 
+    /**
+     * A save of creatures copied from a table project's library carries the hit location tables they hit on: those the
+     * campaign lacks are added in the same save, before the creatures.
+     */
+    @Nested
+    class HitLocationTables {
+
+        /** A centaur's body: a table of two locations on a d10. */
+        private static final HitLocationTableDto CENTAUR = new HitLocationTableDto(null, "Kentaurer",
+                HitRoll.only(10), List.of(Dtos.hitLocation(null, "Bakkropp", 1, 6),
+                Dtos.hitLocation(null, "Huvud", 7, 10)), null);
+
+        private CampaignCreatures.Saved saveWith(List<HitLocationTableDto> tables, CreatureDto... saved) {
+            return creatures.update(gm, sessionId, new UpdateCreaturesRequest(Arrays.asList(saved), null, tables));
+        }
+
+        @Test
+        void theTablesTheCampaignLacks_areAddedWithTheCreatures_andSentToIt() {
+            CampaignCreatures.Saved saved = saveWith(List.of(CENTAUR), creature("Kentaur"));
+
+            assertThat(saved.library()).extracting(CreatureDto::name).containsExactly("Kentaur");
+            HitPointsDto hitPoints = hitLocations.get(sessionId);
+            assertThat(hitPoints.tables()).extracting(HitLocationTableDto::name)
+                    .containsExactly("Humanoid", "Kentaurer");
+            assertThat(hitPoints.tables().getLast().locations()).extracting(l -> l.name() + " " + Dtos.range(l))
+                    .containsExactly("Bakkropp 1-6", "Huvud 7-10");
+            assertThat(saved.hitPoints().type()).isEqualTo(EventType.HIT_POINTS_CHANGED);
+            assertThat(saved.hitPoints().hitPoints()).isEqualTo(hitPoints);
+        }
+
+        @Test
+        void aTableTheCampaignHasAlready_changesNothing_andNothingIsSent() {
+            saveWith(List.of(CENTAUR), creature("Kentaur"));
+            HitPointsDto before = hitLocations.get(sessionId);
+            HitLocationTableDto again = new HitLocationTableDto(null, " KENTAURER", HitRoll.only(6), List.of(), null);
+
+            CampaignCreatures.Saved saved = saveWith(List.of(again), creature("Kentaur ledare"));
+
+            assertThat(saved.library()).extracting(CreatureDto::name).containsExactly("Kentaur", "Kentaur ledare");
+            assertThat(saved.hitPoints()).isNull();
+            assertThat(hitLocations.get(sessionId)).isEqualTo(before);
+        }
+
+        @Test
+        void aSaveWithoutTables_orWithNone_addsNone() {
+            CampaignCreatures.Saved without = creatures.update(gm, sessionId,
+                    new UpdateCreaturesRequest(List.of(creature("Orc")), null));
+            CampaignCreatures.Saved none = saveWith(List.of(), creature("Imp"));
+
+            assertThat(none.library()).extracting(CreatureDto::name).containsExactly("Imp", "Orc");
+            assertThat(without.hitPoints()).isNull();
+            assertThat(none.hitPoints()).isNull();
+            assertThat(hitLocations.get(sessionId).tables()).extracting(HitLocationTableDto::name)
+                    .containsExactly("Humanoid");
+        }
+
+        @Test
+        void anInvalidTable_refusesTheWholeSave_asAnInvalidCreatureDoesTheTables() {
+            HitLocationTableDto invalid = new HitLocationTableDto(null, "Kentaurer", HitRoll.only(10), List.of(
+                    Dtos.hitLocation(null, "Bakkropp", 1, 7), Dtos.hitLocation(null, "Huvud", 7, 10)), null);
+
+            refused(() -> saveWith(List.of(invalid), creature("Kentaur")), HttpStatus.BAD_REQUEST,
+                    "Bakkropp and Huvud share rolls");
+            refused(() -> saveWith(List.of(CENTAUR), creature("Kentaur 2")), HttpStatus.BAD_REQUEST,
+                    "can't end in a number");
+
+            assertThat(creatures.list(gm, sessionId)).isEmpty();
+            assertThat(hitLocations.get(sessionId).tables()).extracting(HitLocationTableDto::name)
+                    .containsExactly("Humanoid");
+        }
+
+        @Test
+        void aPlayerAddsNoTables() {
+            refused(() -> creatures.update(alice, sessionId, new UpdateCreaturesRequest(List.of(), null,
+                    List.of(CENTAUR))), HttpStatus.FORBIDDEN, "");
+            assertThat(hitLocations.get(sessionId).tables()).hasSize(1);
+        }
+    }
+
     private List<CreatureDto> save(CreatureDto... saved) {
-        return creatures.update(gm, sessionId, new UpdateCreaturesRequest(Arrays.asList(saved), null));
+        return creatures.update(gm, sessionId, new UpdateCreaturesRequest(Arrays.asList(saved), null)).library();
     }
 
     private static CreatureDto creature(String name) {

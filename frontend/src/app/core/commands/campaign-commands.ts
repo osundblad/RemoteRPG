@@ -12,6 +12,8 @@ import {
   SheetField,
   Gear,
   CampaignState,
+  AddedHitLocationTables,
+  HitLocationTable,
   HitPoints,
   InitiativeRules,
   Resource,
@@ -66,6 +68,18 @@ export class CampaignCommands {
       this.campaignApi.saveHitPoints(this.store.requireSessionId(), hitPoints),
     );
     this.store.updateBoard((board) => ({ ...board, hitPoints: saved }));
+  }
+
+  /**
+   * GM: adds hit location tables to the campaign (see {@link CampaignApiService.addHitLocationTables}): what was added
+   * and what was left out for want of room. Rejects with the server's error when a table is not accepted.
+   */
+  async addHitLocationTables(tables: HitLocationTable[]): Promise<AddedHitLocationTables> {
+    const added = await firstValueFrom(
+      this.campaignApi.addHitLocationTables(this.store.requireSessionId(), tables),
+    );
+    this.store.updateBoard((board) => ({ ...board, hitPoints: added.hitPoints }));
+    return added;
   }
 
   /**

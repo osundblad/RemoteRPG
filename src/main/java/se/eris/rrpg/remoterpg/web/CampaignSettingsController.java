@@ -9,7 +9,9 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import se.eris.rrpg.remoterpg.dto.AddHitLocationTablesRequest;
 import se.eris.rrpg.remoterpg.dto.AddMemberRequest;
+import se.eris.rrpg.remoterpg.dto.AddedHitLocationTablesDto;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CampaignPictureRequest;
 import se.eris.rrpg.remoterpg.dto.CampaignSkillDto;
@@ -135,6 +137,22 @@ public class CampaignSettingsController {
         RulesUpdate update = hitLocations.updateWithSheets(actor, sessionId, request);
         publisher.publishRules(sessionId, update);
         return update.event().hitPoints();
+    }
+
+    /**
+     * GM: copies hit location tables into the campaign, as a table project's library of bodies gives them, adding only
+     * those whose names it lacks (see {@link HitLocations#addTables}), and says which were added and which left out
+     * as the campaign was full; everybody gets the settings again when any was added.
+     */
+    @PostMapping("/sessions/{sessionId}/hit-points/tables")
+    public AddedHitLocationTablesDto addHitLocationTables(@PathVariable UUID sessionId,
+                                                          @RequestBody AddHitLocationTablesRequest request,
+                                                          ParticipantPrincipal actor) {
+        HitLocations.Added added = hitLocations.addTables(actor, sessionId, request.tables());
+        if (added.event() != null) {
+            publisher.publish(sessionId, added.event());
+        }
+        return added.result();
     }
 
     /**

@@ -1,7 +1,7 @@
 import { computed, inject, Injectable, Signal, signal } from '@angular/core';
 import { Bounds } from '../../board/board-growth';
 import { StackPlace } from '../../board/object-menu';
-import { AddedToMap, MadeText } from '../../board/add-to-map';
+import { Adding, MadeText } from '../../board/add-to-map';
 import { NewObject, ObjectPictureFile } from '../../board/panels/object-panel';
 import { PlacementKind } from '../../board/placement-areas';
 import { BoardStore } from '../../core/board.store';
@@ -420,9 +420,13 @@ export class BoardActions {
     return this.objects.addObject(object);
   }
 
-  /** Adds what forms of table projects made (PCs, NPCs, objects) to the shown map; null while there is none. */
-  addMade(texts: readonly MadeText[]): AddedToMap | null {
-    return this.placing.addMade(texts);
+  /**
+   * Adds what forms of table projects made (PCs, NPCs, objects) to the shown map, with the hit location tables the
+   * NPCs name that the campaign lacks ({@code projectId}: the project they were rolled from); null while there is no
+   * map.
+   */
+  addMade(texts: readonly MadeText[], projectId?: string): Adding {
+    return this.placing.addMade(texts, projectId);
   }
 
   /** A zip from the object generator page, to put on the map. */

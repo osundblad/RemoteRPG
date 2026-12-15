@@ -22,9 +22,17 @@ import { errorText } from '../core/api-error';
 import { BoardStore } from '../core/board.store';
 import { CampaignImages } from '../core/commands/campaign-images';
 import {
+  Brought,
+  broughtParts,
+  CreatureBodies,
+  noRoomText,
+  sentence,
+} from '../core/creature-bodies';
+import {
   FormSheet,
   formParts,
   formSheet,
+  formTableName,
   formWithDraft,
   hasDice,
   MAX_FORM_LENGTH,
@@ -41,14 +49,18 @@ import {
   formChoices,
   formLabel,
   formTitle,
+  leftOutText,
   libraryName,
   MAX_CREATURE_NAME,
   MAX_CREATURES,
+  MissingTable,
   NpcForm,
+  tableComesText,
 } from '../core/creatures';
 import { downloadBlob, downloadText, safeFileName, sheetFileName } from '../core/download';
 import { fileData, GearFileData } from '../core/gear-files';
-import { Creature, SheetInput, Token } from '../core/models';
+import { broughtText, LibraryBody } from '../core/library-bodies';
+import { Creature, HitPoints, SheetInput, Token } from '../core/models';
 import { sheetFromYaml, SheetLook, sheetToYaml } from '../core/sheet-yaml';
 import { SettingsService } from '../core/settings.service';
 import { effectiveLayout } from '../core/sheet-layout';
@@ -117,6 +129,9 @@ let nextKey = 0;
  * Creatures come from Save to library on the board, from sheet files and ZIP archives (Upload creatures), from New
  * creature, from the table projects, and for a Drakar & Demoner campaign from the monsters that come with RemoteRPG.
  * Edited as a draft: Save keeps it, sending only what changed, so a creature saved from the board meanwhile stays.
+ * A creature whose form names a hit location table the campaign lacks brings it along from the campaign's table
+ * projects (or with the monsters that come with RemoteRPG): the save copies it into the campaign, and a saved
+ * creature's sample has a button to copy it at once.
  */
 @Component({
   selector: 'app-campaign-creatures-editor',
@@ -212,12 +227,8 @@ let nextKey = 0;
                 }
                 @if (spread?.problem) {
                   <span class="mark problem-mark" [title]="spread?.problem ?? ''">Problem</span>
-                } @else if (spread?.misfits?.length) {
-                  <span
-                    class="mark"
-                    [title]="'Left out: ' + spread?.misfits?.join(', ') + ' (not in this campaign)'"
-                    >Doesn't fit</span
-                  >
+                } @else if (spread && leftOutText(spread); as left) {
+                  <span class="mark" [title]="markTitle(left, spread.table)">Doesn't fit</span>
                 }
                 <span class="more ellipsis">{{ summary(c, spread) }}</span>
               </button>
@@ -485,9 +496,32 @@ let nextKey = 0;
             }
           </p>
         } @else {
-          @if (sampleMisfits(s); as left) {
-            @if (left.length) {
-              <p class="hint">Left out: {{ left.join(', ') }} (not in this campaign).</p>
+          @if (library.spread(s.text); as spread) {
+            @if (leftOutText(spread); as left) {
+              <p class="hint">Left out: {{ left }}.</p>
+            }
+            @if (spread.table?.body; as body) {
+              <p class="hint brings">
+                {{ tableComesText(spread.table)
+                }}{{
+                  form
+                    ? '.'
+                    : unsaved(row)
+                      ? ': Save copies it into the campaign.'
+                      : ' as NPCs are added.'
+                }}
+                @if (row && !unsaved(row)) {
+                  <button
+                    type="button"
+                    class="small"
+                    title="Copy the hit location table into the campaign now; it keeps its copy, which later changes to the table project leave as it is"
+                    [disabled]="copyingTable()"
+                    (click)="copyTable(body)"
+                  >
+                    Copy {{ body.table.name }} from {{ body.project }}
+                  </button>
+                }
+              </p>
             }
           }
           <app-character-sheet-panel
@@ -777,6 +811,13 @@ let nextKey = 0;
     .message {
       margin: 0 0 var(--space-sm);
     }
+    /* Where the hit location table a creature names comes from, with the button that copies it at once. */
+    .brings {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-xs);
+    }
     app-save-bar {
       margin-top: 0.6rem;
     }
@@ -793,6 +834,8 @@ export class CampaignCreaturesEditor {
   private readonly notices = inject(NoticeService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  /** The hit location tables the creatures name that the campaign lacks, which come along from its table projects. */
+  private readonly bodies = inject(CreatureBodies);
 
   protected readonly board = this.store.board;
   protected readonly maxName = MAX_CREATURE_NAME;
@@ -803,6 +846,8 @@ export class CampaignCreaturesEditor {
   protected readonly formLabel = formLabel;
   protected readonly formTitle = formTitle;
   protected readonly copyOf = copyOf;
+  protected readonly leftOutText = leftOutText;
+  protected readonly tableComesText = tableComesText;
   protected readonly lengthText = lengthText;
   protected readonly valueOf = valueOf;
   protected readonly imageUrl = (imageId: string, size?: number) =>
@@ -898,6 +943,8 @@ export class CampaignCreaturesEditor {
   protected readonly editing = signal<SheetEditing | null>(null);
   protected readonly sheetProblems = signal<string[]>([]);
   protected readonly copying = signal<Copying | null>(null);
+  /** Whether a hit location table is being copied into the campaign (a creature row's Copy). */
+  protected readonly copyingTable = signal(false);
 
   protected readonly saveRun = new SaveRun();
   protected readonly loadProblem = signal<string | null>(null);
@@ -1057,9 +1104,42 @@ export class CampaignCreaturesEditor {
     this.samples.set(new Map(this.samples()).set(key, sample));
   }
 
-  /** What of a sample this campaign has no place for. */
-  protected sampleMisfits(sample: Sample): string[] {
-    return this.library.spread(sample.text)?.misfits ?? [];
+  /** A creature's mark's words: what its NPCs leave out, and where the hit location table they name comes from. */
+  protected markTitle(left: string, table: MissingTable | null): string {
+    const comes = tableComesText(table);
+    return `Left out: ${left}${comes ? `. ${comes}.` : ''}`;
+  }
+
+  /** Whether the row's creature is new or changed, so Save sends it (and the hit location table it brings). */
+  protected unsaved(row: Row | undefined): boolean {
+    return !!row && (!row.creature.id || this.changes().saved.includes(row.creature));
+  }
+
+  /**
+   * A saved creature's Copy: copies the hit location table it names into the campaign at once, rather than as NPCs of
+   * it are added. Its mark goes once the campaign has the table.
+   */
+  protected async copyTable(body: LibraryBody): Promise<void> {
+    this.copyingTable.set(true);
+    const brought = await this.bodies.copy([body]).finally(() => this.copyingTable.set(false));
+    const name = body.table.name.trim();
+    if (brought.failed) {
+      this.notices.error(`Could not copy the hit location table ${name}: ${brought.failed.reason}`);
+    } else if (brought.full.length) {
+      this.notices.warning(`${sentence(noRoomText(brought.full, this.context().hitPoints))}.`);
+    } else {
+      this.notices.success(`Copied the hit location table ${name} from ${body.project}.`);
+    }
+  }
+
+  /**
+   * The hit location tables creatures whose forms are these bring when saved (see {@link CreatureBodies.plan}), told
+   * after a notice's "Save keeps it": ", with the hit location table Kentaurer (from Drakar & Demoner)"; empty for
+   * none.
+   */
+  private bringing(forms: readonly string[]): string {
+    const with_ = broughtText(this.bodies.plan(forms.map(formTableName)).bring);
+    return with_ ? `, ${with_}` : '';
   }
 
   /** The made-up NPC a sample is shown on. */
@@ -1176,7 +1256,11 @@ export class CampaignCreaturesEditor {
    * sight above the table projects' forms): it is the copy that is changed, not the form it came from.
    */
   private copied(name: string, form: NpcForm): void {
-    this.notices.info(`Copied as ${name}. Later changes to ${form.label} don't change this copy.`);
+    const bringing = this.bringing([formParts(form.content).form]);
+    this.notices.info(
+      `Copied as ${name}. Later changes to ${form.label} don't change this copy.` +
+        (bringing ? ` Save keeps it${bringing}.` : ''),
+    );
     afterNextRender(
       () => {
         const name = this.host.nativeElement.querySelector<HTMLInputElement>(
@@ -1353,6 +1437,10 @@ export class CampaignCreaturesEditor {
     this.saveRun.error.set(null);
   }
 
+  /**
+   * Saves what changed, with copies of the hit location tables the creatures saved name that the campaign lacks and
+   * its table projects have, which the server adds in the same save; then tells which came along, or found no room.
+   */
   protected async save(): Promise<void> {
     const { saved, removed } = this.changes();
     const clean = saved.map((c) => ({
@@ -1360,8 +1448,21 @@ export class CampaignCreaturesEditor {
       name: c.name.trim(),
       description: c.description?.trim() || null,
     }));
+    const names = clean.map((c) => formTableName(c.form));
+    const hitPoints = this.context().hitPoints;
+    let plan = this.bodies.plan(names);
     const done = await this.saveRun.run(async () => {
-      const creatures = await this.library.save({ saved: clean, removed });
+      // A Save before the table projects were read would bring nothing.
+      if (names.some((n) => n) && !this.library.projectsLoaded()) {
+        await this.library.loadProjects().catch(() => undefined);
+        plan = this.bodies.plan(names);
+      }
+      const hitLocationTables = this.bodies.copies(plan.bring);
+      const creatures = await this.library.save({
+        saved: clean,
+        removed,
+        ...(hitLocationTables.length ? { hitLocationTables } : {}),
+      });
       void this.library.measure(creatures.map((c) => c.form));
       return creatures;
     }, 'Could not save the creature library.');
@@ -1369,6 +1470,15 @@ export class CampaignCreaturesEditor {
       this.chosen.set(new Set());
       this.openKey.set(null);
       this.samples.set(new Map());
+      this.tellBrought({ added: plan.bring, full: plan.full, failed: null }, hitPoints);
+    }
+  }
+
+  /** Tells what hit location tables a save brought into the campaign, and which found no room; nothing for none. */
+  private tellBrought(brought: Brought, hitPoints: HitPoints): void {
+    const parts = broughtParts(brought, hitPoints);
+    if (parts.length) {
+      this.notices.show(brought.full.length ? 'warning' : 'success', `Saved, ${parts.join('; ')}.`);
     }
   }
 
@@ -1446,6 +1556,8 @@ export class CampaignCreaturesEditor {
     let added = 0;
     let replaced = 0;
     let kept = 0;
+    /** The creatures added or replaced, whose hit location tables come along when saved. */
+    const arrived: Creature[] = [];
     const rows = [...this.draft()];
     for (const file of incoming) {
       const at = rows.findIndex((r) => key(r.creature.name) === key(file.name));
@@ -1481,6 +1593,7 @@ export class CampaignCreaturesEditor {
         rows.push({ key: `new-${nextKey++}`, creature });
         added++;
       }
+      arrived.push(creature);
     }
     rows.sort((a, b) =>
       a.creature.name.localeCompare(b.creature.name, undefined, { sensitivity: 'base' }),
@@ -1490,10 +1603,11 @@ export class CampaignCreaturesEditor {
     const names = from.join(', ');
     const left = ignored.length ? ` Left out: ${ignored.join('; ')}.` : '';
     const had = kept ? ` ${kept} already in the campaign, kept as they are.` : '';
+    const bringing = this.bringing(arrived.map((c) => c.form));
     this.notices.show(
       ignored.length ? 'warning' : 'info',
       added || replaced
-        ? `${added} added and ${replaced} replaced from ${names}; Save keeps them.${had}${left}`
+        ? `${added} added and ${replaced} replaced from ${names}; Save keeps them${bringing}.${had}${left}`
         : `Nothing to add from ${names}.${had}${left}`,
     );
     this.saveRun.error.set(null);

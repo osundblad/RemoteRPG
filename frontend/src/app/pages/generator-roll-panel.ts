@@ -11,7 +11,7 @@ import {
 import { downloadText } from '../core/download';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { AddedToMap, AddToMap, MadeText } from '../board/add-to-map';
+import { Adding, AddToMap, MadeText } from '../board/add-to-map';
 import { MadeOnMap } from '../board/made-on-map';
 import {
   attributeLines,
@@ -332,9 +332,12 @@ export class GeneratorRollPanel {
     downloadText(filledFileName(form, index, count), text, 'text/plain');
   }
 
-  /** Adds what was made to the map shown on the board; the page stays. */
-  protected readonly addMade = (made: readonly MadeText[]): AddedToMap | null =>
-    this.adder.add(made);
+  /**
+   * Adds what was made to the map shown on the board, with the hit location tables the NPCs name that the campaign
+   * lacks, from its table projects or this one; the page stays.
+   */
+  protected readonly addMade = (made: readonly MadeText[]): Adding =>
+    this.adder.addBringing(made, this.projectId());
 
   /** To the board, where what was made waits in the form for a new one. */
   protected toBoard(): void {

@@ -96,8 +96,9 @@ export function unrolledCreatures(
     <p class="hint">
       Derived value formulas roll the tables of these projects (<code>$[table ...]</code>), and
       their NPC forms are offered under Creatures and in + NPC on the board, rolled anew for each
-      NPC. Every GM of the campaign can roll them, whoever owns the project. Of tables with the same
-      name, derived values roll the one of the project highest up.
+      NPC; their hit location tables are offered under Hit points, and NPCs whose forms name one the
+      campaign lacks bring it along. Every GM of the campaign can roll them, whoever owns the
+      project. Of tables with the same name, derived values roll the one of the project highest up.
     </p>
     <ul class="plain-list tables-list" aria-label="Table projects">
       @for (id of tablesDraft(); track $index; let i = $index) {

@@ -1,6 +1,9 @@
 import { hasDice } from './creature-form';
 import { madeKind } from './generator';
 import { formLabels } from './form-labels';
+import { tableNamed } from './hit-tables';
+import { bodiesFor, LibraryBody } from './library-bodies';
+import { MAX_TABLES } from './rules-limits';
 import { Found, NAME_ORDER, search, SearchOptions } from './search';
 import {
   CampaignStat,
@@ -105,7 +108,8 @@ export function creatureChoices(
 /**
  * What a creature's form gives, from rolls of it (its text itself when it has no dice): its NPCs' Total HP and number
  * of weapons, lowest to highest (no HP: none has any), its first NPC's number of skills and the name it rolls (when
- * it rolls one), what of its NPCs the campaign has no place for, and why it can't be rolled.
+ * it rolls one), what of its NPCs the campaign has no place for, the hit location table they name that the campaign
+ * lacks, and why it can't be rolled.
  */
 export interface CreatureSpread {
   hp: readonly [number, number] | null;
@@ -113,7 +117,19 @@ export interface CreatureSpread {
   skills: number;
   name: string | null;
   misfits: string[];
+  table: MissingTable | null;
   problem: string | null;
+}
+
+/**
+ * A hit location table a creature's NPCs name that the campaign does not have: the one a table project of the campaign
+ * has of that name, which comes along with them, or none, as no project has it or the campaign has no room for it.
+ */
+export interface MissingTable {
+  name: string;
+  body: LibraryBody | null;
+  /** A table project has it, but the campaign has as many tables as it may have: the NPCs use its first. */
+  full: boolean;
 }
 
 /** The campaign's lists a creature's NPCs are made against. */
@@ -121,6 +137,11 @@ export interface SpreadContext {
   stats: readonly CampaignStat[];
   hitPoints: HitPoints;
   fields: readonly SheetField[];
+  /**
+   * The hit location tables of the campaign's table projects (and those that come with RemoteRPG's creatures), which
+   * NPCs naming one the campaign lacks bring along; none when left out.
+   */
+  bodies?: readonly LibraryBody[];
 }
 
 /** How many times the lists roll a creature with dice, to show the range of its NPCs. */
@@ -151,7 +172,7 @@ export function spreadOf(rolls: readonly string[], context: SpreadContext): Crea
     weapons: range(sheets.map((s) => s.sheet.weapons?.length ?? 0)),
     skills: Object.keys(first.skills).length,
     name: sheets[0].name,
-    misfits: creatureMisfits(first, context.stats, context.hitPoints, context.fields),
+    ...creatureMisfits(first, context),
     problem: null,
   };
 }
@@ -162,6 +183,7 @@ const NO_SPREAD: CreatureSpread = {
   skills: 0,
   name: null,
   misfits: [],
+  table: null,
   problem: null,
 };
 
@@ -200,18 +222,60 @@ export function creatureSummary(creature: Creature, spread: CreatureSpread | und
 }
 
 /**
- * What of a creature's sheet the campaign no longer has, and a token made from it leaves out: a hit location table
- * of another name, stats it has no abbreviation for, hit locations its table lacks, attributes it does not have.
+ * What of a creature's sheet the campaign does not have, and a token made from it leaves out ({@code misfits}): stats
+ * it has no abbreviation for, hit locations its table lacks, attributes it does not have; and the hit location table it
+ * names that the campaign lacks ({@code table}). A table a table project has comes along (see {@link bodiesFor}), and
+ * the hit locations are those of that table; else they are those of the campaign's first, which the NPCs then use.
  */
 export function creatureMisfits(
   sheet: SheetInput,
-  stats: readonly CampaignStat[],
-  hitPoints: HitPoints,
-  fields: readonly SheetField[],
-): string[] {
-  const table = sheetTable(sheet, hitPoints);
+  context: SpreadContext,
+): { misfits: string[]; table: MissingTable | null } {
+  const { stats, hitPoints, fields } = context;
+  const name = sheet.hp.table?.trim() ?? '';
+  const missing = !!name && !tableNamed(hitPoints, name);
+  const brought = missing ? bodiesFor([name], hitPoints, context.bodies ?? []) : null;
+  const body = brought?.bring[0] ?? null;
+  const table = body ? { sheet, table: body.table } : sheetTable(sheet, hitPoints);
   const known = withoutUnknownNames(table.sheet, stats, table.table?.locations ?? [], fields);
-  return [...table.ignored, ...known.ignored];
+  return {
+    misfits: known.ignored,
+    table: missing ? { name, body, full: !!brought?.full.length } : null,
+  };
+}
+
+/**
+ * What of a creature's NPCs the campaign has no place for, in words, empty when they fit: the hit location table they
+ * name when it does not come along, and why, then the rest ("table Kentaurer (no table project of this campaign has
+ * it); LUCK (not in this campaign)").
+ */
+export function leftOutText(spread: Pick<CreatureSpread, 'misfits' | 'table'>): string {
+  const rest = spread.misfits.length ? `${spread.misfits.join(', ')} (not in this campaign)` : '';
+  return [tableLeftOut(spread.table), rest].filter((part) => !!part).join('; ');
+}
+
+/**
+ * The hit location table NPCs name that does not come along, and why ("table Kentaurer (no table project of this
+ * campaign has it)"); empty when the campaign has it or it comes along.
+ */
+export function tableLeftOut(table: MissingTable | null): string {
+  if (!table || table.body) {
+    return '';
+  }
+  const why = table.full
+    ? `the campaign has ${MAX_TABLES} hit location tables`
+    : 'no table project of this campaign has it';
+  return `table ${table.name} (${why})`;
+}
+
+/**
+ * Where the hit location table NPCs name comes from: "The hit location table Kentaurer comes from Drakar & Demoner";
+ * empty when none comes along.
+ */
+export function tableComesText(table: MissingTable | null): string {
+  return table?.body
+    ? `The hit location table ${table.body.table.name.trim()} comes from ${table.body.project}`
+    : '';
 }
 
 /** An NPC form of a table project linked to the campaign, as the library offers it. */

@@ -61,6 +61,34 @@ describe('CampaignDraft', () => {
     expect(draft.dirty()).toBe(false);
   });
 
+  it('keeps its changes over what is saved meanwhile when the editor can, and else starts again', () => {
+    const saved = signal<string[]>(['a']);
+    const rebase = vi.fn((draft: string[], before: string[], now: string[]) =>
+      now.slice(0, before.length).join() === before.join()
+        ? [...draft, ...now.slice(before.length)]
+        : null,
+    );
+    const draft = new CampaignDraft(
+      () => saved(),
+      (list) => [...list],
+      rebase,
+    );
+
+    // Without changes of its own the draft starts again, the editor not asked.
+    saved.set(['a', 'b']);
+    expect(draft.draft()).toEqual(['a', 'b']);
+    expect(rebase).not.toHaveBeenCalled();
+
+    draft.draft.set(['a', 'b', 'mine']);
+    saved.set(['a', 'b', 'added']);
+    expect(draft.draft()).toEqual(['a', 'b', 'mine', 'added']);
+    expect(rebase).toHaveBeenCalledWith(['a', 'b', 'mine'], ['a', 'b'], ['a', 'b', 'added']);
+
+    saved.set(['x']);
+    expect(draft.draft()).toEqual(['x']);
+    expect(draft.dirty()).toBe(false);
+  });
+
   it('compares the draft with the copy, which may fill in what the saved value leaves out', () => {
     const saved = signal<{ name: string; box?: number | null }>({ name: 'Arm' });
     const draft = new CampaignDraft(

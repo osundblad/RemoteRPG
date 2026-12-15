@@ -4,6 +4,7 @@ import {
   extrasOf,
   filledFileName,
   isFormName,
+  isHitLocationsForm,
   isTableName,
   madeKind,
   nextRange,
@@ -194,6 +195,20 @@ describe('generator table helpers', () => {
     expect(madeKind('chest.yaml', 'type: object\n')).toBe('OBJECT');
     expect(madeKind('trap.yaml', 'type: Trap\n')).toBeNull();
     expect(madeKind('empty.yaml', '')).toBeNull();
+    expect(madeKind('Kentaurer.yaml', 'type: Hit locations\n')).toBeNull();
+  });
+
+  it('tells a form that holds a hit location table by its first line, as it tells what a form makes', () => {
+    expect(
+      isHitLocationsForm('Kentaurer.yaml', 'type: Hit locations\nKentaurer:\n  die: 20\n'),
+    ).toBe(true);
+    expect(isHitLocationsForm('a.yml', '# A body\n---\ntype: "hit LOCATIONS"\n')).toBe(true);
+    expect(isHitLocationsForm('a.yaml', 'Kentaurer:\n  die: 20\ntype: Hit locations\n')).toBe(
+      false,
+    );
+    expect(isHitLocationsForm('a.txt', 'type: Hit locations\n')).toBe(false);
+    expect(isHitLocationsForm('orc.yaml', 'type: NPC\n')).toBe(false);
+    expect(isHitLocationsForm('empty.yaml', '')).toBe(false);
   });
 
   it('gives each row its share of the weight', () => {

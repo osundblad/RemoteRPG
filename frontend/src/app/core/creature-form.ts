@@ -224,6 +224,23 @@ export function formSheet(form: string, context: FormContext): FormRead {
   return { ok, draft, locks, rolledGear, rolledWeapons, sheet };
 }
 
+/**
+ * The hit location table a form names ({@code hp: table: Kentaurer}), as plain text; empty when it names none or the
+ * form cannot be read. A name the form rolls is not plain text, and no table is named after it.
+ */
+export function formTableName(form: string): string {
+  const masked = mask(form);
+  if ('problem' in masked) {
+    return '';
+  }
+  const doc = parse(masked.text);
+  if (!(doc instanceof Document)) {
+    return '';
+  }
+  const cell = cellOf(mapAt(doc.contents as YAMLMap, 'hp')?.get('table', true), masked.tokens);
+  return cell.lock ? '' : cell.text.trim();
+}
+
 function parse(text: string): Document | { problem: string } {
   const doc: Document = parseDocument(text, {
     uniqueKeys: false,

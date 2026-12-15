@@ -1,0 +1,36 @@
+type: Hit locations
+# Fåglar och flygande monster, t.ex. jätteörn, gripar, harpyor och mindre drakar. En vinge som tagit full skada
+# bär inte längre: varelsen kan inte flyga.
+Bevingade varelser:
+  die: 20
+  total hp box: 0,0,3,2
+  roll box: 0,8,2,2
+  locations:
+    1:
+      name: Stjärt / Svans # 1/5 av KP
+      rolls: 1-2
+      box: 6,8,2,1.5
+    2:
+      name: Höger ben / klo # 1/4 av KP
+      rolls: 3-4
+      box: 7,6,1.5,2
+    3:
+      name: Vänster ben / klo # 1/4 av KP
+      rolls: 5-6
+      box: 5.5,6,1.5,2
+    4:
+      name: Kropp / Bål # 1/2 av KP
+      rolls: 7-10
+      box: 5.5,2.5,3,3.5
+    5:
+      name: Höger vinge # 1/4 av KP
+      rolls: 11-14
+      box: 8.5,2.5,4.5,2
+    6:
+      name: Vänster vinge # 1/4 av KP
+      rolls: 15-18
+      box: 1,2.5,4.5,2
+    7:
+      name: Huvud # 1/3 av KP
+      rolls: 19-20
+      box: 6,0.5,2,2

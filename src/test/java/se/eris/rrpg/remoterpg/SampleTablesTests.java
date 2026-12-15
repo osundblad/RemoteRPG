@@ -61,10 +61,10 @@ class SampleTablesTests {
 
     @Test
     void listsTheSampleSetsOfTheSystemsThatHaveTables() {
-        // systems/Drakar & Demoner/tables: six tables (.json) and 117 forms (.yaml, in its forms folder: the crocodile
-        // and the 56 creatures of Monsterbok II, and in forms/djur the 60 animals of Monster bok I); RuneQuest has none
-        // yet.
-        assertThat(samples.list(gm)).containsExactly(new SampleSetDto(DND, 6, 117));
+        // systems/Drakar & Demoner/tables: six tables (.json) and 126 forms (.yaml, in its forms folder: the crocodile,
+        // the 56 creatures of Monsterbok II and the nine bodies other than the humanoid, for campaigns to copy, and in
+        // forms/djur the 60 animals of Monster bok I); RuneQuest has none yet.
+        assertThat(samples.list(gm)).containsExactly(new SampleSetDto(DND, 6, 126));
     }
 
     @Test
@@ -79,8 +79,9 @@ class SampleTablesTests {
         List<GeneratorTableSummaryDto> tables = generator.tables(gm, OWNER, project);
         assertThat(tables).hasSize(6).allSatisfy(t -> assertThat(t.problem()).isNull());
         assertThat(generator.forms(gm, OWNER, project)).extracting(GeneratorFormSummaryDto::name)
-                .hasSize(117)
-                .contains("krokodil.yaml", "orch.yaml", "titan.yaml", "älva.yaml", "varg.yaml", "stor val.yaml")
+                .hasSize(126)
+                .contains("krokodil.yaml", "orch.yaml", "titan.yaml", "älva.yaml", "varg.yaml", "stor val.yaml",
+                        "Kentaurer.yaml", "Serpenter.yaml")
                 .doesNotContain("orch normal.yaml", "orch ledare.yaml");
         assertThat(rolls.roll(gm, OWNER, project, new GeneratorRollRequest(tables.getFirst().name(), 1, List.of(),
                 "value=20"))).hasSize(1);

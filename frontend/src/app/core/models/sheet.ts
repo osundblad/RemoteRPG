@@ -310,6 +310,17 @@ export interface HitPoints {
 }
 
 /**
+ * What adding hit location tables to a campaign did (copied from table projects, or brought by creatures that name
+ * them): the names of those added, of those left out as the campaign had as many as it may, and its settings as
+ * stored. A table whose name the campaign has already is neither added nor told: the campaign's own is used.
+ */
+export interface AddedHitLocationTables {
+  added: string[];
+  full: string[];
+  hitPoints: HitPoints;
+}
+
+/**
  * How wide or tall a component of a sheet layout is: as wide as it is given ({@code fill}, the default width), as its
  * content ({@code content}, the default height) or {@code fixed} pixels ({@code value}). A fixed height scrolls inside.
  */

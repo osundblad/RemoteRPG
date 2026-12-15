@@ -4,13 +4,18 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { provideBoardStore } from '../../testing/board-store';
 import { setupHttp } from '../../testing/http';
+import { bodyForm, hitPointsWith } from '../../testing/hit-location-bodies';
 import { CreatureLibrary, MEASURE_BATCH } from './creature-library';
 import { SPREAD_ROLLS } from './creatures';
-import { Creature, SessionInfo } from './models';
+import { CampaignStat, Creature, HitPoints, SessionInfo } from './models';
 
 describe('CreatureLibrary', () => {
   let me: WritableSignal<SessionInfo | null>;
-  let board: WritableSignal<{ tablesProjectIds: string[] }>;
+  let board: WritableSignal<{
+    tablesProjectIds: string[];
+    stats?: CampaignStat[];
+    hitPoints?: HitPoints;
+  }>;
   const url = '/api/sessions/s1/creatures';
 
   /** A creature as the server sends it: what it does not have is null. */
@@ -178,6 +183,70 @@ describe('CreatureLibrary', () => {
     expect(await rolling).toEqual(rolls);
   });
 
+  describe('hit location tables', () => {
+    const dod = {
+      id: 'p1',
+      name: 'Drakar & Demoner',
+      tables: [],
+      forms: [
+        { name: 'Kentaurer.yaml', content: bodyForm('Kentaurer') },
+        { name: 'kentaur.yaml', content: 'type: NPC\nhp:\n  table: Kentaurer\n' },
+      ],
+    };
+    const dragonbane = ['STY', 'SMI', 'FYS', 'STO', 'INT', 'PSY', 'KAR'].map((a) => ({
+      id: a,
+      name: a,
+      abbreviation: a,
+    }));
+
+    it("are those of the campaign's table projects once read, for as long as it links them", async () => {
+      const { api, http } = setup();
+      expect(api.projectsLoaded()).toBe(false);
+      expect(api.bodies()).toEqual([]);
+      const loading = api.loadProjects();
+      http.expectOne({ method: 'GET', url: '/api/sessions/s1/table-projects' }).flush([dod]);
+      await loading;
+
+      expect(api.projectsLoaded()).toBe(true);
+      expect(api.bodies().map((b) => `${b.project}: ${b.table.name}`)).toEqual([
+        'Drakar & Demoner: Kentaurer',
+      ]);
+      board.set({ tablesProjectIds: ['p2'] });
+      expect(api.projectsLoaded()).toBe(false);
+      expect(api.bodies()).toEqual([]);
+    });
+
+    it('are also those that come with the creatures of the system the campaign plays, after the projects', async () => {
+      const { api, http } = setup();
+      board.set({ tablesProjectIds: ['p1', 'p2'], stats: dragonbane });
+      expect(api.bodies().map((b) => `${b.project}: ${b.table.name}`)).toEqual([
+        'Drakar & Demoner: Fyrbenta kräldjur',
+      ]);
+      const loading = api.loadProjects();
+      http.expectOne({ method: 'GET', url: '/api/sessions/s1/table-projects' }).flush([dod]);
+      await loading;
+      expect(api.bodies().map((b) => b.table.name)).toEqual(['Kentaurer', 'Fyrbenta kräldjur']);
+    });
+
+    it('come along with the creatures that name them, and fit them once the campaign has them', async () => {
+      const { api, http } = setup();
+      const kentaur = 'hp:\n  table: Kentaurer\n  locations:\n    1: 8\n';
+      board.set({ tablesProjectIds: ['p1', 'p2'], hitPoints: hitPointsWith('Humanoid') });
+      expect(api.spread(kentaur)?.table).toEqual({ name: 'Kentaurer', body: null, full: false });
+
+      const loading = api.loadProjects();
+      http.expectOne({ method: 'GET', url: '/api/sessions/s1/table-projects' }).flush([dod]);
+      await loading;
+      expect(api.spread(kentaur)?.table?.body?.project).toBe('Drakar & Demoner');
+
+      board.set({
+        tablesProjectIds: ['p1', 'p2'],
+        hitPoints: hitPointsWith('Humanoid', 'Kentaurer'),
+      });
+      expect(api.spread(kentaur)?.table).toBeNull();
+    });
+  });
+
   describe('spread', () => {
     const dice = 'hp:\n  total: ${3T6}\n';
     const hp = (total: number) => `hp:\n  total: ${total}\n`;
@@ -206,6 +275,17 @@ describe('CreatureLibrary', () => {
       expect(api.spread('$[nope]')?.problem).toBe('Line 1: No table nope');
       await api.measure([dice]);
       http.expectNone({ method: 'POST', url: '/api/sessions/s1/creatures/roll' });
+
+      // What they rolled is fitted to the campaign as it is now: a table it gets meanwhile is no longer missing.
+      const named = 'hp:\n  table: Bird\n  total: ${3T6}\n';
+      const naming = api.measure([named]);
+      http
+        .expectOne({ method: 'POST', url: '/api/sessions/s1/creatures/roll' })
+        .flush([{ rolls: ['hp:\n  table: Bird\n  total: 9\n'], problem: null }]);
+      await naming;
+      expect(api.spread(named)?.table?.name).toBe('Bird');
+      board.set({ tablesProjectIds: ['p1', 'p2'], hitPoints: hitPointsWith('Bird') });
+      expect(api.spread(named)).toMatchObject({ hp: [9, 9], table: null });
 
       // Rolled on other table projects, a form may roll otherwise: it is unknown until rolled again.
       board.set({ tablesProjectIds: ['p2'] });

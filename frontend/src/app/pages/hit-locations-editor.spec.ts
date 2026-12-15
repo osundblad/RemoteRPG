@@ -2,10 +2,19 @@ import { signal } from '@angular/core';
 import { provideBoardStore } from '../../testing/board-store';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { HitLocationTable, HitPoints } from '../core/models';
+import { CreatureLibrary } from '../core/creature-library';
+import {
+  CampaignTableProject,
+  CharacterSheet,
+  Creature,
+  HitLocationTable,
+  HitPoints,
+} from '../core/models';
 import { ConfirmService } from '../ui/confirm';
-import { uncoveredRolls } from './hit-location-table-dialog';
+import { NoticeService } from '../ui/notices';
+import { uncoveredRolls } from '../core/hit-table-checks';
 import { HitLocationsEditor } from './hit-locations-editor';
 
 const table: HitLocationTable = {
@@ -90,11 +99,41 @@ describe('HitLocationsEditor', () => {
     saveHitPoints = vi.fn(async () => undefined);
   });
 
-  function create(hitPoints: HitPoints = humanoid) {
+  function create(
+    hitPoints: HitPoints = humanoid,
+    linked: {
+      projects?: CampaignTableProject[];
+      creatures?: Creature[];
+      sheets?: CharacterSheet[];
+    } = {},
+  ) {
     /** The board's saved settings, which a save in another tab changes. */
-    const board = signal({ hitPoints });
+    const board = signal<{ hitPoints: HitPoints; tablesProjectIds?: string[]; maps?: [] }>({
+      hitPoints,
+      tablesProjectIds: (linked.projects ?? []).map((p) => p.id),
+      maps: [],
+    });
+    const projects = signal(linked.projects ?? []);
     TestBed.configureTestingModule({
-      providers: [...provideBoardStore({ board, saveHitPoints })],
+      providers: [
+        provideRouter([]),
+        ...provideBoardStore({
+          board,
+          saveHitPoints,
+          sheets: signal(linked.sheets ?? []),
+          ensureSheets: vi.fn(async () => undefined),
+        }),
+        {
+          provide: CreatureLibrary,
+          useValue: {
+            projects,
+            loadProjects: vi.fn(async () => projects()),
+            loaded: signal(false),
+            creatures: signal([]),
+            load: vi.fn(async () => linked.creatures ?? []),
+          },
+        },
+      ],
     });
     const fixture = TestBed.createComponent(HitLocationsEditor);
     fixture.detectChanges();
@@ -114,6 +153,8 @@ describe('HitLocationsEditor', () => {
       button(label)!.click();
       fixture.detectChanges();
       await fixture.whenStable();
+      // Saving may first read the campaign's creatures, outside Angular.
+      await new Promise((resolve) => setTimeout(resolve));
       fixture.detectChanges();
     };
     const names = () =>
@@ -686,7 +727,7 @@ describe('HitLocationsEditor', () => {
         type(field('Hit location die'), '8');
         await click('Download');
         expect(await createObjectURL.mock.calls[0][0].text()).toBe(
-          'Beast:\n  die: 8\n  locations:\n    1:\n      name: Legs\n      rolls: 1-6\n',
+          'type: Hit locations\nBeast:\n  die: 8\n  locations:\n    1:\n      name: Legs\n      rolls: 1-6\n',
         );
         expect((clicked.mock.contexts[0] as HTMLAnchorElement).download).toBe('Beast.yaml');
         clicked.mockRestore();
@@ -764,6 +805,26 @@ describe('HitLocationsEditor', () => {
         );
         expect(names()).toEqual(['Head', 'Chest', 'Legs']);
       });
+    });
+
+    it('names the campaign creatures whose forms name a table being renamed', async () => {
+      const creature = (name: string, form: string): Creature =>
+        ({ id: name, name, form }) as unknown as Creature;
+      const { click, type, field } = create(both, {
+        creatures: [
+          creature('Varg', 'type: NPC\nhp:\n  table: beast\n'),
+          creature('Orch', 'type: NPC\n'),
+          creature('Björn', 'hp:\n  table: Beast\n'),
+        ],
+      });
+      await click('Edit table Beast');
+      type(field('Table name'), 'Horse');
+      await click('Done');
+      await click('Save');
+      expect(question()?.message).toBe(
+        'Sheet and campaign settings files with the old name will not find the table. The ' +
+          'campaign creatures Varg and Björn name it by the old name: change their forms to keep using it.',
+      );
     });
 
     it('saves a renamed table only once the GM agrees', async () => {
@@ -929,6 +990,196 @@ describe('HitLocationsEditor', () => {
         ),
       ];
       expect(lowest.map((i) => i.value)).toEqual(['13', '14']);
+    });
+  });
+
+  describe('tables of the table projects', () => {
+    const both: HitPoints = { ...humanoid, tables: [table, beast] };
+    const kentaur = (rolls = '1-20', name = 'Legs') =>
+      [
+        'type: Hit locations',
+        'Beast:',
+        '  die: 6',
+        '  locations:',
+        '    1:',
+        `      name: ${name}`,
+        `      rolls: ${rolls}`,
+        '',
+      ].join('\n');
+    const project = (content: string, table = 'Kentaurer'): CampaignTableProject => ({
+      id: 'p1',
+      name: 'Drakar & Demoner',
+      tables: [],
+      forms: [
+        { name: 'kentaur.yaml', content: 'type: NPC\n' },
+        { name: `${table}.yaml`, content: content.replace('Beast:', `${table}:`) },
+      ],
+    });
+    const summaries = (root: HTMLElement) =>
+      [
+        ...root.querySelectorAll(
+          'ul[aria-label="Hit location tables of the table projects"] .summary',
+        ),
+      ].map((b) =>
+        [...b.querySelectorAll('.name, .more')].map((p) => p.textContent?.trim()).join(' '),
+      );
+    const dialogText = (root: HTMLElement) =>
+      root.querySelector('app-hit-table-clash-dialog')?.textContent?.replace(/\s+/g, ' ').trim();
+    const tableNames = (root: HTMLElement) =>
+      [...root.querySelectorAll('.tables .table-name')].map((n) => n.textContent?.trim());
+
+    it('lists them with their dice, size and project, and copies one after the campaign tables', async () => {
+      const { root, click, fixture } = create(humanoid, { projects: [project(kentaur('1-6'))] });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(summaries(root)).toEqual(['Kentaurer D6 · 1 location · Drakar & Demoner']);
+
+      await click('Copy Kentaurer from Drakar & Demoner to campaign');
+      expect(tableNames(root)).toEqual(['Humanoid', 'Kentaurer']);
+      expect(summaries(root)).toEqual([
+        'Kentaurer D6 · 1 location · Drakar & Demoner · in campaign',
+      ]);
+      expect(TestBed.inject(NoticeService).notices().at(-1)?.text).toBe(
+        "Copied Kentaurer from Drakar & Demoner; Save keeps it. Later changes in Tables don't change this copy.",
+      );
+
+      await click('Save');
+      const saved = saveHitPoints.mock.calls[0][0] as HitPoints;
+      expect(saved.tables[1]).toMatchObject({
+        id: null,
+        name: 'Kentaurer',
+        rolls: [{ die: 6 }],
+        locations: [{ id: null, number: 1, name: 'Legs', rolls: [{ from: 1, to: 6 }] }],
+        totalBox: null,
+      });
+    });
+
+    it('opens one to show its figure, with Edit in Tables', async () => {
+      const { root, fixture } = create(humanoid, { projects: [project(kentaur('1-6'))] });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      (root.querySelector('.bodies .summary') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(
+        root.querySelector('.bodies app-hit-location-table-editor app-hit-figure-layout'),
+      ).not.toBeNull();
+      const edit = root.querySelector('.bodies a.button') as HTMLAnchorElement;
+      expect(edit.textContent?.trim()).toBe('Edit in Tables');
+      expect(edit.getAttribute('href')).toContain('/generator/p1?open=Kentaurer.yaml');
+    });
+
+    it('replaces a table of the name, its locations of the same number and name keeping their ids', async () => {
+      const { root, click, fixture } = create(both, {
+        projects: [project(kentaur('1-4'), 'beast')],
+      });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(summaries(root)).toEqual([
+        'beast D6 · 1 location · Drakar & Demoner · in campaign, differs',
+      ]);
+
+      await click('Copy beast from Drakar & Demoner to campaign');
+      expect(dialogText(root)).toContain(
+        "The campaign already has a table named Beast. Replace it with Drakar & Demoner's",
+      );
+      // Nothing is lost: Replace is the button Enter takes.
+      expect(
+        root.querySelector('app-hit-table-clash-dialog button.primary')?.textContent?.trim(),
+      ).toBe('Replace');
+      await click('Replace');
+      expect(root.querySelector('app-hit-table-clash-dialog')).toBeNull();
+      expect(summaries(root)).toEqual(['beast D6 · 1 location · Drakar & Demoner · in campaign']);
+
+      await click('Save');
+      expect((saveHitPoints.mock.calls[0][0] as HitPoints).tables[1]).toMatchObject({
+        id: 't2',
+        name: 'Beast',
+        locations: [{ id: 'b1', number: 1, name: 'Legs', rolls: [{ from: 1, to: 4 }] }],
+      });
+    });
+
+    it('names the HP Replace would lose, and then offers Copy as… first', async () => {
+      const sheets = [
+        { characterId: 'c1', tokenIds: [], locations: [{ locationId: 'b1', max: 5, current: 3 }] },
+        { characterId: 'c2', tokenIds: [], locations: [{ locationId: 'b1', max: 4, current: 4 }] },
+      ] as unknown as CharacterSheet[];
+      const { root, click, type, fixture } = create(both, {
+        projects: [project(kentaur('1-6', 'Leg'), 'Beast')],
+        sheets,
+      });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await click('Copy Beast from Drakar & Demoner to campaign');
+      expect(dialogText(root)).toContain('Legs: 2 PCs and NPCs have HP there');
+      expect(
+        root.querySelector('app-hit-table-clash-dialog button.primary')?.textContent?.trim(),
+      ).toBe('Copy as…');
+
+      await click('Copy as…');
+      const name = root.querySelector('app-hit-table-clash-dialog input') as HTMLInputElement;
+      expect(name.value).toBe('Beast 2');
+      type(name, 'humanoid');
+      await click('Copy');
+      expect(dialogText(root)).toContain('The campaign has a table called humanoid too.');
+      type(name, 'Leg beast');
+      await click('Copy');
+      expect(tableNames(root)).toEqual(['Humanoid', 'Beast', 'Leg beast']);
+    });
+
+    it('tells when a table of the name is the same already, and when the campaign has no room', async () => {
+      const twelve = {
+        ...humanoid,
+        tables: Array.from({ length: 12 }, (_, i) => ({ ...beast, id: `t${i}`, name: `T${i}` })),
+      };
+      const { click, fixture } = create(twelve, { projects: [project(kentaur('1-6'))] });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await click('Copy Kentaurer from Drakar & Demoner to campaign');
+      expect(TestBed.inject(NoticeService).notices().at(-1)?.text).toBe(
+        'The campaign has as many hit location tables as it may (12): delete one to copy Kentaurer.',
+      );
+    });
+
+    it('says a table of the name is the same already', async () => {
+      const { click, fixture } = create(both, { projects: [project(kentaur('1-6'), 'Beast')] });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await click('Copy Beast from Drakar & Demoner to campaign');
+      expect(TestBed.inject(NoticeService).notices().at(-1)?.text).toBe(
+        "The campaign's Beast is the same as Drakar & Demoner's.",
+      );
+    });
+
+    it('asks to link a project when none is', () => {
+      const { root } = create();
+      expect(root.querySelector('app-hit-tables-from-projects .hint')?.textContent?.trim()).toBe(
+        'Link a table project under Table projects to copy its hit location tables here.',
+      );
+    });
+  });
+
+  describe('a table added meanwhile', () => {
+    const both: HitPoints = { ...humanoid, tables: [table, beast] };
+    it('joins a draft with changes, which starts again for any other change saved', async () => {
+      const { board, root, fixture } = create(both);
+      const armor = root.querySelector('.track:nth-of-type(2) input') as HTMLInputElement;
+      armor.checked = true;
+      armor.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+
+      const added = { ...beast, id: 't3', name: 'Kentaurer' };
+      board.set({ hitPoints: { ...both, tables: [table, beast, added] } });
+      fixture.detectChanges();
+      expect(armor.checked).toBe(true);
+      expect(
+        [...root.querySelectorAll('.tables .table-name')].map((n) => n.textContent?.trim()),
+      ).toEqual(['Humanoid', 'Beast', 'Kentaurer']);
+
+      board.set({ hitPoints: { ...both, enabled: true, totalHpUsed: false, tables: [table] } });
+      fixture.detectChanges();
+      expect((root.querySelector('.track:nth-of-type(2) input') as HTMLInputElement).checked).toBe(
+        false,
+      );
     });
   });
 });

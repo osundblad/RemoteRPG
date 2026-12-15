@@ -1,15 +1,29 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { BoardStore } from '../core/board.store';
 import { CampaignCommands } from '../core/commands/campaign-commands';
+import { formTableName } from '../core/creature-form';
+import { CreatureLibrary } from '../core/creature-library';
 import { freeSpot } from '../core/hit-figure';
 import { DEFAULT_TABLE_NAME, onlyRoll } from '../core/hit-tables';
+import {
+  addedTables,
+  holdersAt,
+  replacedTable,
+  sameTable,
+  withAddedTables,
+} from '../core/hit-table-replace';
+import { campaignCopy, LibraryBody } from '../core/library-bodies';
 import { HitLocationTable, HitPoints } from '../core/models';
 import { ConfirmService } from '../ui/confirm';
 import { Icon } from '../ui/icon';
+import { NoticeService } from '../ui/notices';
 import { SaveBar } from '../ui/save-bar';
 import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
 import { CampaignDraft } from './campaign-draft';
-import { HitLocationTableDialog, tableProblem } from './hit-location-table-dialog';
+import { diceText, locationsText, tableProblem } from '../core/hit-table-checks';
+import { HitLocationTableDialog } from './hit-location-table-dialog';
+import { HitTableClashDialog, TableClash } from './hit-table-clash-dialog';
+import { HitTablesFromProjects } from './hit-tables-from-projects';
 import { SaveRun } from '../ui/save-run';
 import { checkedOf } from '../ui/dom-events';
 
@@ -57,15 +71,30 @@ function placeOf(tables: readonly HitLocationTable[], original: HitLocationTable
   return original.id === null ? -1 : tables.findIndex((t) => t.id === original.id);
 }
 
+/** A table project's table copied to a campaign that has one of its name, while the GM picks what to do. */
+interface Copying extends TableClash {
+  body: LibraryBody;
+}
+
 /**
  * GM: the campaign's hit point settings. Whether hit points are tracked; whether there is Total HP; and the hit
  * location tables, each with the die its locations are rolled with (or the dice of the ways they are, say melee and
  * ranged) and its locations, each hit by a range of its rolls (RuneQuest style), edited one at a time in a dialog. A PC or NPC uses one table, the first unless its sheet
- * picks another. Total HP without locations is D&D style. Edited as a draft and saved for the whole campaign.
+ * picks another. Total HP without locations is D&D style. Edited as a draft and saved for the whole campaign; a table
+ * added meanwhile (brought by a creature, say) joins the draft rather than starting it again. Tables of the linked
+ * table projects are copied in, into the draft too.
  */
 @Component({
   selector: 'app-hit-locations-editor',
-  imports: [ReorderRow, ReorderHandle, SaveBar, Icon, HitLocationTableDialog],
+  imports: [
+    ReorderRow,
+    ReorderHandle,
+    SaveBar,
+    Icon,
+    HitLocationTableDialog,
+    HitTableClashDialog,
+    HitTablesFromProjects,
+  ],
   template: `
     <label class="track">
       <input
@@ -186,6 +215,11 @@ function placeOf(tables: readonly HitLocationTable[], original: HitLocationTable
             Add table
           </button>
         </div>
+        <app-hit-tables-from-projects
+          [tables]="draft().tables"
+          [totalHpUsed]="draft().totalHpUsed"
+          (copied)="copyFromProject($event)"
+        />
       }
     }
 
@@ -205,6 +239,16 @@ function placeOf(tables: readonly HitLocationTable[], original: HitLocationTable
         [otherNames]="otherNames()"
         (done)="finishEditing($event)"
         (cancelled)="editing.set(null)"
+      />
+    }
+    @if (copying(); as c) {
+      <app-hit-table-clash-dialog
+        [clash]="c"
+        [takenNames]="tableNames()"
+        [room]="draft().tables.length < maxTables"
+        (replaced)="replaceFromProject(c)"
+        (copied)="copyFromProjectAs(c, $event)"
+        (cancelled)="copying.set(null)"
       />
     }
   `,
@@ -286,15 +330,27 @@ export class HitLocationsEditor {
   private readonly board = inject(BoardStore);
   private readonly campaignCommands = inject(CampaignCommands);
   private readonly confirm = inject(ConfirmService);
+  private readonly library = inject(CreatureLibrary);
+  private readonly notices = inject(NoticeService);
 
   protected readonly maxTables = MAX_HIT_LOCATION_TABLES;
 
-  /** The hit point settings as saved and as edited. */
+  /**
+   * The hit point settings as saved and as edited. Tables added at the end of the saved ones, with nothing else
+   * changed, join a draft with changes of its own (each unless it has one of the name), so that a creature bringing
+   * its table along loses the GM no edits.
+   */
   private readonly hitPoints = new CampaignDraft<HitPoints>(
     () => this.board.board()?.hitPoints ?? NO_HIT_POINTS,
     (stored) => this.copy(stored),
+    (draft, before, now) => {
+      const added = addedTables(before, now);
+      return added && withAddedTables(draft, this.copy({ ...now, tables: added }).tables);
+    },
   );
-  /** The settings being edited; starts again from the saved ones whenever those change. */
+  /**
+   * The settings being edited; starts again from the saved ones whenever those change, but for tables added meanwhile.
+   */
   protected readonly draft = this.hitPoints.draft;
   protected readonly anyLocation = computed(() =>
     this.draft().tables.some((t) => t.locations.length),
@@ -308,6 +364,9 @@ export class HitLocationsEditor {
     return tables.filter((_, i) => i !== index).map((t) => t.name);
   });
   protected readonly saveRun = new SaveRun();
+  /** A table project's table being copied over the campaign's of its name, while the GM picks what to do. */
+  protected readonly copying = signal<Copying | null>(null);
+  protected readonly tableNames = computed(() => this.draft().tables.map((t) => t.name));
 
   protected readonly tableReorder = new RowReorder(
     'application/x-rrpg-hit-location-table',
@@ -343,16 +402,82 @@ export class HitLocationsEditor {
     return null;
   });
 
-  /** The die of a table rolled for in one way, "D20"; the dice of several by name, "Melee D20, Ranged D6". */
-  protected diceOf(table: HitLocationTable): string {
-    return table.rolls.length === 1
-      ? `D${table.rolls[0].die}`
-      : table.rolls.map((r) => `${r.name} D${r.die}`).join(', ');
+  protected readonly diceOf = diceText;
+  protected readonly locationCount = locationsText;
+
+  /**
+   * Copy to campaign of a table project's table, into the draft: after the campaign's tables, or, when it has one of
+   * the name, as the GM picks (Replace or Copy as…). A copy is the campaign's own: later changes in Tables leave it.
+   */
+  protected async copyFromProject(body: LibraryBody): Promise<void> {
+    const draft = this.draft();
+    const name = body.table.name.trim();
+    const existing = draft.tables.find((t) => t.name.trim().toLowerCase() === name.toLowerCase());
+    if (!existing) {
+      if (draft.tables.length >= MAX_HIT_LOCATION_TABLES) {
+        this.notices.warning(
+          `The campaign has as many hit location tables as it may (${MAX_HIT_LOCATION_TABLES}): delete one to copy ${name}.`,
+        );
+        return;
+      }
+      this.draft.update((d) => ({ ...d, tables: [...d.tables, campaignCopy(body.table, d)] }));
+      this.saveRun.error.set(null);
+      this.notices.info(
+        `Copied ${name} from ${body.project}; Save keeps it. Later changes in Tables don't change this copy.`,
+      );
+      return;
+    }
+    if (sameTable(existing, body.table, draft.totalHpUsed)) {
+      this.notices.info(`The campaign's ${existing.name.trim()} is the same as ${body.project}'s.`);
+      return;
+    }
+    // The HP PCs and NPCs have at each location Replace would take away.
+    await this.board
+      .ensureSheets(this.board.board()?.maps.flatMap((m) => m.tokens.map((t) => t.id)) ?? [])
+      .catch(() => undefined);
+    const sheets = this.board.sheets();
+    const { lost } = replacedTable(existing, body.table, draft.totalHpUsed);
+    this.copying.set({
+      body,
+      existing,
+      project: body.project,
+      lost: lost.map((l) => ({ name: l.name.trim(), holders: l.id ? holdersAt(sheets, l.id) : 0 })),
+    });
   }
 
-  protected locationCount(table: HitLocationTable): string {
-    const n = table.locations.length;
-    return n === 1 ? '1 location' : `${n} locations`;
+  /** Replace: the project's table in the place of the campaign's, its matching locations keeping their HP. */
+  protected replaceFromProject(copying: Copying): void {
+    this.copying.set(null);
+    const index = placeOf(this.draft().tables, copying.existing);
+    if (index < 0) {
+      this.saveRun.error.set(
+        `The table ${copying.existing.name.trim()} is no longer in the settings (changed meanwhile, in another tab say), so nothing was replaced.`,
+      );
+      return;
+    }
+    this.draft.update((d) => ({
+      ...d,
+      tables: d.tables.map((t, i) =>
+        i === index ? replacedTable(t, copying.body.table, d.totalHpUsed).table : t,
+      ),
+    }));
+    this.saveRun.error.set(null);
+    this.notices.info(
+      `Replaced ${copying.existing.name.trim()} with ${copying.body.project}'s; Save keeps it, Revert undoes it.`,
+    );
+  }
+
+  /** Copy as…: the project's table under another name, after the campaign's tables. */
+  protected copyFromProjectAs(copying: Copying, name: string): void {
+    this.copying.set(null);
+    this.draft.update((d) => ({
+      ...d,
+      tables: [...d.tables, { ...campaignCopy(copying.body.table, d), name }],
+    }));
+    this.saveRun.error.set(null);
+    this.notices.info(
+      `Copied ${copying.body.table.name.trim()} from ${copying.body.project} as ${name}; Save keeps it.`,
+    );
   }
 
   protected editTable(index: number): void {
@@ -448,7 +573,10 @@ export class HitLocationsEditor {
     this.saveRun.error.set(null);
   }
 
-  /** Renaming a saved table needs the GM's word: files that name it by its old name use the first table instead. */
+  /**
+   * Renaming a saved table needs the GM's word: files that name it by its old name use the first table instead, and so
+   * do the NPCs added from campaign creatures whose forms name it, which the question names.
+   */
   protected async save(): Promise<void> {
     const draft = this.draft();
     const renamed = draft.tables
@@ -458,7 +586,9 @@ export class HitLocationsEditor {
       renamed.length &&
       !(await this.confirm.ask({
         heading: `Rename ${renamed.map((r) => `${r.from} to ${r.to}`).join(', ')}?`,
-        message: 'Sheet and campaign settings files with the old name will not find the table.',
+        message:
+          'Sheet and campaign settings files with the old name will not find the table.' +
+          (await this.creaturesNaming(renamed.map((r) => r.from!))),
         confirmLabel: 'Save and rename',
       }))
     ) {
@@ -480,6 +610,27 @@ export class HitLocationsEditor {
   }
 
   protected readonly checkedOf = checkedOf;
+
+  /**
+   * " The campaign creatures Kentaur and Serpent name it too: …", for the creatures whose forms name one of the tables;
+   * empty when none does (or the creatures cannot be read).
+   */
+  private async creaturesNaming(names: readonly string[]): Promise<string> {
+    const keys = new Set(names.map((n) => n.toLowerCase()));
+    const creatures = this.library.loaded()
+      ? this.library.creatures()
+      : await this.library.load().catch(() => []);
+    const using = creatures
+      .filter((c) => keys.has(formTableName(c.form).toLowerCase()))
+      .map((c) => c.name);
+    if (!using.length) {
+      return '';
+    }
+    const list =
+      using.length === 1 ? using[0] : `${using.slice(0, -1).join(', ')} and ${using.at(-1)}`;
+    const one = using.length === 1;
+    return ` The campaign creature${one ? '' : 's'} ${list} name${one ? 's' : ''} it by the old name: change ${one ? 'its form' : 'their forms'} to keep using it.`;
+  }
 
   private storedName(id: string): string | null {
     const table = this.hitPoints.stored().tables.find((t) => t.id === id);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HitLocationTable } from '../core/models';
-import { tableProblem } from './hit-location-table-dialog';
+import { tableProblem } from '../core/hit-table-checks';
 
 const table = (fields: Partial<HitLocationTable> = {}): HitLocationTable => ({
   id: null,

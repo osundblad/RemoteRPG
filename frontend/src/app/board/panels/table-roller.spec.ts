@@ -87,12 +87,20 @@ describe('TableRoller', () => {
       button(label)!.click();
       fixture.detectChanges();
     };
+    /** Clicks, and waits for what it does: Add to Map may first copy hit location tables. */
+    const clickNow = async (label: string) => {
+      click(label);
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+    };
     return {
       fixture,
       root,
       actions,
       open,
       select,
+      clickNow,
       results,
       rollNow,
       roll,
@@ -204,22 +212,25 @@ describe('TableRoller', () => {
       return made;
     }
 
-    it('is added to the map, saying what was added and what was left out', async () => {
-      const { root, actions, click } = await rolled('type: NPC\nname: Grak\nmood: bad\n');
-      actions.addMade.mockReturnValue({
+    it('is added to the map with the hit location table it brings, saying what was added and what was left out', async () => {
+      const { root, actions, clickNow } = await rolled('type: NPC\nname: Grak\nmood: bad\n');
+      actions.addMade.mockResolvedValue({
         mapName: 'Town',
         names: ['Grak'],
         counts: { PC: 0, NPC: 1, OBJECT: 0 },
         placed: [],
         problems: [{ index: 0, added: true, details: ['mood'] }],
+        tables: ['with the hit location table Orcs (from Monsters)'],
       });
-      click('Add to Map');
+      await clickNow('Add to Map');
 
-      expect(actions.addMade).toHaveBeenCalledWith([
-        { kind: 'NPC', text: 'type: NPC\nname: Grak\nmood: bad\n', fallbackName: 'orc' },
-      ]);
+      // From the project rolled on, whose hit location tables it may bring.
+      expect(actions.addMade).toHaveBeenCalledWith(
+        [{ kind: 'NPC', text: 'type: NPC\nname: Grak\nmood: bad\n', fallbackName: 'orc' }],
+        'p2',
+      );
       expect([...root.querySelectorAll('.results p')].map((p) => p.textContent?.trim())).toEqual([
-        'Added Grak to Town.',
+        'Added Grak to Town, with the hit location table Orcs (from Monsters).',
         'Left out mood.',
       ]);
     });
@@ -233,15 +244,15 @@ describe('TableRoller', () => {
     });
 
     it('says why it was not added', async () => {
-      const { root, actions, click } = await rolled('type: NPC\nname: "Grak\n');
-      actions.addMade.mockReturnValue({
+      const { root, actions, clickNow } = await rolled('type: NPC\nname: "Grak\n');
+      actions.addMade.mockResolvedValue({
         mapName: 'Town',
         names: [],
         counts: { PC: 0, NPC: 0, OBJECT: 0 },
         placed: [],
         problems: [{ index: 0, added: false, details: ['Missing quote'] }],
       });
-      click('Add to Map');
+      await clickNow('Add to Map');
 
       expect([...root.querySelectorAll('.results p')].map((p) => p.textContent?.trim())).toEqual([
         'Not added. Missing quote',
@@ -291,7 +302,7 @@ describe('TableRoller', () => {
       form: 'orc.yaml',
       text: `type: NPC\nname: Orc\nhp: ${n}\n`,
     }));
-    const { root, open, rollNow, actions, button, click, results } = setup({
+    const { root, open, rollNow, actions, button, click, results, fixture } = setup({
       roll: () => of([{ result: '2 orcs', attributes: {}, made }]),
     });
     await open();
@@ -301,8 +312,10 @@ describe('TableRoller', () => {
     expect(root.querySelector('.results summary')?.textContent).toBe('2 forms');
     expect(button('New on Map...')).toBeUndefined();
     click('Add to Map');
+    await fixture.whenStable();
     expect(actions.addMade).toHaveBeenCalledWith(
       made.map(({ text }) => ({ kind: 'NPC', text, fallbackName: 'orc' })),
+      'p1',
     );
   });
 

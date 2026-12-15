@@ -1,0 +1,51 @@
+type: Hit locations
+# Åttabenta, t.ex. jättespindlar och skorpioner.
+Spindlar:
+  die: 20
+  total hp box: 0,8,4,1.5
+  roll box: 12,8,2,2
+  locations:
+    1:
+      name: Höger bakbakben # 1/6 av KP
+      rolls: 1
+      box: 9,5.5,4,1.5
+    2:
+      name: Vänster bakbakben # 1/6 av KP
+      rolls: 2
+      box: 1,5.5,4,1.5
+    3:
+      name: Höger bakben # 1/6 av KP
+      rolls: 3
+      box: 9,4,4,1.5
+    4:
+      name: Vänster bakben # 1/6 av KP
+      rolls: 4
+      box: 1,4,4,1.5
+    5:
+      name: Höger framben # 1/6 av KP
+      rolls: 5
+      box: 9,2.5,4,1.5
+    6:
+      name: Vänster framben # 1/6 av KP
+      rolls: 6
+      box: 1,2.5,4,1.5
+    7:
+      name: Höger framframben # 1/6 av KP
+      rolls: 7
+      box: 9,1,4,1.5
+    8:
+      name: Vänster framframben # 1/6 av KP
+      rolls: 8
+      box: 1,1,4,1.5
+    9:
+      name: Bakkropp # 1/2 av KP
+      rolls: 9-14
+      box: 5,4,4,3.5
+    10:
+      name: Framkropp # 1/3 av KP
+      rolls: 15-18
+      box: 5.5,2,3,2
+    11:
+      name: Huvud # 1/4 av KP
+      rolls: 19-20
+      box: 6,0.5,2,1.5
