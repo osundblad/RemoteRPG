@@ -701,10 +701,12 @@ function tableNameIn(text: string): string {
       .list-heading h2 {
         margin: 0;
       }
+      /* Kept on one line, so a long heading (Hit location tables) breaks before the dot, not after it. */
       .count {
         color: var(--muted);
         font-weight: normal;
         font-size: var(--text-sm);
+        white-space: nowrap;
       }
       .tables ul {
         display: flex;

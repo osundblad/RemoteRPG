@@ -36,8 +36,8 @@ export interface TableClash {
     <app-modal [heading]="'Replace ' + name() + ' in the campaign?'" (cancelled)="cancelled.emit()">
       @if (losing()) {
         <p class="message">
-          Replacing it with {{ clash().project }}'s table loses, once saved, the HP at the locations
-          that table has no match for (by number and name):
+          Replacing it with {{ clash().project }}'s table loses, once saved, the HP and damage at
+          the locations that table has no match for (by number and name):
         </p>
         <ul class="lost">
           @for (l of clash().lost; track $index) {
