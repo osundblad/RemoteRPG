@@ -113,9 +113,9 @@ export class MapCommands {
     this.store.sendToMap('grid', { visible });
   }
 
-  /** Scales the picture of the shown map (1 = natural size); see {@link BoardStore.sendThrottled}. */
-  setImageScale(scale: number): void {
-    this.store.sendThrottled('image-scale', { scale });
+  /** Scales the picture of the shown map, or another (1 = natural size); see {@link BoardStore.sendThrottled}. */
+  setImageScale(scale: number, mapId?: string): void {
+    this.store.sendThrottled('image-scale', { scale }, mapId);
   }
 
   /** Sets how strongly the grid shows over the shown map (0.05 to 1); see {@link BoardStore.sendThrottled}. */
@@ -123,9 +123,9 @@ export class MapCommands {
     this.store.sendThrottled('grid-opacity', { opacity });
   }
 
-  /** Moves the picture of the shown map on its board, in pixels; see {@link BoardStore.sendThrottled}. */
-  setImageOffset(x: number, y: number): void {
-    this.store.sendThrottled('image-offset', { x, y });
+  /** Moves the picture of the shown map, or another, on its board, in pixels; see {@link BoardStore.sendThrottled}. */
+  setImageOffset(x: number, y: number, mapId?: string): void {
+    this.store.sendThrottled('image-offset', { x, y }, mapId);
   }
 
   /** Sets the color of the grid lines over the shown map, for everybody. */

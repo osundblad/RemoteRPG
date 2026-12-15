@@ -17,6 +17,8 @@ import { BoardTokens } from './board-tokens';
 import { BoardMapFiles } from './board-map-files';
 import { BoardSelection } from './board-selection';
 import { BoardView } from './board-view';
+import { BoardGrid } from './board-grid';
+import { GridLineUp } from './grid-line-up';
 
 describe('BoardActions', () => {
   function setup() {
@@ -44,6 +46,8 @@ describe('BoardActions', () => {
       setElevationLimits: vi.fn(),
     };
     const selection = { selectToken: vi.fn(), selectObject: vi.fn() };
+    const grid = { shape: signal('SQUARES'), setShape: vi.fn() };
+    const lineUp = { state: signal(null), start: vi.fn(), cancel: vi.fn(), finish: vi.fn() };
     const view = {
       centerOn: vi.fn(),
       contentBounds: vi.fn(() => ({ minX: 1, minY: 2, maxX: 3, maxY: 4 })),
@@ -61,9 +65,19 @@ describe('BoardActions', () => {
         { provide: BoardMapFiles, useValue: commands },
         { provide: BoardSelection, useValue: selection },
         { provide: BoardView, useValue: view },
+        { provide: BoardGrid, useValue: grid },
+        { provide: GridLineUp, useValue: lineUp },
       ],
     });
-    return { actions: TestBed.inject(BoardActions), store, commands, selection, view };
+    return {
+      actions: TestBed.inject(BoardActions),
+      store,
+      commands,
+      selection,
+      view,
+      grid,
+      lineUp,
+    };
   }
 
   it("passes the panels' changes on to the store or the page's commands", () => {
@@ -110,6 +124,21 @@ describe('BoardActions', () => {
     expect(actions.tokenSnap()).toBe('GRID');
     store.activeMap.set({ tokenSnap: 'HALF' });
     expect(actions.tokenSnap()).toBe('HALF');
+  });
+
+  it("passes the grid's shape and Line up the grid... on to the page's grid and line-up", () => {
+    const { actions, grid, lineUp } = setup();
+    expect(actions.gridShape()).toBe('SQUARES');
+    actions.setGridShape('HEX_FLAT');
+    expect(grid.setShape).toHaveBeenCalledExactlyOnceWith('HEX_FLAT');
+
+    expect(actions.lineUpState()).toBeNull();
+    actions.startLineUp();
+    actions.finishLineUp(7);
+    actions.cancelLineUp();
+    expect(lineUp.start).toHaveBeenCalledOnce();
+    expect(lineUp.finish).toHaveBeenCalledExactlyOnceWith(7);
+    expect(lineUp.cancel).toHaveBeenCalledOnce();
   });
 
   it("gives how far above and below the ground the shown map lets PCs/NPCs go, and sets it through the tokens' commands", () => {

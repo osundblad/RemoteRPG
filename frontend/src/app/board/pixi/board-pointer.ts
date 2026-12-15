@@ -482,6 +482,9 @@ export class BoardPointer {
         Math.round(this.view.clampX(p.x)),
         Math.round(this.view.clampY(p.y)),
       );
+    } else if (e.button === 0 && tool === 'line-up' && isGm) {
+      const p = this.view.toBoard(e.global);
+      this.callbacks.pickPoint(p.x, p.y);
     } else if (e.button === 0 && isEraser(tool)) {
       this.viewer.shiftHeld = e.shiftKey;
       if (this.eraser.active()) {
@@ -793,7 +796,7 @@ export class BoardPointer {
       ((tool === 'pen' || isLineTool(tool)) && canDraw) ||
       (isWallTool(tool) && isGm) ||
       (isFloorTool(tool) && tool !== 'floor-edit' && isGm) ||
-      (tool === 'note' && isGm)
+      ((tool === 'note' || tool === 'line-up') && isGm)
     ) {
       cursor = 'crosshair';
     } else if ((tool === 'wall-select' && isGm) || (tool === 'line-select' && canDraw)) {

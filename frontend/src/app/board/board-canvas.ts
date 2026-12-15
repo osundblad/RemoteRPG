@@ -292,6 +292,8 @@ export class BoardCanvas implements OnDestroy {
   /** GM: what was drawn makes no floor, and why. */
   readonly floorRefused = output<string>();
   readonly notePlaced = output<{ x: number; y: number }>();
+  /** GM, lining up the grid: a click on the middle of a square or hex of the picture, in board pixels. */
+  readonly pointPicked = output<{ x: number; y: number }>();
   readonly noteMoved = output<NoteMove>();
   readonly noteOpened = output<string>();
   /** Press and hold or Alt+click: point at a spot; {@code pull} when Shift was held too. */
@@ -741,6 +743,7 @@ export class BoardCanvas implements OnDestroy {
         changeFloor: (id, points) => this.floorChanged.emit({ id, points }),
         floorRefused: (why) => this.floorRefused.emit(why),
         placeNote: (x, y) => this.notePlaced.emit({ x, y }),
+        pickPoint: (x, y) => this.pointPicked.emit({ x, y }),
         moveNote: (noteId, x, y, done, mapId) =>
           this.noteMoved.emit({ noteId, x, y, done, ...onMap(mapId) }),
         openNote: (id) => this.noteOpened.emit(id),

@@ -42,14 +42,10 @@ import { elevationRangeOf, keepsOnTheGround, MAX_ELEVATION } from '../elevation'
 import { lengthText } from '../distances';
 import { readNumberField } from '../../core/number-field';
 import { sameJson } from '../../core/same-json';
+import { MAX_IMAGE_OFFSET, MAX_SCALE_PERCENT, MIN_SCALE_PERCENT } from '../line-up';
 
 export { SQUARE_PX } from '../board-growth';
 export const MAX_SQUARES = 200;
-/** Image scale slider range in percent; the server accepts the same range. */
-export const MIN_SCALE_PERCENT = 10;
-export const MAX_SCALE_PERCENT = 400;
-/** The picture can be moved this far (in pixels) in each direction; the server accepts the same. */
-export const MAX_IMAGE_OFFSET = 20000;
 /** Grid opacity slider range in percent; the server accepts the same range. */
 export const MIN_OPACITY_PERCENT = 5;
 
@@ -227,6 +223,56 @@ export const MIN_OPACITY_PERCENT = 5;
             </button>
           </div>
         </div>
+        @if (actions.lineUpState(); as lineUp) {
+          <div class="line-up" role="group" aria-label="Line up the grid">
+            @if (lineUp.step === 'count') {
+              <label class="field"
+                >How many {{ cells() }} apart?
+                <input
+                  #steps
+                  type="number"
+                  min="1"
+                  step="1"
+                  [attr.aria-label]="'How many ' + cells() + ' apart'"
+                  [value]="lineUpGuess()"
+                  (keydown.enter)="actions.finishLineUp(steps.valueAsNumber)"
+                />
+              </label>
+              @if (lineUpProblem(); as problem) {
+                <p class="problem">{{ problem }}</p>
+              }
+              <div class="line-up-actions">
+                <button type="button" (click)="actions.finishLineUp(steps.valueAsNumber)">
+                  Line up
+                </button>
+                <button type="button" (click)="actions.cancelLineUp()">Cancel</button>
+              </div>
+            } @else {
+              <p>
+                @if (lineUp.step === 'first') {
+                  Click the middle of a {{ cell() }} in the picture, near an edge.
+                } @else {
+                  Now click the middle of one far away along a straight line of {{ cells() }}.
+                }
+              </p>
+              @if (lineUpProblem(); as problem) {
+                <p class="problem">{{ problem }}</p>
+              }
+              <div class="line-up-actions">
+                <button type="button" (click)="actions.cancelLineUp()">Cancel</button>
+              </div>
+            }
+          </div>
+        } @else {
+          <button
+            type="button"
+            class="line-up-start"
+            [title]="lineUpTitle()"
+            (click)="actions.startLineUp()"
+          >
+            Line up the grid...
+          </button>
+        }
       }
     </fieldset>
     <fieldset class="grid" [class.off]="!gridOn()">
@@ -610,6 +656,25 @@ export const MIN_OPACITY_PERCENT = 5;
     p.problem {
       margin: 0;
     }
+    .line-up-start {
+      margin-top: 0.6rem;
+    }
+    .line-up {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+      margin-top: 0.6rem;
+      padding: var(--space-sm);
+      border: 1px solid var(--accent);
+      border-radius: var(--radius);
+    }
+    .line-up p {
+      margin: 0;
+    }
+    .line-up-actions {
+      display: flex;
+      gap: var(--space-xs);
+    }
   `,
 })
 export class MapPanel {
@@ -750,6 +815,23 @@ export class MapPanel {
 
   /** What the board is counted in: squares, or on a hex map the hexes it shows (one cut off counting). */
   protected readonly cells = computed(() => (this.hexes() ? 'hexes' : 'squares'));
+  /** One square or hex, in words. */
+  protected readonly cell = computed(() => (this.hexes() ? 'hex' : 'square'));
+  /** The steps Line up the grid... guessed between the two clicks, for the GM to check. */
+  protected readonly lineUpGuess = computed(() => {
+    const state = this.actions.lineUpState();
+    return state?.step === 'count' ? state.guess : null;
+  });
+  /** Why the last click or count of Line up the grid... could not be used. */
+  protected readonly lineUpProblem = computed(() => {
+    const state = this.actions.lineUpState();
+    return state && state.step !== 'first' ? state.problem : null;
+  });
+  protected readonly lineUpTitle = computed(
+    () =>
+      `Scales and moves the picture so the grid lies on the one drawn in it: click the middles of two ${this.cells()} ` +
+      `far apart, then say how many ${this.cells()} apart they are`,
+  );
   /** How many squares or hexes a board this many pixels long shows along an axis. */
   private cellsOf(pixels: number | undefined, axis: BoardAxis): number {
     const shape = this.actions.gridShape();

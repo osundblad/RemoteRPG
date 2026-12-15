@@ -69,6 +69,7 @@ import { BoardCommands } from './board/board-commands';
 import { BoardPlacing } from './board/board-placing';
 import { BoardObjects } from './board/board-objects';
 import { BoardGrid } from './board/board-grid';
+import { GridLineUp } from './board/grid-line-up';
 import { BoardTokens, importableTokens } from './board/board-tokens';
 import { BoardMapFiles } from './board/board-map-files';
 import { BoardFloors } from './board/board-floors';
@@ -157,6 +158,7 @@ interface SheetSource {
     BoardObjects,
     BoardTokens,
     BoardGrid,
+    GridLineUp,
     BoardMapFiles,
     BoardActions,
     BoardPreview,
@@ -291,7 +293,7 @@ interface SheetSource {
         [settings]="canvasSettings()"
         [me]="store.viewer()"
         [imageUrl]="actions.imageUrl"
-        [tool]="tools.tool()"
+        [tool]="lineUp.picking() ? 'line-up' : tools.tool()"
         [penColor]="tools.penColor()"
         [penWidth]="tools.penWidth()"
         [wallColor]="tools.wallColor()"
@@ -347,6 +349,7 @@ interface SheetSource {
         (floorChanged)="floors.reshape($event.id, $event.points)"
         (floorRefused)="floors.refusal.set($event)"
         (notePlaced)="placeNote($event)"
+        (pointPicked)="lineUp.pick($event)"
         (noteMoved)="commands.moveNote($event)"
         (noteOpened)="notes()?.open($event)"
         (noteHovered)="hoverNote($event)"
@@ -758,6 +761,8 @@ export class BoardPage implements BoardView {
   /** The player view's preview PC, and the board as it sees it. */
   protected readonly preview = inject(BoardPreview);
   protected readonly actions = inject(BoardActions);
+  /** GM: Line up the grid..., which takes the board's clicks while it waits for them. */
+  protected readonly lineUp = inject(GridLineUp);
   /** The ring of difficulties a right-click on a test of a sheet opens. */
   protected readonly rings = inject(DifficultyRings);
   /** The panels' widths, and keeping one panel open at a time on a narrow screen. */
@@ -864,6 +869,11 @@ export class BoardPage implements BoardView {
 
   constructor() {
     placeNoticesOverBoard(this.boardBody, this.boardTop, this.layout.covered);
+    effect(() => {
+      // Another tool picked stops lining up the grid.
+      this.tools.tool();
+      untracked(() => this.lineUp.cancel());
+    });
     this.safety.onBoard.set(true);
     inject(DestroyRef).onDestroy(() => this.safety.onBoard.set(false));
     effect(() => {

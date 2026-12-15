@@ -13,6 +13,7 @@ import { BoardTokens } from './board-tokens';
 import { BoardFloors } from './board-floors';
 import { BoardSelection } from './board-selection';
 import { BoardActions } from './board-actions';
+import { GridLineUp, LineUpState } from './grid-line-up';
 import { BoardShortcuts } from './board-shortcuts';
 import { BoardUndo } from './board-undo';
 
@@ -83,6 +84,7 @@ describe('BoardShortcuts', () => {
     };
     const toolbar = { arrowKey: vi.fn(() => false), showFloors: vi.fn(), showSection: vi.fn() };
     const actions = { centerToken: vi.fn(), centerObject: vi.fn() };
+    const lineUp = { state: signal<LineUpState | null>(null), cancel: vi.fn() };
     TestBed.configureTestingModule({
       providers: [
         { provide: BoardActions, useValue: actions },
@@ -94,6 +96,7 @@ describe('BoardShortcuts', () => {
         { provide: BoardUndo, useValue: undo },
         { provide: BoardFloors, useValue: floors },
         { provide: BoardCommands, useValue: commands },
+        { provide: GridLineUp, useValue: lineUp },
       ],
     });
     const canvas = {
@@ -127,6 +130,7 @@ describe('BoardShortcuts', () => {
     );
     return {
       shortcuts,
+      lineUp,
       store,
       selection,
       commands,
@@ -211,6 +215,16 @@ describe('BoardShortcuts', () => {
       const { shortcuts, canvas } = setup();
       canvas.deleteFloorCorner.mockReturnValueOnce(true);
       expect(press(shortcuts, { key: which })).toBe(true);
+    });
+
+    it('stay selected when Escape stops lining up the grid', () => {
+      const { shortcuts, floors, lineUp, canvas } = setup();
+      floors.selectedId.set('f1');
+      lineUp.state.set({ step: 'first' });
+      expect(press(shortcuts, { key: 'Escape' })).toBe(true);
+      expect(lineUp.cancel).toHaveBeenCalledOnce();
+      expect(canvas.clearMeasure).not.toHaveBeenCalled();
+      expect(floors.select).not.toHaveBeenCalled();
     });
 
     it('are let go of with Escape, once nothing else is', () => {

@@ -873,6 +873,76 @@ describe('MapPanel', () => {
     });
   });
 
+  describe('Line up the grid', () => {
+    const pictured = (): MapInfo => ({ ...map(), mapImageId: 'img1' });
+    const box = (el: HTMLElement) => el.querySelector('[aria-label="Line up the grid"]');
+    const button = (el: HTMLElement, text: string) =>
+      [...el.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === text,
+      ) as HTMLButtonElement;
+
+    it('is offered under the offset once the map has a picture', () => {
+      expect(button(setup(map()).el, 'Line up the grid...')).toBeUndefined();
+      TestBed.resetTestingModule();
+      provideBoardActions();
+      const { el } = setup(pictured());
+      const start = button(el, 'Line up the grid...');
+      expect(start.title).toContain('click the middles of two squares far apart');
+      start.click();
+      expect(providedBoardActions().startLineUp).toHaveBeenCalledOnce();
+    });
+
+    it('says what to click, in hexes on a hex map, with the problem of the last click and Cancel', () => {
+      const { fixture, el } = setup(pictured());
+      const actions = providedBoardActions();
+      actions.gridShape.set('HEX_POINTY');
+      actions.lineUpState.set({ step: 'first' });
+      fixture.detectChanges();
+      expect(box(el)?.textContent).toContain(
+        'Click the middle of a hex in the picture, near an edge.',
+      );
+      expect(button(el, 'Line up the grid...')).toBeUndefined();
+
+      actions.lineUpState.set({
+        step: 'second',
+        first: { x: 0, y: 0 },
+        problem: 'That is the hex clicked first: click one far away.',
+      });
+      fixture.detectChanges();
+      expect(box(el)?.textContent).toContain(
+        'Now click the middle of one far away along a straight line of hexes.',
+      );
+      expect(box(el)?.querySelector('.problem')?.textContent?.trim()).toBe(
+        'That is the hex clicked first: click one far away.',
+      );
+      button(el, 'Cancel').click();
+      expect(actions.cancelLineUp).toHaveBeenCalledOnce();
+    });
+
+    it('asks how many apart with the guess filled in, and lines up with the number typed', () => {
+      const { fixture, el } = setup(pictured());
+      const actions = providedBoardActions();
+      actions.lineUpState.set({
+        step: 'count',
+        first: { x: 0, y: 0 },
+        second: { x: 700, y: 0 },
+        guess: 10,
+        problem: null,
+      });
+      fixture.detectChanges();
+      const count = el.querySelector(
+        'input[aria-label="How many squares apart"]',
+      ) as HTMLInputElement;
+      expect(count.value).toBe('10');
+
+      count.value = '12';
+      button(el, 'Line up').click();
+      expect(actions.finishLineUp).toHaveBeenLastCalledWith(12);
+      count.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      expect(actions.finishLineUp).toHaveBeenCalledTimes(2);
+    });
+  });
+
   describe('image scale', () => {
     const withPicture = (imageScale = 1): MapInfo => ({
       ...map(),

@@ -364,6 +364,18 @@ describe('PixiBoard', () => {
     expect(callbacks.placeNote).toHaveBeenCalledWith(250, 176);
   });
 
+  it('tells where the GM clicks, unrounded, while lining up the grid', async () => {
+    const { board, app, callbacks, naturalSize } = await makeBoard();
+    board.render(renderState());
+    naturalSize();
+    board.setTool('line-up');
+
+    app.stage.emit('pointerdown', pointer(250.4, 175.6));
+
+    expect(callbacks.pickPoint).toHaveBeenCalledWith(250.4, 175.6);
+    expect(callbacks.placeNote).not.toHaveBeenCalled();
+  });
+
   it('drags a pressed token, selecting it, and sends where it was let go', async () => {
     const { board, app, callbacks, naturalSize } = await makeBoard();
     board.render(renderState({ tokens: [orc] }));
