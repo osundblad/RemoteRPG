@@ -322,6 +322,45 @@ describe('BoardToolbar', () => {
       }
     });
 
+    it('on a hex map has no Square template, and says hexes in the templates, the ruler and Move', () => {
+      const { fixture } = create(true, false);
+      const root = fixture.nativeElement as HTMLElement;
+      fixture.componentRef.setInput('gridShape', 'HEX_FLAT');
+      fixture.detectChanges();
+      const buttons = [...root.querySelectorAll<HTMLButtonElement>('.tools.templates button')];
+      expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(
+        TEMPLATE_LABELS.filter((label) => label !== 'Square'),
+      );
+      const [line, circle, cone, area] = buttons;
+      expect(line.title).toContain('middle of a token or a hex');
+      expect(circle.title).toContain('the hexes the ruler counts within it');
+      expect(cone.title).toContain('60° fits hexes best');
+      expect(area.title).toContain('a hex wide');
+      expect(cone.title).toContain('Sizes are whole hexes');
+      expect(root.querySelector<HTMLButtonElement>('button[aria-label="Ruler"]')!.title).toContain(
+        'The ends go to the middle of a hex',
+      );
+      expect(moveButton(root).title).toContain('Hold Alt while dragging to land in a hex.');
+      fixture.componentRef.setInput('tokenSnap', 'HALF');
+      fixture.detectChanges();
+      expect(moveButton(root).title).toContain('Tokens land in the middle of hexes');
+    });
+
+    it('on a hex map tells of whole hexes and hex sides where the select and eraser tips tell of half squares', () => {
+      const { fixture } = create(true, false);
+      const root = fixture.nativeElement as HTMLElement;
+      fixture.componentRef.setInput('gridShape', 'HEX_POINTY');
+      fixture.detectChanges();
+      const tip = (label: string) =>
+        root.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.title;
+      open(fixture, 'Walls');
+      expect(tip('Select walls')).toContain('(by whole hexes; hold Alt to move freely)');
+      expect(tip('Erase wall parts')).toContain('(hold Alt to erase whole halves of hex sides)');
+      open(fixture, 'Draw');
+      expect(tip('Select lines')).toContain('(by whole hexes; hold Alt to move freely)');
+      expect(root.textContent).not.toContain('half squares');
+    });
+
     it('says in the Move tooltip where tokens land, for everybody', () => {
       for (const isGm of [true, false]) {
         const { fixture } = create(isGm, false);

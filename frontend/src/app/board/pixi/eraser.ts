@@ -15,6 +15,7 @@ import { Point2 } from '../pinch';
 import type { BoardContext } from './board-context';
 import { mayErase, strokesToErase, wallsToErase } from './hit-tests';
 import { PING_HOLD_SLOP_PX } from './ping-hold';
+import { gridSnap } from '../grid-snap';
 import { WALL_SNAP } from './segment-points';
 import { paintStroke, StrokeLayer } from './stroke-layer';
 import { EraserTool, isEraser, isWallEraser, otherEraser } from './tools';
@@ -345,7 +346,7 @@ export class Eraser {
     const path = [x, y, p.x, p.y];
     sweep.last = [p.x, p.y];
     for (const wall of this.plainWalls()) {
-      const gone = spansAlong(wall, path, radius, alt);
+      const gone = spansAlong(wall, path, radius, alt, gridSnap(this.board.viewer.gridShape).step);
       if (gone.length) {
         const before = sweep.spans.get(wall.id) ?? [];
         sweep.spans.set(wall.id, mergeSpans([...before, ...gone]));
@@ -447,7 +448,13 @@ export class Eraser {
   private partsAt(p: Point2): Segment[] {
     const path = [p.x, p.y, p.x, p.y];
     return this.plainWalls().flatMap((wall) =>
-      spansAlong(wall, path, this.eraseRadius(), this.altHeld).map((s) => segmentSpan(wall, s)),
+      spansAlong(
+        wall,
+        path,
+        this.eraseRadius(),
+        this.altHeld,
+        gridSnap(this.board.viewer.gridShape).step,
+      ).map((s) => segmentSpan(wall, s)),
     );
   }
 
@@ -474,12 +481,21 @@ export class Eraser {
   }
 }
 
-/** What the part eraser takes of a wall along a step of its path: what is in reach, or whole half squares with Alt. */
-function spansAlong(wall: Wall, path: readonly number[], reach: number, alt: boolean): Span[] {
+/**
+ * What the part eraser takes of a wall along a step of its path: what is in reach, or with Alt whole half squares (on a
+ * hex map, whole halves of a hex's side).
+ */
+function spansAlong(
+  wall: Wall,
+  path: readonly number[],
+  reach: number,
+  alt: boolean,
+  step: number = WALL_SNAP,
+): Span[] {
   if (!alt) {
     return wallSpans(wall, path, reach);
   }
-  const steps = wallSteps(wall, path, reach, WALL_SNAP);
+  const steps = wallSteps(wall, path, reach, step);
   return steps ? [steps] : [];
 }
 

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { Diagonals, Token } from '../core/models';
+import {
+  Hex,
+  HEX_RADIUS,
+  hexAt,
+  hexCentre,
+  hexCorners,
+  hexesWithin,
+  hexFootprint,
+} from '../core/hexes';
+import type { Diagonals, GridShape, Token } from '../core/models';
 import {
   apexOf,
   caughtAtHeights,
@@ -801,5 +810,196 @@ describe('caughtAtHeights', () => {
       'tower',
       'bird',
     ]);
+  });
+});
+
+describe('on a hex map', () => {
+  const POINTY = { ...EACH, shape: 'HEX_POINTY' as const };
+  const FLAT = { ...EACH, shape: 'HEX_FLAT' as const };
+  const middle = (q: number, r: number, shape: GridShape = 'HEX_POINTY') =>
+    hexCentre(shape, { q, r });
+  const keysOf = (hexes: readonly Hex[]) => new Set(hexes.map((h) => `${h.q},${h.r}`));
+  const hexArea = (template: Partial<Template> & Pick<Template, 'shape'>, rules = POINTY) =>
+    templateArea(
+      { origin: middle(10, 10), toward: middle(20, 10), size: 2, ...template },
+      rules,
+      S,
+    );
+
+  describe('a circle', () => {
+    it('takes the hexes the ruler counts within its size from a hex middle: a hexagon of hexes', () => {
+      const area = hexArea({ shape: 'CIRCLE', size: 2 });
+      expect(area.keys).toEqual(keysOf(hexesWithin({ q: 10, r: 10 }, 2)));
+      expect(area.squares).toHaveLength(19);
+      expect(area.apex).toEqual(middle(10, 10));
+    });
+
+    it('from where three hexes meet takes those three at size 1', () => {
+      const corner = hexCorners('HEX_FLAT', { q: 4, r: 4 })[0];
+      const area = templateArea(
+        { shape: 'CIRCLE', origin: corner, toward: corner, size: 1 },
+        FLAT,
+        S,
+      );
+      expect(area.squares).toHaveLength(3);
+      for (const { col, row } of area.squares) {
+        expect(hexCorners('HEX_FLAT', { q: col, r: row })).toContainEqual(corner);
+      }
+    });
+
+    it('from a PC or NPC reaches its size beyond the hexes it stands on, which are not in it', () => {
+      const ogre = hexCorners('HEX_POINTY', { q: 10, r: 10 })[1];
+      const area = templateArea(
+        { shape: 'CIRCLE', origin: { ...ogre, size: 2, tokenId: 'ogre' }, toward: ogre, size: 1 },
+        POINTY,
+        S,
+      );
+      const own = hexFootprint('HEX_POINTY', ogre.x, ogre.y, 2);
+      expect(own.some((h) => area.keys.has(`${h.q},${h.r}`))).toBe(false);
+      // The ring round three hexes: nine.
+      expect(area.squares).toHaveLength(9);
+    });
+
+    it('is as big as the ruler counts to the hex under the pointer, or with Alt to the pointer', () => {
+      const origin = middle(10, 10);
+      const pointer = { x: middle(13, 10).x + 10, y: middle(13, 10).y - 5 };
+      expect(templateSize('CIRCLE', origin, pointer, POINTY, S, false)).toBe(3);
+      const free = templateSize('CIRCLE', origin, pointer, POINTY, S, true);
+      expect(free).toBeGreaterThan(3);
+      expect(free).toBeLessThan(3.5);
+      // From where hexes meet, the hex under the pointer is taken in.
+      const corner = hexCorners('HEX_POINTY', { q: 10, r: 10 })[0];
+      const size = templateSize('CIRCLE', corner, middle(12, 9), POINTY, S, false);
+      const area = templateArea(
+        { shape: 'CIRCLE', origin: corner, toward: corner, size },
+        POINTY,
+        S,
+      );
+      expect(area.keys.has('12,9')).toBe(true);
+    });
+
+    it('is drawn as the hexagon the ruler counts within, its corners the way the neighbours lie', () => {
+      const pointy = templateShape(
+        { shape: 'CIRCLE', origin: middle(5, 5), toward: middle(5, 5), size: 2 },
+        POINTY,
+        S,
+      );
+      expect(pointy).toHaveLength(6);
+      expect(pointy[0].x).toBeCloseTo(middle(7, 5).x);
+      expect(pointy[0].y).toBeCloseTo(middle(7, 5).y);
+      const flatMiddle = middle(5, 5, 'HEX_FLAT');
+      const flat = templateShape(
+        { shape: 'CIRCLE', origin: flatMiddle, toward: flatMiddle, size: 2 },
+        FLAT,
+        S,
+      );
+      const neighbour = middle(7, 5, 'HEX_FLAT');
+      expect(flat.some((p) => Math.hypot(p.x - neighbour.x, p.y - neighbour.y) < 1e-6)).toBe(true);
+    });
+  });
+
+  describe('a cone', () => {
+    it('takes the hexes at least half inside it and those its middle line runs through, the same on either side', () => {
+      // From a hex's middle, pointing along its row: from that hex's edge, a line the lattice is mirrored across.
+      const origin = templateOrigin('CONE', middle(10, 10), [], false, 30, S, 'HEX_POINTY');
+      expect(origin).toEqual({ ...middle(10, 10), size: 1 });
+      const toward = { x: origin.x + 700, y: origin.y };
+      const area = templateArea(
+        { shape: 'CONE', origin, toward, size: 4 },
+        { ...POINTY, coneDegrees: 60 },
+        S,
+      );
+      expect(area.apex).toEqual({ x: origin.x + S / 2, y: origin.y });
+      expect(area.keys.has('10,10')).toBe(false);
+      for (let q = 11; q <= 14; q++) {
+        expect(area.keys.has(`${q},10`)).toBe(true);
+      }
+      const mirror = (key: string) => {
+        const [q, r] = key.split(',').map(Number);
+        const c = hexCentre('HEX_POINTY', { q, r });
+        const m = hexAt('HEX_POINTY', c.x, 2 * origin.y - c.y);
+        return `${m.q},${m.r}`;
+      };
+      for (const key of area.keys) {
+        expect(area.keys.has(mirror(key))).toBe(true);
+      }
+      for (const { col, row } of area.squares) {
+        const c = hexCentre('HEX_POINTY', { q: col, r: row });
+        expect(c.x).toBeGreaterThan(area.apex.x);
+        expect(Math.hypot(c.x - area.apex.x, c.y - area.apex.y)).toBeLessThan(4 * S + HEX_RADIUS);
+      }
+    });
+
+    it('from where hexes meet starts there, taking the hexes it half covers', () => {
+      const corner = hexCorners('HEX_POINTY', { q: 10, r: 10 })[2];
+      expect(
+        templateOrigin('CONE', { x: corner.x + 1, y: corner.y }, [], false, 30, S, 'HEX_POINTY'),
+      ).toEqual(corner);
+      const area = templateArea(
+        { shape: 'CONE', origin: corner, toward: { x: corner.x + 700, y: corner.y }, size: 3 },
+        { ...POINTY, coneDegrees: 60 },
+        S,
+      );
+      expect(area.apex).toEqual(corner);
+      expect(area.squares.length).toBeGreaterThan(5);
+    });
+
+    it('is as long as the pointer is far, in whole hexes across', () => {
+      const origin = middle(3, 3);
+      expect(
+        templateSize('CONE', origin, { x: origin.x + 3.4 * S, y: origin.y }, POINTY, S, false),
+      ).toBe(3);
+      expect(
+        templateSize('LINE', origin, { x: origin.x, y: origin.y + 2.6 * S }, POINTY, S, false),
+      ).toBe(3);
+    });
+  });
+
+  it('takes the hexes at least half inside a line area, a hex wide: from a hex, those of its row beyond it', () => {
+    const origin = templateOrigin('LINE', middle(10, 10), [], false, 30, S, 'HEX_POINTY');
+    const toward = middle(14, 10);
+    const size = templateSize('LINE', origin, toward, POINTY, S, false);
+    expect(size).toBe(4);
+    const area = hexArea({ shape: 'LINE', origin, toward, size });
+    expect(area.keys).toEqual(new Set(['11,10', '12,10', '13,10', '14,10']));
+  });
+
+  it('starts a line of fire in the middle of the hex pressed, any other area at the nearer of a middle or corner', () => {
+    const c = middle(4, 6);
+    expect(
+      templateOrigin('LINE_OF_FIRE', { x: c.x + 15, y: c.y + 8 }, [], false, 30, S, 'HEX_POINTY'),
+    ).toEqual(c);
+    expect(
+      templateOrigin('CIRCLE', { x: c.x + 3, y: c.y - 2 }, [], false, 30, S, 'HEX_POINTY'),
+    ).toEqual(c);
+    const corner = hexCorners('HEX_POINTY', { q: 4, r: 6 })[1];
+    expect(
+      templateOrigin('CONE', { x: corner.x - 2, y: corner.y + 1 }, [], false, 30, S, 'HEX_POINTY'),
+    ).toEqual(corner);
+  });
+
+  it('catches the PCs and NPCs with a hex of theirs in it', () => {
+    const area = hexArea({ shape: 'CIRCLE', size: 1 });
+    const goblin = { id: 'g', x: middle(11, 10).x, y: middle(11, 10).y, size: 1 };
+    const far = { id: 'f', x: middle(15, 10).x, y: middle(15, 10).y, size: 1 };
+    const ogreAt = hexCorners('HEX_POINTY', { q: 12, r: 10 })[4];
+    const ogre = { id: 'o', ...ogreAt, size: 2 };
+    expect(
+      tokensInside(area, [goblin, far, ogre], undefined, S, 'HEX_POINTY').map((t) => t.id),
+    ).toEqual(['g', 'o']);
+  });
+
+  it('ends a line of fire on the middle of the hex aimed at, counting hexes', () => {
+    const line = lineOfFireTo(
+      middle(2, 2),
+      { x: middle(6, 2).x + 12, y: middle(6, 2).y - 9 },
+      [],
+      false,
+      'ALTERNATE',
+      30,
+      S,
+      'HEX_POINTY',
+    );
+    expect(line).toEqual({ toward: middle(6, 2), size: 4 });
   });
 });

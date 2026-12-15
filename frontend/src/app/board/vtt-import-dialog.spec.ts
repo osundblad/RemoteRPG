@@ -12,6 +12,7 @@ describe('VttImportDialog', () => {
       hasWalls?: boolean;
       hasLights?: boolean;
       hasFloors?: boolean;
+      hexes?: boolean;
     } = {},
   ) {
     const fixture = TestBed.createComponent(VttImportDialog);
@@ -102,6 +103,13 @@ describe('VttImportDialog', () => {
   it('tells that the picture is replaced, when there is one', () => {
     expect(setup().el.textContent).not.toContain('picture is replaced');
     expect(setup({ hasPicture: true }).el.textContent).toContain('picture is replaced');
+  });
+
+  it('tells that a hex map keeps its hexes', () => {
+    expect(setup().el.textContent).not.toContain('hexes');
+    expect(setup({ hexes: true }).el.textContent).toContain(
+      "The map keeps its hexes; the file's grid is squares.",
+    );
   });
 
   it('imports nothing when cancelled', () => {

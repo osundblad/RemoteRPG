@@ -35,6 +35,7 @@ export const DIAGONAL_CHOICES: readonly SegmentOption<Diagonals>[] = [
 /** What hovering a cone's angle adds, for the angles that some game uses. */
 const CONE_TITLES: Partial<Record<Cones, string>> = {
   DEGREES_53: 'As wide as it is long (D&D 5e)',
+  DEGREES_60: '60° wide at the tip: fits hex maps best',
   DEGREES_90: 'A quarter of a circle (D&D 3.5, Pathfinder)',
 };
 
@@ -81,6 +82,9 @@ function cleaned(distances: Distances): Distances {
         [value]="distances.diagonals"
         (picked)="update({ diagonals: $event })"
       />
+      <span class="hint">
+        On hex maps there are no diagonal steps; there this rule counts only heights.
+      </span>
     </div>
     <div class="diagonals">
       <span id="cones-label">Cones</span>
@@ -90,8 +94,9 @@ function cleaned(distances: Distances): Distances {
         [value]="distances.cones"
         (picked)="update({ cones: $event })"
       />
+      <span class="hint">60° fits hex maps best.</span>
       @if (distances.diagonals === 'ALTERNATE' && distances.cones === 'DEGREES_53') {
-        <span class="hint">1,2,1 ... diagonals usually go with 90° cones.</span>
+        <span class="hint pairing">1,2,1 ... diagonals usually go with 90° cones.</span>
       }
     </div>
     <app-save-bar

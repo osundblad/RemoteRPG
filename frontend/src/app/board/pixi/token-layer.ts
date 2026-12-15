@@ -11,6 +11,7 @@ import {
 import { lightLow } from '../../core/game-time';
 import { Token } from '../../core/models';
 import type { MoveDistances } from '../../core/settings.service';
+import { hexCorners, hexFootprint, isHexes } from '../../core/hexes';
 import { footprintCentres, footprintSquares, sizeOf } from '../../core/token-size';
 import { IconName, iconSvg } from '../../ui/icons';
 import type { SquareScale } from '../../core/models/distances';
@@ -168,7 +169,8 @@ export class TokenLayer {
    */
   readonly landing = markUi(new Graphics());
   /** The size of token the {@link landing} ring is drawn for, to draw it anew only when that changes. */
-  private landingSize = 0;
+  /** What the landing ring was last drawn for (see drawLanding), so it is drawn again only when that changes. */
+  private landingKey = '';
   readonly views = new Map<string, TokenView>();
   private drag: {
     id: string;
@@ -231,15 +233,19 @@ export class TokenLayer {
       view.token = token;
       this.showHeight(view);
       // The game master sees every token, but dims the ones the players cannot see: as the server tells, those of
-      // which not the centre of a single square of their footprint is in view.
+      // which not the centre of a single square (or hex) of their footprint is in view.
       view.container.alpha =
         state.isGm &&
         token.type === 'NPC' &&
         (!token.revealed ||
           (fog &&
-            !footprintCentres(token.x, token.y, sizeOf(token), GRID_SIZE).some((c) =>
-              fog.isVisibleAt(c.x, c.y),
-            )))
+            !footprintCentres(
+              token.x,
+              token.y,
+              sizeOf(token),
+              GRID_SIZE,
+              this.board.viewer.gridShape,
+            ).some((c) => fog.isVisibleAt(c.x, c.y))))
           ? 0.45
           : 1;
       const acted = state.turnsEnabled && token.acted;
@@ -303,7 +309,8 @@ export class TokenLayer {
   /** Writes how high a token is under its name, in the map's unit, tinted up or down; nothing on the ground. */
   private showHeight(view: TokenView): void {
     const elevation = elevationOf(view.token);
-    const text = (this.square && elevationMark(elevation, this.square)) ?? '';
+    const text =
+      (this.square && elevationMark(elevation, this.square, this.board.viewer.gridShape)) ?? '';
     if (view.height.text !== text) {
       view.height.text = text;
       view.height.style.fill = elevation < 0 ? BELOW_COLOR : ABOVE_COLOR;
@@ -654,9 +661,21 @@ export class TokenLayer {
   } {
     const token = this.views.get(drag.id)?.token;
     const size = token ? sizeOf(token) : 1;
-    const spot = tokenDrop(drag.x, drag.y, this.board.viewer.tokenSnap, drag.alt, GRID_SIZE, size);
-    const { view } = this.board;
-    return { x: Math.round(view.clampX(spot.x)), y: Math.round(view.clampY(spot.y)) };
+    const { viewer, view } = this.board;
+    const spot = tokenDrop(
+      drag.x,
+      drag.y,
+      viewer.tokenSnap,
+      drag.alt,
+      GRID_SIZE,
+      size,
+      viewer.gridShape,
+    );
+    const x = view.clampX(spot.x);
+    const y = view.clampY(spot.y);
+    // A hex's middle or corner is no whole pixel: kept exact, it is where the server puts the token too.
+    const onHexes = isHexes(viewer.gridShape) && (viewer.tokenSnap !== 'FREE' || drag.alt);
+    return onHexes ? { x, y } : { x: Math.round(x), y: Math.round(y) };
   }
 
   /** Puts the landing ring where the dragged token will land while tokens snap, and hides it otherwise. */
@@ -666,21 +685,37 @@ export class TokenLayer {
     this.landing.visible = snapping;
     if (drag && snapping) {
       const token = this.views.get(drag.id)?.token;
-      this.drawLanding(token ? sizeOf(token) : 1);
       const spot = this.landingOf(drag);
+      this.drawLanding(token ? sizeOf(token) : 1, spot);
       this.landing.position.set(spot.x, spot.y);
     }
   }
 
-  /** Draws the landing ring for a token of this size: its disc, and for one of more than a square its squares. */
-  private drawLanding(size: number): void {
-    if (size === this.landingSize) {
+  /**
+   * Draws the landing ring for a token of this size landing at {@code at}: its disc, and for one of more than a square
+   * its squares, or on hexes its hexes (whose shape depends on where it lands: three hexes point up or down).
+   */
+  private drawLanding(size: number, at: { x: number; y: number }): void {
+    const shape = this.board.viewer.gridShape;
+    const across = footprintSquares(size);
+    const hexes =
+      isHexes(shape) && across > 1
+        ? hexFootprint(shape, at.x, at.y, size).map((hex) =>
+            hexCorners(shape, hex).map((c) => ({ x: c.x - at.x, y: c.y - at.y })),
+          )
+        : null;
+    const key = `${size} ${hexes?.map((h) => `${Math.round(h[0].x)},${Math.round(h[0].y)}`).join(' ') ?? ''}`;
+    if (key === this.landingKey) {
       return;
     }
-    this.landingSize = size;
-    const across = footprintSquares(size);
+    this.landingKey = key;
     this.landing.clear();
-    if (across > 1) {
+    if (hexes) {
+      for (const corners of hexes) {
+        this.landing.poly(insetHex(corners));
+      }
+      this.landing.fill({ color: SELECTION_COLOR, alpha: LANDING_SQUARES_ALPHA });
+    } else if (across > 1) {
       const half = (across * GRID_SIZE) / 2;
       for (let i = 0; i < across; i++) {
         for (let j = 0; j < across; j++) {
@@ -1043,4 +1078,17 @@ export class TokenLayer {
 /** How tall a token's name is drawn, nothing for none (an empty text still measures a line). */
 function nameHeight(view: TokenView): number {
   return view.name.text ? view.name.height : 0;
+}
+
+/** A hex's corners pulled a pixel in towards its middle, so the hexes of a landing ring show apart. */
+function insetHex(corners: readonly { x: number; y: number }[]): number[] {
+  const middle = {
+    x: corners.reduce((sum, c) => sum + c.x, 0) / corners.length,
+    y: corners.reduce((sum, c) => sum + c.y, 0) / corners.length,
+  };
+  return corners.flatMap((c) => {
+    const away = Math.hypot(c.x - middle.x, c.y - middle.y);
+    const keep = away > 0 ? (away - 1.5) / away : 1;
+    return [middle.x + (c.x - middle.x) * keep, middle.y + (c.y - middle.y) * keep];
+  });
 }

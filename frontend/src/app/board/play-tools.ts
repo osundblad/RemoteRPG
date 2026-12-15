@@ -1,10 +1,11 @@
 import { Component, computed, inject, input, model, output } from '@angular/core';
-import { TokenSnap } from '../core/models';
+import { GridShape, TokenSnap } from '../core/models';
 import { keyLabel, MoveDistances, SettingsService } from '../core/settings.service';
 import { Icon } from '../ui/icon';
 import { SegmentedControl, SegmentOption } from '../ui/segmented-control';
 import { Tool } from './pixi-board';
-import { SNAP_HINTS, TEMPLATE_BUTTONS } from './tool-buttons';
+import { HEX_SNAP_HINTS, HEX_TEMPLATE_BUTTONS, SNAP_HINTS, TEMPLATE_BUTTONS } from './tool-buttons';
+import { isHexes } from '../core/hexes';
 
 /** The user's choices of which dragged PCs and NPCs show how far they went, as the Play section's setting says them. */
 export const MOVE_DISTANCE_CHOICES: readonly SegmentOption<MoveDistances>[] = [
@@ -47,6 +48,12 @@ const AREA_SIZES =
 /** Where a line of fire's ends go, in its button's title. */
 const LINE_OF_FIRE_ENDS =
   'Its ends go to the middle of a token or a square; hold Alt to place them freely.';
+/** How an area's size goes on a hex map, in the buttons' titles. */
+const HEX_AREA_SIZES =
+  'Sizes are whole hexes, as far as the pointer is; hold Alt for any size. Shift keeps a cone or line area to eight directions.';
+/** Where a line of fire's ends go on a hex map, in its button's title. */
+const HEX_LINE_OF_FIRE_ENDS =
+  'Its ends go to the middle of a token or a hex; hold Alt to place them freely.';
 
 @Component({
   selector: 'app-play-tools',
@@ -155,6 +162,8 @@ export class PlayTools {
   readonly autoRecalculateFog = input(false);
   /** Where tokens land on the shown map, for Move's title; the GM sets it in the Map panel's Grid group. */
   readonly tokenSnap = input<TokenSnap>('FREE');
+  /** Whether the shown map's grid is squares or hexes: hexes have no Square template, and their own words. */
+  readonly gridShape = input<GridShape>('SQUARES');
   /** Whether pressing and holding on the board pings, as the user chose on the settings page. */
   readonly pingOnHold = input(true);
   readonly fitView = output<void>();
@@ -175,11 +184,18 @@ export class PlayTools {
         ? 'Players do not see your templates: press the eye on one to show it to them. You can take away anybody’s with its ×.'
         : '',
     ];
-    return TEMPLATE_BUTTONS.map((button) => ({
+    const hexes = isHexes(this.gridShape());
+    return (hexes ? HEX_TEMPLATE_BUTTONS : TEMPLATE_BUTTONS).map((button) => ({
       ...button,
       title: [
         `${button.title}.`,
-        button.tool === 'line-of-fire' ? LINE_OF_FIRE_ENDS : AREA_SIZES,
+        button.tool === 'line-of-fire'
+          ? hexes
+            ? HEX_LINE_OF_FIRE_ENDS
+            : LINE_OF_FIRE_ENDS
+          : hexes
+            ? HEX_AREA_SIZES
+            : AREA_SIZES,
         ...shared,
       ]
         .filter(Boolean)
@@ -191,7 +207,11 @@ export class PlayTools {
   protected readonly rulerTitle = computed(() => {
     const key = this.settings.shortcuts().ruler;
     return [
-      `Ruler${key ? ` (${keyLabel(key)})` : ''}: drag to measure. The ends go to the middle of a square, or of a token's square;`,
+      `Ruler${key ? ` (${keyLabel(key)})` : ''}: drag to measure. ${
+        isHexes(this.gridShape())
+          ? "The ends go to the middle of a hex, or of a token's hex;"
+          : "The ends go to the middle of a square, or of a token's square;"
+      }`,
       'hold Alt to measure freely.',
       'Move distances, below, shows how far dragged PCs and NPCs go.',
       key ? `Hold ${keyLabel(key)} and drag to measure with any tool.` : '',
@@ -210,7 +230,7 @@ export class PlayTools {
    */
   protected readonly moveTitle = computed(() =>
     [
-      `Move tokens. ${SNAP_HINTS[this.tokenSnap()]}${this.isGm() ? ' Map › Grid sets where tokens land on this map.' : ''}`,
+      `Move tokens. ${(isHexes(this.gridShape()) ? HEX_SNAP_HINTS : SNAP_HINTS)[this.tokenSnap()]}${this.isGm() ? ' Map › Grid sets where tokens land on this map.' : ''}`,
       `${this.pingOnHold() ? 'Hold or Alt+click' : 'Alt+click'} to ping${
         this.isGm() ? '; add Shift to pull everyone there' : ''
       }.`,

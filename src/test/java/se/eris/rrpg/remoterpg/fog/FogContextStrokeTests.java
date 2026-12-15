@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.fog;
 
+import se.eris.rrpg.remoterpg.domain.GridShape;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -11,7 +12,8 @@ class FogContextStrokeTests {
     private static FogContext corridor() {
         FogGrid explored = FogGrid.empty(0, 0, 1400, 1400);
         explored.addPolygon(new double[]{600, 0, 700, 0, 700, 1400, 600, 1400}, 650, 700, 5_000);
-        return new FogContext(true, FogGrid.empty(0, 0, 1400, 1400), explored, SeenWalls.none(), "", null);
+        return new FogContext(true, FogGrid.empty(0, 0, 1400, 1400), explored, SeenWalls.none(), "", null,
+                GridShape.SQUARES);
     }
 
     @Test

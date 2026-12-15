@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.domain;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -36,5 +37,26 @@ class TokenSnapTests {
     })
     void aCoordinateLandsOnTheNearestPlaceTheSnapAllows(TokenSnap snap, double size, double value, double expected) {
         assertThat(snap.snap(value, size)).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = GridShape.class, names = {"HEX_FLAT", "HEX_POINTY"})
+    void onHexesATokenLandsInTheMiddleOfAHex_orWhereThreeMeet_andHalfActsAsGrid(GridShape shape) {
+        BoardPoint middle = Hexes.centre(shape, Hexes.at(shape, 150, 160));
+        BoardPoint corner = Hexes.nearestCorner(shape, 150, 160);
+
+        assertThat(TokenSnap.FREE.snap(shape, 150, 160, 1)).isEqualTo(new BoardPoint(150, 160));
+        assertThat(TokenSnap.GRID.snap(shape, 150, 160, 1)).isEqualTo(middle);
+        assertThat(TokenSnap.GRID.snap(shape, 150, 160, 3)).isEqualTo(middle);
+        assertThat(TokenSnap.GRID.snap(shape, 150, 160, 2)).isEqualTo(corner);
+        assertThat(TokenSnap.HALF.snap(shape, 150, 160, 1)).isEqualTo(middle);
+        assertThat(TokenSnap.HALF.snap(shape, 150, 160, 4)).isEqualTo(corner);
+    }
+
+    @ParameterizedTest
+    @EnumSource(TokenSnap.class)
+    void onSquaresAPointLandsAsEachOfItsCoordinatesDoes(TokenSnap snap) {
+        assertThat(snap.snap(GridShape.SQUARES, 18, 100, 2)).isEqualTo(new BoardPoint(snap.snap(18, 2),
+                snap.snap(100, 2)));
     }
 }

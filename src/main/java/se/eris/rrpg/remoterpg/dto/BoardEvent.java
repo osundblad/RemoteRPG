@@ -31,7 +31,8 @@ import java.util.UUID;
  * The GM topic gets every event; the players topic gets a filtered view (see PlayerFilter). {@code playersKnew} is
  * never sent: it tells PlayerFilter that a map hidden or deleted was one the players knew, so they lose it; of any other
  * change to a hidden map they hear nothing, not even that it exists. Likewise a wall the players knew that they know
- * nothing of after the change (a found secret door hidden again) is gone for them.
+ * nothing of after the change (a found secret door hidden again) is gone for them, and so is a token they could see
+ * before it changed.
  * {@code handout} is a handout as the GM has it, or as one player gets it, and {@code handoutId} one deleted: those go to
  * the GM topic, and to the players they concern only {@code privately}, which is never sent itself.
  * {@code clock} is a clock made or changed and {@code clockId} one deleted; the players get only shown ones, and lose one
@@ -80,8 +81,17 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
         return of(EventType.TOKEN_MOVED, mapId).settled(settled).token(token).build();
     }
 
+    /** The token changed; the players lose it if they can no longer see it. */
     public static BoardEvent tokenUpdated(UUID mapId, TokenDto token) {
-        return of(EventType.TOKEN_UPDATED, mapId).token(token).build();
+        return tokenUpdated(mapId, token, true);
+    }
+
+    /**
+     * The token changed; {@code playersKnew} whether the players could see it before, so of one they never knew that
+     * they still cannot see they hear nothing, not even that it changed.
+     */
+    public static BoardEvent tokenUpdated(UUID mapId, TokenDto token, boolean playersKnew) {
+        return of(EventType.TOKEN_UPDATED, mapId).token(token).playersKnew(playersKnew).build();
     }
 
     public static BoardEvent tokenRemoved(UUID mapId, UUID tokenId) {

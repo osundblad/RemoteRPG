@@ -44,6 +44,17 @@ describe('elevation', () => {
     expect(elevationDescription(0, feet)).toBeNull();
   });
 
+  it('on a hex map says only the length, or counts hexes when the scale has no unit', () => {
+    expect(elevationDescription(8, feet, 'HEX_FLAT')).toBe('40 ft above the ground');
+    expect(elevationDescription(-2, noUnit, 'HEX_POINTY')).toBe('2 hexes below the ground');
+    expect(elevationMark(8, feet, 'HEX_FLAT')).toBe('↑ 40 ft');
+    expect(elevationMark(1, noUnit, 'HEX_FLAT')).toBe('↑ 1 hex');
+    expect(riseText(3, noUnit, 'HEX_POINTY')).toBe('3 hexes higher');
+    expect(rangeText({ deepest: 10, highest: 4 }, 'HEX_FLAT')).toBe(
+      'from 10 hexes below to 4 above the ground',
+    );
+  });
+
   it("tells a measure's rise from its start to its end", () => {
     expect(riseText(8, feet)).toBe('40 ft higher');
     expect(riseText(-2, feet)).toBe('10 ft lower');

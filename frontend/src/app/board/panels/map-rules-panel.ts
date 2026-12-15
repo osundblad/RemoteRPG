@@ -3,6 +3,7 @@ import { MapInfo, MapLight, MAX_VISION_RADIUS, Token } from '../../core/models';
 import { lengthText } from '../distances';
 import { readNumberField } from '../../core/number-field';
 import { BoardActions } from '../../pages/board/board-actions';
+import { isHexes } from '../../core/hexes';
 import { ColorPicker } from '../color-picker';
 import { ConfirmDialog } from '../confirm-dialog';
 import { brightness } from '../geometry';
@@ -65,7 +66,7 @@ const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '
       </label>
       <label class="field">
         <span
-          >Default vision (squares)
+          >Default vision ({{ hexes() ? 'hexes' : 'squares' }})
           @if (lengthText(m.defaultVisionRadius, actions.square()); as length) {
             <span class="length">· {{ length }}</span>
           }
@@ -263,6 +264,8 @@ export class MapRulesPanel {
   readonly pcsWithoutVision = input<readonly Token[]>([]);
   /** Changes the map's options, activates the vision of PCs and forgets what was explored (asked first). */
   protected readonly actions = inject(BoardActions);
+  /** Whether the shown map has hexes, which lengths are counted in. */
+  protected readonly hexes = computed(() => isHexes(this.actions.gridShape()));
   protected readonly lengthText = lengthText;
   protected readonly confirmingReset = signal(false);
   /** "Ada", "Ada and Bo", "Ada, Bo and Cy". */

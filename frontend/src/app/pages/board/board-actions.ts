@@ -18,6 +18,7 @@ import {
   BoardGrowth,
   CharacterSheet,
   ElevationLimits,
+  GridShape,
   ImageInfo,
   ImageUrlBuilder,
   MapObject,
@@ -40,6 +41,8 @@ import {
 } from '../../core/models';
 import { BoardPlacing } from './board-placing';
 import { BoardObjects } from './board-objects';
+import { BoardGrid } from './board-grid';
+import { GridLineUp, LineUpState } from './grid-line-up';
 import { BoardTokens } from './board-tokens';
 import { BoardMapFiles } from './board-map-files';
 import { BoardSelection } from './board-selection';
@@ -70,6 +73,8 @@ export class BoardActions {
   private readonly placing = inject(BoardPlacing);
   private readonly objects = inject(BoardObjects);
   private readonly tokens = inject(BoardTokens);
+  private readonly grid = inject(BoardGrid);
+  private readonly lineUp = inject(GridLineUp);
   private readonly mapFiles = inject(BoardMapFiles);
   private readonly selection = inject(BoardSelection);
   private readonly view = lazyBoardView();
@@ -204,6 +209,13 @@ export class BoardActions {
     this.mapCommands.setScale(scale);
   }
 
+  /**
+   * GM: makes the shown map's grid squares or hexes, for everybody; the PCs/NPCs it moves are told of, with Undo.
+   */
+  setGridShape(shape: GridShape): void {
+    this.grid.setShape(shape);
+  }
+
   /** Where tokens may be put down on the shown map, for everybody. */
   setTokenSnap(tokenSnap: TokenSnap): void {
     this.mapCommands.setTokenSnap(tokenSnap);
@@ -262,6 +274,24 @@ export class BoardActions {
   /** GM only: shows the placement areas on the board to move and resize, or hides them. */
   setEditingAreas(on: boolean): void {
     this.placing.setEditingAreas(on);
+  }
+
+  /** GM only: how far Line up the grid... has got; null while the GM is not lining up the grid. */
+  readonly lineUpState: Signal<LineUpState | null> = this.lineUp.state;
+
+  /** GM only: starts Line up the grid... on the shown map: the board waits for the first click. */
+  startLineUp(): void {
+    this.lineUp.start();
+  }
+
+  /** GM only: stops Line up the grid..., leaving the picture as it is. */
+  cancelLineUp(): void {
+    this.lineUp.cancel();
+  }
+
+  /** GM only: ends Line up the grid... with how many squares or hexes apart the two clicks are. */
+  finishLineUp(steps: number): void {
+    this.lineUp.finish(steps);
   }
 
   /** GM only: puts a placement area of the shown map back where the board's size puts it. */
@@ -580,6 +610,8 @@ export class BoardActions {
   readonly tokenSnap: Signal<TokenSnap> = computed(() =>
     tokenSnapOf(this.store.activeMap(), this.store.board()?.settings),
   );
+  /** Whether the shown map's grid is squares or hexes: the Map panel's Grid shows it. */
+  readonly gridShape: Signal<GridShape> = this.grid.shape;
   /** How far above and below the ground the shown map lets its PCs/NPCs go: the editor and the Map panel show it. */
   readonly elevationRange: Signal<ElevationRange> = computed(
     () => elevationRangeOf(this.store.activeMap()),

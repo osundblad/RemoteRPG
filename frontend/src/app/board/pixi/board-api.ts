@@ -4,6 +4,7 @@ import {
   Floor,
   Fog,
   Glow,
+  GridShape,
   MapObject,
   Note,
   PlacedTemplate,
@@ -148,6 +149,9 @@ export interface BoardCallbacks {
   /** GM dropped the note tool on an empty spot: create a note there. */
   placeNote(x: number, y: number): void;
 
+  /** GM, lining up the grid: clicked the middle of a square or hex of the picture, in board pixels. */
+  pickPoint(x: number, y: number): void;
+
   /** GM drags a note's booklet. */
   moveNote(id: string, x: number, y: number, done: boolean, mapId: string | null): void;
 
@@ -290,6 +294,8 @@ export interface RenderState {
   thickWallThickness: number;
   /** GM option: where tokens may be put down. */
   tokenSnap: TokenSnap;
+  /** GM option: whether the map's grid is squares or hexes. */
+  gridShape: GridShape;
   /** How long a square of the map is (its own, or else the campaign's), for the ruler and the distance a token moved. */
   square: SquareScale;
   /** How the campaign counts diagonal steps. */

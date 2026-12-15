@@ -111,6 +111,12 @@ export type ServerRole = 'PENDING' | 'USER' | 'ADMIN' | 'SUPERADMIN';
  */
 export type TokenSnap = 'FREE' | 'HALF' | 'GRID';
 
+/**
+ * The shape of a map's grid: squares, or hexes as wide as a square across their flat sides, with a flat side at the
+ * top (in columns) or a corner at the top (in rows).
+ */
+export type GridShape = 'SQUARES' | 'HEX_FLAT' | 'HEX_POINTY';
+
 /** GM controlled rules of the whole campaign. Fog of war is configured per map. */
 export interface SessionSettings {
   /** Every player may move every PC token, not just their own. */

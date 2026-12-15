@@ -8,6 +8,8 @@ import { objectCommand } from '../../board/panels/object/object-editor';
 import { objectRect, placementAreas, areaSpots } from '../../board/placement-areas';
 import { normalizeDegrees } from '../../board/pixi-board';
 import { BoardStore } from '../../core/board.store';
+import { isHexes } from '../../core/hexes';
+import { gridSnap } from '../../board/grid-snap';
 import { CampaignImages } from '../../core/commands/campaign-images';
 import { ObjectCommands } from '../../core/commands/object-commands';
 import { MapObject } from '../../core/models';
@@ -183,8 +185,8 @@ export class BoardObjects {
 
   /**
    * GM only: copies of the objects copied, as Duplicate makes them (hidden, unlocked, on top, with walls of their own),
-   * arranged as the originals, with their middle at {@code at}, moved by whole squares so each stays as it was on the
-   * grid; the copies are then the objects selected, and Ctrl+Z takes them all away. Whether there were any.
+   * arranged as the originals, with their middle at {@code at}, moved by whole squares (whole hex steps on a hex map) so
+   * each stays as it was on the grid; the copies are then the objects selected, and Ctrl+Z takes them all away. Whether there were any.
    */
   pasteObjects(at: { x: number; y: number }): boolean {
     const copied = this.copiedObjects();
@@ -193,7 +195,14 @@ export class BoardObjects {
       return false;
     }
     const centres = copied.objects.map((o) => ({ x1: o.x, y1: o.y, x2: o.x, y2: o.y }));
-    const { dx, dy } = offsetTo(centres, at, GRID_SIZE);
+    const { dx, dy } = offsetTo(
+      centres,
+      at,
+      GRID_SIZE,
+      isHexes(this.store.activeMap()?.gridShape)
+        ? gridSnap(this.store.activeMap()?.gridShape).shift
+        : undefined,
+    );
     const fromMapId = copied.mapId === mapId ? undefined : copied.mapId;
     const copies = copied.objects.map((o) => {
       const copyId = crypto.randomUUID();

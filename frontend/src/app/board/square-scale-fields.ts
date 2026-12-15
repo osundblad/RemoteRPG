@@ -16,11 +16,11 @@ let lists = 0;
 @Component({
   selector: 'app-square-scale-fields',
   template: `
-    <span class="lead">1 square =</span>
+    <span class="lead">1 {{ hexes() ? 'hex' : 'square' }} =</span>
     <input
       type="number"
       class="size"
-      [attr.aria-label]="label() + ': length of a square'"
+      [attr.aria-label]="label() + ': length of a ' + (hexes() ? 'hex' : 'square')"
       min="0"
       [max]="maxSize"
       step="any"
@@ -35,7 +35,7 @@ let lists = 0;
       [attr.aria-label]="label() + ': unit'"
       [attr.list]="listId"
       [attr.maxlength]="maxUnit"
-      placeholder="squares"
+      [placeholder]="hexes() ? 'hexes' : 'squares'"
       [value]="scale().unit"
       [disabled]="disabled()"
       (input)="edit({ unit: unitOf($event) })"
@@ -72,6 +72,8 @@ export class SquareScaleFields {
   readonly scale = input.required<SquareScale>();
   /** What the fields are for, before the words of each ("Campaign square: unit"). */
   readonly label = input('Square');
+  /** Whether the map has hexes: a hex across is as long as a square. */
+  readonly hexes = input(false);
   readonly disabled = input(false);
   /** The square as typed so far: a size left empty is NaN. */
   readonly edited = output<SquareScale>();

@@ -1,10 +1,17 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { MapExportOptions } from '../core/models';
+import { GridShape, MapExportOptions } from '../core/models';
 import { MapExportDialog } from './map-export-dialog';
 
 describe('MapExportDialog', () => {
-  function setup(map = { name: 'Cellar', worldWidth: 700, worldHeight: 455 }) {
+  function setup(
+    map: {
+      name: string;
+      worldWidth: number;
+      worldHeight: number;
+      gridShape?: GridShape;
+    } = { name: 'Cellar', worldWidth: 700, worldHeight: 455 },
+  ) {
     const fixture = TestBed.createComponent(MapExportDialog);
     fixture.componentRef.setInput('map', map);
     const confirmed: MapExportOptions[] = [];
@@ -94,6 +101,23 @@ describe('MapExportDialog', () => {
     expect(el.textContent).toContain('1400 × 980 pixels');
     press('Export');
     expect(confirmed[0].pixelsPerSquare).toBe(140);
+  });
+
+  it('says that Universal VTT writes a hex map as squares', () => {
+    const squares = setup();
+    squares.choose('format', 'vtt');
+    expect(squares.el.textContent).not.toContain('hexes');
+    const hexes = setup({
+      name: 'Wilds',
+      worldWidth: 700,
+      worldHeight: 455,
+      gridShape: 'HEX_FLAT',
+    });
+    expect(hexes.el.textContent).not.toContain('written as squares');
+    hexes.choose('format', 'vtt');
+    expect(hexes.el.textContent).toContain(
+      'Hex maps are written as squares; the format has no hexes.',
+    );
   });
 
   it('exports nothing when cancelled', () => {

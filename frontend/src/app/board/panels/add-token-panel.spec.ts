@@ -135,6 +135,20 @@ describe('AddTokenPanel', () => {
     ]);
   });
 
+  it('counts the size in hexes on a hex map', () => {
+    providedBoardActions().gridShape.set('HEX_FLAT');
+    const fixture = TestBed.createComponent(AddTokenPanel);
+    fixture.componentRef.setInput('isGm', true);
+    fixture.componentRef.setInput('players', [alice]);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const size = root.querySelector('app-segmented-control[aria-label="Token size"]')!;
+    const field = size.closest('.field') as HTMLElement;
+    expect(field.textContent).toContain('Size (hexes)');
+    expect(field.title).toBe('How many hexes across each token added is');
+    expect(size.querySelectorAll<HTMLElement>('.segment')[3].title).toContain('7 hexes');
+  });
+
   it('adds tokens of one square unless another size is picked, right under the name, for GM and player alike', () => {
     for (const isGm of [true, false]) {
       TestBed.resetTestingModule();

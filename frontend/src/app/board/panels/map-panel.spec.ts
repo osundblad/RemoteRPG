@@ -133,12 +133,12 @@ describe('MapPanel', () => {
     };
   }
 
-  it('puts the picture first, as it is what a new map needs first, then the size, the grid, the scale and the hatching', () => {
+  it('puts the picture first, as it is what a new map needs first, then the grid it has, the size, the scale and the hatching', () => {
     const { el } = setup(map());
     expect([...el.querySelectorAll('legend')].map((l) => l.textContent?.trim())).toEqual([
       'Background',
-      'Size',
       'Grid',
+      'Size',
       'Scale',
       'Dyson hatching',
     ]);
@@ -318,6 +318,24 @@ describe('MapPanel', () => {
     expect(button.disabled).toBe(false);
     button.click();
     expect(emitted).toEqual([{ left: 5, top: 2, right: 5, bottom: 3 }]);
+  });
+
+  it('counts the hexes it shows on a hex map, and grows by the squares that show as many as typed', () => {
+    const { fixture, el, emitted, button, type } = setup(map());
+    providedBoardActions().gridShape.set('HEX_FLAT');
+    fixture.detectChanges();
+    const width = el.querySelector('input[aria-label="Board width in hexes"]') as HTMLInputElement;
+    const height = el.querySelector(
+      'input[aria-label="Board height in hexes"]',
+    ) as HTMLInputElement;
+    // 30 by 20 squares: flat-top hexes stand a row's height apart across, a hex's width down.
+    expect([width.value, height.value]).toEqual(['35', '20']);
+
+    type(width, '40');
+    type(height, '25');
+    button.click();
+    // 34 squares show 40 hexes across.
+    expect(emitted).toEqual([{ left: 2, top: 2, right: 2, bottom: 3 }]);
   });
 
   it('captions the grid of squares that picks the part of the board kept in place', () => {
@@ -594,12 +612,100 @@ describe('MapPanel', () => {
       fixture.detectChanges();
       expect(choices(el)).toEqual([]);
     });
+
+    it('has no Half on hexes, showing a map on Half as Grid, and hints at Grid while tokens land anywhere', () => {
+      const { fixture, el } = setup(map());
+      const actions = providedBoardActions();
+      actions.gridShape.set('HEX_FLAT');
+      fixture.detectChanges();
+      expect(choices(el).map((c) => c.getAttribute('aria-label'))).toEqual([
+        'Free placement',
+        'Grid',
+      ]);
+      expect(choices(el)[1].closest('label')?.title).toContain('land in the middle of a hex');
+      expect(el.querySelector('fieldset.grid .placement .hint')?.textContent).toContain(
+        'Pick Grid under Token placement to keep them in the hexes.',
+      );
+
+      actions.tokenSnap.set('HALF');
+      fixture.detectChanges();
+      expect(choices(el).map((c) => c.checked)).toEqual([false, true]);
+      expect(el.querySelector('fieldset.grid .placement .hint')).toBeNull();
+      // Picking Free sends it; Half stays the map's for squares again until then.
+      choices(el)[0].click();
+      expect(actions.setTokenSnap).toHaveBeenCalledWith('FREE');
+    });
   });
 
-  it('has an Overlay grid checkbox that follows the map and reports changes', () => {
+  describe('grid shape', () => {
+    const radios = (el: HTMLElement, label: string) => [
+      ...el.querySelectorAll<HTMLInputElement>(
+        `fieldset.grid [aria-label="${label}"] input[type=radio]`,
+      ),
+    ];
+
+    it('comes first in Grid, squares picked on a map that never had hexes', () => {
+      const { el } = setup(map());
+      const shape = el.querySelector('fieldset.grid .shape')!;
+      const placement = el.querySelector('fieldset.grid .placement')!;
+      expect(
+        shape.compareDocumentPosition(placement) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(radios(el, 'Grid shape').map((r) => r.closest('label')?.textContent?.trim())).toEqual([
+        'Squares',
+        'Hexes',
+      ]);
+      expect(radios(el, 'Grid shape').map((r) => r.checked)).toEqual([true, false]);
+      // Which hexes is asked only once there are hexes.
+      expect(radios(el, 'Hex orientation')).toEqual([]);
+    });
+
+    it('turns to hexes with a flat top, and back to squares', () => {
+      const { fixture, el } = setup(map());
+      const actions = providedBoardActions();
+      radios(el, 'Grid shape')[1].click();
+      expect(actions.setGridShape).toHaveBeenLastCalledWith('HEX_FLAT');
+
+      actions.gridShape.set('HEX_POINTY');
+      fixture.detectChanges();
+      expect(radios(el, 'Grid shape').map((r) => r.checked)).toEqual([false, true]);
+      // Hexes again keeps the hexes there are.
+      radios(el, 'Grid shape')[1].click();
+      expect(actions.setGridShape).toHaveBeenCalledTimes(1);
+      radios(el, 'Grid shape')[0].click();
+      expect(actions.setGridShape).toHaveBeenLastCalledWith('SQUARES');
+    });
+
+    it('on hexes asks which way they lie, flat or pointy top, as the picture has them', () => {
+      const { fixture, el } = setup(map());
+      const actions = providedBoardActions();
+      actions.gridShape.set('HEX_FLAT');
+      fixture.detectChanges();
+      const which = radios(el, 'Hex orientation');
+      expect(which.map((r) => r.closest('label')?.textContent?.trim())).toEqual([
+        'Flat top',
+        'Pointy top',
+      ]);
+      expect(which.map((r) => r.closest('label')?.querySelector('app-icon') !== null)).toEqual([
+        true,
+        true,
+      ]);
+      expect(which.map((r) => r.checked)).toEqual([true, false]);
+      expect(el.querySelector('fieldset.grid .shape-note')?.textContent?.trim()).toBe(
+        'Pick the one your picture has.',
+      );
+      which[1].click();
+      expect(actions.setGridShape).toHaveBeenLastCalledWith('HEX_POINTY');
+    });
+  });
+
+  it('has a Show grid lines checkbox that follows the map and reports changes', () => {
     const { fixture, el } = setup(map());
-    const box = el.querySelector('input[type=checkbox]') as HTMLInputElement;
-    expect(el.textContent).toContain('Overlay grid');
+    const box = el.querySelector('fieldset.grid input[type=checkbox]') as HTMLInputElement;
+    expect(box.closest('label')?.textContent?.trim()).toBe('Show grid lines');
+    expect(box.closest('label')?.title).toBe(
+      'Untick when the picture has its own grid; tokens still snap to it.',
+    );
     expect(box.checked).toBe(true);
     const emitted: boolean[] = [];
     providedBoardActions().setGridVisible.mockImplementation((v) => emitted.push(v));
@@ -767,6 +873,76 @@ describe('MapPanel', () => {
     });
   });
 
+  describe('Line up the grid', () => {
+    const pictured = (): MapInfo => ({ ...map(), mapImageId: 'img1' });
+    const box = (el: HTMLElement) => el.querySelector('[aria-label="Line up the grid"]');
+    const button = (el: HTMLElement, text: string) =>
+      [...el.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === text,
+      ) as HTMLButtonElement;
+
+    it('is offered under the offset once the map has a picture', () => {
+      expect(button(setup(map()).el, 'Line up the grid...')).toBeUndefined();
+      TestBed.resetTestingModule();
+      provideBoardActions();
+      const { el } = setup(pictured());
+      const start = button(el, 'Line up the grid...');
+      expect(start.title).toContain('click the middles of two squares far apart');
+      start.click();
+      expect(providedBoardActions().startLineUp).toHaveBeenCalledOnce();
+    });
+
+    it('says what to click, in hexes on a hex map, with the problem of the last click and Cancel', () => {
+      const { fixture, el } = setup(pictured());
+      const actions = providedBoardActions();
+      actions.gridShape.set('HEX_POINTY');
+      actions.lineUpState.set({ step: 'first' });
+      fixture.detectChanges();
+      expect(box(el)?.textContent).toContain(
+        'Click the middle of a hex in the picture, near an edge.',
+      );
+      expect(button(el, 'Line up the grid...')).toBeUndefined();
+
+      actions.lineUpState.set({
+        step: 'second',
+        first: { x: 0, y: 0 },
+        problem: 'That is the hex clicked first: click one far away.',
+      });
+      fixture.detectChanges();
+      expect(box(el)?.textContent).toContain(
+        'Now click the middle of one far away along a straight line of hexes.',
+      );
+      expect(box(el)?.querySelector('.problem')?.textContent?.trim()).toBe(
+        'That is the hex clicked first: click one far away.',
+      );
+      button(el, 'Cancel').click();
+      expect(actions.cancelLineUp).toHaveBeenCalledOnce();
+    });
+
+    it('asks how many apart with the guess filled in, and lines up with the number typed', () => {
+      const { fixture, el } = setup(pictured());
+      const actions = providedBoardActions();
+      actions.lineUpState.set({
+        step: 'count',
+        first: { x: 0, y: 0 },
+        second: { x: 700, y: 0 },
+        guess: 10,
+        problem: null,
+      });
+      fixture.detectChanges();
+      const count = el.querySelector(
+        'input[aria-label="How many squares apart"]',
+      ) as HTMLInputElement;
+      expect(count.value).toBe('10');
+
+      count.value = '12';
+      button(el, 'Line up').click();
+      expect(actions.finishLineUp).toHaveBeenLastCalledWith(12);
+      count.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      expect(actions.finishLineUp).toHaveBeenCalledTimes(2);
+    });
+  });
+
   describe('image scale', () => {
     const withPicture = (imageScale = 1): MapInfo => ({
       ...map(),
@@ -876,6 +1052,25 @@ describe('MapPanel', () => {
       const { el } = setup(withPicture(1.5));
 
       expect(squares(el).value).toBe('60'); // 2800 px × 1.5 / 70 px per square
+    });
+
+    it('on a hex map counts the picture in hexes across, middle to middle, and scales it to a count typed', () => {
+      providedBoardActions().pictureSize.mockReturnValue({ width: 2800, height: 2000 });
+      const { fixture, el, type } = setup(withPicture(1.5));
+      providedBoardActions().gridShape.set('HEX_FLAT');
+      fixture.detectChanges();
+      const hexes = el.querySelector(
+        'input[aria-label="Image width in hexes"]',
+      ) as HTMLInputElement;
+      // Flat-top hexes stand a row's height apart across: 4200 px / 60.62 px.
+      expect(hexes.value).toBe('69.28');
+      expect(hexes.title).toContain('Line up the grid...');
+      const emitted: number[] = [];
+      providedBoardActions().setImageScale.mockImplementation((s) => emitted.push(s));
+
+      hexes.dispatchEvent(new Event('focus'));
+      type(hexes, '40');
+      expect(emitted).toEqual([0.866]);
     });
 
     it('scales the picture to the width typed in squares', () => {

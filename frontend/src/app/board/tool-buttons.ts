@@ -169,6 +169,23 @@ export const WALL_PART_ERASER: ToolButton = {
   hint: 'click a stretch between crossing walls, or drag over the parts to erase; Alt for half squares, Shift for whole walls.',
 };
 
+/** The words of the tips that tell of half squares, and what they say on a hex map. */
+const HEX_PHRASES: readonly (readonly [string, string])[] = [
+  ['(by half squares; hold Alt to move freely)', '(by whole hexes; hold Alt to move freely)'],
+  ['(hold Alt to erase whole half squares)', '(hold Alt to erase whole halves of hex sides)'],
+  ['Alt for half squares', 'Alt for halves of hex sides'],
+];
+
+/**
+ * A tool as a hex map has it: its tips tell of whole hexes and hex sides where they tell of half squares, as selected
+ * walls and drawings move by whole hexes there and the part eraser's Alt takes half a hex side at a time.
+ */
+export function onHexes(button: ToolButton): ToolButton {
+  const words = (text: string) =>
+    HEX_PHRASES.reduce((said, [squares, hexes]) => said.replace(squares, hexes), text);
+  return { ...button, title: words(button.title), hint: words(button.hint) };
+}
+
 /** The tools that lay floors, and the one that edits them. */
 export const FLOOR_BUTTONS: readonly ToolButton[] = [
   {
@@ -289,6 +306,57 @@ export const SNAP_CHOICES: readonly SegmentOption<TokenSnap>[] = [
   },
 ];
 
+/**
+ * The placement choices on a hex map: no Half, as a hex has no half steps (a map on Half lands tokens as on Grid).
+ */
+export const HEX_SNAP_CHOICES: readonly SegmentOption<TokenSnap>[] = [
+  {
+    value: 'FREE',
+    label: 'Free placement',
+    text: 'Free',
+    title:
+      'Free placement: tokens land wherever they are let go (hold Alt while dragging to land one in a hex)',
+  },
+  {
+    value: 'GRID',
+    label: 'Grid',
+    text: 'Grid',
+    title:
+      "Grid: everybody's tokens land in the middle of a hex, a big one where hexes meet; they move freely while dragged, and a ring shows where they will land",
+  },
+];
+
+/**
+ * The area templates on a hex map: no Square, which does not fit hexes, and the circle and cone starting where hexes
+ * meet or in a hex's middle.
+ */
+export const HEX_TEMPLATE_BUTTONS: readonly ToolButton[] = TEMPLATE_BUTTONS.filter(
+  (button) => button.tool !== 'square-area',
+).map((button) => {
+  switch (button.tool) {
+    case 'circle-area':
+      return {
+        ...button,
+        title:
+          "Circle: drag from its centre, in a hex's middle or where hexes meet, out to its radius; it takes the hexes the ruler counts within it. Pressed on a PC or NPC, it reaches its size beyond the hexes it stands on",
+      };
+    case 'cone-area':
+      return {
+        ...button,
+        title:
+          "Cone: drag from its point, in a hex's middle or where hexes meet, toward where it reaches; it takes the hexes at least half inside it, and 60° fits hexes best. Pressed on a PC or NPC, it starts on its edge, the way you drag",
+      };
+    case 'line-area':
+      return {
+        ...button,
+        title:
+          'Line area (lightning bolt): a hex wide, dragged from where it starts to where it reaches; it takes the hexes at least half inside it. Pressed on a PC or NPC, it starts on its edge, the way you drag',
+      };
+    default:
+      return button;
+  }
+});
+
 export const DRAW_TOOLS: readonly Tool[] = DRAW_BUTTONS.map((b) => b.tool);
 export const WALL_TOOLS: readonly Tool[] = WALL_BUTTONS.map((b) => b.tool);
 /** The tools a floor is drawn with. */
@@ -349,6 +417,13 @@ export const SNAP_HINTS: Record<TokenSnap, string> = {
   FREE: 'Hold Alt while dragging to land on half squares.',
   HALF: 'Tokens land on half squares on this map, as the GM set it; a ring shows where.',
   GRID: 'Tokens land in the middle of squares on this map, as the GM set it; a ring shows where.',
+};
+
+/** {@link SNAP_HINTS} on a hex map, where there is no Half and Alt lands a token in a hex. */
+export const HEX_SNAP_HINTS: Record<TokenSnap, string> = {
+  FREE: 'Hold Alt while dragging to land in a hex.',
+  HALF: 'Tokens land in the middle of hexes on this map, as the GM set it; a ring shows where.',
+  GRID: 'Tokens land in the middle of hexes on this map, as the GM set it; a ring shows where.',
 };
 
 /** The tool grids have four buttons a row (see {@code .compact button}). */

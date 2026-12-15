@@ -77,6 +77,7 @@ describe('CampaignDistancesEditor', () => {
       '90°',
     ]);
     expect(segments[3].getAttribute('title')).toBe('As wide as it is long (D&D 5e)');
+    expect(segments[4].getAttribute('title')).toBe('60° wide at the tip: fits hex maps best');
     expect(segments[0].getAttribute('title')).toBe('15° wide at the tip');
 
     pick('Cones of 30°');
@@ -114,9 +115,20 @@ describe('CampaignDistancesEditor', () => {
     });
   });
 
+  it('says what the diagonals and cones are on hex maps', () => {
+    const { root } = create();
+    const notes = [...root.querySelectorAll('.diagonals .hint:not(.pairing)')].map((n) =>
+      n.textContent?.trim(),
+    );
+    expect(notes).toEqual([
+      'On hex maps there are no diagonal steps; there this rule counts only heights.',
+      '60° fits hex maps best.',
+    ]);
+  });
+
   it('says that alternate diagonals usually go with cones of 90°', () => {
     const { root, pick } = create();
-    const hint = () => root.querySelector('.diagonals .hint')?.textContent?.trim() ?? null;
+    const hint = () => root.querySelector('.diagonals .hint.pairing')?.textContent?.trim() ?? null;
     expect(hint()).toBeNull();
 
     pick('Diagonals 1,2,1 ...: alternate');

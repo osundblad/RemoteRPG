@@ -110,6 +110,9 @@ public class GameMap {
     /** GM option: how far below the ground the PCs and NPCs on this map may go, in squares; 0 keeps them above it. */
     private int deepestBelow;
 
+    /** GM option: whether the map's grid is squares or hexes. */
+    private GridShape gridShape = GridShape.SQUARES;
+
     /** GM option: count turns and mark the PCs and NPCs that have acted in the current one. */
     private boolean turnsEnabled;
 

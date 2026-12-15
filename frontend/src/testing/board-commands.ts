@@ -7,6 +7,8 @@ import { BoardMapFiles } from '../app/pages/board/board-map-files';
 import { BoardObjects } from '../app/pages/board/board-objects';
 import { BoardPlacing } from '../app/pages/board/board-placing';
 import { BoardSelection } from '../app/pages/board/board-selection';
+import { BoardGrid } from '../app/pages/board/board-grid';
+import { GridLineUp } from '../app/pages/board/grid-line-up';
 import { BoardTokens } from '../app/pages/board/board-tokens';
 import { BoardUndo } from '../app/pages/board/board-undo';
 import { BoardView } from '../app/pages/board/board-view';
@@ -81,6 +83,9 @@ export function setupBoardCommands() {
     ),
     setTokenElevation: vi.fn(),
     setElevationLimits: vi.fn(),
+    setGridShape: vi.fn(),
+    setImageScale: vi.fn(),
+    setImageOffset: vi.fn(),
     updateObject: vi.fn(),
     eraseAlong: vi.fn(),
     eraseWallParts: vi.fn(),
@@ -124,6 +129,8 @@ export function setupBoardCommands() {
       BoardPlacing,
       BoardObjects,
       BoardTokens,
+      BoardGrid,
+      GridLineUp,
       BoardMapFiles,
       BoardSelection,
       ...provideBoardStore(store),
@@ -140,6 +147,8 @@ export function setupBoardCommands() {
     placing: TestBed.inject(BoardPlacing),
     objects: TestBed.inject(BoardObjects),
     tokens: TestBed.inject(BoardTokens),
+    grid: TestBed.inject(BoardGrid),
+    lineUp: TestBed.inject(GridLineUp),
     mapFiles: TestBed.inject(BoardMapFiles),
     selection: TestBed.inject(BoardSelection),
     store,

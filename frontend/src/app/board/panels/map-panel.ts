@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import {
   BoardGrowth,
+  GridShape,
   MapInfo,
   MapState,
   SquareScale,
@@ -33,21 +34,18 @@ import { ImageColorSelector } from '../image-color-selector';
 import { VttImportDialog } from '../vtt-import-dialog';
 import { NoticeService } from '../../ui/notices';
 import { Icon } from '../../ui/icon';
-import { SegmentedControl } from '../../ui/segmented-control';
-import { SNAP_CHOICES } from '../tool-buttons';
+import { SegmentedControl, SegmentOption } from '../../ui/segmented-control';
+import { BoardAxis, gridPitch, hexCount, isHexes, squaresForHexes } from '../../core/hexes';
+import { HEX_SNAP_CHOICES, SNAP_CHOICES } from '../tool-buttons';
 import { checkedOf, numberOf } from '../../ui/dom-events';
 import { elevationRangeOf, keepsOnTheGround, MAX_ELEVATION } from '../elevation';
 import { lengthText } from '../distances';
 import { readNumberField } from '../../core/number-field';
 import { sameJson } from '../../core/same-json';
+import { MAX_IMAGE_OFFSET, MAX_SCALE_PERCENT, MIN_SCALE_PERCENT } from '../line-up';
 
 export { SQUARE_PX } from '../board-growth';
 export const MAX_SQUARES = 200;
-/** Image scale slider range in percent; the server accepts the same range. */
-export const MIN_SCALE_PERCENT = 10;
-export const MAX_SCALE_PERCENT = 400;
-/** The picture can be moved this far (in pixels) in each direction; the server accepts the same. */
-export const MAX_IMAGE_OFFSET = 20000;
 /** Grid opacity slider range in percent; the server accepts the same range. */
 export const MIN_OPACITY_PERCENT = 5;
 
@@ -107,6 +105,7 @@ export const MIN_OPACITY_PERCENT = 5;
         <app-vtt-import-dialog
           [fileName]="chosen.file.name"
           [hasPicture]="!!map()?.mapImageId"
+          [hexes]="hexes()"
           [hasWalls]="hasWalls()"
           [hasLights]="hasLights()"
           [hasFloors]="!!map()?.floors?.length"
@@ -161,14 +160,18 @@ export const MIN_OPACITY_PERCENT = 5;
             />
           </label>
           <label class="field"
-            >Squares
+            >{{ hexes() ? 'Hexes' : 'Squares' }}
             <input
               type="number"
               min="0.5"
               [max]="max"
               step="0.5"
-              aria-label="Image width in squares"
-              title="How many squares wide the image is; changing it scales the image to match the grid"
+              [attr.aria-label]="'Image width in ' + cells()"
+              [title]="
+                hexes()
+                  ? 'How many hexes across the image is, middle to middle; changing it scales the image to match the grid. Line up the grid... fits a picture with hexes of its own.'
+                  : 'How many squares wide the image is; changing it scales the image to match the grid'
+              "
               [value]="squaresShown()"
               [disabled]="!map()?.mapImageId"
               (focus)="startSquares()"
@@ -225,7 +228,134 @@ export const MIN_OPACITY_PERCENT = 5;
             </button>
           </div>
         </div>
+        @if (actions.lineUpState(); as lineUp) {
+          <div class="line-up" role="group" aria-label="Line up the grid">
+            @if (lineUp.step === 'count') {
+              <label class="field"
+                >How many {{ cells() }} apart?
+                <input
+                  #steps
+                  type="number"
+                  min="1"
+                  step="1"
+                  [attr.aria-label]="'How many ' + cells() + ' apart'"
+                  [value]="lineUpGuess()"
+                  (keydown.enter)="actions.finishLineUp(steps.valueAsNumber)"
+                />
+              </label>
+              @if (lineUpProblem(); as problem) {
+                <p class="problem">{{ problem }}</p>
+              }
+              <div class="line-up-actions">
+                <button type="button" (click)="actions.finishLineUp(steps.valueAsNumber)">
+                  Line up
+                </button>
+                <button type="button" (click)="actions.cancelLineUp()">Cancel</button>
+              </div>
+            } @else {
+              <p>
+                @if (lineUp.step === 'first') {
+                  Click the middle of a {{ cell() }} in the picture, near an edge.
+                } @else {
+                  Now click the middle of one far away along a straight line of {{ cells() }}.
+                }
+              </p>
+              @if (lineUpProblem(); as problem) {
+                <p class="problem">{{ problem }}</p>
+              }
+              <div class="line-up-actions">
+                <button type="button" (click)="actions.cancelLineUp()">Cancel</button>
+              </div>
+            }
+          </div>
+        } @else {
+          <button
+            type="button"
+            class="line-up-start"
+            [title]="lineUpTitle()"
+            (click)="actions.startLineUp()"
+          >
+            Line up the grid...
+          </button>
+        }
       }
+    </fieldset>
+    <fieldset class="grid" [class.off]="!gridOn()">
+      <legend>Grid</legend>
+      <!-- Before the lines' checkbox, which governs only what follows it: a picture with its own grid wants snapping too. -->
+      @if (map()) {
+        <div class="field shape">
+          <app-segmented-control
+            label="Grid shape"
+            [options]="shapeChoices"
+            [value]="shapeKind()"
+            (picked)="pickShape($event)"
+          />
+          @if (hexes()) {
+            <app-segmented-control
+              label="Hex orientation"
+              fitWords
+              [options]="orientationChoices"
+              [value]="actions.gridShape()"
+              (picked)="actions.setGridShape($event)"
+            />
+            <p class="shape-note">Pick the one your picture has.</p>
+          }
+        </div>
+        <div class="field placement">
+          <span>Token placement</span>
+          <app-segmented-control
+            label="Token placement"
+            [options]="placementChoices()"
+            [value]="placementShown()"
+            (picked)="setTokenSnap($event)"
+          />
+          <p class="placement-note">
+            Where everybody's tokens land when let go; they move freely while dragged.
+          </p>
+          @if (hexes() && actions.tokenSnap() === 'FREE') {
+            <p class="hint">
+              Tokens land anywhere. Pick Grid under Token placement to keep them in the hexes.
+            </p>
+          }
+        </div>
+      }
+      <label
+        class="field check"
+        title="Untick when the picture has its own grid; tokens still snap to it."
+      >
+        <input
+          type="checkbox"
+          [checked]="map()?.showGrid ?? true"
+          (change)="actions.setGridVisible(checkedOf($event))"
+        />
+        Show grid lines
+      </label>
+      <label class="field"
+        >Grid opacity: {{ opacityPercent() }}%
+        <input
+          type="range"
+          [min]="minOpacity"
+          max="100"
+          step="1"
+          [value]="opacityPercent()"
+          [disabled]="!gridOn()"
+          (pointerdown)="draggingOpacity = true"
+          (pointerup)="draggingOpacity = false"
+          (input)="onOpacity($event)"
+          (change)="draggingOpacity = false; onOpacity($event)"
+        />
+      </label>
+      <label class="field"
+        >Grid color
+        <app-color-picker
+          name="gridColor"
+          [color]="map()?.gridColor ?? '#ffffff'"
+          [swatches]="settings.gridPaletteColors()"
+          [disabled]="!gridOn()"
+          (colorChange)="actions.setGridColor($event)"
+        />
+      </label>
     </fieldset>
     <fieldset>
       <legend>Size</legend>
@@ -234,9 +364,9 @@ export const MIN_OPACITY_PERCENT = 5;
           >Width
           <input
             type="number"
-            aria-label="Board width in squares"
+            [attr.aria-label]="'Board width in ' + cells()"
             [min]="currentColumns()"
-            [max]="max"
+            [max]="maxColumns()"
             step="1"
             [value]="columns()"
             (input)="columns.set(numberOf($event))"
@@ -246,9 +376,9 @@ export const MIN_OPACITY_PERCENT = 5;
           >Height
           <input
             type="number"
-            aria-label="Board height in squares"
+            [attr.aria-label]="'Board height in ' + cells()"
             [min]="currentRows()"
-            [max]="max"
+            [max]="maxRows()"
             step="1"
             [value]="rows()"
             (input)="rows.set(numberOf($event))"
@@ -295,61 +425,11 @@ export const MIN_OPACITY_PERCENT = 5;
       (confirmed)="confirmFit()"
       (cancelled)="pendingFit.set(null)"
     />
-    <fieldset class="grid" [class.off]="!gridOn()">
-      <legend>Grid</legend>
-      <!-- Before the overlay's checkbox, which governs only what follows it: a picture with its own grid wants snapping too. -->
-      @if (map()) {
-        <div class="field placement">
-          <span>Token placement</span>
-          <app-segmented-control
-            label="Token placement"
-            [options]="snapChoices"
-            [value]="actions.tokenSnap()"
-            (picked)="setTokenSnap($event)"
-          />
-          <p class="placement-note">
-            Where everybody's tokens land when let go; they move freely while dragged.
-          </p>
-        </div>
-      }
-      <label class="field check">
-        <input
-          type="checkbox"
-          [checked]="map()?.showGrid ?? true"
-          (change)="actions.setGridVisible(checkedOf($event))"
-        />
-        Overlay grid
-      </label>
-      <label class="field"
-        >Grid opacity: {{ opacityPercent() }}%
-        <input
-          type="range"
-          [min]="minOpacity"
-          max="100"
-          step="1"
-          [value]="opacityPercent()"
-          [disabled]="!gridOn()"
-          (pointerdown)="draggingOpacity = true"
-          (pointerup)="draggingOpacity = false"
-          (input)="onOpacity($event)"
-          (change)="draggingOpacity = false; onOpacity($event)"
-        />
-      </label>
-      <label class="field"
-        >Grid color
-        <app-color-picker
-          name="gridColor"
-          [color]="map()?.gridColor ?? '#ffffff'"
-          [swatches]="settings.gridPaletteColors()"
-          [disabled]="!gridOn()"
-          (colorChange)="actions.setGridColor($event)"
-        />
-      </label>
-    </fieldset>
     <fieldset class="scale">
       <legend>Scale</legend>
       <app-square-scale-fields
         label="Map square"
+        [hexes]="hexes()"
         [scale]="actions.square()"
         [disabled]="!map()"
         (committed)="setSquare($event)"
@@ -371,13 +451,10 @@ export const MIN_OPACITY_PERCENT = 5;
           The campaign's, until you give this map its own: a land, a ship's deck.
         </p>
       }
-      <!-- The room above and below the ground: lengths of this map, in its squares. -->
-      <label
-        class="field limit"
-        title="The most a PC/NPC's Above the ground may be on this map: where its feet are, so a cave 3 squares high is 2. Players and the keys stay within it; you may type any height in the editor."
-      >
+      <!-- The room above and below the ground: lengths of this map, in its squares or hexes. -->
+      <label class="field limit" [title]="highestTitle()">
         <span
-          >Highest above the ground (squares)
+          >Highest above the ground ({{ cells() }})
           @if (limitLength(range().highest); as length) {
             <span class="length">· {{ length }}</span>
           }
@@ -398,7 +475,7 @@ export const MIN_OPACITY_PERCENT = 5;
         title="How far below the ground a PC/NPC may go on this map: under water, down a chasm. Players and the keys stay within it; you may type any height in the editor."
       >
         <span
-          >Deepest below the ground (squares)
+          >Deepest below the ground ({{ cells() }})
           @if (limitLength(range().deepest); as length) {
             <span class="length">· {{ length }}</span>
           }
@@ -558,7 +635,13 @@ export const MIN_OPACITY_PERCENT = 5;
     fieldset.hatching.off label:not(.check) {
       opacity: 0.45;
     }
+    .shape {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+    }
     .hatching-note,
+    .shape-note,
     .placement-note,
     .scale-note,
     .ground-note {
@@ -575,6 +658,25 @@ export const MIN_OPACITY_PERCENT = 5;
     }
     p.problem {
       margin: 0;
+    }
+    .line-up-start {
+      margin-top: 0.6rem;
+    }
+    .line-up {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+      margin-top: 0.6rem;
+      padding: var(--space-sm);
+      border: 1px solid var(--accent);
+      border-radius: var(--radius);
+    }
+    .line-up p {
+      margin: 0;
+    }
+    .line-up-actions {
+      display: flex;
+      gap: var(--space-xs);
     }
   `,
 })
@@ -681,11 +783,12 @@ export class MapPanel {
     if (!growth || !m) {
       return '';
     }
-    const columns = squaresOf(m.worldWidth) + growth.left + growth.right;
-    const rows = squaresOf(m.worldHeight) + growth.top + growth.bottom;
+    const width = (squaresOf(m.worldWidth) + growth.left + growth.right) * SQUARE_PX;
+    const height = (squaresOf(m.worldHeight) + growth.top + growth.bottom) * SQUARE_PX;
     const parts = [
-      `The board becomes ${columns} by ${rows} squares (now ${squaresOf(m.worldWidth)} by ` +
-        `${squaresOf(m.worldHeight)}), around the PCs/NPCs, objects, walls, floors, drawings and notes on it.`,
+      `The board becomes ${this.cellsOf(width, 'across')} by ${this.cellsOf(height, 'down')} ` +
+        `${this.cells()} (now ${this.cellsOf(m.worldWidth, 'across')} by ` +
+        `${this.cellsOf(m.worldHeight, 'down')}), around the PCs/NPCs, objects, walls, floors, drawings and notes on it.`,
     ];
     if (m.mapImageId) {
       parts.push(
@@ -713,8 +816,49 @@ export class MapPanel {
     }
   }
 
-  protected readonly currentColumns = computed(() => squaresOf(this.map()?.worldWidth));
-  protected readonly currentRows = computed(() => squaresOf(this.map()?.worldHeight));
+  /** What the board is counted in: squares, or on a hex map the hexes it shows (one cut off counting). */
+  protected readonly cells = computed(() => (this.hexes() ? 'hexes' : 'squares'));
+  protected readonly highestTitle = computed(
+    () =>
+      `The most a PC/NPC's Above the ground may be on this map: where its feet are, so a cave 3 ${this.cells()} high ` +
+      'is 2. Players and the keys stay within it; you may type any height in the editor.',
+  );
+  /** One square or hex, in words. */
+  protected readonly cell = computed(() => (this.hexes() ? 'hex' : 'square'));
+  /** The steps Line up the grid... guessed between the two clicks, for the GM to check. */
+  protected readonly lineUpGuess = computed(() => {
+    const state = this.actions.lineUpState();
+    return state?.step === 'count' ? state.guess : null;
+  });
+  /** Why the last click or count of Line up the grid... could not be used. */
+  protected readonly lineUpProblem = computed(() => {
+    const state = this.actions.lineUpState();
+    return state && state.step !== 'first' ? state.problem : null;
+  });
+  protected readonly lineUpTitle = computed(
+    () =>
+      `Scales and moves the picture so the grid lies on the one drawn in it: click the middles of two ${this.cells()} ` +
+      `far apart, then say how many ${this.cells()} apart they are`,
+  );
+  /** How many squares or hexes a board this many pixels long shows along an axis. */
+  private cellsOf(pixels: number | undefined, axis: BoardAxis): number {
+    const shape = this.actions.gridShape();
+    return isHexes(shape) && pixels !== undefined
+      ? hexCount(shape, pixels, axis)
+      : squaresOf(pixels);
+  }
+  /** How many squares long a board must be along an axis to show this many squares or hexes. */
+  private squaresFor(cells: number, axis: BoardAxis): number {
+    const shape = this.actions.gridShape();
+    return isHexes(shape) ? squaresForHexes(shape, cells, axis) : cells;
+  }
+  /** The most squares or hexes the board may have along an axis. */
+  protected readonly maxColumns = computed(() => this.cellsOf(MAX_SQUARES * SQUARE_PX, 'across'));
+  protected readonly maxRows = computed(() => this.cellsOf(MAX_SQUARES * SQUARE_PX, 'down'));
+  protected readonly currentColumns = computed(() =>
+    this.cellsOf(this.map()?.worldWidth, 'across'),
+  );
+  protected readonly currentRows = computed(() => this.cellsOf(this.map()?.worldHeight, 'down'));
   protected readonly columns = linkedSignal(() => this.currentColumns());
   protected readonly rows = linkedSignal(() => this.currentRows());
   protected readonly shrinking = computed(
@@ -769,8 +913,8 @@ export class MapPanel {
     const rows = this.rows();
     return (
       this.map() !== null &&
-      valid(columns) &&
-      valid(rows) &&
+      valid(columns, this.maxColumns()) &&
+      valid(rows, this.maxRows()) &&
       !this.shrinking() &&
       (columns !== this.currentColumns() || rows !== this.currentRows())
     );
@@ -827,7 +971,9 @@ export class MapPanel {
       return this.squaresOnFocus;
     }
     const width = this.pictureWidth();
-    return width === null ? null : roundScale(((this.scalePercent() / 100) * width) / SQUARE_PX);
+    return width === null
+      ? null
+      : roundScale(((this.scalePercent() / 100) * width) / this.pitchAcross());
   }
 
   protected startSquares(): void {
@@ -843,7 +989,7 @@ export class MapPanel {
     if (!(squares > 0) || width === null) {
       return; // an empty or half-typed field, or no picture yet
     }
-    const percent = roundScale(((squares * SQUARE_PX) / width) * 100);
+    const percent = roundScale(((squares * this.pitchAcross()) / width) * 100);
     if (percent < MIN_SCALE_PERCENT || percent > MAX_SCALE_PERCENT) {
       this.squaresOutOfRange = percent; // maybe half-typed: only explained if the field is left like this
       return;
@@ -863,6 +1009,11 @@ export class MapPanel {
       this.squaresOutOfRange = null;
     }
     (event.target as HTMLInputElement).value = String(this.squaresShown() ?? '');
+  }
+
+  /** How far apart the middles of the map's squares or hexes are across the board, in pixels. */
+  private pitchAcross(): number {
+    return gridPitch(this.actions.gridShape(), 'across');
   }
 
   private pictureWidth(): number | null {
@@ -918,7 +1069,65 @@ export class MapPanel {
     }
   }
 
-  protected readonly snapChoices = SNAP_CHOICES;
+  /** Whether the map's grid is hexes. */
+  protected readonly hexes = computed(() => isHexes(this.actions.gridShape()));
+
+  /** The kind of grid picked, squares or hexes, whichever way the hexes lie. */
+  protected readonly shapeKind = computed<'SQUARES' | 'HEXES'>(() =>
+    this.hexes() ? 'HEXES' : 'SQUARES',
+  );
+
+  protected readonly shapeChoices: readonly SegmentOption<'SQUARES' | 'HEXES'>[] = [
+    {
+      value: 'SQUARES',
+      label: 'Squares',
+      text: 'Squares',
+      title: 'Squares: a grid of squares, as on most battle maps',
+    },
+    {
+      value: 'HEXES',
+      label: 'Hexes',
+      text: 'Hexes',
+      title:
+        'Hexes: a grid of hexes, as on overland and many printed maps; tokens land in them, and the ruler and the templates count them',
+    },
+  ];
+
+  protected readonly orientationChoices: readonly SegmentOption<GridShape>[] = [
+    {
+      value: 'HEX_FLAT',
+      label: 'Flat top',
+      text: 'Flat top',
+      icon: 'hex-flat',
+      title: 'Flat top: hexes in columns, a flat side at the top, as on most overland maps',
+    },
+    {
+      value: 'HEX_POINTY',
+      label: 'Pointy top',
+      text: 'Pointy top',
+      icon: 'hex-pointy',
+      title: 'Pointy top: hexes in rows, a corner at the top',
+    },
+  ];
+
+  /** Where tokens may land, in the words of the map's grid: on hexes there is no Half. */
+  protected readonly placementChoices = computed(() =>
+    this.hexes() ? HEX_SNAP_CHOICES : SNAP_CHOICES,
+  );
+
+  /** The placement shown: on hexes a map on Half lands tokens as on Grid, so it shows as Grid. */
+  protected readonly placementShown = computed(() =>
+    this.hexes() && this.actions.tokenSnap() === 'HALF' ? 'GRID' : this.actions.tokenSnap(),
+  );
+
+  /** Makes the grid squares, or hexes (with a flat top until the GM picks the other). */
+  protected pickShape(kind: 'SQUARES' | 'HEXES'): void {
+    if (kind === 'SQUARES') {
+      this.actions.setGridShape('SQUARES');
+    } else if (!this.hexes()) {
+      this.actions.setGridShape('HEX_FLAT');
+    }
+  }
 
   protected readonly maxElevation = MAX_ELEVATION;
   protected readonly keepsOnTheGround = keepsOnTheGround;
@@ -967,10 +1176,11 @@ export class MapPanel {
   protected apply(): void {
     if (this.canApply()) {
       this.fitMessage.set(null);
+      const map = this.map();
       this.actions.growMap(
         growthForAnchor(
-          this.columns() - this.currentColumns(),
-          this.rows() - this.currentRows(),
+          this.squaresFor(this.columns(), 'across') - squaresOf(map?.worldWidth),
+          this.squaresFor(this.rows(), 'down') - squaresOf(map?.worldHeight),
           this.anchor(),
         ),
       );
@@ -1065,6 +1275,7 @@ function roundScale(percent: number): number {
   return Math.round(percent * 100) / 100;
 }
 
-function valid(squares: number): boolean {
-  return Number.isInteger(squares) && squares <= MAX_SQUARES;
+/** Whether a typed number of squares or hexes is whole and at most {@code max}. */
+function valid(cells: number, max: number): boolean {
+  return Number.isInteger(cells) && cells <= max;
 }

@@ -197,6 +197,14 @@ export const ICONS = {
   grid: {
     paths: [{ d: GRID_LINES, width: 1 }],
   },
+  /** Three hexes side by side: a hex grid, as {@code grid} is a square one. */
+  'hex-grid': {
+    paths: [
+      { d: 'M12.5 7.67L10 12H5L2.5 7.67L5 3.34h5Z', width: 1 },
+      { d: 'M20 12l-2.5 4.33h-5L10 12l2.5-4.33h5Z', width: 1 },
+      { d: 'M12.5 16.33L10 20.66H5l-2.5-4.33L5 12h5Z', width: 1 },
+    ],
+  },
   /** The straight-line pen over a faint grid: straight lines that snap to the grid. */
   'grid-line': {
     paths: [
@@ -1093,6 +1101,14 @@ export const ICONS = {
   /** A block with a title bar and lines of content: one of the sheet's sections. */
   section: {
     paths: ['M3 4h18v16H3Z', 'M3 9h18', 'M7 13h6', 'M7 16h10'],
+  },
+  /** A hexagon with a flat side at the top: hexes in columns. */
+  'hex-flat': {
+    paths: ['M3 12l4.5-7.8h9L21 12l-4.5 7.8h-9Z'],
+  },
+  /** A hexagon with a corner at the top: hexes in rows. */
+  'hex-pointy': {
+    paths: ['M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9Z'],
   },
   /** A hexagon: a single stat, as STR or DEX. */
   stat: {

@@ -331,7 +331,7 @@ public class FogService {
             return;
         }
         FogContext after = new FogContext(true, visible, explored, SeenWalls.fromBytes(state.seenWalls()),
-                base64(state.sight()), base64(state.litSight()));
+                base64(state.sight()), base64(state.litSight()), map.getGridShape());
         publish(map, before, after, null);
     }
 
@@ -381,7 +381,7 @@ public class FogService {
         write(id, now);
 
         FogContext after = new FogContext(true, visible, explored, seenWalls, base64(seen.sight()),
-                base64(seen.litSight()));
+                base64(seen.litSight()), map.getGridShape());
         publish(map, before, after, board);
     }
 
@@ -424,7 +424,8 @@ public class FogService {
                 dark ? lamps(mapObjects, tokenCache.onMap(sessionId, mapId)) : null, visible, seenWalls);
         explored.or(visible);
         return new FogContext(true, visible, explored, seenWalls, followed(base.sight(), added.sight()),
-                added.litSight() == null ? base.litSight() : followed(base.litSight(), added.litSight()));
+                added.litSight() == null ? base.litSight() : followed(base.litSight(), added.litSight()),
+                base.shape());
     }
 
     /** The sights are one record after another, so the preview's follow the players' own. */
@@ -538,12 +539,12 @@ public class FogService {
         int height = map.getWorldHeight();
         if (fog == null) {
             return new FogContext(true, FogGrid.empty(x, y, width, height), FogGrid.empty(x, y, width, height),
-                    SeenWalls.none(), "", null);
+                    SeenWalls.none(), "", null, map.getGridShape());
         }
         FogStateRow row = (FogStateRow) fog.row();
         return new FogContext(true, FogGrid.fromBytes(x, y, width, height, row.visible()),
                 FogGrid.fromBytes(x, y, width, height, row.explored()), SeenWalls.fromBytes(row.seenWalls()),
-                base64(row.sight()), base64(row.litSight()));
+                base64(row.sight()), base64(row.litSight()), map.getGridShape());
     }
 
     /** The bitmaps of the map's fog state, as this transaction has them; null when there are none. */

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.ClockKind;
+import se.eris.rrpg.remoterpg.domain.GridShape;
 import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
@@ -40,6 +41,7 @@ import se.eris.rrpg.remoterpg.dto.HatchingCommand;
 import se.eris.rrpg.remoterpg.dto.HatchingColorCommand;
 import se.eris.rrpg.remoterpg.dto.MapScaleCommand;
 import se.eris.rrpg.remoterpg.dto.MapElevationLimitsCommand;
+import se.eris.rrpg.remoterpg.dto.MapGridCommand;
 import se.eris.rrpg.remoterpg.dto.MapTokenSnapCommand;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
@@ -1458,6 +1460,23 @@ class ArchiveTests {
     }
 
     @Test
+    void aMapsHexesComeBackWithIt_squaresForAMapFromAnArchiveMadeBeforeHexes() throws IOException {
+        tokenCommands.setGridShape(gm, sessionId, mapId, new MapGridCommand(GridShape.HEX_POINTY, null));
+        byte[] archive = export(sessionId);
+
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
+        SessionInfo older = importArchive(new ByteArrayInputStream(rewrite(archive, campaign -> {
+            ((ObjectNode) campaign.get("maps").get(0)).remove("gridShape");
+            return campaign;
+        })));
+
+        assertThat(board(snapshots, new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM),
+                imported.sessionId()).maps().getFirst().gridShape()).isEqualTo(GridShape.HEX_POINTY);
+        assertThat(board(snapshots, new ParticipantPrincipal(older.participantId(), older.sessionId(), Role.GM),
+                older.sessionId()).maps().getFirst().gridShape()).isEqualTo(GridShape.SQUARES);
+    }
+
+    @Test
     void anArchiveWithALimitBelowTheGroundThatIsNegativeIsRefused() throws IOException {
         byte[] archive = rewrite(export(sessionId), campaign -> {
             ((ObjectNode) campaign.get("maps").get(0)).put("deepestBelow", -3);
@@ -1521,7 +1540,7 @@ class ArchiveTests {
                 map.defaultVisionRadius(), 0, map.turnsEnabled(), map.turn(), map.statesEnabled(), map.stateTurnsGmOnly(),
                 map.pcArea(), map.npcArea(), map.objectArea(), map.dark(), map.ambientLight(), map.ambientSight(), map.bakedLighting(),
                 map.hatching(), map.hatchingColor(), map.scale(), map.tokenSnap(), map.highestAbove(), map.deepestBelow(),
-                List.of(), List.of(),
+                map.gridShape(), List.of(), List.of(),
                 List.of(), List.of(), List.of(), map.fog(), List.of(), List.of(), null, List.of());
         return new MapContent(settings,
                 map.tokens().stream().map(t -> new TokenDto(none, t.type(), t.label(), t.description(), t.x(), t.y(),

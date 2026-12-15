@@ -10,6 +10,10 @@ const WORDS: readonly SegmentOption<Size>[] = [
   { value: 'M', label: 'Medium size', text: 'Medium', title: 'Medium: for a human' },
   { value: 'L', label: 'Large size', text: 'Large', title: 'Large: for an ogre' },
 ];
+const BOTH: readonly SegmentOption<Size>[] = [
+  { value: 'S', label: 'Flat top', text: 'Flat top', title: 'Flat top', icon: 'hex-flat' },
+  { value: 'L', label: 'Pointy top', text: 'Pointy top', title: 'Pointy top', icon: 'hex-pointy' },
+];
 const ICONS: readonly SegmentOption<Size>[] = [
   { value: 'S', label: 'Thin', title: 'Thin walls', icon: 'wall-thin' },
   { value: 'L', label: 'Thick', title: 'Thick walls', icon: 'wall-thick' },
@@ -25,12 +29,14 @@ const ICONS: readonly SegmentOption<Size>[] = [
       (picked)="picks.push($event)"
     />
     <app-segmented-control label="Walls" [options]="icons" [value]="'S'" />
+    <app-segmented-control label="Hexes" [options]="both" [value]="'S'" />
     <app-segmented-control label="Fitted" fitWords [options]="words" [value]="'S'" />
   `,
 })
 class Host {
   readonly words = WORDS;
   readonly icons = ICONS;
+  readonly both = BOTH;
   readonly value = signal<Size | null>('M');
   readonly picks: Size[] = [];
 }
@@ -66,6 +72,13 @@ describe('SegmentedControl', () => {
     const segments = [...group('Walls').querySelectorAll('label.segment')];
     expect(segments.map((s) => s.querySelector('app-icon') !== null)).toEqual([true, true]);
     expect(segments.map((s) => s.textContent?.trim())).toEqual(['', '']);
+  });
+
+  it('shows the icon before the words where the choice has both', () => {
+    const { group } = render();
+    const segments = [...group('Hexes').querySelectorAll('label.segment')];
+    expect(segments.map((s) => s.querySelector('app-icon') !== null)).toEqual([true, true]);
+    expect(segments.map((s) => s.textContent?.trim())).toEqual(['Flat top', 'Pointy top']);
   });
 
   it('shows the value as picked, and none when there is none', () => {

@@ -35,7 +35,7 @@ describe('GuidesPage', () => {
       '9 Hit points to come',
       '10 Initiative and fights to come',
     ]);
-    expect(tree.querySelectorAll('li').length).toBe(18);
+    expect(tree.querySelectorAll('li').length).toBe(19);
   });
 
   it('links the written guides, and marks the others as to come, unlinked', () => {
@@ -49,6 +49,7 @@ describe('GuidesPage', () => {
       ['Tokens and a background', '#/guide/first-game'],
       ['Draw on the map', '#/guide/drawing'],
       ['Dyson hatching', '#/guide/dyson-hatching'],
+      ['Use a hex map picture', '#/guide/hex-map-picture'],
     ]);
     const planned = root.querySelectorAll('.tree .card.soon');
     expect(planned.length).toBe(15);

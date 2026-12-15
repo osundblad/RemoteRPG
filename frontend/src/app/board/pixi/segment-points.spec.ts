@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Floor, Stroke, Wall } from '../../core/models';
+import { hexCorners, hexSideMiddles } from '../../core/hexes';
 import { circleOf, lockAngle, nearestLineEnd, snapToWallGrid, WALL_SNAP } from './segment-points';
 
 const walls: Wall[] = [
@@ -36,6 +37,16 @@ describe('segment points', () => {
 
     it('placed freely, only rounds to whole board pixels', () => {
       expect(snapToWallGrid({ x: 50.4, y: 20.6 }, true)).toEqual({ x: 50, y: 21 });
+    });
+
+    it('on a hex map puts a point on the nearest corner or side middle of a hex, freely only rounds', () => {
+      const corner = hexCorners('HEX_FLAT', { q: 2, r: 2 })[3];
+      expect(snapToWallGrid({ x: corner.x + 4, y: corner.y - 3 }, false, 'HEX_FLAT')).toEqual(
+        corner,
+      );
+      const middle = hexSideMiddles('HEX_POINTY', { q: 1, r: 4 })[0];
+      expect(snapToWallGrid({ x: middle.x, y: middle.y + 5 }, false, 'HEX_POINTY')).toEqual(middle);
+      expect(snapToWallGrid({ x: 50.4, y: 20.6 }, true, 'HEX_FLAT')).toEqual({ x: 50, y: 21 });
     });
   });
 

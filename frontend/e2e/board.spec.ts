@@ -891,8 +891,8 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   await expect(gm.getByRole('dialog')).toHaveCount(0);
   await expect(player.getByRole('button', { name: 'Fit to content...' })).toHaveCount(0);
 
-  // The grid over the map is on, and the GM can switch it off per map for everybody.
-  const grid = gm.getByLabel('Overlay grid');
+  // The grid lines over the map show, and the GM can switch them off per map for everybody.
+  const grid = gm.getByLabel('Show grid lines');
   await expect(grid).toBeChecked();
   expect((await snapshotOf(player)).maps[0].showGrid).toBe(true);
   await grid.uncheck();
@@ -903,7 +903,7 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   await expect(grid).toBeChecked();
   await gm.getByRole('tab', { name: 'Map 1' }).click();
   await expect(grid).not.toBeChecked();
-  await expect(player.getByLabel('Overlay grid')).toHaveCount(0);
+  await expect(player.getByLabel('Show grid lines')).toHaveCount(0);
   await grid.check();
   await expect
     .poll(async () => (await snapshotOf(player)).maps[0].showGrid, { timeout: 5000 })

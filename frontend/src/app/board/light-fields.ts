@@ -106,7 +106,7 @@ export const LIGHT_COLORS: readonly string[] = [
       }
       <label class="field">
         <span
-          >Reaches (squares)
+          >Reaches ({{ hexes() ? 'hexes' : 'squares' }})
           @if (lengthText(l.range, square()); as length) {
             <span class="length">· {{ length }}</span>
           }
@@ -167,6 +167,8 @@ export class LightFields {
   readonly label = input.required<string>();
   /** How long a square of the map is, for the length beside the reach. */
   readonly square = input<SquareScale>(DEFAULT_SQUARE);
+  /** Whether the map has hexes, which the reach is counted in. */
+  readonly hexes = input(false);
   protected readonly lengthText = lengthText;
   readonly title = input('');
   /** Offer how long it burns: the GM's token, while the in-game time is kept. */

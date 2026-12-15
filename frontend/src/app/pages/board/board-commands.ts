@@ -7,6 +7,7 @@ import { NoteCommands } from '../../core/commands/note-commands';
 import { WallCommands, WallStyleChange } from '../../core/commands/wall-commands';
 import { offsetTo, pointSegments, turnedAround, turnedPoints } from '../../board/geometry';
 import { WALL_SNAP } from '../../board/pixi/segment-points';
+import { GridSnap, gridSnap } from '../../board/grid-snap';
 import {
   MapState,
   Stroke,
@@ -32,6 +33,11 @@ export class BoardCommands {
   private readonly noteCommands = inject(NoteCommands);
   private readonly wallCommands = inject(WallCommands);
   private readonly undo = inject(BoardUndo);
+
+  /** How walls and lines keep to the shown map's grid: half squares, or a hex map's corners and steps. */
+  private snap(): GridSnap {
+    return gridSnap(this.store.activeMap()?.gridShape);
+  }
 
   eraseStroke(strokeId: string): void {
     this.drawingCommands.eraseStroke(strokeId, this.undo.eraseUndoId());
@@ -127,7 +133,7 @@ export class BoardCommands {
       return;
     }
     this.undo.wallsPlaced(walls.map(({ id, x1, y1, x2, y2 }) => ({ id, x1, y1, x2, y2 })));
-    this.wallCommands.placeWalls(turnedAround(walls, degrees, WALL_SNAP));
+    this.wallCommands.placeWalls(turnedAround(walls, degrees, WALL_SNAP, this.snap().pivot));
   }
 
   /**
@@ -139,7 +145,7 @@ export class BoardCommands {
     if (!walls.length) {
       return [];
     }
-    const { dx, dy } = offsetTo(walls, at, WALL_SNAP);
+    const { dx, dy } = offsetTo(walls, at, WALL_SNAP, this.snap().shift);
     const groups = new Map<string, { wall: Wall; segments: (WallSegment & { id: string })[] }>();
     for (const wall of walls) {
       const key = `${wall.kind}/${wall.color}/${wall.thickness ?? 'THIN'}/${wall.cap ?? 'ROUND'}`;
@@ -201,6 +207,7 @@ export class BoardCommands {
       strokes.map((s) => s.points),
       degrees,
       WALL_SNAP,
+      this.snap().pivot,
     );
     this.drawingCommands.placeStrokes(strokes.map((s, i) => ({ id: s.id, points: turned[i] })));
   }
@@ -218,6 +225,7 @@ export class BoardCommands {
       strokes.flatMap((s) => pointSegments(s.points)),
       at,
       WALL_SNAP,
+      this.snap().shift,
     );
     const ids = strokes.map((stroke) => {
       const id = crypto.randomUUID();

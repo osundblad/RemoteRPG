@@ -19,6 +19,7 @@ import {
   tokensTouched,
   wallCrossings,
 } from '../template-area';
+import { hexCorners, isHexes } from '../../core/hexes';
 import { GRID_SIZE, TOKEN_RADIUS, tokenRadius } from './board-context';
 import { blocksView } from './fog-edges';
 import { LIVE_MEASURE_MS } from './measure-layer';
@@ -289,8 +290,9 @@ export class TemplateLayer {
     const outline = view.outline.clear();
     outline.poly(points, true).stroke({ width: 5, color: CASING, alpha: 0.55, join: 'round' });
     outline.poly(points, true).stroke({ width: 2.5, color, join: 'round' });
-    // Where it starts: a dot on a point, none on a token, whose own squares it leaves out.
-    if (!template.origin.size) {
+    // Where it starts: a dot on a point (on a hex's edge for an area from that hex), none on a token, whose own squares
+    // it leaves out.
+    if (!template.origin.tokenId) {
       const start =
         template.shape === 'CONE' || template.shape === 'LINE'
           ? apexOf(template.origin, template.toward, GRID_SIZE)
@@ -302,7 +304,7 @@ export class TemplateLayer {
     for (const token of inside) {
       this.markInside(outline, token);
     }
-    const label = distanceLabel(view.template.size, context.square);
+    const label = distanceLabel(view.template.size, context.square, context.rules.shape);
     const mine = key === MY_TEMPLATE;
     view.plate.update(
       { length: `${SHAPE_NAMES[view.template.shape]} · ${label.length}`, squares: label.squares },
@@ -360,7 +362,7 @@ export class TemplateLayer {
     for (const crossing of crossings) {
       this.markWall(outline, this.view.toScreen(new Point(crossing.x, crossing.y)));
     }
-    const label = distanceLabel(template.size, context.square);
+    const label = distanceLabel(template.size, context.square, context.rules.shape);
     const mine = key === MY_TEMPLATE;
     view.plate.update(
       { length: `${SHAPE_NAMES.LINE_OF_FIRE} · ${label.length}`, squares: label.squares },
@@ -368,7 +370,11 @@ export class TemplateLayer {
         name: view.name,
         eye: eyeOf(mine, view, context.gm),
         detail: [
-          riseText(lineOfFireRise(template, caught.target), context.square),
+          riseText(
+            lineOfFireRise(template, caught.target),
+            context.square,
+            context.rules.shape ?? 'SQUARES',
+          ),
           lineOfFireText(caught, crossings.length, context.gm),
         ]
           .filter(Boolean)
@@ -451,8 +457,13 @@ export class TemplateLayer {
       };
     }
     const area = templateArea(view.template, context.rules, GRID_SIZE);
+    const grid = context.rules.shape ?? 'SQUARES';
     for (const { col, row } of area.squares) {
-      fill.rect(col * GRID_SIZE, row * GRID_SIZE, GRID_SIZE, GRID_SIZE);
+      if (isHexes(grid)) {
+        fill.poly(hexCorners(grid, { q: col, r: row }), true);
+      } else {
+        fill.rect(col * GRID_SIZE, row * GRID_SIZE, GRID_SIZE, GRID_SIZE);
+      }
     }
     fill.fill({ color, alpha: SQUARES_ALPHA });
     return {
@@ -464,6 +475,7 @@ export class TemplateLayer {
             standing,
             originTokenId,
             GRID_SIZE,
+            grid,
           ),
         ),
     };

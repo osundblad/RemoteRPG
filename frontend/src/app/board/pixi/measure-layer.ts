@@ -1,5 +1,5 @@
 import { Container, Graphics, Point } from 'pixi.js';
-import type { Diagonals, SquareScale } from '../../core/models';
+import type { Diagonals, GridShape, SquareScale } from '../../core/models';
 import { BoardPoint, distanceLabel, measureSquares, movedSquares } from '../distances';
 import { riseText } from '../elevation';
 import { parseColor } from '../geometry';
@@ -47,6 +47,8 @@ export interface TokenMoveLine {
 export interface MeasureContext {
   square: SquareScale;
   diagonals: Diagonals;
+  /** Whether the map's grid is squares or hexes: measures count hexes on hexes. */
+  shape: GridShape;
   /** Whether the viewer's own measures are a game master's, shown to the players only when asked. */
   private: boolean;
   /** The tokens being dragged, by the viewer or by others as the viewer sees them. */
@@ -281,11 +283,11 @@ export class MeasureLayer {
       .stroke({ width: 2, color: CASING, alpha: 0.7 });
     // The end higher or lower than the start (a bird, a PC on a roof) counts as a third direction.
     const rise = (line.toElevation ?? 0) - (line.fromElevation ?? 0);
-    const squares = measureSquares(from, to, context.diagonals, GRID_SIZE, rise);
-    view.plate.update(distanceLabel(squares, context.square), {
+    const squares = measureSquares(from, to, context.diagonals, GRID_SIZE, rise, context.shape);
+    view.plate.update(distanceLabel(squares, context.square, context.shape), {
       name: view.name,
       eye: eyeOf(key === MY_MEASURE, view, context.private),
-      detail: riseText(rise, context.square) ?? '',
+      detail: riseText(rise, context.square, context.shape) ?? '',
     });
     // Beyond the end, on the side the line goes, so it covers neither the line nor where it points.
     const dx = b.x - a.x;
@@ -304,7 +306,14 @@ export class MeasureLayer {
     const moves = context?.moves ?? [];
     let used = 0;
     for (const move of moves) {
-      const squares = movedSquares(move.from, move.lands, context!.diagonals, GRID_SIZE);
+      const squares = movedSquares(
+        move.from,
+        move.lands,
+        context!.diagonals,
+        GRID_SIZE,
+        context!.shape,
+        move.size,
+      );
       if (squares === 0) {
         continue; // still in the square it started in: nothing to say
       }
@@ -333,7 +342,10 @@ export class MeasureLayer {
           .fill(MOVE_COLOR)
           .stroke({ width: 2, color: CASING, alpha: 0.7 });
       }
-      view.plate.update(distanceLabel(squares, context!.square), { name: '', eye: 'none' });
+      view.plate.update(distanceLabel(squares, context!.square, context!.shape), {
+        name: '',
+        eye: 'none',
+      });
       view.plate.placeAt(b.x, b.y - radius - 6, 0.5, 1);
       view.graphics.visible = true;
       view.plate.container.visible = true;

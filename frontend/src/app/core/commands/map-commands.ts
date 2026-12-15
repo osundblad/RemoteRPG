@@ -4,6 +4,7 @@ import { CampaignApiService } from '../campaign-api.service';
 import { withMapOrder } from '../board-state';
 import {
   BoardGrowth,
+  GridShape,
   MapLight,
   PlacementArea,
   SquareScale,
@@ -94,14 +95,27 @@ export class MapCommands {
     this.store.sendToMap('elevation-limits', limits, mapId);
   }
 
+  /**
+   * GM: makes a map's grid squares or hexes, for everybody. Without {@code restore} the server moves its PCs/NPCs into
+   * the new grid (when tokens may not land anywhere on it); with it (the GM's Undo of such a change), those tokens go
+   * back exactly where they were and none other moves.
+   */
+  setGridShape(
+    gridShape: GridShape,
+    restore: { tokenId: string; x: number; y: number }[] | null = null,
+    mapId?: string,
+  ): void {
+    this.store.sendToMap('grid-shape', { gridShape, restore }, mapId);
+  }
+
   /** Shows or hides the grid over the shown map, for everybody. */
   setGridVisible(visible: boolean): void {
     this.store.sendToMap('grid', { visible });
   }
 
-  /** Scales the picture of the shown map (1 = natural size); see {@link BoardStore.sendThrottled}. */
-  setImageScale(scale: number): void {
-    this.store.sendThrottled('image-scale', { scale });
+  /** Scales the picture of the shown map, or another (1 = natural size); see {@link BoardStore.sendThrottled}. */
+  setImageScale(scale: number, mapId?: string): void {
+    this.store.sendThrottled('image-scale', { scale }, mapId);
   }
 
   /** Sets how strongly the grid shows over the shown map (0.05 to 1); see {@link BoardStore.sendThrottled}. */
@@ -109,9 +123,9 @@ export class MapCommands {
     this.store.sendThrottled('grid-opacity', { opacity });
   }
 
-  /** Moves the picture of the shown map on its board, in pixels; see {@link BoardStore.sendThrottled}. */
-  setImageOffset(x: number, y: number): void {
-    this.store.sendThrottled('image-offset', { x, y });
+  /** Moves the picture of the shown map, or another, on its board, in pixels; see {@link BoardStore.sendThrottled}. */
+  setImageOffset(x: number, y: number, mapId?: string): void {
+    this.store.sendThrottled('image-offset', { x, y }, mapId);
   }
 
   /** Sets the color of the grid lines over the shown map, for everybody. */

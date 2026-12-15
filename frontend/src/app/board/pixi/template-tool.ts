@@ -78,7 +78,15 @@ export class TemplateTool {
     this.placing = {
       mapId,
       shape,
-      origin: templateOrigin(shape, point, this.tokens(), free, TOKEN_RADIUS, GRID_SIZE),
+      origin: templateOrigin(
+        shape,
+        point,
+        this.tokens(),
+        free,
+        TOKEN_RADIUS,
+        GRID_SIZE,
+        this.board.viewer.gridShape,
+      ),
       pointer: point,
       free,
       lastSent: 0,
@@ -136,7 +144,15 @@ export class TemplateTool {
       return;
     }
     this.aimed = { shape, point, free };
-    const origin = templateOrigin(shape, point, this.tokens(), free, TOKEN_RADIUS, GRID_SIZE);
+    const origin = templateOrigin(
+      shape,
+      point,
+      this.tokens(),
+      free,
+      TOKEN_RADIUS,
+      GRID_SIZE,
+      this.board.viewer.gridShape,
+    );
     const color = this.board.state()?.measureColor ?? '#ffffff';
     this.measures.setAim(origin, color, origin.size ? tokenRadius(origin.size) : 0);
   }
@@ -206,6 +222,7 @@ export class TemplateTool {
     return {
       diagonals: state?.diagonals ?? 'EACH_COUNTS_ONE',
       coneDegrees: state?.coneDegrees ?? 53,
+      shape: this.board.viewer.gridShape,
     };
   }
 
@@ -221,6 +238,7 @@ export class TemplateTool {
         this.rules().diagonals,
         TOKEN_RADIUS,
         GRID_SIZE,
+        this.board.viewer.gridShape,
       );
       return {
         shape,

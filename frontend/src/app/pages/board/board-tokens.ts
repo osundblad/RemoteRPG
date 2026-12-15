@@ -12,6 +12,7 @@ import {
 } from '../../board/elevation';
 import { freeSpots, Spot } from '../../board/free-spots';
 import {
+  areaHexSpots,
   areaSpots,
   placementAreas,
   tokenFootprint,
@@ -33,6 +34,7 @@ import {
 } from '../../core/models';
 import { numberNames, ToName, withoutNumber } from '../../core/number-names';
 import { expandRange, isRange } from '../../core/range-names';
+import { isHexes } from '../../core/hexes';
 import { mayRemoveToken } from '../../core/token-rules';
 import { uploadFailure } from '../../core/upload-failure';
 import { NoticeService } from '../../ui/notices';
@@ -196,14 +198,24 @@ export class BoardTokens {
               rolled.map((r) => ({ name: r.name?.trim() || 'NPC' })),
             )
           : this.npcNames(map, token.label, rolled?.length ?? token.count ?? 1);
-    const spots = map
-      ? areaSpots(
-          placementAreas(map)[tokenKind(token.type)],
-          map,
-          labels.map(() => tokenFootprint(token.size)),
-          map.tokens.map(tokenRect),
-        )
-      : freeSpots(this.view().viewCenter(), labels.length, [], SPREAD);
+    const area = map ? placementAreas(map)[tokenKind(token.type)] : null;
+    const spots =
+      map && area && isHexes(map.gridShape)
+        ? areaHexSpots(
+            area,
+            map,
+            labels.map(() => token.size ?? 1),
+            map.tokens,
+            map.gridShape,
+          )
+        : map && area
+          ? areaSpots(
+              area,
+              map,
+              labels.map(() => tokenFootprint(token.size)),
+              map.tokens.map(tokenRect),
+            )
+          : freeSpots(this.view().viewCenter(), labels.length, [], SPREAD);
     let imageId: string | null = token.imageId;
     if (token.image) {
       try {
@@ -286,6 +298,8 @@ export class BoardTokens {
     );
     const areas = placementAreas(map);
     const occupied = map.tokens.map(tokenRect);
+    // On a hex map: the PCs and NPCs there, and those placed so far, whose hexes are taken.
+    const standing: Pick<Token, 'x' | 'y' | 'size'>[] = [...map.tokens];
     const positions: Spot[] = ids.map(() => this.view().viewCenter());
     for (const kind of ['pc', 'npc'] as const) {
       const indexes = ids
@@ -293,9 +307,19 @@ export class BoardTokens {
         .filter(({ token }) => token && tokenKind(token.type) === kind)
         .map(({ i }) => i);
       const sizes = indexes.map((i) => sources.get(ids[i])!.size);
-      const spots = areaSpots(areas[kind], map, sizes.map(tokenFootprint), occupied);
+      const spots = isHexes(map.gridShape)
+        ? areaHexSpots(
+            areas[kind],
+            map,
+            sizes.map((size) => size ?? 1),
+            standing,
+            map.gridShape,
+          )
+        : areaSpots(areas[kind], map, sizes.map(tokenFootprint), occupied);
       indexes.forEach((index, n) => (positions[index] = spots[n]));
-      occupied.push(...spots.map((spot, n) => tokenRect({ ...spot, size: sizes[n] }))); // the areas may overlap
+      // The areas may overlap.
+      occupied.push(...spots.map((spot, n) => tokenRect({ ...spot, size: sizes[n] })));
+      standing.push(...spots.map((spot, n) => ({ ...spot, size: sizes[n] ?? undefined })));
       this.placing.announce(
         kind,
         indexes.map((i) => sources.get(ids[i])!.label),

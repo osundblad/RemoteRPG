@@ -106,6 +106,7 @@ export class PixiBoard {
     mediumWallThickness: DEFAULT_WALL_WIDTHS.medium,
     thickWallThickness: DEFAULT_WALL_WIDTHS.thick,
     tokenSnap: 'FREE',
+    gridShape: 'SQUARES',
     selectedId: null,
     selectedObjectIds: new Set(),
     rotateHeld: false,
@@ -726,6 +727,7 @@ export class PixiBoard {
     viewer.mediumWallThickness = state.mediumWallThickness;
     viewer.thickWallThickness = state.thickWallThickness;
     viewer.tokenSnap = state.tokenSnap;
+    viewer.gridShape = state.gridShape;
     viewer.myParticipantId = state.myParticipantId;
     if (state.mapId !== this.mapId) {
       this.switchMap(state.mapId);
@@ -931,7 +933,11 @@ export class PixiBoard {
     }
     return {
       square: state.square,
-      rules: { diagonals: state.diagonals, coneDegrees: state.coneDegrees },
+      rules: {
+        diagonals: state.diagonals,
+        coneDegrees: state.coneDegrees,
+        shape: state.gridShape,
+      },
       grid: state.tokenSnap === 'GRID',
       gm: state.measuresPrivate,
       tokens: state.tokens,
@@ -948,6 +954,7 @@ export class PixiBoard {
     return {
       square: state.square,
       diagonals: state.diagonals,
+      shape: state.gridShape,
       private: state.measuresPrivate,
       moves: this.tokens.moves(state.othersDrags, this.viewer.moveDistances),
     };

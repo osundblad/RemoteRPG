@@ -12,7 +12,8 @@ import {
 import { Point2 } from '../pinch';
 import { BoardContext, SELECTION_COLOR } from './board-context';
 import { FloorLayer } from './floor-layer';
-import { placedPoint, WALL_SNAP } from './segment-points';
+import { gridSnap } from '../grid-snap';
+import { placedPoint } from './segment-points';
 
 /** A corner's handle, in screen pixels: the same at any zoom. */
 const HANDLE = 12;
@@ -194,11 +195,10 @@ export class FloorEditor {
       drag.points = drag.start.map((p, i) => (i === index ? point : p));
     } else {
       const at = this.board.view.toBoard(e.global);
-      // By whole half squares, so that corners on the grid stay on it.
-      const step = (v: number) =>
-        e.altKey ? Math.round(v) : Math.round(v / WALL_SNAP) * WALL_SNAP;
-      const dx = step(at.x - drag.from.x);
-      const dy = step(at.y - drag.from.y);
+      // By whole half squares (whole hex steps), so that corners on the grid stay on it.
+      const { dx, dy } = e.altKey
+        ? { dx: Math.round(at.x - drag.from.x), dy: Math.round(at.y - drag.from.y) }
+        : gridSnap(this.board.viewer.gridShape).shift(at.x - drag.from.x, at.y - drag.from.y);
       drag.points = drag.start.map((p) => ({ x: p.x + dx, y: p.y + dy }));
     }
     if (this.selectedId) {
