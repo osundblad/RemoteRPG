@@ -76,14 +76,19 @@ class DevSignInTests {
         }
 
         signIn("pending");
-        assertThat(status().path("version").has("builtAt")).isFalse();
+        JsonNode waiting = status();
+        assertThat(waiting.get("role").asString()).isEqualTo("PENDING");
+        assertThat(waiting.get("version").isNull()).isTrue();
         post("/api/auth/dev/sign-out", "");
-        assertThat(status().path("version").has("builtAt")).isFalse();
+        JsonNode signedOut = status();
+        assertThat(signedOut.get("role").isNull()).isTrue();
+        assertThat(signedOut.get("version").isNull()).isTrue();
     }
 
     /**
      * Who is told is worked out on every request: an approved user whom an admin sets back to waiting is not told on
-     * her next one, nor once blocked (which signs her out). The answer, which differs by who asks, is never cached.
+     * her next one, nor once blocked (her sign-in then counts for nothing, as if she had signed out). The answer, which
+     * differs by who asks, is never cached.
      */
     @Test
     void anApprovedUserIsNotToldOnceSetBackToWaitingOrBlocked_andTheAnswerIsNeverCached() throws Exception {
@@ -96,13 +101,19 @@ class DevSignInTests {
         HttpTestClient admin = new HttpTestClient(port);
         signIn(admin, "admin");
         try {
-            for (String status : new String[]{"PENDING", "BLOCKED"}) {
-                assertThat(admin.send("PATCH", ulla, "{\"status\":\"" + status + "\"}").statusCode()).isEqualTo(200);
-                assertThat(status().path("version").has("builtAt")).as(status).isFalse();
-            }
+            assertThat(admin.send("PATCH", ulla, "{\"status\":\"PENDING\"}").statusCode()).isEqualTo(200);
+            JsonNode waiting = status();
+            assertThat(waiting.get("role").asString()).isEqualTo("PENDING");
+            assertThat(waiting.get("version").isNull()).isTrue();
+
+            assertThat(admin.send("PATCH", ulla, "{\"status\":\"BLOCKED\"}").statusCode()).isEqualTo(200);
+            JsonNode blocked = status();
+            assertThat(blocked.get("role").isNull()).as("counted as signed out").isTrue();
+            assertThat(blocked.get("version").isNull()).isTrue();
         } finally {
-            // The made-up users are kept between the tests: approved again, as the others expect her.
-            assertThat(admin.send("PATCH", ulla, "{\"status\":\"APPROVED\"}").statusCode()).isEqualTo(200);
+            // The made-up users are kept between the tests: approved again, as the others expect her (they fail
+            // loudly should this not work, so nothing here hides a failure above).
+            admin.send("PATCH", ulla, "{\"status\":\"APPROVED\"}");
         }
     }
 
@@ -176,7 +187,10 @@ class DevSignInTests {
         return response.body();
     }
 
+    /** The sign-in status, which answers everybody. */
     private JsonNode status() throws Exception {
-        return HttpTestClient.json(browser.get("/api/auth/status"));
+        HttpResponse<String> response = browser.get("/api/auth/status");
+        assertThat(response.statusCode()).isEqualTo(200);
+        return HttpTestClient.json(response);
     }
 }
