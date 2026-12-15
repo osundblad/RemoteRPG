@@ -1,4 +1,6 @@
+import { HEX_ROW, HEX_WIDTH, hexAt, hexCentre, hexFootprint, isHexes } from '../core/hexes';
 import { DEFAULT_DISTANCES, Diagonals, Distances, SquareScale } from '../core/models/distances';
+import type { GridShape } from '../core/models/session';
 import { footprintSquares } from '../core/token-size';
 
 /** A point on the board, in board pixels. */
@@ -46,7 +48,8 @@ function flatSquares(dx: number, dy: number, diagonals: Diagonals): number {
 
 /**
  * How many squares lie between two points on the board ({@code square} pixels a square), as diagonals count; with the
- * second {@code rise} squares higher (lower when negative) than the first.
+ * second {@code rise} squares higher (lower when negative) than the first. On hexes, how many hexes: there are no
+ * diagonal steps, so the rule counts only the rise (see {@link squaresBetween}).
  */
 export function measureSquares(
   from: BoardPoint,
@@ -54,8 +57,30 @@ export function measureSquares(
   diagonals: Diagonals,
   square: number,
   rise = 0,
+  shape: GridShape = 'SQUARES',
 ): number {
+  if (isHexes(shape)) {
+    const ground = hexDistance(shape, from, to);
+    return rise ? flatSquares(ground, rise, diagonals) : ground;
+  }
   return squaresBetween((to.x - from.x) / square, (to.y - from.y) / square, diagonals, rise);
+}
+
+/**
+ * How many hexes apart two points are: between the middles of two hexes, the steps from one to the other; between
+ * other points as much more or less as they are off those middles (the distance hexes measure, the largest of the
+ * three axes' differences), so it grows evenly as a free end moves.
+ */
+export function hexDistance(shape: GridShape, from: BoardPoint, to: BoardPoint): number {
+  // Worked out for pointy-top hexes; flat-top ones are the same mirrored along the diagonal.
+  const flat = shape === 'HEX_FLAT';
+  const dx = flat ? to.y - from.y : to.x - from.x;
+  const dy = flat ? to.x - from.x : to.y - from.y;
+  const r = dy / HEX_ROW;
+  const q = dx / HEX_WIDTH - r / 2;
+  const steps = Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r));
+  // A whole number of steps comes out whole, whatever the rounding of the pixels.
+  return Math.round(steps * 1e6) / 1e6;
 }
 
 /** A number with at most one decimal, without a trailing ".0": 35, 10.5, 2.1. */
@@ -64,9 +89,12 @@ export function formatAmount(value: number): string {
   return String(Object.is(rounded, -0) ? 0 : rounded);
 }
 
-/** "7 squares", "1 square", "2.5 squares". */
-export function squaresText(squares: number): string {
+/** "7 squares", "1 square", "2.5 squares"; on hexes "7 hexes", "1 hex". */
+export function squaresText(squares: number, shape: GridShape = 'SQUARES'): string {
   const amount = formatAmount(squares);
+  if (isHexes(shape)) {
+    return `${amount} ${amount === '1' ? 'hex' : 'hexes'}`;
+  }
   return `${amount} ${amount === '1' ? 'square' : 'squares'}`;
 }
 
@@ -76,12 +104,19 @@ export function lengthText(squares: number, scale: SquareScale): string | null {
   return unit ? `${formatAmount(squares * scale.size)} ${unit}` : null;
 }
 
-/** The plate of a measure of {@code squares} squares: "10.5 m" with "7 squares" beside it, or just "7 squares". */
-export function distanceLabel(squares: number, scale: SquareScale): DistanceLabel {
+/**
+ * The plate of a measure of {@code squares} squares: "10.5 m" with "7 squares" beside it, or just "7 squares"; on
+ * hexes "7 hexes".
+ */
+export function distanceLabel(
+  squares: number,
+  scale: SquareScale,
+  shape: GridShape = 'SQUARES',
+): DistanceLabel {
   const length = lengthText(squares, scale);
   return length
-    ? { length, squares: squaresText(squares) }
-    : { length: squaresText(squares), squares: null };
+    ? { length, squares: squaresText(squares, shape) }
+    : { length: squaresText(squares, shape), squares: null };
 }
 
 /** The campaign's distances, the defaults filling in what an older server leaves out. */
@@ -173,7 +208,15 @@ export function rulerEnd(
  * {@link movedSquares}), so the ruler and a drag of a token of one square always agree. A token of more than a square
  * is measured from the square of its footprint nearest the other end; between two such, from the nearest two.
  */
-export function placeEnds(from: RulerEnd, to: RulerEnd, square: number): [BoardPoint, BoardPoint] {
+export function placeEnds(
+  from: RulerEnd,
+  to: RulerEnd,
+  square: number,
+  shape: GridShape = 'SQUARES',
+): [BoardPoint, BoardPoint] {
+  if (isHexes(shape)) {
+    return placeHexEnds(from, to, shape);
+  }
   const [fromXs, toXs] = nearestSquares(from.x, from.size, to.x, to.size, square);
   const [fromYs, toYs] = nearestSquares(from.y, from.size, to.y, to.size, square);
   const [fromX, toX] = placeAxis(fromXs, from.free, toXs, to.free, square);
@@ -182,6 +225,43 @@ export function placeEnds(from: RulerEnd, to: RulerEnd, square: number): [BoardP
     { x: fromX, y: fromY },
     { x: toX, y: toY },
   ];
+}
+
+/**
+ * {@link placeEnds} on hexes: each end on the middle of the hex it is in (a free one stays where it is); a token of
+ * more than a hex from the hex of its footprint nearest the other end, and between two such, from the nearest two
+ * (the first of as near ones, as the footprint lists them).
+ */
+function placeHexEnds(
+  from: RulerEnd,
+  to: RulerEnd,
+  shape: 'HEX_FLAT' | 'HEX_POINTY',
+): [BoardPoint, BoardPoint] {
+  const spots = (end: RulerEnd): BoardPoint[] => {
+    if (end.free) {
+      return [{ x: end.x, y: end.y }];
+    }
+    const hexes =
+      end.size !== undefined && end.size > 1
+        ? hexFootprint(shape, end.x, end.y, end.size)
+        : [hexAt(shape, end.x, end.y)];
+    return hexes.map((hex) => hexCentre(shape, hex));
+  };
+  let best: [BoardPoint, BoardPoint] | null = null;
+  let bestSteps = Infinity;
+  let bestSquared = Infinity;
+  for (const a of spots(from)) {
+    for (const b of spots(to)) {
+      const steps = hexDistance(shape, a, b);
+      const squared = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+      if (steps < bestSteps || (steps === bestSteps && squared < bestSquared)) {
+        best = [a, b];
+        bestSteps = steps;
+        bestSquared = squared;
+      }
+    }
+  }
+  return best!;
 }
 
 /**
@@ -253,14 +333,21 @@ function onLine(value: number, square: number): boolean {
 /**
  * How many squares a token went from where a drag of it started to where it lands: from the square it stood in to the
  * square it lands in, put on their squares as the ruler's ends are ({@link placeEnds}), so a drag and the ruler from
- * a token of one square to the same spot say the same. A bigger token went as far as each of its squares did.
+ * a token of one square to the same spot say the same. A bigger token went as far as each of its squares did. On
+ * hexes, from the hex it stood in to the one it lands in; a token of more than a hex, which stands where hexes meet,
+ * as many whole hexes as it went.
  */
 export function movedSquares(
   from: BoardPoint,
   to: BoardPoint,
   diagonals: Diagonals,
   square: number,
+  shape: GridShape = 'SQUARES',
+  size = 1,
 ): number {
-  const [a, b] = placeEnds({ ...from, free: false }, { ...to, free: false }, square);
-  return measureSquares(a, b, diagonals, square);
+  if (isHexes(shape) && size > 1) {
+    return Math.round(hexDistance(shape, from, to));
+  }
+  const [a, b] = placeEnds({ ...from, free: false }, { ...to, free: false }, square, shape);
+  return measureSquares(a, b, diagonals, square, 0, shape);
 }

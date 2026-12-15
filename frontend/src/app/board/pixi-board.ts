@@ -950,6 +950,7 @@ export class PixiBoard {
     return {
       square: state.square,
       diagonals: state.diagonals,
+      shape: state.gridShape,
       private: state.measuresPrivate,
       moves: this.tokens.moves(state.othersDrags, this.viewer.moveDistances),
     };

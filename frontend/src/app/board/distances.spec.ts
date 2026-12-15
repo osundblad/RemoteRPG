@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { Distances } from '../core/models';
+import { hexAt, hexCentre, hexFootprint, nearestHexCorner } from '../core/hexes';
+import type { Distances, GridShape } from '../core/models';
 import {
   distanceLabel,
   distancesOf,
   formatAmount,
+  hexDistance,
   lengthText,
   measureSquares,
   movedSquares,
@@ -259,5 +261,101 @@ describe('distances', () => {
       expect(movedSquares(token, spot, diagonals, 70)).toBe(ruler);
       expect(Number.isInteger(ruler) || diagonals === 'TRUE_DISTANCE').toBe(true);
     }
+  });
+
+  describe('on hexes', () => {
+    const centre = (q: number, r: number) => hexCentre('HEX_POINTY', { q, r });
+
+    it.each<[GridShape, number, number, number]>([
+      ['HEX_POINTY', 3, 0, 3],
+      ['HEX_POINTY', 2, 3, 5],
+      ['HEX_POINTY', -2, 3, 3],
+      ['HEX_FLAT', 1, -4, 4],
+      ['HEX_FLAT', -3, -1, 4],
+    ])(
+      'counts the steps between two hex middles on %s hexes, (%i, %i) away: %i',
+      (shape, q, r, steps) => {
+        const from = hexCentre(shape, { q: 5, r: 5 });
+        const to = hexCentre(shape, { q: 5 + q, r: 5 + r });
+        expect(hexDistance(shape, from, to)).toBe(steps);
+        // No diagonals on hexes: every rule counts the same on the ground.
+        for (const rule of ['EACH_COUNTS_ONE', 'ALTERNATE', 'TRUE_DISTANCE'] as const) {
+          expect(measureSquares(from, to, rule, 70, 0, shape)).toBe(steps);
+        }
+      },
+    );
+
+    it('grows evenly between hex middles, for a free end', () => {
+      const from = centre(0, 0);
+      expect(hexDistance('HEX_POINTY', from, { x: from.x + 35, y: from.y })).toBe(0.5);
+      expect(hexDistance('HEX_POINTY', from, { x: from.x + 105, y: from.y })).toBe(1.5);
+    });
+
+    it('counts a rise by the diagonal rule, the only thing it counts on hexes', () => {
+      const [from, to] = [centre(0, 0), centre(4, 0)];
+      expect(measureSquares(from, to, 'EACH_COUNTS_ONE', 70, 3, 'HEX_POINTY')).toBe(4);
+      expect(measureSquares(from, to, 'ALTERNATE', 70, 3, 'HEX_POINTY')).toBe(5);
+      expect(measureSquares(from, to, 'TRUE_DISTANCE', 70, 3, 'HEX_POINTY')).toBe(5);
+    });
+
+    it('says hexes', () => {
+      expect(squaresText(1, 'HEX_FLAT')).toBe('1 hex');
+      expect(squaresText(2.5, 'HEX_POINTY')).toBe('2.5 hexes');
+      expect(distanceLabel(3, { size: 5, unit: 'ft' }, 'HEX_FLAT')).toEqual({
+        length: '15 ft',
+        squares: '3 hexes',
+      });
+      expect(distanceLabel(3, { size: 1, unit: '' }, 'HEX_FLAT')).toEqual({
+        length: '3 hexes',
+        squares: null,
+      });
+    });
+
+    it('puts the ends on the middles of their hexes, a free one where it is', () => {
+      const a = centre(1, 1);
+      const b = centre(4, 2);
+      expect(
+        placeEnds(
+          { x: a.x + 10, y: a.y - 12, free: false },
+          { x: b.x - 20, y: b.y + 5, free: false },
+          70,
+          'HEX_POINTY',
+        ),
+      ).toEqual([a, b]);
+      expect(
+        placeEnds(
+          { x: a.x + 10, y: a.y, free: true },
+          { x: b.x, y: b.y, free: false },
+          70,
+          'HEX_POINTY',
+        ),
+      ).toEqual([{ x: a.x + 10, y: a.y }, b]);
+    });
+
+    it('measures a big token from the hex of it nearest the other end, and between two such from the nearest two', () => {
+      const corner = nearestHexCorner('HEX_POINTY', 400, 400);
+      const ogre = { x: corner.x, y: corner.y, free: false, size: 2 };
+      const footprint = hexFootprint('HEX_POINTY', corner.x, corner.y, 2);
+      const far = centre(
+        hexAt('HEX_POINTY', corner.x, corner.y).q + 6,
+        hexAt('HEX_POINTY', corner.x, corner.y).r,
+      );
+      const [from, to] = placeEnds(ogre, { ...far, free: false }, 70, 'HEX_POINTY');
+      expect(to).toEqual(far);
+      const nearest = Math.min(
+        ...footprint.map((h) => hexDistance('HEX_POINTY', hexCentre('HEX_POINTY', h), far)),
+      );
+      expect(hexDistance('HEX_POINTY', from, to)).toBe(nearest);
+      expect(footprint.map((h) => hexCentre('HEX_POINTY', h))).toContainEqual(from);
+    });
+
+    it('counts a drag from the hex it stood in to the one it lands in', () => {
+      const a = centre(2, 2);
+      const b = centre(5, 1);
+      expect(
+        movedSquares({ x: a.x + 8, y: a.y }, { x: b.x, y: b.y - 9 }, 'ALTERNATE', 70, 'HEX_POINTY'),
+      ).toBe(3);
+      expect(movedSquares(a, { x: a.x + 20, y: a.y }, 'ALTERNATE', 70, 'HEX_POINTY')).toBe(0);
+    });
   });
 });

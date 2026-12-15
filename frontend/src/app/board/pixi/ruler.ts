@@ -73,7 +73,7 @@ export class Ruler {
     }
     this.stopAim();
     const start = this.pick(point, free);
-    const [from, to] = placeEnds(start, start, GRID_SIZE);
+    const [from, to] = placeEnds(start, start, GRID_SIZE, this.board.viewer.gridShape);
     this.live = {
       mapId,
       start,
@@ -98,7 +98,7 @@ export class Ruler {
     }
     live.pointer = point;
     const end = this.pick(point, free);
-    const [from, to] = placeEnds(live.start, end, GRID_SIZE);
+    const [from, to] = placeEnds(live.start, end, GRID_SIZE, this.board.viewer.gridShape);
     const sameHeight =
       (end.elevation ?? null) === (live.end.elevation ?? null) && end.size === live.end.size;
     live.end = end;
@@ -144,7 +144,7 @@ export class Ruler {
       this.layer.setAim(end, color, tokenRadius(end.size));
       return;
     }
-    const [at] = placeEnds(end, end, GRID_SIZE);
+    const [at] = placeEnds(end, end, GRID_SIZE, this.board.viewer.gridShape);
     this.layer.setAim(at, color);
   }
 

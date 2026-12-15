@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBoard, renderState, token } from '../../../testing/pixi-board';
+import { hexAt, hexCentre } from '../../core/hexes';
 import { RenderScheduler } from '../render-scheduler';
 import type { RenderState } from './board-api';
 import { DRAG_SEND_INTERVAL_MS } from './board-context';
@@ -22,6 +23,7 @@ function setup(fields: Partial<RenderState> = {}) {
   );
   const measuring = new Ruler(board, layer);
   return {
+    board,
     ruler: measuring,
     layer,
     sent: callbacks.measure,
@@ -62,6 +64,24 @@ describe('Ruler', () => {
     });
     expect(ruler.measuring()).toBe(true);
     expect(ruler.starts()).toBe(1);
+  });
+
+  it('on a hex map measures from the middle of the hex pressed to the middle of the one under the pointer', () => {
+    const { board, ruler, sent } = setup();
+    board.viewer.gridShape = 'HEX_FLAT';
+    const from = hexCentre('HEX_FLAT', hexAt('HEX_FLAT', 10, 20));
+    const to = hexCentre('HEX_FLAT', hexAt('HEX_FLAT', 500, 30));
+
+    ruler.start({ x: 10, y: 20 }, false);
+    vi.advanceTimersByTime(DRAG_SEND_INTERVAL_MS);
+    ruler.follow({ x: 500, y: 30 }, false);
+
+    expect(sent).toHaveBeenLastCalledWith(
+      'm1',
+      { fromX: from.x, fromY: from.y, toX: to.x, toY: to.y },
+      false,
+      false,
+    );
   });
 
   it('sends how high its ends are, from a PC/NPC off the ground, the ground elsewhere', () => {
