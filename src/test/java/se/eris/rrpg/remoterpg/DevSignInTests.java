@@ -82,6 +82,31 @@ class DevSignInTests {
     }
 
     /**
+     * Who is told is worked out on every request: an approved user whom an admin sets back to waiting is not told on
+     * her next one, nor once blocked (which signs her out). The answer, which differs by who asks, is never cached.
+     */
+    @Test
+    void anApprovedUserIsNotToldOnceSetBackToWaitingOrBlocked_andTheAnswerIsNeverCached() throws Exception {
+        signIn("user");
+        HttpResponse<String> approved = browser.get("/api/auth/status");
+        assertThat(HttpTestClient.json(approved).path("version").has("builtAt")).isTrue();
+        assertThat(approved.headers().firstValue("Cache-Control")).hasValueSatisfying(
+                value -> assertThat(value).contains("no-store"));
+        String ulla = "/api/admin/users/" + HttpTestClient.json(approved).path("userId").asString();
+        HttpTestClient admin = new HttpTestClient(port);
+        signIn(admin, "admin");
+        try {
+            for (String status : new String[]{"PENDING", "BLOCKED"}) {
+                assertThat(admin.send("PATCH", ulla, "{\"status\":\"" + status + "\"}").statusCode()).isEqualTo(200);
+                assertThat(status().path("version").has("builtAt")).as(status).isFalse();
+            }
+        } finally {
+            // The made-up users are kept between the tests: approved again, as the others expect her.
+            assertThat(admin.send("PATCH", ulla, "{\"status\":\"APPROVED\"}").statusCode()).isEqualTo(200);
+        }
+    }
+
+    /**
      * An approved user in no campaign may import one, as they may create one: the archive is read (and here found
      * broken) rather than the request refused. A user still waiting for approval may not.
      */
@@ -118,23 +143,35 @@ class DevSignInTests {
     }
 
     private HttpResponse<String> signIn(String persona) throws Exception {
-        return post("/api/auth/dev", "as=" + URLEncoder.encode(persona, StandardCharsets.UTF_8));
+        return signIn(browser, persona);
+    }
+
+    private HttpResponse<String> signIn(HttpTestClient on, String persona) throws Exception {
+        return post(on, "/api/auth/dev", "as=" + URLEncoder.encode(persona, StandardCharsets.UTF_8));
+    }
+
+    private HttpResponse<String> post(String path, String form) throws Exception {
+        return post(browser, path, form);
     }
 
     /** Posts the form with the CSRF token of a fresh page, as the browser does. */
-    private HttpResponse<String> post(String path, String form) throws Exception {
-        Matcher csrf = CSRF.matcher(page());
+    private HttpResponse<String> post(HttpTestClient on, String path, String form) throws Exception {
+        Matcher csrf = CSRF.matcher(page(on));
         assertThat(csrf.find()).isTrue();
         String body = (form.isEmpty() ? "" : form + "&") + "_csrf=" + URLEncoder.encode(csrf.group(1),
                 StandardCharsets.UTF_8);
-        return browser.send(browser.request(path)
+        return on.send(on.request(path)
                         .header("Content-Type", "application/x-www-form-urlencoded")
                         .POST(HttpRequest.BodyPublishers.ofString(body)).build(),
                 HttpResponse.BodyHandlers.ofString());
     }
 
     private String page() throws Exception {
-        HttpResponse<String> response = browser.get("/api/auth/dev");
+        return page(browser);
+    }
+
+    private String page(HttpTestClient on) throws Exception {
+        HttpResponse<String> response = on.get("/api/auth/dev");
         assertThat(response.statusCode()).isEqualTo(200);
         return response.body();
     }

@@ -13,9 +13,10 @@ import java.util.Optional;
 
 /**
  * The build of RemoteRPG that runs, from the build info Maven writes into the jar (META-INF/build-info.properties,
- * see pom.xml): when it was built, and the commit the Dockerfile passes in. Only approved users are told it (see
- * AuthController#status): knowing which build runs helps an attacker, and an account waiting for approval is anybody's
- * to make. Whoever runs the server finds it in the log, written once at startup.
+ * see pom.xml): when it was built, and the commit the Dockerfile passes in. Approved users are told it, for their bug
+ * reports (see AuthController#status), and nobody else needs it. It is no secret, though: the app's files and its
+ * source are public, so anyone can work out roughly which build runs. Whoever runs the server finds it in the log,
+ * written once at startup.
  */
 @Component
 public class AppBuild {

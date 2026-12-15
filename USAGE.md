@@ -1346,8 +1346,9 @@ running games of your own waits for an admin's approval. Once signed in, that bu
 
 **Which version runs:** once an admin has approved your account, the menu with your name at the top right of the home
 page ends with the server's version, e.g. *Version 2026-12-15 · c570d8df*: the day it was built (UTC) and the commit it
-was built from; pointing at it gives the time too. Mention it when you report a problem. Nobody else is shown it, since
-knowing which version runs helps an attacker; whoever runs the server finds it in the server's log, at startup.
+was built from; pointing at it gives the time too. Mention it when you report a problem. It is no secret: the app's
+files and its source are public, so anyone can work out roughly which version a server runs, and what keeps a server
+safe is keeping it up to date. Whoever runs the server finds it in the server's log, at startup.
 
 **Deleting your account:** **Delete account...** in the menu with your name at the top right of the home page,
 beside **Sign out**, first says what goes with it:
