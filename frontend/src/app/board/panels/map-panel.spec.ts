@@ -172,6 +172,63 @@ describe('MapPanel', () => {
       expect(actions.setScale).toHaveBeenCalledWith(null);
     });
 
+    describe('above and below the ground', () => {
+      const limit = (el: HTMLElement, name: string) =>
+        el.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+
+      it('keeps everybody on the ground until the GM gives the map room, and says so', () => {
+        const { fixture, el } = setup(map());
+        const actions = providedBoardActions();
+        expect([limit(el, 'highestAbove').value, limit(el, 'deepestBelow').value]).toEqual([
+          '0',
+          '0',
+        ]);
+        expect(el.querySelector('.ground-note')?.textContent).toContain(
+          'Everybody stays on the ground on this map, until you give it room',
+        );
+
+        commit(limit(el, 'highestAbove'), '4');
+        expect(actions.setElevationLimits).toHaveBeenLastCalledWith({ highestAbove: 4 });
+        fixture.componentRef.setInput('map', { ...map(), highestAbove: 4, deepestBelow: 10 });
+        fixture.detectChanges();
+        expect(el.querySelector('.ground-note')).toBeNull();
+        expect(limit(el, 'highestAbove').closest('label')!.textContent).toContain('· 6 m');
+        expect(limit(el, 'highestAbove').closest('label')!.title).toContain(
+          'where its feet are, so a cave 3 squares high is 2',
+        );
+        expect(limit(el, 'deepestBelow').closest('label')!.textContent).toContain('· 15 m');
+      });
+
+      it('sends each limit alone, so one sent before the other comes back does not undo it', () => {
+        const { el } = setup(map());
+        const actions = providedBoardActions();
+
+        commit(limit(el, 'highestAbove'), '3');
+        commit(limit(el, 'deepestBelow'), '2');
+
+        expect(actions.setElevationLimits.mock.calls).toEqual([
+          [{ highestAbove: 3 }],
+          [{ deepestBelow: 2 }],
+        ]);
+      });
+
+      it('takes whole squares up to 999, a minus below as the depth meant, and puts a cleared limit back', () => {
+        const { el } = setup({ ...map(), highestAbove: 4 });
+        const actions = providedBoardActions();
+
+        commit(limit(el, 'deepestBelow'), '-10');
+        expect(actions.setElevationLimits).toHaveBeenLastCalledWith({ deepestBelow: 10 });
+        expect(limit(el, 'deepestBelow').value).toBe('10');
+        commit(limit(el, 'highestAbove'), '2.6');
+        expect(actions.setElevationLimits).toHaveBeenLastCalledWith({ highestAbove: 3 });
+        commit(limit(el, 'highestAbove'), '5000');
+        expect(actions.setElevationLimits).toHaveBeenLastCalledWith({ highestAbove: 999 });
+        commit(limit(el, 'highestAbove'), '');
+        expect(limit(el, 'highestAbove').value).toBe('4');
+        expect(actions.setElevationLimits).toHaveBeenCalledTimes(3);
+      });
+    });
+
     it('gives the map its own square once a field is done with, the unit trimmed', () => {
       const { el } = setup(map());
       const actions = providedBoardActions();

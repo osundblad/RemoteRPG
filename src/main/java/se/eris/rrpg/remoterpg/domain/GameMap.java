@@ -101,6 +101,15 @@ public class GameMap {
      */
     private TokenSnap tokenSnap;
 
+    /**
+     * GM option: how far above the ground the PCs and NPCs on this map may go, in squares of where their feet are; 0
+     * keeps them from leaving it (see {@link ElevationRange}).
+     */
+    private int highestAbove;
+
+    /** GM option: how far below the ground the PCs and NPCs on this map may go, in squares; 0 keeps them above it. */
+    private int deepestBelow;
+
     /** GM option: count turns and mark the PCs and NPCs that have acted in the current one. */
     private boolean turnsEnabled;
 

@@ -13,6 +13,8 @@ import java.util.UUID;
  * drawn with Dyson hatching, which each viewer draws from what they know of the map, in {@code hatchingColor} (null:
  * the colors of the walls). {@code scale} is how long a square is on the map, null where it is as long as the
  * campaign's, and {@code tokenSnap} where tokens may be put down on it, null where the campaign's says.
+ * {@code highestAbove} and {@code deepestBelow} are how far above and below the ground the PCs and NPCs may go on it,
+ * in squares.
  */
 public record MapBoardDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, boolean autoRecalculateFog,
                           boolean revealed, int originX, int originY, int worldWidth, int worldHeight, boolean showGrid, String gridColor, double imageScale, int imageOffsetX, int imageOffsetY, double gridOpacity,
@@ -20,7 +22,8 @@ public record MapBoardDto(UUID id, String name, UUID mapImageId, boolean fogEnab
                           boolean turnsEnabled, int turn, boolean statesEnabled, boolean stateTurnsGmOnly,
                           AreaDto pcArea, AreaDto npcArea, AreaDto objectArea,
                           boolean dark, String ambientLight, int ambientSight, boolean bakedLighting, boolean hatching,
-                          String hatchingColor, SquareScale scale, TokenSnap tokenSnap,
+                          String hatchingColor, SquareScale scale, TokenSnap tokenSnap, int highestAbove,
+                          int deepestBelow,
                           List<TokenDto> tokens, List<StrokeDto> strokes, List<WallDto> walls,
                           List<NoteDto> notes, List<MapObjectDto> objects, FogDto fog, List<GlowDto> glows,
                           List<FloorDto> floors, CombatDto combat, List<CombatLogLine> combatLog) {

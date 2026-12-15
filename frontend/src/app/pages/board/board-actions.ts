@@ -17,6 +17,7 @@ import { WallCommands } from '../../core/commands/wall-commands';
 import {
   BoardGrowth,
   CharacterSheet,
+  ElevationLimits,
   ImageInfo,
   ImageUrlBuilder,
   MapObject,
@@ -43,6 +44,7 @@ import { BoardTokens } from './board-tokens';
 import { BoardMapFiles } from './board-map-files';
 import { BoardSelection } from './board-selection';
 import { lazyBoardView } from './board-view';
+import { ElevationRange, elevationRangeOf } from '../../board/elevation';
 import { squareOf } from '../../board/distances';
 import { tokenSnapOf } from '../../board/geometry';
 import { sameJson } from '../../core/same-json';
@@ -205,6 +207,14 @@ export class BoardActions {
   /** Where tokens may be put down on the shown map, for everybody. */
   setTokenSnap(tokenSnap: TokenSnap): void {
     this.mapCommands.setTokenSnap(tokenSnap);
+  }
+
+  /**
+   * Gives the shown map room above and below the ground, in squares, for everybody (a limit left out stays as it is);
+   * those moved into the new limits are told of, with Undo.
+   */
+  setElevationLimits(limits: ElevationLimits): void {
+    this.tokens.setElevationLimits(limits);
   }
 
   /** Shows (true) or hides the grid over the map. */
@@ -569,6 +579,11 @@ export class BoardActions {
   /** Where tokens land on the shown map, its own placement or the campaign's from before: the Map panel's Grid shows it. */
   readonly tokenSnap: Signal<TokenSnap> = computed(() =>
     tokenSnapOf(this.store.activeMap(), this.store.board()?.settings),
+  );
+  /** How far above and below the ground the shown map lets its PCs/NPCs go: the editor and the Map panel show it. */
+  readonly elevationRange: Signal<ElevationRange> = computed(
+    () => elevationRangeOf(this.store.activeMap()),
+    { equal: sameJson },
   );
   /** The latest sheet change the viewer may see. */
   readonly changedSheet: Signal<CharacterSheet | null> = this.store.changedSheet.asReadonly();

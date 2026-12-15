@@ -60,6 +60,8 @@ describe('MapCommands', () => {
     maps.setScale({ size: 1, unit: 'km' });
     maps.setScale(null);
     maps.setTokenSnap('HALF');
+    maps.setElevationLimits({ highestAbove: 4, deepestBelow: 10 });
+    maps.setElevationLimits({ deepestBelow: 2 }, 'm2');
     maps.setGridColor('#ffffff');
     maps.setBackgroundColor('#2b2d36');
     maps.growMap({ left: 1, top: 0, right: 2, bottom: -1 });
@@ -79,6 +81,8 @@ describe('MapCommands', () => {
       { destination: 'map/m1/scale', body: { scale: { size: 1, unit: 'km' } } },
       { destination: 'map/m1/scale', body: { scale: null } },
       { destination: 'map/m1/token-snap', body: { tokenSnap: 'HALF' } },
+      { destination: 'map/m1/elevation-limits', body: { highestAbove: 4, deepestBelow: 10 } },
+      { destination: 'map/m2/elevation-limits', body: { deepestBelow: 2 } },
       { destination: 'map/m1/grid-color', body: { color: '#ffffff' } },
       { destination: 'map/m1/background-color', body: { color: '#2b2d36' } },
       { destination: 'map/m1/size', body: { left: 1, top: 0, right: 2, bottom: -1 } },

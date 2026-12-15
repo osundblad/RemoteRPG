@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.ElevationRange;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameTime;
 import se.eris.rrpg.remoterpg.domain.Light;
@@ -19,6 +20,8 @@ import se.eris.rrpg.remoterpg.dto.SpotDto;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
+import se.eris.rrpg.remoterpg.dto.MapDto;
+import se.eris.rrpg.remoterpg.dto.MapElevationLimitsCommand;
 import se.eris.rrpg.remoterpg.dto.SetTokenElevationCommand;
 import se.eris.rrpg.remoterpg.dto.SetTokenLightCommand;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
@@ -390,18 +393,54 @@ public class TokenCommands {
     }
 
     /**
-     * How high a token is above the ground: for the GM, and for a player who may move it, as it is where the token is.
-     * Neither vision nor light changes with it, so the fog stays as it is.
+     * How high a token is above the ground: for the GM, at any height, and for a player who may move it, within the
+     * map's {@link ElevationRange} (or toward it, from where the GM put it outside): a height beyond it is brought
+     * within it rather than refused, as the limits may have changed while the player's step was on its way. Neither
+     * vision nor light changes with it, so the fog stays as it is.
      */
     public BoardEvent setElevation(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                    SetTokenElevationCommand cmd) {
-        access.mapFor(actor, sessionId, mapId);
+        GameMap map = access.mapFor(actor, sessionId, mapId);
         Token token = token(mapId, cmd.tokenId());
         if (!actor.isGm() && !access.mayMove(actor, sessionId, token)) {
             throw Errors.forbidden("You may not move this token");
         }
-        token.setElevation(BoardValidation.elevation(cmd.elevation()));
+        int elevation = BoardValidation.elevation(cmd.elevation());
+        token.setElevation(actor.isGm() ? elevation : ElevationRange.of(map).toward(token.getElevation(), elevation));
         return BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token)));
+    }
+
+    /**
+     * How far above and below the ground the PCs and NPCs on a map may go, for everybody (the GM only); a limit not
+     * given stays as it is. Those that were within the old limits and are outside the new ones move to the nearest
+     * height within them; those the GM put outside the old ones stay where they are.
+     *
+     * @return the map's change, then one for each PC/NPC moved
+     */
+    public List<BoardEvent> setElevationLimits(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                               MapElevationLimitsCommand cmd) {
+        GameMap map = access.gmMap(actor, sessionId, mapId);
+        if (cmd == null || (cmd.highestAbove() == null && cmd.deepestBelow() == null)) {
+            throw Errors.badRequest("The limits are required");
+        }
+        int highest = cmd.highestAbove() == null ? map.getHighestAbove()
+                : BoardValidation.elevationLimit(cmd.highestAbove(), "Highest above the ground");
+        int deepest = cmd.deepestBelow() == null ? map.getDeepestBelow()
+                : BoardValidation.elevationLimit(cmd.deepestBelow(), "Deepest below the ground");
+        ElevationRange before = ElevationRange.of(map);
+        map.setHighestAbove(highest);
+        map.setDeepestBelow(deepest);
+        ElevationRange after = ElevationRange.of(map);
+        List<BoardEvent> events = new ArrayList<>();
+        events.add(BoardEvent.mapUpdated(MapDto.from(map)));
+        for (Token token : tokens.findByMapIdOrderByCreatedAt(mapId)) {
+            int moved = before.moved(token.getElevation(), after);
+            if (moved != token.getElevation()) {
+                token.setElevation(moved);
+                events.add(BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token))));
+            }
+        }
+        return events;
     }
 
     /**

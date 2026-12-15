@@ -253,6 +253,12 @@ export interface PlacementArea {
   height: number;
 }
 
+/** A change to a map's limits above and below the ground, in squares: either or both; one left out stays as it is. */
+export interface ElevationLimits {
+  highestAbove?: number;
+  deepestBelow?: number;
+}
+
 export interface MapInfo {
   id: string;
   name: string;
@@ -330,6 +336,13 @@ export interface MapInfo {
    * the campaign's (SessionSettings.tokenSnap), from before each map had its own.
    */
   tokenSnap?: TokenSnap | null;
+  /**
+   * How far above the ground the PCs/NPCs on this map may go, in squares of where their feet are (missing: 0, not
+   * at all); the server keeps the players within it, not the GM.
+   */
+  highestAbove?: number;
+  /** How far below the ground they may go, in squares (missing: 0, not at all). */
+  deepestBelow?: number;
   /** The place of the map's tab, lowest leftmost. */
   sortOrder: number;
 }

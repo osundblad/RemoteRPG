@@ -11,6 +11,7 @@ import {
   VttDocument,
   VttImported,
   VttImportOptions,
+  ElevationLimits,
 } from '../models';
 import { BoardStore } from '../board.store';
 import { CampaignImages } from './campaign-images';
@@ -82,6 +83,15 @@ export class MapCommands {
   /** Where tokens may be put down on the shown map, for everybody. */
   setTokenSnap(tokenSnap: TokenSnap): void {
     this.store.sendToMap('token-snap', { tokenSnap });
+  }
+
+  /**
+   * How far above and below the ground the PCs/NPCs on the map (the shown one unless named) may go, in squares, for
+   * everybody; a limit left out stays as it is, so one sent right after the other does not undo it. The server moves
+   * those within the old limits into the new ones.
+   */
+  setElevationLimits(limits: ElevationLimits, mapId?: string): void {
+    this.store.sendToMap('elevation-limits', limits, mapId);
   }
 
   /** Shows or hides the grid over the shown map, for everybody. */

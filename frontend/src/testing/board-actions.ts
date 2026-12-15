@@ -2,6 +2,7 @@ import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Mock, vi } from 'vitest';
 import { CharacterSheet, DEFAULT_SQUARE, SquareScale, TokenSnap } from '../app/core/models';
+import { ElevationRange } from '../app/board/elevation';
 import { BoardActions } from '../app/pages/board/board-actions';
 
 // A helper for the specs, outside any spec file (see zip.ts): the panels' stand-in for the board page's BoardActions.
@@ -12,6 +13,7 @@ type Actions = Omit<
   | 'away'
   | 'square'
   | 'tokenSnap'
+  | 'elevationRange'
   | 'changedSheet'
   | 'editingAreas'
   | 'sheetWindows'
@@ -20,7 +22,7 @@ type Actions = Omit<
 >;
 
 /**
- * BoardActions with every action a mock, and the GM role, who is away, the shown map's square and token placement, the latest sheet change, whether the placement areas are
+ * BoardActions with every action a mock, and the GM role, who is away, the shown map's square, token placement and room above and below the ground, the latest sheet change, whether the placement areas are
  * being edited, the open sheet windows (and those asked to open their form) and the objects selected as signals a spec sets (selecting objects updates the
  * last).
  */
@@ -29,6 +31,7 @@ export type BoardActionsDouble = { [K in keyof Actions]: Mock<Actions[K]> } & {
   away: WritableSignal<ReadonlySet<string>>;
   square: WritableSignal<SquareScale>;
   tokenSnap: WritableSignal<TokenSnap>;
+  elevationRange: WritableSignal<ElevationRange>;
   selectedObjectIds: WritableSignal<ReadonlySet<string>>;
   changedSheet: WritableSignal<CharacterSheet | null>;
   editingAreas: WritableSignal<boolean>;
@@ -78,6 +81,7 @@ export function boardActionsDouble(): BoardActionsDouble {
     setHatchingColor: vi.fn(),
     setScale: vi.fn(),
     setTokenSnap: vi.fn(),
+    setElevationLimits: vi.fn(),
     setGridColor: vi.fn(),
     setGridOpacity: vi.fn(),
     setImageScale: vi.fn(),
@@ -148,6 +152,7 @@ export function boardActionsDouble(): BoardActionsDouble {
     away: signal<ReadonlySet<string>>(new Set()),
     square: signal(DEFAULT_SQUARE),
     tokenSnap: signal<TokenSnap>('FREE'),
+    elevationRange: signal<ElevationRange>({ deepest: 0, highest: 0 }),
     selectedObjectIds,
     changedSheet: signal<CharacterSheet | null>(null),
     loadSheet: vi.fn(noSheet),

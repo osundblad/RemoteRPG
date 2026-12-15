@@ -1,6 +1,15 @@
 import { DestroyRef, inject, Injectable } from '@angular/core';
 import { TokenMove } from '../../board/board-canvas';
-import { elevationOf, MAX_ELEVATION, steppedElevation } from '../../board/elevation';
+import {
+  elevationOf,
+  elevationRangeOf,
+  ElevationRange,
+  keepsOnTheGround,
+  MAX_ELEVATION,
+  movedByLimits,
+  steppedElevation,
+  towardRange,
+} from '../../board/elevation';
 import { freeSpots, Spot } from '../../board/free-spots';
 import {
   areaSpots,
@@ -12,12 +21,21 @@ import {
 import { normalizeDegrees } from '../../board/pixi-board';
 import { BoardStore } from '../../core/board.store';
 import { CampaignImages } from '../../core/commands/campaign-images';
+import { MapCommands } from '../../core/commands/map-commands';
 import { TokenCommands } from '../../core/commands/token-commands';
-import { ImportableToken, MapState, NewToken, Token, UpdateTokenCommand } from '../../core/models';
+import {
+  ElevationLimits,
+  ImportableToken,
+  MapState,
+  NewToken,
+  Token,
+  UpdateTokenCommand,
+} from '../../core/models';
 import { numberNames, ToName, withoutNumber } from '../../core/number-names';
 import { expandRange, isRange } from '../../core/range-names';
 import { mayRemoveToken } from '../../core/token-rules';
 import { uploadFailure } from '../../core/upload-failure';
+import { NoticeService } from '../../ui/notices';
 import { mapOfMove } from './board-commands';
 import { BoardPlacing } from './board-placing';
 import { BoardSelection } from './board-selection';
@@ -51,6 +69,20 @@ export class BoardTokens {
   private readonly selection = inject(BoardSelection);
   private readonly undo = inject(BoardUndo);
   private readonly view = lazyBoardView();
+  private readonly notices = inject(NoticeService);
+  private readonly mapCommands = inject(MapCommands);
+  /**
+   * The notice of the PCs/NPCs moved by new limits, while it shows: their map, the limits before the first change it
+   * tells and how high each was before it, so changes made one after the other are taken back together.
+   */
+  private movedNotice: {
+    id: number;
+    mapId: string;
+    before: ElevationRange;
+    heights: Map<string, number>;
+  } | null = null;
+  /** The maps whose keeping everybody on the ground a key press has told of since the board was opened. */
+  private readonly toldOnTheGround = new Set<string>();
   /** The NPCs added lately, by map, which the map may not hold yet. */
   private lately: { mapId: string; name: string; at: number }[] = [];
   /**
@@ -301,27 +333,57 @@ export class BoardTokens {
   }
 
   /**
-   * Raises a PC/NPC {@code by} squares, or lowers it (negative), as the keys do: down it stops at the ground, unless it
-   * is below it already (see {@link steppedElevation}).
+   * Raises a PC/NPC {@code by} squares, or lowers it (negative), as the keys do: within its map's limits, stopping at
+   * the ground once while the key is {@code held} (see {@link steppedElevation}). On a map that keeps everybody on the
+   * ground, the first press that can do nothing says so, once for the map.
    */
-  stepElevation(token: Token, by: number): void {
+  stepElevation(token: Token, by: number, held = false): void {
+    const map = this.mapOf(token.id);
+    if (!map) {
+      return;
+    }
+    const range = elevationRangeOf(map);
     const now = this.rising.get(token.id)?.to ?? elevationOf(token);
-    this.setElevation(token.id, steppedElevation(now, by));
+    const to = steppedElevation(now, by, range, held);
+    if (to !== now) {
+      this.setElevation(token.id, to);
+    } else if (keepsOnTheGround(range) && !this.toldOnTheGround.has(map.id)) {
+      this.toldOnTheGround.add(map.id);
+      this.tellOnTheGround();
+    }
+  }
+
+  /** Tells why the keys do nothing here: the map keeps everybody on the ground; the GM, where to give it room. */
+  private tellOnTheGround(): void {
+    const text = 'This map keeps PCs and NPCs on the ground.';
+    if (this.store.viewer()?.role !== 'GM') {
+      this.notices.info(text);
+      return;
+    }
+    this.notices.info(`${text} Give it room under Map › Scale, or type a height in the editor.`, {
+      label: 'Show',
+      run: () => this.view().showMapPanel(),
+    });
   }
 
   /**
-   * Puts a PC/NPC this many squares above the ground (below it when negative). It shows here at once; the server gets
-   * it once no change has followed for {@link ELEVATION_SEND_MS}, so a key held or pressed again and again is one
-   * change, and one step for Ctrl+Z.
+   * Puts a PC/NPC this many squares above the ground (below it when negative): anywhere for the GM, within its map's
+   * limits for a player (or toward them, from where the GM put it), as the server keeps them. It shows here at once;
+   * the server gets it once no change has followed for {@link ELEVATION_SEND_MS}, so a key held or pressed again and
+   * again is one change, and one step for Ctrl+Z.
    */
   setElevation(tokenId: string, elevation: number): void {
-    const map = this.store.board()?.maps.find((m) => m.tokens.some((t) => t.id === tokenId));
+    const map = this.mapOf(tokenId);
     const token = map?.tokens.find((t) => t.id === tokenId);
     if (!map || !token) {
       return;
     }
-    const to = Math.max(-MAX_ELEVATION, Math.min(MAX_ELEVATION, Math.round(elevation)));
     const waiting = this.rising.get(tokenId);
+    const wanted = Math.max(-MAX_ELEVATION, Math.min(MAX_ELEVATION, Math.round(elevation)));
+    const to =
+      this.store.viewer()?.role === 'GM'
+        ? wanted
+        : towardRange(waiting?.to ?? elevationOf(token), wanted, elevationRangeOf(map));
     if (waiting) {
       clearTimeout(waiting.timer);
     }
@@ -332,6 +394,87 @@ export class BoardTokens {
       timer: setTimeout(() => this.sendElevation(tokenId), ELEVATION_SEND_MS),
     });
     this.tokenCommands.showTokenElevation(tokenId, to, map.id);
+  }
+
+  /**
+   * Gives the shown map room above and below the ground, in squares, for everybody (a limit left out stays as it is).
+   * The server moves the PCs/NPCs that were within the old limits and are outside the new ones into them (those the
+   * GM put outside stay); when it does, a notice tells it, with Undo, which puts the limits and their heights back as
+   * they were before the notice.
+   */
+  setElevationLimits(limits: ElevationLimits): void {
+    const map = this.store.activeMap();
+    if (!map) {
+      return;
+    }
+    const before = elevationRangeOf(map);
+    const after = {
+      deepest: limits.deepestBelow ?? before.deepest,
+      highest: limits.highestAbove ?? before.highest,
+    };
+    if (before.deepest === after.deepest && before.highest === after.highest) {
+      return;
+    }
+    const told = this.movedNotice;
+    const earlier =
+      told?.mapId === map.id && this.notices.notices().some((n) => n.id === told.id) ? told : null;
+    const heights = new Map(earlier?.heights ?? []);
+    for (const token of map.tokens) {
+      const now = elevationOf(token);
+      if (!heights.has(token.id) && movedByLimits(now, before, after) !== now) {
+        heights.set(token.id, now);
+      }
+    }
+    this.mapCommands.setElevationLimits(limits);
+    if (earlier) {
+      this.notices.dismiss(earlier.id);
+    }
+    this.movedNotice = null;
+    if (heights.size === 0) {
+      return;
+    }
+    const first = earlier?.before ?? before;
+    const one = heights.size === 1 ? map.tokens.find((t) => heights.has(t.id))?.label : null;
+    const id = this.notices.info(`${one ?? `${heights.size} PCs/NPCs`} moved into the new range`, {
+      label: 'Undo',
+      run: () => this.undoLimits(map.id, first, heights),
+    });
+    this.movedNotice = { id, mapId: map.id, before: first, heights };
+  }
+
+  /**
+   * Puts a map's limits back, and the PCs/NPCs the change moved where they were. Those the limits put back would move
+   * now (put outside them by the GM meanwhile) stay where they are, as the GM may put them anywhere.
+   */
+  private undoLimits(mapId: string, before: ElevationRange, heights: Map<string, number>): void {
+    this.movedNotice = null;
+    const map = this.store.board()?.maps.find((m) => m.id === mapId);
+    if (!map) {
+      return;
+    }
+    const now = elevationRangeOf(map);
+    const back = new Map(heights);
+    for (const token of map.tokens) {
+      const height = elevationOf(token);
+      if (!back.has(token.id) && movedByLimits(height, now, before) !== height) {
+        back.set(token.id, height);
+      }
+    }
+    this.mapCommands.setElevationLimits(
+      { highestAbove: before.highest, deepestBelow: before.deepest },
+      mapId,
+    );
+    for (const token of map.tokens) {
+      const height = back.get(token.id);
+      if (height !== undefined) {
+        this.tokenCommands.setTokenElevation(token.id, height, mapId);
+      }
+    }
+  }
+
+  /** The map a PC/NPC is on. */
+  private mapOf(tokenId: string): MapState | undefined {
+    return this.store.board()?.maps.find((m) => m.tokens.some((t) => t.id === tokenId));
   }
 
   /** Sends the height a PC/NPC was given here, unless it is back where it was, and keeps the step to undo it. */

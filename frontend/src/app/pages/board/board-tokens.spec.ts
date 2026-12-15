@@ -1,8 +1,10 @@
+import { WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MapState, Token } from '../../core/models';
 import { ELEVATION_SEND_MS, importableTokens, tokenUpdate } from './board-tokens';
 import { base, newNpc, setupBoardCommands as setup } from '../../../testing/board-commands';
+import { NoticeService } from '../../ui/notices';
 
 describe('importableTokens', () => {
   const token = (id: string, label: string, characterId: string): Token => ({
@@ -285,9 +287,21 @@ describe('BoardTokens: above the ground', () => {
   afterEach(() => vi.useRealTimers());
 
   const pip = (maps: () => MapState[]) => maps()[0].tokens.find((t) => t.id === 'pip')!;
+  /** Gives the first map room above and below the ground, as the server's echo does. */
+  const room = (maps: WritableSignal<MapState[]>, highestAbove: number, deepestBelow = 0) =>
+    maps.update((all) => all.map((m, i) => (i === 0 ? { ...m, highestAbove, deepestBelow } : m)));
+  /** Puts Pip at a height, as the server's echo does. */
+  const at = (maps: WritableSignal<MapState[]>, elevation: number) =>
+    maps.update((all) =>
+      all.map((m) => ({
+        ...m,
+        tokens: m.tokens.map((t) => (t.id === 'pip' ? { ...t, elevation } : t)),
+      })),
+    );
 
   it('shows each key press at once, and sends the height once the presses stop, as one step to undo', () => {
     const { tokens, store, undo, maps } = setup();
+    room(maps, 10);
 
     tokens.stepElevation(pip(maps), 1);
     tokens.stepElevation(pip(maps), 5);
@@ -303,12 +317,11 @@ describe('BoardTokens: above the ground', () => {
 
   it('builds on the height waiting to go even when the board shows another meanwhile', () => {
     const { tokens, store, maps } = setup();
+    room(maps, 10);
 
     tokens.stepElevation(pip(maps), 5);
     // An echo of some other change to Pip puts it back on the ground here.
-    maps.update((all) =>
-      all.map((m) => ({ ...m, tokens: m.tokens.map((t) => ({ ...t, elevation: 0 })) })),
-    );
+    at(maps, 0);
     tokens.stepElevation(pip(maps), 1);
     vi.advanceTimersByTime(ELEVATION_SEND_MS);
 
@@ -317,6 +330,7 @@ describe('BoardTokens: above the ground', () => {
 
   it('sends nothing when it ends where it began, or once the PC/NPC is gone', () => {
     const { tokens, store, undo, maps } = setup();
+    room(maps, 10);
 
     tokens.stepElevation(pip(maps), 1);
     tokens.stepElevation(pip(maps), -1);
@@ -331,7 +345,87 @@ describe('BoardTokens: above the ground', () => {
     expect(store.showTokenElevation).toHaveBeenCalledTimes(3);
   });
 
-  it('takes a typed height in whole squares within what the server takes, below the ground too', () => {
+  it("keeps the keys within the map's limits, a held key stopping at the ground once", () => {
+    const { tokens, maps } = setup();
+    room(maps, 2, 2);
+    const heights = (steps: [number, boolean][]) =>
+      steps.map(([by, held]) => {
+        tokens.stepElevation(pip(maps), by, held);
+        return pip(maps).elevation;
+      });
+
+    expect(
+      heights([
+        [1, false],
+        [1, true],
+        [1, true],
+      ]),
+    ).toEqual([1, 2, 2]);
+    expect(
+      heights([
+        [-1, false],
+        [-1, true],
+        [-1, true],
+        [-1, false],
+        [-1, true],
+        [-1, true],
+      ]),
+    ).toEqual([1, 0, 0, -1, -2, -2]);
+    // A step of five lands on the ground rather than crossing it.
+    expect(
+      heights([
+        [5, false],
+        [5, false],
+      ]),
+    ).toEqual([0, 2]);
+  });
+
+  it('on a map that keeps everybody on the ground, tells the GM once where to give it room', () => {
+    const { tokens, store, view, maps } = setup();
+    const notices = TestBed.inject(NoticeService);
+
+    tokens.stepElevation(pip(maps), 1);
+    tokens.stepElevation(pip(maps), -1);
+
+    expect(store.showTokenElevation).not.toHaveBeenCalled();
+    expect(notices.notices()).toHaveLength(1);
+    const [told] = notices.notices();
+    expect(told.text).toBe(
+      'This map keeps PCs and NPCs on the ground. Give it room under Map › Scale, or type a height in the editor.',
+    );
+    expect(told.action?.label).toBe('Show');
+    notices.act(told.id);
+    expect(view.showMapPanel).toHaveBeenCalledOnce();
+    tokens.stepElevation(pip(maps), 1);
+    expect(notices.notices()).toEqual([]);
+  });
+
+  it('tells a player too, once, without a way to change it', () => {
+    const { tokens, store, maps } = setup();
+    store.viewer.set({ role: 'PLAYER', participantId: 'p1' });
+    const notices = TestBed.inject(NoticeService);
+
+    tokens.stepElevation(pip(maps), 1);
+    tokens.stepElevation(pip(maps), 1);
+
+    expect(notices.notices().map((n) => [n.text, n.action])).toEqual([
+      ['This map keeps PCs and NPCs on the ground.', null],
+    ]);
+  });
+
+  it('says nothing at the limits of a map that gives room', () => {
+    const { tokens, maps } = setup();
+    room(maps, 1);
+
+    tokens.stepElevation(pip(maps), -1);
+    tokens.stepElevation(pip(maps), 1);
+    tokens.stepElevation(pip(maps), 1);
+
+    expect(pip(maps).elevation).toBe(1);
+    expect(TestBed.inject(NoticeService).notices()).toEqual([]);
+  });
+
+  it('takes a typed height in whole squares within what the server takes, below the ground too, from the GM anywhere', () => {
     const { tokens, store, maps } = setup();
 
     tokens.setElevation('pip', -2.4);
@@ -342,6 +436,23 @@ describe('BoardTokens: above the ground', () => {
     expect(store.setTokenElevation).toHaveBeenCalledExactlyOnceWith('pip', 999, 'm1');
   });
 
+  it("keeps a player's typed height within the map's limits, or toward them from where the GM put it", () => {
+    const { tokens, store, maps } = setup();
+    store.viewer.set({ role: 'PLAYER', participantId: 'p1' });
+    room(maps, 3);
+
+    tokens.setElevation('pip', 9);
+    expect(pip(maps).elevation).toBe(3);
+    tokens.setElevation('pip', -2);
+    expect(pip(maps).elevation).toBe(0);
+    vi.advanceTimersByTime(ELEVATION_SEND_MS);
+    at(maps, -4);
+    tokens.setElevation('pip', -6);
+    expect(pip(maps).elevation).toBe(-4);
+    tokens.setElevation('pip', -1);
+    expect(pip(maps).elevation).toBe(-1);
+  });
+
   it('sends a height still waiting when the board is left', () => {
     const { tokens, store } = setup();
 
@@ -349,5 +460,117 @@ describe('BoardTokens: above the ground', () => {
     TestBed.resetTestingModule();
 
     expect(store.setTokenElevation).toHaveBeenCalledExactlyOnceWith('pip', 2, 'm1');
+  });
+});
+
+describe("BoardTokens: a map's limits above and below the ground", () => {
+  /** The first map, with room 5 squares up and 2 down; Pip flies at 4, and the GM put Bat at 9, beyond the limits. */
+  function lake() {
+    const set = setup();
+    set.maps.update((all) =>
+      all.map((m, i) =>
+        i === 0
+          ? {
+              ...m,
+              highestAbove: 5,
+              deepestBelow: 2,
+              tokens: [
+                { ...m.tokens[0], elevation: 4 },
+                { ...m.tokens[0], id: 'bat', label: 'Bat', elevation: 9 },
+                { ...m.tokens[0], id: 'eel', label: 'Eel', elevation: -2 },
+              ],
+            }
+          : m,
+      ),
+    );
+    return { ...set, notices: TestBed.inject(NoticeService) };
+  }
+  /** The server's echo: the limits, and the PCs/NPCs at their new heights. */
+  const echo = (
+    maps: WritableSignal<MapState[]>,
+    limits: object,
+    heights: Record<string, number>,
+  ) =>
+    maps.update((all) =>
+      all.map((m, i) =>
+        i === 0
+          ? {
+              ...m,
+              ...limits,
+              tokens: m.tokens.map((t) => ({ ...t, elevation: heights[t.id] ?? t.elevation })),
+            }
+          : m,
+      ),
+    );
+
+  it('sends the new limits, and tells of the one moved into them, with Undo', () => {
+    const { tokens, store, maps, notices } = lake();
+
+    tokens.setElevationLimits({ highestAbove: 2 });
+    echo(maps, { highestAbove: 2 }, { pip: 2 });
+
+    expect(store.setElevationLimits).toHaveBeenCalledExactlyOnceWith({ highestAbove: 2 });
+    const [told] = notices.notices();
+    expect([told.text, told.action?.label]).toEqual(['Pip moved into the new range', 'Undo']);
+
+    notices.act(told.id);
+    expect(store.setElevationLimits).toHaveBeenLastCalledWith(
+      { highestAbove: 5, deepestBelow: 2 },
+      'm1',
+    );
+    expect(store.setTokenElevation.mock.calls).toEqual([['pip', 4, 'm1']]);
+  });
+
+  it('counts several moved, and takes changes made one after the other back together', () => {
+    const { tokens, store, maps, notices } = lake();
+
+    tokens.setElevationLimits({ highestAbove: 3 });
+    echo(maps, { highestAbove: 3 }, { pip: 3 });
+    tokens.setElevationLimits({ deepestBelow: 0 });
+    echo(maps, { deepestBelow: 0 }, { eel: 0 });
+
+    expect(notices.notices().map((n) => n.text)).toEqual(['2 PCs/NPCs moved into the new range']);
+    notices.act(notices.notices()[0].id);
+    expect(store.setElevationLimits).toHaveBeenLastCalledWith(
+      { highestAbove: 5, deepestBelow: 2 },
+      'm1',
+    );
+    expect(store.setTokenElevation.mock.calls).toEqual([
+      ['pip', 4, 'm1'],
+      ['eel', -2, 'm1'],
+    ]);
+  });
+
+  it('leaves those the GM put beyond the limits, and keeps those the old limits would move where they are now', () => {
+    const { tokens, store, maps, notices } = lake();
+
+    tokens.setElevationLimits({ highestAbove: 1, deepestBelow: 4 });
+    echo(maps, { highestAbove: 1, deepestBelow: 4 }, { pip: 1 });
+    // Meanwhile Eel dives deeper, as the new limits allow and the old ones do not.
+    echo(maps, {}, { eel: -4 });
+    notices.act(notices.notices()[0].id);
+
+    expect(store.setElevationLimits).toHaveBeenLastCalledWith(
+      { highestAbove: 5, deepestBelow: 2 },
+      'm1',
+    );
+    expect(store.setTokenElevation.mock.calls).toEqual([
+      ['pip', 4, 'm1'],
+      ['eel', -4, 'm1'],
+    ]);
+  });
+
+  it('tells nothing when none moves, and sends nothing for the limits there are', () => {
+    const { tokens, store, notices } = lake();
+
+    tokens.setElevationLimits({ highestAbove: 5 });
+    expect(store.setElevationLimits).not.toHaveBeenCalled();
+    tokens.setElevationLimits({ highestAbove: 20, deepestBelow: 10 });
+
+    expect(store.setElevationLimits).toHaveBeenCalledExactlyOnceWith({
+      highestAbove: 20,
+      deepestBelow: 10,
+    });
+    expect(notices.notices()).toEqual([]);
   });
 });

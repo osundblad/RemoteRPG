@@ -184,8 +184,13 @@ export class BoardShortcuts {
       return;
     }
     const arrow = arrowStep(event.key);
-    // Held arrow keys repeat, stepping on through the tools or colors.
-    if (event.ctrlKey || event.metaKey || event.altKey || (event.repeat && !arrow)) {
+    // Held arrow keys repeat, stepping on through the tools or colors, and held raise and lower keys go on up or down.
+    if (
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      (event.repeat && !arrow && !this.repeats(event))
+    ) {
       return;
     }
     // Any dialog, the board's own or one a panel opened (a confirmation, Generate background, …).
@@ -256,7 +261,7 @@ export class BoardShortcuts {
       return;
     }
     const action = this.actionFor(event);
-    if (action && this.dispatch(action, event.shiftKey)) {
+    if (action && this.dispatch(action, event.shiftKey, event.repeat)) {
       if (action === 'endWall' && this.heldEraser) {
         this.heldEraser.code = event.code;
       }
@@ -265,6 +270,12 @@ export class BoardShortcuts {
       }
       event.preventDefault();
     }
+  }
+
+  /** Whether a held key goes on with what it does: raising and lowering, a square at a time. */
+  private repeats(event: KeyboardEvent): boolean {
+    const action = this.actionFor(event);
+    return action === 'raise' || action === 'lower';
   }
 
   /**
@@ -472,7 +483,7 @@ export class BoardShortcuts {
    * Runs a shortcut action, honouring the same permissions as the toolbar; {@code shift} whether Shift was held.
    * Returns whether it did anything.
    */
-  private dispatch(action: ActionId, shift: boolean): boolean {
+  private dispatch(action: ActionId, shift: boolean, held = false): boolean {
     const tool = this.board.tool;
     switch (action) {
       case 'move':
@@ -627,13 +638,14 @@ export class BoardShortcuts {
       }
       case 'raise':
       case 'lower': {
-        // The GM any PC/NPC, a player those they may move; a square, with Shift 5.
+        // The GM any PC/NPC, a player those they may move; a square, with Shift 5, within the map's limits. Held, the
+        // key goes on, but stops at the ground once.
         const token = this.selection.selectedToken();
         if (!token || !this.tokens.mayMoveToken(token)) {
           return false;
         }
         const squares = shift ? ELEVATION_BIG_STEP : ELEVATION_STEP;
-        this.tokens.stepElevation(token, action === 'raise' ? squares : -squares);
+        this.tokens.stepElevation(token, action === 'raise' ? squares : -squares, held);
         return true;
       }
       case 'acted': {

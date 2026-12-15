@@ -821,14 +821,35 @@ describe('BoardShortcuts', () => {
     shortcuts.onKeydown(up);
     shortcuts.onKeydown(key('keydown', { key: 'PageDown', shiftKey: true }));
     expect(commands.stepElevation.mock.calls).toEqual([
-      [pip, 1],
-      [pip, -5],
+      [pip, 1, false],
+      [pip, -5, false],
     ]);
     expect(up.defaultPrevented).toBe(true); // the page does not scroll
 
     commands.mayMoveToken.mockReturnValue(false);
     shortcuts.onKeydown(key('keydown', { key: 'PageUp' }));
     expect(commands.stepElevation).toHaveBeenCalledTimes(2);
+  });
+
+  it('goes on raising or lowering while the key is held, telling that it is held', () => {
+    const { shortcuts, selection, commands } = setup();
+    const pip = { id: 'pip' } as Token;
+    selection.selectedToken.set(pip);
+
+    shortcuts.onKeydown(key('keydown', { key: 'PageDown' }));
+    const held = key('keydown', { key: 'PageDown', repeat: true });
+    shortcuts.onKeydown(held);
+    shortcuts.onKeydown(key('keydown', { key: 'PageUp', repeat: true, shiftKey: true }));
+
+    expect(commands.stepElevation.mock.calls).toEqual([
+      [pip, -1, false],
+      [pip, -1, true],
+      [pip, 5, true],
+    ]);
+    expect(held.defaultPrevented).toBe(true);
+    // Other shortcuts still act once a press.
+    shortcuts.onKeydown(key('keydown', { key: 'q', repeat: true }));
+    expect(commands.rotateTokenTo).not.toHaveBeenCalled();
   });
 
   it('locks the selected objects in place with L, as the primary one is not, for the GM only', () => {

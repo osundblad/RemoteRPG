@@ -36,6 +36,10 @@ import { Icon } from '../../ui/icon';
 import { SegmentedControl } from '../../ui/segmented-control';
 import { SNAP_CHOICES } from '../tool-buttons';
 import { checkedOf, numberOf } from '../../ui/dom-events';
+import { elevationRangeOf, keepsOnTheGround, MAX_ELEVATION } from '../elevation';
+import { lengthText } from '../distances';
+import { readNumberField } from '../../core/number-field';
+import { sameJson } from '../../core/same-json';
 
 export { SQUARE_PX } from '../board-growth';
 export const MAX_SQUARES = 200;
@@ -367,6 +371,55 @@ export const MIN_OPACITY_PERCENT = 5;
           The campaign's, until you give this map its own: a land, a ship's deck.
         </p>
       }
+      <!-- The room above and below the ground: lengths of this map, in its squares. -->
+      <label
+        class="field limit"
+        title="The most a PC/NPC's Above the ground may be on this map: where its feet are, so a cave 3 squares high is 2. Players and the keys stay within it; you may type any height in the editor."
+      >
+        <span
+          >Highest above the ground (squares)
+          @if (limitLength(range().highest); as length) {
+            <span class="length">· {{ length }}</span>
+          }
+        </span>
+        <input
+          type="number"
+          name="highestAbove"
+          min="0"
+          [max]="maxElevation"
+          step="1"
+          [value]="range().highest"
+          [disabled]="!map()"
+          (change)="onLimit($event, 'highest')"
+        />
+      </label>
+      <label
+        class="field limit"
+        title="How far below the ground a PC/NPC may go on this map: under water, down a chasm. Players and the keys stay within it; you may type any height in the editor."
+      >
+        <span
+          >Deepest below the ground (squares)
+          @if (limitLength(range().deepest); as length) {
+            <span class="length">· {{ length }}</span>
+          }
+        </span>
+        <input
+          type="number"
+          name="deepestBelow"
+          min="0"
+          [max]="maxElevation"
+          step="1"
+          [value]="range().deepest"
+          [disabled]="!map()"
+          (change)="onLimit($event, 'deepest')"
+        />
+      </label>
+      @if (map() && keepsOnTheGround(range())) {
+        <p class="ground-note">
+          Everybody stays on the ground on this map, until you give it room: fliers, a lake, a
+          chasm.
+        </p>
+      }
     </fieldset>
     <fieldset class="hatching" [class.off]="!hatchingOn()">
       <legend>Dyson hatching</legend>
@@ -507,13 +560,18 @@ export const MIN_OPACITY_PERCENT = 5;
     }
     .hatching-note,
     .placement-note,
-    .scale-note {
+    .scale-note,
+    .ground-note {
       margin: 0;
       font-size: var(--text-sm);
       color: var(--muted);
     }
-    .size input {
+    .size input,
+    .limit input {
       width: 100%;
+    }
+    .limit .length {
+      white-space: nowrap;
     }
     p.problem {
       margin: 0;
@@ -861,6 +919,37 @@ export class MapPanel {
   }
 
   protected readonly snapChoices = SNAP_CHOICES;
+
+  protected readonly maxElevation = MAX_ELEVATION;
+  protected readonly keepsOnTheGround = keepsOnTheGround;
+  /** How far above and below the ground the map lets its PCs/NPCs go. */
+  protected readonly range = computed(() => elevationRangeOf(this.map()), { equal: sameJson });
+
+  /** A limit's length in the map's unit, "9 m"; none for 0 or a map without a unit. */
+  protected limitLength(squares: number): string | null {
+    return squares ? lengthText(squares, this.actions.square()) : null;
+  }
+
+  /**
+   * Gives the map as much room above or below the ground as typed, in whole squares, sending that limit alone (the
+   * other may be on its way): a minus typed below counts as the depth it means, and a cleared field puts it back.
+   */
+  protected onLimit(event: Event, which: 'highest' | 'deepest'): void {
+    const field = event.target as HTMLInputElement;
+    field.value = field.value.trim().replace(/^-/, '');
+    const range = this.range();
+    const squares = readNumberField(field, {
+      current: range[which],
+      min: 0,
+      max: MAX_ELEVATION,
+      decimals: 0,
+    });
+    if (squares !== null) {
+      this.actions.setElevationLimits(
+        which === 'highest' ? { highestAbove: squares } : { deepestBelow: squares },
+      );
+    }
+  }
 
   /** Sets where everybody's tokens land on this map; picking the placement in force sends nothing. */
   protected setTokenSnap(tokenSnap: TokenSnap): void {
