@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
+import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Note;
@@ -13,11 +14,13 @@ import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.FloorDto;
+import se.eris.rrpg.remoterpg.dto.MapDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.NoteDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
+import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.repository.CampaignStateRepository;
 import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
@@ -38,7 +41,7 @@ import java.util.stream.Collectors;
 
 /**
  * Putting back what someone deleted (see {@link UndoStash}): tokens, objects, floors, notes, walls and drawings, and
- * handouts and clocks, which are on no map.
+ * handouts and clocks, which are on no map; and a map's picture the GM replaced or removed.
  */
 @Service
 @Transactional
@@ -119,6 +122,10 @@ public class UndoService {
         requireRoomFor(actor, sessionId, mapId, back);
         forgetOnceSaved(cmd.undoId(), kept);
         List<BoardEvent> events = putBack(sessionId, mapId, kept, back);
+        UndoStash.Picture picture = kept.picture;
+        if (picture != null) {
+            events.add(putBackPicture(access.gmMap(actor, sessionId, mapId), picture));
+        }
         if (affectsVision(kept)) {
             fog.autoRecalculate(mapId);
         }
@@ -138,7 +145,8 @@ public class UndoService {
     private void requireMayPutBack(ParticipantPrincipal actor, UUID sessionId, UndoStash.Deleted kept) {
         UUID mapId = kept.mapId();
         access.mapFor(actor, sessionId, mapId);
-        if (!kept.objects.isEmpty() || !kept.floors.isEmpty() || !kept.notes.isEmpty() || !kept.walls.isEmpty()) {
+        if (!kept.objects.isEmpty() || !kept.floors.isEmpty() || !kept.notes.isEmpty() || !kept.walls.isEmpty()
+                || kept.picture != null) {
             access.gmMap(actor, sessionId, mapId);
         }
         if (!kept.strokes.isEmpty() || !kept.addedStrokes.isEmpty()) {
@@ -212,6 +220,29 @@ public class UndoService {
             events.add(BoardEvent.strokeAdded(mapId, StrokeDto.from(stroke)));
         }
         return events;
+    }
+
+    /**
+     * Puts the map's picture back as it was before the GM replaced or removed it, with its scale and offset; where the
+     * change gave the board the new picture's size, the board's corner and size come back too, and with them what the
+     * PCs had explored then (see {@link FogService#putBack}). A picture the campaign deleted meanwhile does not come
+     * back (see {@link UndoStash#forgetImage}).
+     */
+    private BoardEvent putBackPicture(GameMap map, UndoStash.Picture picture) {
+        UndoStash.Board board = picture.board();
+        FogContext before = board == null ? null : fog.lockedContext(map.getId());
+        map.setMapImageId(picture.imageId());
+        map.setImageScale(picture.scale());
+        map.setImageOffsetX(picture.offsetX());
+        map.setImageOffsetY(picture.offsetY());
+        if (board != null) {
+            map.setOriginX(board.originX());
+            map.setOriginY(board.originY());
+            map.setWorldWidth(board.width());
+            map.setWorldHeight(board.height());
+            fog.putBack(map, before, board.fog());
+        }
+        return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
     /** Whether putting back the kept deletion can change what the PCs see: PCs, lights, walls and such objects. */

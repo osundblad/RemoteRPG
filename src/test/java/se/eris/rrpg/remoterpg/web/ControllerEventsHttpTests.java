@@ -37,6 +37,7 @@ import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.HitLocationTableDto;
 import se.eris.rrpg.remoterpg.dto.HitPointsDto;
+import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutRequest;
@@ -47,6 +48,7 @@ import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
+import se.eris.rrpg.remoterpg.service.UndoService;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import tools.jackson.databind.DeserializationFeature;
@@ -115,6 +117,12 @@ class ControllerEventsHttpTests {
     ImageService images;
     @Autowired
     MapService maps;
+    @Autowired
+    UndoService undo;
+
+    /** The undo ids of the picture changes the GM puts back. */
+    private static final UUID PICTURE_UNDO = UUID.randomUUID();
+    private static final UUID REMOVAL_UNDO = UUID.randomUUID();
 
     /** A server administrator's Google sign-in. */
     private SignedIn admin;
@@ -296,6 +304,24 @@ class ControllerEventsHttpTests {
                 }, EventType.MAP_UPDATED, (event, c, _) -> {
                     assertThat(event.map().id()).isEqualTo(c.mapId());
                     assertThat(event.map().mapImageId()).isNull();
+                }),
+                new Case("the map's picture, which the GM can put back", c -> json(MockMvcRequestBuilders.put(
+                                c.path("/maps/" + c.mapId() + "/image")), Map.of("imageId", c.image(), "width", 1400,
+                                "height", 1050, "undoId", PICTURE_UNDO)),
+                        EventType.MAP_UPDATED, (event, c, _) -> {
+                    assertThat(event.map().mapImageId()).isEqualTo(c.image());
+                    BoardEvent back = undo.restore(c.gm(), c.sessionId(), new RestoreCommand(PICTURE_UNDO)).getLast();
+                    assertThat(back.map().mapImageId()).isNull();
+                    assertThat(back.map().worldWidth()).isEqualTo(2100);
+                }),
+                new Case("no picture on the map, which the GM can put back", c -> {
+                    maps.setImage(c.gm(), c.sessionId(), c.mapId(), c.image(), 1400, 1050);
+                    return MockMvcRequestBuilders.delete(c.path("/maps/" + c.mapId() + "/image"))
+                            .param("undoId", REMOVAL_UNDO.toString());
+                }, EventType.MAP_UPDATED, (event, c, _) -> {
+                    assertThat(event.map().mapImageId()).isNull();
+                    BoardEvent back = undo.restore(c.gm(), c.sessionId(), new RestoreCommand(REMOVAL_UNDO)).getLast();
+                    assertThat(back.map().mapImageId()).isEqualTo(c.image());
                 }),
                 new Case("import a map", c -> {
                     MvcResult exported = ok(c.asGm(MockMvcRequestBuilders.get(c.path("/maps/" + c.mapId()

@@ -1,4 +1,3 @@
-import { FileButton } from '../../ui/file-button';
 import {
   Component,
   computed,
@@ -6,20 +5,12 @@ import {
   inject,
   input,
   linkedSignal,
-  model,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
-import {
-  BoardGrowth,
-  GridShape,
-  MapInfo,
-  MapState,
-  SquareScale,
-  TokenSnap,
-  VttImported,
-  VttImportOptions,
-} from '../../core/models';
+import { BoardGrowth, GridShape, MapInfo, SquareScale, TokenSnap } from '../../core/models';
+import { THUMBNAIL_SIZE } from '../../core/api-urls';
 import { squareProblem as problemOf } from '../../core/distances-file';
 import { SquareScaleFields } from '../square-scale-fields';
 import { SettingsService } from '../../core/settings.service';
@@ -29,10 +20,8 @@ import { BoardActions } from '../../pages/board/board-actions';
 import { Anchor, growthForAnchor, changesSize, growthToFit, SQUARE_PX } from '../board-growth';
 import { ConfirmDialog } from '../confirm-dialog';
 import { ColorPicker } from '../color-picker';
-import { isOnlyLight, isOnlyObstacle } from '../object-alpha';
-import { ImageColorSelector } from '../image-color-selector';
-import { VttImportDialog } from '../vtt-import-dialog';
-import { NoticeService } from '../../ui/notices';
+import { ImageSelector } from '../image-selector';
+import { RetryingPicture } from '../../ui/retrying-picture';
 import { Icon } from '../../ui/icon';
 import { SegmentedControl, SegmentOption } from '../../ui/segmented-control';
 import { BoardAxis, gridPitch, hexCount, isHexes, squaresForHexes } from '../../core/hexes';
@@ -53,232 +42,262 @@ export const MIN_OPACITY_PERCENT = 5;
 @Component({
   selector: 'app-map-panel',
   imports: [
-    FileButton,
     ColorPicker,
     Icon,
-    ImageColorSelector,
-    VttImportDialog,
+    ImageSelector,
+    RetryingPicture,
     ConfirmDialog,
     SquareScaleFields,
     SegmentedControl,
   ],
   template: `
-    <fieldset>
+    <fieldset class="background">
       <legend>Background</legend>
-      <app-image-color-selector
+      <!-- What the map shows now; the ways to get another picture below it, then how it lies on the grid. -->
+      <div class="picture">
+        @if (map()?.mapImageId; as imageId) {
+          <img
+            class="thumb"
+            [appPicture]="actions.imageUrl(imageId, thumbnailSize)"
+            alt=""
+            width="64"
+            height="64"
+            decoding="async"
+          />
+          <div class="picture-text">
+            <span class="ellipsis" [title]="pictureName() ?? ''">{{
+              pictureName() ?? 'Picture'
+            }}</span>
+            @if (designMatches()) {
+              <span class="hint"
+                >Made with the background generator ·
+                <button type="button" class="link" (click)="openGenerator()">Edit...</button></span
+              >
+            }
+          </div>
+          <button
+            type="button"
+            class="icon trash"
+            aria-label="Remove picture"
+            title="Remove picture"
+            (click)="confirmingRemove.set(true)"
+          >
+            <app-icon name="trash" [size]="16" />
+          </button>
+        } @else {
+          <div class="thumb none" aria-hidden="true"></div>
+          <div class="picture-text">
+            <span>No picture</span>
+            <span class="hint">The board shows its color.</span>
+          </div>
+        }
+      </div>
+      <app-confirm-dialog
+        [open]="confirmingRemove()"
+        heading="Remove picture?"
+        message="The picture will be removed from this map. The board keeps its size."
+        confirmLabel="Remove picture"
+        (confirmed)="removePicture()"
+        (cancelled)="confirmingRemove.set(false)"
+      />
+      <app-image-selector
         imageType="BACKGROUND"
-        titleOnlyWithImage
-        colorLabel="Background color"
-        colorName="backgroundColor"
-        colorTitle="The color of the board wherever the image does not cover it"
         [loadImages]="actions.loadBackgrounds"
         [imageUrl]="actions.imageUrl"
         [currentImageId]="map()?.mapImageId ?? null"
         [resetKey]="map()?.id ?? null"
-        [clearable]="!!map()?.mapImageId"
-        [color]="map()?.backgroundColor ?? '#2b2d36'"
-        (fileChosen)="actions.uploadMap($event)"
-        (imageChosen)="actions.chooseBackground($event.id)"
-        (cleared)="actions.clearBackground()"
-        (colorChange)="actions.setBackgroundColor($event)"
-      />
-      <button
-        type="button"
-        title="Make a seamless background of grass, stone, water and more, the size of the board, on a page of its own"
-        [disabled]="!map()"
-        (click)="openGenerator()"
+        (fileChosen)="uploadPicture($event)"
+        (imageChosen)="choosePicture($event.id)"
       >
-        {{ map() && designs.has(map()!.id) ? 'Edit background...' : 'Generate background...' }}
-      </button>
-      <button
-        type="button"
-        appFileButton
-        accept=".dd2vtt,.df2vtt,.uvtt,.zip,application/zip"
-        fileInputName="vttFile"
-        title="A map from Dungeondraft or another map maker in the Universal VTT format (.dd2vtt, .df2vtt, .uvtt, or a zip with one): its picture, size, walls, doors, windows and lights"
-        [disabled]="!map() || importing()"
-        (picked)="onVttFile($event)"
-      >
-        {{ importing() ? 'Importing...' : 'Import dd2vtt...' }}
-      </button>
-      @if (toImport(); as chosen) {
-        <app-vtt-import-dialog
-          [fileName]="chosen.file.name"
-          [hasPicture]="!!map()?.mapImageId"
-          [hexes]="hexes()"
-          [hasWalls]="hasWalls()"
-          [hasLights]="hasLights()"
-          [hasFloors]="!!map()?.floors?.length"
-          (confirmed)="importVtt(chosen, $event)"
-          (cancelled)="toImport.set(null)"
-        />
+        <button
+          type="button"
+          extraButton
+          title="Make a seamless background of grass, stone, water and more, the size of the board, on a page of its own"
+          [disabled]="!map()"
+          (click)="openGenerator()"
+        >
+          Generate...
+        </button>
+      </app-image-selector>
+      @if (!map()?.mapImageId) {
+        <p class="hint">A map from Dungeondraft? Import dd2vtt... is under Export and import.</p>
       }
       <!-- Lining the picture up with the grid: only there once the map has a picture. -->
       @if (map()?.mapImageId) {
-        <div class="field">
-          <div class="field-head">
-            <label for="map-image-scale">Image scale: {{ scalePercent() }}%</label>
-            <button
-              type="button"
-              class="icon"
-              aria-label="Reset image scale"
-              title="Back to the image's natural size (100%)"
-              [disabled]="!map()?.mapImageId || scalePercent() === 100"
-              (click)="resetScale()"
-            >
-              <app-icon name="reset" [size]="14" />
-            </button>
-          </div>
-          <input
-            id="map-image-scale"
-            type="range"
-            [min]="minScale"
-            [max]="maxScale"
-            step="1"
-            [value]="scalePercent()"
-            [disabled]="!map()?.mapImageId"
-            (pointerdown)="dragging = true"
-            (pointerup)="dragging = false"
-            (input)="onScale($event)"
-            (change)="dragging = false; onScale($event)"
-          />
-        </div>
-        <div class="size">
-          <label class="field"
-            >Exact scale (%)
-            <input
-              type="number"
-              [min]="minScale"
-              [max]="maxScale"
-              step="0.01"
-              aria-label="Exact image scale"
-              [value]="scalePercent()"
-              [disabled]="!map()?.mapImageId"
-              (focus)="typingScale = true"
-              (blur)="typingScale = false; showScale($event)"
-              (input)="onExactScale($event)"
-            />
-          </label>
-          <label class="field"
-            >{{ hexes() ? 'Hexes' : 'Squares' }}
-            <input
-              type="number"
-              min="0.5"
-              [max]="max"
-              step="0.5"
-              [attr.aria-label]="'Image width in ' + cells()"
-              [title]="
-                hexes()
-                  ? 'How many hexes across the image is, middle to middle; changing it scales the image to match the grid. Line up the grid... fits a picture with hexes of its own.'
-                  : 'How many squares wide the image is; changing it scales the image to match the grid'
-              "
-              [value]="squaresShown()"
-              [disabled]="!map()?.mapImageId"
-              (focus)="startSquares()"
-              (blur)="endSquares($event)"
-              (input)="onSquares($event)"
-            />
-          </label>
-        </div>
-        @if (calibrateMessage()) {
-          <p class="problem">{{ calibrateMessage() }}</p>
-        }
-        <div class="field offset-group" role="group" aria-labelledby="map-image-offset">
-          <span id="map-image-offset">Offset (px)</span>
-          <div class="offset">
-            <label
-              >X
-              <input
-                type="number"
-                [min]="-maxOffset"
-                [max]="maxOffset"
-                step="1"
-                aria-label="Image X offset"
-                [value]="offsetX()"
-                [disabled]="!map()?.mapImageId"
-                (focus)="typing = true"
-                (blur)="typing = false"
-                (input)="onOffset('x', $event)"
-              />
-            </label>
-            <label
-              >Y
-              <input
-                type="number"
-                [min]="-maxOffset"
-                [max]="maxOffset"
-                step="1"
-                aria-label="Image Y offset"
-                [value]="offsetY()"
-                [disabled]="!map()?.mapImageId"
-                (focus)="typing = true"
-                (blur)="typing = false"
-                (input)="onOffset('y', $event)"
-              />
-            </label>
-            <button
-              type="button"
-              class="icon"
-              aria-label="Reset image position"
-              title="Back to the board's original top-left corner (0, 0)"
-              [disabled]="!map()?.mapImageId || (offsetX() === 0 && offsetY() === 0)"
-              (click)="resetOffset()"
-            >
-              <app-icon name="reset" [size]="14" />
-            </button>
-          </div>
-        </div>
-        @if (actions.lineUpState(); as lineUp) {
-          <div class="line-up" role="group" aria-label="Line up the grid">
-            @if (lineUp.step === 'count') {
-              <label class="field"
-                >How many {{ cells() }} apart?
-                <input
-                  #steps
-                  type="number"
-                  min="1"
-                  step="1"
-                  [attr.aria-label]="'How many ' + cells() + ' apart'"
-                  [value]="lineUpGuess()"
-                  (keydown.enter)="actions.finishLineUp(steps.valueAsNumber)"
-                />
-              </label>
-              @if (lineUpProblem(); as problem) {
-                <p class="problem">{{ problem }}</p>
-              }
-              <div class="line-up-actions">
-                <button type="button" (click)="actions.finishLineUp(steps.valueAsNumber)">
-                  Line up
-                </button>
-                <button type="button" (click)="actions.cancelLineUp()">Cancel</button>
+        <details class="fit" [open]="fitOpen()" (toggle)="onFitToggle($event)">
+          <summary>
+            Fit to the grid
+            @if (pictureAcross(); as across) {
+              · {{ across }} {{ hexes() ? 'hexes across' : 'squares wide' }}
+            }
+            · {{ scalePercent() }}%
+          </summary>
+          <div class="fit-body">
+            @if (actions.lineUpState(); as lineUp) {
+              <div class="line-up" role="group" aria-label="Line up the grid">
+                @if (lineUp.step === 'count') {
+                  <label class="field"
+                    >How many {{ cells() }} apart?
+                    <input
+                      #steps
+                      type="number"
+                      min="1"
+                      step="1"
+                      [attr.aria-label]="'How many ' + cells() + ' apart'"
+                      [value]="lineUpGuess()"
+                      (keydown.enter)="actions.finishLineUp(steps.valueAsNumber)"
+                    />
+                  </label>
+                  @if (lineUpProblem(); as problem) {
+                    <p class="problem">{{ problem }}</p>
+                  }
+                  <div class="line-up-actions">
+                    <button type="button" (click)="actions.finishLineUp(steps.valueAsNumber)">
+                      Line up
+                    </button>
+                    <button type="button" (click)="actions.cancelLineUp()">Cancel</button>
+                  </div>
+                } @else {
+                  <p>
+                    @if (lineUp.step === 'first') {
+                      Click the middle of a {{ cell() }} in the picture, near an edge.
+                    } @else {
+                      Now click the middle of one far away along a straight line of {{ cells() }}.
+                    }
+                  </p>
+                  @if (lineUpProblem(); as problem) {
+                    <p class="problem">{{ problem }}</p>
+                  }
+                  <div class="line-up-actions">
+                    <button type="button" (click)="actions.cancelLineUp()">Cancel</button>
+                  </div>
+                }
               </div>
             } @else {
-              <p>
-                @if (lineUp.step === 'first') {
-                  Click the middle of a {{ cell() }} in the picture, near an edge.
-                } @else {
-                  Now click the middle of one far away along a straight line of {{ cells() }}.
-                }
-              </p>
-              @if (lineUpProblem(); as problem) {
-                <p class="problem">{{ problem }}</p>
-              }
-              <div class="line-up-actions">
-                <button type="button" (click)="actions.cancelLineUp()">Cancel</button>
-              </div>
+              <button type="button" [title]="lineUpTitle()" (click)="actions.startLineUp()">
+                Line up the grid...
+              </button>
             }
+            <div class="size">
+              <label class="field"
+                >{{ hexes() ? 'Hexes across' : 'Width in squares' }}
+                <input
+                  type="number"
+                  min="0.5"
+                  [max]="max"
+                  step="0.5"
+                  [attr.aria-label]="'Image width in ' + cells()"
+                  [title]="
+                    hexes()
+                      ? 'How many hexes across the image is, middle to middle; changing it scales the image to match the grid. Line up the grid... fits a picture with hexes of its own.'
+                      : 'How many squares wide the image is; changing it scales the image to match the grid'
+                  "
+                  [value]="squaresShown()"
+                  (focus)="startSquares()"
+                  (blur)="endSquares($event)"
+                  (input)="onSquares($event)"
+                />
+              </label>
+              <div class="field">
+                <div class="field-head">
+                  <label for="map-image-exact-scale">Scale (%)</label>
+                  <button
+                    type="button"
+                    class="icon"
+                    aria-label="Reset image scale"
+                    title="Back to the image's natural size (100%)"
+                    [disabled]="scalePercent() === 100"
+                    (click)="resetScale()"
+                  >
+                    <app-icon name="reset" [size]="14" />
+                  </button>
+                </div>
+                <input
+                  id="map-image-exact-scale"
+                  type="number"
+                  [min]="minScale"
+                  [max]="maxScale"
+                  step="0.01"
+                  aria-label="Exact image scale"
+                  [value]="scalePercent()"
+                  (focus)="typingScale = true"
+                  (blur)="typingScale = false; showScale($event)"
+                  (input)="onExactScale($event)"
+                />
+              </div>
+            </div>
+            @if (calibrateMessage()) {
+              <p class="problem">{{ calibrateMessage() }}</p>
+            }
+            <input
+              id="map-image-scale"
+              type="range"
+              aria-label="Image scale"
+              [min]="minScale"
+              [max]="maxScale"
+              step="1"
+              [value]="scalePercent()"
+              (pointerdown)="dragging = true"
+              (pointerup)="dragging = false"
+              (input)="onScale($event)"
+              (change)="dragging = false; onScale($event)"
+            />
+            <div class="field offset-group" role="group" aria-labelledby="map-image-offset">
+              <span id="map-image-offset">Offset (px)</span>
+              <div class="offset">
+                <label
+                  >X
+                  <input
+                    type="number"
+                    [min]="-maxOffset"
+                    [max]="maxOffset"
+                    step="1"
+                    aria-label="Image X offset"
+                    [value]="offsetX()"
+                    (focus)="typing = true"
+                    (blur)="typing = false"
+                    (input)="onOffset('x', $event)"
+                  />
+                </label>
+                <label
+                  >Y
+                  <input
+                    type="number"
+                    [min]="-maxOffset"
+                    [max]="maxOffset"
+                    step="1"
+                    aria-label="Image Y offset"
+                    [value]="offsetY()"
+                    (focus)="typing = true"
+                    (blur)="typing = false"
+                    (input)="onOffset('y', $event)"
+                  />
+                </label>
+                <button
+                  type="button"
+                  class="icon"
+                  aria-label="Reset image position"
+                  title="Back to the board's original top-left corner (0, 0)"
+                  [disabled]="offsetX() === 0 && offsetY() === 0"
+                  (click)="resetOffset()"
+                >
+                  <app-icon name="reset" [size]="14" />
+                </button>
+              </div>
+            </div>
           </div>
-        } @else {
-          <button
-            type="button"
-            class="line-up-start"
-            [title]="lineUpTitle()"
-            (click)="actions.startLineUp()"
-          >
-            Line up the grid...
-          </button>
-        }
+        </details>
       }
+      <label class="field"
+        >Board color
+        <app-color-picker
+          name="backgroundColor"
+          title="Shows wherever the picture doesn't cover the board, and around it"
+          [color]="map()?.backgroundColor ?? '#2b2d36'"
+          [swatches]="backgroundSwatches()"
+          (colorChange)="actions.setBackgroundColor($event)"
+        />
+      </label>
     </fieldset>
     <fieldset class="grid" [class.off]="!gridOn()">
       <legend>Grid</legend>
@@ -659,14 +678,66 @@ export const MIN_OPACITY_PERCENT = 5;
     p.problem {
       margin: 0;
     }
-    .line-up-start {
-      margin-top: 0.6rem;
+    fieldset.background {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+    }
+    /* The map's picture as it is now: a thumbnail, its name, and the trashcan that removes it. */
+    .picture {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      min-width: 0;
+    }
+    .thumb {
+      flex: none;
+      width: 4rem;
+      height: 4rem;
+      object-fit: cover;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+    }
+    .thumb.none {
+      background: var(--field);
+    }
+    .picture-text {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2xs);
+      min-width: 0;
+    }
+    .picture .trash {
+      flex: none;
+      padding: var(--space-xs);
+    }
+    /* Lining the picture up with the grid, folded under one line that says how it lies now. */
+    details.fit {
+      border-top: 1px solid var(--border);
+      padding-top: var(--space-xs);
+    }
+    details.fit summary {
+      cursor: pointer;
+      color: var(--muted);
+      font-size: var(--text-sm);
+    }
+    .fit-body {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+      margin-top: var(--space-sm);
+    }
+    .fit-body input[type='range'] {
+      width: 100%;
+    }
+    .fit-body .offset-group {
+      margin-top: 0;
     }
     .line-up {
       display: flex;
       flex-direction: column;
       gap: var(--space-xs);
-      margin-top: 0.6rem;
       padding: var(--space-sm);
       border: 1px solid var(--accent);
       border-radius: var(--radius);
@@ -683,9 +754,7 @@ export const MIN_OPACITY_PERCENT = 5;
 export class MapPanel {
   protected readonly settings = inject(SettingsService);
   /** The map being shown. */
-  readonly map = input<(MapInfo & Partial<Pick<MapState, 'walls' | 'objects' | 'floors'>>) | null>(
-    null,
-  );
+  readonly map = input<MapInfo | null>(null);
   /**
    * Changes the map's picture, grid and size (whole squares added on each side; negative numbers, from Fit to content,
    * remove squares), searches the background images, and reads the picture's natural size and the area covered by
@@ -698,27 +767,31 @@ export class MapPanel {
   /** The map whose design was asked for last, so each is asked for once. */
   private designAskedFor: string | null = null;
 
-  /** A Universal VTT file chosen elsewhere (the getting-started card); null again once the panel asks about it. */
-  readonly vttFile = model<File | null>(null);
-
   /** Which map is shown: unlike the map itself, the same while things on it change. */
   private readonly mapId = computed(() => this.map()?.id);
 
-  /** A Universal VTT file chosen to import, and the map it was chosen for, while the dialog asks how. */
-  protected readonly toImport = linkedSignal<string | undefined, VttChoice | null>({
-    source: this.mapId,
-    computation: () => null,
+  protected readonly thumbnailSize = THUMBNAIL_SIZE;
+  /** The picker of the map's picture, which knows the picture's name. */
+  private readonly picker = viewChild(ImageSelector);
+  /** The name of the map's picture; null until known. */
+  protected readonly pictureName = computed(() => this.picker()?.currentName() ?? null);
+  /** Whether the map's picture is the one the background generator made last for it, so Edit... goes on from there. */
+  protected readonly designMatches = computed(() => {
+    const m = this.map();
+    return !!m && this.designs.madeFrom(m.id, m.mapImageId);
   });
-  /** Whether the map has walls, or objects that are nothing but obstacles. */
-  protected readonly hasWalls = computed(
-    () => !!this.map()?.walls?.length || !!this.map()?.objects?.some(isOnlyObstacle),
-  );
-  /** Whether the map has objects that are nothing but a light. */
-  protected readonly hasLights = computed(() => !!this.map()?.objects?.some(isOnlyLight));
-  /** A file is being imported. */
-  protected readonly importing = signal(false);
-  /** What an import brought in, told in a notice. */
-  private readonly notices = inject(NoticeService);
+  /** The background palette set up on the settings page, for the board color. */
+  protected readonly backgroundSwatches = computed(() => this.settings.palette('background')());
+  /** Whether the GM is asked to confirm removing the picture. */
+  protected readonly confirmingRemove = signal(false);
+  /**
+   * Whether Fit to the grid is open: closed for each map shown, opened by a picture chosen here (which most often needs
+   * lining up) and while the grid is being lined up; the GM opens and closes it too.
+   */
+  protected readonly fitOpen = linkedSignal<string | undefined, boolean>({
+    source: this.mapId,
+    computation: () => false,
+  });
 
   /** Why the square typed last was not saved, until another is or the map changes. */
   protected readonly squareProblem = linkedSignal<string | undefined, string | null>({
@@ -874,15 +947,10 @@ export class MapPanel {
         untracked(() => this.designs.load(mapId).catch(() => null));
       }
     });
+    // Lining up the grid happens in Fit to the grid, which shows its steps.
     effect(() => {
-      const file = this.vttFile();
-      const mapId = this.map()?.id;
-      // Not while another is being imported, as the button.
-      if (file && mapId && !this.importing()) {
-        untracked(() => {
-          this.vttFile.set(null);
-          this.toImport.set({ file, mapId });
-        });
+      if (this.actions.lineUpState()) {
+        untracked(() => this.fitOpen.set(true));
       }
     });
     effect(() => {
@@ -920,25 +988,25 @@ export class MapPanel {
     );
   });
 
-  protected onVttFile(files: File[]): void {
-    const [file] = files;
-    const mapId = this.map()?.id;
-    if (file && mapId) {
-      this.toImport.set({ file, mapId });
-    }
+  /** Makes an uploaded picture the map's, and opens Fit to the grid to line it up. */
+  protected uploadPicture(file: File): void {
+    this.fitOpen.set(true);
+    void this.actions.uploadMap(file);
   }
 
-  protected async importVtt({ file, mapId }: VttChoice, options: VttImportOptions): Promise<void> {
-    this.toImport.set(null);
-    this.importing.set(true);
-    try {
-      const done = await this.actions.importVtt(mapId, file, options);
-      if (done) {
-        this.notices.success(importedText(done));
-      }
-    } finally {
-      this.importing.set(false);
-    }
+  /** Makes a picture the campaign has (or the library's copy) the map's, and opens Fit to the grid. */
+  protected choosePicture(imageId: string): void {
+    this.fitOpen.set(true);
+    void this.actions.chooseBackground(imageId);
+  }
+
+  protected removePicture(): void {
+    this.confirmingRemove.set(false);
+    void this.actions.clearBackground();
+  }
+
+  protected onFitToggle(event: Event): void {
+    this.fitOpen.set((event.target as HTMLDetailsElement).open);
   }
 
   protected isAnchor(cell: AnchorCell): boolean {
@@ -965,11 +1033,16 @@ export class MapPanel {
     (event.target as HTMLInputElement).value = String(this.scalePercent());
   }
 
-  /** How many squares wide the picture is at the current scale; empty until the picture has loaded. */
+  /** How many squares wide the picture is at the current scale, as the field shows it; empty until it has loaded. */
   protected squaresShown(): number | null {
-    if (this.typingSquares) {
-      return this.squaresOnFocus;
-    }
+    return this.typingSquares ? this.squaresOnFocus : this.pictureAcross();
+  }
+
+  /**
+   * How many squares wide (on a hex map, hexes across) the picture is at the current scale, for Fit to the grid's
+   * summary; null until the picture has loaded.
+   */
+  protected pictureAcross(): number | null {
     const width = this.pictureWidth();
     return width === null
       ? null
@@ -1226,28 +1299,6 @@ export class MapPanel {
       this.actions.growMap(growth);
     }
   }
-}
-
-/** A Universal VTT file and the map to import it on. */
-interface VttChoice {
-  file: File;
-  mapId: string;
-}
-
-/** What was imported, in words: "Imported 70 walls, 35 obstacles, 8 doors and 17 lights." */
-function importedText(done: VttImported): string {
-  const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
-  const parts = [
-    count(done.walls, 'wall'),
-    ...(done.obstacles ? [count(done.obstacles, 'obstacle')] : []),
-    count(done.doors, 'door'),
-    ...(done.windows ? [count(done.windows, 'window')] : []),
-    ...(done.lights ? [count(done.lights, 'light')] : []),
-  ];
-  const all = `Imported ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.`;
-  return done.lightsLeftOut
-    ? `${all} ${count(done.lightsLeftOut, 'light')} had no place on the map.`
-    : all;
 }
 
 interface AnchorCell extends Anchor {

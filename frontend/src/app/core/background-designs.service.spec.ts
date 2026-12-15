@@ -25,13 +25,13 @@ describe('BackgroundDesigns', () => {
   };
   const url = '/api/sessions/s1/maps/m1/background-design';
 
-  it('knows a map has no design until it has loaded one', async () => {
+  it('knows no picture was made from a design until it has loaded one', async () => {
     const { api, http } = setup();
-    expect(api.has('m1')).toBe(false);
+    expect(api.madeFrom('m1', 'img-1')).toBe(false);
     const loading = api.load('m1');
     http.expectOne({ method: 'GET', url }).flush(null, { status: 204, statusText: 'No Content' });
     expect(await loading).toBeNull();
-    expect(api.has('m1')).toBe(false);
+    expect(api.madeFrom('m1', 'img-1')).toBe(false);
   });
 
   it("loads a map's design, made usable, and knows it has one", async () => {
@@ -45,16 +45,18 @@ describe('BackgroundDesigns', () => {
       imageId: 'img-1',
       design: designOf({ ...base, material: 'grass' }),
     });
-    expect(api.has('m1')).toBe(true);
-    expect(api.has('m2')).toBe(false);
+    expect(api.madeFrom('m1', 'img-1')).toBe(true);
+    expect(api.madeFrom('m1', 'img-other')).toBe(false); // another picture took its place
+    expect(api.madeFrom('m1', null)).toBe(false);
+    expect(api.madeFrom('m2', 'img-1')).toBe(false);
   });
 
   it('takes a design of another version for none', async () => {
     const { api, http } = setup();
     const loading = api.load('m1');
-    http.expectOne(url).flush({ imageId: null, design: { version: 2 } });
+    http.expectOne(url).flush({ imageId: 'img-1', design: { version: 2 } });
     expect(await loading).toBeNull();
-    expect(api.has('m1')).toBe(false);
+    expect(api.madeFrom('m1', 'img-1')).toBe(false);
   });
 
   it("keeps a design as the map's, with the picture made from it", async () => {
@@ -64,6 +66,6 @@ describe('BackgroundDesigns', () => {
     expect(put.request.body).toEqual({ imageId: 'img-2', design: designOf(base) });
     put.flush(null, { status: 204, statusText: 'No Content' });
     await saving;
-    expect(api.has('m1')).toBe(true);
+    expect(api.madeFrom('m1', 'img-2')).toBe(true);
   });
 });

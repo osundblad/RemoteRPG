@@ -7,6 +7,7 @@ import {
   input,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 import { THUMBNAIL_SIZE } from '../core/api-urls';
 import { CampaignImages } from '../core/commands/campaign-images';
@@ -50,8 +51,10 @@ import { RetryingPicture } from '../ui/retrying-picture';
         [disabled]="usingLibrary()"
         (click)="pickingFromLibrary.set(true)"
       >
-        Library
+        Library...
       </button>
+      <!-- A source of pictures of the parent's own, beside these (the map's Generate...). -->
+      <ng-content select="[extraButton]" />
       @if (clearable()) {
         <button
           type="button"
@@ -267,6 +270,8 @@ export class ImageSelector {
   /** The campaign's images, loaded lazily when the search is first used (or when a current image needs naming). */
   private readonly images = signal<readonly ImageInfo[]>([]);
   private loaded = false;
+  /** The image the list was last loaded again for, so each unknown one is looked up once. */
+  private reloadedFor: string | null = null;
   protected readonly search = signal('');
 
   /** The name picked here (an uploaded file or a chosen image); survives the brief resync a save can cause. */
@@ -317,14 +322,15 @@ export class ImageSelector {
     });
   });
 
-  /** The chosen image's name: picked here, or resolved from the loaded list for the current image. */
-  private readonly selectedName = computed(() => {
-    const chosen = this.chosenName();
-    if (chosen) {
-      return chosen;
-    }
+  /**
+   * The name of the image in use: from the loaded list, or, for one picked here that the list does not hold yet (an
+   * upload), the name it was picked by. The list goes first, so an image put back by an Undo shows its own name, not
+   * that of the one picked last. Null while unknown; for a parent that shows the image itself (the Map panel).
+   */
+  readonly currentName = computed(() => {
     const id = this.currentImageId();
-    return id ? (this.images().find((image) => image.id === id)?.name ?? null) : null;
+    const listed = id ? this.images().find((image) => image.id === id)?.name : undefined;
+    return listed ?? this.chosenName();
   });
 
   /** The heading, e.g. "Image" or "Image: Big Cave" once the name is known. */
@@ -333,7 +339,7 @@ export class ImageSelector {
     if (!title) {
       return null;
     }
-    const name = this.selectedName();
+    const name = this.currentName();
     if (name) {
       return `${title}: ${name}`;
     }
@@ -341,10 +347,18 @@ export class ImageSelector {
   });
 
   constructor() {
-    // Load the list once a current image is set, so its name can show in the heading right away.
+    // Load the list once a current image is set, so its name can show in the heading right away; and again, once, for
+    // an image the loaded list does not hold (uploaded meanwhile, here or by someone else).
     effect(() => {
-      if (this.currentImageId()) {
+      const id = this.currentImageId();
+      if (!id) {
+        return;
+      }
+      if (!this.loaded) {
         void this.ensureLoaded();
+      } else if (id !== this.reloadedFor && !this.images().some((image) => image.id === id)) {
+        this.reloadedFor = id;
+        untracked(() => void this.reload());
       }
     });
     // Forget a name picked here only when the context actually changes (a new map, a reset form). A momentary null
@@ -372,6 +386,15 @@ export class ImageSelector {
       this.images.set(await this.loadImages()());
     } catch {
       this.loaded = false; // let a later focus try again
+    }
+  }
+
+  /** Loads the image list again, keeping the one loaded when that fails. */
+  private async reload(): Promise<void> {
+    try {
+      this.images.set(await this.loadImages()());
+    } catch {
+      // the name stays unknown, or the one picked here
     }
   }
 

@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
+import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.Handout;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
@@ -28,7 +29,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /**
- * What was deleted from the maps lately, kept in memory so the one who deleted it can put it back (undo): the deleted
+ * What was deleted from the maps lately, and the pictures of maps the GM replaced or removed, kept in memory so the one who deleted it can put it back (undo): the deleted
  * entities as they were, detached, under the undo id the client sent with the deletion. Deletions sent with the same
  * id are kept together and put back together. Each is kept for {@code rrpg.undo.keep} (30 minutes unless set), and a
  * campaign keeps its {@code rrpg.undo.max-per-session} newest (50 unless set); a restart forgets them all, as it should
@@ -69,6 +70,8 @@ public class UndoStash {
         final List<Handout> handouts = new CopyOnWriteArrayList<>();
         /** Clocks, which are on no map either. */
         final List<se.eris.rrpg.remoterpg.domain.Clock> clocks = new CopyOnWriteArrayList<>();
+        /** The map's picture as it was before the GM replaced or removed it; null when it was not changed. */
+        volatile Picture picture;
 
         Deleted(UUID sessionId, UUID mapId, UUID actorId, Instant at) {
             this.sessionId = sessionId;
@@ -109,6 +112,10 @@ public class UndoStash {
             for (se.eris.rrpg.remoterpg.domain.Clock clock : clocks) {
                 size += 200 + length(clock.getName());
             }
+            Picture kept = picture;
+            if (kept != null) {
+                size += kept.size();
+            }
             return size + 300L * objects.size() + 100L * walls.size() + 50L * addedWalls.size()
                     + 50L * addedStrokes.size();
         }
@@ -121,7 +128,41 @@ public class UndoStash {
         boolean isEmpty() {
             return tokens.isEmpty() && sheets.isEmpty() && objects.isEmpty() && floors.isEmpty() && notes.isEmpty()
                     && strokes.isEmpty() && addedStrokes.isEmpty() && walls.isEmpty() && addedWalls.isEmpty()
-                    && handouts.isEmpty() && clocks.isEmpty();
+                    && handouts.isEmpty() && clocks.isEmpty() && picture == null;
+        }
+    }
+
+    /**
+     * A map's picture as it was before the GM replaced or removed it: the picture (null for none), its scale and offset,
+     * and, when the change gave the board the new picture's size, the board as it was (null when it kept its size).
+     */
+    record Picture(UUID imageId, double scale, int offsetX, int offsetY, Board board) {
+
+        /** The map's picture as it is now, with the board as it is now when the change will resize it. */
+        static Picture of(GameMap map, Board board) {
+            return new Picture(map.getMapImageId(), map.getImageScale(), map.getImageOffsetX(), map.getImageOffsetY(),
+                    board);
+        }
+
+        /** The same with another picture: none, for one the campaign deleted, or the one a duplicate was merged into. */
+        Picture showing(UUID otherImageId) {
+            return new Picture(otherImageId, scale, offsetX, offsetY, board);
+        }
+
+        /** About how much memory it holds, in characters (as {@link Deleted#size()}). */
+        long size() {
+            return 300 + (board == null || board.fog() == null ? 0 : board.fog().size());
+        }
+    }
+
+    /**
+     * The board of a map before a new picture gave it its own size: its top left corner and size, and its fog state then
+     * (null when it had none).
+     */
+    record Board(int originX, int originY, int width, int height, FogService.Bitmaps fog) {
+
+        static Board of(GameMap map, FogService.Bitmaps fog) {
+            return new Board(map.getOriginX(), map.getOriginY(), map.getWorldWidth(), map.getWorldHeight(), fog);
         }
     }
 
@@ -223,7 +264,8 @@ public class UndoStash {
 
     /**
      * Lets go of a picture of the campaign, now that it is deleted. Its deleted tokens, objects and handouts that show it
-     * come back without it; its deleted floors with it as their texture are forgotten, as a floor cannot be without one.
+     * come back without it, and so does a map's picture that it was; its deleted floors with it as their texture are
+     * forgotten, as a floor cannot be without one.
      * The rest of each deletion can still be put back; one left with nothing is forgotten, so undoing it is too late,
      * as for one kept too long.
      */
@@ -242,13 +284,18 @@ public class UndoStash {
                 }
             }
             deleted.handouts.stream().filter(h -> imageId.equals(h.getImageId())).forEach(h -> h.setImageId(null));
+            Picture picture = deleted.picture;
+            if (picture != null && imageId.equals(picture.imageId())) {
+                deleted.picture = picture.showing(null);
+            }
             return deleted.floors.removeIf(floor -> imageId.equals(floor.getImageId())) && deleted.isEmpty();
         });
     }
 
     /**
      * Points the campaign's deleted tokens, objects, floors and handouts that show one of the pictures {@code replaced}
-     * maps at the one it maps it to, now that duplicates were merged: put back, they show the picture kept.
+     * maps at the one it maps it to, and the maps' pictures kept, now that duplicates were merged: put back, they show
+     * the picture kept.
      */
     public synchronized void replaceImages(UUID sessionId, Map<UUID, UUID> replaced) {
         for (Deleted deleted : byUndoId.values()) {
@@ -267,6 +314,10 @@ public class UndoStash {
             }
             for (Handout handout : deleted.handouts) {
                 handout.setImageId(ImageReferences.replacing(replaced, handout.getImageId()));
+            }
+            Picture picture = deleted.picture;
+            if (picture != null) {
+                deleted.picture = picture.showing(ImageReferences.replacing(replaced, picture.imageId()));
             }
         }
     }

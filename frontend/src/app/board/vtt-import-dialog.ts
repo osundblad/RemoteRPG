@@ -13,7 +13,7 @@ import { ColorPicker } from './color-picker';
   selector: 'app-vtt-import-dialog',
   imports: [ColorPicker, Modal, ModalActions],
   template: `
-    <app-modal heading="Import map" (cancelled)="cancelled.emit()">
+    <app-modal heading="Import dd2vtt into this map" (cancelled)="cancelled.emit()">
       <p class="file">{{ fileName() }}</p>
       @if (hexes()) {
         <p class="hint">The map keeps its hexes; the file's grid is squares.</p>

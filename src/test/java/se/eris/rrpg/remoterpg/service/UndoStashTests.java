@@ -149,6 +149,60 @@ class UndoStashTests {
     }
 
     @Test
+    void aMapsPictureKept_showsNoneOnceDeleted_orTheOneItWasMergedInto_andStaysToBePutBack() {
+        UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, new TestClock());
+        UUID deletedPicture = UUID.randomUUID();
+        UUID duplicate = UUID.randomUUID();
+        UUID kept = UUID.randomUUID();
+        UndoStash.Board board = new UndoStash.Board(-70, 0, 2100, 1400, null);
+        UUID replaced = UUID.randomUUID();
+        stash.entry(replaced, session, map, gm).picture = new UndoStash.Picture(deletedPicture, 1.5, 3, 4, board);
+        UUID merged = UUID.randomUUID();
+        stash.entry(merged, session, map, gm).picture = new UndoStash.Picture(duplicate, 1, 0, 0, null);
+        UUID none = UUID.randomUUID();
+        stash.entry(none, session, map, gm).picture = new UndoStash.Picture(null, 1, 0, 0, null);
+
+        stash.forgetImage(session, deletedPicture);
+        stash.replaceImages(session, Map.of(duplicate, kept));
+
+        assertThat(stash.peek(replaced, session, gm).picture)
+                .isEqualTo(new UndoStash.Picture(null, 1.5, 3, 4, board));
+        assertThat(stash.peek(merged, session, gm).picture.imageId()).isEqualTo(kept);
+        assertThat(stash.peek(none, session, gm).picture.imageId()).isNull();
+    }
+
+    @Test
+    void aMapsPictureKept_isSomethingToPutBack_measuredWithTheFogItKeeps() {
+        UndoStash.Deleted deleted = new UndoStash(Duration.ofMinutes(30), 50, new TestClock())
+                .entry(UUID.randomUUID(), session, map, gm);
+        assertThat(deleted.isEmpty()).isTrue();
+
+        deleted.picture = new UndoStash.Picture(null, 1, 0, 0, null);
+        assertThat(deleted.isEmpty()).isFalse();
+        assertThat(deleted.size()).isEqualTo(300);
+
+        FogService.Bitmaps fog = new FogService.Bitmaps(new byte[100], new byte[100], new byte[10], null, new byte[5]);
+        deleted.picture = new UndoStash.Picture(null, 1, 0, 0, new UndoStash.Board(0, 0, 700, 700, fog));
+        assertThat(deleted.size()).isEqualTo(300 + 215);
+        deleted.picture = new UndoStash.Picture(null, 1, 0, 0, new UndoStash.Board(0, 0, 700, 700, null));
+        assertThat(deleted.size()).isEqualTo(300);
+    }
+
+    @Test
+    void keptFogBitmaps_areACopyOfThoseTheyWereTakenFrom() {
+        byte[] explored = {1, 2, 3};
+        FogService.Bitmaps original = new FogService.Bitmaps(new byte[2], explored, new byte[1], new byte[1], null);
+
+        FogService.Bitmaps copy = original.copy();
+        explored[0] = 9;
+
+        assertThat(copy.explored()).containsExactly(1, 2, 3);
+        assertThat(copy.litSight()).isNull();
+        assertThat(copy.sameAs(original.copy())).isFalse();
+        assertThat(copy.size()).isEqualTo(2 + 3 + 1 + 1);
+    }
+
+    @Test
     void keepsNothingWithoutAnUndoId() {
         assertThat(new UndoStash(Duration.ofMinutes(30), 50, new TestClock()).entry(null, session, map, gm)).isNull();
     }

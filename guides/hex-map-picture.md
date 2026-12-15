@@ -5,11 +5,12 @@ hexes.
 
 ## Steps
 
-1. **Put up the picture.** In **Map** › **Background**, upload the picture or pick it from the library.
+1. **Put up the picture.** In **Map** › **Background**, press **Upload...** for the picture, or **Library...** to pick
+   it from the library. **Fit to the grid** opens under it.
 2. **Pick hexes.** In **Map** › **Grid**, pick **Hexes**, then ![](icon/hex-flat) **Flat top** or
    ![](icon/hex-pointy) **Pointy top**: the one your picture has. Flat-top hexes stand in columns, a flat side at the
    top; pointy-top ones in rows, a corner at the top.
-3. **Line up the grid.** Under the picture's **Offset**, press **Line up the grid...**. Click the middle of a hex
+3. **Line up the grid.** In the picture's **Fit to the grid**, press **Line up the grid...**. Click the middle of a hex
    near one edge of the picture, then the middle of one far away along a straight line of hexes, through their sides,
    and type how many hexes apart they are. The picture is scaled and moved to fit. Not quite right? **Undo** in the
    notice, and try two hexes further apart.

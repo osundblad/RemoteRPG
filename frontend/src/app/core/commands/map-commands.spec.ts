@@ -119,9 +119,11 @@ describe('MapCommands', () => {
     const file = new File(['png'], 'town.png', { type: 'image/png' });
 
     expect(await TestBed.inject(MapCommands).setMapImage(file)).toBe('img-1');
+    await TestBed.inject(MapCommands).setMapImage(file, 'm1', 'u1');
 
     expect(api.uploadImage).toHaveBeenCalledWith('s1', file, 'BACKGROUND');
-    expect(api.setMapImage).toHaveBeenCalledWith('s1', 'm1', 'img-1', 1400, 1050);
+    expect(api.setMapImage).toHaveBeenCalledWith('s1', 'm1', 'img-1', 1400, 1050, undefined);
+    expect(api.setMapImage).toHaveBeenLastCalledWith('s1', 'm1', 'img-1', 1400, 1050, 'u1');
   });
 
   it('makes a picture the background of another map than the shown one, when named', async () => {
@@ -134,7 +136,7 @@ describe('MapCommands', () => {
 
     await TestBed.inject(MapCommands).setMapImage(new File(['png'], 'a.png'), 'm2');
 
-    expect(api.setMapImage).toHaveBeenCalledWith('s1', 'm2', 'img-1', 700, 700);
+    expect(api.setMapImage).toHaveBeenCalledWith('s1', 'm2', 'img-1', 700, 700, undefined);
   });
 
   it('imports a Universal VTT file on the map it was chosen for', async () => {
@@ -198,11 +200,11 @@ describe('MapCommands', () => {
     await boardSession({ api });
     const maps = TestBed.inject(MapCommands);
 
-    await maps.setMapImageFromExisting('img-2');
-    await maps.clearMapImage();
+    await maps.setMapImageFromExisting('img-2', 'u1');
+    await maps.clearMapImage('u2');
 
-    expect(api.setMapImage).toHaveBeenCalledWith('s1', 'm1', 'img-2', 700, 350);
-    expect(api.clearMapImage).toHaveBeenCalledWith('s1', 'm1');
+    expect(api.setMapImage).toHaveBeenCalledWith('s1', 'm1', 'img-2', 700, 350, 'u1');
+    expect(api.clearMapImage).toHaveBeenCalledWith('s1', 'm1', 'u2');
   });
 
   it('says so when a picture the campaign has does not load', async () => {

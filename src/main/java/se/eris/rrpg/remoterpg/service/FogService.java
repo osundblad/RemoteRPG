@@ -78,14 +78,35 @@ public class FogService {
     private record KnownView(UUID mapId) {
     }
 
-    /** The bitmaps of a map's fog state, as they are when a change of it takes the campaign's turn. */
-    private record Bitmaps(byte[] visible, byte[] explored, byte[] seenWalls, byte[] sight, byte[] litSight) {
+    /**
+     * The bitmaps of a map's fog state, as they are when a change of it takes the campaign's turn; also as kept for
+     * the undo of a picture change (see {@link #kept}).
+     */
+    record Bitmaps(byte[] visible, byte[] explored, byte[] seenWalls, byte[] sight, byte[] litSight) {
 
         /** Whether every bitmap holds what the other's does. */
         boolean sameAs(Bitmaps other) {
             return Arrays.equals(visible, other.visible) && Arrays.equals(explored, other.explored)
                     && Arrays.equals(seenWalls, other.seenWalls) && Arrays.equals(sight, other.sight)
                     && Arrays.equals(litSight, other.litSight);
+        }
+
+        /** About how much memory the bitmaps take, in bytes. */
+        long size() {
+            return length(visible) + length(explored) + length(seenWalls) + length(sight) + length(litSight);
+        }
+
+        private static long length(byte[] bitmap) {
+            return bitmap == null ? 0 : bitmap.length;
+        }
+
+        /** A copy, so that what is kept stays as it is whatever happens to the fog state it came from. */
+        Bitmaps copy() {
+            return new Bitmaps(clone(visible), clone(explored), clone(seenWalls), clone(sight), clone(litSight));
+        }
+
+        private static byte[] clone(byte[] bitmap) {
+            return bitmap == null ? null : bitmap.clone();
         }
     }
 
@@ -300,6 +321,42 @@ public class FogService {
             publish(map, before, fogOf(map, null), null);
             autoRecalculate(map.getId());
         }
+    }
+
+    /**
+     * The map's fog state as this transaction has it, copied, for putting back with {@link #putBack} when a picture
+     * change that drops it is undone; null when the map has none. The caller has taken the campaign's turn with
+     * {@link #lockedContext}.
+     */
+    Bitmaps kept(UUID mapId) {
+        Bitmaps stored = stored(mapId);
+        return stored == null ? null : stored.copy();
+    }
+
+    /**
+     * The board is again where and as large as it was when {@code kept} was taken from it (see {@link #kept}): the undo
+     * of a picture change. Its fog state becomes that again, so the players see what the PCs had explored then; with
+     * none kept, it starts over as after any change of the board's size. {@code before} is what the players saw,
+     * captured by the caller with {@link #lockedContext} before it modified the map.
+     */
+    void putBack(GameMap map, FogContext before, Bitmaps kept) {
+        if (kept == null) {
+            onWorldSizeChanged(map, before);
+            return;
+        }
+        write(map.getId(), kept);
+        if (!map.isFogEnabled()) {
+            return;
+        }
+        int x = map.getOriginX();
+        int y = map.getOriginY();
+        int width = map.getWorldWidth();
+        int height = map.getWorldHeight();
+        FogContext after = new FogContext(true, FogGrid.fromBytes(x, y, width, height, kept.visible()),
+                FogGrid.fromBytes(x, y, width, height, kept.explored()), SeenWalls.fromBytes(kept.seenWalls()),
+                base64(kept.sight()), base64(kept.litSight()), map.getGridShape());
+        publish(map, before, after, null);
+        autoRecalculate(map.getId()); // the PCs may have moved since
     }
 
     /**

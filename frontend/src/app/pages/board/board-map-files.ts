@@ -3,13 +3,14 @@ import { loadPicture, mapPicture, vttFile } from '../../board/map-picture';
 import { BoardStore } from '../../core/board.store';
 import { MapCommands } from '../../core/commands/map-commands';
 import { downloadBlob, safeFileName } from '../../core/download';
-import { MapExportOptions, VttImported, VttImportOptions } from '../../core/models';
+import { MapExportOptions, MapInfo, VttImported, VttImportOptions } from '../../core/models';
 import { failure, uploadFailure } from '../../core/upload-failure';
 import { BoardUndo } from './board-undo';
 
 /**
  * What the board page does with whole maps and their files: uploads a map's picture or picks a stored one as its
- * background, makes a map of a Universal VTT file, and exports and imports maps as files. Provided by the board page.
+ * background (each with Undo, which puts back the picture before and the board), makes a map of a Universal VTT file,
+ * and exports and imports maps as files. Provided by the board page.
  */
 @Injectable()
 export class BoardMapFiles {
@@ -17,14 +18,19 @@ export class BoardMapFiles {
   private readonly mapCommands = inject(MapCommands);
   private readonly undo = inject(BoardUndo);
 
+  /** Uploads a picture as the shown map's background, with Undo. */
   async uploadMap(file: File): Promise<void> {
+    const map = this.store.activeMap();
+    const undoId = crypto.randomUUID();
     try {
-      await this.mapCommands.setMapImage(file);
+      await this.mapCommands.setMapImage(file, map?.id, undoId);
     } catch {
       this.store.showError(
         'Could not upload the map. Use a PNG, JPEG, GIF or WebP image under 100 MB.',
       );
+      return;
     }
+    this.undo.deleted(undoId, pictureChanged(map), map?.id);
   }
 
   /** Makes a map what a Universal VTT file holds; what that was, or null (with the reason shown) when it failed. */
@@ -84,19 +90,34 @@ export class BoardMapFiles {
     }
   }
 
+  /** Makes a picture the campaign has the shown map's background, with Undo. */
   async chooseBackground(imageId: string): Promise<void> {
+    const map = this.store.activeMap();
+    const undoId = crypto.randomUUID();
     try {
-      await this.mapCommands.setMapImageFromExisting(imageId);
+      await this.mapCommands.setMapImageFromExisting(imageId, undoId);
     } catch {
       this.store.showError('Could not set the background from the chosen image.');
+      return;
     }
+    this.undo.deleted(undoId, pictureChanged(map), map?.id);
   }
 
+  /** Removes the shown map's picture, with Undo. */
   async clearBackground(): Promise<void> {
+    const map = this.store.activeMap();
+    const undoId = crypto.randomUUID();
     try {
-      await this.mapCommands.clearMapImage();
+      await this.mapCommands.clearMapImage(undoId);
     } catch {
       this.store.showError('Could not remove the background.');
+      return;
     }
+    this.undo.deleted(undoId, 'Map picture removed', map?.id);
   }
+}
+
+/** What the Undo notice says of a new picture on the map: one in place of another, or its first. */
+function pictureChanged(map: MapInfo | null): string {
+  return map?.mapImageId ? 'Map picture replaced' : 'Map picture added';
 }

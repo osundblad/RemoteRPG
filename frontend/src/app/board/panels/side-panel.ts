@@ -100,12 +100,12 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
                   <app-rules-panel [settings]="b.settings" />
                 }
                 @case ('Map') {
-                  <app-map-panel [map]="map()" [(vttFile)]="vttFile" />
+                  <app-map-panel [map]="map()" />
                   <!-- The shown map's own options, after its picture, size and grid. -->
                   @if (map(); as m) {
                     <app-map-rules-panel [map]="m" [pcsWithoutVision]="pcsWithoutVision()" />
                     <app-placement-areas-panel [map]="m" />
-                    <app-map-files-panel [map]="m" />
+                    <app-map-files-panel [map]="m" [(vttFile)]="vttFile" />
                   }
                 }
                 @case ('Objects') {

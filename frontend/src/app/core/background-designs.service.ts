@@ -12,7 +12,8 @@ export interface StoredBackgroundDesign {
 
 /**
  * The background designs of the campaign's maps, for its GM: what the background generator made each map's picture
- * from, loaded from the server as they are asked for and kept here, so the Map panel knows which maps have one.
+ * from, loaded from the server as they are asked for and kept here, so the Map panel knows which picture was made
+ * there.
  */
 @Injectable({ providedIn: 'root' })
 export class BackgroundDesigns {
@@ -21,9 +22,13 @@ export class BackgroundDesigns {
   /** The designs loaded, by map id: null for a map that has none. */
   private readonly known = signal<ReadonlyMap<string, StoredBackgroundDesign | null>>(new Map());
 
-  /** Whether the map has a design, as far as is known: not until it is loaded. */
-  has(mapId: string): boolean {
-    return !!this.known().get(mapId);
+  /**
+   * Whether the map's picture is the one made last from its design, as far as is known: not until the design is
+   * loaded, nor once another picture took its place.
+   */
+  madeFrom(mapId: string, imageId: string | null): boolean {
+    const stored = this.known().get(mapId);
+    return !!stored && !!imageId && stored.imageId === imageId;
   }
 
   /** Loads the map's design from the server; null when it has none, or none this page can read. */

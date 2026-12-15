@@ -2007,17 +2007,40 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   tokens and walls cannot be found by inspecting the browser. Hiding the map a player is looking at switches them to
   another revealed map. If no map is revealed, players see an empty board with a hint.
 - Each map's token positions, fog and exploration are kept when you switch between maps or hide them.
-- **Background color:** the **Background** group under **Map** (GM only) sets the color of the board, dark gray by
-  default. It fills the board and the surrounding space, so it shows wherever the picture does not cover. It is per
-  map, shown to everybody and kept in campaign archives. The five colors offered in its picker are the
-  **Background palette** on the **Maps** tab of the settings page.
-- **Generated background:** **Generate background…** in the **Background** group (GM only) opens the
+- **Background:** the **Background** group under **Map** (GM only) starts with the map's picture as it is now: a small
+  copy of it with its name, or **No picture** (the board then shows its color). Under it are the ways to get one,
+  each making the picture the map's in place of the one before: **Upload...** takes a file from your computer,
+  **Library...** opens the [image library](#image-library), **Generate...** the
+  [background generator](#background-generator), and **Search this campaign** finds the pictures the campaign
+  already has. A new picture starts at its natural size at the top-left corner, and the board takes its size. While
+  the map has no picture, a hint says where a dd2vtt map is imported (**Export and import**, below).
+- **Undo of a picture:** a new picture, and the trashcan after the picture's name (which asks first; the board keeps
+  its size), each give a notice with **Undo**, as Ctrl+Z (Cmd+Z on a Mac) does: it puts back the picture before, lined
+  up as it was, and the board's size and corner, with what the PCs had explored on it (a new picture starts the fog
+  over). A picture deleted from the campaign meanwhile does not come back; the rest does. As other undos, only for
+  the one who did it, for 30 minutes and until the server restarts.
+- **Generated background:** **Generate...** in the **Background** group (GM only) opens the
   [background generator](#background-generator) in this tab, for the map shown, to make a picture of the ground
-  instead of uploading one; its **Use as the map's background** makes it the map's picture. A map whose background
-  was made there has **Edit background…** instead, which opens what it was made from.
-- **Importing a map (dd2vtt):** **Import dd2vtt...** in the **Background** group (GM only) reads a map in the
+  instead of uploading one; its **Use as the map's background** makes it the map's picture. While the map's picture
+  is the one made there, it says **Made with the background generator** with **Edit...**, which opens what it was
+  made from (as **Generate...** does too).
+- **Board color:** last in the **Background** group (GM only), the color of the board, dark gray by default. It fills
+  the board and the surrounding space, so it shows wherever the picture does not cover. It is per map, shown to
+  everybody and kept in campaign archives. The five colors offered in its picker are the **Background palette** on the
+  **Maps** tab of the settings page.
+- **Exporting and importing a map:** the **Export and import** group at the bottom of the Map section (GM only).
+  **Export map...** asks for a format. **RemoteRPG** (`.rrpgmap.zip`) holds everything on the map and its settings, with the
+  pictures it uses: also what is hidden, secret doors and the notes' GM text, so mind whom you give it to. NPC tokens and
+  PC tokens are included as you choose, without character sheets and owners; the fog the players have explored and the
+  turn never are. **Import map...** adds such a file as a new map, hidden from the players and last among the tabs, in this or any other
+  campaign. Its NPCs are hidden, its tokens become new characters, and states the campaign does not have are dropped.
+  **Universal VTT** (`.dd2vtt`) is for other virtual tabletops: a picture with the floors and the revealed objects painted into it
+  (hidden objects, roofs and drawings as you choose), walls, doors, windows, and objects that block the view as
+  obstacles (also hidden ones that show nothing, as those of an imported file), and the lights that are lit. The format has no objects, tokens or notes, no darkness, and no secret doors (one not yet found becomes a wall); it does not
+  tell open doors from closed ones, and a window in it can always be looked through. More pixels per square give a sharper, larger file.
+- **Importing a map (dd2vtt):** **Import dd2vtt...** in the **Export and import** group (GM only) reads a map in the
   Universal VTT format, as Dungeondraft and other map makers export it (`.dd2vtt`, `.df2vtt` or `.uvtt`, up to 100 MB),
-  or a zip with one such file in it. The shown map gets its picture, scaled to fit the grid, its board size, its walls,
+  or a zip with one such file in it, into the map shown (where **Import map...** adds a new map). The shown map gets its picture, scaled to fit the grid, its board size, its walls,
   its doors, its windows (the openings the file says can be seen through, as open windows) and its [lights](#light-and-darkness).
   A dialog asks first whether the **obstacles** (pillars, furniture) come too, whether the walls and obstacles on the map
   go (objects with a picture or a color of their own stay, with their walls), whether the **lights** come too and those on
@@ -2030,16 +2053,6 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   little other light; **Picture already lit** is as the file says. Tokens, other objects, drawings and notes stay where they are; to keep the map as it is,
   add a new one with **+** and import there. It restarts the fog exploration: with **Auto update** the
   players see what the PCs see, otherwise nothing until the GM presses **Update FoW**. It cannot be undone, but for the floors: Undo brings those back.
-- **Exporting and importing a map:** the **Export and import** group at the bottom of the Map section (GM only).
-  **Export map...** asks for a format. **RemoteRPG** (`.rrpgmap.zip`) holds everything on the map and its settings, with the
-  pictures it uses: also what is hidden, secret doors and the notes' GM text, so mind whom you give it to. NPC tokens and
-  PC tokens are included as you choose, without character sheets and owners; the fog the players have explored and the
-  turn never are. **Import map...** adds such a file as a new map, hidden from the players and last among the tabs, in this or any other
-  campaign. Its NPCs are hidden, its tokens become new characters, and states the campaign does not have are dropped.
-  **Universal VTT** (`.dd2vtt`) is for other virtual tabletops: a picture with the floors and the revealed objects painted into it
-  (hidden objects, roofs and drawings as you choose), walls, doors, windows, and objects that block the view as
-  obstacles (also hidden ones that show nothing, as those of an imported file), and the lights that are lit. The format has no objects, tokens or notes, no darkness, and no secret doors (one not yet found becomes a wall); it does not
-  tell open doors from closed ones, and a window in it can always be looked through. More pixels per square give a sharper, larger file.
 - **Grid:** the **Grid** group under **Map**, above **Size**, starts with the grid's shape, **Squares** or **Hexes**,
   and for hexes **Flat top** or **Pointy top**: pick the one your picture has (see [Hex maps](#hex-maps)). Under it
   are **Token placement**, the **Show grid lines** checkbox, **Grid opacity** and **Grid color**. **Token placement** (Free, Half or Grid) says where everybody's tokens land on this map when let go, as
@@ -2077,21 +2090,26 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   know no floor; it shows over the fog, as walls do, and gives nothing away: a secret door they have not found is a
   plain wall to them, and the room behind it is rock until they find it and look in. It fades out when zoomed far
   out, as the grid does, and is drawn a part at a time on a large map.
-- **Image scale:** under **Map** (GM only, once the map has a picture) a slider scales the picture from 10% to 400% of its natural size, with a
-  reset icon at the end of its label, so the picture's own squares can be lined up with the grid (70 pixels per
-  square at 100%). The **Exact scale** field next to it takes the scale in 0.01% steps. The **Squares** field shows
-  how many squares wide the picture is at the current scale; type the number of squares the picture should cover and
-  the scale follows (70 × squares ÷ the picture's width in pixels). On a hex map it is **Hexes**: how many hexes
-  across, counted from middle to middle. The picture grows or shrinks from its own top-left corner, everybody sees
+- **Fit to the grid:** under the picture in the **Background** group (GM only, once the map has a picture), folded
+  under one line that says how many squares wide the picture is and its scale (**Fit to the grid · 30 squares wide ·
+  100%**). It opens by itself for a picture uploaded, taken from the library or found in the campaign, which most
+  often needs lining up, and while the grid is being lined up; it is folded for each map shown. It holds **Line up the
+  grid...**, then the width and the scale, the scale's slider and the position, below.
+- **Image scale:** in **Fit to the grid**, **Width in squares** shows how many squares wide the picture is at the
+  current scale; type the number of squares the picture should cover and the scale follows (70 × squares ÷ the
+  picture's width in pixels). On a hex map it is **Hexes across**: how many hexes across, counted from middle to
+  middle. **Scale (%)** beside it takes the scale in 0.01% steps, with a reset icon after its label for the natural
+  size, and the slider under them scales the picture from 10% to 400% of its natural size, so the picture's own
+  squares can be lined up with the grid (70 pixels per square at 100%). The picture grows or shrinks from its own top-left corner, everybody sees
   the change live, and the board size, tokens and fog stay as they are. Uploading a new picture resets the scale to
   100%.
-- **Image position:** the **X** and **Y** fields under **Offset (px)** in **Map** (GM only) move the picture on the board, in
+- **Image position:** the **X** and **Y** fields under **Offset (px)** in **Fit to the grid** (GM only) move the picture on the board, in
   pixels from the board's original top-left corner (negative values move it up or left; 70 pixels is one square).
   The position does not change when the board grows up or left. The reset icon after the **X** and
   **Y** fields puts it back at the original corner. Together with the scale this lets you put the picture's own squares exactly on the grid.
   Anything of the picture outside the board is cut off at its edge, so enlarge the board with **Set size** if you
   need more room.
-- **Line up the grid...:** under **Offset** (GM only, once the map has a picture) sets the scale and the position for
+- **Line up the grid...:** first in **Fit to the grid** (GM only, once the map has a picture) sets the scale and the position for
   you, for a picture with squares or hexes of its own. Click the middle of a square (or hex) of the picture near an
   edge, then the middle of one far away along a straight line of them (a row or a column of squares; for hexes, a line
   through their sides), and say how many apart they are; a guess at the present scale is filled in. The picture is
@@ -2113,7 +2131,7 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   its rooms can be cropped to them. Uploading a picture sets the board to the picture's size (you can change it
   afterward); a picture larger than the board is cut off at its edge. Growing or shrinking keeps what the PCs have
   explored on the squares that remain (new squares start unexplored) and reveals nothing new; uploading a picture
-  restarts the fog exploration of that map.
+  restarts the fog exploration of that map (its **Undo** brings it back, with the board as it was).
 - ![A map's three placement areas: for PCs, for NPCs and for objects](help/placement-areas.jpg "mock small")
   **Placement areas (GM):** every map has three areas where new things are put, away from where the game is played (a
   new PC in the middle of the map would see what the players should not): **PCs** in the top left corner (8 by 2
@@ -2156,7 +2174,7 @@ so every length keeps its meaning. On a hex map, read hexes wherever this help s
 - **The hand-drawn picture** draws a pencil hex grid.
 - **dd2vtt:** an import keeps the map's hexes (the file's grid is squares); an export writes the map as squares, as
   the format has no hexes.
-- **Lining up a picture:** **Line up the grid...** under the picture's **Offset** fits the board's hexes to the
+- **Lining up a picture:** **Line up the grid...** in the picture's **Fit to the grid** fits the board's hexes to the
   picture's; the guide [Use a hex map picture](#/guide/hex-map-picture) walks through it.
 
 ## Rejoining
@@ -2659,7 +2677,7 @@ stores nothing on the server. Its settings and the set being made are remembered
 
 ## Background generator
 
-The **Background generator** page (**Generate background…** in the Map panel, or linked at the bottom of the front
+The **Background generator** page (**Generate...** under **Map** › **Background**, or linked at the bottom of the front
 page) makes a picture of the ground for a map instead of uploading one, with roads, rivers, lakes, areas of another
 ground and fences, walls and hedges drawn on it. Anyone can use it, in a campaign or not; it draws in the browser (in
 several workers at once, where the browser has them), and remembers what was made last in the browser.
@@ -2711,7 +2729,8 @@ several workers at once, where the browser has them), and remembers what was mad
     neighbours'), so a river can widen; **Same width all along** takes those away again.
 - **Use as the map's background** (the GM, opened from a map) generates the picture and makes it that map's picture,
   replacing the current one, and the board takes its size; it is kept among the campaign's backgrounds. The map keeps
-  the **design** it was made from, so opening the generator from it again (**Edit background…**) goes on from there;
+  the **design** it was made from, so opening the generator from it again (**Edit...** by the map's picture, or
+  **Generate...**) goes on from there;
   where the board's size has changed since, **Match the board** takes it, and where the map has another picture now,
   the page says so. The design goes with the map into campaign archives and map files (its picture with it), and is
   deleted with the map. **Download** saves the picture as a file
@@ -2732,7 +2751,7 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
   again; an empty library says so, and how to go on (an admin uploads, and in a campaign you can upload your own).
 - **Using a picture:** wherever you choose a picture in a campaign (an object in the Objects panel, a token's picture,
   a map's background), **Upload...** takes a file from your computer, the search field under it finds the pictures the
-  campaign already has (type words of their name or folder), and **Library** opens the library; click a picture to use
+  campaign already has (type words of their name or folder), and **Library...** opens the library; click a picture to use
   it. The campaign gets its own copy the
   first time (in the folder "Library"), so it stays when the library changes and travels with campaign downloads;
   using it again reuses that copy. A file the campaign already has is not stored again: uploaded under the same name,
