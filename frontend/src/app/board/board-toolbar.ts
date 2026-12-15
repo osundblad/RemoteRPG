@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { Campaign } from '../core/board-state';
 import {
+  GridShape,
   Handout,
   Note,
   Stroke,
@@ -417,6 +418,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
         [fogEnabled]="fogEnabled()"
         [autoRecalculateFog]="autoRecalculateFog()"
         [tokenSnap]="tokenSnap()"
+        [gridShape]="gridShape()"
         [pingOnHold]="pingOnHold()"
         (fitView)="fitView.emit()"
         (recalculateFog)="recalculateFog.emit()"
@@ -520,6 +522,8 @@ export class BoardToolbar {
   readonly fitView = output<void>();
   /** Where tokens land on the shown map, for Move's title; the GM sets it in the Map panel's Grid group. */
   readonly tokenSnap = input<TokenSnap>('FREE');
+  /** Whether the shown map's grid is squares or hexes, for the templates the Play section offers. */
+  readonly gridShape = input<GridShape>('SQUARES');
   /** Whether pressing and holding on the board pings, as the user chose on the settings page. */
   readonly pingOnHold = input(true);
   readonly recalculateFog = output<void>();
