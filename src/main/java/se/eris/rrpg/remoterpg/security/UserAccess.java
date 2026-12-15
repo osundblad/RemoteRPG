@@ -17,14 +17,27 @@ import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.service.Users;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * What a sign-in (Google, Discord or Telegram) may do right now: its role is worked out on every request (see
  * {@link Users}), so the authorities kept with the sign-in never go stale.
+ * <p>
+ * A sign-in and a campaign login are each kept with how many times their user had been blocked when they were made
+ * ({@link AppUser#getTimesBlocked}), and count only while that is still so: blocking a user ends every sign-in and
+ * login of theirs made before, on every browser, also those made at the very moment of the block and those on a
+ * browser signed in as somebody else, and letting them back in does not bring any of them back. A campaign login is
+ * kept with whose place it was too ({@link KeptWith}), and counts only while the place is still that user's: those
+ * made while a place was a guest's work no more once a user has taken it over.
  */
 @Component
 public class UserAccess {
@@ -38,6 +51,15 @@ public class UserAccess {
 
     /** The request attribute that keeps the request's sign-in as it is now (see {@link #keep}). */
     private static final String SIGNED_IN = UserAccess.class.getName() + ".signedIn";
+
+    /** The session attribute that keeps how many times the user of the browser's sign-in had been blocked then. */
+    static final String SIGN_IN_KEPT = UserAccess.class.getName() + ".signInKept";
+
+    /** A sign-in's account, and how many times its user had been blocked when it was made. */
+    record SignInKept(SignInProvider provider, String subject, int timesBlocked) implements Serializable {
+        @Serial
+        private static final long serialVersionUID = 1L;
+    }
 
     private final Users users;
     private final ParticipantRepository participants;
@@ -108,28 +130,50 @@ public class UserAccess {
 
     /**
      * The sign-in on this browser with its user and role, read once for a request that needs more than one of them;
-     * empty for none, or a blocked user. Read once for a request at all when {@link CampaignLoginFilter} read it
-     * already (see {@link #keep}).
+     * empty for none, a blocked user, or one made before their user was last blocked. Read once for a request at all
+     * when {@link CampaignLoginFilter} read it already (see {@link #keep}).
      */
     @SuppressWarnings("unchecked")
     public Optional<SignedIn> currentSignIn(HttpServletRequest request) {
         if (request.getAttribute(SIGNED_IN) instanceof Optional<?> kept) {
             return (Optional<SignedIn>) kept;
         }
-        return signedIn(signIn(request).orElse(null));
+        return signedIn(signIn(request).orElse(null), request.getSession(false));
     }
 
     /**
-     * The sign-in (as kept with a request: see {@link #accountOf(Authentication)}) with its user and role as they are
-     * now; empty for none, or a blocked user.
+     * The sign-in (as kept with a request: see {@link #accountOf(Authentication)}) in the browser's HTTP session
+     * ({@code session}; null for none) with its user and role as they are now; empty for none, a blocked user, or one
+     * made before their user was last blocked (see {@link #keepSignIn}).
      */
-    public Optional<SignedIn> signedIn(Authentication signIn) {
+    public Optional<SignedIn> signedIn(Authentication signIn, HttpSession session) {
         return accountOf(signIn)
                 .map(account -> {
                     Users.SignIn now = users.signInOf(account);
                     return new SignedIn(account, now.user(), now.role());
                 })
-                .filter(signedIn -> signedIn.role() != Users.ServerRole.BLOCKED);
+                .filter(signedIn -> signedIn.role() != Users.ServerRole.BLOCKED)
+                .filter(signedIn -> signedIn.user() == null
+                        || signedIn.user().getTimesBlocked() == timesBlockedKept(session, signedIn.account()));
+    }
+
+    /**
+     * Keeps with the browser's sign-in how many times its user had been blocked when it was made, as read with the
+     * status that let it in ({@link Users#record}): it counts only while that is still so.
+     */
+    public static void keepSignIn(HttpSession session, Users.Account account, int timesBlocked) {
+        session.setAttribute(SIGN_IN_KEPT, new SignInKept(account.provider(), account.subject(), timesBlocked));
+    }
+
+    /**
+     * How many times the user of the session's sign-in of the account had been blocked when it was made; 0 for a
+     * sign-in from before that was kept, as for one of another account.
+     */
+    private static int timesBlockedKept(HttpSession session, Users.Account account) {
+        return session != null && session.getAttribute(SIGN_IN_KEPT) instanceof SignInKept kept
+                && kept.provider() == account.provider() && Objects.equals(kept.subject(), account.subject())
+                ? kept.timesBlocked()
+                : 0;
     }
 
     /**
@@ -151,12 +195,85 @@ public class UserAccess {
     }
 
     /**
-     * The participant as they are now, when their campaign login still works: they still exist (were not removed, nor
-     * their campaign deleted), and are no user who has been blocked. Empty otherwise.
+     * A participant as they are now, and how many times their user has been blocked ({@link Users#timesBlocked}:
+     * {@link Users#NEVER_COUNTS} while blocked; null for a guest, or a user who no longer exists).
      */
-    public Optional<Participant> activeParticipant(UUID participantId) {
-        return participants.findById(participantId)
-                .filter(participant -> participant.getUserId() == null || !users.isBlocked(participant.getUserId()));
+    public record ParticipantNow(Participant participant, Integer timesBlocked) {
+
+        /** Whether the participant's user is blocked now. */
+        public boolean blocked() {
+            return timesBlocked != null && timesBlocked == Users.NEVER_COUNTS;
+        }
+
+        /** Whether a login of the participant kept with {@code kept} still works. */
+        public boolean counts(KeptWith kept) {
+            return UserAccess.counts(participant.getUserId(), timesBlocked, kept);
+        }
+    }
+
+    /**
+     * What a campaign login is kept with, and counts only while it is still so: the user whose place it was when it was
+     * made (null for a guest's place), and how many times that user had been blocked then (0 for a guest's).
+     */
+    public record KeptWith(UUID userId, int timesBlocked) implements Serializable {
+        @Serial
+        private static final long serialVersionUID = 1L;
+        /** What a login of a guest's place is kept with. */
+        public static final KeptWith GUEST = new KeptWith(null, 0);
+    }
+
+    /** The participant as they are now (see {@link ParticipantNow}), while they still exist. */
+    public Optional<ParticipantNow> participantNow(UUID participantId) {
+        return participants.findById(participantId).map(participant -> new ParticipantNow(participant,
+                participant.getUserId() == null ? null
+                        : users.timesBlocked(Set.of(participant.getUserId())).get(participant.getUserId())));
+    }
+
+    /**
+     * The participant of a campaign login as they are now, when the login still works: they still exist, are the
+     * place of the user they were when the login was made, and are no user who is blocked now nor has been blocked
+     * since ({@code kept}: see {@link #keptWithFor}). Empty otherwise.
+     */
+    public Optional<Participant> activeParticipant(UUID participantId, KeptWith kept) {
+        return participantNow(participantId).filter(now -> now.counts(kept)).map(ParticipantNow::participant);
+    }
+
+    /**
+     * Which of a browser's campaign logins still work, as {@link #activeParticipant(UUID, KeptWith)}: the logins are
+     * given as the participant's id and what the login was kept with; their participants as committed, which are not
+     * read into memory for this.
+     */
+    public Set<UUID> working(Map<UUID, KeptWith> logins) {
+        Map<UUID, Participant> found = participants.findCommitted(logins.keySet());
+        Map<UUID, Integer> timesBlocked = users.timesBlocked(found.values().stream().map(Participant::getUserId)
+                .filter(Objects::nonNull).collect(Collectors.toSet()));
+        return found.values().stream()
+                .filter(participant -> counts(participant.getUserId(), participant.getUserId() == null ? null
+                        : timesBlocked.get(participant.getUserId()), logins.get(participant.getId())))
+                .map(Participant::getId)
+                .collect(Collectors.toSet());
+    }
+
+    /**
+     * Whether a login kept with {@code kept} counts, given whose place the participant is now ({@code userNow}; null
+     * for a guest's) and how many times that user has been blocked now ({@code timesBlockedNow}; null for a guest, or a
+     * user who no longer exists, whom nothing blocks).
+     */
+    private static boolean counts(UUID userNow, Integer timesBlockedNow, KeptWith kept) {
+        return Objects.equals(userNow, kept.userId()) && (timesBlockedNow == null
+                || timesBlockedNow != Users.NEVER_COUNTS && timesBlockedNow == kept.timesBlocked());
+    }
+
+    /**
+     * What a campaign login of the participant made now is kept with: their user, and how many times that user has been
+     * blocked, read now ({@link Users#NEVER_COUNTS} while they are blocked); {@link KeptWith#GUEST} for a guest's
+     * place, or a participant who no longer exists.
+     */
+    public KeptWith keptWithFor(UUID participantId) {
+        UUID userId = participants.findCommitted(Set.of(participantId)).values().stream()
+                .map(Participant::getUserId).filter(Objects::nonNull).findFirst().orElse(null);
+        return userId == null ? KeptWith.GUEST
+                : new KeptWith(userId, users.timesBlocked(Set.of(userId)).getOrDefault(userId, 0));
     }
 
     /** The authorities of a role: the host role for approved users, and the admin roles above. */

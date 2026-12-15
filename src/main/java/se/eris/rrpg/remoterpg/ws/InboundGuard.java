@@ -197,7 +197,8 @@ public class InboundGuard implements ChannelInterceptor {
         if (login == null) {
             return true;
         }
-        ConnectionCheck.Verdict verdict = subscribing ? check.now(login) : check.forCommand(login);
+        ConnectionCheck.Verdict verdict = subscribing ? check.now(accessor.getUser())
+                : check.forCommand(accessor.getUser());
         return switch (verdict) {
             case HOLDS -> true;
             case DEMOTED -> {
@@ -206,6 +207,11 @@ public class InboundGuard implements ChannelInterceptor {
             }
             case GONE -> {
                 sockets.close(login.participantId());
+                yield false;
+            }
+            case ENDED -> {
+                // This connection's login alone: the participant's newer ones work
+                sockets.closeConnection(login.participantId(), accessor.getSessionId());
                 yield false;
             }
         };

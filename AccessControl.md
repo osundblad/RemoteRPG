@@ -38,7 +38,7 @@ All five phases below are built.
 | admin         | Users a superadmin made admin                                                                         | Approve, block, unblock and delete users; put up the notice on the home page; see every campaign; transfer a campaign's ownership; delete campaigns |
 | approved user | Users an admin approved                                                                               | Create campaigns (becoming their owner); play in campaigns; own random-table projects; see which version the server runs (home page's account menu; no secret, as the app's files and source are public) |
 | pending user  | Signed in, not yet approved                                                                           | Play in campaigns they are invited to or join by code; nothing else                                     |
-| blocked user  | Blocked by an admin                                                                                   | Nothing: their sessions and connections end at once                                                     |
+| blocked user  | Blocked by an admin                                                                                   | Nothing: every sign-in and campaign login of theirs ends at once, on every browser, for good            |
 
 ### Deleting an account
 
@@ -72,11 +72,13 @@ All five phases below are built.
   the server's access log leaves it out. Wrong codes are limited per browser, per address and for the whole server
   (`JoinThrottle`); a signed-in user meets only their own limit, so nobody can stop their joins by filling the
   server's.
-- **Rejoin keys:** everyone may get their own; a GM may get a guest's, to send them a rejoin link. Nobody gets the key
+- **Rejoin keys:** everyone may get their own; a GM may get a guest player's, to send them a rejoin link, and only the
+  owner a guest game master's (as only the owner removes a game master). Nobody gets the key
   of someone with an account (they come back by signing in), and such a key only ever lets that account back in: a
-  co-GM cannot become the owner, or anyone else, with it. Only a hash of each key is stored, so a key is shown when
-  it is made and never again: getting a key makes a new one, and the earlier one stops working. Leave forgets the
-  browser's key.
+  co-GM cannot become the owner, or anyone else, with it. Once a guest's place is an account's (the guest joined
+  again while signed in), the logins of it made before, on other browsers, and their connections, work no more.
+  Only a hash of each key is stored, so a key is shown when it is made and never again: getting a key makes a new
+  one, and the earlier one stops working. Leave forgets the browser's key.
 - **Switching to a campaign** from the Game sessions page (its owner, or a superadmin) logs the browser in as a game
   master on the server; it does not join with a key, so it renames and links nothing. The owner always comes in as
   their own participant (one is made for them if they have none); only a superadmin comes in as the campaign's game
@@ -124,10 +126,12 @@ All five phases below are built.
   logins or a membership of the user signed in (404 for anybody else), with the role as the campaign stores it, not
   as the login remembers it. `GET /api/me/schedules` lists them for all of those at once (empty without any).
 - **Calendar feeds:** each person's own: a signed-in user's has the planned sessions of every campaign they belong to,
-  a guest's those of their one campaign. Calendars fetch `GET /api/calendar.ics?key=…` without a login, so the key,
+  and is given only to a browser signed in as them; a guest's, and that of a user's place in a campaign reached with a
+  campaign login only (without being signed in as them), those of their one campaign. Calendars fetch `GET /api/calendar.ics?key=…` without a login, so the key,
   32 random bytes, is the only check; it goes in `key`, which the server's access log leaves out. The address is shown
   only to its owner (`…/calendar-feed`, or `/api/me/calendar-feed` for a signed-in user), who may get a new one at
-  any time: the old one then shows an empty calendar, and after 30 days answers 410 Gone. A guest removed from the
+  any time, up to five a day (the first one counts too; 429 after that): the old one then shows an empty calendar,
+  after 30 days answers 410 Gone, and is forgotten (404) 90 days after it was replaced. A guest removed from the
   campaign gets an empty calendar too. A feed has no names of players in it, only each campaign's name, the session's
   time and the GM's note.
 
@@ -168,5 +172,8 @@ while signed in.
    A login's role is read from the database on every request. In a campaign nobody owns (made without Google
    sign-in), every GM does what the owner does.
 5. **Immediate effect** (done): blocked users and removed GMs are cut off at once, as removed players are: their
-   campaign logins stop working on the next request, and their open connections are closed. A guest login the same
-   person made without signing in is not theirs as a user, and is not affected.
+   campaign logins stop working on the next request, and their open connections are closed. A block ends every
+   sign-in, campaign login and connection the user made before it, on every browser (also one signed in as somebody
+   else since, and a connection opening at that moment), and the address of their calendar; letting them back in
+   brings none of them back: they sign in, enter their campaigns and ask for a calendar address again. A guest login
+   the same person made without signing in is not theirs as a user, and is not affected.

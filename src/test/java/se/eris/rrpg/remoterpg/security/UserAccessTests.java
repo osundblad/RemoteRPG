@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -164,16 +165,84 @@ class UserAccessTests {
         }
 
         @Test
-        void worksWhileTheParticipantIsThere_aGuestOrAUserWhoIsNotBlocked() {
-            assertThat(access.activeParticipant(guest.getId())).contains(guest);
-            assertThat(access.activeParticipant(member.getId())).contains(member);
+        void worksWhileTheParticipantIsThere_aGuestOrAUserNotBlockedSinceItWasMade() {
+            when(users.timesBlocked(Set.of(userId))).thenReturn(Map.of(userId, 2));
+
+            assertThat(access.activeParticipant(guest.getId(), UserAccess.KeptWith.GUEST)).contains(guest);
+            assertThat(access.activeParticipant(member.getId(), new UserAccess.KeptWith(userId, 2))).contains(member);
+            assertThat(access.participantNow(member.getId())).contains(new UserAccess.ParticipantNow(member, 2));
+            assertThat(access.participantNow(guest.getId())).contains(new UserAccess.ParticipantNow(guest, null));
         }
 
         @Test
-        void stopsWorkingOnceTheParticipantIsGone_orTheirUserBlocked() {
-            assertThat(access.activeParticipant(UUID.randomUUID())).isEmpty();
-            when(users.isBlocked(userId)).thenReturn(true);
-            assertThat(access.activeParticipant(member.getId())).isEmpty();
+        void stopsWorkingOnceTheParticipantIsGone_orTheirUserBlocked_alsoOnceLetBackIn() {
+            assertThat(access.activeParticipant(UUID.randomUUID(), UserAccess.KeptWith.GUEST)).isEmpty();
+            when(users.timesBlocked(Set.of(userId))).thenReturn(Map.of(userId, Users.NEVER_COUNTS));
+            assertThat(access.activeParticipant(member.getId(), new UserAccess.KeptWith(userId, 1))).isEmpty();
+            assertThat(access.participantNow(member.getId())).hasValueSatisfying(now -> {
+                assertThat(now.blocked()).isTrue();
+                assertThat(now.counts(new UserAccess.KeptWith(userId, Users.NEVER_COUNTS))).isFalse();
+            });
+
+            when(users.timesBlocked(Set.of(userId))).thenReturn(Map.of(userId, 2));
+            assertThat(access.activeParticipant(member.getId(), new UserAccess.KeptWith(userId, 1)))
+                    .as("made before the last block").isEmpty();
+        }
+
+        /**
+         * A login works only while the place is still the user's it was when the login was made: one made while it was
+         * a guest's stops once a user has taken it over, and one of a user's place once it is a guest's again or
+         * another user's; checked one by one and together.
+         */
+        @Test
+        void stopsWorkingOnceThePlaceIsSomebodyElses() {
+            UUID other = UUID.randomUUID();
+            when(users.timesBlocked(any())).thenReturn(Map.of(userId, 0, other, 0));
+            guest.setUserId(other); // taken over
+
+            assertThat(access.activeParticipant(guest.getId(), UserAccess.KeptWith.GUEST)).as("made as a guest's")
+                    .isEmpty();
+            assertThat(access.activeParticipant(guest.getId(), new UserAccess.KeptWith(other, 0))).contains(guest);
+            assertThat(access.activeParticipant(member.getId(), new UserAccess.KeptWith(other, 0)))
+                    .as("another user's").isEmpty();
+            member.setUserId(null); // a guest's again
+            assertThat(access.activeParticipant(member.getId(), new UserAccess.KeptWith(userId, 0))).isEmpty();
+            assertThat(access.activeParticipant(member.getId(), UserAccess.KeptWith.GUEST)).contains(member);
+            when(participants.findCommitted(any())).thenReturn(Map.of(guest.getId(), guest, member.getId(), member));
+            assertThat(access.working(Map.of(guest.getId(), UserAccess.KeptWith.GUEST, member.getId(),
+                    new UserAccess.KeptWith(userId, 0)))).isEmpty();
+            assertThat(access.working(Map.of(guest.getId(), new UserAccess.KeptWith(other, 0), member.getId(),
+                    UserAccess.KeptWith.GUEST))).containsExactlyInAnyOrder(guest.getId(), member.getId());
+        }
+
+        /**
+         * A login of a place made now is kept with the place's user and how many times they have been blocked, as
+         * committed now; with a guest's place's otherwise, and for a place that is no more.
+         */
+        @Test
+        void aLoginMadeNowIsKeptWithThePlacesUserAndTheirCountNow() {
+            when(participants.findCommitted(Set.of(member.getId()))).thenReturn(Map.of(member.getId(), member));
+            when(participants.findCommitted(Set.of(guest.getId()))).thenReturn(Map.of(guest.getId(), guest));
+            when(users.timesBlocked(Set.of(userId))).thenReturn(Map.of(userId, 3));
+
+            assertThat(access.keptWithFor(member.getId())).isEqualTo(new UserAccess.KeptWith(userId, 3));
+            assertThat(access.keptWithFor(guest.getId())).isEqualTo(UserAccess.KeptWith.GUEST);
+            assertThat(access.keptWithFor(UUID.randomUUID())).isEqualTo(UserAccess.KeptWith.GUEST);
+        }
+
+        /** The browser's logins that still work, checked together: those of guests, and of users not blocked since. */
+        @Test
+        void ofTheBrowsersLoginsThoseThatStillWork() {
+            Participant earlier = new Participant(UUID.randomUUID(), "Member again", Role.PLAYER);
+            earlier.setUserId(userId);
+            UUID gone = UUID.randomUUID();
+            when(participants.findCommitted(any())).thenReturn(Map.of(guest.getId(), guest, member.getId(), member,
+                    earlier.getId(), earlier));
+            when(users.timesBlocked(Set.of(userId))).thenReturn(Map.of(userId, 2));
+
+            assertThat(access.working(Map.of(guest.getId(), UserAccess.KeptWith.GUEST, member.getId(),
+                    new UserAccess.KeptWith(userId, 2), earlier.getId(), new UserAccess.KeptWith(userId, 1), gone,
+                    UserAccess.KeptWith.GUEST))).containsExactlyInAnyOrder(guest.getId(), member.getId());
         }
     }
 }

@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -13,12 +14,15 @@ import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.ParticipantDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,6 +45,10 @@ class RejoinTests {
     JdbcTemplate jdbc;
     @Autowired
     TokenCommands tokenCommands;
+    @Autowired
+    AppUserRepository appUsers;
+    @Autowired
+    ParticipantRepository participants;
 
     SessionInfo gmInfo;
     ParticipantPrincipal gm;
@@ -69,6 +77,31 @@ class RejoinTests {
 
         refused(() -> join("One too many", null), HttpStatus.BAD_REQUEST, "the most it can have");
         assertThat(join("Alice", alice.rejoinKey()).participantId()).isEqualTo(alice.participantId());
+    }
+
+    /**
+     * A guest's place is taken over when a signed-in user comes back with its key: it is theirs from then on, and the
+     * join says so (the logins of the place made before work no more). Nothing else is a takeover: the guest coming
+     * back as a guest, the user coming back to their own place, a user joining as a new player.
+     */
+    @Test
+    void aGuestsPlaceIsTakenOverOnlyByAUserComingBackWithItsKey() {
+        AppUser ulla = appUsers.save(new AppUser("ulla-" + sessionId + "@example.com", "Ulla", "Ulla " + sessionId));
+        AppUser vera = appUsers.save(new AppUser("vera-" + sessionId + "@example.com", "Vera", "Vera " + sessionId));
+        CampaignMembers.JoinResult guest = members.join(new JoinSessionRequest(gmInfo.joinCode(), "Ulla", null), null);
+        String key = guest.info().rejoinKey();
+        assertThat(guest.takenOver()).isFalse();
+        assertThat(members.join(new JoinSessionRequest(gmInfo.joinCode(), "Ulla", key), null).takenOver())
+                .as("the guest, back as a guest").isFalse();
+
+        CampaignMembers.JoinResult taken = members.join(new JoinSessionRequest(gmInfo.joinCode(), "Ulla", key),
+                ulla.getId());
+        assertThat(taken.takenOver()).isTrue();
+        assertThat(taken.info().participantId()).isEqualTo(guest.info().participantId());
+        assertThat(members.join(new JoinSessionRequest(gmInfo.joinCode(), "Ulla", key), ulla.getId()).takenOver())
+                .as("hers, back again").isFalse();
+        assertThat(members.join(new JoinSessionRequest(gmInfo.joinCode(), "Vera", null), vera.getId()).takenOver())
+                .as("a new player").isFalse();
     }
 
     @Test
@@ -184,6 +217,31 @@ class RejoinTests {
                 HttpStatus.FORBIDDEN, "Not a participant");
         refused(() -> members.rejoinKeyOf(otherGm, other.sessionId(), alice.participantId()),
                 HttpStatus.NOT_FOUND, "Participant not found");
+    }
+
+    /**
+     * Another game master's key (a guest game master, from a campaign made before accounts), with which whoever comes
+     * in can make the place theirs, is given only to the owner, who alone removes a game master; a co-GM gets their
+     * own.
+     */
+    @Test
+    void anotherGameMastersKeyIsGivenOnlyToTheOwner() {
+        AppUser olga = appUsers.save(new AppUser("olga-" + sessionId + "@example.com", "Olga", "Olga " + sessionId));
+        SessionInfo owned = sessions.create(new CreateSessionRequest("Owned", "Olga"), olga.getId());
+        ParticipantPrincipal owner = new ParticipantPrincipal(owned.participantId(), owned.sessionId(), Role.GM);
+        SessionInfo ulla = members.join(new JoinSessionRequest(owned.joinCode(), "Ulla", null), null).info();
+        SessionInfo carl = members.join(new JoinSessionRequest(owned.joinCode(), "Carl", null), null).info();
+        for (UUID guest : List.of(ulla.participantId(), carl.participantId())) {
+            Participant gameMaster = participants.findById(guest).orElseThrow();
+            gameMaster.setRole(Role.GM);
+            participants.save(gameMaster);
+        }
+        ParticipantPrincipal coGm = new ParticipantPrincipal(carl.participantId(), owned.sessionId(), Role.GM);
+
+        refused(() -> members.rejoinKeyOf(coGm, owned.sessionId(), ulla.participantId()), HttpStatus.FORBIDDEN,
+                "Only the campaign's owner");
+        assertThat(members.rejoinKeyOf(coGm, owned.sessionId(), carl.participantId()).rejoinKey()).hasSize(64);
+        assertThat(members.rejoinKeyOf(owner, owned.sessionId(), ulla.participantId()).rejoinKey()).hasSize(64);
     }
 
     /** Only a hash is kept: what is stored cannot be used to come back, and the key that was handed out still can. */

@@ -8,6 +8,7 @@ import org.springframework.security.oauth2.client.authentication.OAuth2Authentic
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.service.Users;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -15,14 +16,32 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 /** A browser's campaign logins, kept in its HTTP session. */
 class SessionLoginTests {
 
-    private final SessionLogin logins = new SessionLogin();
+    private final UserAccess access = mock(UserAccess.class);
+    private final SessionLogin logins = new SessionLogin(access);
     private final MockHttpServletRequest request = new MockHttpServletRequest();
+
+    SessionLoginTests() {
+        // Every login works but those kept while their user was blocked; a place is a guest's unless a test says
+        when(access.working(any())).thenAnswer(call -> call.<Map<UUID, UserAccess.KeptWith>>getArgument(0)
+                .entrySet().stream()
+                .filter(login -> login.getValue().timesBlocked() != Users.NEVER_COUNTS)
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toSet()));
+        when(access.keptWithFor(any())).thenReturn(UserAccess.KeptWith.GUEST);
+    }
 
     private static ParticipantPrincipal login() {
         return new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.PLAYER);
@@ -63,7 +82,75 @@ class SessionLoginTests {
         logins.logout(second.participantId(), request);
 
         assertThat(logins.all(request)).containsExactly(third, first);
-        assertThat(logins.selected(request)).contains(third);
+        assertThat(logins.selected(request).map(SessionLogin.Kept::login)).contains(third);
+    }
+
+    /**
+     * Each login is kept with how many times its user had been blocked when it was made, and the browser's logins are
+     * only those that still work (see UserAccess): a blocked user's are left out. The login a request names is the
+     * filter's to check.
+     */
+    @Test
+    void eachLoginIsKeptWithItsUsersTimesBlocked_andOnlyThoseThatStillWorkAreListed() {
+        ParticipantPrincipal works = login();
+        ParticipantPrincipal blocked = login();
+        when(access.keptWithFor(works.participantId())).thenReturn(new UserAccess.KeptWith(UUID.randomUUID(), 2));
+        when(access.keptWithFor(blocked.participantId()))
+                .thenReturn(new UserAccess.KeptWith(UUID.randomUUID(), Users.NEVER_COUNTS));
+        logins.login(works, request);
+        logins.login(blocked, request);
+
+        assertThat(logins.all(request)).containsExactly(works);
+        assertThat(logins.selected(request)).hasValueSatisfying(kept -> {
+            assertThat(kept.login()).isEqualTo(blocked);
+            assertThat(kept.timesBlocked()).isEqualTo(Users.NEVER_COUNTS);
+        });
+        request.addHeader("X-Participant-Id", works.participantId().toString());
+        assertThat(logins.selected(request).map(SessionLogin.Kept::timesBlocked)).contains(2);
+    }
+
+    /**
+     * Whose place the browser's login of a participant was when it was made, and how many times that user had been
+     * blocked then, as kept: what a request let in with it was let in with; nothing for a participant the browser has
+     * no login of.
+     */
+    @Test
+    void whatALoginWasMadeWithIsAsKept() {
+        ParticipantPrincipal works = login();
+        UserAccess.KeptWith made = new UserAccess.KeptWith(UUID.randomUUID(), 2);
+        when(access.keptWithFor(works.participantId())).thenReturn(made);
+        assertThat(logins.keptWith(request, works.participantId())).isEmpty();
+
+        logins.login(works, request);
+        logins.login(login(), request);
+
+        assertThat(logins.keptWith(request, works.participantId())).contains(made);
+        assertThat(logins.keptWith(request, UUID.randomUUID())).isEmpty();
+    }
+
+    /**
+     * A login made by a request let in by something the browser holds keeps what that was made with, not the place as
+     * it is when the login is kept (the user may have been blocked and let back in meanwhile, or the place taken over).
+     */
+    @Test
+    void aLoginKeepsWhatItsRequestWasLetInWith() {
+        ParticipantPrincipal entered = login();
+        UUID user = UUID.randomUUID();
+        when(access.keptWithFor(entered.participantId())).thenReturn(new UserAccess.KeptWith(user, 4));
+
+        logins.login(entered, request, new UserAccess.KeptWith(null, 3));
+
+        assertThat(logins.keptWith(request, entered.participantId())).contains(new UserAccess.KeptWith(null, 3));
+        verify(access, never()).keptWithFor(entered.participantId());
+    }
+
+    /** A browser without logins asks nobody which of them work. */
+    @Test
+    void aBrowserWithoutLoginsHasNone() {
+        assertThat(logins.all(request)).isEmpty();
+        request.getSession(true);
+        assertThat(logins.all(request)).isEmpty();
+        verifyNoInteractions(access);
     }
 
     /**
@@ -151,7 +238,10 @@ class SessionLoginTests {
         String id = request.getSession().getId();
 
         assertThat(logins.all(request)).containsExactly(old, oldest);
-        assertThat(logins.selected(request)).contains(old);
+        assertThat(logins.selected(request)).hasValueSatisfying(kept -> {
+            assertThat(kept.login()).isEqualTo(old);
+            assertThat(kept.timesBlocked()).isZero(); // as every login kept before that was
+        });
 
         ParticipantPrincipal fresh = login();
         logins.login(fresh, request);

@@ -78,6 +78,13 @@ public class Users {
     }
 
     /**
+     * A sign-in as recorded: what the account may do, and how many times its user had been blocked, read together, so
+     * that a block made after this read makes the sign-in count for nothing (see {@link AppUser#getTimesBlocked}).
+     */
+    public record Recorded(ServerRole role, int timesBlocked) {
+    }
+
+    /**
      * Someone new has signed up and waits for an admin's approval: published when their user is made, and heard once
      * the sign-in is committed ({@link SignUpNotices}). Their email is null when no provider verified one.
      */
@@ -87,6 +94,12 @@ public class Users {
     /** The user's account has been deleted ({@link AccountDeletion}): published as its row goes. */
     public record AccountDeleted(UUID userId) {
     }
+
+    /**
+     * What a sign-in or campaign login made while its user is blocked is kept with: no user has been blocked this many
+     * times, so it never counts, not even once they are let back in (see {@link AppUser#getTimesBlocked}).
+     */
+    public static final int NEVER_COUNTS = -1;
 
     private final AppUserRepository users;
     private final UserIdentityRepository identities;
@@ -112,6 +125,15 @@ public class Users {
      * that have no owner (those from before user accounts). Returns their role.
      */
     public ServerRole signedIn(Account account, UUID signedInUserId) {
+        return record(account, signedInUserId).role();
+    }
+
+    /**
+     * Records a sign-in, as {@link #signedIn}, and returns how many times its user had been blocked too, read with the
+     * status that decides whether the sign-in is refused: a sign-in keeps it (see UserAccess), and counts only while it
+     * is still so.
+     */
+    public Recorded record(Account account, UUID signedInUserId) {
         String email = normalized(account.email());
         boolean verified = account.emailVerified() && email != null;
         UserIdentity identity = identities.findByProviderAndSubject(account.provider(), account.subject())
@@ -130,7 +152,8 @@ public class Users {
             user.setName(account.name());
         }
         user.setLastSignedInAt(Instant.now());
-        boolean superadmin = isSuperadmin(account) || auth.isSuperadmin(user.getEmail());
+        // By any of their ways to sign in: one stored as blocked (from before a superadmin could not be) is let back in
+        boolean superadmin = isSuperadmin(account) || isSuperadmin(user);
         if (superadmin) {
             user.setStatus(UserStatus.APPROVED);
         }
@@ -139,7 +162,8 @@ public class Users {
         if (superadmin && auth.isFirstSuperadmin(user.getEmail())) {
             campaigns.assignOwnerless(user.getId());
         }
-        return roleOf(account);
+        // The user as read above, once: the status the role comes from and the times blocked are of one read
+        return new Recorded(roleOf(account), user.getTimesBlocked());
     }
 
     /**
@@ -241,11 +265,12 @@ public class Users {
     public List<AdminUserDto> list(Actor actor) {
         requireAdmin(actor);
         List<AppUser> all = users.findAll();
-        Map<UUID, List<String>> methods = methodsOf(all.stream().map(AppUser::getId).toList());
+        Map<UUID, List<UserIdentity>> theirs = identities.findByUserIdIn(all.stream().map(AppUser::getId).toList())
+                .stream().collect(Collectors.groupingBy(UserIdentity::getUserId));
         return all.stream()
                 .sorted(Comparator.comparing((AppUser user) -> user.getStatus() != UserStatus.PENDING)
                         .thenComparing(AppUser::getDisplayName, String.CASE_INSENSITIVE_ORDER))
-                .map(user -> dto(user, methods.getOrDefault(user.getId(), List.of())))
+                .map(user -> dto(user, theirs.getOrDefault(user.getId(), List.of())))
                 .toList();
     }
 
@@ -270,7 +295,8 @@ public class Users {
      */
     public AdminUserDto update(Actor actor, UUID userId, UpdateUserRequest request) {
         requireAdmin(actor);
-        AppUser user = user(userId);
+        // Locked: two admins changing the user at once change it one after the other, neither change lost
+        AppUser user = users.findLockedById(userId).orElseThrow(() -> Errors.notFound("No such user"));
         if (request.status() != null || request.admin() != null) {
             changeStatusOrAdmin(actor, user, request);
         }
@@ -278,9 +304,7 @@ public class Users {
             // Admins and superadmins rename anyone, other admins, superadmins and themselves included.
             user = setDisplayName(actor, userId, request.displayName());
         }
-        return dto(user, identities.findByUserIdIn(List.of(userId)).stream()
-                .map(identity -> identity.getProvider().name())
-                .toList());
+        return dto(user, identities.findByUserIdIn(List.of(userId)));
     }
 
     /**
@@ -288,7 +312,7 @@ public class Users {
      * caller's own; an admin's only by a superadmin, who alone makes and unmakes admins.
      */
     private void changeStatusOrAdmin(Actor actor, AppUser user, UpdateUserRequest request) {
-        if (auth.isSuperadmin(user.getEmail())) {
+        if (isSuperadmin(user)) {
             throw Errors.badRequest("Superadmins are set in the configuration, not here");
         }
         if (user.getId().equals(actor.userId())) {
@@ -303,6 +327,10 @@ public class Users {
         }
         if (request.status() != null) {
             user.setStatus(request.status());
+            if (request.status() == UserStatus.BLOCKED) {
+                // Every sign-in and campaign login of theirs made before stops counting, also once they are let back in
+                user.setTimesBlocked(user.getTimesBlocked() + 1);
+            }
         }
         if (request.admin() != null) {
             if (request.admin() && user.getStatus() != UserStatus.APPROVED) {
@@ -335,7 +363,7 @@ public class Users {
             requireAdmin(actor);
         }
         AppUser user = user(userId);
-        if (auth.isSuperadmin(user.getEmail()) || own && actor.role() == ServerRole.SUPERADMIN) {
+        if (isSuperadmin(user) || own && actor.role() == ServerRole.SUPERADMIN) {
             throw Errors.badRequest("Superadmins are set in the configuration, and cannot be deleted");
         }
         if (!own && user.isAdmin() && actor.role() != ServerRole.SUPERADMIN) {
@@ -389,10 +417,26 @@ public class Users {
         Authorization.requireUserAdmin(actor == null ? null : actor.role());
     }
 
-    private AdminUserDto dto(AppUser user, List<String> methods) {
+    /** The user as the Users page shows them, with their ways to sign in ({@code theirs}). */
+    private AdminUserDto dto(AppUser user, List<UserIdentity> theirs) {
         return new AdminUserDto(user.getId(), user.getDisplayName(), user.getEmail(), user.getName(), user.getStatus(),
-                user.isAdmin(),
-                auth.isSuperadmin(user.getEmail()), user.getCreatedAt(), user.getLastSignedInAt(), methods);
+                user.isAdmin(), isSuperadmin(user, theirs), user.getCreatedAt(), user.getLastSignedInAt(),
+                theirs.stream().map(identity -> identity.getProvider().name()).toList());
+    }
+
+    /**
+     * Whether the user is a superadmin from the configuration, for what may never be done to one (blocking, deleting):
+     * their email is one there, or so is the verified email of any of their ways to sign in. Each sign-in makes its
+     * verified email the user's, so a superadmin who last signed in another way, with another address, would otherwise
+     * pass for anybody.
+     */
+    private boolean isSuperadmin(AppUser user) {
+        return isSuperadmin(user, identities.findByUserIdIn(List.of(user.getId())));
+    }
+
+    private boolean isSuperadmin(AppUser user, List<UserIdentity> theirs) {
+        return auth.isSuperadmin(user.getEmail()) || theirs.stream()
+                .anyMatch(identity -> identity.isEmailVerified() && auth.isSuperadmin(identity.getEmail()));
     }
 
     /**
@@ -401,9 +445,23 @@ public class Users {
      */
     @Transactional(readOnly = true)
     public boolean isBlocked(UUID userId) {
-        return users.findById(userId)
-                .map(user -> user.getStatus() == UserStatus.BLOCKED && !auth.isSuperadmin(user.getEmail()))
-                .orElse(false);
+        return users.findById(userId).map(this::isBlocked).orElse(false);
+    }
+
+    private boolean isBlocked(AppUser user) {
+        return user.getStatus() == UserStatus.BLOCKED && !isSuperadmin(user);
+    }
+
+    /**
+     * How many times each of the users has been blocked, as a campaign login of theirs made now is kept with, and as
+     * one counts only while it is still so ({@link AppUser#getTimesBlocked}): {@link #NEVER_COUNTS} for one blocked
+     * now. Users who do not exist (any more) are left out.
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, Integer> timesBlocked(Collection<UUID> userIds) {
+        return userIds.isEmpty() ? Map.of() : users.findAllById(userIds).stream()
+                .collect(Collectors.toMap(AppUser::getId,
+                        user -> isBlocked(user) ? NEVER_COUNTS : user.getTimesBlocked()));
     }
 
     /** The name the user is shown by, which has passed the checks of {@link DisplayNames}. */

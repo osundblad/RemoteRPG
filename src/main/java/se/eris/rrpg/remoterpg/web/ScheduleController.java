@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.dto.AbsentRequest;
 import se.eris.rrpg.remoterpg.dto.CalendarFeedDto;
 import se.eris.rrpg.remoterpg.dto.LoginScheduleDto;
@@ -28,6 +29,7 @@ import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.CalendarFeeds;
 import se.eris.rrpg.remoterpg.service.Memberships;
 import se.eris.rrpg.remoterpg.service.SessionSchedule;
+import se.eris.rrpg.remoterpg.service.Users;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -120,25 +122,29 @@ public class ScheduleController {
     /** The member's calendar feed (a signed-in user's has all their campaigns), made now when they have none. */
     @GetMapping("/api/me/logins/{participantId}/calendar-feed")
     public CalendarFeedDto feed(@PathVariable UUID participantId, HttpServletRequest request) {
-        return feeds.address(member(participantId, request));
+        Memberships.Member member = member(participantId, request);
+        return feeds.address(member, letInWith(member, request));
     }
 
     /** A new address for the member's calendar feed; the old one stops showing their sessions. */
     @PostMapping("/api/me/logins/{participantId}/calendar-feed/new")
     public CalendarFeedDto newFeed(@PathVariable UUID participantId, HttpServletRequest request) {
-        return feeds.renew(member(participantId, request));
+        Memberships.Member member = member(participantId, request);
+        return feeds.renew(member, letInWith(member, request));
     }
 
     /** The signed-in user's calendar feed, with all their campaigns. */
     @GetMapping("/api/me/calendar-feed")
     public CalendarFeedDto myFeed(HttpServletRequest request) {
-        return feeds.addressOfUser(signedIn(request));
+        AppUser me = signedIn(request);
+        return feeds.addressOfUser(me.getId(), me.getTimesBlocked());
     }
 
     /** A new address for the signed-in user's calendar feed. */
     @PostMapping("/api/me/calendar-feed/new")
     public CalendarFeedDto myNewFeed(HttpServletRequest request) {
-        return feeds.renewOfUser(signedIn(request));
+        AppUser me = signedIn(request);
+        return feeds.renewOfUser(me.getId(), me.getTimesBlocked());
     }
 
     /** A calendar feed, for the calendars subscribed to it: no login, its secret in {@code key}. */
@@ -157,8 +163,20 @@ public class ScheduleController {
         return memberships.of(login.all(request), users.currentUserId(request).orElse(null), participantId);
     }
 
-    private UUID signedIn(HttpServletRequest request) {
-        return users.currentUserId(request)
+    /** The signed-in user, as they were when the request was let in. */
+    private AppUser signedIn(HttpServletRequest request) {
+        return users.currentUser(request)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in first"));
+    }
+
+    /**
+     * What lets this request in as the member was made with: the browser's sign-in as them, as it was checked when the
+     * request came in, for a place of theirs; else its campaign login of the place (whose place it was, and how many
+     * times that user had been blocked: 0 for a guest's).
+     */
+    private UserAccess.KeptWith letInWith(Memberships.Member member, HttpServletRequest request) {
+        return member.userId() != null ? new UserAccess.KeptWith(member.userId(), signedIn(request).getTimesBlocked())
+                : login.keptWith(request, member.participantId())
+                        .orElse(new UserAccess.KeptWith(null, Users.NEVER_COUNTS));
     }
 }

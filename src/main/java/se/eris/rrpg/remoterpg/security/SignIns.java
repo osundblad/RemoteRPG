@@ -44,8 +44,14 @@ public class SignIns {
      */
     public void record(SignInProvider provider, OAuth2User user, HttpServletRequest request) {
         UUID signedInUser = request == null ? null : linking.target(request).orElse(null);
-        if (users.signedIn(UserAccess.accountOf(provider, user), signedInUser) == Users.ServerRole.BLOCKED) {
+        Users.Account account = UserAccess.accountOf(provider, user);
+        Users.Recorded recorded = users.record(account, signedInUser);
+        if (recorded.role() == Users.ServerRole.BLOCKED) {
             throw new OAuth2AuthenticationException(new OAuth2Error("blocked"), BLOCKED);
+        }
+        if (request != null) {
+            // Kept with the sign-in, which counts only until its user is blocked next (see UserAccess)
+            UserAccess.keepSignIn(request.getSession(true), account, recorded.timesBlocked());
         }
     }
 

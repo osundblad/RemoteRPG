@@ -14,8 +14,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
+import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.service.Users;
 
@@ -23,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,6 +49,11 @@ class CampaignLoginFilterTests {
         SecurityContextHolder.clearContext();
     }
 
+    /** A login as the browser keeps it, made as a guest's place. */
+    private static SessionLogin.Kept kept(ParticipantPrincipal login) {
+        return new SessionLogin.Kept(login, 1, 0, null);
+    }
+
     /** A Google sign-in as kept in the HTTP session, with the host role it was given before user accounts. */
     private static OAuth2AuthenticationToken google() {
         DefaultOAuth2User user = new DefaultOAuth2User(
@@ -62,7 +70,7 @@ class CampaignLoginFilterTests {
     /** As above, with the participant's role in the campaign now ({@code dbRole}). */
     private Authentication filtered(Users.ServerRole role, ParticipantPrincipal login, Role dbRole) throws Exception {
         when(users.signInOf(any())).thenReturn(new Users.SignIn(null, role));
-        when(logins.selected(any())).thenReturn(Optional.ofNullable(login));
+        when(logins.selected(any())).thenReturn(Optional.ofNullable(login).map(CampaignLoginFilterTests::kept));
         if (login != null) {
             Participant participant = new Participant(login.sessionId(), "Someone", dbRole);
             participant.setId(login.participantId());
@@ -140,9 +148,9 @@ class CampaignLoginFilterTests {
         participant.setId(login.participantId());
         participant.setUserId(userId);
         when(users.signInOf(any())).thenReturn(new Users.SignIn(null, Users.ServerRole.USER));
-        when(logins.selected(any())).thenReturn(Optional.of(login));
+        when(logins.selected(any())).thenReturn(Optional.of(kept(login)));
         when(participants.findById(login.participantId())).thenReturn(Optional.of(participant));
-        when(users.isBlocked(userId)).thenReturn(true);
+        when(users.timesBlocked(Set.of(userId))).thenReturn(Map.of(userId, Users.NEVER_COUNTS));
         SecurityContextHolder.clearContext();
         Authentication[] seen = new Authentication[1];
         filter.doFilter(new MockHttpServletRequest("GET", "/api/me"), new MockHttpServletResponse(),
@@ -151,11 +159,68 @@ class CampaignLoginFilterTests {
         assertThat(seen[0]).isNull();
     }
 
+    /**
+     * A login works only while its user has not been blocked since it was made: one from before a block does not come
+     * back when the user is let back in.
+     */
+    @ParameterizedTest(name = "kept with 1, blocked {0} times now: works {1}")
+    @CsvSource({"1, true", "2, false"})
+    void aLoginWorksWhileItsUserHasNotBeenBlockedSince(int timesBlockedNow, boolean works) throws Exception {
+        UUID userId = UUID.randomUUID();
+        ParticipantPrincipal login = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.PLAYER);
+        Participant participant = new Participant(login.sessionId(), "Let back in", Role.PLAYER);
+        participant.setId(login.participantId());
+        participant.setUserId(userId);
+        when(users.signInOf(any())).thenReturn(new Users.SignIn(null, Users.ServerRole.USER));
+        when(logins.selected(any())).thenReturn(Optional.of(new SessionLogin.Kept(login, 1, 1, userId)));
+        when(participants.findById(login.participantId())).thenReturn(Optional.of(participant));
+        when(users.timesBlocked(Set.of(userId))).thenReturn(Map.of(userId, timesBlockedNow));
+        SecurityContextHolder.clearContext();
+        Authentication[] seen = new Authentication[1];
+        filter.doFilter(new MockHttpServletRequest("GET", "/api/me"), new MockHttpServletResponse(),
+                (_, _) -> seen[0] = SecurityContextHolder.getContext().getAuthentication());
+
+        assertThat(seen[0] != null && login.equals(seen[0].getPrincipal())).isEqualTo(works);
+        if (works) {
+            // Kept with the login's authentication, which a WebSocket connection keeps from its handshake on
+            assertThat(Principals.keptWithOf(seen[0])).isEqualTo(new UserAccess.KeptWith(userId, 1));
+        }
+    }
+
+    /**
+     * A sign-in works only while its user has not been blocked since it was made, as the browser's session keeps it;
+     * one kept before that was counts as made before any block, and one of another account tells nothing.
+     */
+    @ParameterizedTest(name = "kept {0}, blocked {1} times now: signed in {2}")
+    @CsvSource({"this, 2, 2, true", "this, 1, 2, false", "none, 0, 0, true", "none, 0, 1, false",
+            "another, 2, 2, false"})
+    void aSignInWorksWhileItsUserHasNotBeenBlockedSince(String keptFor, int kept, int timesBlockedNow, boolean works)
+            throws Exception {
+        AppUser user = new AppUser("someone@example.com", "Someone", "Someone");
+        user.setStatus(UserStatus.APPROVED);
+        user.setTimesBlocked(timesBlockedNow);
+        when(users.signInOf(any())).thenReturn(new Users.SignIn(user, Users.ServerRole.USER));
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/me");
+        Users.Account account = UserAccess.accountOf(google()).orElseThrow();
+        switch (keptFor) {
+            case "this" -> UserAccess.keepSignIn(request.getSession(true), account, kept);
+            case "another" -> UserAccess.keepSignIn(request.getSession(true),
+                    new Users.Account(account.provider(), "2", null, false, "Someone else"), kept);
+            default -> request.getSession(true);
+        }
+        SecurityContextHolder.setContext(new SecurityContextImpl(google()));
+        Authentication[] seen = new Authentication[1];
+        filter.doFilter(request, new MockHttpServletResponse(),
+                (_, _) -> seen[0] = SecurityContextHolder.getContext().getAuthentication());
+
+        assertThat(seen[0] != null).isEqualTo(works);
+    }
+
     @Test
     void aRemovedParticipantsLoginAuthenticatesNothing() throws Exception {
         ParticipantPrincipal gone = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.PLAYER);
         when(users.signInOf(any())).thenReturn(new Users.SignIn(null, Users.ServerRole.USER));
-        when(logins.selected(any())).thenReturn(Optional.of(gone));
+        when(logins.selected(any())).thenReturn(Optional.of(kept(gone)));
         when(participants.findById(gone.participantId())).thenReturn(Optional.empty());
         SecurityContextHolder.clearContext();
         Authentication[] seen = new Authentication[1];

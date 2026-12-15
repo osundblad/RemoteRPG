@@ -30,6 +30,17 @@ public final class Principals {
     }
 
     /**
+     * What the principal's campaign login was kept with (see {@link SessionLogin}), which {@link CampaignLoginFilter}
+     * keeps as the details of the request's authentication, a WebSocket connection's user from its handshake on; a
+     * guest's place's ({@link UserAccess.KeptWith#GUEST}) for one that does not say.
+     */
+    public static UserAccess.KeptWith keptWithOf(Principal principal) {
+        return principal instanceof Authentication auth && auth.getDetails() instanceof UserAccess.KeptWith kept
+                ? kept
+                : UserAccess.KeptWith.GUEST;
+    }
+
+    /**
      * Whether a handler's parameter takes the campaign login: a {@link ParticipantPrincipal}, or an {@link Optional}
      * of one for a handler that does without a login itself.
      */

@@ -216,7 +216,7 @@ class AdminWithoutCampaignTests {
         assertThat(admin.enter(campaign.sessionId(), superadmin, Principals.find(superadmin), browser).participantId())
                 .isEqualTo(campaign.participantId());
         // The browser is in the campaign as its game master, and the owner keeps their name.
-        assertThat(logins.selected(browser)).hasValueSatisfying(login -> {
+        assertThat(logins.all(browser)).first().satisfies(login -> {
             assertThat(login.participantId()).isEqualTo(campaign.participantId());
             assertThat(login.isGm()).isTrue();
         });
@@ -289,7 +289,7 @@ class AdminWithoutCampaignTests {
 
     /** Who the participant the browser is logged in to is: their user, and their role. */
     private Participant loggedInAs(MockHttpServletRequest browser) {
-        return participants.findById(logins.selected(browser).orElseThrow().participantId()).orElseThrow();
+        return participants.findById(logins.all(browser).getFirst().participantId()).orElseThrow();
     }
 
     /**

@@ -20,6 +20,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -29,7 +31,8 @@ import static org.mockito.Mockito.when;
 class InboundGuardTests {
 
     private final ConnectionCheck check = mock(ConnectionCheck.class);
-    private final InboundGuard guard = new InboundGuard(check, mock(ParticipantSockets.class));
+    private final ParticipantSockets sockets = mock(ParticipantSockets.class);
+    private final InboundGuard guard = new InboundGuard(check, sockets);
     private final UUID campaign = UUID.randomUUID();
     private final ParticipantPrincipal player = new ParticipantPrincipal(UUID.randomUUID(), campaign, Role.PLAYER);
 
@@ -50,6 +53,28 @@ class InboundGuardTests {
         Message<byte[]> roll = send("/app/session/" + campaign + "/roll", login(player));
 
         assertThat(guard.preSend(roll, null)).isSameAs(roll);
+    }
+
+    /**
+     * A command from a connection whose login has ended (its user blocked since it was made) is dropped, and that
+     * connection alone is closed: the participant's newer ones stay; one whose participant is gone closes them all.
+     */
+    @Test
+    void aCommandFromAnEndedLoginIsDropped_andOnlyItsConnectionClosed() {
+        when(check.forCommand(any())).thenReturn(ConnectionCheck.Verdict.ENDED);
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SEND);
+        accessor.setDestination("/app/session/" + campaign + "/roll");
+        accessor.setUser(login(player));
+        accessor.setSessionId("connection-1");
+        Message<byte[]> roll = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+        assertThat(guard.preSend(roll, null)).as("dropped").isNull();
+        verify(sockets).closeConnection(player.participantId(), "connection-1");
+        verify(sockets, never()).close(any());
+
+        when(check.forCommand(any())).thenReturn(ConnectionCheck.Verdict.GONE);
+        assertThat(guard.preSend(roll, null)).as("dropped").isNull();
+        verify(sockets).close(player.participantId());
     }
 
     @Test

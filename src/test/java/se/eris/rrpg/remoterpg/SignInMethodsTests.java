@@ -8,6 +8,7 @@ import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.AdminUserDto;
+import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 import se.eris.rrpg.remoterpg.service.Users;
@@ -15,6 +16,7 @@ import se.eris.rrpg.remoterpg.service.Users.Account;
 import se.eris.rrpg.remoterpg.service.Users.ServerRole;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -103,6 +105,85 @@ class SignInMethodsTests {
 
         // An unverified claim to the address is nothing.
         assertThat(users.signedIn(discord("chief@example.com", false), null)).isEqualTo(ServerRole.PENDING);
+    }
+
+    /**
+     * A superadmin who last signed in another way, with an address of their own that is no superadmin's, is still one
+     * for what may never be done to one: an admin can neither block nor delete them, and the Users page shows them as
+     * one. (Each sign-in makes its verified email the user's.)
+     */
+    @Test
+    void aSuperadminWhoLastSignedInWithAnotherAddressCannotBeBlockedNorDeleted() {
+        Account viaGoogle = google("chief@example.com");
+        users.signedIn(viaGoogle, null);
+        AppUser chief = userOf(viaGoogle);
+        String elsewhere = unique("chief-elsewhere");
+        users.signedIn(discord(elsewhere, true), chief.getId());
+        try {
+            assertThat(repository.findById(chief.getId()).orElseThrow().getEmail()).isEqualTo(elsewhere);
+            Users.Actor admin = new Users.Actor(ServerRole.ADMIN, UUID.randomUUID());
+
+            assertThatThrownBy(() -> users.update(admin, chief.getId(),
+                    new UpdateUserRequest(UserStatus.BLOCKED, null, null)))
+                    .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                            .isEqualTo(HttpStatus.BAD_REQUEST));
+            assertThatThrownBy(() -> users.requireMayDelete(admin, chief.getId(), false))
+                    .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                            .isEqualTo(HttpStatus.BAD_REQUEST));
+            assertThat(users.list(admin)).filteredOn(user -> user.id().equals(chief.getId())).singleElement()
+                    .extracting(AdminUserDto::superadmin).isEqualTo(true);
+            assertThat(repository.findById(chief.getId()).orElseThrow().getStatus()).isEqualTo(UserStatus.APPROVED);
+        } finally {
+            users.signedIn(viaGoogle, null); // their address as before, for the other tests
+        }
+    }
+
+    /**
+     * A superadmin whose status is stored as blocked (as one could be blocked before, by an admin, when they had last
+     * signed in with another address) is let back in by any sign-in of theirs, also with that other address.
+     */
+    @Test
+    void aSuperadminStoredAsBlockedIsLetBackInBySigningInAnyWay() {
+        Account viaGoogle = google("chief@example.com");
+        users.signedIn(viaGoogle, null);
+        AppUser chief = userOf(viaGoogle);
+        Account elsewhere = discord(unique("chief-other"), true);
+        users.signedIn(elsewhere, chief.getId());
+        try {
+            AppUser stored = repository.findById(chief.getId()).orElseThrow();
+            stored.setStatus(UserStatus.BLOCKED);
+            repository.save(stored);
+
+            assertThat(users.record(elsewhere, null).role()).isNotEqualTo(ServerRole.BLOCKED);
+            assertThat(repository.findById(chief.getId()).orElseThrow().getStatus()).isEqualTo(UserStatus.APPROVED);
+        } finally {
+            users.signedIn(viaGoogle, null); // their address and status as before, for the other tests
+        }
+    }
+
+    /**
+     * A sign-in records how many times its user had been blocked, read with the status that let it in; each block
+     * counts one more, and while the user is blocked no sign-in or login of theirs counts at all (see UserAccess).
+     */
+    @Test
+    void eachBlockCountsOneMore_andASignInRecordsHowManyThereHaveBeen() {
+        Account viaGoogle = google(unique("counted"));
+        assertThat(users.record(viaGoogle, null)).isEqualTo(new Users.Recorded(ServerRole.PENDING, 0));
+        UUID id = userOf(viaGoogle).getId();
+        Users.Actor admin = new Users.Actor(ServerRole.ADMIN, UUID.randomUUID());
+
+        users.update(admin, id, new UpdateUserRequest(UserStatus.BLOCKED, null, null));
+        assertThat(users.timesBlocked(List.of(id))).containsExactly(Map.entry(id, Users.NEVER_COUNTS));
+        assertThat(users.record(viaGoogle, null).role()).isEqualTo(ServerRole.BLOCKED);
+
+        users.update(admin, id, new UpdateUserRequest(UserStatus.APPROVED, null, null));
+        assertThat(users.timesBlocked(List.of(id))).containsExactly(Map.entry(id, 1));
+        assertThat(users.record(viaGoogle, null)).isEqualTo(new Users.Recorded(ServerRole.USER, 1));
+
+        users.update(admin, id, new UpdateUserRequest(UserStatus.BLOCKED, null, null));
+        users.update(admin, id, new UpdateUserRequest(UserStatus.PENDING, null, null));
+        assertThat(users.timesBlocked(List.of(id, UUID.randomUUID()))).containsExactly(Map.entry(id, 2));
+        assertThat(users.timesBlocked(List.of())).isEmpty();
     }
 
     @Test
