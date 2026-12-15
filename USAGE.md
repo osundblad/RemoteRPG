@@ -2169,8 +2169,10 @@ campaign. The players never see them.
   creatures of Monsterbok II, from Anka to Älva: an NPC whose abilities are rolled with the book's dice (where the book
   gives only a typical value, dice that average it) and whose hit points follow from FYS and STO. Its `forms/djur`
   folder has the 60 animals of Monster bok I's chapter Djur, from Liten apa to Stor val, made the same way (the book
-  gives them only typical values; INT stays the book's step); they have Total HP but no hit locations yet, and their
-  natural attacks add the sheet's damage bonus.
+  gives them only typical values; INT stays the book's step). Each hits on the hit location table of its body, which
+  comes along into a campaign: the apes on Humanoid, sharks, whales and seals on Fiskar och valar, the giant squid on
+  Bläckfiskar, and the others on the four-legged, winged, snake and spider tables, each location with its share of
+  the total and the book's natural armour; their natural attacks add the sheet's damage bonus.
 - A `.json` or `.json5` file is always read as a table first. When it is not clearly one (it does not parse but has
   `$[...]` or `${...}` tags, or it parses but has no `entries`), the upload asks whether it is a **Table** or a
   **Form** and says why, before anything is saved. When several files (or a ZIP) are uploaded, **Skip** leaves those

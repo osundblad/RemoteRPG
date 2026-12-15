@@ -9,6 +9,7 @@ description: |
   - Hemvist: B eller 5 · Vanlighet: Vanlig · Antal: Varierar
   - Förflyttning: L12 · Naturligt skydd: 2
   - Anfall: 1 Spark (1T4), 1 Bett (1T4), 1 Stångning (1T6)
+  - Träfftabellen Fyrbenta djur, varje kroppsdel sin andel av KP
   - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
 stats:
   STY: ${sty=2D6}
@@ -32,7 +33,37 @@ skills:
   Bett: 5
   Stångning: 12
 hp:
-  total: ${ceil(($fys+$sto)/2)}
+  table: Fyrbenta djur
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger bakben
+      hp: ${ceil($hp/4)}
+      ap: 2
+    2:
+      name: Vänster bakben
+      hp: ${ceil($hp/4)}
+      ap: 2
+    3:
+      name: Bakkropp
+      hp: ${ceil($hp/2)}
+      ap: 2
+    4:
+      name: Framkropp
+      hp: ${ceil($hp/2)}
+      ap: 2
+    5:
+      name: Höger framben
+      hp: ${ceil($hp/4)}
+      ap: 2
+    6:
+      name: Vänster framben
+      hp: ${ceil($hp/4)}
+      ap: 2
+    7:
+      name: Huvud
+      hp: ${ceil($hp/3)}
+      ap: 2
 weapons:
   Spark: { damage: "1T4{skadebonus}", skill: Spark, type: melee }
   Bett: { damage: "1T4{skadebonus}", skill: Bett, type: melee }

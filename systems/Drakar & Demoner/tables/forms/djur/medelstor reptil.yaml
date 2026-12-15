@@ -8,6 +8,7 @@ description: |
   - Förflyttning: L6 · Naturligt skydd: 3
   - Anfall: 1 Bett (1T6), 2 Klor (1T4)
   - Många reptiler, framför allt de mindre, har gift som kan verka på flera olika sätt
+  - Träfftabellen Fyrbenta djur med lång svans, varje kroppsdel sin andel av KP
   - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
 stats:
   STY: ${sty=2D6}
@@ -30,7 +31,41 @@ skills:
   Bett: 10
   Klor: 6
 hp:
-  total: ${ceil(($fys+$sto)/2)}
+  table: Fyrbenta djur med lång svans
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Svans
+      hp: ${ceil($hp/5)}
+      ap: 3
+    2:
+      name: Höger bakben
+      hp: ${ceil($hp/4)}
+      ap: 3
+    3:
+      name: Vänster bakben
+      hp: ${ceil($hp/4)}
+      ap: 3
+    4:
+      name: Bakkropp
+      hp: ${ceil($hp/2)}
+      ap: 3
+    5:
+      name: Framkropp
+      hp: ${ceil($hp/2)}
+      ap: 3
+    6:
+      name: Höger framben
+      hp: ${ceil($hp/4)}
+      ap: 3
+    7:
+      name: Vänster framben
+      hp: ${ceil($hp/4)}
+      ap: 3
+    8:
+      name: Huvud
+      hp: ${ceil($hp/3)}
+      ap: 3
 weapons:
   Bett: { damage: "1T6{skadebonus}", skill: Bett, type: melee }
   Klor: { damage: "1T4{skadebonus}", skill: Klor, type: melee }

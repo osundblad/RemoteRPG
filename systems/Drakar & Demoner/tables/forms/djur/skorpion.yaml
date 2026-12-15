@@ -9,6 +9,7 @@ description: |
   - Förflyttning: L2 · Naturligt skydd: Inget
   - Anfall: 1 Sting (gift)
   - Giftgadden ger ett dödligt gift om den träffar en oskyddad kroppsdel; giftet har STY 2T8 beroende på art
+  - Träfftabellen Spindlar (svansen med giftgadden räknas till bakkroppen), varje kroppsdel sin andel av KP
   - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
 stats:
   STY: ${sty=1}
@@ -30,6 +31,52 @@ skills:
   # Vapen
   Sting: 18
 hp:
-  total: ${ceil(($fys+$sto)/2)}
+  table: Spindlar
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger bakbakben
+      hp: ${ceil($hp/6)}
+      ap:
+    2:
+      name: Vänster bakbakben
+      hp: ${ceil($hp/6)}
+      ap:
+    3:
+      name: Höger bakben
+      hp: ${ceil($hp/6)}
+      ap:
+    4:
+      name: Vänster bakben
+      hp: ${ceil($hp/6)}
+      ap:
+    5:
+      name: Höger framben
+      hp: ${ceil($hp/6)}
+      ap:
+    6:
+      name: Vänster framben
+      hp: ${ceil($hp/6)}
+      ap:
+    7:
+      name: Höger framframben
+      hp: ${ceil($hp/6)}
+      ap:
+    8:
+      name: Vänster framframben
+      hp: ${ceil($hp/6)}
+      ap:
+    9:
+      name: Bakkropp
+      hp: ${ceil($hp/2)}
+      ap:
+    10:
+      name: Framkropp
+      hp: ${ceil($hp/3)}
+      ap:
+    11:
+      name: Huvud
+      hp: ${ceil($hp/4)}
+      ap:
 weapons:
   Sting: { damage: Gift, skill: Sting, type: melee }

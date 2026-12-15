@@ -25,7 +25,37 @@ import bodyKentaurer from '../../../../src/test/resources/data/Drakar & Demoner/
 import bodySerpenter from '../../../../src/test/resources/data/Drakar & Demoner/tables/forms/Serpenter.yaml' with {
   loader: 'text',
 };
+import bodyFiskarOchValar from '../../../../src/test/resources/data/Drakar & Demoner/tables/forms/Fiskar och valar.yaml' with {
+  loader: 'text',
+};
+import bodyBlackfiskar from '../../../../src/test/resources/data/Drakar & Demoner/tables/forms/Bläckfiskar.yaml' with {
+  loader: 'text',
+};
 import kentaurForm from '../../../../src/test/resources/data/Drakar & Demoner/tables/forms/kentaur.yaml' with {
+  loader: 'text',
+};
+import vargForm from '../../../../src/test/resources/data/Drakar & Demoner/tables/forms/djur/varg.yaml' with {
+  loader: 'text',
+};
+import storKattForm from '../../../../src/test/resources/data/Drakar & Demoner/tables/forms/djur/stor katt.yaml' with {
+  loader: 'text',
+};
+import storRovfagelForm from '../../../../src/test/resources/data/Drakar & Demoner/tables/forms/djur/stor rovfågel.yaml' with {
+  loader: 'text',
+};
+import storOrmForm from '../../../../src/test/resources/data/Drakar & Demoner/tables/forms/djur/stor orm.yaml' with {
+  loader: 'text',
+};
+import skorpionForm from '../../../../src/test/resources/data/Drakar & Demoner/tables/forms/djur/skorpion.yaml' with {
+  loader: 'text',
+};
+import storHajForm from '../../../../src/test/resources/data/Drakar & Demoner/tables/forms/djur/stor haj.yaml' with {
+  loader: 'text',
+};
+import storSalForm from '../../../../src/test/resources/data/Drakar & Demoner/tables/forms/djur/stor säl.yaml' with {
+  loader: 'text',
+};
+import jatteblackfiskForm from '../../../../src/test/resources/data/Drakar & Demoner/tables/forms/djur/jättebläckfisk.yaml' with {
   loader: 'text',
 };
 import serpentForm from '../../../../src/test/resources/data/Drakar & Demoner/tables/forms/serpent.yaml' with {
@@ -62,14 +92,27 @@ const BODIES: [string, string][] = [
   ['Insekter.yaml', bodyInsekter],
   ['Kentaurer.yaml', bodyKentaurer],
   ['Serpenter.yaml', bodySerpenter],
+  ['Fiskar och valar.yaml', bodyFiskarOchValar],
+  ['Bläckfiskar.yaml', bodyBlackfiskar],
 ];
 
-/** The bundled creatures that name a hit location table, by their file. */
+/**
+ * The bundled creatures that name a hit location table, by their file: one animal of Monster bok I for each table
+ * the animals hit on but the humanoid one (GeneratorTests checks them all).
+ */
 const CREATURES: [string, string][] = [
   ['tables/forms/kentaur.yaml', kentaurForm],
   ['tables/forms/serpent.yaml', serpentForm],
   ['tables/forms/krokodil.yaml', krokodilForm],
   ['monsters/krokodil.yaml', krokodilMonster],
+  ['tables/forms/djur/varg.yaml', vargForm],
+  ['tables/forms/djur/stor katt.yaml', storKattForm],
+  ['tables/forms/djur/stor rovfågel.yaml', storRovfagelForm],
+  ['tables/forms/djur/stor orm.yaml', storOrmForm],
+  ['tables/forms/djur/skorpion.yaml', skorpionForm],
+  ['tables/forms/djur/stor haj.yaml', storHajForm],
+  ['tables/forms/djur/stor säl.yaml', storSalForm],
+  ['tables/forms/djur/jättebläckfisk.yaml', jatteblackfiskForm],
 ];
 
 function read(text: string): HitLocationTable {

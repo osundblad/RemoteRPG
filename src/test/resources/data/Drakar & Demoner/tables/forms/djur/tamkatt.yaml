@@ -10,6 +10,7 @@ description: |
   - Anfall: 2 Klor (1T2)
   - Jagande köttätare; alla utom geparden kan dra in klorna och alla utom tigern avskyr vatten
   - De flesta är mycket duktiga klättrare och lever i träden
+  - Träfftabellen Fyrbenta djur med lång svans, varje kroppsdel sin andel av KP
   - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
 stats:
   STY: ${sty=1D3}
@@ -33,6 +34,40 @@ skills:
   # Övrigt
   Klättra: 18
 hp:
-  total: ${ceil(($fys+$sto)/2)}
+  table: Fyrbenta djur med lång svans
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Svans
+      hp: ${ceil($hp/5)}
+      ap:
+    2:
+      name: Höger bakben
+      hp: ${ceil($hp/4)}
+      ap:
+    3:
+      name: Vänster bakben
+      hp: ${ceil($hp/4)}
+      ap:
+    4:
+      name: Bakkropp
+      hp: ${ceil($hp/2)}
+      ap:
+    5:
+      name: Framkropp
+      hp: ${ceil($hp/2)}
+      ap:
+    6:
+      name: Höger framben
+      hp: ${ceil($hp/4)}
+      ap:
+    7:
+      name: Vänster framben
+      hp: ${ceil($hp/4)}
+      ap:
+    8:
+      name: Huvud
+      hp: ${ceil($hp/3)}
+      ap:
 weapons:
   Klor: { damage: "1T2{skadebonus}", skill: Klor, type: melee }

@@ -13,6 +13,7 @@ description: |
   - Offret kommer loss genom att övervinna björnens STY med sin egen på Motståndstabellen; anfalls björnen av någon annan är det 25 % chans att den släpper offret och angriper den nya fienden
   - Ingen skillnad på hannar och honor; björnungar har halverad STY och STO
   - Allätare utom pandor; isbjörnar äter mest fisk och säl, brunbjörnar mest växter, grisslybjörnar nästan bara fisk
+  - Träfftabellen Fyrbenta djur, varje kroppsdel sin andel av KP
   - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
 stats:
   STY: ${sty=4D6+21}
@@ -39,7 +40,37 @@ skills:
   Simma: 10
   Spåra: 16
 hp:
-  total: ${ceil(($fys+$sto)/2)}
+  table: Fyrbenta djur
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger bakben
+      hp: ${ceil($hp/4)}
+      ap: 4
+    2:
+      name: Vänster bakben
+      hp: ${ceil($hp/4)}
+      ap: 4
+    3:
+      name: Bakkropp
+      hp: ${ceil($hp/2)}
+      ap: 4
+    4:
+      name: Framkropp
+      hp: ${ceil($hp/2)}
+      ap: 4
+    5:
+      name: Höger framben
+      hp: ${ceil($hp/4)}
+      ap: 4
+    6:
+      name: Vänster framben
+      hp: ${ceil($hp/4)}
+      ap: 4
+    7:
+      name: Huvud
+      hp: ${ceil($hp/3)}
+      ap: 4
 weapons:
   Bett: { damage: "1T8{skadebonus}", skill: Bett, type: melee }
   Klor: { damage: "1T6{skadebonus}", skill: Klor, type: melee }

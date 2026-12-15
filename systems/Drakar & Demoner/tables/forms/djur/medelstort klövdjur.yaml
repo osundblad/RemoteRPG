@@ -9,6 +9,7 @@ description: |
   - Förflyttning: L14 · Naturligt skydd: 2
   - Anfall: 1 Bett (1T4), 1 Stångning (1T6), 1 Spark (1T6)
   - Partåiga hovdjur; även svin, getter och flodhästar hör hit
+  - Träfftabellen Fyrbenta djur, varje kroppsdel sin andel av KP
   - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
 stats:
   STY: ${sty=3D6+6}
@@ -32,7 +33,37 @@ skills:
   Stångning: 6
   Spark: 6
 hp:
-  total: ${ceil(($fys+$sto)/2)}
+  table: Fyrbenta djur
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger bakben
+      hp: ${ceil($hp/4)}
+      ap: 2
+    2:
+      name: Vänster bakben
+      hp: ${ceil($hp/4)}
+      ap: 2
+    3:
+      name: Bakkropp
+      hp: ${ceil($hp/2)}
+      ap: 2
+    4:
+      name: Framkropp
+      hp: ${ceil($hp/2)}
+      ap: 2
+    5:
+      name: Höger framben
+      hp: ${ceil($hp/4)}
+      ap: 2
+    6:
+      name: Vänster framben
+      hp: ${ceil($hp/4)}
+      ap: 2
+    7:
+      name: Huvud
+      hp: ${ceil($hp/3)}
+      ap: 2
 weapons:
   Bett: { damage: "1T4{skadebonus}", skill: Bett, type: melee }
   Stångning: { damage: "1T6{skadebonus}", skill: Stångning, type: melee }
