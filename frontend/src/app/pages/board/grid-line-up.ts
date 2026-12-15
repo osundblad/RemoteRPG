@@ -146,7 +146,7 @@ export class GridLineUp {
     }
     this.place(map.id, after);
     this.cancel();
-    this.notices.info(`The grid of ${map.name} lies on its picture's now (scale ${percent}%).`, {
+    this.notices.info(`${map.name}'s picture is lined up with the grid now (scale ${percent}%).`, {
       label: 'Undo',
       run: () => this.place(map.id, before),
     });

@@ -53,7 +53,7 @@ describe('GridLineUp', () => {
 
     const [told] = notices.notices();
     expect([told.text, told.action?.label]).toEqual([
-      "The grid of Cave lies on its picture's now (scale 140%).",
+      "Cave's picture is lined up with the grid now (scale 140%).",
       'Undo',
     ]);
     notices.act(told.id);
