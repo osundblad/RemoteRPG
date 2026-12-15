@@ -19,6 +19,7 @@ import { ConfirmDialog } from '../board/confirm-dialog';
 import {
   displayTableName,
   isFormName,
+  isHitLocationsForm,
   isTableName,
   toFormName,
   toTableName,
@@ -52,6 +53,11 @@ import { GeneratorApiService } from '../core/generator-api.service';
 import { Icon } from '../ui/icon';
 import { HasUnsavedChanges, UnsavedDrafts } from '../ui/unsaved-drafts';
 import { GeneratorFormEditor } from './generator-form-editor';
+import { HitLocationFormEditor } from './hit-location-form-editor';
+import { hitLocationFormText, hitLocationTableFromYaml } from '../core/hit-location-yaml';
+import { MAX_HIT_LOCATION_NAME } from '../core/hit-table-checks';
+import { onlyRoll } from '../core/hit-tables';
+import { freeSpot } from '../core/hit-figure';
 import { GeneratorProjectHeader } from './generator-project-header';
 import { GeneratorRollPanel } from './generator-roll-panel';
 import { GeneratorTableEditor } from './generator-table-editor';
@@ -68,6 +74,12 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
   { id: 'design', label: 'Design' },
   { id: 'raw', label: 'Raw' },
 ];
+
+/** The name of the hit location table a form's text holds, trimmed; empty when it holds none. */
+function tableNameIn(text: string): string {
+  const read = hitLocationTableFromYaml(text);
+  return read.ok ? read.table.name.trim() : '';
+}
 
 /**
  * GM: one random table project. Its name and description in the header ({@link GeneratorProjectHeader}); the tables
@@ -86,6 +98,7 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
     Tabs,
     ConfirmDialog,
     GeneratorFormEditor,
+    HitLocationFormEditor,
     GeneratorProjectHeader,
     GeneratorRollPanel,
     GeneratorTableEditor,
@@ -262,7 +275,9 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
             <div class="list-heading">
               <h2 id="forms-heading">
                 Forms
-                <span class="count">· {{ countText(foundForms().length, forms().length) }}</span>
+                <span class="count"
+                  >· {{ countText(foundPlainForms().length, plainForms().length) }}</span
+                >
               </h2>
               @if (mine()) {
                 <button
@@ -296,7 +311,7 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
               }
             }
             <ul class="plain-list" aria-label="Forms">
-              @for (found of foundForms(); track found.item.name) {
+              @for (found of foundPlainForms(); track found.item.name) {
                 @let item = found.item;
                 <li>
                   <button
@@ -336,13 +351,79 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
               }
             </ul>
           </section>
+
+          @if (mine() || bodies().length) {
+            <section class="list" aria-labelledby="bodies-heading">
+              <div class="list-heading">
+                <h2 id="bodies-heading">
+                  Hit location tables
+                  <span class="count"
+                    >· {{ countText(foundBodies().length, bodies().length) }}</span
+                  >
+                </h2>
+                @if (mine()) {
+                  <button
+                    type="button"
+                    class="small with-icon"
+                    title="Add a hit location table, for campaigns to copy to their Hit points"
+                    [attr.aria-expanded]="adding() === 'body'"
+                    (click)="startAdding('body')"
+                  >
+                    <app-icon name="plus" [size]="14" />
+                    New
+                  </button>
+                }
+              </div>
+              @if (adding() === 'body') {
+                <form class="new-table" (submit)="createBody($event)">
+                  <input
+                    #newName
+                    type="text"
+                    aria-label="New hit location table name"
+                    placeholder="Table name"
+                    [maxLength]="maxBodyName"
+                    [value]="newBody()"
+                    (input)="newBody.set(valueOf($event))"
+                    (keydown.escape)="stopAdding($event)"
+                  />
+                  <button type="submit" class="small" [disabled]="!newBody().trim()">Add</button>
+                </form>
+              }
+              <ul class="plain-list" aria-label="Hit location tables">
+                @for (found of foundBodies(); track found.item.name) {
+                  @let item = found.item;
+                  <li>
+                    <button
+                      type="button"
+                      class="table-button ellipsis"
+                      [title]="item.name"
+                      [class.active]="item.name === selected()"
+                      [attr.aria-current]="item.name === selected() ? 'true' : null"
+                      (click)="select(item.name)"
+                    >
+                      {{ bodyName(item.name) }}
+                      @if (found.line) {
+                        <span class="found">{{ found.line }}</span>
+                      }
+                    </button>
+                  </li>
+                } @empty {
+                  <li class="empty">
+                    {{
+                      searching() ? 'No hit location table matches.' : 'No hit location tables yet.'
+                    }}
+                  </li>
+                }
+              </ul>
+            </section>
+          }
         </div>
       </aside>
 
       <section
         class="editor"
         [class.raw]="!!draft() && tableTab() === 'raw'"
-        [attr.aria-label]="formOpen() ? 'Form' : 'Table'"
+        [attr.aria-label]="bodyOpen() ? 'Hit location table' : formOpen() ? 'Form' : 'Table'"
       >
         @if (draft() || formDraft() !== null) {
           @if (draft()) {
@@ -356,7 +437,7 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
             />
           }
           <div class="editor-actions">
-            @if (formOpen() && mine()) {
+            @if (formOpen() && !bodyOpen() && mine()) {
               <input
                 type="text"
                 class="form-name"
@@ -370,8 +451,8 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
               <button
                 type="button"
                 class="small with-icon"
-                [disabled]="!dirty() || saving() || !!rawError()"
-                [title]="rawError() ? 'Fix the JSON first' : 'Save the changes'"
+                [disabled]="!dirty() || saving() || !!rawError() || !!bodyProblem()"
+                [title]="rawError() ? 'Fix the JSON first' : (bodyProblem() ?? 'Save the changes')"
                 (click)="save()"
               >
                 <app-icon name="save" [size]="14" />
@@ -395,7 +476,13 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
             <button
               type="button"
               class="small with-icon"
-              [title]="formOpen() ? 'Download this form' : 'Download this table as a table file'"
+              [title]="
+                bodyOpen()
+                  ? 'Download this hit location table, for a campaign to upload to its Hit points'
+                  : formOpen()
+                    ? 'Download this form'
+                    : 'Download this table as a table file'
+              "
               (click)="downloadTable()"
             >
               <app-icon name="export" [size]="14" />
@@ -406,9 +493,19 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
                 type="button"
                 class="trash"
                 [attr.aria-label]="
-                  (formOpen() ? 'Delete form ' : 'Delete table ') + shownSelected()
+                  (bodyOpen()
+                    ? 'Delete hit location table '
+                    : formOpen()
+                      ? 'Delete form '
+                      : 'Delete table ') + shownSelected()
                 "
-                [title]="formOpen() ? 'Delete the form' : 'Delete the table'"
+                [title]="
+                  bodyOpen()
+                    ? 'Delete the hit location table'
+                    : formOpen()
+                      ? 'Delete the form'
+                      : 'Delete the table'
+                "
                 (click)="confirmDeleteTable.set(true)"
               >
                 <app-icon name="trash" [size]="16" />
@@ -454,6 +551,12 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
                 />
               }
             </div>
+          } @else if (bodyOpen()) {
+            <app-hit-location-form-editor
+              [text]="formDraft() ?? ''"
+              [readOnly]="!mine()"
+              (changed)="setBodyText($event)"
+            />
           } @else {
             <app-generator-form-editor
               [text]="formDraft() ?? ''"
@@ -491,7 +594,7 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
         <app-generator-roll-panel
           [projectId]="projectId"
           [tables]="tables()"
-          [forms]="forms()"
+          [forms]="plainForms()"
           [dirty]="dirty()"
           [(rollTable)]="rollTable"
         />
@@ -734,6 +837,16 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
   protected readonly formDraft = signal<string | null>(null);
   protected readonly formNameDraft = signal('');
   protected readonly formOpen = computed(() => this.savedForm() !== null);
+  /** Whether the open form holds a hit location table, as its draft says (its first line may be typed away). */
+  protected readonly bodyOpen = computed(() => {
+    const form = this.savedForm();
+    return !!form && isHitLocationsForm(form.name, this.formDraft() ?? '');
+  });
+  /** Why the open hit location table cannot be saved, as its editor finds; null when it can, or is none. */
+  protected readonly bodyProblem = computed(() =>
+    this.bodyOpen() ? (this.bodyEditor()?.problem() ?? null) : null,
+  );
+  private readonly bodyEditor = viewChild(HitLocationFormEditor);
   protected readonly loadingTable = signal(false);
   protected readonly saving = signal(false);
   protected readonly saveError = signal<string | null>(null);
@@ -787,6 +900,12 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
   protected readonly uploading = signal(false);
 
   protected readonly formNames = computed(() => this.forms().map((f) => f.name));
+  /** The forms that hold a hit location table rather than text to fill in, listed on their own. */
+  protected readonly bodies = computed(() => this.forms().filter((f) => this.isBody(f.name)));
+  /** The other forms, which are filled in. */
+  protected readonly plainForms = computed(() => this.forms().filter((f) => !this.isBody(f.name)));
+  protected readonly newBody = signal('');
+  protected readonly maxBodyName = MAX_HIT_LOCATION_NAME;
 
   /** What the search field holds: the lists show what {@link search} finds for it. */
   protected readonly query = signal('');
@@ -842,6 +961,12 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
       { operators: true },
     ),
   );
+  protected readonly foundPlainForms = computed(() =>
+    this.foundForms().filter((found) => !this.isBody(found.item.name)),
+  );
+  protected readonly foundBodies = computed(() =>
+    this.foundForms().filter((found) => this.isBody(found.item.name)),
+  );
   /** Whether the search finds neither a table nor a form. */
   protected readonly nothingFound = computed(
     () => this.searching() && !this.foundTables().length && !this.foundForms().length,
@@ -868,7 +993,7 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
     return this.rawError() ? 'Fix the JSON first' : null;
   });
   /** Which name field is open under its heading, to add a table or a form; null: neither. */
-  protected readonly adding = signal<'table' | 'form' | null>(null);
+  protected readonly adding = signal<'table' | 'form' | 'body' | null>(null);
   private readonly newName = viewChild<ElementRef<HTMLInputElement>>('newName');
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
@@ -967,13 +1092,39 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
    * Opens the name field under the heading to add a table or a form, with the name given (what was searched for, when
    * nothing was found); the button again closes it.
    */
-  protected startAdding(kind: 'table' | 'form', name = ''): void {
+  protected startAdding(kind: 'table' | 'form' | 'body', name = ''): void {
     if (this.adding() === kind && !name) {
       this.adding.set(null);
       return;
     }
-    (kind === 'table' ? this.newTable : this.newForm).set(name.trim());
+    ({ table: this.newTable, form: this.newForm, body: this.newBody })[kind].set(name.trim());
     this.adding.set(kind);
+  }
+
+  /** Whether the form of this name holds a hit location table, by its text as the lists read it. */
+  private isBody(name: string): boolean {
+    return isHitLocationsForm(name, this.formTexts().get(name) ?? '');
+  }
+
+  /**
+   * A hit location table's name in the list: the table's, which campaigns copy it by, as its text gives it; else its
+   * form's without the extension (usually the same, but a form's name cannot differ from another's only in case).
+   */
+  protected bodyName(name: string): string {
+    return tableNameIn(this.formTexts().get(name) ?? '') || formLabel(name);
+  }
+
+  /**
+   * The open hit location table's text, as Design or Text gives it. Renaming the table renames its form after it, so
+   * the two keep one name; other changes leave the form's name as it is.
+   */
+  protected setBodyText(text: string): void {
+    const before = tableNameIn(this.formDraft() ?? '');
+    this.formDraft.set(text);
+    const name = tableNameIn(text);
+    if (name && name !== before) {
+      this.formNameDraft.set(toFormName(`${name}.yaml`));
+    }
   }
 
   /** Escape in a name field: closes it without adding. */
@@ -1153,6 +1304,44 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
       }
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  /**
+   * Adds a hit location table as a form named after it: without locations on a D20, with Total HP in the corner, as
+   * a campaign's new table starts.
+   */
+  protected async createBody(event: Event): Promise<void> {
+    event.preventDefault();
+    const name = this.newBody().trim().slice(0, MAX_HIT_LOCATION_NAME);
+    if (!name) {
+      return;
+    }
+    if (this.dirty()) {
+      this.error.set('Save or revert the changes to the open one first.');
+      return;
+    }
+    this.error.set(null);
+    const content = hitLocationFormText({
+      id: null,
+      name,
+      rolls: onlyRoll(20),
+      locations: [],
+      totalBox: freeSpot(2, 2, []),
+      rollBox: null,
+    });
+    try {
+      const created = await firstValueFrom(
+        this.api.createForm(this.projectId, toFormName(`${name}.yaml`), content),
+      );
+      this.newBody.set('');
+      this.adding.set(null);
+      this.query.set('');
+      await this.loadTables();
+      this.showForm(created, true);
+      this.revealSelected();
+    } catch (e) {
+      this.error.set(errorText(e, 'Could not add the hit location table.'));
     }
   }
 

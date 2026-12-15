@@ -1,5 +1,5 @@
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
-import { AddedToMap, AddToMap, MadeText } from '../../board/add-to-map';
+import { Adding, AddedToMap, AddToMap, MadeText } from '../../board/add-to-map';
 import { Spot } from '../../board/free-spots';
 import { PlacementKind } from '../../board/placement-areas';
 import { BoardStore } from '../../core/board.store';
@@ -133,10 +133,17 @@ export class BoardPlacing {
     this.placed = { id, counts, name };
   }
 
-  /** Adds what forms of table projects made to the shown map; null while there is none. */
-  addMade(texts: readonly MadeText[]): AddedToMap | null {
-    const added = this.adder.add(texts);
-    added?.placed.forEach(({ kind, names, spots }) => this.announce(kind, names, spots));
-    return added;
+  /**
+   * Adds what forms of table projects made to the shown map, with the hit location tables the NPCs name that the
+   * campaign lacks (see {@link AddToMap.addBringing}; {@code projectId}: the project they were rolled from); null while
+   * there is no map.
+   */
+  addMade(texts: readonly MadeText[], projectId?: string): Adding {
+    const announce = (added: AddedToMap | null) => {
+      added?.placed.forEach(({ kind, names, spots }) => this.announce(kind, names, spots));
+      return added;
+    };
+    const adding = this.adder.addBringing(texts, projectId);
+    return adding instanceof Promise ? adding.then(announce) : announce(adding);
   }
 }

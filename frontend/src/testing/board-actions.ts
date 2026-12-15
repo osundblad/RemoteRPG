@@ -127,7 +127,7 @@ export function boardActionsDouble(): BoardActionsDouble {
       selectedObjectIds.set(new Set([...(add ? selectedObjectIds() : []), ...ids])),
     ),
     centerObject: vi.fn(),
-    addMade: vi.fn(() => null),
+    addMade: vi.fn(async () => null),
     addObject: vi.fn(done),
     importObjects: vi.fn(done),
     updateObject: vi.fn(),

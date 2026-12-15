@@ -21,6 +21,8 @@ import { NO_TIME } from '../core/game-time';
 import { STATE_ICONS } from '../ui/icons';
 import { UnsavedDrafts } from '../ui/unsaved-drafts';
 import { NoticeService } from '../ui/notices';
+import { CreatureLibrary } from '../core/creature-library';
+import { keptAs, keptText, tablesInUse, TablesInUse } from '../core/kept-hit-tables';
 
 /** "a", "a and b", "a, b and c". */
 function listed(items: readonly string[]): string {
@@ -95,11 +97,18 @@ export class CampaignSettingsFile {
   private readonly drafts = inject(UnsavedDrafts, { optional: true });
 
   protected readonly board = computed(() => this.store.board());
-  /** The read file waiting for the GM to confirm the replacement. */
-  protected readonly pending = signal<(CampaignSettings & { fileName: string }) | null>(null);
+  /**
+   * The read file waiting for the GM to confirm the replacement, with the campaign's hit location tables it leaves out
+   * that are kept as they are in use.
+   */
+  protected readonly pending = signal<
+    (CampaignSettings & { fileName: string; inUse: TablesInUse }) | null
+  >(null);
   protected readonly saving = signal(false);
   /** What a replacement did, or why a file could not be read, written or taken, told in a notice. */
   private readonly notices = inject(NoticeService);
+  /** The campaign's creatures, whose forms may name hit location tables the file leaves out. */
+  private readonly library = inject(CreatureLibrary);
 
   protected readonly pendingMessage = computed(() => {
     const p = this.pending();
@@ -107,6 +116,14 @@ export class CampaignSettingsFile {
       return '';
     }
     const left = p.ignored.length ? ` Left out of the file: ${p.ignored.join(', ')}.` : '';
+    const kept = p.inUse.kept.length
+      ? p.inUse.kept.length === 1
+        ? ` The hit location table ${keptText(p.inUse.kept[0])} is kept, as it is in use.`
+        : ` The hit location tables ${listed(p.inUse.kept.map(keptText))} are kept, as they are in use.`
+      : '';
+    const full = p.inUse.full.length
+      ? ` ${listed(p.inUse.full.map(keptText))} ${p.inUse.full.length === 1 ? 'goes' : 'go'} all the same: the campaign may have 12 hit location tables.`
+      : '';
     // The sections below start again from what is saved once it is replaced.
     const unsaved = this.drafts?.any()
       ? ' Unsaved changes in the sections below are discarded.'
@@ -114,7 +131,7 @@ export class CampaignSettingsFile {
     return (
       `The stats, skills, resources, rests, PC/NPC states, hit points, initiative, tests, distances, lengths of time, gear, weapons and sheet layout are replaced by those in ${p.fileName}. ` +
       `Stats and hit locations not in it are taken off every sheet, and states not in it off every PC and NPC; ` +
-      `sheets keep their values in skills not in it, and their gear and weapons.${left}${unsaved}`
+      `sheets keep their values in skills not in it, and their gear and weapons.${kept}${full}${left}${unsaved}`
     );
   });
 
@@ -169,7 +186,25 @@ export class CampaignSettingsFile {
       this.notices.error(`Not a settings file: ${read.problems.join(' ')}`);
       return;
     }
-    this.pending.set({ fileName: file.name, ...read });
+    this.pending.set({ fileName: file.name, ...read, inUse: await this.inUse(read.hitPoints) });
+  }
+
+  /**
+   * The campaign's hit location tables the file leaves out that PCs, NPCs or campaign creatures use (see
+   * {@link tablesInUse}); none when the sheets and creatures cannot be read.
+   */
+  private async inUse(hitPoints: CampaignSettings['hitPoints']): Promise<TablesInUse> {
+    const board = this.store.board();
+    if (!board) {
+      return { kept: [], full: [] };
+    }
+    await this.store
+      .ensureSheets(board.maps.flatMap((m) => m.tokens.map((t) => t.id)))
+      .catch(() => undefined);
+    const creatures = this.library.loaded()
+      ? this.library.creatures()
+      : await this.library.load().catch(() => []);
+    return tablesInUse(hitPoints.tables, board.hitPoints, this.store.sheets(), creatures);
   }
 
   /**
@@ -185,7 +220,18 @@ export class CampaignSettingsFile {
     if (!p || !board) {
       return;
     }
-    const matched = matchedToCampaign(p.stats, p.skills, p.states, p.hitPoints, board);
+    const read = matchedToCampaign(p.stats, p.skills, p.states, p.hitPoints, board);
+    // The tables in use the file leaves out, after its own, so that its first stays the campaign's first.
+    const matched = {
+      ...read,
+      hitPoints: {
+        ...read.hitPoints,
+        tables: [
+          ...read.hitPoints.tables,
+          ...p.inUse.kept.map((k) => keptAs(k.table, read.hitPoints)),
+        ],
+      },
+    };
     this.saving.set(true);
     const replaced: string[] = [];
     try {
@@ -235,12 +281,15 @@ export class CampaignSettingsFile {
         layout: p.sheetLayout,
         panelLayout: p.sheetPanelLayout,
       });
+      const kept = p.inUse.kept.length
+        ? `; kept the hit location table${p.inUse.kept.length === 1 ? '' : 's'} ${listed(p.inUse.kept.map((k) => k.table.name.trim()))}, as in use`
+        : '';
       if (p.ignored.length) {
         this.notices.warning(
-          `Replaced the campaign settings with ${p.fileName}; left out: ${p.ignored.join(', ')}.`,
+          `Replaced the campaign settings with ${p.fileName}${kept}; left out: ${p.ignored.join(', ')}.`,
         );
       } else {
-        this.notices.success(`Replaced the campaign settings with ${p.fileName}.`);
+        this.notices.success(`Replaced the campaign settings with ${p.fileName}${kept}.`);
       }
     } catch (e) {
       const why = errorText(e, 'Could not replace the settings.');

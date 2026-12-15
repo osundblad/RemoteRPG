@@ -10,6 +10,12 @@ import {
 /** The name of the table a new campaign gets, and that of the only table of files from before there were more. */
 export const DEFAULT_TABLE_NAME = 'Humanoid';
 
+/**
+ * What the first line of a hit location table's file says it is ({@code type: Hit locations}): a form of a table
+ * project that holds such a table, for campaigns to copy, and the file a table's Download gives.
+ */
+export const HIT_LOCATIONS_TYPE = 'Hit locations';
+
 /** The table a sheet uses: the one it names, else the campaign's first; null when the campaign has none. */
 export function tableOf(
   hitPoints: HitPoints | null | undefined,

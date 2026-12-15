@@ -3,7 +3,7 @@ import { BoardStore } from '../core/board.store';
 import { filledFileName, madeKind } from '../core/generator';
 import { FilledForm } from '../core/generator-models';
 import { PendingNewOnMap } from '../core/pending-new-on-map';
-import { AddedToMap, addedText, addProblemText, MadeText, nameFromForm } from './add-to-map';
+import { Adding, addedText, addProblemText, MadeText, nameFromForm } from './add-to-map';
 
 /** What was said last about what was made: it was added, or could not be; a problem is shown as one. */
 interface MadeNote {
@@ -110,8 +110,11 @@ export class MadeOnMap {
 
   /** The filled-in forms, of which those that make a PC, NPC or object can be added. */
   readonly filled = input.required<readonly FilledForm[]>();
-  /** Adds what was made to the map shown; null while there is none. */
-  readonly add = input.required<(made: readonly MadeText[]) => AddedToMap | null>();
+  /**
+   * Adds what was made to the map shown; null while there is none. It may first copy hit location tables the NPCs name
+   * into the campaign, and then says so when done.
+   */
+  readonly add = input.required<(made: readonly MadeText[]) => Adding>();
   /** Whether the forms' texts are shown here too, folded. */
   readonly texts = input(false);
   /** Whether what the server refuses is told here too, in place of what was added, as on a page of tables. */
@@ -162,12 +165,13 @@ export class MadeOnMap {
     }
   }
 
-  protected addToMap(): void {
+  protected async addToMap(): Promise<void> {
     this.errorAtAdd.set(this.store.latestError()); // what comes now is about this
     const made = this.made();
-    const added = this.add()(
+    const adding = this.add()(
       made.map(({ kind, text, fallbackName }) => ({ kind, text, fallbackName })),
     );
+    const added = adding instanceof Promise ? await adding : adding;
     if (!added) {
       return;
     }

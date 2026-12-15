@@ -52,6 +52,26 @@ describe('MadeOnMap', () => {
     return { fixture, root, store, add: addOrNot, opened, button, click, said };
   }
 
+  it('says what was added once it is, when it first copies the hit location tables the NPCs name', async () => {
+    const { fixture, root, said, click } = render([orc]);
+    let done!: (added: AddedToMap) => void;
+    fixture.componentRef.setInput(
+      'add',
+      () => new Promise<AddedToMap>((resolve) => (done = resolve)),
+    );
+    fixture.detectChanges();
+    click('Add to Map');
+    expect(root.querySelector('p')).toBeNull();
+
+    done({ ...added(['Orc']), tables: ['with the hit location table Orcs (from Monsters)'] });
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    expect(said('status')).toEqual([
+      'Added Orc to Town, with the hit location table Orcs (from Monsters).',
+    ]);
+  });
+
   it('adds all that the forms make, named after their forms when they give no name', () => {
     const { add, button, click, said } = render([orc, note, wolf]);
     expect(button('New on Map...')).toBeUndefined();

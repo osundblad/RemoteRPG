@@ -7,10 +7,12 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardStore } from '../../testing/board-store';
+import { addingTables, bodyForm, hitPointsWith } from '../../testing/hit-location-bodies';
 import { campaignSettingsFromYaml } from '../core/campaign-settings-yaml';
 import { FORMULA_LOCK, hasDice } from '../core/creature-form';
 import { CreatureLibrary } from '../core/creature-library';
 import { CreatureSpread, npcForms, spreadOf } from '../core/creatures';
+import { libraryBodies } from '../core/library-bodies';
 import { readZipBytes } from '../core/gear-files';
 import {
   CampaignStat,
@@ -25,6 +27,7 @@ import { zip } from '../objects/zip-writer';
 import { STATE_ICONS } from '../ui/icons';
 import { NoticeService } from '../ui/notices';
 import { CampaignCreaturesEditor } from './campaign-creatures-editor';
+import { bundledBodies, DRAGONBANE_CREATURES, playsSystem } from './creatures/bundled-creatures';
 
 const stats: CampaignStat[] = [{ id: 's1', name: 'Strength', abbreviation: 'STR' }];
 const hitPoints: HitPoints = {
@@ -86,16 +89,40 @@ describe('CampaignCreaturesEditor', () => {
   ) {
     const stored = signal(creatures);
     const projects = signal(tables.projects ?? []);
-    const context = { stats: campaignStats, hitPoints: campaignHitPoints, fields: [] };
+    const board = signal({
+      sessionName: 'Dragons',
+      stats: campaignStats,
+      skills: [],
+      hitPoints: campaignHitPoints,
+      fields: [],
+      gear: [],
+      settings: {},
+      tablesProjectIds: (tables.projects ?? []).map((p) => p.id),
+    });
+    // As the library has them: the linked projects', then those of the bundled creatures of the system played.
+    const bodies = computed(() => [
+      ...libraryBodies(projects()),
+      ...(playsSystem(DRAGONBANE_CREATURES, campaignStats)
+        ? bundledBodies(DRAGONBANE_CREATURES)
+        : []),
+    ]);
+    const context = computed(() => ({
+      stats: campaignStats,
+      hitPoints: board().hitPoints,
+      fields: [],
+      bodies: bodies(),
+    }));
     const creatureRolls = tables.creatureRolls;
     let nextId = 0;
     const library = {
       creatures: stored,
       projects,
+      projectsLoaded: signal(true),
+      bodies,
       forms: computed(() => npcForms(projects())),
       loadProjects: vi.fn(async () => projects()),
       spread: (form: string) =>
-        hasDice(form) ? tables.spreads?.[form] : spreadOf([form], context),
+        hasDice(form) ? tables.spreads?.[form] : spreadOf([form], context()),
       measure: vi.fn(async () => undefined),
       rollForms: vi.fn(async (forms: string[], times: number) =>
         forms.map((form) =>
@@ -134,19 +161,13 @@ describe('CampaignCreaturesEditor', () => {
       }),
     };
     const uploadImage = vi.fn(async (file: File) => `img-${file.name}`);
+    const addHitLocationTables = addingTables(board);
     TestBed.configureTestingModule({
       providers: [
         ...provideBoardStore({
-          board: signal({
-            sessionName: 'Dragons',
-            stats: campaignStats,
-            skills: [],
-            hitPoints: campaignHitPoints,
-            fields: [],
-            gear: [],
-            settings: {},
-            tablesProjectIds: (tables.projects ?? []).map((p) => p.id),
-          }),
+          board,
+          isGm: signal(true),
+          addHitLocationTables,
           imageUrl: (id: string) => `/images/${id}`,
           uploadImage,
           listTokenImages: vi.fn(async () => []),
@@ -211,6 +232,8 @@ describe('CampaignCreaturesEditor', () => {
       fixture,
       root,
       library,
+      board,
+      addHitLocationTables,
       uploadImage,
       settle,
       button,
@@ -600,6 +623,41 @@ describe('CampaignCreaturesEditor', () => {
     );
   });
 
+  it("brings the crocodile's hit location table, which comes with the Drakar & Demoner monsters, in their save", async () => {
+    const read = campaignSettingsFromYaml(dragonbaneSettings, STATE_ICONS);
+    if (!read.ok) {
+      throw new Error(read.problems.join(' '));
+    }
+    expect(read.hitPoints.tables.map((t) => t.name)).toEqual(['Humanoid']);
+    const { button, settle, library, row, addHitLocationTables } = await create(
+      [],
+      read.stats,
+      null,
+      read.hitPoints,
+    );
+    button('Add Drakar & Demoner creatures')!.click();
+    for (let i = 0; i < 20 && !told(); i++) {
+      await settle();
+    }
+    expect(told()).toBe(
+      'info: 6 added and 0 replaced from Drakar & Demoner creatures; Save keeps them, with the hit location table Fyrbenta kräldjur (from Drakar & Demoner).',
+    );
+    // It comes along: the crocodile fits.
+    expect(row('Krokodil').querySelector('.mark')).toBeNull();
+
+    button('Save')!.click();
+    await settle();
+    const changes: CreatureChanges = library.save.mock.calls[0][0];
+    expect(changes.saved).toHaveLength(6);
+    expect(changes.hitLocationTables?.map((t) => [t.id, t.name, t.locations.length])).toEqual([
+      [null, 'Fyrbenta kräldjur', 8],
+    ]);
+    expect(addHitLocationTables).not.toHaveBeenCalled(); // the save brings it
+    expect(told()).toBe(
+      'success: Saved, with the hit location table Fyrbenta kräldjur (from Drakar & Demoner).',
+    );
+  });
+
   it('downloads a creature as a sheet file, with its picture as an archive, and the library as an archive', async () => {
     const { button, settle, open } = await create();
     const blobs: Blob[] = [];
@@ -908,6 +966,190 @@ describe('CampaignCreaturesEditor', () => {
       });
       expect(none.root.querySelector('section.rolled .hint')?.textContent?.trim()).toBe(
         'The linked projects have no NPC forms (forms whose first line is type: NPC).',
+      );
+    });
+  });
+  describe('hit location tables the creatures name', () => {
+    const dod: CampaignTableProject = {
+      id: 'dod',
+      name: 'Drakar & Demoner',
+      tables: [],
+      forms: [
+        {
+          name: 'kentaur.yaml',
+          content: 'type: NPC\nname: Kentaur\nhp:\n  table: Kentaurer\n  total: 20\n',
+        },
+        { name: 'Kentaurer.yaml', content: bodyForm('Kentaurer') },
+      ],
+    };
+    const kentaur: Creature = {
+      ...wolf,
+      id: 'c9',
+      name: 'Kentaur',
+      form: 'hp:\n  table: Kentaurer\n  total: 20\n',
+    };
+    const inCampaign = (creatures: Creature[], hitPoints: HitPoints, projects = [dod]) =>
+      create(creatures, stats, null, hitPoints, {
+        projects,
+        rolls: () => 'type: NPC\nname: Kentaur\nhp:\n  table: Kentaurer\n  total: 20\n',
+      });
+    const copyKentaur = async (made: Awaited<ReturnType<typeof inCampaign>>) => {
+      made.root
+        .querySelector<HTMLButtonElement>('button[aria-label="Copy kentaur to campaign"]')!
+        .click();
+      await made.settle();
+    };
+
+    it('come along from a table project with a copy, kept as the save brings them', async () => {
+      const made = await inCampaign([], hitPointsWith('Humanoid'));
+      // The form's sample says so too.
+      made.root
+        .querySelector<HTMLButtonElement>(
+          'ul[aria-label="Forms of the table projects"] button.summary',
+        )!
+        .click();
+      await made.settle();
+      expect(
+        made.root.querySelector('ul[aria-label="Forms of the table projects"] .brings')
+          ?.textContent,
+      ).toContain('The hit location table Kentaurer comes from Drakar & Demoner.');
+      await copyKentaur(made);
+      expect(told()).toBe(
+        "info: Copied as Kentaur. Later changes to kentaur don't change this copy. Save keeps it, with the hit location table Kentaurer (from Drakar & Demoner).",
+      );
+      expect(made.row('Kentaur').querySelector('.mark')).toBeNull();
+      expect(made.root.textContent).toContain(
+        'The hit location table Kentaurer comes from Drakar & Demoner: Save copies it into the campaign.',
+      );
+
+      made.button('Save')!.click();
+      await made.settle();
+      const changes: CreatureChanges = made.library.save.mock.calls[0][0];
+      expect(changes.hitLocationTables).toEqual([
+        expect.objectContaining({
+          id: null,
+          name: 'Kentaurer',
+          locations: [expect.objectContaining({ id: null, name: 'Hästkropp' })],
+          totalBox: { x: 0, y: 0, w: 2, h: 2 }, // the campaign tracks Total HP
+        }),
+      ]);
+      expect(told()).toBe(
+        'success: Saved, with the hit location table Kentaurer (from Drakar & Demoner).',
+      );
+    });
+
+    it('come along also when Save is pressed before the table projects were read', async () => {
+      const made = await inCampaign([], hitPointsWith('Humanoid'));
+      await made.upload([new File(['name: Kentaur\nhp:\n  table: kentaurer\n'], 'kentaur.yaml')]);
+      const linked = made.library.projects();
+      made.library.projects.set([]);
+      made.library.projectsLoaded.set(false);
+      made.library.loadProjects.mockImplementation(async () => {
+        made.library.projects.set(linked);
+        made.library.projectsLoaded.set(true);
+        return linked;
+      });
+
+      made.button('Save')!.click();
+      await made.settle();
+      expect(made.library.loadProjects).toHaveBeenCalled();
+      const changes: CreatureChanges = made.library.save.mock.calls[0][0];
+      expect(changes.hitLocationTables?.map((t) => t.name)).toEqual(['Kentaurer']);
+    });
+
+    it('come along with creatures uploaded that name them', async () => {
+      const made = await inCampaign([], hitPointsWith('Humanoid'));
+      await made.upload([new File(['name: Kentaur\nhp:\n  table: kentaurer\n'], 'kentaur.yaml')]);
+      expect(told()).toBe(
+        'info: 1 added and 0 replaced from kentaur.yaml; Save keeps them, with the hit location table Kentaurer (from Drakar & Demoner).',
+      );
+    });
+
+    it('bring nothing when the campaign has the table, or no table project has it', async () => {
+      const made = await inCampaign([], hitPointsWith('Humanoid', 'KENTAURER'));
+      await copyKentaur(made);
+      expect(told()).toBe(
+        "info: Copied as Kentaur. Later changes to kentaur don't change this copy.",
+      );
+      made.button('Save')!.click();
+      await made.settle();
+      expect(made.library.save.mock.calls[0][0]).not.toHaveProperty('hitLocationTables');
+      expect(told()).toBe(
+        "info: Copied as Kentaur. Later changes to kentaur don't change this copy.",
+      );
+      TestBed.resetTestingModule();
+
+      const without = { ...dod, forms: dod.forms.slice(0, 1) };
+      const none = await inCampaign([kentaur], hitPointsWith('Humanoid'), [without]);
+      const mark = none.row('Kentaur').querySelector<HTMLElement>('.mark');
+      expect(mark?.textContent?.trim()).toBe("Doesn't fit");
+      expect(mark?.title).toBe(
+        'Left out: table Kentaurer (no table project of this campaign has it)',
+      );
+      await none.open('Kentaur');
+      expect(none.root.textContent).toContain(
+        'Left out: table Kentaurer (no table project of this campaign has it).',
+      );
+      expect(none.button('Copy Kentaurer from Drakar & Demoner')).toBeUndefined();
+    });
+
+    it('find no room in a campaign with 12 tables: its creatures use the first', async () => {
+      const twelve = Array.from({ length: 12 }, (_, i) => `T${i + 1}`);
+      const made = await inCampaign([], hitPointsWith(...twelve));
+      await copyKentaur(made);
+      expect(made.row('Kentaur').querySelector<HTMLElement>('.mark')?.title).toBe(
+        'Left out: table Kentaurer (the campaign has 12 hit location tables)',
+      );
+      made.button('Save')!.click();
+      await made.settle();
+      expect(made.library.save.mock.calls[0][0]).not.toHaveProperty('hitLocationTables');
+      expect(told()).toBe(
+        'warning: Saved, no room for the hit location table Kentaurer (the campaign has 12), so the first table, T1, is used.',
+      );
+    });
+
+    it("a saved creature's is copied at once with its Copy, rather than as its NPCs are added", async () => {
+      const made = await inCampaign([kentaur], hitPointsWith('Humanoid'));
+      // It fits, as the table comes along: no mark.
+      expect(made.row('Kentaur').querySelector('.mark')).toBeNull();
+      await made.open('Kentaur');
+      expect(made.root.textContent).toContain(
+        'The hit location table Kentaurer comes from Drakar & Demoner as NPCs are added.',
+      );
+      made.button('Copy Kentaurer from Drakar & Demoner')!.click();
+      await made.settle();
+
+      expect(made.addHitLocationTables).toHaveBeenCalledWith([
+        expect.objectContaining({ id: null, name: 'Kentaurer' }),
+      ]);
+      expect(made.board().hitPoints.tables.map((t) => t.name)).toEqual(['Humanoid', 'Kentaurer']);
+      expect(told()).toBe(
+        'success: Copied the hit location table Kentaurer from Drakar & Demoner.',
+      );
+      expect(made.button('Copy Kentaurer from Drakar & Demoner')).toBeUndefined();
+      expect(made.root.textContent).not.toContain('comes from');
+    });
+
+    it('are told on the mark of a saved creature that has other misfits too', async () => {
+      const made = await inCampaign(
+        [{ ...kentaur, form: 'stats:\n  LUCK: 3\nhp:\n  table: Kentaurer\n' }],
+        hitPointsWith('Humanoid'),
+      );
+      expect(made.row('Kentaur').querySelector<HTMLElement>('.mark')?.title).toBe(
+        'Left out: LUCK (not in this campaign). The hit location table Kentaurer comes from Drakar & Demoner.',
+      );
+    });
+
+    it("are told when a saved creature's could not be copied, and why", async () => {
+      const made = await inCampaign([kentaur], hitPointsWith('Humanoid'));
+      made.addHitLocationTables.mockRejectedValueOnce(
+        new HttpErrorResponse({ status: 400, error: { message: 'Too many locations' } }),
+      );
+      await made.open('Kentaur');
+      made.button('Copy Kentaurer from Drakar & Demoner')!.click();
+      await made.settle();
+      expect(told()).toBe(
+        'error: Could not copy the hit location table Kentaurer: Too many locations',
       );
     });
   });

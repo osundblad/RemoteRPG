@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignCreature;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreatureDto;
 import se.eris.rrpg.remoterpg.dto.CreatureSource;
 import se.eris.rrpg.remoterpg.dto.UpdateCreaturesRequest;
@@ -40,10 +41,19 @@ public class CampaignCreatures {
 
     private final CampaignCreatureRepository creatures;
     private final BoardAccess access;
+    private final HitLocations hitLocations;
 
-    public CampaignCreatures(CampaignCreatureRepository creatures, BoardAccess access) {
+    public CampaignCreatures(CampaignCreatureRepository creatures, BoardAccess access, HitLocations hitLocations) {
         this.creatures = creatures;
         this.access = access;
+        this.hitLocations = hitLocations;
+    }
+
+    /**
+     * What {@link #update} did: the library as stored, and, when the save added hit location tables to the campaign,
+     * the event of its hit point settings as stored (else null).
+     */
+    public record Saved(List<CreatureDto> library, BoardEvent hitPoints) {
     }
 
     /** The campaign's creatures, by name (GM). */
@@ -63,12 +73,17 @@ public class CampaignCreatures {
      * Adds and changes the creatures saved, removes those removed, and returns the library (GM). Creatures neither
      * saved nor removed stay as they are; a removed one that is gone already is left at that. A creature's form is not
      * checked beyond its length: one that cannot be filled in is saved all the same, and rolling it says what is wrong.
+     * The hit location tables the request brings are added first, those whose names the campaign lacks (see
+     * {@link HitLocations#addTables}), in the same transaction: an invalid one refuses the whole save, as does an
+     * invalid creature the tables.
      */
-    public List<CreatureDto> update(ParticipantPrincipal actor, UUID sessionId, UpdateCreaturesRequest request) {
+    public Saved update(ParticipantPrincipal actor, UUID sessionId, UpdateCreaturesRequest request) {
         Authorization.requireGm(actor, sessionId);
         if (request == null) {
             throw Errors.badRequest("The changes are required");
         }
+        BoardEvent hitPoints = request.hitLocationTables() == null ? null
+                : hitLocations.addTables(actor, sessionId, request.hitLocationTables()).event();
         Map<UUID, CampaignCreature> library = new LinkedHashMap<>();
         for (CampaignCreature creature : creatures.findBySessionId(sessionId)) {
             library.put(creature.getId(), creature);
@@ -96,7 +111,7 @@ public class CampaignCreatures {
         requireUniqueNames(library.values());
         creatures.deleteAllById(removed);
         creatures.saveAll(saved);
-        return list(sessionId);
+        return new Saved(list(sessionId), hitPoints);
     }
 
     /**

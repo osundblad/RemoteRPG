@@ -422,7 +422,7 @@ describe('GeneratorProjectPage', () => {
 
       expect(listed(root, 'Tables')).toEqual(['paths', 'room 2', 'Room 10', 'weather']);
       expect(listed(root, 'Forms')).toEqual(['blodsalv.yaml', 'orc.yaml', 'vätte.yaml']);
-      expect(headings(root)).toEqual(['Tables · 4', 'Forms · 3']);
+      expect(headings(root)).toEqual(['Tables · 4', 'Forms · 3', 'Hit location tables · 0']);
       expect(api.table).toHaveBeenCalledWith('p1', 'paths');
       expect(scrolled.map((b) => b.textContent?.trim())).toEqual(['paths']);
     });
@@ -444,7 +444,11 @@ describe('GeneratorProjectPage', () => {
       );
       expect(listed(root, 'Forms')).toEqual(['orc.yaml', 'vätte.yaml']);
       expect(lines(root)).toEqual(['description: Svartfolk', 'Svartfolk – s. 54']);
-      expect(headings(root)).toEqual(['Tables · 0 of 4', 'Forms · 2 of 3']);
+      expect(headings(root)).toEqual([
+        'Tables · 0 of 4',
+        'Forms · 2 of 3',
+        'Hit location tables · 0 of 0',
+      ]);
 
       typeIn(page, field, 'ORCH');
       expect(listed(root, 'Forms')).toEqual(['orc.yaml']); // the name it gives
@@ -468,7 +472,7 @@ describe('GeneratorProjectPage', () => {
       const page = await render(true, api);
       const { root } = page;
       const newButtons = [...root.querySelectorAll<HTMLButtonElement>('.list-heading button')];
-      expect(newButtons.map((b) => b.textContent?.trim())).toEqual(['New', 'New']);
+      expect(newButtons.map((b) => b.textContent?.trim())).toEqual(['New', 'New', 'New']);
 
       newButtons[1].click();
       page.fixture.detectChanges();
@@ -1492,6 +1496,221 @@ describe('GeneratorProjectPage', () => {
     expect(board.addToken.mock.calls.map(([t]) => t.label)).toEqual(['Grak', 'Urg']);
     expect(router.navigate).not.toHaveBeenCalled();
     expect(button('Copy')).toBeDefined();
+  });
+
+  describe('hit location tables', () => {
+    const kentaur: GeneratorForm = {
+      name: 'Kentaurer.yaml',
+      content: [
+        'type: Hit locations',
+        'labels: [Djur]',
+        'Kentaurer:',
+        '  die: 20',
+        '  total hp box: 0,0,2,2',
+        '  locations:',
+        '    1:',
+        '      name: Bakben # 1/2 av KP',
+        '      rolls: 1-10',
+        '      box: 4,4,2,2',
+        '    2:',
+        '      name: Huvud # 1/4 av KP',
+        '      rolls: 11-20',
+        '',
+      ].join('\n'),
+      warnings: [],
+      updatedAt: '',
+    };
+    const createForm = vi.fn((_: string, name: string, content: string) =>
+      of({ name, content, warnings: [], updatedAt: '' }),
+    );
+    const withBody = (mine = true, query: Record<string, string> = {}) =>
+      render(
+        mine,
+        {
+          forms: vi.fn(() =>
+            of([
+              { name: 'Kentaurer.yaml', updatedAt: '' },
+              { name: 'orc.yaml', updatedAt: '' },
+            ]),
+          ),
+          texts: vi.fn(() =>
+            of({
+              tables: {},
+              forms: { 'orc.yaml': orc.content, 'Kentaurer.yaml': kentaur.content },
+            }),
+          ),
+          form: vi.fn((_: string, name: string) => of(name === 'Kentaurer.yaml' ? kentaur : orc)),
+          saveForm: vi.fn((_: string, __: string, name: string, content: string) =>
+            of({ ...kentaur, name, content }),
+          ),
+          createForm,
+        },
+        query,
+      );
+    const listed = (root: HTMLElement, label: string) =>
+      [...root.querySelectorAll(`ul[aria-label="${label}"] .table-button`)].map((b) =>
+        b.textContent?.trim(),
+      );
+    const field = (root: HTMLElement, label: string) =>
+      root.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement;
+
+    it('lists them on their own, by the table name, and not among the forms to fill in or roll', async () => {
+      const { root } = await withBody();
+      expect(listed(root, 'Hit location tables')).toEqual(['Kentaurer']);
+      expect(listed(root, 'Forms')).toEqual(['orc.yaml']);
+      expect(root.querySelector('#forms-heading')?.textContent).toContain('· 1');
+      expect(root.querySelector('#bodies-heading')?.textContent).toContain('· 1');
+      const rollable = [...root.querySelectorAll('.roll option')].map((o) => o.textContent?.trim());
+      expect(rollable).not.toContain('Kentaurer.yaml');
+    });
+
+    it('opens one in Design, where a change keeps its labels and comments, and the file takes the table name', async () => {
+      const { root, api, fixture, button, settle } = await withBody(true, {
+        open: 'Kentaurer.yaml',
+      });
+      expect(root.querySelector('section.editor')?.getAttribute('aria-label')).toBe(
+        'Hit location table',
+      );
+      expect(root.querySelector('input[aria-label="Form name"]')).toBeNull();
+      expect(field(root, 'Table name').value).toBe('Kentaurer');
+      // Total HP is always placed in a project: a campaign that does not track it leaves it out.
+      expect([...root.querySelectorAll('.box.extra')].map((b) => b.textContent?.trim())).toContain(
+        'Total HP',
+      );
+
+      const name = field(root, 'Table name');
+      name.value = 'Kentaur';
+      name.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      button('Save')!.click();
+      await settle();
+
+      const [, from, to, content] = vi.mocked(api.saveForm).mock.calls[0];
+      expect([from, to]).toEqual(['Kentaurer.yaml', 'Kentaur.yaml']);
+      expect(content).toContain('type: Hit locations\nlabels: [Djur]\nKentaur:\n');
+      expect(content).toContain('name: Bakben # 1/2 av KP');
+    });
+
+    it('edits one as text, Design waiting while the text holds no table, and Save with it', async () => {
+      const { root, fixture, button } = await withBody(true, { open: 'Kentaurer.yaml' });
+      const tab = (label: string) =>
+        [...root.querySelectorAll('[role="tab"]')].find(
+          (t) => t.textContent?.trim() === label,
+        ) as HTMLButtonElement;
+      tab('Text').click();
+      fixture.detectChanges();
+      const text = root.querySelector(
+        'textarea[aria-label="Hit location table text"]',
+      ) as HTMLTextAreaElement;
+      expect(text.value).toBe(kentaur.content);
+
+      text.value = 'type: Hit locations\n';
+      text.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(root.querySelector('.tab-panel .problem')?.textContent).toContain(
+        'No hit location table to design',
+      );
+      expect(tab('Design').getAttribute('aria-disabled') ?? String(tab('Design').disabled)).toBe(
+        'true',
+      );
+      expect(button('Save')!.disabled).toBe(true);
+
+      text.value = kentaur.content.replace('rolls: 11-20', 'rolls: 9-20');
+      text.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(button('Save')!.title).toBe(
+        'Fix the text first: a campaign would leave out a part of it.',
+      );
+      expect(button('Save')!.disabled).toBe(true);
+      expect(root.querySelector('.tab-panel .problem')?.textContent).toContain(
+        'Design would leave out: location 2 Huvud 9-20',
+      );
+    });
+
+    it('keeps a location in Design while its rolls are typed over another, saying why it cannot be saved', async () => {
+      const { root, fixture, button } = await withBody(true, { open: 'Kentaurer.yaml' });
+      const lowest = root.querySelector(
+        'input[aria-label="Lowest roll of Huvud"]',
+      ) as HTMLInputElement;
+      lowest.value = '9';
+      lowest.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+
+      expect(root.querySelector('input[aria-label="Lowest roll of Huvud"]')).not.toBeNull();
+      expect(root.querySelector('.problem')?.textContent).toBe('Bakben and Huvud share rolls.');
+      expect(button('Save')!.title).toBe('Bakben and Huvud share rolls.');
+      expect(button('Save')!.disabled).toBe(true);
+    });
+
+    it('adds a new one as a form named after it, without locations on a D20 and with Total HP', async () => {
+      const { root, fixture, settle } = await withBody();
+      const heading = root.querySelector('#bodies-heading')!.parentElement!;
+      (heading.querySelector('button') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      const name = field(root, 'New hit location table name');
+      name.value = ' Bevingade varelser ';
+      name.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      (name.closest('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+      await settle();
+
+      expect(createForm).toHaveBeenCalledWith(
+        'p1',
+        'Bevingade varelser.yaml',
+        'type: Hit locations\nBevingade varelser:\n  die: 20\n  total hp box: 0,0,2,2\n  locations:\n',
+      );
+      expect(field(root, 'Table name').value).toBe('Bevingade varelser');
+    });
+
+    it('shows one read only to another game master, as a list and a figure with nothing to drag', async () => {
+      const { root } = await withBody(false, { open: 'Kentaurer.yaml' });
+      expect(root.querySelector('#bodies-heading')).not.toBeNull();
+      expect(root.querySelector('input[aria-label="Table name"]')).toBeNull();
+      const rows = [...root.querySelectorAll('table.read-only tbody tr')].map((r) =>
+        [...r.querySelectorAll('td')].map((d) => d.textContent?.trim()),
+      );
+      expect(rows).toEqual([
+        ['1', 'Bakben', '1-10'],
+        ['2', 'Huvud', '11-20'],
+      ]);
+      expect(root.querySelector('app-hit-figure-layout .tools')).toBeNull();
+      expect(root.querySelector('app-hit-figure-layout span.body')?.textContent?.trim()).toBe(
+        'Bakben',
+      );
+    });
+
+    it('lists one by its table name, and renames its form only when the table is renamed', async () => {
+      const serpent = kentaur.content.replace('Kentaurer:', 'Serpent:');
+      const { root, api, fixture, button, settle } = await render(
+        true,
+        {
+          forms: vi.fn(() => of([{ name: 'Serpenter.yaml', updatedAt: '' }])),
+          texts: vi.fn(() => of({ tables: {}, forms: { 'Serpenter.yaml': serpent } })),
+          form: vi.fn(() => of({ ...kentaur, name: 'Serpenter.yaml', content: serpent })),
+          saveForm: vi.fn((_: string, __: string, name: string, content: string) =>
+            of({ ...kentaur, name, content }),
+          ),
+        },
+        { open: 'Serpenter.yaml' },
+      );
+      expect(listed(root, 'Hit location tables')).toEqual(['Serpent']);
+
+      const lowest = field(root, 'Lowest roll of Huvud');
+      lowest.value = '12';
+      lowest.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      button('Save')!.click();
+      await settle();
+      expect(vi.mocked(api.saveForm).mock.calls[0].slice(1, 3)).toEqual([
+        'Serpenter.yaml',
+        'Serpenter.yaml',
+      ]);
+    });
+
+    it('hides the list from another game master when the project has none', async () => {
+      const { root } = await render(false);
+      expect(root.querySelector('#bodies-heading')).toBeNull();
+    });
   });
 
   it('only lets another game master read, roll and download', async () => {

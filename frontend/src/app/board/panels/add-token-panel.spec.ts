@@ -17,6 +17,10 @@ import { SettingsService } from '../../core/settings.service';
 import { provideRouter } from '@angular/router';
 import { AddTokenPanel, addedText, namesText } from './add-token-panel';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
+import { addingTables, hitPointsWith, projectBodies } from '../../../testing/hit-location-bodies';
+import { CampaignCommands } from '../../core/commands/campaign-commands';
+import { LibraryBody } from '../../core/library-bodies';
+import { HitPoints } from '../../core/models';
 
 const alice: Participant = {
   id: 'alice',
@@ -437,18 +441,38 @@ describe('AddTokenPanel', () => {
         spreads?: Record<string, CreatureSpread>;
         /** What the i-th roll of a table project's form gives. */
         rolls?: (form: TableForm, i: number) => string;
+        /**
+         * The campaign's hit point settings, and the hit location tables of its table projects, which NPCs naming one
+         * it lacks bring along.
+         */
+        tables?: { hitPoints: HitPoints; bodies: LibraryBody[] };
       } = {},
     ) {
       const projects = signal(options.projects ?? []);
       let rolled = 0;
       const creatureRolls = options.creatureRolls;
+      const board = signal({
+        ...context,
+        hitPoints: options.tables?.hitPoints ?? context.hitPoints,
+      });
+      const addHitLocationTables = addingTables(board as never);
+      const bodies = signal(options.tables?.bodies ?? []);
       const library = {
         creatures: signal(creatures),
         recent: signal(options.recent ?? []),
+        bodies,
+        projectsLoaded: signal(true),
         load: vi.fn(async () => creatures),
         measure: vi.fn(async () => undefined),
+        // Against the campaign as it is, as the library works it out.
         spread: (form: string) =>
-          hasDice(form) ? options.spreads?.[form] : spreadOf([form], context as never),
+          hasDice(form)
+            ? options.spreads?.[form]
+            : spreadOf([form], {
+                ...context,
+                hitPoints: board().hitPoints,
+                bodies: bodies(),
+              } as never),
         used: vi.fn(),
         projects,
         forms: computed(() => npcForms(projects())),
@@ -476,7 +500,8 @@ describe('AddTokenPanel', () => {
       };
       TestBed.configureTestingModule({ providers: [provideRouter([])] });
       TestBed.overrideProvider(CreatureLibrary, { useValue: library });
-      TestBed.overrideProvider(BoardStore, { useValue: { board: signal(context) } });
+      TestBed.overrideProvider(BoardStore, { useValue: { board, isGm: signal(true) } });
+      TestBed.overrideProvider(CampaignCommands, { useValue: { addHitLocationTables } });
       const fixture = TestBed.createComponent(AddTokenPanel);
       fixture.componentRef.setInput('isGm', options.isGm ?? true);
       fixture.componentRef.setInput('players', [alice]);
@@ -528,6 +553,8 @@ describe('AddTokenPanel', () => {
         fixture,
         root,
         library,
+        board,
+        addHitLocationTables,
         emitted,
         name,
         type,
@@ -1025,6 +1052,136 @@ describe('AddTokenPanel', () => {
       expect(namesText(['Orch 4', 'Orch 6', 'Ulf'])).toBe('Orch 4, Orch 6 and Ulf');
       expect(namesText(['A', 'B', 'C', 'D', 'E'])).toBe('A, B and 3 more');
       expect(namesText([])).toBe('');
+      expect(
+        addedText(
+          ['Kentaur 1', 'Kentaur 2'],
+          [npc(20), npc(26)],
+          ['with the hit location table Kentaurer (from Drakar & Demoner)'],
+        ),
+      ).toBe(
+        'Added Kentaur 1–2 · HP 20–26 · with the hit location table Kentaurer (from Drakar & Demoner).',
+      );
+    });
+
+    describe('naming a hit location table the campaign lacks', () => {
+      const kentaur: Creature = {
+        ...orc,
+        id: 'c7',
+        name: 'Kentaur',
+        form: 'hp:\n  table: Kentaurer\n  total: 20\n',
+        imageId: null,
+      };
+      const dod = projectBodies('Drakar & Demoner', 'Kentaurer');
+      const addKentaur = async (hitPoints: HitPoints, bodies: LibraryBody[] = dod) => {
+        const made = adding([kentaur], { tables: { hitPoints, bodies } });
+        made.type('Kentaur');
+        made.add();
+        await made.settle();
+        await made.settle();
+        return made;
+      };
+      const added = (made: ReturnType<typeof adding>) =>
+        made.root.querySelector('p.added')?.textContent?.trim();
+
+      it("copies it from the campaign's table projects before the NPCs are added, and says so", async () => {
+        const made = adding([kentaur], {
+          tables: { hitPoints: hitPointsWith('Humanoid'), bodies: dod },
+        });
+        made.type('Kentaur');
+        expect(made.root.textContent).not.toContain('Left out'); // it comes along
+        made.add();
+        await made.settle();
+        await made.settle();
+        expect(made.addHitLocationTables).toHaveBeenCalledWith([
+          expect.objectContaining({ id: null, name: 'Kentaurer' }),
+        ]);
+        expect(made.addHitLocationTables.mock.invocationCallOrder[0]).toBeLessThan(
+          providedBoardActions().addToken.mock.invocationCallOrder[0],
+        );
+        expect(made.emitted[0].rolled![0].sheet.hp.table).toBe('Kentaurer');
+        expect(added(made)).toBe(
+          'Added Kentaur 1 · HP 20 · with the hit location table Kentaurer (from Drakar & Demoner).',
+        );
+
+        // The campaign has it now: the next ones bring nothing.
+        made.add();
+        await made.settle();
+        await made.settle();
+        expect(made.addHitLocationTables).toHaveBeenCalledTimes(1);
+        expect(added(made)).toBe('Added Kentaur 1 · HP 20.');
+      });
+
+      it('copies it for a form of a table project too', async () => {
+        const projects: CampaignTableProject[] = [
+          {
+            id: 'p1',
+            name: 'Drakar & Demoner',
+            tables: [],
+            forms: [
+              {
+                name: 'kentaur.yaml',
+                content: 'type: NPC\nname: Kentaur\nhp:\n  table: Kentaurer\n  total: 22\n',
+              },
+            ],
+          },
+        ];
+        const made = adding([], {
+          projects,
+          rolls: () => 'type: NPC\nname: Kentaur\nhp:\n  table: Kentaurer\n  total: 22\n',
+          tables: { hitPoints: hitPointsWith('Humanoid'), bodies: dod },
+        });
+        made.openBook();
+        made.root.querySelector<HTMLElement>('li[role=option]')!.click();
+        made.fixture.detectChanges();
+        await made.settle();
+        made.add();
+        await made.settle();
+        await made.settle();
+        expect(made.addHitLocationTables).toHaveBeenCalledTimes(1);
+        expect(added(made)).toBe(
+          'Added Kentaur 1 · HP 22 · with the hit location table Kentaurer (from Drakar & Demoner).',
+        );
+      });
+
+      it('copies nothing when the campaign has it', async () => {
+        const made = await addKentaur(hitPointsWith('Humanoid', 'Kentaurer'));
+        expect(made.addHitLocationTables).not.toHaveBeenCalled();
+        expect(added(made)).toBe('Added Kentaur 1 · HP 20.');
+      });
+
+      it('says the NPCs use the first table when the campaign has no room for it', async () => {
+        const twelve = Array.from({ length: 12 }, (_, i) => `T${i + 1}`);
+        const made = await addKentaur(hitPointsWith(...twelve));
+        expect(made.addHitLocationTables).not.toHaveBeenCalled();
+        expect(made.emitted).toHaveLength(1);
+        expect(added(made)).toBe(
+          'Added Kentaur 1 · HP 20 · no room for the hit location table Kentaurer (the campaign has 12), so the first table, T1, is used.',
+        );
+      });
+
+      it('adds them all the same when it could not be copied, and says why', async () => {
+        const made = adding([kentaur], {
+          tables: { hitPoints: hitPointsWith('Humanoid'), bodies: dod },
+        });
+        made.addHitLocationTables.mockRejectedValueOnce(new Error('offline'));
+        made.type('Kentaur');
+        made.add();
+        await made.settle();
+        await made.settle();
+        expect(made.emitted).toHaveLength(1);
+        expect(added(made)).toBe(
+          'Added Kentaur 1 · HP 20 · without the hit location table Kentaurer (Could not reach the server).',
+        );
+      });
+
+      it('leaves it out when no table project has it, and says so before adding', async () => {
+        const made = await addKentaur(hitPointsWith('Humanoid'), []);
+        expect(made.root.textContent).toContain(
+          'Left out: table Kentaurer (no table project of this campaign has it).',
+        );
+        expect(made.addHitLocationTables).not.toHaveBeenCalled();
+        expect(added(made)).toBe('Added Kentaur 1 · HP 20.');
+      });
     });
 
     it('offers the library only to the GM adding NPCs', () => {

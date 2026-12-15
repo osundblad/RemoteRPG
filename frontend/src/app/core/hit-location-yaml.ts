@@ -1,7 +1,8 @@
-import { Document, isMap, isNode, isScalar } from 'yaml';
+import { Document, isMap, isNode, isScalar, Pair, parseDocument, YAMLMap } from 'yaml';
+import { formLabels, withFormLabels } from './form-labels';
 import { flag, isRecord, shown, unknownKeys, wholeNumberIn } from './plain-values';
 import { inGrid, overlap } from './hit-figure';
-import { DEFAULT_ROLL_NAME, DEFAULT_TABLE_NAME, onlyRoll } from './hit-tables';
+import { DEFAULT_ROLL_NAME, DEFAULT_TABLE_NAME, HIT_LOCATIONS_TYPE, onlyRoll } from './hit-tables';
 import {
   HitLocation,
   HitLocationBox,
@@ -93,9 +94,11 @@ function rangeValue(range: RollRange | null | undefined): number | string | null
 }
 
 /**
- * A hit location table as a file: the table keyed by its name, as among the tables of a settings file, e.g.
+ * A hit location table as a file: {@code type: Hit locations}, then the table keyed by its name, as among the tables
+ * of a settings file, e.g.
  *
  * <pre>
+ * type: Hit locations
  * Humanoid:
  *   die: 20
  *   total hp box: 0,0,2,2
@@ -107,17 +110,96 @@ function rangeValue(range: RollRange | null | undefined): number | string | null
  * or, with several hit rolls (a location that a roll never hits leaves it out):
  *
  * <pre>
+ * type: Hit locations
  * Humanoid:
  *   die: { Melee: 20, Ranged: 6 }
  *   locations:
  *     1: { name: Right leg, rolls: { Melee: 1-3, Ranged: 1 } }
  *     7: { name: Head, rolls: { Melee: 19-20 } }
  * </pre>
+ *
+ * The same text is a form of a table project that holds the table, for campaigns to copy (see
+ * {@link hitLocationFormText}), so a table downloaded from a campaign uploads to a project as it is.
  */
 export function hitLocationTableToYaml(table: HitLocationTable): string {
-  return new Document(new Map([[table.name.trim(), tableEntry(table)]])).toString({
-    nullStr: '',
-  });
+  return hitLocationFormText(table);
+}
+
+/**
+ * A hit location table as a form of a table project (see {@link hitLocationTableToYaml}), written over the form's
+ * {@code previous} text: its labels kept, and its comments too, where what they stand by is still there (a location's
+ * by its number, the table's whatever its name), as "# 1/4 av KP" after a location's name says its share of the hit
+ * points, which the table has no place for.
+ */
+export function hitLocationFormText(table: HitLocationTable, previous = ''): string {
+  const name = table.name.trim();
+  const doc = new Document(
+    new Map<string, unknown>([
+      ['type', HIT_LOCATIONS_TYPE],
+      [name, tableEntry(numbered(table))],
+    ]),
+  );
+  const old = previous.trim() ? parseDocument(previous) : null;
+  if (old && !old.errors.length && isMap(old.contents) && isMap(doc.contents)) {
+    const top = (map: YAMLMap) => ({
+      type: map.items.find((p) => keyText(p) === 'type'),
+      table: map.items.find((p) => !FORM_KEYS.includes(keyText(p))),
+    });
+    const before = top(old.contents);
+    const after = top(doc.contents);
+    copyPairComments(before.type, after.type);
+    copyPairComments(before.table, after.table);
+    doc.comment = old.comment;
+  }
+  const text = doc.toString({ nullStr: '' });
+  return withFormLabels(FORM_NAME, text, formLabels(FORM_NAME, previous));
+}
+
+/**
+ * The table with a number for each location: a location added since the table was read has none, and takes the next
+ * after the highest, as the server numbers a campaign's, so it cannot take one that a location kept still has.
+ */
+function numbered(table: HitLocationTable): HitLocationTable {
+  let next = Math.max(0, ...table.locations.map((l) => l.number ?? 0));
+  return {
+    ...table,
+    locations: table.locations.map((l) => (l.number === null ? { ...l, number: ++next } : l)),
+  };
+}
+
+/** The keys of a form's text beside its table: what it is, and its labels. */
+const FORM_KEYS = ['type', 'labels'];
+/** Any name of a YAML form, for the form label functions, which tell how a form keeps its labels by its name. */
+const FORM_NAME = 'table.yaml';
+
+/** A pair's key as text; empty for a pair without one. */
+function keyText(pair: Pair): string {
+  return String(isScalar(pair.key) ? pair.key.value : (pair.key ?? ''));
+}
+
+/**
+ * Gives {@code to} the comments of {@code from}: on its key, on its value when that is plain, and, where both values
+ * are maps, on each pair of {@code to}'s value with the key of one in {@code from}'s.
+ */
+function copyPairComments(from: Pair | undefined, to: Pair | undefined): void {
+  if (!from || !to) {
+    return;
+  }
+  if (isNode(from.key) && isNode(to.key)) {
+    to.key.commentBefore = from.key.commentBefore;
+    to.key.comment = from.key.comment;
+  }
+  if (isScalar(from.value) && isScalar(to.value)) {
+    to.value.commentBefore = from.value.commentBefore;
+    to.value.comment = from.value.comment;
+  } else if (isMap(from.value) && isMap(to.value)) {
+    for (const pair of to.value.items) {
+      copyPairComments(
+        from.value.items.find((p) => keyText(p) === keyText(pair)),
+        pair,
+      );
+    }
+  }
 }
 
 /** A hit location table file read: the table (without ids) and what was left out; or, when it is none, why. */
@@ -125,8 +207,9 @@ export type HitLocationTableFile =
   { ok: true; table: HitLocationTable; ignored: string[] } | { ok: false; problems: string[] };
 
 /**
- * Reads a hit location table file, or the tables of a campaign settings file. Of several tables, the one called
- * {@code preferred} (ignoring case) is read, else the first; the others are left out.
+ * Reads a hit location table file (a project's form of one too, whose labels it passes over), or the tables of a
+ * campaign settings file. Of several tables, the one called {@code preferred} (ignoring case) is read, else the first;
+ * the others are left out.
  */
 export function hitLocationTableFromYaml(text: string, preferred = ''): HitLocationTableFile {
   const notATable = { ok: false as const, problems: ['The file must give a hit location table.'] };
@@ -135,6 +218,15 @@ export function hitLocationTableFromYaml(text: string, preferred = ''): HitLocat
     return read;
   }
   const { doc, file } = read;
+  if (
+    typeof file['type'] === 'string' &&
+    file['type'].trim().toLowerCase() === HIT_LOCATIONS_TYPE.toLowerCase()
+  ) {
+    for (const key of FORM_KEYS) {
+      doc.delete(key);
+      delete file[key];
+    }
+  }
   const ignored: string[] = [];
   const tables =
     'hit points' in file

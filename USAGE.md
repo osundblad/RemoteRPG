@@ -249,6 +249,20 @@ in that browser; the rolls shown and the roll button's die are those of the one 
 ("Hit location of Vasana (Ranged)"). A sheet shows the same choice above its first hit location when it is wide
 enough, and otherwise the rolls of the first, with those of every roll when resting the pointer on them.
 
+A campaign has up to 12 hit location tables (**Campaign** page, **Hit points**, under **Hit Location Tables**); a PC or
+NPC uses the first unless its sheet names another. Beside the campaign's own, **From table projects** lists the hit
+location tables of the campaign's [table projects](#random-tables-gm), each with its dice, its number of locations,
+its project and `in campaign` (or `in campaign, differs`) when the campaign has a table of its name. Open one to see its
+figure, with **Edit in Tables**; **Copy to campaign** puts a copy after the campaign's tables, which **Save** keeps. The
+copy is the campaign's own: later changes in Tables leave it as it is. When the campaign has a table of that name, a
+dialog offers **Replace** (its locations of the same number and the same name keep the HP PCs and NPCs have there; it
+names each location whose HP would go, and how many have HP there, and then **Copy as…** comes first), **Copy as…**
+another name, or **Cancel**; Replace is in the draft too, so **Revert** undoes it. A creature whose form names a table
+the campaign lacks brings it from the table projects when it is saved or added (see
+[Campaign creatures](#campaign-creatures-gm)); a table that arrives so while you edit the hit points joins your
+unsaved changes rather than discarding them. Renaming a table asks first, and names the campaign creatures whose forms
+name it by the old name.
+
 ![The campaign's states in a ring around a token, with turn numbers outside it](help/state-ring.jpg "mock small")
 On a map whose **States** box is on, **Shift+click** a PC/NPC you may mark (the GM any, a player their own) to open
 the ring of the campaign's states around it: a click sets a state until cleared, or clears it. Resting on a state that
@@ -977,7 +991,11 @@ Nothing is kept until **Save**; Save sends only what changed, so a creature save
 **From table projects** lists the NPC forms of the campaign's table projects (or says how to get some). **Copy to
 campaign**, on each form's row, makes a creature of it without opening the form: a copy of its text, its name and look
 taken out into the creature's own fields, which changes to the project later leave as it is. The copy opens under
-**Campaign creatures**, with the cursor in its name, to change it there. When the campaign has a creature of that
+**Campaign creatures**, with the cursor in its name, to change it there. A form that names a hit location table the
+campaign lacks (`table: Kentaurer` under `hp:`) brings it along from the first table project that has one of that name:
+the notice says so (_Save keeps it, with the hit location table Kentaurer (from Drakar & Demoner)_), and Save adds the
+table with the creature. A table the campaign has already is used as it is, whatever it holds; at 12 tables the
+creature uses the first table, and the notice says why. When the campaign has a creature of that
 name, a dialog offers to **Replace** that creature's form (keeping its name and picture), **Copy as…** another name, or
 **Cancel**. Open a form to see a sample of it on the campaign's sheet, and **Roll again**; **Add this one to
 campaign** keeps the sample, as a creature with its values, the same each time. **Edit in Tables** opens the form
@@ -1842,7 +1860,8 @@ the **Campaign** page (**Campaign** in the top bar). Everybody in the campaign s
 The campaign's files are under **Files** on that page: **Download System** / **Upload System** (under **Game System**)
 for everything under **Game System** below them: the PC/NPC states, hit points, stats, derived values, resources and
 rests, initiative, tests, distances, the lengths of time (a round, a turn, each rest), skills, gear and sheet layout (to reuse in another campaign; uploading replaces them, and what the
-file leaves out is emptied), and **Download campaign** for everything in it,
+file leaves out is emptied, but for the hit location tables PCs, NPCs or campaign creatures use, which are kept after
+the file's tables, while there is room for them; the question and the notice name them), and **Download campaign** for everything in it,
 pictures too (a backup, or to move it to another server; for the campaign's owner when it has one).
 **Import as new campaign** makes a new campaign from such a file, with you as its game master, and offers to open it;
 the campaign you are in stays as it is. Why a file was refused (a game system file is not a campaign file) is told
@@ -2161,7 +2180,8 @@ campaign. The players never see them.
   `Orc 3`, or `Orc 5` to `Orc 7` when there is an `Orc 4`; a name with a range (`Orc [1-3]`) or with a number of its
   own stays as it is, and so do PCs' names. PCs are controlled by nobody until you give them to a player. When one was
   made, **New on Map...** opens the board with it filled in in the form for a new PC, NPC or object instead, to change
-  before it is added. An object has
+  before it is added. An NPC whose form names a hit location table the campaign lacks brings it along, as on the
+  board. An object has
   a `name`, a Markdown `description`, a `width` and `height` in squares (1 unless given), `round: true` for a disc
   `width` squares across, and a `color` in quotes:
 
@@ -2173,6 +2193,14 @@ width: 2
 height: 1
 color: "#8b4513"
 ```
+
+- **Hit location tables**, the third list, are the bodies campaigns copy to their hit points (see
+  [The PC/NPC panel](#the-pcnpc-panel)): the D&D sample set has those of its creatures (Kentaurer, Serpent, Fyrbenta
+  kräldjur...). **New** beside the heading starts one on a D20, with Total HP placed; it opens in the middle, to edit
+  with its figure (**Design**) or as text (**Text**), and **Save**, **Revert**, **Download** and **Delete** work as for
+  forms. Renaming the table renames its file. Its file is YAML whose first line is `type: Hit locations`, then the
+  table, as a table's **Download** in a campaign writes it; **Upload** takes it. GMs who view a public project see the
+  figure but cannot change it.
 
 ### The table format
 

@@ -9,7 +9,7 @@ import { readString, write } from '../../core/storage';
 import { BoardActions } from '../../pages/board/board-actions';
 import { valueOf } from '../../ui/dom-events';
 import { TableVariablesField } from '../../ui/table-variables-field';
-import { AddedToMap, MadeText } from '../add-to-map';
+import { Adding, MadeText } from '../add-to-map';
 import { MadeOnMap } from '../made-on-map';
 
 /** A table or form of one of the GM's projects that can be rolled from the board. */
@@ -23,6 +23,8 @@ export interface RollableChoice {
 /** One roll made here: what was rolled, and its result as text. */
 export interface TableRollShown {
   id: number;
+  /** The project rolled on, whose hit location tables the NPCs made may bring. */
+  projectId: string;
   kind: 'table' | 'form';
   label: string;
   text: string;
@@ -94,14 +96,19 @@ export function choiceKey(choice: Pick<RollableChoice, 'projectId' | 'kind' | 'n
             <li>
               <span class="label">{{ r.label }}</span>
               @if (r.kind === 'form' && r.filled.length) {
-                <app-made-on-map class="made" [filled]="r.filled" [add]="addMade" />
+                <app-made-on-map class="made" [filled]="r.filled" [add]="addMade(r.projectId)" />
               }
               <span class="text">{{ r.text }}</span>
               @for (line of r.attributes; track $index) {
                 <span class="attribute">{{ line }}</span>
               }
               @if (r.kind === 'table' && r.filled.length) {
-                <app-made-on-map class="made" [filled]="r.filled" [texts]="true" [add]="addMade" />
+                <app-made-on-map
+                  class="made"
+                  [filled]="r.filled"
+                  [texts]="true"
+                  [add]="addMade(r.projectId)"
+                />
               }
             </li>
           }
@@ -285,14 +292,27 @@ export class TableRoller {
     }
   }
 
-  /** Adds what was made to the map shown. */
-  protected readonly addMade = (made: readonly MadeText[]): AddedToMap | null =>
-    this.actions.addMade(made);
+  /** What adds what a project made to the map shown, one for each project, kept so the results' inputs stay. */
+  private readonly adders = new Map<string, (made: readonly MadeText[]) => Adding>();
+
+  /**
+   * Adds what was made to the map shown, with the hit location tables its NPCs name that the campaign lacks, from its
+   * table projects or the project rolled on.
+   */
+  protected addMade(projectId: string): (made: readonly MadeText[]) => Adding {
+    let add = this.adders.get(projectId);
+    if (!add) {
+      add = (made) => this.actions.addMade(made, projectId);
+      this.adders.set(projectId, add);
+    }
+    return add;
+  }
 
   private async rollForm({ projectId, name }: RollableChoice): Promise<TableRollShown> {
     const [text = ''] = await firstValueFrom(this.api.rollForm(projectId, name, 1));
     return {
       id: this.nextId++,
+      projectId,
       kind: 'form',
       label: name,
       text,
@@ -307,6 +327,7 @@ export class TableRoller {
     );
     return {
       id: this.nextId++,
+      projectId: choice.projectId,
       kind: 'table',
       label: choice.name,
       text: result?.result || '(the row has no text)',

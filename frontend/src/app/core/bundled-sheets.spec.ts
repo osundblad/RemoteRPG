@@ -31,9 +31,14 @@ import guard from '../../../../src/test/resources/data/Drakar & Demoner/monsters
 import sraka from '../../../../src/test/resources/data/Drakar & Demoner/monsters/sraka.yaml' with {
   loader: 'text',
 };
+import fyrbentaKraldjur from '../../../../src/test/resources/data/Drakar & Demoner/tables/forms/Fyrbenta kräldjur.yaml' with {
+  loader: 'text',
+};
 import { STATE_ICONS } from '../ui/icons';
 import { campaignSettingsFromYaml } from './campaign-settings-yaml';
 import { presetOf } from './initiative-presets';
+import { bodiesFor, campaignCopy, libraryBodies } from './library-bodies';
+import { HitPoints, SheetInput } from './models';
 import { testPresetOf } from './test-presets';
 import { sheetFromYaml, sheetTable, withoutUnknownNames } from './sheet-yaml';
 
@@ -97,13 +102,49 @@ describe.each([
 });
 
 /**
- * The sheet files of Drakar & Demoner's characters and monsters (the copies in src/test/resources/data), with the stats
- * they leave empty: a crocodile has no KAR.
+ * The hit location tables of creature bodies, which the system's settings leave out: forms of its table project
+ * (tables/forms), which a creature naming one brings along to a campaign that lacks it.
  */
-const SHEETS: { file: string; text: string; type: string; name: string; empty?: string[] }[] = [
+const BODIES = libraryBodies([
+  {
+    id: 'dod',
+    name: 'Drakar & Demoner',
+    tables: [],
+    forms: [{ name: 'Fyrbenta kräldjur.yaml', content: fyrbentaKraldjur }],
+  },
+]);
+
+/** The campaign's hit point settings with the table the sheet names, when it lacks it and a body of it comes along. */
+function withBrought(hitPoints: HitPoints, sheet: SheetInput): HitPoints {
+  const brought = bodiesFor([sheet.hp.table ?? ''], hitPoints, BODIES).bring;
+  return {
+    ...hitPoints,
+    tables: [...hitPoints.tables, ...brought.map((b) => campaignCopy(b.table, hitPoints))],
+  };
+}
+
+/**
+ * The sheet files of Drakar & Demoner's characters and monsters (the copies in src/test/resources/data), with the stats
+ * they leave empty (a crocodile has no KAR) and the hit location table they bring along (a crocodile's body).
+ */
+const SHEETS: {
+  file: string;
+  text: string;
+  type: string;
+  name: string;
+  empty?: string[];
+  brings?: string;
+}[] = [
   { file: 'characters/Jöns.yaml', text: jons, type: 'PC', name: 'Jöns' },
   { file: 'characters/Lina.yaml', text: lina, type: 'PC', name: 'Lina' },
-  { file: 'monsters/krokodil.yaml', text: krokodil, type: 'NPC', name: 'Krokodil', empty: ['KAR'] },
+  {
+    file: 'monsters/krokodil.yaml',
+    text: krokodil,
+    type: 'NPC',
+    name: 'Krokodil',
+    empty: ['KAR'],
+    brings: 'Fyrbenta kräldjur',
+  },
   { file: 'monsters/kultist.yaml', text: kultist, type: 'NPC', name: 'Kultist' },
   { file: 'monsters/orch.yaml', text: orch, type: 'NPC', name: 'Orch' },
   {
@@ -118,8 +159,9 @@ const SHEETS: { file: string; text: string; type: string; name: string; empty?: 
 
 describe.each(SHEETS)('the bundled Drakar & Demoner sheet $file', (sheet) => {
   /**
-   * As the character sheet panel reads an uploaded file: the file, its hit location table among the campaign's, then
-   * the stats, hit locations and attributes the campaign has.
+   * As the character sheet panel reads an uploaded file: the file, its hit location table among the campaign's (with
+   * the one it brings along from the system's table project), then the stats, hit locations and attributes the campaign
+   * has.
    */
   it("reads against the system's campaign settings without anything left out", () => {
     const campaign = settings(dragonbaneSettings);
@@ -127,7 +169,11 @@ describe.each(SHEETS)('the bundled Drakar & Demoner sheet $file', (sheet) => {
     if (!read.ok) {
       throw new Error(read.problems.join(' '));
     }
-    const table = sheetTable(read.sheet, campaign.hitPoints);
+    const hitPoints = withBrought(campaign.hitPoints, read.sheet);
+    expect(hitPoints.tables.slice(campaign.hitPoints.tables.length).map((t) => t.name)).toEqual(
+      sheet.brings ? [sheet.brings] : [],
+    );
+    const table = sheetTable(read.sheet, hitPoints);
     const known = withoutUnknownNames(
       table.sheet,
       campaign.stats,

@@ -169,7 +169,7 @@ class CampaignPicturesTests {
             campaignPicture.update(gm, sessionId, letter);
             UUID ghostId = creatures.update(gm, sessionId, new UpdateCreaturesRequest(
                     List.of(new CreatureDto(null, "Ghost", "", null, null, "#ffffff", letter, null)), null))
-                    .getFirst().id();
+                    .library().getFirst().id();
             UUID spare = upload("spare", ImageType.TOKEN);
 
             CampaignPicturesDto all = pictures.pictures(sessionId);

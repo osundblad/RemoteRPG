@@ -12,14 +12,18 @@ import {
   formLabel,
   formTitle,
   freshSheet,
+  leftOutText,
   libraryName,
   npcForms,
   rangeText,
   sameForm,
   SpreadContext,
   spreadOf,
+  tableComesText,
+  tableLeftOut,
   typedCreatureName,
 } from './creatures';
+import { hitPointsWith, projectBodies } from '../../testing/hit-location-bodies';
 import { CampaignStat, CampaignTableProject, Creature, HitPoints, SheetInput } from './models';
 
 const empty: SheetInput = { stats: {}, skills: {}, hp: { total: null, locations: {} } };
@@ -188,6 +192,7 @@ describe('creatures', () => {
         skills: 1,
         name: 'Gorbag',
         misfits: ['LUCK'],
+        table: null,
         problem: null,
       });
     });
@@ -255,11 +260,84 @@ describe('creatures', () => {
       skills: { Axe: 40 },
       hp: { total: 10, locations: { '1': 4, Tail: 2 } },
     };
-    expect(creatureMisfits(sheet, stats, hitPoints, [])).toEqual(['LUCK', 'Tail']);
-    expect(
-      creatureMisfits({ ...sheet, hp: { ...sheet.hp, table: 'Bird' } }, stats, hitPoints, []),
-    ).toEqual(['table Bird', 'LUCK', 'Tail']);
-    expect(creatureMisfits({ ...empty, stats: { str: 1 } }, stats, hitPoints, [])).toEqual([]);
+    const context: SpreadContext = { stats, hitPoints, fields: [] };
+    expect(creatureMisfits(sheet, context)).toEqual({ misfits: ['LUCK', 'Tail'], table: null });
+    expect(creatureMisfits({ ...sheet, hp: { ...sheet.hp, table: 'Bird' } }, context)).toEqual({
+      misfits: ['LUCK', 'Tail'],
+      table: { name: 'Bird', body: null, full: false },
+    });
+    expect(creatureMisfits({ ...empty, stats: { str: 1 } }, context)).toEqual({
+      misfits: [],
+      table: null,
+    });
+  });
+
+  describe('naming a hit location table the campaign lacks', () => {
+    const bodies = projectBodies('Drakar & Demoner', 'Kentaurer');
+    /** A sheet on the Kentaurer table: its location 1, which the body has, and 2, which the campaign's tables have. */
+    const kentaur: SheetInput = {
+      ...empty,
+      hp: { total: 20, locations: { '1': 8, '2': 5 }, table: 'Kentaurer' },
+    };
+    const humanoid = {
+      ...hitPointsWith('Humanoid'),
+      tables: [
+        {
+          ...hitPointsWith('Humanoid').tables[0],
+          locations: [1, 2].map((n) => ({
+            id: `l${n}`,
+            number: n,
+            name: `L${n}`,
+            rolls: [],
+            box: null,
+          })),
+        },
+      ],
+    };
+
+    it("are fitted to the table a table project has, which comes along, rather than the campaign's first", () => {
+      const fit = creatureMisfits(kentaur, { stats, hitPoints: humanoid, fields: [], bodies });
+      expect(fit.table).toEqual({ name: 'Kentaurer', body: bodies[0], full: false });
+      expect(fit.misfits).toEqual(['location 2']); // the body has one location
+      expect(leftOutText(fit)).toBe('location 2 (not in this campaign)');
+      expect(tableLeftOut(fit.table)).toBe('');
+      expect(tableComesText(fit.table)).toBe(
+        'The hit location table Kentaurer comes from Drakar & Demoner',
+      );
+    });
+
+    it("are left out when no table project has it, fitted to the campaign's first", () => {
+      const fit = creatureMisfits(kentaur, { stats, hitPoints: humanoid, fields: [], bodies: [] });
+      expect(fit).toEqual({
+        misfits: [],
+        table: { name: 'Kentaurer', body: null, full: false },
+      });
+      expect(leftOutText(fit)).toBe('table Kentaurer (no table project of this campaign has it)');
+      expect(tableComesText(fit.table)).toBe('');
+    });
+
+    it('are left out when the campaign has no room for it', () => {
+      const twelve = hitPointsWith(...Array.from({ length: 12 }, (_, i) => `T${i}`));
+      const fit = creatureMisfits(
+        { ...kentaur, stats: { LUCK: 1 } },
+        { stats, hitPoints: twelve, fields: [], bodies },
+      );
+      expect(fit.table).toEqual({ name: 'Kentaurer', body: null, full: true });
+      expect(leftOutText(fit)).toBe(
+        'table Kentaurer (the campaign has 12 hit location tables); LUCK, location 2 (not in this campaign)',
+      );
+    });
+
+    it('are of the campaign when it has one of the name, ignoring case', () => {
+      const fit = creatureMisfits(kentaur, {
+        stats,
+        hitPoints: hitPointsWith('Humanoid', 'KENTAURER'),
+        fields: [],
+        bodies,
+      });
+      expect(fit.table).toBeNull();
+      expect(leftOutText(fit)).toBe('location 2 (not in this campaign)');
+    });
   });
 
   describe('rolled from forms', () => {

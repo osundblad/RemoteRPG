@@ -1,4 +1,5 @@
 import { RandomTable, TableEntry, TableType, TableVariable } from './generator-models';
+import { HIT_LOCATIONS_TYPE } from './hit-tables';
 
 /**
  * Random tables in the JSON format of the magic-item project, and the game masters' projects that hold them. A
@@ -66,6 +67,23 @@ export type MadeKind = 'PC' | 'NPC' | 'OBJECT';
  * {@code type: Object} (blank lines, comments and a {@code ---} before it aside).
  */
 export function madeKind(name: string, text: string): MadeKind | null {
+  const type = /^(PC|NPC|Object|OBJECT|object)$/.exec(formType(name, text) ?? '')?.[1];
+  return (type?.toUpperCase() as MadeKind | undefined) ?? null;
+}
+
+/**
+ * Whether the form holds a hit location table for campaigns to copy, rather than text to fill in: YAML whose first
+ * line is {@code type: Hit locations} (any case), as {@link madeKind} reads it.
+ */
+export function isHitLocationsForm(name: string, text: string): boolean {
+  return formType(name, text)?.toLowerCase() === HIT_LOCATIONS_TYPE.toLowerCase();
+}
+
+/**
+ * The {@code type} a YAML form's first line gives, quotes taken off (blank lines, comments and a {@code ---} before it
+ * aside); null for a form that is not YAML or starts otherwise.
+ */
+function formType(name: string, text: string): string | null {
   if (!/\.ya?ml$/i.test(name)) {
     return null;
   }
@@ -73,8 +91,7 @@ export function madeKind(name: string, text: string): MadeKind | null {
     .split('\n')
     .map((line) => line.trim())
     .find((line) => line && line !== '---' && !line.startsWith('#'));
-  const type = /^type:\s*["']?(PC|NPC|Object|OBJECT|object)["']?$/.exec(first ?? '')?.[1];
-  return (type?.toUpperCase() as MadeKind | undefined) ?? null;
+  return /^type:\s*["']?([^"']*?)["']?$/.exec(first ?? '')?.[1].trim() ?? null;
 }
 
 /** The server rolls a table at most this many times at once. */

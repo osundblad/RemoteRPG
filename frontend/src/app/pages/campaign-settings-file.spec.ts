@@ -5,7 +5,15 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeSavePicker } from '../../testing/save-picker';
 import { NO_TIME } from '../core/game-time';
-import { CampaignState, GameTime, HitPoints } from '../core/models';
+import { CreatureLibrary } from '../core/creature-library';
+import {
+  CampaignState,
+  CharacterSheet,
+  Creature,
+  GameTime,
+  HitLocationTable,
+  HitPoints,
+} from '../core/models';
 import { UnsavedDrafts } from '../ui/unsaved-drafts';
 import { CampaignSettingsFile } from './campaign-settings-file';
 import { NoticeService } from '../ui/notices';
@@ -69,7 +77,11 @@ describe('CampaignSettingsFile', () => {
   });
 
   /** The component, on a page with {@link UnsavedDrafts} when {@code onPage}. */
-  function create(onPage = false, time?: GameTime) {
+  function create(
+    onPage = false,
+    time?: GameTime,
+    inUse: { hitPoints?: HitPoints; sheets?: CharacterSheet[]; creatures?: Creature[] } = {},
+  ) {
     TestBed.configureTestingModule({
       providers: [
         ...(onPage ? [UnsavedDrafts] : []),
@@ -79,7 +91,8 @@ describe('CampaignSettingsFile', () => {
             stats: [{ id: 't1', name: 'Strength', abbreviation: 'STR' }],
             skills: [{ id: 'k1', name: 'Listen', group: false }],
             states: [stunned],
-            hitPoints,
+            hitPoints: inUse.hitPoints ?? hitPoints,
+            maps: [],
             settings: { initiative: null, time },
             resources: [
               {
@@ -106,7 +119,17 @@ describe('CampaignSettingsFile', () => {
           saveCampaignGear,
           saveSheetLayouts,
           saveTime,
+          sheets: signal(inUse.sheets ?? []),
+          ensureSheets: vi.fn(async () => undefined),
         }),
+        {
+          provide: CreatureLibrary,
+          useValue: {
+            loaded: signal(false),
+            creatures: signal([]),
+            load: vi.fn(async () => inUse.creatures ?? []),
+          },
+        },
       ],
     });
     const fixture = TestBed.createComponent(CampaignSettingsFile);
@@ -415,6 +438,83 @@ describe('CampaignSettingsFile', () => {
     expect(saveSheetLayouts.mock.invocationCallOrder[0]).toBeGreaterThan(
       saveCampaignSkills.mock.invocationCallOrder[0],
     );
+  });
+
+  describe('hit location tables the file leaves out', () => {
+    const table = (id: string, name: string): HitLocationTable => ({
+      id,
+      name,
+      rolls: [{ name: 'Melee', die: 20 }],
+      locations: [
+        { id: `${id}-1`, number: 1, name: 'Body', rolls: [{ from: 1, to: 20 }], box: null },
+      ],
+      totalBox: null,
+      rollBox: null,
+    });
+    const campaign: HitPoints = {
+      ...hitPoints,
+      tables: [
+        table('humanoid', 'Humanoid'),
+        table('kentaur', 'Kentaurer'),
+        table('serpent', 'Serpent'),
+        table('spider', 'Spindlar'),
+      ],
+    };
+    const sheets = [
+      { tableId: 'kentaur' },
+      { tableId: 'kentaur' },
+      { tableId: null },
+    ] as unknown as CharacterSheet[];
+    const creatures = [
+      { id: 'c1', name: 'Serpent', form: 'hp:\n  table: serpent\n' },
+      { id: 'c2', name: 'Orch', form: 'type: NPC\n' },
+    ] as unknown as Creature[];
+    const file =
+      'hit points:\n  track: true\n  total hp: true\n  hit locations: true\n  tables:\n    Humanoid:\n      die: 20\n      total hp box: 0,0,2,2\n      locations:\n        1:\n          name: Head\n          rolls: 1-20\n';
+
+    it('keeps those PCs, NPCs and creatures use after the file’s, and says so before and after', async () => {
+      const { root, upload, button, settle } = create(false, undefined, {
+        hitPoints: campaign,
+        sheets,
+        creatures,
+      });
+      await upload(file);
+      expect(root.querySelector('[role=dialog]')?.textContent?.replace(/\s+/g, ' ')).toContain(
+        'The hit location tables Kentaurer (2 PCs and NPCs) and Serpent (the creature Serpent) are kept, as they are in use.',
+      );
+
+      button('Replace').click();
+      await settle();
+      const saved = saveHitPoints.mock.calls[0][0] as HitPoints;
+      expect(saved.tables.map((t) => [t.id, t.name])).toEqual([
+        ['humanoid', 'Humanoid'],
+        ['kentaur', 'Kentaurer'],
+        ['serpent', 'Serpent'],
+      ]);
+      // As the file tracks Total HP, a kept table gets a box for it.
+      expect(saved.tables[1].totalBox).toEqual({ x: 0, y: 0, w: 2, h: 2 });
+      expect(saved.tables[1].locations[0].id).toBe('kentaur-1');
+      expect(told()).toEqual([
+        'success: Replaced the campaign settings with rules.yaml; kept the hit location tables Kentaurer and Serpent, as in use.',
+      ]);
+    });
+
+    it('says which go all the same, past the tables a campaign may have', async () => {
+      const eleven = Array.from(
+        { length: 11 },
+        (_, i) =>
+          `    T${i}:\n      die: 20\n      locations:\n        1:\n          name: Head\n          rolls: 1-20\n`,
+      ).join('');
+      const { root, upload } = create(false, undefined, {
+        hitPoints: campaign,
+        sheets,
+        creatures,
+      });
+      await upload(`hit points:\n  track: true\n  hit locations: true\n  tables:\n${eleven}`);
+      expect(root.querySelector('[role=dialog]')?.textContent?.replace(/\s+/g, ' ')).toContain(
+        'The hit location table Kentaurer (2 PCs and NPCs) is kept, as it is in use. Serpent (the creature Serpent) goes all the same: the campaign may have 12 hit location tables.',
+      );
+    });
   });
 
   it('changes nothing when cancelled, or when the file is not a settings file', async () => {

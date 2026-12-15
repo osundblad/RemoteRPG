@@ -1,6 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { BoardStore } from '../core/board.store';
 import { ObjectCommands } from '../core/commands/object-commands';
+import { broughtParts, CreatureBodies, NOTHING_BROUGHT } from '../core/creature-bodies';
 import { TokenCommands } from '../core/commands/token-commands';
 import { displayTableName, MadeKind } from '../core/generator';
 import { AddObjectCommand, AddTokenCommand, MapState } from '../core/models';
@@ -40,6 +41,11 @@ export interface AddedToMap {
   placed: { kind: PlacementKind; names: string[]; spots: Spot[] }[];
   /** What was left out: per text (counted from 0), why it was not added or the entries of it that were not used. */
   problems: AddProblem[];
+  /**
+   * What {@link addedText} says of the hit location tables the NPCs and PCs named that were copied into the campaign
+   * first, or found no room (see {@link broughtParts}).
+   */
+  tables?: string[];
 }
 
 /** What was left out of one of the texts: all of it (not {@code added}), or entries of it. */
@@ -48,6 +54,12 @@ export interface AddProblem {
   added: boolean;
   details: string[];
 }
+
+/**
+ * What adding returns: what was added (null while no map is loaded), at once, or once the hit location tables the NPCs
+ * name have been copied into the campaign.
+ */
+export type Adding = AddedToMap | null | Promise<AddedToMap | null>;
 
 /** What is to be placed: every token or object, before it has a place. */
 type Placeless<T> = Omit<T, 'x' | 'y'>;
@@ -69,8 +81,38 @@ export class AddToMap {
   private readonly tokenCommands = inject(TokenCommands);
   private readonly objectCommands = inject(ObjectCommands);
   private readonly settings = inject(SettingsService);
+  private readonly bodies = inject(CreatureBodies);
   /** What was added lately, which the map may not show yet: the server has still to tell of it. */
   private lately: { mapId: string; token: boolean; name: string; at: number }[] = [];
+
+  /**
+   * Adds them all as {@link add} does, after copying into the campaign the hit location tables their sheets name that
+   * it lacks and a table project of the campaign has (see {@link CreatureBodies.bring}), so that they get them: with
+   * {@code projectId}, the project they were rolled from, also when the campaign does not link it. At once when there
+   * is nothing to copy; null while no map is loaded, without copying anything.
+   */
+  addBringing(texts: readonly MadeText[], projectId?: string): Adding {
+    if (!this.store.activeMap()) {
+      return null;
+    }
+    const names = texts.flatMap(({ kind, text }) => {
+      const read = kind === 'OBJECT' ? null : sheetFromYaml(text);
+      return read?.ok && read.sheet.hp.table ? [read.sheet.hp.table] : [];
+    });
+    return this.bodies.needs(names) ? this.addBrought(texts, names, projectId) : this.add(texts);
+  }
+
+  private async addBrought(
+    texts: readonly MadeText[],
+    names: readonly string[],
+    projectId: string | undefined,
+  ): Promise<AddedToMap | null> {
+    const brought = await this.bodies.bring(names, projectId);
+    const added = this.add(texts);
+    return !added || brought === NOTHING_BROUGHT
+      ? added
+      : { ...added, tables: broughtParts(brought, this.store.board()?.hitPoints) };
+  }
 
   /** Adds them all, or null while no map is loaded. What cannot be read is left out, and said. */
   add(texts: readonly MadeText[]): AddedToMap | null {
@@ -232,13 +274,17 @@ export function addProblemText({ added, details }: AddProblem): string {
   return added ? `Left out ${details.join(', ')}.` : `Not added. ${details.join(' ')}`;
 }
 
-/** What was added, in words: by name for one thing, else how many of each kind. */
-export function addedText({ mapName, names, counts }: AddedToMap): string {
+/**
+ * What was added, in words: by name for one thing, else how many of each kind; and the hit location tables copied
+ * for them: "Added Kentaur to Town, with the hit location table Kentaurer (from Drakar & Demoner)."
+ */
+export function addedText({ mapName, names, counts, tables = [] }: AddedToMap): string {
   if (names.length === 0) {
     return `Nothing was added to ${mapName}.`;
   }
+  const along = tables.length ? `, ${tables.join('; ')}` : '';
   if (names.length === 1) {
-    return `Added ${names[0]} to ${mapName}.`;
+    return `Added ${names[0]} to ${mapName}${along}.`;
   }
   const words = { PC: ['PC', 'PCs'], NPC: ['NPC', 'NPCs'], OBJECT: ['object', 'objects'] } as const;
   const parts = (['PC', 'NPC', 'OBJECT'] as const)
@@ -246,5 +292,5 @@ export function addedText({ mapName, names, counts }: AddedToMap): string {
     .map((kind) => `${counts[kind]} ${words[kind][counts[kind] === 1 ? 0 : 1]}`);
   const list =
     parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
-  return `Added ${list} to ${mapName}.`;
+  return `Added ${list} to ${mapName}${along}.`;
 }

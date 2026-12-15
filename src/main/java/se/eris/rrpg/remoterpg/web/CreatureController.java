@@ -14,6 +14,7 @@ import se.eris.rrpg.remoterpg.dto.UpdateCreaturesRequest;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignCreatures;
 import se.eris.rrpg.remoterpg.service.CampaignTables;
+import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
 import java.util.List;
 import java.util.UUID;
@@ -25,10 +26,12 @@ public class CreatureController {
 
     private final CampaignCreatures creatures;
     private final CampaignTables tables;
+    private final BoardEventPublisher publisher;
 
-    public CreatureController(CampaignCreatures creatures, CampaignTables tables) {
+    public CreatureController(CampaignCreatures creatures, CampaignTables tables, BoardEventPublisher publisher) {
         this.creatures = creatures;
         this.tables = tables;
+        this.publisher = publisher;
     }
 
     /** GM: the campaign's creatures, by name. */
@@ -37,11 +40,18 @@ public class CreatureController {
         return creatures.list(actor, sessionId);
     }
 
-    /** GM: adds, changes and removes creatures, and returns the library as stored. */
+    /**
+     * GM: adds, changes and removes creatures, and returns the library as stored. The hit location tables the creatures
+     * hit on that the campaign lacks are added with them; everybody gets the hit point settings again when any was.
+     */
     @PutMapping("/sessions/{sessionId}/creatures")
     public List<CreatureDto> update(@PathVariable UUID sessionId, @RequestBody UpdateCreaturesRequest request,
                                     ParticipantPrincipal actor) {
-        return creatures.update(actor, sessionId, request);
+        CampaignCreatures.Saved saved = creatures.update(actor, sessionId, request);
+        if (saved.hitPoints() != null) {
+            publisher.publish(sessionId, saved.hitPoints());
+        }
+        return saved.library();
     }
 
     /**

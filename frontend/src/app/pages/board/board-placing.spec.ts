@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { NOTICE_ACTION_MS } from '../../core/notice-time';
+import { AddToMap } from '../../board/add-to-map';
 import { NoticeService } from '../../ui/notices';
 import { placedText } from './board-placing';
 import { newNpc, setupBoardCommands as setup } from '../../../testing/board-commands';
@@ -97,13 +98,17 @@ describe('BoardPlacing', () => {
     expect(notices.notices()).toEqual([]);
   });
 
-  it('adds what a form made, and tells where it went when that is out of view', () => {
+  it('adds what a form made, and tells where it went when that is out of view', async () => {
     const { placing, store } = setup();
-
-    const added = placing.addMade([
+    const bringing = vi.spyOn(TestBed.inject(AddToMap), 'addBringing');
+    const texts = [
       { kind: 'NPC', text: 'type: NPC\nname: Grak\n', fallbackName: 'orc' },
       { kind: 'OBJECT', text: 'type: Object\nname: Chest\n', fallbackName: 'chest' },
-    ]);
+    ] as const;
+
+    const added = await placing.addMade(texts, 'p1');
+    // With the hit location tables they name, from the project they were rolled on too.
+    expect(bringing).toHaveBeenCalledWith(texts, 'p1');
 
     expect(added?.names).toEqual(['Grak', 'Chest']);
     expect(store.addToken).toHaveBeenCalledTimes(1);

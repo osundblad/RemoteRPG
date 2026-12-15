@@ -5,6 +5,14 @@ import { provideRouter, Router } from '@angular/router';
 import { Observable, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { boardErrors, provideBoardStore } from '../../testing/board-store';
+import {
+  addingTables,
+  bodyForm,
+  hitPointsWith,
+  projectBodies,
+} from '../../testing/hit-location-bodies';
+import { CreatureLibrary } from '../core/creature-library';
+import { LibraryBody } from '../core/library-bodies';
 import { MAX_ROLLS } from '../core/generator';
 import {
   GeneratorFormSummary,
@@ -48,6 +56,14 @@ function render(
       of<GeneratorRollResult[]>([{ result: 'turns left', attributes: { kind: ['path'] } }]),
     ),
     rollForm: vi.fn(() => of(['type: NPC\nname: Grak\n'])),
+    // The project rolled on, with a form of a hit location table.
+    texts: vi.fn(() =>
+      of({
+        tables: {},
+        forms: { 'Kentaurer.yaml': bodyForm('Kentaurer') } as Record<string, string>,
+      }),
+    ),
+    project: vi.fn(() => of({ id: 'p1', name: 'Mina monster' })),
   };
   const board = {
     activeMap: signal<MapState | null>(town),
@@ -87,7 +103,14 @@ function render(
     button(label)!.click();
     fixture.detectChanges();
   };
-  return { fixture, root, api, board, navigate, field, type, roll, button, click };
+  /** Clicks, and waits for what it does: Add to Map may first copy hit location tables. */
+  const clickNow = async (label: string) => {
+    click(label);
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+  };
+  return { fixture, root, api, board, navigate, field, type, roll, button, click, clickNow };
 }
 
 describe('GeneratorRollPanel', () => {
@@ -251,9 +274,9 @@ describe('GeneratorRollPanel', () => {
     }
 
     it('is added to the map together, from every result, and shown folded', async () => {
-      const { root, board, navigate, button, click } = await rolled([orc, note], [orc]);
+      const { root, board, navigate, button, clickNow } = await rolled([orc, note], [orc]);
       expect(button('New on Map...')).toBeUndefined();
-      click('Add to Map');
+      await clickNow('Add to Map');
 
       expect(board.addToken.mock.calls.map(([t]) => t.label)).toEqual(['Orc 1', 'Orc 2']);
       expect(root.querySelector('[role=status]')?.textContent?.trim()).toBe(
@@ -310,14 +333,14 @@ describe('GeneratorRollPanel', () => {
     });
 
     it('is added to the map straight away, however many, and stays on the page', async () => {
-      const { root, board, navigate, button, click } = await rolled(
+      const { root, board, navigate, button, clickNow } = await rolled(
         'type: NPC\nname: Grak\n',
         chest,
         'type: NPC\nname: Urg\n',
       );
       expect(button('New on Map...')).toBeUndefined(); // only for a single one
       expect(button('Add to Map')!.title).toBe('Add all 3 to Town, the map shown on the board');
-      click('Add to Map');
+      await clickNow('Add to Map');
 
       expect(board.addToken.mock.calls.map(([t]) => t.label)).toEqual(['Grak', 'Urg']);
       expect(board.addObject.mock.calls.map(([o]) => o.name)).toEqual(['Chest']);
@@ -328,33 +351,33 @@ describe('GeneratorRollPanel', () => {
     });
 
     it('is named after the form when the text gives no name', async () => {
-      const { board, click } = await rolled('type: NPC\n');
-      click('Add to Map');
+      const { board, clickNow } = await rolled('type: NPC\n');
+      await clickNow('Add to Map');
 
       expect(board.addToken.mock.calls[0][0].label).toBe('orc');
     });
 
     it('counts only the results that make something', async () => {
-      const { board, button, click, root } = await rolled('just text', 'type: NPC\nmood: bad\n');
+      const { board, button, clickNow, root } = await rolled('just text', 'type: NPC\nmood: bad\n');
       expect(button('New on Map...')).toBeDefined();
-      click('Add to Map');
+      await clickNow('Add to Map');
 
       expect(board.addToken).toHaveBeenCalledTimes(1);
       expect(root.textContent).toContain('orc.yaml 2: Left out mood.');
     });
 
     it('says which result could not be added', async () => {
-      const { root, click } = await rolled('type: NPC\nname: Grak\n', 'type: NPC\nname: "U\n');
-      click('Add to Map');
+      const { root, clickNow } = await rolled('type: NPC\nname: Grak\n', 'type: NPC\nname: "U\n');
+      await clickNow('Add to Map');
 
       expect(root.querySelector('[role=status]')?.textContent?.trim()).toBe('Added Grak to Town.');
       expect(root.querySelector('[role=alert]')?.textContent).toContain('orc.yaml 2: Not added.');
     });
 
     it("says the server's words instead when it refuses, forgetting what it said before", async () => {
-      const { fixture, root, board, click } = await rolled(chest);
+      const { fixture, root, board, clickNow } = await rolled(chest);
       board.latestError.set({ text: 'An old error' });
-      click('Add to Map');
+      await clickNow('Add to Map');
       expect(root.querySelector('[role=alert]')).toBeNull();
 
       board.latestError.set({ text: 'Too many objects' });
@@ -364,8 +387,8 @@ describe('GeneratorRollPanel', () => {
     });
 
     it('waits for the board, and says no more of what was added once something else is rolled', async () => {
-      const { fixture, root, board, button, click, roll } = await rolled(chest);
-      click('Add to Map');
+      const { fixture, root, board, button, clickNow, roll } = await rolled(chest);
+      await clickNow('Add to Map');
       board.activeMap.set(null);
       fixture.detectChanges();
       expect(button('Add to Map')!.disabled).toBe(true);
@@ -380,6 +403,91 @@ describe('GeneratorRollPanel', () => {
       click('New on Map...');
 
       expect(TestBed.inject(PendingNewOnMap).takeSheet()?.name).toBe('orc-2.yaml');
+    });
+
+    describe('naming a hit location table the campaign lacks', () => {
+      const kentaur = 'type: NPC\nname: Kentaur\nhp:\n  table: Kentaurer\n';
+
+      /**
+       * The panel in a campaign with these tables, whose linked projects have these bodies; the project rolled on
+       * (not linked) has a form of Kentaurer.
+       */
+      async function rolledIn(tables: string[], linked: LibraryBody[]) {
+        TestBed.configureTestingModule({
+          providers: [
+            {
+              provide: CreatureLibrary,
+              useValue: {
+                projectsLoaded: signal(true),
+                bodies: signal(linked),
+                loadProjects: vi.fn(async () => []),
+              },
+            },
+          ],
+        });
+        const made = render('orc.yaml');
+        const board = signal({ hitPoints: hitPointsWith(...tables), tablesProjectIds: ['dod'] });
+        const addHitLocationTables = addingTables(board);
+        Object.assign(made.board, { board, isGm: signal(true), addHitLocationTables });
+        made.api.rollForm.mockReturnValue(of([kentaur]));
+        await made.roll();
+        await made.clickNow('Add to Map');
+        return {
+          ...made,
+          addHitLocationTables,
+          status: () => made.root.querySelector('[role=status]')?.textContent?.trim(),
+        };
+      }
+
+      it("copies it from the campaign's table projects first, so the NPC gets it, and says so", async () => {
+        const { board, addHitLocationTables, status, api } = await rolledIn(
+          ['Humanoid'],
+          projectBodies('Drakar & Demoner', 'Kentaurer'),
+        );
+        expect(addHitLocationTables).toHaveBeenCalledWith([
+          expect.objectContaining({ id: null, name: 'Kentaurer' }),
+        ]);
+        expect(addHitLocationTables.mock.invocationCallOrder[0]).toBeLessThan(
+          board.addToken.mock.invocationCallOrder[0],
+        );
+        expect(board.addToken.mock.calls[0][0].sheet.hp.table).toBe('Kentaurer');
+        expect(status()).toBe(
+          'Added Kentaur to Town, with the hit location table Kentaurer (from Drakar & Demoner).',
+        );
+        expect(api.texts).not.toHaveBeenCalled();
+      });
+
+      it('else from the project rolled on, which the campaign does not link', async () => {
+        const { addHitLocationTables, status, api } = await rolledIn(['Humanoid'], []);
+        expect(api.texts).toHaveBeenCalledWith('p1');
+        expect(addHitLocationTables).toHaveBeenCalledTimes(1);
+        expect(status()).toBe(
+          'Added Kentaur to Town, with the hit location table Kentaurer (from Mina monster).',
+        );
+      });
+
+      it('copies nothing when the campaign has it', async () => {
+        const { addHitLocationTables, status, api, board } = await rolledIn(
+          ['Humanoid', 'kentaurer'],
+          projectBodies('Drakar & Demoner', 'Kentaurer'),
+        );
+        expect(addHitLocationTables).not.toHaveBeenCalled();
+        expect(api.texts).not.toHaveBeenCalled();
+        expect(board.addToken).toHaveBeenCalledTimes(1);
+        expect(status()).toBe('Added Kentaur to Town.');
+      });
+
+      it('says why the NPC uses the first table when the campaign has no room for it', async () => {
+        const twelve = Array.from({ length: 12 }, (_, i) => `T${i + 1}`);
+        const { addHitLocationTables, status } = await rolledIn(
+          twelve,
+          projectBodies('Drakar & Demoner', 'Kentaurer'),
+        );
+        expect(addHitLocationTables).not.toHaveBeenCalled();
+        expect(status()).toBe(
+          'Added Kentaur to Town, no room for the hit location table Kentaurer (the campaign has 12), so the first table, T1, is used.',
+        );
+      });
     });
 
     it('offers nothing for texts that make nothing', async () => {

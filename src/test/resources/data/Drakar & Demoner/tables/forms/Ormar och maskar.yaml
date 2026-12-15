@@ -1,0 +1,19 @@
+type: Hit locations
+# T.ex. jätteormar, huggormar och jättemaskar.
+Ormar och maskar:
+  die: 20
+  total hp box: 0,0.5,4,1.5
+  roll box: 12,0.5,2,2
+  locations:
+    1:
+      name: Svans # 1/3 av KP
+      rolls: 1-5
+      box: 9.5,5,4.5,1.5
+    2:
+      name: Kropp # 1/2 av KP
+      rolls: 6-16
+      box: 3,4.5,6.5,2
+    3:
+      name: Huvud # 1/3 av KP
+      rolls: 17-20
+      box: 0,4,3,2

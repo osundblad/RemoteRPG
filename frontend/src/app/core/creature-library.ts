@@ -1,5 +1,10 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import {
+  bundledBodies,
+  DRAGONBANE_CREATURES,
+  playsSystem,
+} from '../pages/creatures/bundled-creatures';
 import { BoardStore } from './board.store';
 import { CampaignApiService } from './campaign-api.service';
 import { hasDice } from './creature-form';
@@ -12,6 +17,7 @@ import {
   SpreadContext,
   spreadOf,
 } from './creatures';
+import { libraryBodies } from './library-bodies';
 import {
   CampaignTableProject,
   Creature,
@@ -82,52 +88,77 @@ export class CreatureLibrary {
   /** The NPC forms of the campaign's table projects, which the add form offers as rolled each time. */
   readonly forms = computed(() => npcForms(this.projects()));
 
+  /** Whether the campaign's table projects have been read since it linked those it links. */
+  readonly projectsLoaded = computed(() => this.readProjects()?.key === this.projectsKey());
+
+  /**
+   * The hit location tables creatures naming one the campaign lacks bring along: those of the campaign's table
+   * projects as last read, then those that come with RemoteRPG's creatures of the system the campaign plays.
+   */
+  readonly bodies = computed(() => [
+    ...libraryBodies(this.projects()),
+    ...(playsSystem(DRAGONBANE_CREATURES, this.store.board()?.stats ?? [])
+      ? bundledBodies(DRAGONBANE_CREATURES)
+      : []),
+  ]);
+
   /** The campaign and its linked projects, in order: what the projects read are for. */
   private readonly projectsKey = computed(
     () => `${this.store.me()?.sessionId}:${(this.store.board()?.tablesProjectIds ?? []).join(',')}`,
   );
 
-  /** What the creatures' forms with dice gave when rolled, by text, for the campaign and projects they were rolled on. */
+  /**
+   * What the creatures' forms with dice made when rolled, by text, for the campaign and projects they were rolled on:
+   * their spreads are worked out from these against the campaign as it is when asked.
+   */
   private readonly measured = signal<{
     key: string;
-    spreads: ReadonlyMap<string, CreatureSpread>;
+    rolls: ReadonlyMap<string, CreatureRoll>;
   } | null>(null);
   /** The forms being rolled for their spread. */
   private readonly measuring = new Set<string>();
-  /** The spreads of forms without dice, worked out once for the campaign's lists. */
-  private readonly fixed = new Map<string, CreatureSpread>();
-  private fixedFor: SpreadContext | null = null;
+  /** The spreads worked out, by form, for the campaign's lists and the rolls they were worked out against. */
+  private readonly spreads = new Map<string, CreatureSpread>();
+  private spreadsFor: { context: SpreadContext; measured: unknown } | null = null;
 
-  /** The campaign's lists its creatures' NPCs are made against. */
+  /** The campaign's lists its creatures' NPCs are made against, and the hit location tables they may bring. */
   private readonly context = computed<SpreadContext>(() => {
     const board = this.store.board();
     return {
       stats: board?.stats ?? [],
       hitPoints: board?.hitPoints ?? NO_HIT_POINTS,
       fields: board?.fields ?? [],
+      bodies: this.bodies(),
     };
   });
 
   /**
    * What a creature's form gives (see {@link CreatureSpread}): worked out from its text when it has no dice, else from
-   * its rolls once {@link measure} has them (undefined until then).
+   * its rolls once {@link measure} has them (undefined until then). Either is worked out again once the campaign's
+   * lists or its table projects change.
    */
   spread(form: string): CreatureSpread | undefined {
     const context = this.context();
-    if (!hasDice(form)) {
-      if (this.fixedFor !== context) {
-        this.fixed.clear();
-        this.fixedFor = context;
-      }
-      let spread = this.fixed.get(form);
-      if (!spread) {
-        spread = spreadOf([form], context);
-        this.fixed.set(form, spread);
-      }
+    const measured = this.measured();
+    if (this.spreadsFor?.context !== context || this.spreadsFor.measured !== measured) {
+      this.spreads.clear();
+      this.spreadsFor = { context, measured };
+    }
+    let spread = this.spreads.get(form);
+    if (spread) {
       return spread;
     }
-    const measured = this.measured();
-    return measured?.key === this.projectsKey() ? measured.spreads.get(form) : undefined;
+    if (!hasDice(form)) {
+      spread = spreadOf([form], context);
+    } else {
+      const roll = measured?.key === this.projectsKey() ? measured.rolls.get(form) : undefined;
+      if (!roll) {
+        return undefined;
+      }
+      spread = roll.problem ? failedSpread(roll.problem) : spreadOf(roll.rolls ?? [], context);
+    }
+    this.spreads.set(form, spread);
+    return spread;
   }
 
   /**
@@ -137,7 +168,7 @@ export class CreatureLibrary {
    */
   async measure(forms: readonly string[]): Promise<void> {
     const key = this.projectsKey();
-    const known = this.measured()?.key === key ? this.measured()!.spreads : new Map();
+    const known = this.measured()?.key === key ? this.measured()!.rolls : new Map();
     const wanted = [...new Set(forms)].filter(
       (f) => hasDice(f) && !known.has(f) && !this.measuring.has(f),
     );
@@ -150,17 +181,10 @@ export class CreatureLibrary {
     forms.forEach((f) => this.measuring.add(f));
     try {
       const rolls = await this.rollForms(forms, SPREAD_ROLLS);
-      const context = this.context();
       const before = this.measured();
-      const spreads = new Map(before?.key === key ? before.spreads : []);
-      forms.forEach((form, i) => {
-        const roll = rolls[i];
-        spreads.set(
-          form,
-          roll?.problem ? failedSpread(roll.problem) : spreadOf(roll?.rolls ?? [], context),
-        );
-      });
-      this.measured.set({ key, spreads });
+      const measured = new Map(before?.key === key ? before.rolls : []);
+      forms.forEach((form, i) => measured.set(form, rolls[i] ?? { rolls: [], problem: null }));
+      this.measured.set({ key, rolls: measured });
     } catch {
       // The lists say "rolled each time" until the next try.
     } finally {

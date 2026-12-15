@@ -2,10 +2,19 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardStore } from '../../testing/board-store';
+import { addingTables, hitPointsWith, projectBodies } from '../../testing/hit-location-bodies';
+import { CreatureLibrary } from '../core/creature-library';
 import { mapObject, token } from '../../testing/pixi-board';
 import { MapState } from '../core/models';
 import { SettingsService } from '../core/settings.service';
-import { addedText, addProblemText, AddToMap, MadeText, nameFromForm } from './add-to-map';
+import {
+  AddedToMap,
+  addedText,
+  addProblemText,
+  AddToMap,
+  MadeText,
+  nameFromForm,
+} from './add-to-map';
 
 /** A board of 30 by 20 squares: PCs go top left, NPCs bottom left, objects bottom right. */
 const town = {
@@ -229,6 +238,75 @@ describe('AddToMap', () => {
 
     expect(adder.add([made('NPC', 'type: NPC\nname: Grak\n')])).toBeNull();
     expect(store.addToken).not.toHaveBeenCalled();
+  });
+
+  describe('bringing hit location tables', () => {
+    const kentaur = 'type: NPC\nname: Kentaur\nhp:\n  table: Kentaurer\n';
+
+    function bringing(map: MapState | null = town) {
+      const board = signal({ hitPoints: hitPointsWith('Humanoid'), tablesProjectIds: ['dod'] });
+      const store = {
+        activeMap: signal(map),
+        board,
+        isGm: signal(true),
+        addToken: vi.fn(),
+        addObject: vi.fn(),
+        addHitLocationTables: addingTables(board),
+      };
+      TestBed.configureTestingModule({
+        providers: [
+          ...provideBoardStore(store),
+          {
+            provide: CreatureLibrary,
+            useValue: {
+              projectsLoaded: signal(true),
+              bodies: signal(projectBodies('Drakar & Demoner', 'Kentaurer')),
+            },
+          },
+        ],
+      });
+      return { adder: TestBed.inject(AddToMap), store };
+    }
+
+    it('copies those the NPCs and PCs name first, and says so; objects name none', async () => {
+      const { adder, store } = bringing();
+      const added = (await adder.addBringing([
+        made('NPC', kentaur),
+        made('PC', 'type: PC\nname: Pip\nhp:\n  table: Humanoid\n'),
+        made('OBJECT', 'type: Object\nname: Chest\n'),
+      ]))!;
+      expect(store.addHitLocationTables).toHaveBeenCalledWith([
+        expect.objectContaining({ name: 'Kentaurer' }),
+      ]);
+      expect(store.addHitLocationTables.mock.invocationCallOrder[0]).toBeLessThan(
+        store.addToken.mock.invocationCallOrder[0],
+      );
+      expect(added.tables).toEqual([
+        'with the hit location table Kentaurer (from Drakar & Demoner)',
+      ]);
+      expect(addedText(added)).toBe(
+        'Added 1 PC, 1 NPC and 1 object to Town, with the hit location table Kentaurer (from Drakar & Demoner).',
+      );
+    });
+
+    it('adds at once, as before, when none is named or the campaign has those named', () => {
+      const { adder, store } = bringing();
+      const adding = adder.addBringing([
+        made('NPC', 'type: NPC\nname: Grak\n'),
+        made('NPC', 'type: NPC\nname: Urg\nhp:\n  table: humanoid\n'),
+      ]);
+      expect(adding).not.toBeInstanceOf(Promise);
+      const added = adding as AddedToMap;
+      expect(store.addHitLocationTables).not.toHaveBeenCalled();
+      expect(added.tables).toBeUndefined();
+      expect(addedText(added)).toBe('Added 2 NPCs to Town.');
+    });
+
+    it('copies nothing while no map is loaded', async () => {
+      const { adder, store } = bringing(null);
+      expect(await adder.addBringing([made('NPC', kentaur)])).toBeNull();
+      expect(store.addHitLocationTables).not.toHaveBeenCalled();
+    });
   });
 });
 

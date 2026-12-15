@@ -1,3 +1,5 @@
+import { HitLocationTable } from './sheet';
+
 /**
  * An NPC of the campaign's creature library, which only the GM sees: a form rolled anew for each NPC added from it
  * (see core/creature-form; one without dice gives the same NPC every time), and its NPCs' name, look and description.
@@ -50,4 +52,9 @@ export interface CampaignTableProject {
 export interface CreatureChanges {
   saved: Creature[];
   removed: string[];
+  /**
+   * Hit location tables the saved creatures name, copied from table projects, which the campaign gets in the same save
+   * unless it has a table of the name already (see {@link AddedHitLocationTables}); none when left out.
+   */
+  hitLocationTables?: HitLocationTable[];
 }

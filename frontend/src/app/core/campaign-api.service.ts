@@ -17,6 +17,8 @@ import {
   Distances,
   Gear,
   ResourcesRequest,
+  AddedHitLocationTables,
+  HitLocationTable,
   HitPoints,
   ImageInfo,
   ImageType,
@@ -252,6 +254,19 @@ export class CampaignApiService {
 
   saveHitPoints(sessionId: string, hitPoints: HitPoints): Observable<HitPoints> {
     return this.http.put<HitPoints>(`/api/sessions/${sessionId}/hit-points`, hitPoints);
+  }
+
+  /**
+   * GM: adds hit location tables to the campaign after its others, each unless it has one of the name already (ignoring
+   * case), and while it has room; everybody gets its settings again when one was added.
+   */
+  addHitLocationTables(
+    sessionId: string,
+    tables: HitLocationTable[],
+  ): Observable<AddedHitLocationTables> {
+    return this.http.post<AddedHitLocationTables>(`/api/sessions/${sessionId}/hit-points/tables`, {
+      tables,
+    });
   }
 
   /**

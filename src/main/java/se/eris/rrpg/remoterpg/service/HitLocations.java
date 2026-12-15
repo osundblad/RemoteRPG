@@ -8,6 +8,7 @@ import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
 import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.RollRange;
+import se.eris.rrpg.remoterpg.dto.AddedHitLocationTablesDto;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto.Box;
@@ -104,6 +105,67 @@ public class HitLocations {
             HitLocationTable table = tables.save(table(sessionId, dto, null, t));
             locations.saveAll(locations(sessionId, table.getId(), dto.locations(), List.of(), new HashSet<>()));
         }
+    }
+
+    /**
+     * What {@link #addTables} did: for the GM, the names of the tables added and of those left out as the campaign was
+     * full, with the settings as stored after ({@code result}); for the campaign, the settings as stored when anything
+     * was added ({@code event}), else null, as nothing changed.
+     */
+    public record Added(AddedHitLocationTablesDto result, BoardEvent event) {
+    }
+
+    /**
+     * Copies hit location tables into the campaign (GM), as a table project's library of bodies gives them, and only
+     * ever adds: each table whose name the campaign lacks (ignoring case and the spaces around it) goes after its
+     * tables, with its rolls, boxes, and locations with their numbers (a table's id is not read: the copy is a new
+     * table). A table whose name the campaign has already is left out and changes nothing, and so is a name the list
+     * gives again (the first wins). Once the campaign has {@value #MAX_TABLES} tables, the rest are left out as full.
+     * Each table added is checked as {@link #update} checks the tables, and an invalid one refuses them all; a table
+     * left out is not checked beyond its name.
+     * <p>
+     * Adding tables at the end changes no sheet, so the sheets are not matched again (as {@link #updateWithSheets}
+     * does): a sheet names its table by id, which no new table has, and the first table, that of the sheets without
+     * one of their own, stays first.
+     */
+    public Added addTables(ParticipantPrincipal actor, UUID sessionId, List<HitLocationTableDto> list) {
+        Authorization.requireGm(actor, sessionId);
+        if (list == null) {
+            throw Errors.badRequest("Hit location tables are required");
+        }
+        List<HitLocationTable> existing = tables.findBySessionIdOrderBySortOrder(sessionId);
+        Set<String> names = existing.stream().map(t -> key(t.getName()))
+                .collect(Collectors.toCollection(HashSet::new));
+        List<HitLocationTableDto> adding = new ArrayList<>();
+        List<String> full = new ArrayList<>();
+        for (HitLocationTableDto dto : list) {
+            String name = ListNoun.TABLE.checked(dto == null ? null : dto.name(), MAX_NAME, null);
+            if (!names.add(key(name))) {
+                continue;
+            }
+            if (existing.size() + adding.size() < MAX_TABLES) {
+                adding.add(dto);
+            } else {
+                full.add(name);
+            }
+        }
+        validate(adding);
+
+        GameSession session = sessions.require(sessionId);
+        List<HitLocationTable> allTables = new ArrayList<>(existing);
+        List<HitLocation> allLocations = new ArrayList<>(locations.findBySessionIdOrderBySortOrder(sessionId));
+        int next = existing.stream().mapToInt(HitLocationTable::getSortOrder).max().orElse(-1) + 1;
+        for (HitLocationTableDto dto : adding) {
+            HitLocationTable table = tables.save(table(sessionId, dto, null, next++));
+            allTables.add(table);
+            allLocations.addAll(locations.saveAll(locations(sessionId, table.getId(), dto.locations(), List.of(),
+                    new HashSet<>())));
+        }
+        HitPointsDto stored = dto(session, allTables, allLocations);
+        List<String> added = allTables.subList(existing.size(), allTables.size()).stream()
+                .map(HitLocationTable::getName).toList();
+        return new Added(new AddedHitLocationTablesDto(added, List.copyOf(full), stored),
+                added.isEmpty() ? null : BoardEvent.hitPointsChanged(stored));
     }
 
     @Transactional(readOnly = true)

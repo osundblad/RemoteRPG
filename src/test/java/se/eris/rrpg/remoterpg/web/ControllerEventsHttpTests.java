@@ -19,6 +19,7 @@ import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.BrokerMessageRecorder;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
+import se.eris.rrpg.remoterpg.domain.HitRoll;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Resource;
 import se.eris.rrpg.remoterpg.domain.Role;
@@ -30,9 +31,11 @@ import se.eris.rrpg.remoterpg.dto.CampaignSkillDto;
 import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
 import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
+import se.eris.rrpg.remoterpg.dto.CreatureDto;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.GearDto;
+import se.eris.rrpg.remoterpg.dto.HitLocationTableDto;
 import se.eris.rrpg.remoterpg.dto.HitPointsDto;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
@@ -204,6 +207,28 @@ class ControllerEventsHttpTests {
                             now.armorEnabled(), now.hitRollsInLog()));
                 }, EventType.HIT_POINTS_CHANGED, (event, c, _) -> assertThat(event.hitPoints())
                         .isEqualTo(board(snapshots, c.gm(), c.sessionId()).hitPoints())),
+                new Case("copy hit location tables", c -> json(MockMvcRequestBuilders.post(
+                        c.path("/hit-points/tables")), Map.of("tables", List.of(hitTable("Beast")))),
+                        EventType.HIT_POINTS_CHANGED,
+                        (event, c, response) -> {
+                            assertThat(event.hitPoints()).isEqualTo(board(snapshots, c.gm(), c.sessionId())
+                                    .hitPoints());
+                            assertThat(event.hitPoints().tables()).extracting(HitLocationTableDto::name)
+                                    .containsExactly("Humanoid", "Beast");
+                            JsonNode added = json.readTree(response);
+                            assertThat(added.get("added")).extracting(JsonNode::asString).containsExactly("Beast");
+                            assertThat(added.get("full")).isEmpty();
+                            assertThat(added.get("hitPoints").get("tables")).hasSize(2);
+                        }),
+                new Case("creatures with the tables they hit on", c -> json(MockMvcRequestBuilders.put(
+                        c.path("/creatures")), Map.of("saved", List.of(beast()), "removed", List.of(),
+                        "hitLocationTables", List.of(hitTable("Beast")))), EventType.HIT_POINTS_CHANGED,
+                        (event, _, response) -> {
+                            assertThat(event.hitPoints().tables()).extracting(HitLocationTableDto::name)
+                                    .containsExactly("Humanoid", "Beast");
+                            assertThat(json.readTree(response)).extracting(node -> node.get("name").asString())
+                                    .containsExactly("Beast");
+                        }),
                 new Case("stats", c -> {
                     List<CampaignStatDto> stats = new ArrayList<>(board(snapshots, c.gm(), c.sessionId()).stats());
                     stats.add(new CampaignStatDto(null, "Luck", "LCK"));
@@ -317,6 +342,27 @@ class ControllerEventsHttpTests {
                         .isEqualTo("The tables project is gone")));
         return cases.stream().map(change -> DynamicTest.dynamicTest(change.name(),
                 () -> assertSent(change, campaign(true))));
+    }
+
+    /**
+     * Copying a hit location table of a name the campaign has, on its own or with creatures, changes no campaign: done,
+     * nothing added, and nothing sent.
+     */
+    @Test
+    void aHitLocationTableTheCampaignHasIsCopied_sendingNothing() throws Exception {
+        Campaign c = campaign(false);
+        try (BrokerMessageRecorder.Watch gmTopic = broker.watch(BoardEventPublisher.gmTopic(c.sessionId()))) {
+            JsonNode added = body(ok(c.asGm(json(MockMvcRequestBuilders.post(c.path("/hit-points/tables")),
+                    Map.of("tables", List.of(hitTable(" humanoid ")))))));
+            JsonNode library = body(ok(c.asGm(json(MockMvcRequestBuilders.put(c.path("/creatures")),
+                    Map.of("saved", List.of(beast()), "hitLocationTables", List.of(hitTable("HUMANOID")))))));
+
+            assertThat(added.get("added")).isEmpty();
+            assertThat(added.get("full")).isEmpty();
+            assertThat(added.get("hitPoints").get("tables")).hasSize(1);
+            assertThat(library).hasSize(1);
+            assertThat(gmTopic.payloads()).isEmpty();
+        }
     }
 
     /** Deleting a form and downloading the tables change no campaign: done, and nothing sent. */
@@ -461,6 +507,18 @@ class ControllerEventsHttpTests {
     private static CharacterSheetDto.Value bonus(CharacterSheetDto sheet) {
         assertThat(sheet.values()).extracting(CharacterSheetDto.Value::name).containsExactly("Bonus");
         return sheet.values().getFirst();
+    }
+
+    /** A hit location table of one location on a d10, as a table project's library gives it. */
+    private static HitLocationTableDto hitTable(String name) {
+        return new HitLocationTableDto(null, name, HitRoll.only(10), List.of(Dtos.hitLocation(null, "Body", 1, 10)),
+                null);
+    }
+
+    /** A creature that hits on the table {@link #hitTable} gives. */
+    private static CreatureDto beast() {
+        return new CreatureDto(null, "Beast", "type: NPC\nname: Beast\nhp:\n  table: Beast", null, null, "#123456",
+                null, null);
     }
 
     /** A sheet layout: the stats in a column. */

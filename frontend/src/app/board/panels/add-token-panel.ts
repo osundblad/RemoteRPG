@@ -25,6 +25,7 @@ import {
 } from '../../core/models';
 import { errorText } from '../../core/api-error';
 import { BoardStore } from '../../core/board.store';
+import { Brought, broughtParts, CreatureBodies } from '../../core/creature-bodies';
 import { hasDice, rollsName } from '../../core/creature-form';
 import { CreatureLibrary } from '../../core/creature-library';
 import {
@@ -37,6 +38,7 @@ import {
   freshSheet,
   NpcForm,
   rangeText,
+  tableLeftOut,
   typedCreatureName,
 } from '../../core/creatures';
 import { expandRange, isRange } from '../../core/range-names';
@@ -631,6 +633,8 @@ export class AddTokenPanel {
   /** The creature library (GM), and the board's lists that tell what of a creature's sheet the campaign lacks. */
   protected readonly library = inject(CreatureLibrary);
   private readonly store = inject(BoardStore);
+  /** The hit location tables NPCs name that the campaign lacks, copied from its table projects before they come. */
+  private readonly bodies = inject(CreatureBodies);
   protected readonly listId = 'creature-choices';
   protected readonly maxCount = MAX_COUNT;
   /** The library creature the NPCs are added as; its sheet goes to each of them. */
@@ -734,14 +738,19 @@ export class AddTokenPanel {
     const names = expandRange(this.label());
     return isRange(names, this.label()) ? names.length : null;
   });
-  /** What of the sheet file, or of the creature's sheet, cannot be used in this campaign. */
+  /**
+   * What of the sheet file, or of the creature's sheet, cannot be used in this campaign: a hit location table it names
+   * that does not come along from the campaign's table projects first.
+   */
   protected readonly leftOut = computed(() => {
     const creature = this.creature();
     const board = this.store.board();
     if (!creature || !board) {
       return this.sheetIgnored();
     }
-    return this.library.spread(creature.form)?.misfits ?? [];
+    const spread = this.library.spread(creature.form);
+    const table = tableLeftOut(spread?.table ?? null);
+    return [...(table ? [table] : []), ...(spread?.misfits ?? [])];
   });
   protected readonly summary = creatureSummary;
   protected readonly rolls = hasDice;
@@ -1129,7 +1138,8 @@ export class AddTokenPanel {
   /**
    * Adds the token, or the NPCs. A creature or form picked is rolled once for every NPC first, which then each get
    * the sheet they rolled; it stays picked (with its name and look) for adding more. Without a name typed, a creature
-   * names them, else each has the name its form rolls.
+   * names them, else each has the name its form rolls. The hit location table they name, when the campaign lacks it
+   * and a table project of the campaign has it, is copied into the campaign before they are added, nothing asked.
    */
   protected async submit(): Promise<void> {
     const gm = this.isGm();
@@ -1137,15 +1147,21 @@ export class AddTokenPanel {
     const source = npc ? this.source() : null;
     const count = npc ? (this.rangeCount() ?? this.count()) : 1;
     let rolled: RolledNpc[] | undefined;
+    let brought: Brought | undefined;
     if (source) {
       this.adding.set(true);
       this.rollProblem.set(null);
-      const made = await this.rollNpcs(source, count).finally(() => this.adding.set(false));
-      if ('problem' in made) {
-        this.rollProblem.set(made.problem);
-        return;
+      try {
+        const made = await this.rollNpcs(source, count);
+        if ('problem' in made) {
+          this.rollProblem.set(made.problem);
+          return;
+        }
+        rolled = made.npcs;
+        brought = await this.bodies.bring(rolled.map((r) => r.sheet.hp.table ?? ''));
+      } finally {
+        this.adding.set(false);
       }
-      rolled = made.npcs;
     }
     const creature = source && 'creature' in source ? source.creature : null;
     const label =
@@ -1168,7 +1184,8 @@ export class AddTokenPanel {
       })
       .then((labels) => {
         if (made && labels.length) {
-          this.added.set(addedText(labels, made));
+          const tables = brought ? broughtParts(brought, this.store.board()?.hitPoints) : [];
+          this.added.set(addedText(labels, made, tables));
         }
       });
     if (source) {
@@ -1187,11 +1204,19 @@ export class AddTokenPanel {
   }
 }
 
-/** What an Add that rolled NPCs added, named as the board named them: "Added Orch 4–6 · HP 9–14." */
-export function addedText(labels: readonly string[], rolled: readonly RolledNpc[]): string {
+/**
+ * What an Add that rolled NPCs added, named as the board named them, with what it says of the hit location tables they
+ * brought ({@code tables}, see {@link broughtParts}): "Added Orch 4–6 · HP 9–14.", "Added Kentaur 1–2 · HP 20–26 · with
+ * the hit location table Kentaurer (from Drakar & Demoner)."
+ */
+export function addedText(
+  labels: readonly string[],
+  rolled: readonly RolledNpc[],
+  tables: readonly string[] = [],
+): string {
   const hp = rolled.flatMap((r) => (r.sheet.hp.total === null ? [] : [r.sheet.hp.total]));
   const hpText = hp.length ? ` · HP ${rangeText([Math.min(...hp), Math.max(...hp)])}` : '';
-  return `Added ${namesText(labels)}${hpText}.`;
+  return `Added ${[namesText(labels) + hpText, ...tables].join(' · ')}.`;
 }
 
 /**

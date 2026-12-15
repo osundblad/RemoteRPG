@@ -153,10 +153,11 @@ describe('hit location table files', () => {
     locations: t.locations.map((l) => ({ ...l, id: null })),
   });
 
-  it('are the table keyed by its name, as among the tables of a settings file, and read back without the ids', () => {
+  it('are the type, then the table keyed by its name, as among the tables of a settings file, and read back without the ids', () => {
     const text = hitLocationTableToYaml(beast);
     expect(text).toBe(
       [
+        'type: Hit locations',
         'Four-legged animal:',
         '  die: 10',
         '  total hp box: 6,0,2,2',
@@ -172,7 +173,7 @@ describe('hit location table files', () => {
       ].join('\n'),
     );
     expect(campaignSettingsToYaml([], [], [], { ...hitPoints, tables: [beast] })).toContain(
-      text.replace(/^/gm, '    ').replace(/ +$/, ''),
+      text.replace('type: Hit locations\n', '').replace(/^/gm, '    ').replace(/ +$/, ''),
     );
     expect(hitLocationTableFromYaml(text)).toEqual({
       ok: true,
@@ -190,7 +191,9 @@ describe('hit location table files', () => {
     expect(read.ok && read.table).toEqual(withoutTableIds(beast));
     expect(read.ok && read.ignored).toEqual(['table Humanoid']);
 
-    const both = hitLocationTableToYaml(beast) + hitLocationTableToYaml(hitPoints.tables[0]);
+    const both =
+      hitLocationTableToYaml(beast) +
+      hitLocationTableToYaml(hitPoints.tables[0]).replace('type: Hit locations\n', '');
     const first = hitLocationTableFromYaml(both, 'Bird');
     expect(first.ok && first.table.name).toBe('Four-legged animal');
     expect(first.ok && first.ignored).toEqual(['table Humanoid']);
@@ -233,6 +236,7 @@ describe('hit location table files', () => {
       const text = hitLocationTableToYaml(rolled);
       expect(text).toBe(
         [
+          'type: Hit locations',
           'Four-legged animal:',
           '  die:',
           '    Melee: 10',

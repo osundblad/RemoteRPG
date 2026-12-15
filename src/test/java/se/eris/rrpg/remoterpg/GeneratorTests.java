@@ -10,6 +10,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import org.yaml.snakeyaml.Yaml;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
@@ -1030,8 +1031,9 @@ class GeneratorTests {
     }
 
     /**
-     * The forms of Drakar & Demoner hit on a table of their own, not the humanoid one: the form, the settings' table,
-     * and each of its locations, in order, with its share of the total hit points.
+     * The forms of Drakar & Demoner hit on a table of their own, not the humanoid one: the form, its table (a form of
+     * its own beside it, see {@link #bundledBodies}), and each of its locations, in order, with its share of the total
+     * hit points.
      */
     static Stream<Arguments> creaturesWithTablesOfTheirOwn() {
         return Stream.of(
@@ -1052,6 +1054,9 @@ class GeneratorTests {
             throws Exception {
         GeneratorProjectDto p = project("Own table " + form, false);
         assertThat(generator.upload(aliceGm, alice, p.id(), bundledTables("Drakar & Demoner"), false).errors()).isEmpty();
+        assertThat(bundledBodies().get(table)).as("the locations of the form of %s", table)
+                .containsExactlyElementsOf(shares.stream().map(share -> share.substring(0, share.lastIndexOf(" 1/")))
+                        .toList());
 
         for (String sheet : rolls.rollForm(aliceGm, alice, p.id(), form, new GeneratorFormRollRequest(20))) {
             Map<String, Integer> locations = new LinkedHashMap<>();
@@ -1093,6 +1098,62 @@ class GeneratorTests {
                 assertThat(sheet).as(animal).contains("\nhp:\n  total: " + total + "\nweapons:\n");
             }
         }
+    }
+
+    /**
+     * Drakar & Demoner's campaign settings keep the humanoid table alone; the bodies of other creatures are forms of
+     * their own among its tables, for a campaign to copy when it needs one. Every table a bundled form, monster or
+     * character hits on is one or the other.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void theBundledBodiesAreFormsOfTheirOwn_andEveryTableASheetHitsOnIsOne() throws Exception {
+        Map<String, Object> settings = new Yaml().load(Files.readString(DATA.resolve("Drakar & Demoner",
+                "campaign settings.yaml")));
+        Map<String, Object> tables = (Map<String, Object>) ((Map<String, Object>) settings.get("hit points"))
+                .get("tables");
+        Map<String, List<String>> bodies = bundledBodies();
+        Set<String> hitOn = new TreeSet<>();
+        for (String folder : List.of("tables", "monsters", "characters")) {
+            try (Stream<Path> walk = Files.walk(DATA.resolve("Drakar & Demoner", folder))) {
+                for (Path file : walk.filter(f -> f.getFileName().toString().endsWith(".yaml")).toList()) {
+                    SHEET_TABLE.matcher(Files.readString(file)).results().forEach(m -> hitOn.add(m.group(1)));
+                }
+            }
+        }
+
+        assertThat(tables.keySet()).containsExactly("Humanoid");
+        assertThat(bodies.keySet()).containsExactlyInAnyOrder("Fyrbenta kräldjur", "Fyrbenta djur",
+                "Fyrbenta djur med lång svans", "Bevingade varelser", "Ormar och maskar", "Spindlar", "Insekter",
+                "Kentaurer", "Serpent");
+        assertThat(hitOn).contains("Fyrbenta kräldjur", "Kentaurer", "Serpent").allSatisfy(table ->
+                assertThat(tables.containsKey(table) || bodies.containsKey(table))
+                        .as("the table %s in the settings or a form of its own", table).isTrue());
+    }
+
+    /** The table a sheet hits on: {@code table: Kentaurer} under its hit points. */
+    private static final Pattern SHEET_TABLE = Pattern.compile("^ {2}table: (.+)$", Pattern.MULTILINE);
+
+    /**
+     * Drakar & Demoner's hit location tables kept as forms of their own (their first line {@code type: Hit
+     * locations}), for campaigns to copy: each table's name, with the names of its locations in the file's order.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, List<String>> bundledBodies() throws Exception {
+        Map<String, List<String>> bodies = new TreeMap<>();
+        for (Map.Entry<String, byte[]> file : bundledTables("Drakar & Demoner").entrySet()) {
+            String text = new String(file.getValue(), StandardCharsets.UTF_8);
+            if (!text.startsWith("type: Hit locations\n")) {
+                continue;
+            }
+            Map<String, Object> yaml = new Yaml().load(text);
+            yaml.remove("type");
+            assertThat(yaml).as("the one table of %s", file.getKey()).hasSize(1);
+            yaml.forEach((name, table) -> bodies.put(name,
+                    ((Map<Object, Map<String, Object>>) ((Map<String, Object>) table).get("locations")).values()
+                            .stream().map(location -> (String) location.get("name")).toList()));
+        }
+        return bodies;
     }
 
     /** A hit location of a filled-in sheet: its name (group 1) and hit points (group 2). */

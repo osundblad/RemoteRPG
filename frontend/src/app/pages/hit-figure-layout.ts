@@ -40,25 +40,27 @@ const ROLL = 'Roll';
 @Component({
   selector: 'app-hit-figure-layout',
   template: `
-    <div class="tools">
-      <button
-        type="button"
-        class="small"
-        title="Place the locations as a humanoid, in the order of the default list (legs, abdomen, chest, arms, head)"
-        [disabled]="!locations().length"
-        (click)="humanoid()"
-      >
-        Humanoid
-      </button>
-      <button
-        type="button"
-        class="small"
-        [disabled]="!placedCount()"
-        (click)="emit(items().map(() => null))"
-      >
-        Clear figure
-      </button>
-    </div>
+    @if (!readOnly()) {
+      <div class="tools">
+        <button
+          type="button"
+          class="small"
+          title="Place the locations as a humanoid, in the order of the default list (legs, abdomen, chest, arms, head)"
+          [disabled]="!locations().length"
+          (click)="humanoid()"
+        >
+          Humanoid
+        </button>
+        <button
+          type="button"
+          class="small"
+          [disabled]="!placedCount()"
+          (click)="emit(items().map(() => null))"
+        >
+          Clear figure
+        </button>
+      </div>
+    }
     <div
       #grid
       class="grid"
@@ -77,43 +79,47 @@ const ROLL = 'Roll';
             [style.grid-column]="box.x * 2 + 1 + ' / span ' + box.w * 2"
             [style.grid-row]="box.y * 2 + 1 + ' / span ' + box.h * 2"
           >
-            <button
-              type="button"
-              class="body"
-              [attr.aria-label]="
-                (item.name || 'Location') +
-                ': column ' +
-                (box.x + 1) +
-                ', row ' +
-                (box.y + 1) +
-                ', ' +
-                box.w +
-                ' by ' +
-                box.h
-              "
-              title="Drag to move; arrow keys move, Shift+arrow keys resize, Delete takes it off the figure"
-              (pointerdown)="start($event, i, 'move')"
-              (pointermove)="move($event)"
-              (pointerup)="end($event)"
-              (pointercancel)="cancel()"
-              (keydown)="key($event, i)"
-            >
-              {{ item.name || '?' }}
-            </button>
-            <span
-              class="corner"
-              aria-hidden="true"
-              title="Drag to resize"
-              (pointerdown)="start($event, i, 'resize')"
-              (pointermove)="move($event)"
-              (pointerup)="end($event)"
-              (pointercancel)="cancel()"
-            ></span>
+            @if (readOnly()) {
+              <span class="body" [title]="item.name">{{ item.name || '?' }}</span>
+            } @else {
+              <button
+                type="button"
+                class="body"
+                [attr.aria-label]="
+                  (item.name || 'Location') +
+                  ': column ' +
+                  (box.x + 1) +
+                  ', row ' +
+                  (box.y + 1) +
+                  ', ' +
+                  box.w +
+                  ' by ' +
+                  box.h
+                "
+                title="Drag to move; arrow keys move, Shift+arrow keys resize, Delete takes it off the figure"
+                (pointerdown)="start($event, i, 'move')"
+                (pointermove)="move($event)"
+                (pointerup)="end($event)"
+                (pointercancel)="cancel()"
+                (keydown)="key($event, i)"
+              >
+                {{ item.name || '?' }}
+              </button>
+              <span
+                class="corner"
+                aria-hidden="true"
+                title="Drag to resize"
+                (pointerdown)="start($event, i, 'resize')"
+                (pointermove)="move($event)"
+                (pointerup)="end($event)"
+                (pointercancel)="cancel()"
+              ></span>
+            }
           </div>
         }
       }
     </div>
-    @if (unplaced().length) {
+    @if (unplaced().length && !readOnly()) {
       <p class="unplaced">
         Not in the figure:
         @for (u of unplaced(); track u.index) {
@@ -179,6 +185,13 @@ const ROLL = 'Roll';
       cursor: grab;
       touch-action: none;
     }
+    /* A box only shown looks as the buttons do, but takes no pointer. */
+    span.body {
+      display: block;
+      background: var(--field);
+      border: 1px solid var(--border);
+      cursor: default;
+    }
     .extra .body {
       border: 1px dashed var(--muted);
     }
@@ -224,6 +237,8 @@ export class HitFigureLayout {
   readonly totalBox = input<HitLocationBox | null>(null);
   /** Where the roll button is; null when the figure has none. */
   readonly rollBox = input<HitLocationBox | null>(null);
+  /** Whether the figure is only shown, as to the viewers of a public table project: nothing to drag or place. */
+  readonly readOnly = input(false);
   /** The new boxes, one per location in the same order (null: not in the figure). */
   readonly boxesChange = output<(HitLocationBox | null)[]>();
   readonly totalBoxChange = output<HitLocationBox | null>();
