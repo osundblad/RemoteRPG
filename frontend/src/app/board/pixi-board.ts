@@ -106,6 +106,7 @@ export class PixiBoard {
     mediumWallThickness: DEFAULT_WALL_WIDTHS.medium,
     thickWallThickness: DEFAULT_WALL_WIDTHS.thick,
     tokenSnap: 'FREE',
+    gridShape: 'SQUARES',
     selectedId: null,
     selectedObjectIds: new Set(),
     rotateHeld: false,
@@ -726,6 +727,7 @@ export class PixiBoard {
     viewer.mediumWallThickness = state.mediumWallThickness;
     viewer.thickWallThickness = state.thickWallThickness;
     viewer.tokenSnap = state.tokenSnap;
+    viewer.gridShape = state.gridShape;
     viewer.myParticipantId = state.myParticipantId;
     if (state.mapId !== this.mapId) {
       this.switchMap(state.mapId);

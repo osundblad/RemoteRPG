@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { hexCentre, hexFootprint, nearestHexCorner } from './hexes';
 import { footprintCentres, footprintSquares, sizeOf, sizeText, TOKEN_SIZES } from './token-size';
 
 describe('token sizes', () => {
@@ -25,5 +26,25 @@ describe('token sizes', () => {
       { x: 175, y: 105 },
     ]);
     expect(footprintCentres(105, 105, 3, 70)).toHaveLength(9);
+  });
+
+  it('on hexes looks at the middles of the hexes a token takes, moved along with it off them, as the server does', () => {
+    const corner = nearestHexCorner('HEX_POINTY', 300, 300);
+    const three = footprintCentres(corner.x, corner.y, 2, 70, 'HEX_POINTY');
+    const middles = hexFootprint('HEX_POINTY', corner.x, corner.y, 2).map((h) =>
+      hexCentre('HEX_POINTY', h),
+    );
+    expect(three).toHaveLength(3);
+    three.forEach((c, i) => {
+      expect(c.x).toBeCloseTo(middles[i].x, 9);
+      expect(c.y).toBeCloseTo(middles[i].y, 9);
+    });
+    const middle = hexCentre('HEX_FLAT', { q: 2, r: 1 });
+    expect(footprintCentres(middle.x, middle.y, 1, 70, 'HEX_FLAT')).toEqual([middle]);
+    expect(footprintCentres(middle.x + 10, middle.y - 5, 3, 70, 'HEX_FLAT')).toHaveLength(7);
+    expect(footprintCentres(middle.x + 10, middle.y - 5, 3, 70, 'HEX_FLAT')).toContainEqual({
+      x: middle.x + 10,
+      y: middle.y - 5,
+    });
   });
 });

@@ -1,6 +1,6 @@
 import { Combat, CombatLogLine } from './combat';
 import { SquareScale } from './distances';
-import type { TokenSnap } from './session';
+import type { GridShape, TokenSnap } from './session';
 import { ResourceAmount } from './resources';
 import { SheetInput, WeaponType } from './sheet';
 
@@ -343,6 +343,8 @@ export interface MapInfo {
   highestAbove?: number;
   /** How far below the ground they may go, in squares (missing: 0, not at all). */
   deepestBelow?: number;
+  /** Whether the map's grid is squares or hexes (missing: squares). */
+  gridShape?: GridShape;
   /** The place of the map's tab, lowest leftmost. */
   sortOrder: number;
 }

@@ -1,4 +1,5 @@
-import type { TokenSnap } from '../core/models';
+import { hexSpot, isHexes } from '../core/hexes';
+import type { GridShape, TokenSnap } from '../core/models';
 import { footprintSquares } from '../core/token-size';
 
 /** Distance from point (px, py) to the segment (ax, ay)-(bx, by). */
@@ -709,7 +710,8 @@ export function tokenSnapOf(
  * Where a token of {@code size} squares across dragged to (x, y) is put down: where the GM's {@code snap} lets it, as
  * the server does; when tokens go anywhere, on the half-square grid while Alt is held. On the grid a token an even
  * number of squares across goes on the nearest grid corner, so that it covers whole squares, as an odd one does in the
- * middle of a square.
+ * middle of a square. On hexes Half acts as Grid (and Alt puts it there too): in the middle of a hex, or one of even
+ * size where three hexes meet.
  */
 export function tokenDrop(
   x: number,
@@ -718,7 +720,11 @@ export function tokenDrop(
   alt: boolean,
   square: number,
   size = 1,
+  shape: GridShape = 'SQUARES',
 ): { x: number; y: number } {
+  if (isHexes(shape)) {
+    return snap === 'FREE' && !alt ? { x, y } : hexSpot(shape, x, y, size);
+  }
   if (snap === 'GRID') {
     return footprintSquares(size) % 2 === 0
       ? { x: Math.round(x / square) * square, y: Math.round(y / square) * square }

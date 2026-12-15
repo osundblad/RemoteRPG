@@ -80,12 +80,17 @@ public final class Hexes {
                 {-WIDTH / 2, 0}, {-WIDTH / 4, -ROW / 2}, {WIDTH / 4, -ROW / 2}}, WIDTH / 4, RADIUS / 4);
     }
 
-    /** The corner nearest the point (x, y): one of the corners of the hex it lies in. */
+    /**
+     * The corner nearest the point (x, y): one of the corners of the hex it lies in, the first in {@link #corners}'s
+     * order when several are as near. Compared by squared distances, which the clients work out to the same bits.
+     */
     public static BoardPoint nearestCorner(GridShape shape, double x, double y) {
-        BoardPoint point = new BoardPoint(x, y);
         BoardPoint nearest = null;
+        double best = Double.POSITIVE_INFINITY;
         for (BoardPoint corner : corners(shape, at(shape, x, y))) {
-            if (nearest == null || corner.distanceTo(point) < nearest.distanceTo(point)) {
+            double squared = squared(corner, x, y);
+            if (squared < best) {
+                best = squared;
                 nearest = corner;
             }
         }
@@ -117,11 +122,18 @@ public final class Hexes {
         double reach = across * WIDTH / 2 - FOOTPRINT_SLACK;
         List<Hex> hexes = new ArrayList<>();
         for (Hex hex : within(at(shape, spot.x(), spot.y()), across)) {
-            if (centre(shape, hex).distanceTo(spot) < reach) {
+            if (squared(centre(shape, hex), spot.x(), spot.y()) < reach * reach) {
                 hexes.add(hex);
             }
         }
         return hexes;
+    }
+
+    /** The squared distance from {@code point} to (x, y). */
+    private static double squared(BoardPoint point, double x, double y) {
+        double dx = point.x() - x;
+        double dy = point.y() - y;
+        return dx * dx + dy * dy;
     }
 
     /** The hexes at most {@code steps} steps from {@code middle}, it included. */

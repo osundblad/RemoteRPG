@@ -1,5 +1,5 @@
 import type { Application, Texture } from 'pixi.js';
-import type { TokenSnap, WallCap, WallThickness } from '../../core/models';
+import type { GridShape, TokenSnap, WallCap, WallThickness } from '../../core/models';
 import type { EraseColors, MoveDistances } from '../../core/settings.service';
 import type { TextureCache } from '../texture-cache';
 import type { BoardCallbacks, RenderState } from './board-api';
@@ -50,6 +50,8 @@ export interface Viewer {
   thickWallThickness: number;
   /** GM option: where tokens may be put down. */
   tokenSnap: TokenSnap;
+  /** GM option: whether the map's grid is squares or hexes. */
+  gridShape: GridShape;
   /** The selected token or object (ids never clash); of several objects, the primary one. */
   selectedId: string | null;
   /** Every selected object (the GM may select several); empty while a token is selected. */
