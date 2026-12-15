@@ -11,6 +11,7 @@ import {
 } from 'pixi.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBoard } from '../../../testing/pixi-board';
+import { HEX_ROW, hexCentre, nearestHexCorner } from '../../core/hexes';
 import { RenderScheduler } from '../render-scheduler';
 import {
   ENDED_MEASURE_MS,
@@ -24,6 +25,7 @@ import {
 const CONTEXT: MeasureContext = {
   square: { size: 5, unit: 'ft' },
   diagonals: 'EACH_COUNTS_ONE',
+  shape: 'SQUARES',
   private: true,
   moves: [],
 };
@@ -159,6 +161,24 @@ describe('MeasureLayer', () => {
     measures.draw();
 
     expect(plates(measures)).toEqual([['4 squares', 'Alice']]);
+  });
+
+  it('counts hexes on a hex map, the diagonal rule left out on the ground', () => {
+    const { measures } = layer({
+      square: { size: 1, unit: '' },
+      diagonals: 'ALTERNATE',
+      shape: 'HEX_POINTY',
+    });
+    const from = hexCentre('HEX_POINTY', { q: 0, r: 0 });
+    const to = hexCentre('HEX_POINTY', { q: 2, r: 3 });
+
+    measures.set(
+      'p-alice',
+      measure({ line: { fromX: from.x, fromY: from.y, toX: to.x, toY: to.y } }),
+    );
+    measures.draw();
+
+    expect(plates(measures)).toEqual([['5 hexes', 'Alice']]);
   });
 
   it('draws only the measures of the map shown, and none without a map', () => {
@@ -306,6 +326,30 @@ describe('MeasureLayer', () => {
       const background = (plate as Container).children[0];
       expect(background.eventMode).toBe('none');
       expect(measures.plateUnder(background)).toBeNull();
+    });
+
+    it('on hexes counts the hexes it went, a big one as many as it went', () => {
+      const a = hexCentre('HEX_FLAT', { q: 0, r: 1 });
+      const b = hexCentre('HEX_FLAT', { q: 3, r: 0 });
+      const corner = nearestHexCorner('HEX_FLAT', 300, 300);
+      const moves = [
+        { from: a, at: b, lands: b },
+        // Two hexes on: still where three hexes meet.
+        {
+          from: corner,
+          at: corner,
+          lands: { x: corner.x + 2 * HEX_ROW, y: corner.y },
+          size: 2,
+        },
+      ];
+      const { measures } = layer({ moves, shape: 'HEX_FLAT' });
+
+      measures.draw();
+
+      expect(plates(measures)).toEqual([
+        ['15 ft', '3 hexes'],
+        ['10 ft', '2 hexes'],
+      ]);
     });
 
     it('says nothing while it is still in the square it started in, and nothing once no drag is left', () => {
