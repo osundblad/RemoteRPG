@@ -42,6 +42,7 @@ import {
 import { BoardPlacing } from './board-placing';
 import { BoardObjects } from './board-objects';
 import { BoardGrid } from './board-grid';
+import { GridLineUp, LineUpState } from './grid-line-up';
 import { BoardTokens } from './board-tokens';
 import { BoardMapFiles } from './board-map-files';
 import { BoardSelection } from './board-selection';
@@ -73,6 +74,7 @@ export class BoardActions {
   private readonly objects = inject(BoardObjects);
   private readonly tokens = inject(BoardTokens);
   private readonly grid = inject(BoardGrid);
+  private readonly lineUp = inject(GridLineUp);
   private readonly mapFiles = inject(BoardMapFiles);
   private readonly selection = inject(BoardSelection);
   private readonly view = lazyBoardView();
@@ -272,6 +274,24 @@ export class BoardActions {
   /** GM only: shows the placement areas on the board to move and resize, or hides them. */
   setEditingAreas(on: boolean): void {
     this.placing.setEditingAreas(on);
+  }
+
+  /** GM only: how far Line up the grid... has got; null while the GM is not lining up the grid. */
+  readonly lineUpState: Signal<LineUpState | null> = this.lineUp.state;
+
+  /** GM only: starts Line up the grid... on the shown map: the board waits for the first click. */
+  startLineUp(): void {
+    this.lineUp.start();
+  }
+
+  /** GM only: stops Line up the grid..., leaving the picture as it is. */
+  cancelLineUp(): void {
+    this.lineUp.cancel();
+  }
+
+  /** GM only: ends Line up the grid... with how many squares or hexes apart the two clicks are. */
+  finishLineUp(steps: number): void {
+    this.lineUp.finish(steps);
   }
 
   /** GM only: puts a placement area of the shown map back where the board's size puts it. */
