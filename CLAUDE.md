@@ -46,7 +46,9 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
   security expert and a white hacker, each in a fresh sub-agent of its own, review its diff against `main` as
   `SecurityReviewers.md` describes, and neither changes files. Critical and high findings block the merge until fixed
   (with a test that fails without the fix) or accepted by the user; fixes are reviewed again. The pull request says
-  what was found and what became of it, without the details of a hole not yet fixed (the repository is public).
+  what was found and what became of it, without the details of a hole not yet fixed (the repository is public); a
+  critical, high or medium one left open goes into a draft security advisory, which only the owner sees, where
+  private vulnerability reports (`SECURITY.md`) arrive too.
 - Everything reaches `main` through a pull request: the repository's ruleset "main via PRs" blocks pushing to it,
   force pushes and deleting it, for everyone, and requires the CI's checks. Should a push to `main` ever be made
   anyway, it gets the same review first, of what it pushes (`git diff origin/main...HEAD`).

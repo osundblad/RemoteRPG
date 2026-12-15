@@ -82,3 +82,9 @@ lets them.
 - The repository is public: the details of a hole that is not fixed yet stay out of pull requests, commits and
   issues. The pull request says that the review was done, how many findings of each severity, and what became of
   each.
+- A critical, high or medium finding not fixed in the same pull request goes into a draft security advisory
+  (Security › Advisories, or `gh api repos/osundblad/RemoteRPG/security-advisories`), which only the owner and
+  those added to it see; the pull request names only its severity. Reports from others arrive there too, through
+  private vulnerability reporting (`SECURITY.md`). The fix comes through a pull request like any change, without
+  the hole's details in it, not from the advisory's temporary private fork: merging that skips the ruleset and the
+  CI. Once the fix is deployed, the advisory is published or closed.
