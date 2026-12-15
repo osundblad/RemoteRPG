@@ -12,9 +12,9 @@ This applies to all updates, including security fixes and general improvements. 
 
 ## Reporting a Vulnerability
 
-Found a potential security issue? Please let me know!
+Found a potential security issue? Please let me know, privately!
 
-To report a vulnerability, [create a new issue](https://github.com/osundblad/RemoteRPG/issues/new) on GitHub with a title starting with `Security:`.
+To report a vulnerability, use GitHub's private vulnerability reporting: on the repository's **Security** tab, open **Advisories** and click **Report a vulnerability** ([direct link](https://github.com/osundblad/RemoteRPG/security/advisories/new)). Only you and I, and anyone I ask to help with the fix, see the report. Please don't open a public issue for it: the repository is public, and so is everything in its issues.
 
 Please include as much detail as possible to help me understand and reproduce the issue.
 
