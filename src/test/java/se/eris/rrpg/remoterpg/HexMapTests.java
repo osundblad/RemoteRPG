@@ -9,8 +9,10 @@ import se.eris.rrpg.remoterpg.domain.GridShape;
 import se.eris.rrpg.remoterpg.domain.Hexes;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.CopyTokensCommand;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MapGridCommand;
@@ -43,6 +45,8 @@ import static se.eris.rrpg.remoterpg.TestCampaign.board;
 class HexMapTests {
 
     private static final GridShape HEX = GridShape.HEX_FLAT;
+    /** How far from the board's origin anything may be placed (BoardValidation's limit). */
+    private static final double MAX_COORDINATE = 100_000;
 
     @Autowired
     SessionService sessions;
@@ -135,6 +139,45 @@ class HexMapTests {
 
         assertThat(back.getLast().type()).isEqualTo(EventType.MAP_UPDATED);
         assertThat(positions().get(hero.id())).isEqualTo(new BoardPoint(35, 35));
+    }
+
+    @Test
+    void anNpcHiddenFromThePlayersNeverPushesAPcAside_soWhereThePcLandsTellsThemNothingOfIt() {
+        placement(TokenSnap.GRID);
+        GridShape pointy = GridShape.HEX_POINTY;
+        // Both would land in the same hex; the NPC, higher up, would have it first if they settled together.
+        TokenDto hidden = add(TokenType.NPC, "Lurker", 35, 245, 1);
+        TokenDto hero = add(TokenType.PC, "Hero", 35, 315, 1);
+        BoardPoint heroAlone = Hexes.centre(pointy, Hexes.at(pointy, 35, 315));
+
+        grid(pointy);
+
+        Map<UUID, BoardPoint> now = positions();
+        assertThat(now.get(hero.id())).isEqualTo(heroAlone);
+        assertThat(now.get(hidden.id())).isNotEqualTo(heroAlone);
+    }
+
+    @Test
+    void aTokenLandingOnAHexAtTheEdgeOfTheCoordinatesStaysWithinThem_soTheCampaignsDownloadImportsAgain() {
+        placement(TokenSnap.GRID);
+        grid(GridShape.HEX_POINTY);
+        double edge = 99_999;
+        TokenDto added = add(TokenType.NPC, "Edge", edge, edge, 1);
+        TokenDto pc = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Hero", null,
+                500, 500, "#ff0000", player.participantId(), null, null, 1.0)).token();
+
+        TokenDto moved = tokenCommands.moveToken(player, sessionId, mapId,
+                new MoveTokenCommand(pc.id(), edge, edge, null, true)).token();
+        UUID cave = maps.addMap(gm, sessionId, new AddMapCommand("Cave")).map().id();
+        TokenDto there = tokenCommands.addToken(gm, sessionId, cave, new AddTokenCommand(TokenType.NPC, "Bat", null,
+                500, 500, "#ff0000", null, null, null, 1.0)).token();
+        TokenDto copied = tokenCommands.copyTokens(gm, sessionId, mapId,
+                new CopyTokensCommand(List.of(there.id()), edge, edge, null)).getFirst().token();
+
+        assertThat(List.of(added, moved, copied)).allSatisfy(token -> {
+            assertThat(Math.abs(token.x())).isLessThanOrEqualTo(MAX_COORDINATE);
+            assertThat(Math.abs(token.y())).isLessThanOrEqualTo(MAX_COORDINATE);
+        });
     }
 
     @Test

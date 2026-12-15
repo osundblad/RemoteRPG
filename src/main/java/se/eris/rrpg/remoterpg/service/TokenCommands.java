@@ -30,6 +30,7 @@ import se.eris.rrpg.remoterpg.dto.SetTokenLightCommand;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -122,7 +123,7 @@ public class TokenCommands {
         requireColor(cmd.color());
         double size = tokenSize(cmd.size(), TokenSize.DEFAULT);
         room.requireTokenRoom(mapId, 1);
-        BoardPoint at = snapOf(map).snap(map.getGridShape(), cmd.x(), cmd.y(), size);
+        BoardPoint at = landing(snapOf(map), map, cmd.x(), cmd.y(), size);
         Token token = new Token(sessionId, mapId, type, label, at.x(), at.y(), cmd.color(), owner, imageId);
         token.setSize(size);
         token.setDescription(sheets.create(actor, sessionId, token.getCharacterId(), cmd.sheet(), cmd.description()));
@@ -198,7 +199,7 @@ public class TokenCommands {
             SpotDto spot = positions == null ? spread(cmd.x(), cmd.y(), i, sources.size(), step)
                     : positions.get(ids.indexOf(source.getId()));
             double size = source.getSize();
-            BoardPoint at = snap.snap(map.getGridShape(), spot.x(), spot.y(), size);
+            BoardPoint at = landing(snap, map, spot.x(), spot.y(), size);
             Token copy = new Token(sessionId, mapId, source.getType(), source.getLabel(), at.x(), at.y(),
                     source.getColor(), source.getOwnerParticipantId(), source.getImageId());
             copy.setSize(size);
@@ -231,7 +232,7 @@ public class TokenCommands {
         double rotation = cmd.rotation() == null ? token.getRotation() : rotation(cmd.rotation());
         // Only where it lands is snapped: a position under way is relayed as it is, so the drag glides for everybody.
         TokenSnap snap = cmd.done() ? snapOf(map) : TokenSnap.FREE;
-        BoardPoint at = snap.snap(map.getGridShape(), cmd.x(), cmd.y(), token.getSize());
+        BoardPoint at = landing(snap, map, cmd.x(), cmd.y(), token.getSize());
         double x = at.x();
         double y = at.y();
         if (cmd.done()) {
@@ -254,6 +255,16 @@ public class TokenCommands {
             drags.remember(actor, sessionId, mapId, token.getId(), checked);
         }
         return BoardEvent.tokenMoved(mapId, checked.placed(x, y, rotation), cmd.done());
+    }
+
+    /**
+     * Where a token of {@code size} put down at {@code (x, y)} lands under {@code snap} on the map's grid, kept within
+     * where anything may be placed: a square or hex at the very edge has its middle or corner a little beyond it, and a
+     * campaign's download refuses anything past the edge.
+     */
+    private static BoardPoint landing(TokenSnap snap, GameMap map, double x, double y, double size) {
+        BoardPoint at = snap.snap(map.getGridShape(), x, y, size);
+        return new BoardPoint(onBoard(at.x()), onBoard(at.y()));
     }
 
     /**
@@ -315,9 +326,9 @@ public class TokenCommands {
         boolean resized = size != token.getSize();
         if (resized) {
             BoardPoint grown = TokenSize.resized(map.getGridShape(), token.getX(), token.getY(), token.getSize(), size);
-            BoardPoint at = snapOf(map).snap(map.getGridShape(), grown.x(), grown.y(), size);
-            token.setX(onBoard(at.x()));
-            token.setY(onBoard(at.y()));
+            BoardPoint at = landing(snapOf(map), map, grown.x(), grown.y(), size);
+            token.setX(at.x());
+            token.setY(at.y());
             token.setSize(size);
         }
         BoardEvent event = BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token)));
@@ -480,9 +491,14 @@ public class TokenCommands {
                 places.put(place.tokenId(), new BoardPoint(place.x(), place.y()));
             }
         } else if (cmd.gridShape() != map.getGridShape()) {
-            List<GridPlacement.Piece> pieces = tokens.findByMapIdOrderByCreatedAt(mapId).stream()
-                    .map(t -> new GridPlacement.Piece(t.getId(), t.getX(), t.getY(), t.getSize())).toList();
-            places.putAll(GridPlacement.settle(cmd.gridShape(), snapOf(map), pieces));
+            // The PCs and the NPCs the players see settle first, so where they land tells nothing of the hidden ones.
+            FogContext seen = fog.context(mapId);
+            Map<Boolean, List<GridPlacement.Piece>> pieces = tokens.findByMapIdOrderByCreatedAt(mapId).stream()
+                    .collect(Collectors.partitioningBy(
+                            t -> seen.tokenVisible(t.getType(), t.isRevealed(), t.getX(), t.getY(), t.getSize()),
+                            Collectors.mapping(t -> new GridPlacement.Piece(t.getId(), t.getX(), t.getY(), t.getSize()),
+                                    Collectors.toList())));
+            places.putAll(GridPlacement.settle(cmd.gridShape(), snapOf(map), pieces.get(true), pieces.get(false)));
         }
         map.setGridShape(cmd.gridShape());
         List<BoardEvent> events = new ArrayList<>();

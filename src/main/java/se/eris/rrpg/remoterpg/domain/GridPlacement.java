@@ -28,28 +28,45 @@ public final class GridPlacement {
     public record Piece(UUID id, double x, double y, double size) {
     }
 
+    /** The big ones first, then from the top left, so the same pieces always settle the same way. */
+    private static final Comparator<Piece> ORDER = Comparator.comparingDouble(Piece::size).reversed()
+            .thenComparingDouble(Piece::y).thenComparingDouble(Piece::x).thenComparing(Piece::id);
+
     /**
      * Where the pieces go on a grid of {@code shape} under {@code snap}: the new centre of each one that moves, in the
      * order they were placed; none when tokens may go anywhere.
      */
     public static Map<UUID, BoardPoint> settle(GridShape shape, TokenSnap snap, List<Piece> pieces) {
+        return settle(shape, snap, pieces, List.of());
+    }
+
+    /**
+     * Where the pieces go, as {@link #settle(GridShape, TokenSnap, List)} has it, with those the players know of
+     * ({@code known}) placed first, among themselves only, and the {@code hidden} ones then around all of them: where a
+     * PC or an NPC the players see lands tells them nothing of an NPC hidden from them.
+     */
+    public static Map<UUID, BoardPoint> settle(GridShape shape, TokenSnap snap, List<Piece> known,
+                                               List<Piece> hidden) {
         Map<UUID, BoardPoint> moved = new LinkedHashMap<>();
         if (snap == TokenSnap.FREE) {
             return moved;
         }
         Set<List<Integer>> taken = new HashSet<>();
-        List<Piece> order = pieces.stream()
-                .sorted(Comparator.comparingDouble(Piece::size).reversed()
-                        .thenComparingDouble(Piece::y).thenComparingDouble(Piece::x).thenComparing(Piece::id))
-                .toList();
-        for (Piece piece : order) {
+        settle(shape, snap, known, taken, moved);
+        settle(shape, snap, hidden, taken, moved);
+        return moved;
+    }
+
+    /** Places the pieces, in {@link #ORDER}, around what is {@code taken}, adding where each one that moves goes. */
+    private static void settle(GridShape shape, TokenSnap snap, List<Piece> pieces, Set<List<Integer>> taken,
+                               Map<UUID, BoardPoint> moved) {
+        for (Piece piece : pieces.stream().sorted(ORDER).toList()) {
             BoardPoint spot = place(shape, snap, piece, taken);
             taken.addAll(cells(shape, spot, piece.size()));
             if (spot.x() != piece.x() || spot.y() != piece.y()) {
                 moved.put(piece.id(), spot);
             }
         }
-        return moved;
     }
 
     /** Where a piece goes: where it would land, else the free place nearest it, else where it would land after all. */
