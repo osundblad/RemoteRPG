@@ -1,0 +1,36 @@
+type: NPC
+name: Medelstor hund
+labels: [Djur, Hunddjur]
+description: |
+  **Djur – Hunddjur** – Monster bok I: Kampanj, s. 9
+
+  - Storlek: 55-90 cm · Exempel: vanlig hund, fjällräv, vildhund, räv, schakal
+  - Hemvist: Varierar · Vanlighet: Varierar · Antal: Varierar
+  - Förflyttning: L14 · Naturligt skydd: Inget
+  - Anfall: 1 Bett (1T4)
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=2D6+1}
+  STO: ${sto=2D4+1}
+  FYS: ${fys=2D6+1}
+  SMI: ${smi=3D6}
+  INT: 2
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 17
+  # Tjuvfärdigheter
+  Gömma sig: 10
+  Smyga: 10
+  Smyga osedd:
+  # Vapen
+  Bett: 5
+  # Övrigt
+  Spåra: 12
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Bett: { damage: "1T4{skadebonus}", skill: Bett, type: melee }

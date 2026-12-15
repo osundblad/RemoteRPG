@@ -1,0 +1,39 @@
+type: NPC
+name: Stor apa
+labels: [Djur, Apor]
+description: |
+  **Djur – Apor** – Monster bok I: Kampanj, s. 6
+
+  - Storlek: 125-300 cm · Exempel: gorilla
+  - Hemvist: 1, 2, 3, 5 · Vanlighet: Ovanlig · Antal: 1-10
+  - Förflyttning: L8 · Naturligt skydd: 2
+  - Anfall: 1 Bett (1T8), 2 Nävar (1T3)
+  - Så gott som alla apor är växtätare som ibland äter insekter, ägg och fåglar
+  - De flesta lever i träden i tropiska djungler; somliga lever bland klippor längre norrut
+  - Boken anger KP 15; här är KP (STO + FYS) / 2 som för de andra djuren
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=4D6+12}
+  STO: ${sto=3D6+4}
+  FYS: ${fys=3D6+6}
+  SMI: ${smi=2D6+2}
+  INT: 3
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 6
+  # Tjuvfärdigheter
+  Gömma sig: 4
+  Smyga: 2
+  Smyga osedd:
+  # Vapen
+  Bett: 10
+  Nävar: 8
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Bett: { damage: "1T8{skadebonus}", skill: Bett, type: melee }
+  Nävar: { damage: "1T3{skadebonus}", skill: Nävar, type: melee }

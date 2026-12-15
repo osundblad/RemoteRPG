@@ -1,0 +1,36 @@
+type: NPC
+name: Ulv
+labels: [Djur, Hunddjur]
+description: |
+  **Djur – Hunddjur** – Monster bok I: Kampanj, s. 9
+
+  - Storlek: 130-180 cm
+  - Hemvist: 3, 5, 11 · Vanlighet: Ovanlig · Antal: 1-10
+  - Förflyttning: L16 · Naturligt skydd: 2
+  - Anfall: 1 Bett (1T8)
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=3D6+4}
+  STO: ${sto=3D6}
+  FYS: ${fys=3D6+3}
+  SMI: ${smi=3D6+5}
+  INT: 3
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 17
+  # Tjuvfärdigheter
+  Gömma sig: 8
+  Smyga: 7
+  Smyga osedd:
+  # Vapen
+  Bett: 11
+  # Övrigt
+  Spåra: 15
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Bett: { damage: "1T8{skadebonus}", skill: Bett, type: melee }

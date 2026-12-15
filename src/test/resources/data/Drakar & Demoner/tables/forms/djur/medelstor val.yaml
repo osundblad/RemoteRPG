@@ -1,0 +1,44 @@
+type: NPC
+name: Medelstor val
+labels: [Djur, Valar]
+size: 3
+description: |
+  **Djur – Valar** – Monster bok I: Kampanj, s. 14
+
+  - Storlek: 400-1000 cm · Exempel: vitval, späckhuggare, vågvalar, narval
+  - Hemvist: 13 · Vanlighet: Ovanlig · Antal: 1-2
+  - Förflyttning: S20 · Naturligt skydd: 4
+  - Anfall: 1 Bett (1T10), 1 Ramning (1T8), 1 Horn (1T10)
+  - Bara narvalen har Horn
+  - Bardvalar som vågvalen har ingen Bett-attack
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=4D6+37}
+  STO: ${sto=4D6+47}
+  FYS: ${fys=4D6+22}
+  SMI: ${smi=2D6+3}
+  INT: 3
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 8
+  # Tjuvfärdigheter
+  Gömma sig:
+  Smyga:
+  Smyga osedd:
+  # Vapen
+  Bett: 17
+  Ramning: 10
+  Horn: 12
+  # Övrigt
+  Simma: 20
+  Navigera: 19
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Bett: { damage: "1T10{skadebonus}", skill: Bett, type: melee }
+  Ramning: { damage: "1T8{skadebonus}", skill: Ramning, type: melee }
+  Horn: { damage: "1T10{skadebonus}", skill: Horn, type: melee }

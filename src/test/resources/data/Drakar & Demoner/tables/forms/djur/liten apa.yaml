@@ -1,0 +1,37 @@
+type: NPC
+name: Liten apa
+labels: [Djur, Apor]
+size: 0.5
+description: |
+  **Djur – Apor** – Monster bok I: Kampanj, s. 6
+
+  - Storlek: 50-100 cm · Exempel: markatta, sidenapa, spökdjur, lemur
+  - Hemvist: 1, 2, 3 · Vanlighet: Vanlig · Antal: 10-30
+  - Förflyttning: L10 · Naturligt skydd: Inget
+  - Anfall: 1 Bett (1T4)
+  - Så gott som alla apor är växtätare som ibland äter insekter, ägg och fåglar
+  - De flesta lever i träden i tropiska djungler; somliga lever bland klippor längre norrut
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=1D3+1}
+  STO: ${sto=1D3}
+  FYS: ${fys=2D4+1}
+  SMI: ${smi=3D6+5}
+  INT: 3
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 6
+  # Tjuvfärdigheter
+  Gömma sig: 12
+  Smyga: 16
+  Smyga osedd:
+  # Vapen
+  Bett: 6
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Bett: { damage: "1T4{skadebonus}", skill: Bett, type: melee }

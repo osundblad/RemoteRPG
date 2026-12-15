@@ -1,0 +1,38 @@
+type: NPC
+name: Stor haj
+labels: [Djur, Hajar]
+size: 3
+description: |
+  **Djur – Haj** – Monster bok I: Kampanj, s. 8
+
+  - Storlek: 450-800 cm · Exempel: vithaj
+  - Hemvist: 13 · Vanlighet: Sällsynt · Antal: 1
+  - Förflyttning: S20 · Naturligt skydd: 3
+  - Anfall: 1 Bett (2T6)
+  - Alla hajar är köttätare
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=4D6+21}
+  STO: ${sto=4D6+46}
+  FYS: ${fys=3D6+10}
+  SMI: ${smi=3D6+7}
+  INT: 1
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara:
+  # Tjuvfärdigheter
+  Gömma sig:
+  Smyga:
+  Smyga osedd:
+  # Vapen
+  Bett: 12
+  # Övrigt
+  Simma: 20
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Bett: { damage: "2T6{skadebonus}", skill: Bett, type: melee }

@@ -1,0 +1,38 @@
+type: NPC
+name: Medelstor säl
+labels: [Djur, Sälar]
+description: |
+  **Djur – Sälar** – Monster bok I: Kampanj, s. 14
+
+  - Storlek: 175-275 cm · Exempel: gråsäl, sjölejon
+  - Hemvist: 11, 12, 13 · Vanlighet: Ovanlig · Antal: 1-200
+  - Förflyttning: L3, S20 · Naturligt skydd: 4
+  - Anfall: 1 Bett (1T6), 1 Labb (1T4)
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=3D6+1}
+  STO: ${sto=3D6+7}
+  FYS: ${fys=4D6+14}
+  SMI: ${smi=2D6+1}
+  INT: 3
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 5
+  # Tjuvfärdigheter
+  Gömma sig:
+  Smyga:
+  Smyga osedd:
+  # Vapen
+  Bett: 6
+  Labb: 5
+  # Övrigt
+  Simma: 20
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Bett: { damage: "1T6{skadebonus}", skill: Bett, type: melee }
+  Labb: { damage: "1T4{skadebonus}", skill: Labb, type: melee }

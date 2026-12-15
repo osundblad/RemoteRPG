@@ -1,0 +1,42 @@
+type: NPC
+name: Stor val
+labels: [Djur, Valar]
+size: 4
+description: |
+  **Djur – Valar** – Monster bok I: Kampanj, s. 14
+
+  - Storlek: 1000-3300 cm · Exempel: kaskeloter, blåvalar
+  - Hemvist: 13 · Vanlighet: Ovanlig · Antal: 1-2
+  - Förflyttning: S20 · Naturligt skydd: 8
+  - Anfall: 1 Bett (1T10), 1 Ramning (1T8)
+  - Bardvalar som blåvalen har ingen Bett-attack
+  - Storleken står som 1000-33000 cm i boken
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=4D6+186}
+  STO: ${sto=4D6+206}
+  FYS: ${fys=4D6+126}
+  SMI: ${smi=2D4+1}
+  INT: 3
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 8
+  # Tjuvfärdigheter
+  Gömma sig:
+  Smyga:
+  Smyga osedd:
+  # Vapen
+  Bett: 17
+  Ramning: 4
+  # Övrigt
+  Simma: 20
+  Navigera: 19
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Bett: { damage: "1T10{skadebonus}", skill: Bett, type: melee }
+  Ramning: { damage: "1T8{skadebonus}", skill: Ramning, type: melee }

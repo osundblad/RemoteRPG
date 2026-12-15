@@ -1,0 +1,38 @@
+type: NPC
+name: Tamkatt
+labels: [Djur, Kattdjur]
+size: 0.5
+description: |
+  **Djur – Kattdjur** – Monster bok I: Kampanj, s. 10
+
+  - Storlek: 35-50 cm
+  - Förflyttning: L12 · Naturligt skydd: Inget
+  - Anfall: 2 Klor (1T2)
+  - Jagande köttätare; alla utom geparden kan dra in klorna och alla utom tigern avskyr vatten
+  - De flesta är mycket duktiga klättrare och lever i träden
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=1D3}
+  STO: ${sto=1}
+  FYS: ${fys=2D4+1}
+  SMI: ${smi=3D6+7}
+  INT: 2
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 17
+  # Tjuvfärdigheter
+  Gömma sig: 14
+  Smyga: 15
+  Smyga osedd:
+  # Vapen
+  Klor: 5
+  # Övrigt
+  Klättra: 18
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Klor: { damage: "1T2{skadebonus}", skill: Klor, type: melee }

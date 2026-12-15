@@ -1,0 +1,35 @@
+type: NPC
+name: Spindel
+labels: [Djur]
+size: 0.5
+description: |
+  **Djur – Spindel** – Monster bok I: Kampanj, s. 13
+
+  - Hemvist: Varierar · Vanlighet: Varierar · Antal: Varierar
+  - Förflyttning: L2 · Naturligt skydd: Inget
+  - Anfall: 1 Bett (gift)
+  - Bara spindlar med giftkörtlar är farliga; bettet måste träffa oskyddad hud, och verkan beror på arten
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=1}
+  STO: ${sto=1D2-1}
+  FYS: ${fys=1}
+  SMI: ${smi=3D6+6}
+  INT: 1
+  PSY: 1
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara:
+  # Tjuvfärdigheter
+  Gömma sig:
+  Smyga:
+  Smyga osedd:
+  # Vapen
+  Bett: 19
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Bett: { damage: Gift, skill: Bett, type: melee }

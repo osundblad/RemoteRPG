@@ -946,7 +946,7 @@ each NPC is named as the form names it, or type a name for them all. Picking it 
 is wrong with the form, if anything (with **Edit in Tables**, which opens the form on the Tables page, to fix it), and
 takes the size and color the form gives.
 Only the list picks a form, never typing its name. The bundled Drakar & Demoner forms roll the creatures of
-Monsterbok II (**orch** rolls an Orch).
+Monsterbok II and the animals of Monster bok I (**orch** rolls an Orch, **varg** a Varg).
 
 **Campaign › Creatures** has two lists, and one search box for both, which finds as + NPC does (a creature found by
 its form shows the line found after its name), and with `label:` as on the Tables page, completed the same way. A
@@ -2124,7 +2124,7 @@ campaign. The players never see them.
   Halvorch). Typing `lab` offers `label:`, and after it the labels that match, with their counts: Tab takes the first,
   or the one marked with the arrow keys (Enter takes a marked one too); Escape closes the list. The Drakar & Demoner
   forms carry Monsterbok II's groups: Människor 14, Älvfolk 19, Svartfolk 9, Djurfolk 8, Stenfolk 7, Nymfer 4 and
-  Humanoider 2.
+  Humanoider 2; the animals carry Djur 60 and their group in the book (Hovdjur 6, Kattdjur 3, …).
 - An open table or form shows its labels above the editor: **×** takes one off, and **+ Label** finds one of the
   project's (with how many carry it) or, with Enter, creates the one typed. It is a change like any other: **Save**
   keeps it, **Revert** drops it. In the file, a YAML form has them after its `name:` (`labels: [Människor, Älvfolk]`),
@@ -2133,7 +2133,10 @@ campaign. The players never see them.
   come with RemoteRPG (with no projects yet, the list of projects offers them too, as a project of their own) (those of `systems/Drakar & Demoner/tables/`): press the set to add its tables and forms, as if
   their files were uploaded. Besides an orc band and a crocodile, Drakar & Demoner's set has a form for each of the 56
   creatures of Monsterbok II, from Anka to Älva: an NPC whose abilities are rolled with the book's dice (where the book
-  gives only a typical value, dice that average it) and whose hit points follow from FYS and STO.
+  gives only a typical value, dice that average it) and whose hit points follow from FYS and STO. Its `forms/djur`
+  folder has the 60 animals of Monster bok I's chapter Djur, from Liten apa to Stor val, made the same way (the book
+  gives them only typical values; INT stays the book's step); they have Total HP but no hit locations yet, and their
+  natural attacks add the sheet's damage bonus.
 - A `.json` or `.json5` file is always read as a table first. When it is not clearly one (it does not parse but has
   `$[...]` or `${...}` tags, or it parses but has no `entries`), the upload asks whether it is a **Table** or a
   **Form** and says why, before anything is saved. When several files (or a ZIP) are uploaded, **Skip** leaves those

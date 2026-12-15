@@ -1,0 +1,46 @@
+type: NPC
+name: Stor björn
+labels: [Djur, Björnar]
+size: 2
+description: |
+  **Djur – Björnar** – Monster bok I: Kampanj, s. 7
+
+  - Storlek: 200-300 cm · Exempel: isbjörn, grottbjörn, grisslybjörn
+  - Antal: 1-4
+  - Förflyttning: L12 · Naturligt skydd: 4
+  - Anfall: 1 Bett (1T8), 2 Klor (1T6), 1 Kram (2T8, speciell)
+  - Björngrepp: träffar björnen med båda Klor i samma runda sitter offret fast och kan varken anfalla eller parera; nästa SR lyckas björnen automatiskt med Kram (2T8) och får +10 på CL med Bett
+  - Offret kommer loss genom att övervinna björnens STY med sin egen på Motståndstabellen; anfalls björnen av någon annan är det 25 % chans att den släpper offret och angriper den nya fienden
+  - Ingen skillnad på hannar och honor; björnungar har halverad STY och STO
+  - Allätare utom pandor; isbjörnar äter mest fisk och säl, brunbjörnar mest växter, grisslybjörnar nästan bara fisk
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=4D6+21}
+  STO: ${sto=4D6+21}
+  FYS: ${fys=3D6+5}
+  SMI: ${smi=3D6}
+  INT: 2
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 5
+  # Tjuvfärdigheter
+  Gömma sig:
+  Smyga:
+  Smyga osedd:
+  # Vapen
+  Bett: 12
+  Klor: 14
+  # Övrigt
+  Klättra: 7
+  Simma: 10
+  Spåra: 16
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Bett: { damage: "1T8{skadebonus}", skill: Bett, type: melee }
+  Klor: { damage: "1T6{skadebonus}", skill: Klor, type: melee }
+  Kram: { damage: "2T8{skadebonus}", type: melee }

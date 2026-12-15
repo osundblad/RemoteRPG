@@ -1,0 +1,36 @@
+type: NPC
+name: Varg
+labels: [Djur, Hunddjur]
+description: |
+  **Djur – Hunddjur** – Monster bok I: Kampanj, s. 9
+
+  - Storlek: 110-150 cm
+  - Hemvist: 3, 5, 11 · Vanlighet: Vanlig · Antal: 2-50
+  - Förflyttning: L16 · Naturligt skydd: 1
+  - Anfall: 1 Bett (1T8)
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=3D6}
+  STO: ${sto=2D6}
+  FYS: ${fys=3D6+3}
+  SMI: ${smi=3D6+5}
+  INT: 2
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 17
+  # Tjuvfärdigheter
+  Gömma sig: 9
+  Smyga: 9
+  Smyga osedd:
+  # Vapen
+  Bett: 10
+  # Övrigt
+  Spåra: 16
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Bett: { damage: "1T8{skadebonus}", skill: Bett, type: melee }

@@ -1,0 +1,35 @@
+type: NPC
+name: Skorpion
+labels: [Djur]
+size: 0.5
+description: |
+  **Djur – Skorpion** – Monster bok I: Kampanj, s. 12
+
+  - Hemvist: 9, 10 · Vanlighet: Ovanlig · Antal: 1
+  - Förflyttning: L2 · Naturligt skydd: Inget
+  - Anfall: 1 Sting (gift)
+  - Giftgadden ger ett dödligt gift om den träffar en oskyddad kroppsdel; giftet har STY 2T8 beroende på art
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=1}
+  STO: ${sto=0}
+  FYS: ${fys=1}
+  SMI: ${smi=3D6+6}
+  INT: 1
+  PSY: 1
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara:
+  # Tjuvfärdigheter
+  Gömma sig:
+  Smyga:
+  Smyga osedd:
+  # Vapen
+  Sting: 18
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Sting: { damage: Gift, skill: Sting, type: melee }

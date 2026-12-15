@@ -1,0 +1,39 @@
+type: NPC
+name: Liten haj
+labels: [Djur, Hajar]
+size: 2
+description: |
+  **Djur – Haj** – Monster bok I: Kampanj, s. 8
+
+  - Storlek: 200-400 cm
+  - Hemvist: 13 · Vanlighet: Sällsynt · Antal: 1-10
+  - Förflyttning: S24 · Naturligt skydd: 1
+  - Anfall: 1 Bett (1T8)
+  - Alla hajar är köttätare
+  - Boken anger KP 16; här är KP (STO + FYS) / 2 som för de andra djuren
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=3D6+4}
+  STO: ${sto=4D6+16}
+  FYS: ${fys=3D6}
+  SMI: ${smi=2D6+3}
+  INT: 1
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara:
+  # Tjuvfärdigheter
+  Gömma sig:
+  Smyga:
+  Smyga osedd:
+  # Vapen
+  Bett: 12
+  # Övrigt
+  Simma: 20
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Bett: { damage: "1T8{skadebonus}", skill: Bett, type: melee }

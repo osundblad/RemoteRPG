@@ -1,0 +1,37 @@
+type: NPC
+name: Liten hund
+labels: [Djur, Hunddjur]
+size: 0.5
+description: |
+  **Djur – Hunddjur** – Monster bok I: Kampanj, s. 9
+
+  - Storlek: 40-60 cm · Exempel: vanlig hund, ökenräv
+  - Hemvist: Varierar · Vanlighet: Varierar · Antal: Varierar
+  - Förflyttning: L12 · Naturligt skydd: Inget
+  - Anfall: 1 Bett (1T2)
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=2D4+1}
+  STO: ${sto=1D3+2}
+  FYS: ${fys=2D4+1}
+  SMI: ${smi=3D6+2}
+  INT: 2
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 17
+  # Tjuvfärdigheter
+  Gömma sig: 13
+  Smyga: 10
+  Smyga osedd:
+  # Vapen
+  Bett: 5
+  # Övrigt
+  Spåra: 10
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Bett: { damage: "1T2{skadebonus}", skill: Bett, type: melee }

@@ -1,0 +1,36 @@
+type: NPC
+name: Litet klövdjur
+labels: [Djur, Klövdjur]
+description: |
+  **Djur – Klövdjur** – Monster bok I: Kampanj, s. 11
+
+  - Storlek: 50-120 cm · Exempel: rådjur, hjort
+  - Förflyttning: L14 · Naturligt skydd: Inget
+  - Anfall: 1 Stångning (1T4), 1 Spark (1T4)
+  - Partåiga hovdjur; även svin, getter och flodhästar hör hit
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=3D6}
+  STO: ${sto=3D6+3}
+  FYS: ${fys=2D6+1}
+  SMI: ${smi=3D6+3}
+  INT: 2
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 14
+  # Tjuvfärdigheter
+  Gömma sig:
+  Smyga:
+  Smyga osedd:
+  # Vapen
+  Stångning: 6
+  Spark: 6
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Stångning: { damage: "1T4{skadebonus}", skill: Stångning, type: melee }
+  Spark: { damage: "1T4{skadebonus}", skill: Spark, type: melee }

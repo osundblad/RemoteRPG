@@ -1,0 +1,36 @@
+type: NPC
+name: Noshörning
+labels: [Djur, Hovdjur]
+size: 2
+description: |
+  **Djur – Noshörning** – Monster bok I: Kampanj, s. 11
+
+  - Hemvist: 4, 9 · Vanlighet: Ovanlig · Antal: 1-4
+  - Förflyttning: L18 · Naturligt skydd: 6
+  - Anfall: 1 Stångning (1T6), 1 Trampning (1T8)
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=4D6+20}
+  STO: ${sto=4D6+20}
+  FYS: ${fys=3D6+9}
+  SMI: ${smi=2D6}
+  INT: 1
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 12
+  # Tjuvfärdigheter
+  Gömma sig:
+  Smyga:
+  Smyga osedd:
+  # Vapen
+  Stångning: 12
+  Trampning: 10
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Stångning: { damage: "1T6{skadebonus}", skill: Stångning, type: melee }
+  Trampning: { damage: "1T8{skadebonus}", skill: Trampning, type: melee }

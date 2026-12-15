@@ -1,0 +1,36 @@
+type: NPC
+name: Liten orm
+labels: [Djur, Ormar]
+size: 0.5
+description: |
+  **Djur – Orm** – Monster bok I: Kampanj, s. 12
+
+  - Storlek: 20-100 cm
+  - Förflyttning: L10 · Naturligt skydd: Inget
+  - Anfall: 1 Bett (1T2)
+  - Två slags ormar: kramormar och giftormar, som har giftblåsor
+  - Så gott som alla små och medelstora ormar har något slags gift; förslag finns i Hur du skapar egna varelser (s. 17-18)
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=1}
+  STO: ${sto=1}
+  FYS: ${fys=1D4+2}
+  SMI: ${smi=3D6+8}
+  INT: 1
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 7
+  # Tjuvfärdigheter
+  Gömma sig: 18
+  Smyga: 12
+  Smyga osedd:
+  # Vapen
+  Bett: 9
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Bett: { damage: "1T2{skadebonus}", skill: Bett, type: melee }

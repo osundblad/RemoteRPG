@@ -1,0 +1,45 @@
+type: NPC
+name: Liten björn
+labels: [Djur, Björnar]
+description: |
+  **Djur – Björnar** – Monster bok I: Kampanj, s. 7
+
+  - Storlek: 125-175 cm · Exempel: jättepanda
+  - Antal: 1-4
+  - Förflyttning: L12 · Naturligt skydd: 2
+  - Anfall: 1 Bett (1T6), 2 Klor (1T6), 1 Kram (2T8, speciell)
+  - Björngrepp: träffar björnen med båda Klor i samma runda sitter offret fast och kan varken anfalla eller parera; nästa SR lyckas björnen automatiskt med Kram (2T8) och får +10 på CL med Bett
+  - Offret kommer loss genom att övervinna björnens STY med sin egen på Motståndstabellen; anfalls björnen av någon annan är det 25 % chans att den släpper offret och angriper den nya fienden
+  - Ingen skillnad på hannar och honor; björnungar har halverad STY och STO
+  - Allätare utom pandor; isbjörnar äter mest fisk och säl, brunbjörnar mest växter, grisslybjörnar nästan bara fisk
+  - Boken anger bara typvärden; tärningarna för grundegenskaperna har dem som medelvärde, utom INT, som för djur är ett steg på bokens skala (s. 4)
+stats:
+  STY: ${sty=2D6+3}
+  STO: ${sto=2D6+3}
+  FYS: ${fys=3D6}
+  SMI: ${smi=3D6}
+  INT: 2
+  PSY: ${3D6}
+  KAR:
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna:
+  Upptäcka fara: 5
+  # Tjuvfärdigheter
+  Gömma sig:
+  Smyga:
+  Smyga osedd:
+  # Vapen
+  Bett: 8
+  Klor: 10
+  # Övrigt
+  Klättra: 12
+  Simma: 12
+  Spåra: 12
+hp:
+  total: ${ceil(($fys+$sto)/2)}
+weapons:
+  Bett: { damage: "1T6{skadebonus}", skill: Bett, type: melee }
+  Klor: { damage: "1T6{skadebonus}", skill: Klor, type: melee }
+  Kram: { damage: "2T8{skadebonus}", type: melee }
