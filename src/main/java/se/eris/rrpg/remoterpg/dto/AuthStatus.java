@@ -13,9 +13,11 @@ import java.util.UUID;
  * id, by which the admin page knows their own row (an email or a name may be another's, or change). {@code notice} is
  * what the admins put at the top of the home page for everybody (see SiteNotice), null for none.
  * {@code signInMethods} are the ways the signed-in user signs in already, of the same names as {@code providers}: the
- * home page offers them the others to add; none when not signed in.
+ * home page offers them the others to add; none when not signed in. {@code version} is the build the server runs
+ * (see AppBuild), which the home page shows under its name: told only to approved users (USER and up), never to an
+ * account waiting for approval, which anybody can make, nor on a server that needs no sign-in; null otherwise.
  */
 public record AuthStatus(boolean loginRequired, boolean canHost, String email, String role, List<String> providers,
                          String telegramBotId, String displayName, UUID userId, String notice,
-                         List<String> signInMethods) {
+                         List<String> signInMethods, AppVersion version) {
 }

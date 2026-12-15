@@ -1344,6 +1344,11 @@ To sign in, press **Sign in** beside **Help** at the top right of the home page 
 (whichever the server offers). Players sign in too, to find their games under **Your games** on every device;
 running games of your own waits for an admin's approval. Once signed in, that button shows your name.
 
+**Which version runs:** once an admin has approved your account, the home page shows the server's version in small
+letters under **RemoteRPG**, e.g. *Version 2026-12-15 · c570d8df*: the day it was built (UTC) and the commit it was
+built from; pointing at it gives the time too. Mention it when you report a problem. Nobody else is shown it, since
+knowing which version runs helps an attacker; whoever runs the server finds it in the server's log, at startup.
+
 **Deleting your account:** **Delete account...** in the menu with your name at the top right of the home page,
 beside **Sign out**, first says what goes with it:
 the campaigns you own (deleted with everything in them, so give a campaign to another GM with **Make owner** first if

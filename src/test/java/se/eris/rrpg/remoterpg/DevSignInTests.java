@@ -12,6 +12,7 @@ import java.net.URLEncoder;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -60,6 +61,24 @@ class DevSignInTests {
         assertThat(post("/api/auth/dev/sign-out", "").statusCode()).isEqualTo(303);
         assertThat(status().get("role").isNull()).isTrue();
         assertThat(signIn("nobody").statusCode()).isEqualTo(400);
+    }
+
+    /**
+     * Which build runs (from the build info Maven writes into target/classes, see pom.xml) is told to approved users
+     * only: not to a user waiting for approval, whose account anybody can make, nor after signing out.
+     */
+    @Test
+    void onlyApprovedUsersAreToldWhichBuildRuns() throws Exception {
+        for (String approved : new String[]{"superadmin", "admin", "user"}) {
+            signIn(approved);
+            assertThat(Instant.parse(status().path("version").path("builtAt").asString())).as(approved)
+                    .isBetween(Instant.parse("2026-12-15T00:00:00Z"), Instant.now());
+        }
+
+        signIn("pending");
+        assertThat(status().path("version").has("builtAt")).isFalse();
+        post("/api/auth/dev/sign-out", "");
+        assertThat(status().path("version").has("builtAt")).isFalse();
     }
 
     /**

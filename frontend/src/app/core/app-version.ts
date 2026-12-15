@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { GuardsCheckEnd, NavigationError, NavigationStart, Router } from '@angular/router';
 import { NoticeService } from '../ui/notices';
+import { AppVersion } from './models';
 import { UnsavedWork } from '../ui/unsaved-work';
 import { BoardSocketService } from './board-socket.service';
 
@@ -78,6 +79,27 @@ export function isCodeMissing(error: unknown): boolean {
 /** The route's path, without its query or fragment: the page it opens. */
 function pathOf(url: string): string {
   return url.split(/[?#;]/)[0];
+}
+
+/** How many characters of a commit the version line shows, as git's short form does. */
+const SHORT_COMMIT = 8;
+
+/**
+ * The line the home page shows an approved user under its name, e.g. "Version 2026-12-15 · c570d8df", and its title,
+ * "Built 2026-12-15 05:41 UTC from commit c570d8df". The date and time are UTC's, as the deploy tags' are
+ * (deployed-20261215-054335), so both say the same day wherever the browser is. "Version" comes first, so the commit is
+ * not taken for an invitation code.
+ */
+export function versionLine(version: AppVersion): { text: string; title: string } {
+  const built = new Date(version.builtAt).toISOString();
+  const day = built.slice(0, 10);
+  const time = built.slice(11, 16);
+  const sha = version.commit?.replace(/-dirty$/, '');
+  const commit = sha ? sha.slice(0, SHORT_COMMIT) + (sha === version.commit ? '' : '-dirty') : null;
+  return {
+    text: commit ? `Version ${day} · ${commit}` : `Version ${day}`,
+    title: `Built ${day} ${time} UTC` + (commit ? ` from commit ${commit}` : ''),
+  };
 }
 
 /** Loads the page again, at the app's route given or where it is. */

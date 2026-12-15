@@ -13,6 +13,7 @@ import {
   PageLoad,
   SAVE_FIRST_TEXT,
   VERSION_CHECK_EVERY_MS,
+  versionLine,
 } from './app-version';
 import { BoardSocketService } from './board-socket.service';
 
@@ -58,6 +59,36 @@ describe('buildOf', () => {
   it('is empty for the dev server, and for a page that names no build (an error page)', () => {
     expect(buildOf(parse(pageOf(['main.js', 'styles.css', 'polyfills.js'])))).toBe('');
     expect(buildOf(parse('<html><body>502 Bad Gateway</body></html>'))).toBe('');
+  });
+});
+
+describe('versionLine', () => {
+  const commit = 'c570d8df0123456789abcdef0123456789abcdef';
+
+  it("says the build's day and short commit, and its time in the title", () => {
+    expect(versionLine({ builtAt: '2026-12-15T05:41:23Z', commit })).toEqual({
+      text: 'Version 2026-12-15 · c570d8df',
+      title: 'Built 2026-12-15 05:41 UTC from commit c570d8df',
+    });
+  });
+
+  it("keeps a stage build's mark for changes not committed", () => {
+    expect(versionLine({ builtAt: '2026-12-15T05:41:23Z', commit: commit + '-dirty' }).text).toBe(
+      'Version 2026-12-15 · c570d8df-dirty',
+    );
+  });
+
+  it('says only when for a build of no known commit', () => {
+    expect(versionLine({ builtAt: '2026-12-15T05:41:23Z', commit: null })).toEqual({
+      text: 'Version 2026-12-15',
+      title: 'Built 2026-12-15 05:41 UTC',
+    });
+  });
+
+  it("gives UTC's day and time, as the deploy tags do, wherever the browser is", () => {
+    expect(versionLine({ builtAt: '2026-12-16T00:30:00+01:00', commit }).title).toBe(
+      'Built 2026-12-15 23:30 UTC from commit c570d8df',
+    );
   });
 });
 

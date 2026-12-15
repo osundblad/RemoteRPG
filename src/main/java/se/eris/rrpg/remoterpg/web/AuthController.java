@@ -28,6 +28,7 @@ import se.eris.rrpg.remoterpg.security.SignInLinking;
 import se.eris.rrpg.remoterpg.security.SignIns;
 import se.eris.rrpg.remoterpg.security.TelegramLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
+import se.eris.rrpg.remoterpg.service.AppBuild;
 import se.eris.rrpg.remoterpg.service.SiteNotice;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
@@ -53,11 +54,12 @@ public class AuthController {
     private final SiteNotice notice;
     private final SignInClients clients;
     private final Users users;
+    private final AppBuild build;
     private final SecurityContextRepository contexts = new HttpSessionSecurityContextRepository();
 
     public AuthController(RrpgAuthProperties auth, UserAccess access, SignIns signIns, TelegramLogin telegram,
                           SignInLinking linking, SessionLogin logins, ParticipantSockets sockets, SiteNotice notice,
-                          SignInClients clients, Users users) {
+                          SignInClients clients, Users users, AppBuild build) {
         this.auth = auth;
         this.access = access;
         this.signIns = signIns;
@@ -68,16 +70,19 @@ public class AuthController {
         this.notice = notice;
         this.clients = clients;
         this.users = users;
+        this.build = build;
     }
 
     /**
      * Worked out from the user as they are now, not as they were when they signed in. The sign-in is the one kept in
-     * the HTTP session, as for every request here (see {@link UserAccess#signIn}).
+     * the HTTP session, as for every request here (see {@link UserAccess#signIn}). The build that runs goes only to an
+     * approved user (see {@link AuthStatus}).
      */
     @GetMapping("/status")
     public AuthStatus status(HttpServletRequest request) {
         if (!auth.requireSignIn()) {
-            return new AuthStatus(false, true, null, null, List.of(), null, null, null, notice.current(), List.of());
+            return new AuthStatus(false, true, null, null, List.of(), null, null, null, notice.current(), List.of(),
+                    null);
         }
         // Google's and Discord's as set up, either or both; then Telegram's
         List<String> providers = new ArrayList<>(clients.providers().stream().map(SignInProvider::name).toList());
@@ -87,7 +92,7 @@ public class AuthController {
         UserAccess.SignedIn signedIn = access.currentSignIn(request).orElse(null);
         if (signedIn == null) {
             return new AuthStatus(true, false, null, null, providers, telegram.botId(), null, null, notice.current(),
-                    List.of());
+                    List.of(), null);
         }
         Users.Account account = signedIn.account();
         AppUser user = signedIn.user();
@@ -95,7 +100,8 @@ public class AuthController {
                 account.email() != null ? account.email() : account.name(), signedIn.role().name(),
                 providers, telegram.botId(), user == null ? null : user.getDisplayName(),
                 user == null ? null : user.getId(), notice.current(),
-                user == null ? List.of() : users.methodsOf(user.getId()));
+                user == null ? List.of() : users.methodsOf(user.getId()),
+                signedIn.role().canHost() ? build.version().orElse(null) : null);
     }
 
     /**

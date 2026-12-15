@@ -5,7 +5,9 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
+import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
@@ -51,5 +53,26 @@ class DockerfileTests {
         assertThat(outside).as("the app imports from outside frontend/").contains("USAGE.md", "TERMS.md")
                 .allSatisfy(path -> assertThat(copied).as(path + " is copied into the image's build")
                         .anyMatch(copy -> path.equals(copy) || path.startsWith(copy + "/")));
+    }
+
+    /**
+     * The jar's build info names the commit the image is built from (see AppBuild): the backend's build is given
+     * deploy.sh's commit, which pom.xml writes into it; a build given none, as this one, names "unknown".
+     */
+    @Test
+    void theJarsBuildInfoNamesTheCommitTheImageIsBuiltFrom() throws IOException {
+        String dockerfile = Files.readString(Path.of("Dockerfile"));
+        String backend = dockerfile.substring(dockerfile.indexOf(" AS backend"), dockerfile.lastIndexOf("FROM "));
+        assertThat(backend).contains("ARG GIT_COMMIT=unknown")
+                .containsPattern("RUN ./mvnw [^\\n]*-Drrpg\\.commit=\"\\$GIT_COMMIT\" [^\\n]*package");
+
+        Properties info = new Properties();
+        try (var in = DockerfileTests.class.getResourceAsStream("/META-INF/build-info.properties")) {
+            assertThat(in).as("the build info Maven writes").isNotNull();
+            info.load(in);
+        }
+        assertThat(info.getProperty("build.commit")).isEqualTo("unknown");
+        // When it was built, not the reproducible build's fixed time (1980)
+        assertThat(Instant.parse(info.getProperty("build.time"))).isAfter(Instant.parse("2026-12-15T00:00:00Z"));
     }
 }
