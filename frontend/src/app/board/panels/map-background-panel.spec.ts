@@ -127,8 +127,7 @@ describe('MapBackgroundPanel', () => {
       expect(el.querySelector('.picture img')).toBeNull();
       expect(el.querySelector('.picture button.trash')).toBeNull();
       expect(el.textContent).toContain('The board shows its color.');
-      expect(el.textContent).toContain('Import dd2vtt into this map... is under Map file.');
-      expect(buttonIn(el, 'Import dd2vtt')).toBeUndefined(); // it is there, not here
+      expect(el.textContent).toContain('Import a Dungeondraft or Universal VTT map as a new map with + beside the map tabs.');
     });
 
     it('shows the picture the map has, small, named once its name is known', async () => {

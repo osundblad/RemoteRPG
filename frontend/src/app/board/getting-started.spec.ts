@@ -149,7 +149,7 @@ describe('GettingStarted', () => {
     const file = new File(['{}'], 'cave.dd2vtt');
     Object.defineProperty(input, 'files', { value: [file] });
 
-    button('Import dd2vtt...').click();
+    button('Import DD2VTT as a new map...').click();
     expect(opened).toHaveBeenCalledOnce();
     input.dispatchEvent(new Event('change'));
 

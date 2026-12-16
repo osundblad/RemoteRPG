@@ -114,7 +114,7 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
                   @if (map(); as m) {
                     <app-map-turns-panel [map]="m" />
                     <app-placement-areas-panel [map]="m" />
-                    <app-map-files-panel [map]="m" [(vttFile)]="vttFile" />
+                    <app-map-files-panel [map]="m" />
                   }
                 }
                 @case ('Objects') {
@@ -442,7 +442,6 @@ export class SidePanel {
   protected readonly newTokenStart = signal<NewTokenStart | null>(null);
 
   /** A Universal VTT file chosen outside the Map section, until the Map panel takes it. */
-  protected readonly vttFile = signal<File | null>(null);
 
   /** The token or object whose editor is open, from its edit button; selecting something else closes it. */
   protected readonly editingId = signal<string | null>(null);
@@ -544,12 +543,6 @@ export class SidePanel {
   /** Shows a section, as when its icon is picked; for the getting-started card's buttons. */
   showSection(section: 'Map' | 'Tokens'): void {
     this.dock.show(section);
-  }
-
-  /** Shows the Map section, which asks how to import the Universal VTT file (dd2vtt). */
-  importMap(file: File): void {
-    this.dock.show('Map');
-    this.vttFile.set(file);
   }
 
   /** Shows the PCs/NPCs section with the new PC form open, as + PC does; for {@code owner}, when given. */

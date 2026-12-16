@@ -109,7 +109,7 @@ import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
       </app-image-selector>
       @if (!map()?.mapImageId) {
         <p class="hint">
-          A map from Dungeondraft? Import dd2vtt into this map... is under Map file.
+          Import a Dungeondraft or Universal VTT map as a new map with + beside the map tabs.
         </p>
       }
       <!-- Lining the picture up with the grid: only there once the map has a picture. -->

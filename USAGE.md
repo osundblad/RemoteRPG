@@ -38,8 +38,8 @@ New here? Pick your path. Each step links to the part of the reference below tha
 
    ![Game Master tools open on the front page, with a campaign name typed under Create a new game](help/gm-tools.jpg)
 
-2. **Put a map on the board.** Press **Upload a picture...** for a picture of it, **Import dd2vtt...** to get its walls
-   and doors too, or **Library or generate...** for the [image library](#image-library) and the
+2. **Put a map on the board.** Press **Upload a picture...** for a picture of it, **Import DD2VTT as a new map...**
+   to get its walls and doors too, or **Library or generate...** for the [image library](#image-library) and the
    [background generator](#background-generator). ([Maps](#maps))
 
    ![The Getting started card in the corner of an empty board: put a map on the board, invite the players, add their PCs](help/getting-started.jpg "slim")
@@ -2022,7 +2022,7 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   **Library...** opens the [image library](#image-library), **Generate...** the
   [background generator](#background-generator), and **Search this campaign** finds the pictures the campaign
   already has. A new picture starts at its natural size at the top-left corner, and the board takes its size. While
-  the map has no picture, a hint says where a dd2vtt map is imported (**Map file**, below).
+  the map has no picture, a hint points to **+** beside the map tabs to import a DD2VTT map as a new map.
 - **Undo of a picture:** a new picture, and the trashcan after the picture's name (which asks first; the board keeps
   its size), each give a notice with **Undo**, as Ctrl+Z (Cmd+Z on a Mac) does: it puts back the picture before, lined
   up as it was, and the board's size and corner, with what the PCs had explored on it (a new picture starts the fog
@@ -2039,23 +2039,27 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   the board and the surrounding space, so it shows wherever the picture does not cover. It is per map, shown to
   everybody and kept in campaign archives. The five colors offered in its picker are the **Background palette** on the
   **Maps** tab of the settings page.
-- **Exporting and importing a map:** the **Map file** group at the bottom of the Map section (GM only).
+- **Adding maps:** press **+** after the map tabs (GM only). Choose **Blank map**, **Import RemoteRPG map** or
+  **Import DD2VTT**. Each adds a new map and leaves existing maps untouched. A RemoteRPG archive is hidden from the
+  players and added last among the tabs; DD2VTT creates a new map from the Universal VTT file. Its dialog lets you
+  include obstacles and lights, and choose a wall color. The getting-started card's **Import DD2VTT as a new map...**
+  shortcut uses the same flow.
+- **Exporting a map:** the **Map file** group at the bottom of the Map section (GM only).
   **Export map...** asks for a format. **RemoteRPG** (`.rrpgmap.zip`) holds everything on the map and its settings, with the
   pictures it uses: also what is hidden, secret doors and the notes' GM text, so mind whom you give it to. NPC tokens and
   PC tokens are included as you choose, without character sheets and owners; the fog the players have explored and the
-  turn never are. **Import map...** adds such a file as a new map, hidden from the players and last among the tabs, in this or any other
-  campaign. Its NPCs are hidden, its tokens become new characters, and states the campaign does not have are dropped.
+  turn never are. A RemoteRPG archive's NPCs are hidden, its tokens become new characters, and states the campaign does
+  not have are dropped.
   **Universal VTT** (`.dd2vtt`) is for other virtual tabletops: a picture with the floors and the revealed objects painted into it
   (hidden objects, roofs and drawings as you choose), walls, doors, windows, and objects that block the view as
   obstacles (also hidden ones that show nothing, as those of an imported file), and the lights that are lit. The format has no objects, tokens or notes, no darkness, and no secret doors (one not yet found becomes a wall); it does not
   tell open doors from closed ones, and a window in it can always be looked through. More pixels per square give a sharper, larger file.
-- **Importing a map (dd2vtt):** **Import dd2vtt into this map...** in the **Map file** group (GM only) reads a map in the
+- **Importing a map (dd2vtt):** **Import DD2VTT** in the **+** menu after the map tabs (GM only) reads a map in the
   Universal VTT format, as Dungeondraft and other map makers export it (`.dd2vtt`, `.df2vtt` or `.uvtt`, up to 100 MB),
-  or a zip with one such file in it, into the map shown (where **Import map...** adds a new map). The shown map gets its picture, scaled to fit the grid, its board size, its walls,
+  or a zip with one such file in it, as a new map, leaving the shown map unchanged. The new map gets its picture, scaled to fit the grid, its board size, its walls,
   its doors, its windows (the openings the file says can be seen through, as open windows) and its [lights](#light-and-darkness).
-  A dialog asks first whether the **obstacles** (pillars, furniture) come too, whether the walls and obstacles on the map
-  go (objects with a picture or a color of their own stay, with their walls), whether the **lights** come too and those on
-  the map go, whether the [floors](#floors-gm) on the map go, which would cover the picture, and which **wall color** to use. Lines with very many points, such as the walls of caves, are simplified a
+  A dialog asks whether the **obstacles** (pillars, furniture) and **lights** come too, and which **wall color** to use.
+  Lines with very many points, such as the walls of caves, are simplified a
   little where the map would get more than 2000 walls. The file has only the outlines of its obstacles, so each becomes a
   hidden, locked object named Obstacle that shows nothing itself (the picture does) and blocks the view: a rectangle or
   a round one as **Blocks vision** does, one of any other shape with walls of its own. Where the map has no room for more

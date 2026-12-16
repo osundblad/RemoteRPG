@@ -1020,30 +1020,6 @@ describe('BoardPage wiring', () => {
       expect(canvas.selectedFloorId()).toBeNull();
     });
 
-    it('go when a dd2vtt is imported in their place, to be brought back with Ctrl+Z', async () => {
-      const done = { walls: 1, obstacles: 0, doors: 0, windows: 0, lights: 0, lightsLeftOut: 0 };
-      const importVtt = vi.fn((_s: string, _m: string, _f: File, _o: { undoId?: string }) =>
-        of(done),
-      );
-      const { child, fixture, root, socket } = await setup(
-        { ...api, importVtt },
-        { floors: [planks] },
-      );
-      child(SidePanel).importMap(new File(['{}'], 'cave.dd2vtt'));
-      fixture.detectChanges();
-      await fixture.whenStable();
-      [...root.querySelectorAll<HTMLButtonElement>('[role=dialog] button')]
-        .find((b) => b.textContent?.trim() === 'Import')!
-        .click();
-      await vi.waitFor(() => expect(importVtt).toHaveBeenCalled());
-      await fixture.whenStable();
-      fixture.detectChanges();
-      expect(importVtt.mock.calls[0][3]).toMatchObject({ keepFloors: false });
-      expect(importVtt.mock.calls[0][3].undoId).toBeTruthy();
-      expect(told().join('\n')).toContain('Floor removed');
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
-      expect(socket.sent.at(-1)).toContain('undo/restore');
-    });
   });
   describe('Discord', () => {
     it("offers the GM to announce the session in the People box once the campaign's channel is connected", async () => {

@@ -1,18 +1,21 @@
 import { Component, ElementRef, input, output, signal, viewChild } from '@angular/core';
-import { MapInfo } from '../core/models';
+import { MapInfo, VttImportOptions } from '../core/models';
+import { FileButton } from '../ui/file-button';
 import { Icon } from '../ui/icon';
 import { moveItem, ReorderRow, RowReorder } from '../ui/row-reorder';
+import { VttImportDialog } from './vtt-import-dialog';
 
 /**
  * Tabs for switching between the maps of the campaign. The game master also gets an eye per tab that shows or hides
- * the map for the players (as an eye marks what is hidden from them elsewhere), a plus button for new maps, a delete button, and double-click renames. The GM
+ * the map for the players (as an eye marks what is hidden from them elsewhere), a plus menu for creating maps, a delete button, and double-click renames. The GM
  * moves a tab by dragging it onto another one, or with Alt+Left/Right while it has focus.
  */
 @Component({
   selector: 'app-map-tabs',
-  imports: [Icon, ReorderRow],
+  imports: [FileButton, Icon, ReorderRow, VttImportDialog],
   template: `
-    <div class="strip" role="tablist" aria-label="Maps">
+    <div class="bar">
+      <div class="strip" role="tablist" aria-label="Maps">
       @for (map of maps(); track map.id; let i = $index) {
         <div
           #tab
@@ -94,18 +97,53 @@ import { moveItem, ReorderRow, RowReorder } from '../ui/row-reorder';
           }
         </div>
       }
+      </div>
       @if (isGm()) {
+        <div class="add-wrap">
         <button
           type="button"
           class="add"
           aria-label="Add map"
+          aria-haspopup="true"
+          [attr.aria-expanded]="addOpen()"
           title="Add map"
-          (click)="added.emit()"
+          (click)="addOpen.update((open) => !open)"
         >
           +
         </button>
+        @if (addOpen()) {
+          <div class="add-menu" role="group" aria-label="Add map options">
+            <button type="button" (click)="addBlank()">Blank map</button>
+            <button
+              type="button"
+              appFileButton
+              accept=".rrpgmap.zip,.zip,application/zip"
+              fileInputName="mapArchive"
+              (picked)="onMapFile($event)"
+            >
+              Import RemoteRPG...
+            </button>
+            <button
+              type="button"
+              appFileButton
+              accept=".dd2vtt,.df2vtt,.uvtt,.zip,application/zip"
+              fileInputName="vttFile"
+              (picked)="onVttFile($event)"
+            >
+              Import DD2VTT...
+            </button>
+          </div>
+        }
+        </div>
       }
     </div>
+    @if (vttFile(); as file) {
+      <app-vtt-import-dialog
+        [fileName]="file.name"
+        (confirmed)="confirmVtt(file, $event)"
+        (cancelled)="vttFile.set(null)"
+      />
+    }
   `,
   styles: `
     :host {
@@ -114,8 +152,15 @@ import { moveItem, ReorderRow, RowReorder } from '../ui/row-reorder';
       padding: var(--space-xs) var(--space-md) 0;
       border-bottom: 1px solid var(--tint);
     }
+    .bar {
+      display: flex;
+      align-items: flex-end;
+      gap: var(--space-xs);
+    }
     /* Room at the ends for the line that marks where a dragged tab would land, which the scrolling would cut off. */
     .strip {
+      flex: 1;
+      min-width: 0;
       display: flex;
       align-items: flex-end;
       gap: var(--space-xs);
@@ -187,6 +232,32 @@ import { moveItem, ReorderRow, RowReorder } from '../ui/row-reorder';
       line-height: 1;
       align-self: center;
     }
+    .add-wrap {
+      position: relative;
+      flex: none;
+      align-self: stretch;
+      display: flex;
+      align-items: center;
+    }
+    .add-menu {
+      position: absolute;
+      z-index: var(--z-menu);
+      top: 100%;
+      right: 0;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2xs);
+      min-width: 13rem;
+      padding: var(--space-xs);
+      background: var(--panel);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-popover);
+    }
+    .add-menu button {
+      text-align: left;
+      white-space: nowrap;
+    }
     /*
      * Shown to the players is the usual case, a quiet open eye; hidden is the one to notice, a crossed-out eye in the
      * warning color.
@@ -216,12 +287,16 @@ export class MapTabs {
   readonly selected = output<string>();
   readonly revealedChange = output<{ id: string; revealed: boolean }>();
   readonly added = output<void>();
+  readonly importMap = output<File>();
+  readonly importVtt = output<{ file: File; options: VttImportOptions }>();
   readonly renamed = output<{ id: string; name: string }>();
   readonly removeRequested = output<MapInfo>();
   /** GM only: the tabs were put in a new order; lists every map id, the leftmost first. */
   readonly reordered = output<string[]>();
 
   protected readonly editing = signal<string | null>(null);
+  protected readonly addOpen = signal(false);
+  protected readonly vttFile = signal<File | null>(null);
   /** The GM drags the tabs, or moves the focused one with Alt+Left/Right. */
   protected readonly reorder = new RowReorder(
     'application/x-rrpg-map-tab',
@@ -236,6 +311,31 @@ export class MapTabs {
     'horizontal',
   );
   private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('rename');
+
+  protected addBlank(): void {
+    this.addOpen.set(false);
+    this.added.emit();
+  }
+
+  protected onMapFile(files: File[]): void {
+    this.addOpen.set(false);
+    if (files[0]) this.importMap.emit(files[0]);
+  }
+
+  protected onVttFile(files: File[]): void {
+    this.addOpen.set(false);
+    if (files[0]) this.vttFile.set(files[0]);
+  }
+
+  /** The getting-started card's shortcut opens the same new-map import flow as the + menu. */
+  chooseVtt(file: File): void {
+    this.vttFile.set(file);
+  }
+
+  protected confirmVtt(file: File, options: VttImportOptions): void {
+    this.vttFile.set(null);
+    this.importVtt.emit({ file, options });
+  }
 
   /** The GM moves a tab, except while renaming it. */
   protected movable(map: MapInfo): boolean {
