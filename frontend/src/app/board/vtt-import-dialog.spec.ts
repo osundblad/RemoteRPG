@@ -33,11 +33,8 @@ describe('VttImportDialog', () => {
     expect(confirmed).toEqual([
       {
         obstacles: true,
-        keepWalls: false,
         color: DEFAULT_WALL_PALETTE[0],
         lights: true,
-        keepLights: false,
-        keepFloors: false,
       },
     ]);
   });
@@ -48,14 +45,7 @@ describe('VttImportDialog', () => {
     box('lights').click();
     pickColor(fixture, colorSwatch(el, 'Wall color'), '#123456');
     press('Import');
-    expect(confirmed[0]).toMatchObject({
-      obstacles: false,
-      lights: false,
-      color: '#123456',
-      keepWalls: false,
-      keepLights: false,
-      keepFloors: false,
-    });
+    expect(confirmed[0]).toEqual({ obstacles: false, lights: false, color: '#123456' });
   });
 
   it('imports nothing when cancelled', () => {

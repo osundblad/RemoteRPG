@@ -69,6 +69,16 @@ describe('MapTabs', () => {
   }
 
   const tabs = (root: HTMLElement) => [...root.querySelectorAll<HTMLButtonElement>('button.name')];
+  const menuItem = (root: HTMLElement, text: string) =>
+    [...root.querySelectorAll<HTMLButtonElement>('app-menu.add-map [role=menuitem]')].find(
+      (item) => item.textContent?.trim() === text,
+    )!;
+  /** Chooses a file with a file item of the + menu, as the browser's file chooser would. */
+  const choose = (root: HTMLElement, inputName: string, file: File) => {
+    const input = root.querySelector<HTMLInputElement>(`input[name="${inputName}"]`)!;
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new Event('change'));
+  };
 
   it('shows a tab per map and selects the one that is clicked', () => {
     const { fixture, root } = create(false);
@@ -127,11 +137,7 @@ describe('MapTabs', () => {
     fixture.componentInstance.renamed.subscribe((r) => renamed.push(r));
     fixture.componentInstance.removeRequested.subscribe((m) => removed.push(m.id));
 
-    root.querySelector<HTMLButtonElement>('button.add')!.click();
-    fixture.detectChanges();
-    [...root.querySelectorAll<HTMLButtonElement>('.add-menu button')]
-      .find((button) => button.textContent?.trim() === 'Blank map')!
-      .click();
+    menuItem(root, 'Blank map').click();
     expect(added).toBe(1);
 
     root.querySelectorAll<HTMLButtonElement>('button.trash')[1].click();
@@ -148,6 +154,84 @@ describe('MapTabs', () => {
 
     const single = create(true, [maps[0]]);
     expect(single.root.querySelector('button.trash')).toBeNull();
+  });
+
+  describe('the + after the tabs', () => {
+    it("is the app's usual menu, named for those who cannot see the +", () => {
+      const { root } = create(true);
+      const trigger = root.querySelector<HTMLButtonElement>('app-menu.add-map .menu-trigger')!;
+      expect(trigger.getAttribute('aria-label')).toBe('Add map');
+      expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+      expect(
+        [...root.querySelectorAll('app-menu.add-map [role=menuitem]')].map((i) =>
+          i.textContent?.trim(),
+        ),
+      ).toEqual(['Blank map', 'Import RemoteRPG map...', 'Import DD2VTT map...']);
+    });
+
+    it('hands on a RemoteRPG map file to become a new map', () => {
+      const { fixture, root } = create(true);
+      const files: File[] = [];
+      fixture.componentInstance.importMap.subscribe((f) => files.push(f));
+      const file = new File(['zip'], 'cave.rrpgmap.zip');
+      choose(root, 'mapArchive', file);
+      expect(files).toEqual([file]);
+    });
+
+    it('asks how to take a Universal VTT file before handing it on, and drops it when cancelled', () => {
+      const { fixture, root } = create(true);
+      const imports: { file: File }[] = [];
+      fixture.componentInstance.importVtt.subscribe((i) => imports.push(i));
+      const file = new File(['{}'], 'cave.dd2vtt');
+      choose(root, 'vttFile', file);
+      fixture.detectChanges();
+      expect(root.querySelector('app-vtt-import-dialog .file')?.textContent).toBe('cave.dd2vtt');
+      expect(imports).toEqual([]);
+
+      const press = (text: string) =>
+        [...root.querySelectorAll<HTMLButtonElement>('app-vtt-import-dialog button')]
+          .find((b) => b.textContent?.trim() === text)!
+          .click();
+      press('Import');
+      fixture.detectChanges();
+      expect(imports.map((i) => i.file)).toEqual([file]);
+      expect(root.querySelector('app-vtt-import-dialog')).toBeNull();
+
+      choose(root, 'vttFile', file);
+      fixture.detectChanges();
+      press('Cancel');
+      fixture.detectChanges();
+      expect(imports.length).toBe(1);
+      expect(root.querySelector('app-vtt-import-dialog')).toBeNull();
+    });
+
+    it("asks the same about a file chosen elsewhere (the getting-started card's import)", () => {
+      const { fixture, root } = create(true);
+      fixture.componentInstance.chooseVtt(new File(['{}'], 'crypt.uvtt'));
+      fixture.detectChanges();
+      expect(root.querySelector('app-vtt-import-dialog .file')?.textContent).toBe('crypt.uvtt');
+    });
+
+    it('takes no other map file while one is being imported', () => {
+      const { fixture, root } = create(true);
+      fixture.componentRef.setInput('importing', true);
+      fixture.detectChanges();
+      const imports = ['Import RemoteRPG map...', 'Import DD2VTT map...'].map((t) =>
+        menuItem(root, t),
+      );
+      expect(imports.every((item) => item.disabled)).toBe(true);
+      expect(imports[0].title).toContain('being imported');
+      expect(menuItem(root, 'Blank map').disabled).toBe(false);
+
+      fixture.componentRef.setInput('importing', false);
+      fixture.detectChanges();
+      expect(imports.some((item) => item.disabled)).toBe(false);
+    });
+
+    it('is not there for players', () => {
+      const { root } = create(false);
+      expect(root.querySelector('app-menu.add-map')).toBeNull();
+    });
   });
 
   it('names the map in every tab tooltip, and tells the GM how to rename and move it after the name', () => {

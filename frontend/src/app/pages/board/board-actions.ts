@@ -36,8 +36,6 @@ import {
   Light,
   MapExportOptions,
   MapLight,
-  VttImported,
-  VttImportOptions,
 } from '../../core/models';
 import { BoardPlacing } from './board-placing';
 import { BoardObjects } from './board-objects';
@@ -159,19 +157,9 @@ export class BoardActions {
     return this.mapFiles.uploadMap(file);
   }
 
-  /** Makes a map what a Universal VTT file (dd2vtt) holds; null when that failed, which the board says. */
-  importVtt(mapId: string, file: File, options: VttImportOptions): Promise<VttImported | null> {
-    return this.mapFiles.importVtt(mapId, file, options);
-  }
-
   /** Offers a map as a file for download; whether that worked, which the board says when not. */
   exportMap(mapId: string, options: MapExportOptions): Promise<boolean> {
     return this.mapFiles.exportMap(mapId, options);
-  }
-
-  /** Adds the map of an exported file to the campaign and shows it; whether that worked, which the board says when not. */
-  importMap(file: File): Promise<boolean> {
-    return this.mapFiles.importMap(file);
   }
 
   /** An existing background image chosen from the search, to reuse as the shown map's background. */

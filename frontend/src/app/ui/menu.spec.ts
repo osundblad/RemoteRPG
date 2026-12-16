@@ -42,6 +42,17 @@ class Host {
 })
 class StartHost {}
 
+/** A menu whose button shows only an icon. */
+@Component({
+  imports: [Menu, MenuItem],
+  template: `
+    <app-menu label="Add map" icon="plus" title="Add map" [iconOnly]="true">
+      <button appMenuItem>Blank map</button>
+    </app-menu>
+  `,
+})
+class IconHost {}
+
 describe('Menu', () => {
   afterEach(() => document.body.replaceChildren());
 
@@ -74,6 +85,7 @@ describe('Menu', () => {
     const { trigger, panel, items } = await create();
     expect(trigger.textContent).toContain('Import / Export');
     expect(trigger.title).toBe('Files and templates');
+    expect(trigger.hasAttribute('aria-label')).toBe(false);
     expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(trigger.getAttribute('aria-controls')).toBe(panel.id);
@@ -162,6 +174,20 @@ describe('Menu', () => {
     Object.defineProperty(input, 'files', { value: [file], configurable: true });
     input.dispatchEvent(new Event('change'));
     expect(host.files).toEqual([[file]]);
+  });
+
+  it('can be only an icon, named by its label for those who cannot see it', async () => {
+    const fixture = TestBed.createComponent(IconHost);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const trigger = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '.menu-trigger',
+    )!;
+    expect(trigger.textContent!.trim()).toBe('');
+    expect(trigger.getAttribute('aria-label')).toBe('Add map');
+    expect(trigger.classList).toContain('icon');
+    expect(trigger.classList).not.toContain('small');
+    expect(trigger.querySelector('.menu-chevron')).toBeNull();
   });
 
   describe('its list, above everything so that no panel cuts it off', () => {

@@ -438,8 +438,6 @@ export class SidePanel {
   /** The choice made with the New PC, New NPC or Copy from map button; the token form is only shown while set. */
   protected readonly newTokenStart = signal<NewTokenStart | null>(null);
 
-  /** A Universal VTT file chosen outside the Map section, until the Map panel takes it. */
-
   /** The token or object whose editor is open, from its edit button; selecting something else closes it. */
   protected readonly editingId = signal<string | null>(null);
   /** The Objects section's form for a new object is open. */

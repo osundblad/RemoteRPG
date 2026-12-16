@@ -162,15 +162,19 @@ describe('MapRulesPanel', () => {
     });
 
     it('switches fog of war and dark on its heading line, folded or not', () => {
-      const { root } = setup(map(false));
+      const { fixture, root } = setup(map(false));
       const actions = providedBoardActions();
       const box = (label: string) =>
         root.querySelector<HTMLInputElement>(`.section-head input[aria-label="${label}"]`)!;
       box('Fog of war').click();
+      fixture.detectChanges();
       expect(actions.updateFogSettings).toHaveBeenCalledWith(true, false);
       box('Dark map').click();
+      fixture.detectChanges();
       expect(actions.setMapLight).toHaveBeenCalledWith(expect.objectContaining({ dark: true }));
-      expect(root.textContent).not.toContain('Ambient light');
+      // A click on a box is not one on the line: neither part folded out.
+      expect(lines(root).filter((line) => line.endsWith('(open)'))).toEqual([]);
+      expect(root.querySelector('.section-body')).toBeNull();
     });
 
     it('says everything is lit while the map is not dark', () => {

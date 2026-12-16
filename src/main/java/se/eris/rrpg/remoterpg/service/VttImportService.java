@@ -9,6 +9,7 @@ import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.MapDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
@@ -76,10 +77,12 @@ public class VttImportService {
     /** The floors deleted, for the GM to put back. */
     private final UndoStash undo;
     private final JsonMapper json;
+    private final MapService maps;
 
     public VttImportService(BoardAccess access, ImageService images, WallRepository walls,
                             MapObjectRepository objects, MapFloorRepository floors, FogService fog,
-                            LightChanges lightChanges, UndoStash undo, JsonMapper json) {
+                            LightChanges lightChanges, UndoStash undo, JsonMapper json, MapService maps) {
+        this.maps = maps;
         this.objects = objects;
         this.floors = floors;
         this.undo = undo;
@@ -89,6 +92,46 @@ public class VttImportService {
         this.walls = walls;
         this.fog = fog;
         this.json = json;
+    }
+
+    /**
+     * GM only: a new map made of the file, hidden from the players as every new map is, and named after the file. All
+     * or nothing: a file it cannot take, or a campaign with as many maps as it can have, leaves no map behind. The
+     * events start with the new map's.
+     */
+    @Transactional
+    public NewMap importNewMap(ParticipantPrincipal actor, UUID sessionId, String filename, InputStream in,
+                               Options options) {
+        BoardEvent added = maps.addMap(actor, sessionId, new AddMapCommand(mapName(filename)));
+        Result result = importMap(actor, sessionId, added.mapId(), filename, in,
+                new Options(options.obstacles(), false, options.color(), options.lights(), false, true, null));
+        List<BoardEvent> events = new ArrayList<>(List.of(added));
+        events.addAll(result.events());
+        return new NewMap(added.mapId(), new Result(events, result.imported()));
+    }
+
+    /** A map made of a file: its id, and what the import added. */
+    public record NewMap(UUID mapId, Result result) {
+    }
+
+    /**
+     * The name of a map made of a file: the file's name without its extension, cut to what a map's name may hold; null
+     * (the next "Map n") for a name with nothing left.
+     */
+    static String mapName(String filename) {
+        if (filename == null || filename.isBlank()) {
+            return null;
+        }
+        String name = ImageService.nameFromFilename(filename).strip();
+        if (name.length() > MapService.MAX_NAME_LENGTH) {
+            // Never half a character: a pair of chars that makes one (an emoji) goes whole or not at all.
+            int end = MapService.MAX_NAME_LENGTH;
+            if (Character.isHighSurrogate(name.charAt(end - 1))) {
+                end--;
+            }
+            name = name.substring(0, end).strip();
+        }
+        return name.isEmpty() ? null : name;
     }
 
     /**

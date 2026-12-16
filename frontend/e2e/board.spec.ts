@@ -45,6 +45,12 @@ async function snapshotOf(page: Page) {
   return (await page.request.get(`/api/sessions/${me.sessionId}/board`)).json();
 }
 
+/** Adds a blank map with the + after the map tabs, which opens with it. */
+async function addBlankMap(gm: Page) {
+  await gm.getByRole('button', { name: 'Add map' }).click();
+  await gm.getByRole('menuitem', { name: 'Blank map' }).click();
+}
+
 /** Opens what players may do (the pictures after People in the top bar) and gives its box, for the GM to change. */
 async function playerRules(page: Page) {
   const pill = page.getByRole('button', { name: 'What players may do' });
@@ -648,7 +654,7 @@ test('the GM reveals maps to the players one by one with the eye on the tabs', a
   await expect(player.getByRole('tab')).toHaveCount(0);
 
   // The GM adds a second map, which starts hidden, and puts a dragon on it.
-  await gm.getByRole('button', { name: 'Add map' }).click();
+  await addBlankMap(gm);
   await expect(gm.getByRole('tab')).toHaveText(['Map 1', 'Map 2']);
   await expect(gm.getByRole('tab', { name: 'Map 2' })).toHaveAttribute('aria-selected', 'true');
   await expect(gm.getByLabel('Show Map 2 to players')).toHaveAttribute('aria-pressed', 'false');
@@ -859,7 +865,7 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   await expect(width).toHaveValue('43');
 
   // The size belongs to the map: a new map starts at the default size, and the old one keeps its own.
-  await gm.getByRole('button', { name: 'Add map' }).click();
+  await addBlankMap(gm);
   await expect(gm.getByRole('tab', { name: 'Map 2' })).toHaveAttribute('aria-selected', 'true');
   await expect(width).toHaveValue('30');
   await gm.getByRole('tab', { name: 'Map 1' }).click();
@@ -1058,7 +1064,7 @@ test('the GM batch-adds NPCs by range, edits a token, and copies tokens between 
 
   // On a second map, the GM copies the orcs over from the first one. With a single map there was nothing to copy.
   await expect(gm.getByRole('button', { name: 'Copy from map' })).toBeDisabled();
-  await gm.getByRole('button', { name: 'Add map' }).click();
+  await addBlankMap(gm);
   await expect(gm.getByRole('tab', { name: 'Map 2' })).toHaveAttribute('aria-selected', 'true');
   await gm.getByRole('button', { name: 'Copy from map' }).click();
   await expect(gm.getByText('Copy from other maps', { exact: true })).toBeVisible();
@@ -1645,7 +1651,7 @@ test('pings on another map make its tab blink, and the GM can pull everybody the
   await expectConnected(player);
 
   // The GM works on a second map that the players can see; the player stays on the first.
-  await gm.getByRole('button', { name: 'Add map' }).click();
+  await addBlankMap(gm);
   await gm.getByLabel('Show Map 2 to players').click();
   await expect(player.getByRole('tab')).toHaveText(['Map 1', 'Map 2']);
   await expect(player.getByRole('tab', { name: 'Map 1' })).toHaveAttribute('aria-selected', 'true');
@@ -2005,4 +2011,49 @@ test('the GM puts a clock on the board: players see it fill, fill it once allowe
   // Hidden again, it is gone from Alice's board.
   await list.getByRole('button', { name: 'Hide Guards alerted' }).click();
   await expect(player.locator('app-clock-strip li')).toHaveCount(0);
+});
+
+test('the GM imports a DD2VTT file with the + after the map tabs, as a new hidden map named after it', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await createGame(page, 'E2E import');
+  await expectConnected(page);
+
+  const room = {
+    format: 0.3,
+    resolution: { map_origin: { x: 0, y: 0 }, map_size: { x: 4, y: 3 }, pixels_per_grid: 50 },
+    line_of_sight: [
+      [
+        { x: 1, y: 1 },
+        { x: 3, y: 1 },
+        { x: 3, y: 2 },
+      ],
+    ],
+    portals: [],
+    lights: [],
+    environment: { baked_lighting: true },
+    image: pngOf(200, 150).toString('base64'),
+  };
+  await page.getByRole('button', { name: 'Add map' }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('menuitem', { name: 'Import DD2VTT map...' }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: 'Cellar.dd2vtt',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(room)),
+  });
+  await page.getByRole('dialog').getByRole('button', { name: 'Import' }).click();
+
+  // The new map opens beside the first, hidden from the players, with the file's walls; the first stays as it was.
+  await expect(page.getByRole('tab', { name: 'Cellar' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByLabel('Show Cellar to players')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('app-notice-card').getByText(/Imported 2 walls/)).toBeVisible();
+  const maps = (await snapshotOf(page)).maps as { name: string; walls: unknown[] }[];
+  expect(maps.map((m) => [m.name, m.walls.length])).toEqual([
+    ['Map 1', 0],
+    ['Cellar', 2],
+  ]);
 });

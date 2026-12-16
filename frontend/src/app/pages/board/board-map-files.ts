@@ -1,11 +1,9 @@
-import { inject, Injectable } from '@angular/core';
-import { toObservable } from '@angular/core/rxjs-interop';
-import { filter, firstValueFrom, take, timeout } from 'rxjs';
+import { inject, Injectable, signal } from '@angular/core';
 import { loadPicture, mapPicture, vttFile } from '../../board/map-picture';
 import { BoardStore } from '../../core/board.store';
 import { MapCommands } from '../../core/commands/map-commands';
 import { downloadBlob, safeFileName } from '../../core/download';
-import { MapExportOptions, MapInfo, MapState, VttImported, VttImportOptions } from '../../core/models';
+import { MapExportOptions, MapInfo, VttImported, VttImportOptions } from '../../core/models';
 import { failure, uploadFailure } from '../../core/upload-failure';
 import { BoardUndo } from './board-undo';
 import { NoticeService } from '../../ui/notices';
@@ -18,10 +16,11 @@ import { NoticeService } from '../../ui/notices';
 @Injectable()
 export class BoardMapFiles {
   private readonly store = inject(BoardStore);
-  private readonly activeMap$ = toObservable(this.store.activeMap);
   private readonly mapCommands = inject(MapCommands);
   private readonly undo = inject(BoardUndo);
   private readonly notices = inject(NoticeService);
+  /** A map file is being imported as a new map. */
+  readonly importing = signal(false);
 
   /** Uploads a picture as the shown map's background, with Undo. */
   async uploadMap(file: File): Promise<void> {
@@ -36,27 +35,6 @@ export class BoardMapFiles {
       return;
     }
     this.undo.deleted(undoId, pictureChanged(map), map?.id);
-  }
-
-  /** Makes a map what a Universal VTT file holds; what that was, or null (with the reason shown) when it failed. */
-  async importVtt(
-    mapId: string,
-    file: File,
-    options: VttImportOptions,
-  ): Promise<VttImported | null> {
-    try {
-      const floors = this.store.board()?.maps.find((m) => m.id === mapId)?.floors?.length ?? 0;
-      if (options.keepFloors || !floors) {
-        return await this.mapCommands.importVtt(mapId, file, options);
-      }
-      const undoId = crypto.randomUUID();
-      const imported = await this.mapCommands.importVtt(mapId, file, { ...options, undoId });
-      this.undo.deleted(undoId, floors === 1 ? 'Floor removed' : `${floors} floors removed`, mapId);
-      return imported;
-    } catch (e) {
-      this.store.showError(uploadFailure('map', e));
-      return null;
-    }
   }
 
   /** Offers a map as a file for download; whether that worked (the reason is shown when not). */
@@ -84,45 +62,43 @@ export class BoardMapFiles {
     }
   }
 
-  /** Adds the map of a file of our own to the campaign; whether that worked (the reason is shown when not). */
+  /**
+   * Adds the map of a file of our own to the campaign; whether that worked (the reason is shown when not). One import
+   * at a time, as {@link importVttAsNewMap}.
+   */
   async importMap(file: File): Promise<boolean> {
+    if (this.importing()) {
+      this.notices.info(STILL_IMPORTING);
+      return false;
+    }
+    this.importing.set(true);
     try {
       await this.mapCommands.importMap(file);
       return true;
     } catch (e) {
       this.store.showError(failure('import the map', e));
       return false;
+    } finally {
+      this.importing.set(false);
     }
   }
 
-  /** Creates a fresh map, imports the Universal VTT file into it, and leaves every existing map untouched. */
+  /**
+   * Makes a new map of a Universal VTT file and shows it, saying what it holds; one import at a time, so pressing
+   * again while a large file uploads makes no second map. A file that cannot be used leaves no map behind.
+   */
   async importVttAsNewMap(file: File, options: VttImportOptions): Promise<void> {
-    const existing = new Set(this.store.board()?.maps.map((map) => map.id) ?? []);
-    this.mapCommands.addMap();
-    let map: MapState;
-    try {
-      map = await firstValueFrom(
-        this.activeMap$.pipe(
-          filter((candidate): candidate is MapState => !!candidate && !existing.has(candidate.id)),
-          take(1),
-          timeout({ first: 15_000 }),
-        ),
-      );
-    } catch {
-      this.store.showError('Could not create a new map for this import.');
+    if (this.importing()) {
+      this.notices.info(STILL_IMPORTING);
       return;
     }
-
-    const imported = await this.importVtt(map.id, file, {
-      ...options,
-      keepWalls: false,
-      keepLights: false,
-      keepFloors: false,
-    });
-    if (imported) {
-      this.notices.success(importedText(imported));
-    } else {
-      this.mapCommands.removeMap(map.id);
+    this.importing.set(true);
+    try {
+      this.notices.success(importedText(await this.mapCommands.importVttAsNewMap(file, options)));
+    } catch (e) {
+      this.store.showError(uploadFailure('map', e));
+    } finally {
+      this.importing.set(false);
     }
   }
 
@@ -154,6 +130,9 @@ export class BoardMapFiles {
 }
 
 /** What was imported, in words: "Imported 70 walls, 35 obstacles, 8 doors and 17 lights." */
+/** Said when a second map file is chosen while one is being imported. */
+const STILL_IMPORTING = 'A map is still being imported: wait for it before importing another.';
+
 function importedText(done: VttImported): string {
   const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
   const parts = [

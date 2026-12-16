@@ -195,15 +195,18 @@ const SEARCH_DELAY = 250;
               <span class="tag">{{ label.name }}</span>
             }
           </div>
-          <a
-            class="download"
-            [href]="downloadUrl(image)"
-            [download]="image.name"
-            [attr.aria-label]="'Download ' + image.name"
-            [title]="'Download ' + image.name"
-          >
-            <app-icon name="export" [size]="16" /> Download
-          </a>
+          <!-- Browsing only: while choosing a picture for a campaign, a click on it is the choice. -->
+          @if (!pick()) {
+            <a
+              class="download"
+              [href]="downloadUrl(image)"
+              [download]="image.name"
+              [attr.aria-label]="'Download ' + image.name"
+              [title]="'Download ' + image.name"
+            >
+              <app-icon name="export" [size]="16" /> Download
+            </a>
+          }
         </li>
       } @empty {
         <!-- Still loading; then nothing passes the filter, or there is nothing at all: each says how to go on. -->

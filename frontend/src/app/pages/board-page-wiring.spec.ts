@@ -1019,7 +1019,6 @@ describe('BoardPage wiring', () => {
       expect(socket.sent.at(-1)).toContain('map/m1/floor/remove');
       expect(canvas.selectedFloorId()).toBeNull();
     });
-
   });
   describe('Discord', () => {
     it("offers the GM to announce the session in the People box once the campaign's channel is connected", async () => {

@@ -91,7 +91,7 @@ time, with pictures, follow the [step-by-step guides](#/guide).
 
 On a map with nothing drawn on it yet (no picture, walls, floors, drawings, objects or notes), the GM gets a **Getting
 started** card in the corner of the board with these steps: upload a map picture (or import a dd2vtt map with its walls
-and doors, or open the Map panel for the library and the background generator), copy the invite link, and add the PCs. A
+and doors, as a new map hidden from the players, or open the Map panel for the library and the background generator), copy the invite link, and add the PCs. A
 step gets a tick once it is done (players have joined, the campaign has PCs). Drag the card by its title bar to move it,
 over the side panels too; its **X** closes it until the board is opened again, and **Got it, don't show this again**
 puts it away for good in this browser. The card goes away as soon as the map has something on it, and is not shown in
@@ -266,7 +266,7 @@ unsaved changes rather than discarding them. Renaming a table asks first, and na
 name it by the old name.
 
 ![The campaign's states in a ring around a token, with turn numbers outside it](help/state-ring.jpg "mock small")
-On a map whose **States** box is on, **Shift+click** a PC/NPC you may mark (the GM any, a player their own) to open
+On a map with **Track states** on (Map › **Turns and states**), **Shift+click** a PC/NPC you may mark (the GM any, a player their own) to open
 the ring of the campaign's states around it: a click sets a state until cleared, or clears it. Resting on a state that
 can last turns, on a map that counts turns, shows turn numbers outside the ring, which set it for that many turns (a
 digit key does the same). The campaign's states are listed on the **Campaign** page (GM), each with its icon, whether
@@ -2065,11 +2065,11 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   the board and the surrounding space, so it shows wherever the picture does not cover. It is per map, shown to
   everybody and kept in campaign archives. The five colors offered in its picker are the **Background palette** on the
   **Maps** tab of the settings page.
-- **Adding maps:** press **+** after the map tabs (GM only). Choose **Blank map**, **Import RemoteRPG map** or
-  **Import DD2VTT**. Each adds a new map and leaves existing maps untouched. A RemoteRPG archive is hidden from the
-  players and added last among the tabs; DD2VTT creates a new map from the Universal VTT file. Its dialog lets you
-  include obstacles and lights, and choose a wall color. The getting-started card's **Import DD2VTT as a new map...**
-  shortcut uses the same flow.
+- **Adding maps:** press **+** after the map tabs (GM only). Choose **Blank map**, **Import RemoteRPG map...** or
+  **Import DD2VTT map...**. Each adds a new map, hidden from the players and last among the tabs, opens it, and leaves
+  the other maps untouched; show it with the eye on its tab. An imported map is named after its file. One file is
+  imported at a time: the import items wait while one uploads. The getting-started card's **Import DD2VTT as a new
+  map...** does the same as the menu's.
 - **Exporting a map:** the **Map file** group at the bottom of the Map section (GM only).
   **Export map...** asks for a format. **RemoteRPG** (`.rrpgmap.zip`) holds everything on the map and its settings, with the
   pictures it uses: also what is hidden, secret doors and the notes' GM text, so mind whom you give it to. NPC tokens and
@@ -2080,9 +2080,10 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   (hidden objects, roofs and drawings as you choose), walls, doors, windows, and objects that block the view as
   obstacles (also hidden ones that show nothing, as those of an imported file), and the lights that are lit. The format has no objects, tokens or notes, no darkness, and no secret doors (one not yet found becomes a wall); it does not
   tell open doors from closed ones, and a window in it can always be looked through. More pixels per square give a sharper, larger file.
-- **Importing a map (dd2vtt):** **Import DD2VTT** in the **+** menu after the map tabs (GM only) reads a map in the
+- **Importing a map (dd2vtt):** **Import DD2VTT map...** in the **+** menu after the map tabs (GM only) reads a map in the
   Universal VTT format, as Dungeondraft and other map makers export it (`.dd2vtt`, `.df2vtt` or `.uvtt`, up to 100 MB),
-  or a zip with one such file in it, as a new map, leaving the shown map unchanged. The new map gets its picture, scaled to fit the grid, its board size, its walls,
+  or a zip with one such file in it, as a new map, leaving the other maps unchanged. A file that cannot be used
+  leaves no map behind, and the notice says why. The new map gets its picture, scaled to fit the grid, its board size, its walls,
   its doors, its windows (the openings the file says can be seen through, as open windows) and its [lights](#light-and-darkness).
   A dialog asks whether the **obstacles** (pillars, furniture) and **lights** come too, and which **wall color** to use.
   Lines with very many points, such as the walls of caves, are simplified a
@@ -2091,9 +2092,7 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   a round one as **Blocks vision** does, one of any other shape with walls of its own. Where the map has no room for more
   objects (500), the obstacles left are plain walls.
   Each light becomes a hidden, locked object without a picture, and the map is made **Dark** when the file has lights and
-  little other light; **Picture already lit** is as the file says. Tokens, other objects, drawings and notes stay where they are; to keep the map as it is,
-  add a new one with **+** and import there. It restarts the fog exploration: with **Auto update** the
-  players see what the PCs see, otherwise nothing until the GM presses **Update FoW**. It cannot be undone, but for the floors: Undo brings those back.
+  little other light; **Picture already lit** is as the file says. To take the import back, delete the new map.
 - **Grid:** the **Grid** group under **Map**, above **Size**, starts with the grid's shape, **Squares** or **Hexes**,
   and for hexes **Flat top** or **Pointy top**: pick the one your picture has (see [Hex maps](#hex-maps)). Under it
   are **Token placement**, the **Show grid lines** checkbox, **Grid opacity** and **Grid color**. **Token placement** (Free, Half or Grid) says where everybody's tokens land on this map when let go, as
@@ -2213,8 +2212,8 @@ so every length keeps its meaning. On a hex map, read hexes wherever this help s
   a hex, on a corner or on a side's middle; the part eraser's Alt takes half a hex side at a time.
 - **Size** counts the hexes the board shows, one cut off at the edge counting.
 - **The hand-drawn picture** draws a pencil hex grid.
-- **dd2vtt:** an import keeps the map's hexes (the file's grid is squares); an export writes the map as squares, as
-  the format has no hexes.
+- **dd2vtt:** an import makes a map of squares, as the file's grid is; an export writes the map as squares, as the
+  format has no hexes.
 - **Lining up a picture:** **Line up the grid...** in the picture's **Fit to the grid** fits the board's hexes to the
   picture's; the guide [Use a hex map picture](#/guide/hex-map-picture) walks through it.
 
@@ -2790,6 +2789,7 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
   **Clear labels** shows all pictures again. The newest come first; **Show more** fetches the next
   ones. When nothing matches, the library says what it looked for, and **Clear search and labels** shows all pictures
   again; an empty library says so, and how to go on (an admin uploads, and in a campaign you can upload your own).
+  **Download** under a picture saves the whole picture, not the small preview, to your computer.
 - **Using a picture:** wherever you choose a picture in a campaign (an object in the Objects panel, a token's picture,
   a map's background), **Upload...** takes a file from your computer, the search field under it finds the pictures the
   campaign already has (type words of their name or folder), and **Library...** opens the library; click a picture to use

@@ -175,15 +175,16 @@ export class MapCommands {
     );
   }
 
-  /** Makes a map what a Universal VTT file (dd2vtt, or a zip with one) holds, and says how much there was. */
-  importVtt(
-    mapId: string,
-    file: File,
-    options: VttImportOptions & { undoId?: string },
-  ): Promise<VttImported> {
-    return firstValueFrom(
-      this.campaignApi.importVtt(this.store.requireSessionId(), mapId, file, options),
+  /**
+   * Makes a new map of a Universal VTT file (dd2vtt, or a zip with one) and shows it; says how much there was. A file
+   * that cannot be used leaves no map behind.
+   */
+  async importVttAsNewMap(file: File, options: VttImportOptions): Promise<VttImported> {
+    const { mapId, imported } = await firstValueFrom(
+      this.campaignApi.importVttAsNewMap(this.store.requireSessionId(), file, options),
     );
+    this.store.openMap(mapId);
+    return imported;
   }
 
   /** A map as a file of our own. */

@@ -24,14 +24,11 @@ export * from './models/table';
  * How to import a Universal VTT file (dd2vtt): whether its obstacles come too, as locked objects, whether the
  * walls on the map (and objects that are nothing but obstacles) stay, the color (#rrggbb) its walls are drawn in, whether its lights come too, and whether those on the map stay then.
  */
+/** How a Universal VTT file becomes a new map: with its obstacles and lights or not, and the color of its walls. */
 export interface VttImportOptions {
   obstacles: boolean;
-  keepWalls: boolean;
   color: string;
   lights: boolean;
-  keepLights: boolean;
-  /** Whether the map's floors stay, which would cover the picture. */
-  keepFloors: boolean;
 }
 
 /** Whether a map is dark, and how it looks and what the PCs see then (see {@link MapInfo}). */

@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
+import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.UndoService;
@@ -630,5 +631,98 @@ class VttImportTests {
         importMap(vtt(ROOM), new Options(true, false, null, true, false, false, none));
         assertThatThrownBy(() -> undo.restore(gm, sessionId, new RestoreCommand(none))).as("nothing was removed")
                 .hasMessageContaining("Too late");
+    }
+
+    /** Importing a file as a new map, from the + after the map tabs or the getting-started card. */
+    @Nested
+    class AsANewMap {
+
+        private VttImportService.NewMap importNew(String filename, byte[] file) {
+            return imports.importNewMap(gm, sessionId, filename, new ByteArrayInputStream(file), ALL);
+        }
+
+        private List<MapBoardDto> allMaps() {
+            return board(snapshots, gm, sessionId).maps();
+        }
+
+        @Test
+        void isAMapOfItsOwn_hiddenFromThePlayers_namedAfterTheFile_andTheOthersStayAsTheyWere() {
+            MapBoardDto before = map();
+
+            VttImportService.NewMap made = importNew("Crypt of Ash.dd2vtt", vtt(ROOM));
+
+            assertThat(allMaps()).hasSize(2);
+            assertThat(allMaps().getFirst()).isEqualTo(before);
+            MapBoardDto added = allMaps().get(1);
+            assertThat(added.id()).isEqualTo(made.mapId());
+            assertThat(added.name()).isEqualTo("Crypt of Ash");
+            assertThat(added.revealed()).isFalse();
+            assertThat(added.mapImageId()).isNotNull();
+            assertThat(walls.findByMapIdOrderByCreatedAt(made.mapId())).hasSize(8);
+            assertThat(mapWalls()).isEmpty();
+            assertThat(made.result().imported()).isEqualTo(new VttImported(3, 1, 1, 1, 1, 0));
+            assertThat(made.result().events().getFirst().type()).isEqualTo(EventType.MAP_ADDED);
+            assertThat(made.result().events()).allMatch(e -> made.mapId().equals(e.mapId()));
+        }
+
+        @Test
+        void leavesNoMapBehind_whenTheFileCannotBeUsed() {
+            Refusals.refused(() -> importNew("broken.dd2vtt", "not json".getBytes(StandardCharsets.UTF_8)),
+                    HttpStatus.BAD_REQUEST, "is not a Universal VTT");
+
+            assertThat(allMaps()).hasSize(1);
+        }
+
+        @Test
+        void isRefused_whenTheCampaignHasAllTheMapsItCanHave() {
+            while (allMaps().size() < 20) {
+                maps.addMap(gm, sessionId, new AddMapCommand(null));
+            }
+
+            Refusals.refused(() -> importNew("room.dd2vtt", vtt(ROOM)), HttpStatus.BAD_REQUEST, "at most 20 maps");
+            assertThat(allMaps()).hasSize(20);
+        }
+
+        @Test
+        void isTheGmsAlone() {
+            Refusals.refused(() -> imports.importNewMap(player, sessionId, "room.dd2vtt",
+                    new ByteArrayInputStream(vtt(ROOM)), ALL), HttpStatus.FORBIDDEN, "Only the game master");
+            assertThat(allMaps()).hasSize(1);
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', nullValues = "NULL", textBlock = """
+                maps/Cave.dd2vtt | Cave
+                C:\\maps\\Cave.uvtt | Cave
+                '  Cave  .zip' | Cave
+                NULL | Map 2
+                """)
+        void takesTheFilesNameWithoutItsFolderOrExtension_orTheNextNumberWithoutOne(String filename, String name) {
+            importNew(filename, vtt(""));
+
+            assertThat(allMaps().get(1).name()).isEqualTo(name);
+        }
+
+        @Test
+        void cutsALongNameToWhatAMapsNameHolds_neverInTheMiddleOfACharacter() {
+            importNew("a".repeat(48) + "\uD83D\uDE00more.dd2vtt", vtt(""));
+            importNew("a".repeat(49) + "\uD83D\uDE00more.dd2vtt", vtt(""));
+
+            assertThat(allMaps().get(1).name()).isEqualTo("a".repeat(48) + "\uD83D\uDE00");
+            assertThat(allMaps().get(2).name()).isEqualTo("a".repeat(49));
+        }
+
+        @Test
+        void theUploadAnswersTheNewMapAndWhatWasImported() throws IOException {
+            MockMultipartFile file = new MockMultipartFile("file", "room.dd2vtt", "application/json", vtt(ROOM));
+
+            MapFileController.NewVttMap answer = controller.importVttAsNewMap(sessionId, file, true, "#123456", true,
+                    gm);
+
+            assertThat(answer.mapId()).isEqualTo(allMaps().get(1).id());
+            assertThat(answer.imported()).isEqualTo(new VttImported(3, 1, 1, 1, 1, 0));
+            assertThat(walls.findByMapIdOrderByCreatedAt(answer.mapId())).extracting(Wall::getColor)
+                    .contains("#123456");
+        }
     }
 }

@@ -61,14 +61,7 @@ import { NoteCommands } from '../core/commands/note-commands';
 import { TableCommands } from '../core/commands/table-commands';
 import { TokenCommands } from '../core/commands/token-commands';
 import { WallCommands } from '../core/commands/wall-commands';
-import {
-  ImportableToken,
-  MapInfo,
-  NO_SIGNALS,
-  Participant,
-  Token,
-  VttImportOptions,
-} from '../core/models';
+import { ImportableToken, MapInfo, NO_SIGNALS, Participant, Token } from '../core/models';
 import { SettingsService } from '../core/settings.service';
 import { PanelResizer } from '../ui/panel-resizer';
 import { BoardActions } from './board/board-actions';
@@ -227,8 +220,9 @@ interface SheetSource {
         (selected)="store.selectMap($event)"
         (revealedChange)="mapCommands.setMapRevealed($event.id, $event.revealed)"
         (added)="mapCommands.addMap()"
+        [importing]="mapFiles.importing()"
         (importMap)="mapFiles.importMap($event)"
-        (importVtt)="importVttAsMap($event.file, $event.options)"
+        (importVtt)="mapFiles.importVttAsNewMap($event.file, $event.options)"
         (renamed)="mapCommands.renameMap($event.id, $event.name)"
         (reordered)="mapCommands.reorderMaps($event)"
         (removeRequested)="mapToDelete.set($event)"
@@ -852,10 +846,6 @@ export class BoardPage implements BoardView {
   protected dismissGettingStarted(): void {
     dismissGettingStarted();
     this.gettingStartedDismissed.set(true);
-  }
-
-  protected async importVttAsMap(file: File, options: VttImportOptions): Promise<void> {
-    await this.mapFiles.importVttAsNewMap(file, options);
   }
 
   /** The title of the note under the pointer, shown as the board's tooltip; none once another map is shown. */

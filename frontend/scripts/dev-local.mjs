@@ -2,8 +2,10 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
-const frontend = dirname(fileURLToPath(import.meta.url));
-const root = resolve(frontend, '../..');
+// The script lies in frontend/scripts; Angular runs in frontend, Maven in the repository's root.
+const frontend = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const root = resolve(frontend, '..');
+const windows = process.platform === 'win32';
 const children = [];
 let stopping = false;
 
@@ -14,7 +16,7 @@ function stop(signal = 'SIGTERM') {
     if (!child.pid || child.exitCode !== null) continue;
     try {
       // Each tool runs in its own process group so its JVM/Node children stop with it too.
-      process.kill(process.platform === 'win32' ? child.pid : -child.pid, signal);
+      process.kill(windows ? child.pid : -child.pid, signal);
     } catch (error) {
       if (error.code !== 'ESRCH') throw error;
     }
@@ -24,7 +26,9 @@ function stop(signal = 'SIGTERM') {
 function start(command, args, cwd, label) {
   const child = spawn(command, args, {
     cwd,
-    detached: process.platform !== 'win32',
+    detached: !windows,
+    // On Windows mvnw.cmd and npm are batch files, which only a shell runs.
+    shell: windows,
     stdio: 'inherit',
   });
   children.push(child);
@@ -46,5 +50,15 @@ process.on('SIGTERM', () => stop('SIGTERM'));
 process.on('exit', () => stop());
 
 console.log('Starting backend on http://localhost:8082 and Angular on http://localhost:4200');
-start(resolve(root, 'mvnw'), ['spring-boot:test-run', '-Dspring-boot.run.arguments=--server.port=8082'], root, 'Backend');
-start('npm', ['run', 'start', '--', '--proxy-config', 'proxy.local.conf.json'], frontend, 'Angular');
+start(
+  resolve(root, windows ? 'mvnw.cmd' : 'mvnw'),
+  ['spring-boot:test-run', '-Dspring-boot.run.arguments=--server.port=8082'],
+  root,
+  'Backend',
+);
+start(
+  'npm',
+  ['run', 'start', '--', '--proxy-config', 'proxy.local.conf.json'],
+  frontend,
+  'Angular',
+);

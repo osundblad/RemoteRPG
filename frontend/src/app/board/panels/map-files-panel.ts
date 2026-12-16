@@ -42,9 +42,13 @@ import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
 })
 export class MapFilesPanel {
   private readonly actions = inject(BoardActions);
+  /** The map being shown. */
   readonly map = input.required<MapInfo>();
+  /** Where the Map section remembers its folded parts. */
   protected readonly foldsKey = MAP_FOLDS_KEY;
+  /** Whether the dialog asking how to export is open. */
   protected readonly asking = signal(false);
+  /** An export is under way: one at a time. */
   protected readonly exporting = signal(false);
 
   protected async exportMap(options: MapExportOptions): Promise<void> {

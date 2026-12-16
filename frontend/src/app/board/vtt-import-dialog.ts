@@ -84,11 +84,8 @@ export class VttImportDialog {
   protected confirm(): void {
     this.confirmed.emit({
       obstacles: this.obstacles(),
-      keepWalls: false,
       color: this.color(),
       lights: this.lights(),
-      keepLights: false,
-      keepFloors: false,
     });
   }
 }

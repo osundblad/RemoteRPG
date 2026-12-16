@@ -127,6 +127,30 @@ public class MapFileController {
     }
 
     /**
+     * GM only: a new map, hidden from the players and named after the file, made of a Universal VTT file as {@link
+     * #importVtt} makes an empty map; all or nothing. Returns the new map's id and what was added; everybody gets it as
+     * they would changes made on the board.
+     */
+    @PostMapping(value = "/sessions/{sessionId}/maps/vtt/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public NewVttMap importVttAsNewMap(@PathVariable UUID sessionId, @RequestParam("file") MultipartFile file,
+                                       @RequestParam(value = "obstacles", defaultValue = "true") boolean obstacles,
+                                       @RequestParam(value = "color", required = false) String color,
+                                       @RequestParam(value = "lights", defaultValue = "true") boolean lights,
+                                       ParticipantPrincipal actor) throws IOException {
+        VttImportService.NewMap made;
+        try (InputStream in = file.getInputStream()) {
+            made = vttImports.importNewMap(actor, sessionId, file.getOriginalFilename(), in,
+                    new VttImportService.Options(obstacles, false, color, lights, false, true, null));
+        }
+        made.result().events().forEach(publisher.to(sessionId));
+        return new NewVttMap(made.mapId(), made.result().imported());
+    }
+
+    /** A map made of a Universal VTT file: its id, and what the import added. */
+    public record NewVttMap(UUID mapId, VttImported imported) {
+    }
+
+    /**
      * GM only: downloads the map as a ZIP archive, with its NPCs and its PCs (without their sheets) as asked for; see
      * {@link MapFileService}.
      */

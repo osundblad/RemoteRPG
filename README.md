@@ -103,7 +103,9 @@ npm run dev:local
 ```
 
 This starts Spring on `http://localhost:8082` and Angular on `http://localhost:4200`; Ctrl+C stops both. The local
-proxy config is `frontend/proxy.local.conf.json`.
+proxy config is `frontend/proxy.local.conf.json`. Only when port 8080 is taken by something else: if it is a
+development backend already running, this would be a second one on the same reused database, whose startup cleanup
+deletes what the first is using (see the **stable** names below).
 
 Open <http://localhost:4200>.
 
