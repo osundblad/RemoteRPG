@@ -13,27 +13,39 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
 
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 /**
- * Guards what clients send in: a participant may only subscribe to topics of the session they belong to, and may only
- * send to the application's handlers ({@value #APP_PREFIX}...), never straight to a topic or queue, where the broker
- * would hand the message to every subscriber as if the server had sent it. Every handler is a campaign's
+ * Guards what clients send in: a participant may only subscribe to topics of the session they belong to and to their
+ * own queues, each by the exact name the app uses ({@link #USER_QUEUES}), and may only send to the application's
+ * handlers ({@value #APP_PREFIX}...), never straight to a topic or queue, where the broker would hand the message to
+ * every subscriber as if the server had sent it. Every handler is a campaign's
  * ({@value #COMMAND_PREFIX}{id}/...), and a command is let through only for the sender's own campaign, its id written
  * as {@link CampaignOrder} reads it: another spelling that the handler would read as the same id would skip the
  * campaign's turn.
+ * <p>
+ * A client sends the commands of STOMP that the app's client sends ({@link #FROM_CLIENTS}), and heart-beats; any other
+ * frame is dropped. Those that concern the connection alone (connecting and disconnecting) name no destination.
  * <p>
  * Every command and subscription is also checked against the participant as they are now ({@link ConnectionCheck}):
  * when they were removed or blocked, or are no longer a game master while the connection is a GM's, the message is
  * dropped and their connections closed, so the app logs in again as they are now, or learns it is out.
  * <p>
- * A connection subscribes to each destination once: subscribing again (each event would then be sent to it twice, or
- * as many times as it subscribed) is refused, as is subscribing past {@value #MAX_SUBSCRIPTIONS} destinations. Each
- * connection's subscriptions are kept here until they end or the connection does.
+ * A connection subscribes to each destination once, under an id, and until it disconnects: subscribing again (each
+ * event would then be sent to it twice, or as many times as it subscribed), under an id it holds, or once it has
+ * disconnected (what it sent before may still be waiting to be handled), is refused, and so is a subscription without
+ * an id. The app's client never unsubscribes (it ends its connection), so a connection holds seven subscriptions at
+ * most, its five queues and its campaign's two topics. They are kept here until the connection disconnects, which
+ * marks it as disconnected ({@link #hasDisconnected}) for the broker too: a subscription of its that reaches the
+ * broker after that is not kept there either (see the broker's subscriptions in WebSocketConfig).
+ * <p>
+ * The participant is checked last, as that may ask the database.
  * <p>
  * What is refused is dropped, not thrown: the sender is not told either way (its commands are queued, and nothing
  * comes back for a dropped one), and an exception here would be logged as an error with its stack trace for every
@@ -43,9 +55,6 @@ import java.util.concurrent.ConcurrentMap;
 public class InboundGuard implements ChannelInterceptor {
 
     private static final Logger log = LoggerFactory.getLogger(InboundGuard.class);
-
-    /** The most destinations a connection subscribes to: the app subscribes to six at most. */
-    static final int MAX_SUBSCRIPTIONS = 16;
 
     private final ConnectionCheck check;
     private final ParticipantSockets sockets;
@@ -58,8 +67,22 @@ public class InboundGuard implements ChannelInterceptor {
     }
 
     private static final String SESSION_TOPIC_PREFIX = "/topic/session/";
-    private static final String USER_QUEUE_PREFIX = "/user/queue/";
+    /**
+     * The queues of a connection's own, which the app subscribes to (see {@link BoardEventPublisher}), and the only
+     * destinations under {@code /user/} that may be subscribed to: by these exact names, as the broker takes the name
+     * subscribed to as it stands.
+     */
+    static final Set<String> USER_QUEUES = Set.of("/user/queue/errors", "/user/queue/gm-view", "/user/queue/roll",
+            "/user/queue/handout", "/user/queue/sheet");
     static final String APP_PREFIX = "/app/";
+    /** The commands of STOMP that the app's client sends; heart-beats come as frames without a command. */
+    static final Set<StompCommand> FROM_CLIENTS = EnumSet.of(StompCommand.CONNECT, StompCommand.STOMP,
+            StompCommand.SEND, StompCommand.SUBSCRIBE, StompCommand.DISCONNECT);
+    /** The commands that concern the connection alone, which name no destination. */
+    private static final Set<StompCommand> OF_THE_CONNECTION = EnumSet.of(StompCommand.CONNECT, StompCommand.STOMP,
+            StompCommand.DISCONNECT);
+    /** The connection's attribute that marks it as disconnected, from its DISCONNECT on. */
+    private static final String DISCONNECTED = InboundGuard.class.getName() + ".disconnected";
     static final String COMMAND_PREFIX = APP_PREFIX + "session/";
 
     @Override
@@ -67,6 +90,11 @@ public class InboundGuard implements ChannelInterceptor {
         StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
         if (accessor == null) {
             return message;
+        }
+        StompCommand command = accessor.getCommand();
+        if (command != null && !FROM_CLIENTS.contains(command)
+                || OF_THE_CONNECTION.contains(command) && accessor.getDestination() != null) {
+            return refused(String.valueOf(command), accessor.getDestination(), accessor);
         }
         if (StompCommand.SEND.equals(accessor.getCommand())) {
             String destination = accessor.getDestination();
@@ -80,65 +108,75 @@ public class InboundGuard implements ChannelInterceptor {
             }
             return holds(accessor, false) ? message : null;
         }
-        if (StompCommand.UNSUBSCRIBE.equals(accessor.getCommand())) {
-            unsubscribed(accessor);
+        Map<String, Object> attributes = accessor.getSessionAttributes();
+        String connection = accessor.getSessionId();
+        if (StompCommand.DISCONNECT.equals(command)) {
+            // Marked first, so that no subscription is kept once the connection's are forgotten (see subscribed)
+            if (attributes != null) {
+                attributes.put(DISCONNECTED, Boolean.TRUE);
+            }
+            if (connection != null) {
+                subscriptions.remove(connection);
+            }
             return message;
         }
-        if (StompCommand.DISCONNECT.equals(accessor.getCommand()) && accessor.getSessionId() != null) {
-            subscriptions.remove(accessor.getSessionId());
+        if (!StompCommand.SUBSCRIBE.equals(command)) {
             return message;
         }
-        if (!StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
-            return message;
+        String destination = accessor.getDestination();
+        String id = accessor.getSubscriptionId();
+        if (destination == null || connection == null || id == null || hasDisconnected(attributes)
+                || !maySubscribe(accessor, destination) || holdsAlready(connection, id, destination)) {
+            return refused("Subscribing", destination, accessor);
         }
         if (!holds(accessor, true)) {
             return null;
         }
-        String destination = accessor.getDestination();
-        if (destination != null && destination.startsWith(USER_QUEUE_PREFIX)) {
-            return subscribed(message, accessor);
+        return subscribed(message, accessor, attributes);
+    }
+
+    /** Whether the sender may subscribe to the destination: one of its own queues, or a topic it may hear. */
+    private static boolean maySubscribe(StompHeaderAccessor accessor, String destination) {
+        if (USER_QUEUES.contains(destination)) {
+            return true;
         }
         ParticipantPrincipal login = Principals.find(accessor.getUser()).orElse(null);
-        if (destination != null && login != null && destination.startsWith(SESSION_TOPIC_PREFIX)
-                && mayListen(login, destination)) {
-            return subscribed(message, accessor);
-        }
-        return refused("Subscribing", destination, accessor);
+        return login != null && destination.startsWith(SESSION_TOPIC_PREFIX) && mayListen(login, destination);
+    }
+
+    /** Whether the connection holds a subscription with the id, or one to the destination. */
+    private boolean holdsAlready(String connection, String id, String destination) {
+        Map<String, String> own = subscriptions.get(connection);
+        return own != null && (own.containsKey(id) || own.containsValue(destination));
     }
 
     /**
-     * Keeps the subscription as the connection's, unless it subscribed to the destination already, or to as many
-     * destinations as it may: then it is refused.
+     * Keeps the subscription as the connection's, unless it holds a subscription with its id or one to its destination
+     * by now, or has disconnected by now (its DISCONNECT may come at any time, when its socket closes): then it is
+     * refused. Both are read again here, where the connection's subscriptions are changed one at a time.
      */
-    private Message<?> subscribed(Message<?> message, StompHeaderAccessor accessor) {
+    private Message<?> subscribed(Message<?> message, StompHeaderAccessor accessor, Map<String, Object> attributes) {
         String connection = accessor.getSessionId();
         String id = accessor.getSubscriptionId();
         String destination = accessor.getDestination();
-        if (connection == null || id == null) {
-            return message; // the broker refuses a subscription without them
-        }
         boolean[] kept = {false};
         subscriptions.compute(connection, (_, existing) -> {
             Map<String, String> own = existing == null ? new HashMap<>() : existing;
-            if (!own.containsValue(destination) && own.size() < MAX_SUBSCRIPTIONS) {
+            if (!hasDisconnected(attributes) && !own.containsKey(id) && !own.containsValue(destination)) {
                 own.put(id, destination);
                 kept[0] = true;
             }
             return own.isEmpty() ? null : own;
         });
-        return kept[0] ? message : refused("Subscribing again", destination, accessor);
+        return kept[0] ? message : refused("Subscribing", destination, accessor);
     }
 
-    /** Forgets a subscription that ends, so that its destination may be subscribed to again. */
-    private void unsubscribed(StompHeaderAccessor accessor) {
-        String connection = accessor.getSessionId();
-        String id = accessor.getSubscriptionId();
-        if (connection != null && id != null) {
-            subscriptions.computeIfPresent(connection, (_, own) -> {
-                own.remove(id);
-                return own.isEmpty() ? null : own;
-            });
-        }
+    /**
+     * Whether the connection whose attributes these are has disconnected: its DISCONNECT went through, the client's or
+     * the one sent when its socket closed.
+     */
+    public static boolean hasDisconnected(Map<String, Object> attributes) {
+        return attributes != null && attributes.containsKey(DISCONNECTED);
     }
 
     /** How many connections have subscriptions kept, for tests: none once every connection has ended. */

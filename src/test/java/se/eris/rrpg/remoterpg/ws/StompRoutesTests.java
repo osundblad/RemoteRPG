@@ -5,18 +5,23 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.messaging.Message;
+import org.springframework.messaging.MessageHandler;
 import org.springframework.messaging.handler.DestinationPatternsMessageCondition;
 import org.springframework.messaging.handler.HandlerMethod;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessageMappingInfo;
 import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.messaging.simp.annotation.support.SimpAnnotationMethodMessageHandler;
+import org.springframework.messaging.simp.broker.DefaultSubscriptionRegistry;
+import org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompDecoder;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
@@ -382,6 +387,12 @@ class StompRoutesTests {
     InboundGuard guard;
     @Autowired
     CampaignInitiative initiative;
+    @Autowired
+    @Qualifier("userDestinationMessageHandler")
+    MessageHandler userDestinations;
+    @Autowired
+    @Qualifier("simpleBrokerMessageHandler")
+    SimpleBrokerMessageHandler broker;
 
     private final ObjectMapper json = new ObjectMapper();
     /** The tabs opened in a test, closed after it. */
@@ -485,7 +496,8 @@ class StompRoutesTests {
     /**
      * What the guard refuses is dropped quietly: no error with a stack trace is logged for it, so a client sending
      * refused frames over and over cannot fill the server's log. Sending straight to a topic, a command for another
-     * campaign, and a subscription to another campaign's topic.
+     * campaign, a subscription to another campaign's topic, a subscription without an id, an unsubscription, and
+     * commands of STOMP the app does not use.
      */
     @Test
     @ExtendWith(OutputCaptureExtension.class)
@@ -496,11 +508,16 @@ class StompRoutesTests {
         mine.gm.send(BoardEventPublisher.playersTopic(mine.campaign), "{\"type\":\"PING\"}");
         mine.gm.send(theirs.mapCommand("rename"), "{\"name\":\"Taken\"}");
         mine.gm.subscribe(BoardEventPublisher.gmTopic(theirs.campaign));
+        mine.gm.frame("SUBSCRIBE\ndestination:/user/queue/roll\n\n");
+        mine.gm.frame("UNSUBSCRIBE\n\n");
+        mine.gm.frame("MESSAGE\ndestination:" + BoardEventPublisher.gmTopic(mine.campaign) + "\n\n");
+        mine.gm.frame("ACK\nid:a-1\n\n");
+        mine.gm.frame("BEGIN\ntransaction:t-1\n\n");
 
         assertThat(mine.gm.sync()).isEmpty();
         assertThat(mine.gm.isOpen()).isTrue();
         assertThat(output.getAll()).doesNotContain("Failed to send message").doesNotContain("MessagingException")
-                .doesNotContain("not allowed");
+                .doesNotContain("not allowed").doesNotContain("No subscriptionId").doesNotContain("ERROR");
     }
 
     /**
@@ -842,6 +859,179 @@ class StompRoutesTests {
                 .containsExactly(tuple("/user/queue/handout", "HANDOUT_OPENED"));
         board.gm.command(board.command("handout/update"), letter + "false}", "HANDOUT_UPDATED");
         assertThat(player.sync()).map(Frame::eventType).containsExactly("HANDOUT_REMOVED");
+    }
+
+    /**
+     * A connection listens to its own queues only, by the names the app uses: whatever else it subscribes to under
+     * {@code /user/}, nothing sent privately in another campaign reaches it (the GM's hidden roll, a handout for one
+     * player), and what is sent privately still reaches the people it is for.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"/user/queue/*", "/user/queue/**", "/user/queue/roll*", "/user/queue/{name:.*}",
+            "/user/queue/{name:.*)|(.*}", "/user/queue/{name:.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*Z}"})
+    void nothingSentPrivatelyInOneCampaignReachesAnother_whateverItSubscribesTo(String destination) {
+        Board first = new Board();
+        ParticipantPrincipal patLogin = first.join("Pat");
+        Tab pat = first.connect(patLogin);
+        String handout = first.id("handout");
+        assertThat(pat.sync()).isEmpty();
+        Board second = new Board();
+        Tab stranger = second.player();
+        stranger.subscribe(destination);
+        // Handled, as the tab's frames are in order, before anything is sent in the first campaign
+        stranger.sync();
+        stranger.unread();
+
+        assertThat(first.gm.commandAnswer(first.command("roll"), "{\"notation\":\"1d20\",\"hidden\":true}"))
+                .filteredOn(frame -> "ROLLED".equals(frame.eventType())).map(Frame::destination)
+                .contains("/user/queue/roll");
+        first.gm.command(first.command("handout/update"), "{\"handoutId\":\"" + handout + "\",\"title\":\"Letter\","
+                + "\"playerText\":\"For Pat\",\"gmText\":\"\",\"toAll\":false,\"players\":[\""
+                + patLogin.participantId() + "\"],\"revealed\":true}", "HANDOUT_UPDATED");
+
+        assertThat(pat.sync()).map(Frame::destination, Frame::eventType)
+                .containsExactly(tuple("/user/queue/handout", "HANDOUT_UPDATED"));
+        // Everything it was sent, also what its sync may leave unread when frames not its own come in between
+        List<Frame> received = new ArrayList<>(stranger.sync());
+        received.addAll(stranger.unread());
+        assertThat(received).map(Frame::eventType).as("what reached a player of another campaign")
+                .doesNotContain("ROLLED", "HANDOUT_UPDATED");
+    }
+
+    /** The broker matches each subscription to the destination it names, and takes none as a pattern of several. */
+    @Test
+    void theBrokerTakesNoSubscriptionAsAPattern() {
+        DefaultSubscriptionRegistry registry = (DefaultSubscriptionRegistry) broker.getSubscriptionRegistry();
+
+        assertThat(registry.getPathMatcher().isPattern("/queue/{name:.*}-user1")).isFalse();
+        assertThat(registry.getPathMatcher().match("/queue/*", "/queue/roll-user1")).isFalse();
+    }
+
+    /**
+     * What a client sends reaches others only as the app's commands make it: no other frame, to a campaign's topic, to
+     * someone's own queue or to a command of its campaign, reaches anybody or any handler.
+     */
+    @Test
+    void aClientsFramesReachOthersOnlyThroughTheAppsCommands() {
+        Board board = new Board();
+        Tab player = board.player();
+        for (String destination : List.of(BoardEventPublisher.gmTopic(board.campaign),
+                BoardEventPublisher.playersTopic(board.campaign),
+                "/user/" + board.gmLogin.participantId() + "/queue/roll")) {
+            player.frame("MESSAGE\ndestination:" + destination + "\nsubscription:sub-1\nmessage-id:m-1\n"
+                    + "content-type:application/json\n\n{\"type\":\"MADE_UP\"}");
+        }
+        player.frame("MESSAGE\ndestination:" + board.mapCommand("ping") + "\nsubscription:sub-1\nmessage-id:m-2\n"
+                + "content-type:application/json\n\n{\"x\":10,\"y\":10}");
+
+        // The player's frames are handled in order, so by its sync the broker has passed on whatever it got of them
+        assertThat(player.sync()).map(Frame::eventType).doesNotContain("MADE_UP", "PING");
+        assertThat(board.gm.sync()).map(Frame::eventType).doesNotContain("MADE_UP", "PING");
+    }
+
+    /**
+     * A connection subscribes to nothing once it has ended: what it sent before its end may still be waiting to be
+     * handled after it. Its frames are handled in order, so by the time its command after them is, they were.
+     */
+    @Test
+    void aConnectionSubscribesToNothingOnceItHasEnded() {
+        Board board = new Board();
+        String players = BoardEventPublisher.playersTopic(board.campaign);
+        Tab tab = new Tab(login(board.join("Pat")));
+        tab.connect();
+
+        tab.frame("DISCONNECT\nreceipt:bye\n\n\0SUBSCRIBE\nid:sub-1\ndestination:" + players + "\n\n\0"
+                + "SEND\ndestination:" + board.mapCommand("ping") + "\ncontent-type:application/json\n\n"
+                + "{\"x\":10,\"y\":10}");
+
+        assertThat(board.gm.sync()).map(Frame::eventType).contains("PING");
+        assertThat(guard.keepsSubscriptionsOf(tab.getId())).isFalse();
+        assertThat(subscribersTo(players)).doesNotContainKey(tab.getId());
+        tab.closeNormally();
+    }
+
+    /** A subscription that reaches the broker after its connection closed is not kept there. */
+    @Test
+    void aSubscriptionThatReachesTheBrokerAfterItsConnectionClosedIsNotKept() {
+        Board board = new Board();
+        String players = BoardEventPublisher.playersTopic(board.campaign);
+        Tab tab = board.player();
+        assertThat(tab.sync()).isEmpty();
+        assertThat(subscribersTo(players)).containsKey(tab.getId());
+
+        tab.closeNormally();
+        await().atMost(WAIT).until(() -> !subscribersTo(players).containsKey(tab.getId()));
+        SimpMessageHeaderAccessor late = SimpMessageHeaderAccessor.create(SimpMessageType.SUBSCRIBE);
+        late.setSessionId(tab.getId());
+        late.setSubscriptionId("sub-late");
+        late.setDestination(players);
+        late.setSessionAttributes(tab.getAttributes());
+        broker.getSubscriptionRegistry()
+                .registerSubscription(MessageBuilder.createMessage(new byte[0], late.getMessageHeaders()));
+
+        assertThat(subscribersTo(players)).doesNotContainKey(tab.getId());
+    }
+
+    /**
+     * The same for a subscription to one of its own queues, which the handler of user destinations passes on to the
+     * broker as the connection's.
+     */
+    @Test
+    void aSubscriptionToItsOwnQueueThatReachesTheBrokerAfterItsConnectionClosedIsNotKept() {
+        Board board = new Board();
+        Tab tab = board.player();
+        assertThat(tab.sync()).isEmpty();
+        String ownRolls = "/queue/roll-user" + tab.getId();
+        assertThat(subscribersTo(ownRolls)).containsKey(tab.getId());
+
+        tab.closeNormally();
+        await().atMost(WAIT).until(() -> !subscribersTo(ownRolls).containsKey(tab.getId()));
+        SimpMessageHeaderAccessor late = SimpMessageHeaderAccessor.create(SimpMessageType.SUBSCRIBE);
+        late.setSessionId(tab.getId());
+        late.setSubscriptionId("sub-late");
+        late.setDestination("/user/queue/roll");
+        late.setUser(tab.getPrincipal());
+        late.setSessionAttributes(tab.getAttributes());
+        userDestinations.handleMessage(MessageBuilder.createMessage(new byte[0], late.getMessageHeaders()));
+
+        assertThat(subscribersTo(ownRolls)).doesNotContainKey(tab.getId());
+    }
+
+    /** The connections that the broker has subscribed to the destination, with their subscriptions' ids. */
+    private Map<String, List<String>> subscribersTo(String destination) {
+        SimpMessageHeaderAccessor event = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
+        event.setDestination(destination);
+        return broker.getSubscriptionRegistry()
+                .findSubscriptions(MessageBuilder.createMessage(new byte[0], event.getMessageHeaders()));
+    }
+
+    /**
+     * However a connection subscribes, unsubscribes and disconnects in frames of its own, it holds one subscription to
+     * a destination and gets each event once, until it ends.
+     */
+    @Test
+    void aConnectionGetsEachEventOnce_howeverItSubscribesAndUnsubscribes() {
+        Board board = new Board();
+        String note = board.id("note");
+        String players = BoardEventPublisher.playersTopic(board.campaign);
+        Tab tab = new Tab(login(board.join("Pat")));
+        tab.connect();
+        tab.subscribe("/user/queue/errors");
+        tab.subscribe(players);
+        String held = "sub-2";
+        for (int i = 0; i < 5; i++) {
+            tab.frame("UNSUBSCRIBE\nid:" + held + "\ndestination:/app/x\n\n");
+            tab.frame("DISCONNECT\nreceipt:r-" + i + "\ndestination:/app/x\n\n");
+            held = "again-" + i;
+            tab.frame("SUBSCRIBE\nid:" + held + "\ndestination:" + players + "\n\n");
+        }
+        tab.frame("SUBSCRIBE\nid:sub-1\ndestination:" + players + "\n\n");
+        assertThat(tab.sync()).isEmpty();
+
+        board.gm.command(board.mapCommand("note/update"), "{\"noteId\":\"" + note + "\",\"title\":\"Pit\","
+                + "\"playerText\":\"A pit\",\"gmText\":\"\",\"revealed\":true}", "NOTE_UPDATED");
+
+        assertThat(tab.sync()).map(Frame::eventType).containsExactly("NOTE_UPDATED");
     }
 
     /** The destination after the campaign's or the map's part: "token/add", "settings", "participant/{...}/role". */
@@ -1237,6 +1427,13 @@ class StompRoutesTests {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException(e);
             }
+        }
+
+        /** What the server sent the tab and nothing has read yet, without waiting for more. */
+        List<Frame> unread() {
+            List<Frame> unread = new ArrayList<>();
+            frames.drainTo(unread);
+            return unread;
         }
 
         CloseStatus closeStatus() {
