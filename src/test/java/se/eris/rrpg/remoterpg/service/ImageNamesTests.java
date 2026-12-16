@@ -7,11 +7,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.zip.CRC32;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 
@@ -67,15 +65,34 @@ class ImageNamesTests {
         assertThat(ImageService.folder(kept + blank.repeat(20) + "b")).isEqualTo(kept);
     }
 
-    @Test
-    void theEndOfAFolderIsTrimmedInTimeInLineWithItsLength_evenAfterALongRunOfBlanks() {
-        // The regular expression [/\s]+$ took about a minute for this: each tab a new start that fails at the b.
-        String folder = "a" + "\t".repeat(200_000) + "b";
+    /** The part the cut falls in is kept only while what is left of it names something; a name may start with a dot. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "252|/..b|''",
+            "253|/.b|''",
+            "251|'/.. b'|''",
+            "252|/..\u2003b|''",
+            "252|/.bc|/.b",
+    })
+    void aFolderCutToTheStoredLengthStillKeepsItsNamedPartsOnly(int length, String tail, String keptTail) {
+        String kept = "a".repeat(length);
 
-        assertTimeoutPreemptively(Duration.ofSeconds(1),
-                () -> assertThat(ImageService.withoutTrailingSlashesOrBlanks(folder)).isEqualTo(folder));
-        assertThat(ImageService.withoutTrailingSlashesOrBlanks("a b/ \t/")).isEqualTo("a b");
-        assertThat(ImageService.withoutTrailingSlashesOrBlanks(" / ")).isEmpty();
+        assertThat(ImageService.folder(kept + tail)).isEqualTo(kept + keptTail);
+    }
+
+    @Test
+    void aFolderCutToTheStoredLengthKeepsWholeCharacters() {
+        String emoji = "\uD83D\uDE00";
+
+        assertThat(ImageService.folder("a".repeat(254) + emoji + "b")).isEqualTo("a".repeat(254));
+        assertThat(ImageService.folder("a".repeat(253) + emoji + "b")).isEqualTo("a".repeat(253) + emoji);
+    }
+
+    @Test
+    void aFolderLeavesOutNul_whichTheDatabaseCannotStore() {
+        assertThat(ImageService.folder("Mon\u0000sters/Orcs")).isEqualTo("Monsters/Orcs");
+        assertThat(ImageService.folder("\u0000/Orcs")).isEqualTo("Orcs");
+        assertThat(ImageService.folder(".\u0000./Orcs")).isEqualTo("Orcs");
     }
 
     @ParameterizedTest

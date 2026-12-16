@@ -329,33 +329,50 @@ public class ImageService {
         return Arrays.stream(path.split("/")).anyMatch(part -> part.startsWith(".") || part.equals("__MACOSX"));
     }
 
-    /** A folder path with forward slashes and no blank, "." or ".." parts, trimmed to the stored length. */
+    /**
+     * A folder path with forward slashes and named parts only (no blank, "." or ".." part), at most the stored length.
+     * The part that does not fit is cut, never between the two halves of a character, and left out when what is left
+     * of it names nothing. NUL, which the database cannot store, is left out of every part.
+     */
     static String folder(String path) {
         if (path == null) {
             return "";
         }
-        String folder = Arrays.stream(path.replace('\\', '/').split("/"))
-                .map(String::strip)
-                .filter(part -> !part.isEmpty() && !part.equals(".") && !part.equals(".."))
-                .collect(Collectors.joining("/"));
-        if (folder.length() > MAX_FOLDER_LENGTH) {
-            folder = withoutTrailingSlashesOrBlanks(folder.substring(0, MAX_FOLDER_LENGTH));
+        StringBuilder folder = new StringBuilder();
+        for (String part : path.replace('\\', '/').split("/")) {
+            String name = part.replace("\0", "").strip();
+            if (!isNamed(name)) {
+                continue;
+            }
+            int room = MAX_FOLDER_LENGTH - folder.length() - (folder.isEmpty() ? 0 : 1);
+            boolean fits = name.length() <= room;
+            if (!fits) {
+                name = cut(name, room).stripTrailing();
+            }
+            if (isNamed(name)) {
+                folder.append(folder.isEmpty() ? "" : "/").append(name);
+            }
+            if (!fits) {
+                break;
+            }
         }
-        return folder;
+        return folder.toString();
+    }
+
+    /** Whether a part of a folder names something: it is not blank, "." or "..". */
+    private static boolean isNamed(String part) {
+        return !part.isEmpty() && !part.equals(".") && !part.equals("..");
     }
 
     /**
-     * {@code text} without the slashes and blanks (as {@link String#strip} counts them) at its end, which cutting a
-     * folder to the stored length can leave. Walked back from the end rather than matched with {@code [/\s]+$}: that
-     * regular expression tries every start in a run of blanks followed by something else, which takes time growing
-     * with the square of the run's length.
+     * The first {@code length} characters of {@code text}, which is longer, or one fewer when the last would be the
+     * first half of a character written as two (an emoji, say).
      */
-    static String withoutTrailingSlashesOrBlanks(String text) {
-        int end = text.length();
-        while (end > 0 && (text.charAt(end - 1) == '/' || Character.isWhitespace(text.charAt(end - 1)))) {
-            end--;
+    private static String cut(String text, int length) {
+        if (length <= 0) {
+            return "";
         }
-        return text.substring(0, end);
+        return text.substring(0, Character.isHighSurrogate(text.charAt(length - 1)) ? length - 1 : length);
     }
 
     /** Every image of a campaign, newest first, for the admin page: the caller has checked who may see them. */
