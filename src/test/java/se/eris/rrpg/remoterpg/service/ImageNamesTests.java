@@ -3,11 +3,13 @@ package se.eris.rrpg.remoterpg.service;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.stream.Stream;
 import java.util.zip.CRC32;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,25 +50,39 @@ class ImageNamesTests {
     @Test
     void aPictureNameHasNoBlanksOrControlCharactersAtItsEnds() {
         assertThat(ImageService.pictureName(" \u0001Goblin\u2003 ")).isEqualTo("Goblin");
+        assertThat(ImageService.pictureName("\u2003\u0001Goblin\u0001\u2003")).isEqualTo("Goblin");
+        assertThat(ImageService.pictureName("\u0085\u00A0Goblin\u007F\u202F")).isEqualTo("Goblin");
+        assertThat(ImageService.pictureName("a".repeat(99) + "\u0001bbb")).isEqualTo("a".repeat(99));
         assertThat(ImageService.pictureName("Big orc")).isEqualTo("Big orc");
         assertThat(ImageService.pictureName(null)).isEmpty();
     }
 
-    /** Characters as they are seen: an emoji, a flag, a family of three, a letter with its accent, a red heart. */
-    @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {
-            "\uD83D\uDE00",
-            "\uD83C\uDDF8\uD83C\uDDEA",
-            "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67",
-            "e\u0301",
-            "\u2764\uFE0F",
-    })
-    void aLongPictureNameIsCutBetweenCharacters(String character) {
-        String across = "a".repeat(99 - character.length() + 2);
-        String inside = "a".repeat(100 - character.length());
+    /**
+     * Characters as they are seen: an emoji, a flag, a family of three, a letter with its accent, a red heart, a hand
+     * with its skin tone and the flag of England (a black flag with five tag characters and their end).
+     */
+    static Stream<String> charactersAsSeen() {
+        return Stream.of(
+                "\uD83D\uDE00",
+                "\uD83C\uDDF8\uD83C\uDDEA",
+                "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67",
+                "e\u0301",
+                "\u2764\uFE0F",
+                "\uD83D\uDC4B\uD83C\uDFFD",
+                "\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F");
+    }
 
-        assertThat(ImageService.nameFromFilename(across + character + "b.png")).isEqualTo(across);
-        assertThat(ImageService.nameFromFilename(inside + character + "b.png")).isEqualTo(inside + character);
+    /** Wherever the cut at the stored length falls inside a character as it is seen, the name ends before it. */
+    @ParameterizedTest
+    @MethodSource("charactersAsSeen")
+    void aLongPictureNameIsCutBetweenCharacters(String character) {
+        for (int before = 101 - character.length(); before < 100; before++) {
+            String kept = "a".repeat(before);
+            assertThat(ImageService.nameFromFilename(kept + character + "b.png")).as("cut after %d", before)
+                    .isEqualTo(kept);
+        }
+        String whole = "a".repeat(100 - character.length()) + character;
+        assertThat(ImageService.nameFromFilename(whole + "b.png")).isEqualTo(whole);
     }
 
     @ParameterizedTest
@@ -113,21 +129,23 @@ class ImageNamesTests {
         assertThat(ImageService.folder(kept + tail)).isEqualTo(kept + keptTail);
     }
 
-    /** Characters as they are seen: an emoji, a flag, a family of three, a letter with its accent, a red heart. */
+    /** Wherever the cut at the stored length falls inside a character as it is seen, the folder ends before it. */
     @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {
-            "\uD83D\uDE00",
-            "\uD83C\uDDF8\uD83C\uDDEA",
-            "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67",
-            "e\u0301",
-            "\u2764\uFE0F",
-    })
+    @MethodSource("charactersAsSeen")
     void aFolderCutToTheStoredLengthKeepsWholeCharacters(String character) {
-        String across = "a".repeat(254 - character.length() + 2);
-        String inside = "a".repeat(255 - character.length());
+        for (int before = 256 - character.length(); before < 255; before++) {
+            String kept = "a".repeat(before);
+            assertThat(ImageService.folder(kept + character + "b")).as("cut after %d", before).isEqualTo(kept);
+        }
+        String whole = "a".repeat(255 - character.length()) + character;
+        assertThat(ImageService.folder(whole + "b")).isEqualTo(whole);
+    }
 
-        assertThat(ImageService.folder(across + character + "b")).isEqualTo(across);
-        assertThat(ImageService.folder(inside + character + "b")).isEqualTo(inside + character);
+    @Test
+    void aFolderPartHasNoBlanksOrControlCharactersAtItsEnds() {
+        assertThat(ImageService.folder("\u0001Monsters\u007F/\u00A0Orcs\u0085")).isEqualTo("Monsters/Orcs");
+        assertThat(ImageService.folder("\u0001/\u202F/Orcs")).isEqualTo("Orcs");
+        assertThat(ImageService.folder("a".repeat(254) + "\u0001bbb")).isEqualTo("a".repeat(254));
     }
 
     @Test

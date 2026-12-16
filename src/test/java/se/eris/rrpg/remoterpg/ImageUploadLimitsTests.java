@@ -72,6 +72,9 @@ class ImageUploadLimitsTests {
         refused(() -> images.rename(sessionId, orc, "   "), HttpStatus.BAD_REQUEST, "The image name cannot be empty");
         refused(() -> images.rename(sessionId, orc, "x".repeat(101)), HttpStatus.BAD_REQUEST, "The image name is too long");
         assertThat(images.rename(sessionId, orc, "  Big orc ").name()).isEqualTo("Big orc");
+        assertThat(images.rename(sessionId, orc, "\u2003Big orc\u0001").name()).isEqualTo("Big orc");
+        refused(() -> images.rename(sessionId, orc, "\u0001\u00A0"), HttpStatus.BAD_REQUEST,
+                "The image name cannot be empty");
     }
 
     @Test
