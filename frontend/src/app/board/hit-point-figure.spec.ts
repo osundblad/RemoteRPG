@@ -79,6 +79,15 @@ describe('rollDie', () => {
     expect(rollDie(6)).toBe(6);
     expect(random).toHaveBeenCalledTimes(3);
   });
+
+  it('refuses a die it could not roll, rather than drawing for ever', () => {
+    // 0 first: without the check it gives NaN at once, where the last two would never end.
+    for (const sides of [0, -6, 2.5, NaN, Infinity, 2 ** 32 + 1]) {
+      expect(() => rollDie(sides), `${sides} sides`).toThrow(RangeError);
+    }
+    expect(rollDie(1)).toBe(1);
+    expect(rollDie(2 ** 32)).toBeGreaterThanOrEqual(1);
+  });
 });
 
 describe('HitPointFigure', () => {
