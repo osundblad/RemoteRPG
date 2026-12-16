@@ -339,9 +339,23 @@ public class ImageService {
                 .filter(part -> !part.isEmpty() && !part.equals(".") && !part.equals(".."))
                 .collect(Collectors.joining("/"));
         if (folder.length() > MAX_FOLDER_LENGTH) {
-            folder = folder.substring(0, MAX_FOLDER_LENGTH).replaceAll("[/\\s]+$", "");
+            folder = withoutTrailingSlashesOrBlanks(folder.substring(0, MAX_FOLDER_LENGTH));
         }
         return folder;
+    }
+
+    /**
+     * {@code text} without the slashes and blanks (as {@link String#strip} counts them) at its end, which cutting a
+     * folder to the stored length can leave. Walked back from the end rather than matched with {@code [/\s]+$}: that
+     * regular expression tries every start in a run of blanks followed by something else, which takes time growing
+     * with the square of the run's length.
+     */
+    static String withoutTrailingSlashesOrBlanks(String text) {
+        int end = text.length();
+        while (end > 0 && (text.charAt(end - 1) == '/' || Character.isWhitespace(text.charAt(end - 1)))) {
+            end--;
+        }
+        return text.substring(0, end);
     }
 
     /** Every image of a campaign, newest first, for the admin page: the caller has checked who may see them. */
