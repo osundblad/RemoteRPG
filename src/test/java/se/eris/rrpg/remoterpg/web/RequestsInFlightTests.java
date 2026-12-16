@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -99,6 +100,7 @@ class RequestsInFlightTests {
         assertThat(handled).hasValue(5);
     }
 
+    /** One that waited is marked so, to be checked again before its handler (BodyArrivedCheck); one that did not, not. */
     @Test
     void aRequestThatWaitsIsHandledOnceOneOfTheCallersOthersEnds() throws Exception {
         MockHttpSession browser = new MockHttpSession();
@@ -106,9 +108,12 @@ class RequestsInFlightTests {
         CountDownLatch inside = new CountDownLatch(1);
         CountDownLatch end = new CountDownLatch(1);
         CompletableFuture<Void> first = new CompletableFuture<>();
+        AtomicBoolean firstWaited = new AtomicBoolean(true);
+        AtomicBoolean secondWaited = new AtomicBoolean();
         Thread.ofVirtual().start(() -> {
             try {
-                patient.doFilter(from(browser, "203.0.113.1", "/api/a"), new MockHttpServletResponse(), (_, _) -> {
+                patient.doFilter(from(browser, "203.0.113.1", "/api/a"), new MockHttpServletResponse(), (request, _) -> {
+                    firstWaited.set(RequestsInFlight.waited((HttpServletRequest) request));
                     inside.countDown();
                     try {
                         end.await(5, TimeUnit.SECONDS);
@@ -128,8 +133,10 @@ class RequestsInFlightTests {
         Thread.ofVirtual().start(() -> {
             try {
                 MockHttpServletResponse response = new MockHttpServletResponse();
-                patient.doFilter(from(browser, "203.0.113.1", "/api/b"), response,
-                        (_, _) -> secondHandled.set(true));
+                patient.doFilter(from(browser, "203.0.113.1", "/api/b"), response, (request, _) -> {
+                    secondWaited.set(RequestsInFlight.waited((HttpServletRequest) request));
+                    secondHandled.set(true);
+                });
                 second.complete(response.getStatus());
             } catch (Exception e) {
                 second.completeExceptionally(e);
@@ -142,6 +149,8 @@ class RequestsInFlightTests {
 
         assertThat(second.get(5, TimeUnit.SECONDS)).isEqualTo(200);
         assertThat(secondHandled).isTrue();
+        assertThat(firstWaited).isFalse();
+        assertThat(secondWaited).isTrue();
         first.get(5, TimeUnit.SECONDS);
         assertThat(patient.callers()).isZero();
         assertThat(patient.waiting()).isZero();

@@ -1,0 +1,65 @@
+package se.eris.rrpg.remoterpg.security;
+
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.Role;
+
+import java.util.Optional;
+
+/**
+ * What a request was let in with, checked again once its body has arrived (see AccessControl.md): the sign-in and the
+ * campaign login {@link CampaignLoginFilter} found as the request arrived must still count as they did then, the same
+ * user with at least the same role, and the same place with at least the same role. Its body can take as long to
+ * arrive as its sender likes, and the request is handled only then: a block, a takeover of the place or a role taken
+ * away in the meantime would otherwise not reach it. A role gained meanwhile changes nothing: the request is handled
+ * with the roles it was let in with.
+ */
+@Component
+public class LetIn {
+
+    /** The request attribute that holds the campaign login the request was let in with (empty for none). */
+    private static final String ATTRIBUTE = LetIn.class.getName();
+
+    /** A campaign login as the request was let in with it: as kept in the session, and as it counted then. */
+    private record Login(SessionLogin.Kept kept, ParticipantPrincipal as) {
+    }
+
+    private final UserAccess users;
+
+    public LetIn(UserAccess users) {
+        this.users = users;
+    }
+
+    /**
+     * Keeps with the request the campaign login it is let in with: {@code kept} as the session holds it and
+     * {@code as} as it counts now; null for none.
+     */
+    static void keep(HttpServletRequest request, SessionLogin.Kept kept, ParticipantPrincipal as) {
+        request.setAttribute(ATTRIBUTE, Optional.ofNullable(kept == null || as == null ? null : new Login(kept, as)));
+    }
+
+    /**
+     * Whether the request still counts as it was let in: its sign-in as the same user with at least the same role, its
+     * campaign login as the same place, a game master's still one. True for a request {@link CampaignLoginFilter} did
+     * not let in (a sign-in's own paths), as nothing was kept to check.
+     */
+    public boolean stillHolds(HttpServletRequest request) {
+        if (!(request.getAttribute(ATTRIBUTE) instanceof Optional<?> login)) {
+            return true;
+        }
+        return users.signInStillAsLetIn(request) && login.map(Login.class::cast)
+                .map(then -> CampaignLoginFilter.current(users, then.kept())
+                        .filter(now -> then.as().role() != Role.GM || now.role() == Role.GM)
+                        .isPresent())
+                .orElse(true);
+    }
+
+    /** Refuses, as not logged in, a request that no longer counts as it was let in (see {@link #stillHolds}). */
+    public void require(HttpServletRequest request) {
+        if (!stillHolds(request)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Not logged in");
+        }
+    }
+}

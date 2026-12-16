@@ -137,6 +137,7 @@ public class Users {
         String email = normalized(account.email());
         boolean verified = account.emailVerified() && email != null;
         UserIdentity identity = identities.findByProviderAndSubject(account.provider(), account.subject())
+                .flatMap(this::stillTheirsOnceLocked)
                 .orElseGet(() -> new UserIdentity(userFor(account.provider(), email, verified, account.name(),
                         signedInUserId, isSuperadmin(account)).getId(), account.provider(), account.subject()));
         identity.setEmail(email);
@@ -167,23 +168,33 @@ public class Users {
     }
 
     /**
+     * The way to sign in as it is once its user is locked, as a block locks them ({@link #update}): a sign-in at the
+     * same moment as a block waits for it, and finds the way gone if the block took it away (it is then a new way to
+     * sign in, see {@link #userFor}). Empty then.
+     */
+    private Optional<UserIdentity> stillTheirsOnceLocked(UserIdentity found) {
+        users.findLockedById(found.getUserId());
+        return identities.findByProviderAndSubject(found.getProvider(), found.getSubject());
+    }
+
+    /**
      * The user a new way to sign in is for: see {@link #signedIn(Account, UUID)}. Saved, if new; a new one who is no
-     * superadmin waits for approval, which the admins are told of.
+     * superadmin waits for approval, which the admins are told of. A user it is given to is locked first, as a block
+     * locks them, and found again: a block at the same moment may have taken the email from them, and leaves a blocked
+     * user no new way to sign in. The lock is the first read of the user here, so the user is as the block left them.
      */
     private AppUser userFor(SignInProvider provider, String email, boolean verified, String name,
                             UUID signedInUserId, boolean superadmin) {
         if (verified) {
-            Optional<AppUser> same = identities.findByEmailAndEmailVerifiedTrue(email).stream()
-                    .map(identity -> users.findById(identity.getUserId()))
-                    .flatMap(Optional::stream)
-                    .findFirst()
-                    .or(() -> users.findByEmailOrderByLastSignedInAtDesc(email).stream().findFirst());
+            Optional<AppUser> same = withVerifiedEmail(email)
+                    .flatMap(users::findLockedById)
+                    .filter(locked -> withVerifiedEmail(email).filter(locked.getId()::equals).isPresent());
             if (same.isPresent()) {
                 return same.get();
             }
         }
         if (signedInUserId != null) {
-            Optional<AppUser> current = users.findById(signedInUserId).filter(user -> !isBlocked(user.getId()));
+            Optional<AppUser> current = users.findLockedById(signedInUserId).filter(user -> !isBlocked(user));
             if (current.isPresent()) {
                 return current.get();
             }
@@ -197,6 +208,18 @@ public class Users {
             events.publishEvent(new SignedUp(user.getId(), user.getDisplayName(), user.getEmail(), provider));
         }
         return user;
+    }
+
+    /**
+     * The id of the user with the verified email: of a way to sign in that a provider verified it for, else their own.
+     * Their id only, the user not read: see {@link #userFor}.
+     */
+    private Optional<UUID> withVerifiedEmail(String email) {
+        return identities.findByEmailAndEmailVerifiedTrue(email).stream()
+                .map(UserIdentity::getUserId)
+                .filter(users::existsById)
+                .findFirst()
+                .or(() -> users.idsByEmail(email).stream().findFirst());
     }
 
     /**
@@ -308,6 +331,24 @@ public class Users {
     }
 
     /**
+     * Removes every way to sign in of the user's but the first, and makes the user's email the first one's again (none,
+     * unless a provider verified it): those added later, also by whoever held a sign-in of theirs, and their emails,
+     * through which a new way to sign in would become theirs, go with a block. Once let back in, the user adds them
+     * again (see AccessControl.md).
+     */
+    private void keepOnlyTheFirstWayToSignIn(AppUser user) {
+        List<UserIdentity> ways = identities.findByUserIdIn(List.of(user.getId())).stream()
+                .sorted(Comparator.comparing(UserIdentity::getCreatedAt).thenComparing(UserIdentity::getId))
+                .toList();
+        if (ways.isEmpty()) {
+            return;
+        }
+        UserIdentity first = ways.getFirst();
+        identities.deleteAll(ways.subList(1, ways.size()));
+        user.setEmail(first.isEmailVerified() ? first.getEmail() : null);
+    }
+
+    /**
      * Changes the user's status or admin flag: never a superadmin's (they are named in the configuration) or the
      * caller's own; an admin's only by a superadmin, who alone makes and unmakes admins.
      */
@@ -330,6 +371,7 @@ public class Users {
             if (request.status() == UserStatus.BLOCKED) {
                 // Every sign-in and campaign login of theirs made before stops counting, also once they are let back in
                 user.setTimesBlocked(user.getTimesBlocked() + 1);
+                keepOnlyTheFirstWayToSignIn(user);
             }
         }
         if (request.admin() != null) {
@@ -383,7 +425,8 @@ public class Users {
      * and deleted what they own. Gone already is no error: a deletion tried again finishes.
      */
     public void delete(UUID userId) {
-        users.findById(userId).ifPresent(user -> {
+        // Locked first, as a sign-in and a block lock them, so that none of them waits for another while it waits
+        users.findLockedById(userId).ifPresent(user -> {
             identities.deleteAll(identities.findByUserIdIn(List.of(userId)));
             users.delete(user);
             events.publishEvent(new AccountDeleted(userId));

@@ -14,7 +14,10 @@ All five phases below are built.
   gives none), or when they add it while signed in ("Also sign in with ..." in the menu with their name on the home
   page). Any other new way
   to sign in is an account of its own, even on a browser where somebody else is signed in, so on a shared computer
-  the next person never becomes the previous one. **Sign out** (in the same menu) ends the browser's sign-in and every
+  the next person never becomes the previous one. A block removes every way to sign in but the user's first, and sets
+  their email back to the one the first gave (none, unless a provider verified it), so a way added by whoever held a
+  sign-in of theirs is gone too: once let back in, they add the others again (a Google or Discord account with the
+  first one's verified email is theirs again by itself). **Sign out** (in the same menu) ends the browser's sign-in and every
   campaign login on it. A sign-in with Telegram counts only on the browser
   tab that started it from the home page, so a link carrying somebody else's Telegram sign-in cannot add their Telegram
   account to whoever opens it. A superadmin is someone whose verified email is in `RRPG_SUPERADMINS`, whichever way
@@ -140,7 +143,11 @@ All five phases below are built.
 - Every check is made by the server, on every request and WebSocket message. The frontend only hides what you cannot
   do.
 - A user's server role and status are checked on every request, so blocking, unapproving or demoting takes effect
-  immediately, not when the sign-in expires.
+  immediately, not when the sign-in expires. A request is checked as it arrives and again once its body has arrived
+  or it has waited for its caller's other requests (`LetIn`, `BodyArrivedCheck`), which may be long after: one whose
+  sign-in is no longer the same user's with at least the same role, or whose campaign login is no longer the same
+  place (a game master's still one), is refused as not logged in. A role gained meanwhile changes nothing, as the
+  request has the roles it was let in with. A change of a campaign is checked again in the campaign's turn.
 - Who may do what is decided in one place, `security/Authorization`: the server roles (admin, superadmin, approved
   users who may host, who may change the image library) and, in a campaign, its members, game masters and owner.
   Services and controllers ask it, giving who is asking. The URL rules in `SecurityConfig` only say who must be signed
@@ -174,6 +181,7 @@ while signed in.
 5. **Immediate effect** (done): blocked users and removed GMs are cut off at once, as removed players are: their
    campaign logins stop working on the next request, and their open connections are closed. A block ends every
    sign-in, campaign login and connection the user made before it, on every browser (also one signed in as somebody
-   else since, and a connection opening at that moment), and the address of their calendar; letting them back in
-   brings none of them back: they sign in, enter their campaigns and ask for a calendar address again. A guest login
+   else since, and a connection opening at that moment), the requests of theirs whose bodies have yet to arrive, the
+   address of their calendar and every way to sign in but their first; letting them back in brings none of them back:
+   they sign in, enter their campaigns, ask for a calendar address and add their other ways to sign in again. A guest login
    the same person made without signing in is not theirs as a user, and is not affected.

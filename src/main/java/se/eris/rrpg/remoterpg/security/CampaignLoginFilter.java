@@ -61,7 +61,9 @@ public class CampaignLoginFilter extends OncePerRequestFilter {
         Authentication signIn = signedIn.map(now -> withRoles((OAuth2AuthenticationToken) stored, now.role()))
                 .orElse(null);
         Optional<SessionLogin.Kept> selected = logins.selected(request);
-        ParticipantPrincipal principal = selected.flatMap(this::current).orElse(null);
+        ParticipantPrincipal principal = selected.flatMap(kept -> current(users, kept)).orElse(null);
+        // Checked again once the request's body has arrived, which may be long after this
+        LetIn.keep(request, selected.orElse(null), principal);
         SecurityContext context = strategy.createEmptyContext();
         if (principal != null) {
             List<GrantedAuthority> authorities = new ArrayList<>();
@@ -86,7 +88,7 @@ public class CampaignLoginFilter extends OncePerRequestFilter {
      * longer GM, takes effect at once), or as a player when a GM entered as one. Empty when the participant is gone,
      * or is a user who is blocked or has been since the login was made.
      */
-    private Optional<ParticipantPrincipal> current(SessionLogin.Kept kept) {
+    static Optional<ParticipantPrincipal> current(UserAccess users, SessionLogin.Kept kept) {
         ParticipantPrincipal stored = kept.login();
         return users.activeParticipant(stored.participantId(), kept.keptWith())
                 .map(participant -> new ParticipantPrincipal(participant.getId(), participant.getSessionId(),
