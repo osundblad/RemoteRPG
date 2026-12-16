@@ -20,7 +20,7 @@ const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '
 /**
  * GM: the options of the shown map in the Map panel: fog of war (with its default vision, the PCs that see nothing
  * and the reset of what the players explored), whether it is dark, turns and PC/NPC states.
- * Each map has its own; what applies to the whole campaign is under Rules.
+ * Each map has its own; what players may do in the whole campaign is in the top bar (see PlayerRules).
  */
 @Component({
   selector: 'app-map-rules-panel',

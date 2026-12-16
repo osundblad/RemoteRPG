@@ -449,10 +449,26 @@ export class TokenLayer {
 
   /** Whether the viewer may move (and turn) the token. */
   canDrag(token: Token): boolean {
-    const { canMoveAnyToken, playersMoveAnyPc, myParticipantId } = this.board.viewer;
     return (
-      canMoveAnyToken ||
-      (token.type === 'PC' && (playersMoveAnyPc || token.ownerParticipantId === myParticipantId))
+      this.board.viewer.canMoveAnyToken || (!this.board.viewer.playersFrozen && this.mine(token))
+    );
+  }
+
+  /**
+   * Whether the token would be the viewer's to move but for the GM's pause of the players' moves: pressing it still
+   * selects it, and tells why it stays put.
+   */
+  pausedFor(token: Token): boolean {
+    return (
+      !this.board.viewer.canMoveAnyToken && this.board.viewer.playersFrozen && this.mine(token)
+    );
+  }
+
+  /** A PC the player moves while moving is not paused: their own, or every one when the GM allows it. */
+  private mine(token: Token): boolean {
+    const { playersMoveAnyPc, myParticipantId } = this.board.viewer;
+    return (
+      token.type === 'PC' && (playersMoveAnyPc || token.ownerParticipantId === myParticipantId)
     );
   }
 
@@ -1068,7 +1084,9 @@ export class TokenLayer {
     const draggable = hoverable && this.canDrag(view.token);
     view.container.eventMode = hoverable ? 'static' : 'none';
     view.container.cursor = !draggable
-      ? 'default'
+      ? hoverable && this.pausedFor(view.token)
+        ? 'not-allowed'
+        : 'default'
       : this.board.viewer.rotateHeld
         ? 'crosshair'
         : 'grab';

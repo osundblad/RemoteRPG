@@ -764,10 +764,11 @@ export class ObjectLayer {
 
   /**
    * Nobody moves or turns a locked object; otherwise the game master moves and turns every object, players only
-   * those the GM lets them move.
+   * those the GM lets them move, and none while the GM has paused their moves.
    */
   private canMove(object: MapObject): boolean {
-    return !object.locked && (this.board.viewer.isGm || object.playersCanMove);
+    const viewer = this.board.viewer;
+    return !object.locked && (viewer.isGm || (object.playersCanMove && !viewer.playersFrozen));
   }
 
   /**

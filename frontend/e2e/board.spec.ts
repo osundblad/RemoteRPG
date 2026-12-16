@@ -45,6 +45,20 @@ async function snapshotOf(page: Page) {
   return (await page.request.get(`/api/sessions/${me.sessionId}/board`)).json();
 }
 
+/** Opens what players may do (the pictures after People in the top bar) and gives its box, for the GM to change. */
+async function playerRules(page: Page) {
+  const pill = page.getByRole('button', { name: 'What players may do' });
+  if ((await pill.getAttribute('aria-expanded')) !== 'true') {
+    await pill.click();
+  }
+  return page.getByRole('dialog', { name: 'What players may do' });
+}
+
+/** The GM picks which PCs players move: No PCs (their moves paused), Own PCs or All PCs. */
+async function pcMoves(gm: Page, moves: 'No PCs' | 'Own PCs' | 'All PCs') {
+  await (await playerRules(gm)).getByRole('radio', { name: moves }).check({ force: true });
+}
+
 /**
  * Shows a section of the tools on the left or the side panel on the right, unless it is shown already. "People" is
  * the box the People button in the header opens; it is closed again before any other section is shown.
@@ -222,11 +236,11 @@ test('GM and player share a board and the player moves their own token', async (
   await show(gm, 'People');
   await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
 
-  // New campaigns let players move any PC, add tokens and draw; the GM takes that away to show each rule.
-  await show(gm, 'Rules');
-  await gm.getByLabel('Players can move all PC tokens').uncheck();
-  await gm.getByLabel('Players can add tokens').uncheck();
-  await gm.getByLabel('Players can draw').uncheck();
+  // New campaigns let players move all PCs, add PCs and draw; the GM takes that away to show each rule, in the top bar.
+  await pcMoves(gm, 'Own PCs');
+  const rules = await playerRules(gm);
+  await rules.getByLabel('Players can add PCs').uncheck();
+  await rules.getByLabel('Players can draw').uncheck();
   await expect
     .poll(async () => (await boardOf(player)).settings)
     .toMatchObject({ playersMoveAnyPc: false, playersAddTokens: false, playersDraw: false });
@@ -238,10 +252,11 @@ test('GM and player share a board and the player moves their own token', async (
   await expect(player.getByRole('button', { name: 'Clear all drawings' })).toHaveCount(0);
 
   // The right-hand panel shows one section at a time, picked with the icons on its edge.
+  await show(gm, 'Map');
   const tokensIcon = gm.getByRole('button', { name: 'PCs/NPCs section' });
   await tokensIcon.click();
   await expect(tokensIcon).toHaveAttribute('aria-pressed', 'true');
-  await expect(gm.getByLabel('Players can move all PC tokens')).toHaveCount(0);
+  await expect(rules).toHaveCount(0); // a click elsewhere puts the rules away
   // The add form stays out of the way until a New button opens it; pressing that button again closes it.
   await expect(gm.getByRole('button', { name: 'Add to board' })).toHaveCount(0);
   await gm.getByRole('button', { name: 'New PC' }).click();
@@ -257,17 +272,17 @@ test('GM and player share a board and the player moves their own token', async (
   await expect(gm.getByRole('button', { name: 'Add to board' })).toBeVisible();
 
   // The icons can be put in another order by dragging them, and the order is remembered.
-  const rulesIcon = gm.getByRole('button', { name: 'Rules section' });
-  const top = async (icon: typeof rulesIcon) => (await icon.boundingBox())!.y;
-  expect(await top(tokensIcon)).toBeGreaterThan(await top(rulesIcon));
-  await tokensIcon.dragTo(rulesIcon, { targetPosition: { x: 10, y: 2 } });
-  await expect.poll(async () => (await top(tokensIcon)) < (await top(rulesIcon))).toBe(true);
+  const mapIcon = gm.getByRole('button', { name: 'Map section' });
+  const top = async (icon: typeof mapIcon) => (await icon.boundingBox())!.y;
+  expect(await top(tokensIcon)).toBeGreaterThan(await top(mapIcon));
+  await tokensIcon.dragTo(mapIcon, { targetPosition: { x: 10, y: 2 } });
+  await expect.poll(async () => (await top(tokensIcon)) < (await top(mapIcon))).toBe(true);
   await gm.reload();
   await expectConnected(gm);
-  await expect.poll(async () => (await top(tokensIcon)) < (await top(rulesIcon))).toBe(true);
+  await expect.poll(async () => (await top(tokensIcon)) < (await top(mapIcon))).toBe(true);
   await expect(tokensIcon).toHaveAttribute('aria-pressed', 'true'); // the section shown is remembered too
   await tokensIcon.press('Alt+ArrowDown');
-  await expect.poll(async () => (await top(tokensIcon)) > (await top(rulesIcon))).toBe(true);
+  await expect.poll(async () => (await top(tokensIcon)) > (await top(mapIcon))).toBe(true);
 
   // The tools on the left work the same way: Play comes first, the drawing tools are under Draw. Play is pinned
   // (kept in view above the other sections) to begin with, so Move stays while Draw is shown.
@@ -370,7 +385,7 @@ test('GM and player share a board and the player moves their own token', async (
     )
     .toBeGreaterThan(spare.x + 50);
 
-  // With "Players can move all PC tokens" on, a player can also move a PC token nobody gave them.
+  // With All PCs on, a player can also move a PC token nobody gave them.
   // Selecting the spare token closed the add form; New PC opens it again.
   await gm.getByRole('button', { name: 'New PC' }).click();
   await expect(gm.getByRole('group', { name: 'New PC' })).toBeVisible();
@@ -379,23 +394,42 @@ test('GM and player share a board and the player moves their own token', async (
   await gm.getByRole('button', { name: 'Add to board' }).click();
   await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(4);
   const free = (await boardOf(player)).tokens.find((t: { label: string }) => t.label === 'Free');
-  await show(gm, 'Rules');
-  await gm.getByLabel('Players can move all PC tokens').check();
+  await pcMoves(gm, 'All PCs');
+  await gm.keyboard.press('Escape');
   await expect.poll(async () => (await boardOf(player)).settings.playersMoveAnyPc).toBe(true);
-  const atFree = await centreOn(player, 'Free');
-  await player.mouse.move(atFree.x, atFree.y);
-  await player.mouse.down();
-  await player.mouse.move(atFree.x + 100, atFree.y - 100, { steps: 10 });
-  await player.mouse.up();
-  await expect
-    .poll(
-      async () => (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === 'Free').x,
-    )
-    .toBeGreaterThan(free.x + 50);
+  const freeX = async () =>
+    (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === 'Free').x;
+  const dragFree = async () => {
+    const at = await centreOn(player, 'Free');
+    await player.mouse.move(at.x, at.y);
+    await player.mouse.down();
+    await player.mouse.move(at.x + 100, at.y - 100, { steps: 10 });
+    await player.mouse.up();
+  };
+  await dragFree();
+  await expect.poll(freeX).toBeGreaterThan(free.x + 50);
+
+  // With the players' moves paused (No PCs), the PC stays put, and the player is told why.
+  await pcMoves(gm, 'No PCs');
+  await gm.keyboard.press('Escape');
+  await expect.poll(async () => (await boardOf(player)).settings.playersFrozen).toBe(true);
+  const pausedAt = await freeX();
+  await dragFree();
+  await expect(
+    player
+      .locator('app-notice-card')
+      .getByText(/paused the players' moves/)
+      .first(),
+  ).toBeVisible();
+  expect(await freeX()).toBe(pausedAt);
+  await pcMoves(gm, 'All PCs');
+  await gm.keyboard.press('Escape');
+  await expect.poll(async () => (await boardOf(player)).settings.playersFrozen).toBe(false);
 
   // Players cannot add tokens until the GM allows it; then the token is theirs automatically.
   await expect(player.getByRole('button', { name: 'New PC' })).toHaveCount(0);
-  await gm.getByLabel('Players can add tokens').check();
+  await (await playerRules(gm)).getByLabel('Players can add PCs').check();
+  await gm.keyboard.press('Escape');
   await player.getByRole('button', { name: 'New PC' }).click();
   await expect(player.getByRole('button', { name: 'Add to board' })).toBeVisible();
   await player.getByLabel('Name', { exact: true }).fill('Pip');
@@ -421,7 +455,8 @@ test('GM and player share a board and the player moves their own token', async (
   await expect.poll(async () => (await boardOf(player)).strokes.length).toBe(1);
 
   // Players can draw too; their drawings are marked as theirs.
-  await gm.getByLabel('Players can draw').check();
+  await (await playerRules(gm)).getByLabel('Players can draw').check();
+  await gm.keyboard.press('Escape');
   await show(player, 'Draw');
   await expect(player.getByRole('button', { name: 'Draw', exact: true })).toBeVisible();
   const clearPlayers = player.getByRole('button', { name: 'Clear player drawings' });
@@ -1133,8 +1168,8 @@ test('a player edits the name, description and color of the token they control',
   await player.mouse.move(0, 0);
 
   // While players may add tokens, she may also delete her own from the list.
-  await show(gm, 'Rules');
-  await gm.getByLabel('Players can add tokens').check();
+  await (await playerRules(gm)).getByLabel('Players can add PCs').check();
+  await gm.keyboard.press('Escape');
   await expect.poll(async () => (await boardOf(player)).settings.playersAddTokens).toBe(true);
   await show(player, 'PCs/NPCs');
   // It goes at once, with Undo offered to bring it back.
@@ -1160,8 +1195,8 @@ test('a player edits the name, description and color of the token they control',
   await gm.getByLabel('Name', { exact: true }).fill('Alice');
   await gm.getByRole('button', { name: 'Add to board' }).click();
   await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(1);
-  await show(gm, 'Rules');
-  await gm.getByLabel('Players can add tokens').uncheck();
+  await (await playerRules(gm)).getByLabel('Players can add PCs').uncheck();
+  await gm.keyboard.press('Escape');
   await expect.poll(async () => (await boardOf(player)).settings.playersAddTokens).toBe(false);
   await selectOnBoard(player, 'Alice', 'Alice (PC): double-click to edit');
   await expect(player.getByRole('button', { name: 'Delete Alice' })).toHaveCount(0);

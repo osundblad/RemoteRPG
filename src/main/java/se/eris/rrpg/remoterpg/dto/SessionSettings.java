@@ -26,20 +26,22 @@ import java.util.UUID;
  * @param safetyCard          everybody has the safety card on the board
  * @param time                the in-game time; the players get it without what it is now while they may not see it
  *                            ({@link #forPlayers})
+ * @param playersFrozen       players can change nothing on the maps for now (see {@link CampaignRules#playersFrozen})
  */
 public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens, boolean playersDraw,
                               int doorThickness, TokenSnap tokenSnap, InitiativeRules initiative,
                               int mediumWallThickness, int thickWallThickness, UUID campaignImageId,
-                              TestRules tests, Distances distances, boolean safetyCard, GameTime time) {
+                              TestRules tests, Distances distances, boolean safetyCard, GameTime time,
+                              boolean playersFrozen) {
 
     /** The default door thickness in world pixels when none is given. */
     public static final int DEFAULT_DOOR_THICKNESS = 16;
 
-    /** The settings with the default wall thicknesses, the safety card, and no in-game time. */
+    /** The settings with the default wall thicknesses, the safety card, no in-game time, and players not frozen. */
     public SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens, boolean playersDraw,
                            int doorThickness, TokenSnap tokenSnap, InitiativeRules initiative) {
         this(playersMoveAnyPc, playersAddTokens, playersDraw, doorThickness, tokenSnap, initiative, 0, 0, null, null,
-                null, true, null);
+                null, true, null, false);
     }
 
     /**
@@ -75,12 +77,13 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
         GameTime shown = time.forPlayers();
         return shown == time ? this : new SessionSettings(playersMoveAnyPc, playersAddTokens, playersDraw,
                 doorThickness, tokenSnap, initiative, mediumWallThickness, thickWallThickness, campaignImageId, tests,
-                distances, safetyCard, shown);
+                distances, safetyCard, shown, playersFrozen);
     }
 
     /**
-     * Deserialisation entry point: a message that leaves out the door thickness, the token snap, the safety card or the
-     * in-game time (an older client) is accepted and falls back to the defaults, instead of being rejected for a missing value.
+     * Deserialisation entry point: a message that leaves out the door thickness, the token snap, the safety card, the
+     * in-game time or the players' freeze (an older client) is accepted and falls back to the defaults, instead of being
+     * rejected for a missing value.
      */
     @JsonCreator
     public static SessionSettings of(@JsonProperty("playersMoveAnyPc") boolean playersMoveAnyPc,
@@ -95,11 +98,12 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
                                      @JsonProperty("tests") TestRules tests,
                                      @JsonProperty("distances") Distances distances,
                                      @JsonProperty("safetyCard") Boolean safetyCard,
-                                     @JsonProperty("time") GameTime time) {
+                                     @JsonProperty("time") GameTime time,
+                                     @JsonProperty("playersFrozen") Boolean playersFrozen) {
         return new SessionSettings(playersMoveAnyPc, playersAddTokens, playersDraw,
                 doorThickness == null ? DEFAULT_DOOR_THICKNESS : doorThickness, tokenSnap, initiative,
                 mediumWallThickness == null ? 0 : mediumWallThickness,
                 thickWallThickness == null ? 0 : thickWallThickness, campaignImageId, tests, distances,
-                safetyCard == null || safetyCard, time);
+                safetyCard == null || safetyCard, time, Boolean.TRUE.equals(playersFrozen));
     }
 }

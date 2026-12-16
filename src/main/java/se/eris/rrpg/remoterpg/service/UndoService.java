@@ -296,10 +296,11 @@ public class UndoService {
 
     /**
      * Refuses putting things back that adding them would be refused for: a player putting back tokens while players may
-     * not add tokens, or past their own limit; and any limit of the map.
+     * not add tokens or are frozen, or past their own limit; and any limit of the map.
      */
     private void requireRoomFor(ParticipantPrincipal actor, UUID sessionId, UUID mapId, Back back) {
         if (!back.tokens().isEmpty() && !actor.isGm()) {
+            access.requireNotFrozen(actor, sessionId);
             access.requirePlayersAddTokens(sessionId);
             room.requirePlayerTokenRoom(mapId, actor.participantId(),
                     back.tokens().stream().filter(t -> BoardAccess.controls(actor, t)).count());

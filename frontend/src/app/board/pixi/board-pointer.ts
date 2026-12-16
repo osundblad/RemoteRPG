@@ -896,6 +896,9 @@ export class BoardPointer {
         ? this.tokens.movableUnder(e.global, id)
         : pressed;
     if (!view || !this.tokens.canDrag(view.token)) {
+      if (pressed && this.tokens.pausedFor(pressed.token)) {
+        this.pressPaused(pressed.token.id, pressed.container, e);
+      }
       return;
     }
     id = view.token.id;
@@ -918,6 +921,21 @@ export class BoardPointer {
     }
     this.pingHold.start(e);
     this.grabToken(id, container, e);
+  }
+
+  /**
+   * A player pressed one of their PCs while the GM has paused their moves: it is selected (and Ctrl+click shows its
+   * hit points) as ever, but it stays put, and they are told why.
+   */
+  private pressPaused(id: string, container: Container, e: FederatedPointerEvent): void {
+    e.stopPropagation();
+    this.callbacks.selectToken(id);
+    if (e.ctrlKey || e.metaKey) {
+      const centre = this.view.toScreen(container.position);
+      this.callbacks.openHitPoints(id, centre.x, centre.y);
+      return;
+    }
+    this.callbacks.movesPaused();
   }
 
   private grabToken(id: string, container: Container, press: Press): void {

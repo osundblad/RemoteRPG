@@ -26,6 +26,7 @@ import {
   TokenType,
 } from '../../core/models';
 import { mayRemoveToken } from '../../core/token-rules';
+import { playersMayAdd } from '../../core/player-rules';
 import { BoardActions } from '../../pages/board/board-actions';
 import { AddTokenPanel, NewTokenStart } from './add-token-panel';
 import { Icon } from '../../ui/icon';
@@ -37,7 +38,6 @@ import { MapPanel } from './map-panel';
 import { ObjectPanel } from './object-panel';
 import { MapRulesPanel } from './map-rules-panel';
 import { PlacementAreasPanel } from './placement-areas-panel';
-import { RulesPanel } from './rules-panel';
 import { SectionDock } from './section-dock';
 import { SectionStrip, StripSection } from './section-strip';
 import { SelectedTokenPanel } from './selected-token-panel';
@@ -51,7 +51,6 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
 @Component({
   selector: 'app-side-panel',
   imports: [
-    RulesPanel,
     MapRulesPanel,
     PlacementAreasPanel,
     MapPanel,
@@ -95,9 +94,6 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
               @switch (section) {
                 @case ('Dice') {
                   <ng-container *ngTemplateOutlet="dice" />
-                }
-                @case ('Rules') {
-                  <app-rules-panel [settings]="b.settings" />
                 }
                 @case ('Map') {
                   <app-map-panel [map]="map()" />
@@ -165,6 +161,7 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
                         [isGm]="isGm()"
                         [editing]="editingId() === selected.id && canEditSelected()"
                         [canEdit]="canEditSelected()"
+                        [paused]="!isGm() && !!b.settings.playersFrozen"
                         [showDescription]="true"
                         (editRequested)="editingId.set(selected.id)"
                         (done)="editingId.set(null)"
@@ -355,13 +352,13 @@ export class SidePanel {
 
   /**
    * Which section is shown, Dice pinned at the bottom or not, the order of the icons, and whether the panel is put
-   * away. The sections are those the viewer has: Rules and Map for the GM only. The page reads it to keep one panel
+   * away. The sections are those the viewer has: Map for the GM only. The page reads it to keep one panel
    * open on a narrow screen, and hides and unhides it.
    */
   readonly dock = new SectionDock<SideSection>({
     names: SECTION_NAMES,
     available: () =>
-      this.isGm() ? ['Rules', 'Map', 'Tokens', 'Objects', 'Dice'] : ['Tokens', 'Objects', 'Dice'],
+      this.isGm() ? ['Map', 'Tokens', 'Objects', 'Dice'] : ['Tokens', 'Objects', 'Dice'],
     fallback: 'Tokens',
     pinnable: 'Dice',
     keys: {
@@ -426,7 +423,7 @@ export class SidePanel {
     if (this.isGm()) {
       return ['PC', 'NPC'];
     }
-    return this.board()?.settings.playersAddTokens ? ['PC'] : [];
+    return playersMayAdd(this.board()?.settings) ? ['PC'] : [];
   });
 
   /** The choice made with the New PC, New NPC or Copy from map button; the token form is only shown while set. */
@@ -586,18 +583,20 @@ export class SidePanel {
 
   protected readonly canRemove = computed(() => {
     const me = this.me();
-    const playersAddTokens = this.board()?.settings.playersAddTokens ?? false;
-    return (token: Token) => mayRemoveToken(token, me, playersAddTokens);
+    const mayAdd = playersMayAdd(this.board()?.settings);
+    return (token: Token) => mayRemoveToken(token, me, mayAdd);
   });
 }
 
-/** The People section moved to the top bar (the People button), so a remembered 'People' is no longer read back. */
-export type SideSection = 'Rules' | 'Map' | 'Tokens' | 'Objects' | 'Dice';
-const SECTION_NAMES: readonly SideSection[] = ['Rules', 'Map', 'Tokens', 'Objects', 'Dice'];
+/**
+ * The People section moved to the top bar (the People button), and so did Rules (what players may do, see
+ * PlayerRules), so a remembered 'People' or 'Rules' is no longer read back.
+ */
+export type SideSection = 'Map' | 'Tokens' | 'Objects' | 'Dice';
+const SECTION_NAMES: readonly SideSection[] = ['Map', 'Tokens', 'Objects', 'Dice'];
 
 /** The right strip's sections, with the icons that stand for them. */
 export const SIDE_SECTIONS: Record<SideSection, StripSection<SideSection>> = {
-  Rules: { id: 'Rules', label: 'Rules', icon: 'rules' },
   Map: { id: 'Map', label: 'Map', icon: 'map' },
   Tokens: { id: 'Tokens', label: 'PCs/NPCs', icon: 'pc' },
   Objects: { id: 'Objects', label: 'Objects', icon: 'objects' },

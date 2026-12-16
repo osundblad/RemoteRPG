@@ -99,6 +99,7 @@ export class PixiBoard {
     canDraw: false,
     canMoveAnyToken: false,
     playersMoveAnyPc: false,
+    playersFrozen: false,
     myParticipantId: '',
     doorThickness: 16,
     wallThickness: 'THIN',
@@ -723,6 +724,7 @@ export class PixiBoard {
     viewer.canDraw = state.isGm || state.playersDraw;
     viewer.canMoveAnyToken = state.isGm;
     viewer.playersMoveAnyPc = state.playersMoveAnyPc;
+    viewer.playersFrozen = !state.isGm && state.playersFrozen;
     viewer.doorThickness = state.doorThickness;
     viewer.mediumWallThickness = state.mediumWallThickness;
     viewer.thickWallThickness = state.thickWallThickness;

@@ -39,6 +39,8 @@ export interface Viewer {
   canDraw: boolean;
   canMoveAnyToken: boolean;
   playersMoveAnyPc: boolean;
+  /** The GM has paused the players' moves (never for the GM, who moves every token). */
+  playersFrozen: boolean;
   myParticipantId: string;
   /** GM option: how thick (board pixels) doors are drawn as rectangles. */
   doorThickness: number;

@@ -95,6 +95,17 @@ const CROWN_BADGE: readonly IconPath[] = CROWN.map((d) => ({
 const STEP_LINE = 1.5;
 const steps = (paths: readonly string[]): IconPath[] => paths.map((d) => ({ d, width: STEP_LINE }));
 
+/** The person of {@code pc}, smaller, for the player rules' icons: where it stands and how big, as an SVG transform. */
+const PERSON = ['M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2', 'M16 7a4 4 0 1 1-8 0a4 4 0 1 1 8 0'];
+const PERSON_SCALE = 0.7;
+function person(x: number, y: number): IconPath[] {
+  return PERSON.map((d) => ({
+    d,
+    transform: `translate(${x} ${y}) scale(${PERSON_SCALE})`,
+    width: 2 / PERSON_SCALE,
+  }));
+}
+
 export const ICONS = {
   /** A straight flight of stairs from above: its steps across it. */
   'stairs-straight': {
@@ -639,6 +650,18 @@ export const ICONS = {
       'm21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21',
     ],
     circles: [{ cx: 9, cy: 9, r: 2 }],
+  },
+  /** A person with an arrow: players move their own PCs (the player rules in the top bar). */
+  'pc-move': {
+    paths: [...person(-2, 3.5), 'M15 12h7', 'M19 9l3 3-3 3'],
+  },
+  /** Two people with an arrow: players move all PCs, whoever's they are. */
+  'pcs-move': {
+    paths: [...person(-3, 3.5), ...person(2, 3.5), 'M16 12h6', 'M19 9l3 3-3 3'],
+  },
+  /** A person with a plus: players add PCs of their own. */
+  'pc-add': {
+    paths: [...person(-2, 3.5), 'M19 8v8', 'M15 12h8'],
   },
   /** A person: a player character. */
   pc: {

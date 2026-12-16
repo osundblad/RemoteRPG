@@ -7,7 +7,7 @@ package se.eris.rrpg.remoterpg.dto;
  */
 public record SettingsChange(Boolean playersMoveAnyPc, Boolean playersAddTokens, Boolean playersDraw,
                              Integer doorThickness, Integer mediumWallThickness, Integer thickWallThickness,
-                             Boolean safetyCard) {
+                             Boolean safetyCard, Boolean playersFrozen) {
 
     /** A change that leaves the wall thicknesses and the safety card as they are. */
     public SettingsChange(Boolean playersMoveAnyPc, Boolean playersAddTokens, Boolean playersDraw,
@@ -15,10 +15,18 @@ public record SettingsChange(Boolean playersMoveAnyPc, Boolean playersAddTokens,
         this(playersMoveAnyPc, playersAddTokens, playersDraw, doorThickness, null, null);
     }
 
-    /** A change that leaves the safety card as it is. */
+    /** A change that leaves the players' freeze as it is. */
+    public SettingsChange(Boolean playersMoveAnyPc, Boolean playersAddTokens, Boolean playersDraw,
+                          Integer doorThickness, Integer mediumWallThickness, Integer thickWallThickness,
+                          Boolean safetyCard) {
+        this(playersMoveAnyPc, playersAddTokens, playersDraw, doorThickness, mediumWallThickness, thickWallThickness,
+                safetyCard, null);
+    }
+
+    /** A change that leaves the safety card and the players' freeze as they are. */
     public SettingsChange(Boolean playersMoveAnyPc, Boolean playersAddTokens, Boolean playersDraw,
                           Integer doorThickness, Integer mediumWallThickness, Integer thickWallThickness) {
         this(playersMoveAnyPc, playersAddTokens, playersDraw, doorThickness, mediumWallThickness, thickWallThickness,
-                null);
+                null, null);
     }
 }

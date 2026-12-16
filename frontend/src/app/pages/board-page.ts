@@ -73,6 +73,7 @@ import { GridLineUp } from './board/grid-line-up';
 import { BoardTokens, importableTokens } from './board/board-tokens';
 import { BoardMapFiles } from './board/board-map-files';
 import { BoardFloors } from './board/board-floors';
+import { BoardPausedMoves } from './board/board-paused-moves';
 import { BoardFollowing } from './board/board-following';
 import { ResourceNotices } from './board/resource-notices';
 import { TimeNotices } from './board/time-notices';
@@ -163,6 +164,7 @@ interface SheetSource {
     BoardActions,
     BoardPreview,
     BoardFloors,
+    BoardPausedMoves,
     { provide: BoardView, useExisting: forwardRef(() => BoardPage) },
   ],
   host: {
@@ -180,6 +182,7 @@ interface SheetSource {
       [signals]="store.board()?.signals ?? noSignals"
       [safetyCard]="store.board()?.settings?.safetyCard !== false"
       [time]="store.campaign()?.settings?.time ?? null"
+      [settings]="store.board()?.settings ?? null"
       [joinCode]="store.board()?.joinCode ?? null"
       [connection]="store.connection()"
       [tool]="tools.toolShown()"
@@ -372,6 +375,7 @@ interface SheetSource {
         (tokenHovered)="menus.tokenHover.set($event)"
         (statesRequested)="menus.openStates($event.tokenId, $event.clientX, $event.clientY)"
         (hitPointsRequested)="menus.openHitPoints($event.tokenId, $event.clientX, $event.clientY)"
+        (movesPaused)="pausedMoves.pressed()"
         (objectMenuRequested)="
           menus.openObjectMenu($event.objectId, $event.clientX, $event.clientY)
         "
@@ -428,6 +432,7 @@ interface SheetSource {
               <app-turn-notice
                 [kind]="notice.kind"
                 [name]="notice.name"
+                [paused]="pausedMoves.paused()"
                 (endTurn)="combatCommands.next(notice.entryId)"
               />
             }
@@ -761,6 +766,7 @@ export class BoardPage implements BoardView {
   /** The player view's preview PC, and the board as it sees it. */
   protected readonly preview = inject(BoardPreview);
   protected readonly actions = inject(BoardActions);
+  protected readonly pausedMoves = inject(BoardPausedMoves);
   /** GM: Line up the grid..., which takes the board's clicks while it waits for them. */
   protected readonly lineUp = inject(GridLineUp);
   /** The ring of difficulties a right-click on a test of a sheet opens. */
@@ -955,7 +961,8 @@ export class BoardPage implements BoardView {
   protected readonly canvasSettings = computed(() => {
     const settings = this.store.board()?.settings ?? null;
     return settings && this.store.viewAsPlayers()
-      ? { ...settings, playersDraw: true, playersMoveAnyPc: true }
+      ? // The GM previewing still moves and draws; the top bar shows the players' rules as they are.
+        { ...settings, playersDraw: true, playersMoveAnyPc: true, playersFrozen: false }
       : settings;
   });
 

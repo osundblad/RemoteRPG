@@ -60,7 +60,6 @@ const clickStrip = (fixture: { detectChanges(): void }, root: HTMLElement, secti
 
 const section_PCNPC = 'PCs/NPCs';
 const section_Objects = 'Objects';
-const section_Rules = 'Rules';
 const section_Map = 'Map';
 const section_People = 'People';
 const section_Dice = 'Dice';
@@ -76,32 +75,19 @@ describe('SidePanel section order', () => {
   it('lets the page read its section dock before the inputs are set', () => {
     const fixture = TestBed.createComponent(SidePanel);
     expect(() => fixture.componentInstance.dock.open()).not.toThrow();
-    expect(fixture.componentInstance.dock.sections()).not.toContain('Rules');
+    expect(fixture.componentInstance.dock.sections()).not.toContain('Map');
   });
 
   it('starts in the default order and remembers the order chosen', () => {
     const gm = setup('GM');
-    expect(gm.shownOrder()).toEqual([
-      section_Rules,
-      section_Map,
-      section_PCNPC,
-      section_Objects,
-      section_Dice,
-    ]);
+    expect(gm.shownOrder()).toEqual([section_Map, section_PCNPC, section_Objects, section_Dice]);
     gm.nudge(section_PCNPC, 'ArrowUp');
     gm.nudge(section_PCNPC, 'ArrowUp');
     gm.nudge(section_PCNPC, 'ArrowUp'); // already first
-    expect(gm.shownOrder()).toEqual([
-      section_PCNPC,
-      section_Rules,
-      section_Map,
-      section_Objects,
-      section_Dice,
-    ]);
+    expect(gm.shownOrder()).toEqual([section_PCNPC, section_Map, section_Objects, section_Dice]);
 
     expect(setup('GM').shownOrder()).toEqual([
       section_PCNPC,
-      section_Rules,
       section_Map,
       section_Objects,
       section_Dice,
@@ -126,7 +112,6 @@ describe('SidePanel section order', () => {
       section_PCNPC,
       section_Dice,
       section_Map,
-      section_Rules,
     ]);
   });
 
@@ -136,7 +121,7 @@ describe('SidePanel section order', () => {
       .querySelector(`[aria-label="${section_Map} section"]`)!
       .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
     gm.fixture.detectChanges();
-    expect(gm.shownOrder()[1]).toBe(section_Map);
+    expect(gm.shownOrder()[0]).toBe(section_Map);
   });
 });
 
@@ -152,11 +137,11 @@ describe('SidePanel sections', () => {
     expect(shownTitle(root)).toBe(section_PCNPC);
     expect(pressed()).toEqual(['PCs/NPCs section']);
 
-    clickStrip(fixture, root, section_Rules);
-    expect(shownTitle(root)).toBe(section_Rules);
-    expect(pressed()).toEqual(['Rules section']);
+    clickStrip(fixture, root, section_Map);
+    expect(shownTitle(root)).toBe(section_Map);
+    expect(pressed()).toEqual(['Map section']);
 
-    clickStrip(fixture, root, section_Rules);
+    clickStrip(fixture, root, section_Map);
     expect(shownTitle(root)).toBeNull();
     expect(pressed()).toEqual([]);
     expect(root.classList).toContain('collapsed');
@@ -237,7 +222,7 @@ describe('SidePanel sections', () => {
 
   it('shows a player PCs/NPCs when the section remembered is one only the GM has', () => {
     const gm = setup('GM');
-    clickStrip(gm.fixture, gm.root, section_Rules);
+    clickStrip(gm.fixture, gm.root, section_Map);
     expect(shownTitle(setup('PLAYER').root)).toBe(section_PCNPC);
   });
 });
@@ -423,10 +408,10 @@ describe('SidePanel descriptions', () => {
     return { fixture, root, click };
   }
 
-  /** A GM's panel showing Rules (or hidden), with the board selecting Pip or the chest from outside. */
+  /** A GM's panel showing Map (or hidden), with the board selecting Pip or the chest from outside. */
   function following(follow: SelectionFollow, hidden: boolean) {
     TestBed.inject(SettingsService).setSelectionFollow(follow);
-    localStorage.setItem('rrpg.sidePanelSection', hidden ? '' : 'Rules');
+    localStorage.setItem('rrpg.sidePanelSection', hidden ? '' : 'Map');
     const { fixture, root } = withMap('GM');
     const select = (what: 'Pip' | 'Chest') => {
       fixture.componentRef.setInput('selectedToken', what === 'Pip' ? pc : null);
@@ -468,7 +453,7 @@ describe('SidePanel descriptions', () => {
   it('can leave the panel as it is', () => {
     const shown = following('never', false);
     shown.select('Pip');
-    expect(shownTitle(shown.root)).toBe(section_Rules);
+    expect(shownTitle(shown.root)).toBe(section_Map);
 
     const hidden = following('never', true);
     hidden.select('Chest');
@@ -778,7 +763,7 @@ describe('SidePanel pinned Dice', () => {
     expect(root.querySelector('app-new-object-form fieldset')).not.toBeNull();
     expect(folded(root)).toEqual({ dock: true, dice: true });
 
-    clickStrip(fixture, root, section_Rules);
+    clickStrip(fixture, root, section_Map);
     expect(folded(root)).toEqual({ dock: false, dice: false });
     clickStrip(fixture, root, section_Objects);
     expect(root.querySelector('app-new-object-form fieldset')).toBeNull();
@@ -799,7 +784,7 @@ describe('SidePanel getting-started actions', () => {
   it('shows the Map section with the question how to import a dd2vtt, once', () => {
     const { fixture, root } = setup('GM');
     fixture.componentRef.setInput('map', { id: 'm1', name: 'Town', walls: [], tokens: [] });
-    clickStrip(fixture, root, section_Rules);
+    clickStrip(fixture, root, section_Objects);
     const asked = () => root.querySelector('app-vtt-import-dialog .file')?.textContent;
 
     fixture.componentInstance.importMap(new File(['{}'], 'cave.dd2vtt'));
@@ -809,7 +794,7 @@ describe('SidePanel getting-started actions', () => {
     expect(asked()).toBe('cave.dd2vtt');
 
     // Taken, so showing the section again does not ask again.
-    clickStrip(fixture, root, section_Rules);
+    clickStrip(fixture, root, section_Objects);
     clickStrip(fixture, root, section_Map);
     expect(asked()).toBeUndefined();
   });
@@ -818,7 +803,7 @@ describe('SidePanel getting-started actions', () => {
     const { fixture, root } = setup('GM');
     const picked: (Token | null)[] = [];
     providedBoardActions().pickToken.mockImplementation((token) => picked.push(token));
-    clickStrip(fixture, root, section_Rules);
+    clickStrip(fixture, root, section_Objects);
 
     fixture.componentInstance.newPc();
     fixture.detectChanges();
@@ -920,14 +905,13 @@ describe('SidePanel rules and map options', () => {
   const legends = (root: HTMLElement) =>
     [...root.querySelectorAll('.content:not(.dock) legend')].map((l) => l.textContent?.trim());
 
-  it("keeps the campaign's rules under Rules and the shown map's options in the Map section", () => {
+  it("keeps the shown map's options in the Map section, and no Rules section: what players may do is in the top bar", () => {
     const { fixture, root } = setup('GM');
     fixture.componentRef.setInput('map', town);
     const turns: boolean[] = [];
     providedBoardActions().setTurnsEnabled.mockImplementation((on) => turns.push(on));
 
-    clickStrip(fixture, root, section_Rules);
-    expect(legends(root)).toEqual(['Players']);
+    expect(root.querySelector('app-section-strip [aria-label="Rules section"]')).toBeNull();
 
     clickStrip(fixture, root, section_Map);
     expect(legends(root)).toEqual(expect.arrayContaining(['Fog of war', 'Turns', 'States']));

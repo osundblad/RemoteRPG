@@ -5,7 +5,8 @@ join from their own browsers with a link, wherever they are.
 
 - The GM puts up maps, draws on them and moves the PCs and NPCs. A campaign can have several maps, and the GM shows
   them to the players one at a time.
-- Players move their own PCs. The GM can let them move every PC, add their own and draw.
+- Players move their own PCs. The GM can let them move all PCs, add their own and draw, or pause their moves; the
+  top bar shows everybody [what players may do](#what-players-may-do).
 - Everything happens live: what one person does, everybody sees at once.
 
 Running a server of your own is described in the README of the source code.
@@ -83,9 +84,10 @@ time, with pictures, follow the [step-by-step guides](#/guide).
    board says so (the GM only; nothing for someone coming back). Its **Give a PC** list gives them one of the shown
    map's PCs that nobody controls yet, or **New PC for** them opens the add form with them picked under Controlled
    by; either, or its close button (X), puts the notice away.
-5. Under **Rules**, in the **Players** box, the GM can tick **Can move all PC tokens** (ignore ownership), **Can add
-   tokens** and **Can draw**. With **Can add tokens** on, players get the add form in the "Tokens" panel; their tokens are PC tokens that are
-   automatically assigned to them (at most 10 per player), and they may delete their own PCs.
+5. The three small pictures after **People** in the top bar say [what players may do](#what-players-may-do): which PCs
+   they move, whether they add PCs and whether they draw. The GM clicks them to change it. With **Players can add PCs**
+   on, players get the add form in the PCs/NPCs panel; their tokens are PC tokens that are automatically assigned to
+   them (at most 10 per player), and they may delete their own PCs.
 
 On a map with nothing drawn on it yet (no picture, walls, floors, drawings, objects or notes), the GM gets a **Getting
 started** card in the corner of the board with these steps: upload a map picture (or import a dd2vtt map with its walls
@@ -96,7 +98,7 @@ puts it away for good in this browser. The card goes away as soon as the map has
 the player view.
 
 The left and right panels each show one section at a time, picked with the icons along the edge of the window: on the
-left Play, Draw, Walls (GM), Notes, Handouts and Sheet, on the right Rules (GM), Map (GM), PCs/NPCs, Objects and Dice.
+left Play, Draw, Walls (GM), Notes, Handouts and Sheet, on the right Map (GM), PCs/NPCs, Objects and Dice.
 Who is in the game is behind **People** in the top bar: the button says how many are connected (2/3: two of three),
 with a gold hand while hands are up, and opens a box with everybody in the game, each with a dot for their connection
 (green while connected, grey once gone), a moon by those who said they are away and each raised hand with its place
@@ -204,7 +206,7 @@ touch screen, while it is selected):
   there, opens it too. Every change is saved as you make it; press **Done** (where the card's pencil was), press
   Escape, press the pencil again or select something else to close the editor.
 - **Trash:** delete the token at once (**Ctrl+Delete**, or Cmd+Delete on a Mac, deletes the selected one); the **Undo** notice, or Ctrl+Z, brings it back, with its sheet. The GM can delete any token; a player can delete the PCs they
-  control while **Can add tokens** is on.
+  control while **Players can add PCs** is on and their moves are not paused.
 
 Below the list, the panel shows the selected token's name and formatted description, its editor once a pencil is
 pressed, and the add-token form while one of the buttons below opens it. For a PC/NPC whose sheet you may see (the GM
@@ -1322,6 +1324,29 @@ light are only drawn.
 As with everything else, the fog follows right away with **Auto update**, and otherwise when the GM presses **Update FoW**;
 the light itself is always drawn as it is. The GM's player view sees what is lit, but the preview PC carries no light.
 
+### What players may do
+
+The three small pictures after **People** in the top bar show everybody what the players may do in the campaign, on
+every map: which PCs they move, whether they add PCs of their own, and whether they draw. One that is off is dimmed
+and struck through. Click them for the rules in words; the GM changes them there:
+
+- **Which PCs players move:** **No PCs**, **Own PCs** (to begin with: the PCs they control) or **All PCs** (whoever
+  controls them; NPCs stay the GM's).
+- **Players can add PCs:** they add PCs of their own in the PCs/NPCs panel, and may delete those.
+- **Players can draw:** they draw on the maps, and erase and clear the players' drawings.
+
+**No PCs** pauses the table, for a break or between sessions, when a PC walking off with the fog's **Auto update** on
+would reveal the map. Players then change nothing on the maps: they don't move, turn, resize or raise a PC, light or
+put out its light, add or remove one, or move an object the GM lets them move. Their sheets still work. Pressing their
+PC still selects it, with a crossed-out pointer and a notice why it stays put, and its editor says the size, height
+and light wait. The pause stays, after the GM leaves and after a restart, until the GM picks **Own PCs** or
+**All PCs**. While it lasts, the moves' picture is yellow; when a fight comes to a PC's turn, the GM is reminded once,
+with **Let them move**, and the player whose turn it is reads **Moving is paused by the GM** by **Your turn**.
+
+When the rules change, everybody gets one notice of what changed once the GM has stopped clicking for a moment (such
+as "The GM paused the players' moves and turned drawing off"); a rule turned off and on again tells nobody. The GM's
+notice has **Undo**.
+
 ### Owner, GMs and players
 
 ![The People box: a gold crown for the owner, a crown for another GM, a shield for an admin, a dashed person for a guest, each with their connection dot](help/people-roles.jpg "mock small")
@@ -1422,8 +1447,9 @@ where the PCs can see them, walls as far as they have been explored and unfound 
 are on stays shown: if it is hidden from the players, as it would look to them, which the strip says. A colored strip
 and border remind you that you are in it; **Back to GM view** in the top bar (or the shortcut again) returns.
 
-In the player view the GM tools are gone (walls, notes, Update FoW, Rules, Map, hidden map tabs) and you get the players'
-controls: you can move every PC token and draw. What you draw there counts as a player drawing, so it is never hidden
+In the player view the GM tools are gone (walls, notes, Update FoW, Map, hidden map tabs) and you get the players'
+controls: you can move every PC token and draw, even while the players' moves are paused; the top bar still shows
+[what players may do](#what-players-may-do) as it is. What you draw there counts as a player drawing, so it is never hidden
 by the fog and **Clear player drawings** removes it. The view is remembered in the browser tab until you switch back.
 **Handouts** lists those revealed to all players, as they read them.
 
@@ -1993,8 +2019,9 @@ that shows it.
 A campaign has one or more maps, shown as **tabs** along the top of the board:
 
 - ![Map tabs along the top of the board: a shown map, and a hidden one with its crossed-out eye](help/map-tabs.jpg "mock small")
-  Click a tab to look at that map. Tokens, drawings, walls, doors and fog belong to one map; the rules under **Rules**
-  (move all PCs, add tokens, draw) apply to the whole campaign, while each map has its own **Fog of war**, **Turns**
+  Click a tab to look at that map. Tokens, drawings, walls, doors and fog belong to one map; [what players may
+  do](#what-players-may-do) (which PCs they move, adding PCs, drawing) applies to the whole campaign, while each map
+  has its own **Fog of war**, **Turns**
   and **States** boxes, at the end of the Map section. The browser
   remembers the map you look at in each campaign, so coming back to the board (from the tables, the object
   generator or settings, after a reload, or in another tab) shows the same map again.
