@@ -38,6 +38,37 @@ class ImageNamesTests {
         assertThat(ImageService.nameFromFilename("x".repeat(300) + ".png")).hasSize(100);
     }
 
+    @Test
+    void aPictureNameLeavesOutNul_whichTheDatabaseCannotStore() {
+        assertThat(ImageService.nameFromFilename("Or\u0000c.png")).isEqualTo("Orc");
+        assertThat(ImageService.nameFromFilename("\u0000.png")).isEqualTo("image");
+        assertThat(ImageService.pictureName("\u0000")).isEmpty();
+    }
+
+    @Test
+    void aPictureNameHasNoBlanksOrControlCharactersAtItsEnds() {
+        assertThat(ImageService.pictureName(" \u0001Goblin\u2003 ")).isEqualTo("Goblin");
+        assertThat(ImageService.pictureName("Big orc")).isEqualTo("Big orc");
+        assertThat(ImageService.pictureName(null)).isEmpty();
+    }
+
+    /** Characters as they are seen: an emoji, a flag, a family of three, a letter with its accent, a red heart. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "\uD83D\uDE00",
+            "\uD83C\uDDF8\uD83C\uDDEA",
+            "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67",
+            "e\u0301",
+            "\u2764\uFE0F",
+    })
+    void aLongPictureNameIsCutBetweenCharacters(String character) {
+        String across = "a".repeat(99 - character.length() + 2);
+        String inside = "a".repeat(100 - character.length());
+
+        assertThat(ImageService.nameFromFilename(across + character + "b.png")).isEqualTo(across);
+        assertThat(ImageService.nameFromFilename(inside + character + "b.png")).isEqualTo(inside + character);
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', nullValues = "NULL", value = {
             "monsters/orcs|monsters/orcs",

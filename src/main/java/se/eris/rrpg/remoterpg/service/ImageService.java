@@ -402,7 +402,8 @@ public class ImageService {
 
     /** Renames an image, for the admin page: the caller has checked who may. */
     public ImageDto rename(UUID sessionId, UUID imageId, String name) {
-        String trimmed = name == null ? "" : name.trim();
+        // NUL is left out, as the database cannot store it.
+        String trimmed = name == null ? "" : name.replace("\0", "").trim();
         if (trimmed.isEmpty()) {
             throw Errors.badRequest("The image name cannot be empty");
         }
@@ -533,11 +534,18 @@ public class ImageService {
         if (dot > 0) {
             base = base.substring(0, dot);
         }
-        base = base.trim();
-        if (base.isEmpty()) {
-            return "image";
-        }
-        return base.length() > MAX_NAME_LENGTH ? base.substring(0, MAX_NAME_LENGTH) : base;
+        String name = pictureName(base);
+        return name.isEmpty() ? "image" : name;
+    }
+
+    /**
+     * A picture's name as the database can keep it: without NUL, without blanks or control characters at its ends, and
+     * at most the stored length, cut between characters as they are seen; empty when nothing is left.
+     */
+    static String pictureName(String name) {
+        // trim takes the control characters at the ends, strip Unicode's blanks.
+        String named = name == null ? "" : name.replace("\0", "").trim().strip();
+        return named.length() > MAX_NAME_LENGTH ? cut(named, MAX_NAME_LENGTH).stripTrailing() : named;
     }
 
     /** The bytes of an image the actor may see. */

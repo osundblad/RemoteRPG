@@ -233,12 +233,11 @@ public class LibraryService {
     }
 
     private static String cleanName(String name) {
-        String trimmed = name == null ? "" : name.trim();
-        if (trimmed.isEmpty()) {
+        String named = ImageService.pictureName(name);
+        if (named.isEmpty()) {
             throw Errors.badRequest("A name is needed");
         }
-        return trimmed.length() > ImageService.MAX_NAME_LENGTH
-                ? trimmed.substring(0, ImageService.MAX_NAME_LENGTH) : trimmed;
+        return named;
     }
 
     private static String labelName(String name) {

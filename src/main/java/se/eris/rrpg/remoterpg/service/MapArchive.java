@@ -276,11 +276,9 @@ class MapArchive {
             }
             String contentType = ImageService.pictureType(data,
                     "Only PNG, JPEG, GIF and WebP images are supported: " + entry.file(), entry.file());
-            String name = entry.name() == null ? "" : entry.name().strip();
+            String name = ImageService.pictureName(entry.name());
             if (name.isEmpty()) {
                 name = "image";
-            } else if (name.length() > ImageService.MAX_NAME_LENGTH) {
-                name = name.substring(0, ImageService.MAX_NAME_LENGTH);
             }
             StoredImage image = new StoredImage(sessionId, name,
                     Boolean.TRUE.equals(entry.floor()) ? ImageType.FLOOR : entry.type(), contentType);
