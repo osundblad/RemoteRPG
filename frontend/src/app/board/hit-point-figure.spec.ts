@@ -3,7 +3,7 @@ import { provideBoardStore } from '../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CharacterSheet, HitPoints } from '../core/models';
-import { HitPointFigure, parseHpChange } from './hit-point-figure';
+import { HitPointFigure, parseHpChange, rollDie } from './hit-point-figure';
 
 const hitPoints: HitPoints = {
   enabled: true,
@@ -56,6 +56,28 @@ describe('parseHpChange', () => {
     expect(parseHpChange('+2')).toBe(2);
     expect(parseHpChange('')).toBeNull();
     expect(parseHpChange('two')).toBeNull();
+  });
+});
+
+describe('rollDie', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('gives every face of the die, and nothing else', () => {
+    const faces = new Set(Array.from({ length: 2000 }, () => rollDie(20)));
+
+    expect([...faces].sort((a, b) => a - b)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+  });
+
+  it('draws again from the last, partial run of values, which would favour the low faces', () => {
+    // 2^32 leaves 4 over when split into runs of 6: the last 4 values are drawn again.
+    const values = [2 ** 32 - 1, 2 ** 32 - 4, 2 ** 32 - 5];
+    const random = vi.spyOn(crypto, 'getRandomValues').mockImplementation((array) => {
+      (array as Uint32Array)[0] = values.shift()!;
+      return array;
+    });
+
+    expect(rollDie(6)).toBe(6);
+    expect(random).toHaveBeenCalledTimes(3);
   });
 });
 

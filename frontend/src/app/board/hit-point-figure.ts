@@ -39,9 +39,20 @@ const TOKEN_GAP = 32;
 /** How long a hit location roll in the Dice log may take to come back before the figure gives up on it, in ms. */
 const ROLL_WAIT_MS = 5000;
 
-/** A roll of a die with {@code sides} sides, from 1 to sides, made in the browser. */
+/** How many values a random 32-bit unsigned integer can take. */
+const UINT32_VALUES = 2 ** 32;
+
+/**
+ * A roll of a die with {@code sides} sides, from 1 to sides, made in the browser, every face as likely. A random value
+ * in the last, partial run of {@code sides} values is drawn again: taken modulo sides, it would favour the low faces.
+ */
 export function rollDie(sides: number): number {
-  return (crypto.getRandomValues(new Uint32Array(1))[0] % sides) + 1;
+  const fair = UINT32_VALUES - (UINT32_VALUES % sides);
+  const random = new Uint32Array(1);
+  do {
+    crypto.getRandomValues(random);
+  } while (random[0] >= fair);
+  return (random[0] % sides) + 1;
 }
 
 /** Total HP or a hit location of the sheet; max null when the sheet has no max HP for it. */
