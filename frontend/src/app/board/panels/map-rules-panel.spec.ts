@@ -1,11 +1,15 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MapInfo, Token } from '../../core/models';
 import { MapRulesPanel } from './map-rules-panel';
-import { provideBoardActions } from '../../../testing/board-actions';
+import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 import { colorSwatch, pickColor } from '../../../testing/dom-helpers';
+import { forgetMapFolds, unfoldMapParts } from '../../../testing/map-folds';
 
 describe('MapRulesPanel', () => {
+  beforeEach(unfoldMapParts);
+  afterEach(forgetMapFolds);
+
   const map = (fogEnabled: boolean, autoRecalculateFog = false, turnsEnabled = false): MapInfo => ({
     id: 'm1',
     name: 'Town',
@@ -51,7 +55,7 @@ describe('MapRulesPanel', () => {
     expect(auto().checked).toBe(false);
   });
 
-  it('configures fog per map, after which come light, turns and states', () => {
+  it('configures fog per map, after which comes light', () => {
     const actions = provideBoardActions();
     const fixture = TestBed.createComponent(MapRulesPanel);
     fixture.componentRef.setInput('map', map(false));
@@ -62,10 +66,14 @@ describe('MapRulesPanel', () => {
     );
 
     const root = fixture.nativeElement as HTMLElement;
-    const legends = [...root.querySelectorAll('legend')].map((l) => l.textContent?.trim());
-    expect(legends).toEqual(['Fog of war', 'Light', 'Turns', 'States']);
-    const box = root.querySelector('[aria-label="Fog of war"]') as HTMLInputElement;
-    expect(box.closest('label')?.textContent?.trim()).toMatch(/^Enable\b/);
+    const parts = [...root.querySelectorAll('app-sheet-section')].map((p) =>
+      p.getAttribute('aria-label'),
+    );
+    expect(parts).toEqual(['Fog of war', 'Light']);
+    const box = root.querySelector('input[aria-label="Fog of war"]') as HTMLInputElement;
+    // On the heading's line, to switch while folded.
+    expect(box.closest('.section-head')).not.toBeNull();
+    expect(box.closest('label')?.textContent?.trim()).toMatch(/^On\b/);
     box.checked = true;
     box.dispatchEvent(new Event('change'));
 
@@ -121,70 +129,98 @@ describe('MapRulesPanel', () => {
     expect(field.value).toBe('6');
   });
 
-  it('turns turn tracking on and off per map, off by default', () => {
-    const actions = provideBoardActions();
-    const fixture = TestBed.createComponent(MapRulesPanel);
-    fixture.componentRef.setInput('map', map(false));
-    fixture.detectChanges();
-    const emitted: boolean[] = [];
-    actions.setTurnsEnabled.mockImplementation((e) => emitted.push(e));
-    const box = () =>
-      (fixture.nativeElement as HTMLElement).querySelector(
-        '[aria-label="Track turns"]',
-      ) as HTMLInputElement;
+  describe('folded', () => {
+    /** Each part's name, how it stands, its box on the heading's line and whether it is open. */
+    const lines = (root: HTMLElement) =>
+      [...root.querySelectorAll('app-sheet-section')].map((part) => {
+        const summary = part.querySelector('.summary')?.textContent?.trim();
+        const box = part.querySelector<HTMLInputElement>('.section-head input[type=checkbox]');
+        return (
+          `${part.querySelector('.heading')?.textContent?.trim()}` +
+          (summary ? ` · ${summary}` : '') +
+          (box?.checked ? ' [x]' : ' [ ]') +
+          (part.querySelector('.section-body') ? ' (open)' : '')
+        );
+      });
+    function setup(info: MapInfo) {
+      forgetMapFolds();
+      TestBed.resetTestingModule();
+      provideBoardActions();
+      const fixture = TestBed.createComponent(MapRulesPanel);
+      fixture.componentRef.setInput('map', info);
+      fixture.detectChanges();
+      return { fixture, root: fixture.nativeElement as HTMLElement };
+    }
 
-    expect(box().checked).toBe(false);
-    box().checked = true;
-    box().dispatchEvent(new Event('change'));
-    expect(emitted).toEqual([true]);
+    it('opens fog of war and light while they are on, as a GM changes them during play', () => {
+      expect(lines(setup(map(false)).root)).toEqual(['Fog of war [ ]', 'Light [ ]']);
+      expect(lines(setup(map(true)).root)).toEqual(['Fog of war [x] (open)', 'Light [ ]']);
+      expect(lines(setup({ ...map(true, true), dark: true }).root)).toEqual([
+        'Fog of war · auto update [x] (open)',
+        'Light [x] (open)',
+      ]);
+    });
 
-    fixture.componentRef.setInput('map', map(false, false, true));
-    fixture.detectChanges();
-    expect(box().checked).toBe(true);
-  });
+    it('switches fog of war and dark on its heading line, folded or not', () => {
+      const { fixture, root } = setup(map(false));
+      const actions = providedBoardActions();
+      const box = (label: string) =>
+        root.querySelector<HTMLInputElement>(`.section-head input[aria-label="${label}"]`)!;
+      box('Fog of war').click();
+      fixture.detectChanges();
+      expect(actions.updateFogSettings).toHaveBeenCalledWith(true, false);
+      box('Dark map').click();
+      fixture.detectChanges();
+      expect(actions.setMapLight).toHaveBeenCalledWith(expect.objectContaining({ dark: true }));
+      // A click on a box is not one on the line: neither part folded out.
+      expect(lines(root).filter((line) => line.endsWith('(open)'))).toEqual([]);
+      expect(root.querySelector('.section-body')).toBeNull();
+    });
 
-  it('turns state tracking on and off per map, off by default', () => {
-    const actions = provideBoardActions();
-    const fixture = TestBed.createComponent(MapRulesPanel);
-    fixture.componentRef.setInput('map', map(false));
-    fixture.detectChanges();
-    const emitted: boolean[] = [];
-    actions.setStatesEnabled.mockImplementation((e) => emitted.push(e));
-    const box = () =>
-      (fixture.nativeElement as HTMLElement).querySelector(
-        '[aria-label="Track states"]',
-      ) as HTMLInputElement;
+    it('says everything is lit while the map is not dark', () => {
+      const { fixture, root } = setup(map(false));
+      root.querySelectorAll<HTMLButtonElement>('app-sheet-section .fold')[1].click();
+      fixture.detectChanges();
+      expect(root.textContent).toContain('Everything on the map is lit.');
+    });
 
-    expect(box().checked).toBe(false);
-    box().checked = true;
-    box().dispatchEvent(new Event('change'));
-    expect(emitted).toEqual([true]);
+    it('stays open while its box is unticked, and starts as the next map has it', () => {
+      const { fixture, root } = setup(map(true));
+      fixture.componentRef.setInput('map', map(false));
+      fixture.detectChanges();
+      expect(lines(root)[0]).toBe('Fog of war [ ] (open)');
 
-    fixture.componentRef.setInput('map', { ...map(false), statesEnabled: true });
-    fixture.detectChanges();
-    expect(box().checked).toBe(true);
-  });
+      fixture.componentRef.setInput('map', { ...map(false), id: 'm2' });
+      fixture.detectChanges();
+      expect(lines(root)[0]).toBe('Fog of war [ ]');
+      fixture.componentRef.setInput('map', { ...map(true), id: 'm3' });
+      fixture.detectChanges();
+      expect(lines(root)[0]).toBe('Fog of war [x] (open)');
+    });
 
-  it('keeps the turns left on states for the GM by default, once states are tracked', () => {
-    const actions = provideBoardActions();
-    const fixture = TestBed.createComponent(MapRulesPanel);
-    fixture.componentRef.setInput('map', map(false));
-    fixture.detectChanges();
-    const emitted: boolean[] = [];
-    actions.setStateTurnsGmOnly.mockImplementation((e) => emitted.push(e));
-    const box = () =>
-      (fixture.nativeElement as HTMLElement).querySelector(
-        '[aria-label="Turns left for the GM only"]',
-      ) as HTMLInputElement;
+    it('keeps a part folded or open as the GM left it, whatever the map', () => {
+      const { fixture, root } = setup(map(true));
+      (root.querySelector('app-sheet-section .fold') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(lines(root)[0]).toBe('Fog of war [x]');
+      fixture.componentRef.setInput('map', { ...map(true), id: 'm2' });
+      fixture.detectChanges();
+      expect(lines(root)[0]).toBe('Fog of war [x]');
+    });
 
-    expect(box().checked).toBe(true);
-    expect(box().disabled).toBe(true);
-    fixture.componentRef.setInput('map', { ...map(false), statesEnabled: true });
-    fixture.detectChanges();
-    expect(box().disabled).toBe(false);
-    box().checked = false;
-    box().dispatchEvent(new Event('change'));
-    expect(emitted).toEqual([false]);
+    it('says which PCs see nothing while fog of war is folded', () => {
+      const { fixture, root } = setup(map(true));
+      (root.querySelector('app-sheet-section .fold') as HTMLButtonElement).click();
+      fixture.componentRef.setInput('pcsWithoutVision', [
+        { id: 'a', label: 'Ada', type: 'PC', visionRadius: 0 } as Token,
+      ]);
+      fixture.detectChanges();
+      expect(root.querySelector('.section-body')).toBeNull();
+      expect(root.querySelector('[role=status]')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+        'Ada sees nothing: vision is off.',
+      );
+      expect(root.textContent).toContain('Activate all (6 squares)');
+    });
   });
 
   describe('with fog of war on', () => {

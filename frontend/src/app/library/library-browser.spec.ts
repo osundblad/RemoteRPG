@@ -128,6 +128,16 @@ describe('LibraryBrowser', () => {
     expect(el.querySelector('input[name="libraryUpload"]')).toBeNull();
   });
 
+  it('offers each picture for download whole, under its name, rather than the preview', async () => {
+    const { el, settle } = setup();
+    await settle();
+
+    const link = el.querySelector<HTMLAnchorElement>('.card a.download')!;
+    expect(link.getAttribute('href')).toBe('/lib/a?size=undefined');
+    expect(link.getAttribute('download')).toBe('Stone lion');
+    expect(link.getAttribute('aria-label')).toBe('Download Stone lion');
+  });
+
   describe('finding nothing', () => {
     const emptyText = (el: HTMLElement) =>
       el.querySelector('.empty')?.textContent?.replace(/\s+/g, ' ').trim();
@@ -300,6 +310,7 @@ describe('LibraryBrowser', () => {
     expect(el.querySelector('.editor')).toBeNull();
     expect(el.querySelector('button[aria-label^="Select "]')).toBeNull();
     expect(el.querySelector('button[aria-label="New label"]')).toBeNull();
+    expect(el.querySelector('a.download')).toBeNull();
   });
 
   describe('for an admin', () => {

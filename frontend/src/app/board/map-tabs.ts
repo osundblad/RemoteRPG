@@ -1,111 +1,143 @@
 import { Component, ElementRef, input, output, signal, viewChild } from '@angular/core';
-import { MapInfo } from '../core/models';
+import { MapInfo, VttImportOptions } from '../core/models';
+import { FileButton } from '../ui/file-button';
 import { Icon } from '../ui/icon';
+import { Menu, MenuItem } from '../ui/menu';
 import { moveItem, ReorderRow, RowReorder } from '../ui/row-reorder';
+import { VttImportDialog } from './vtt-import-dialog';
 
 /**
  * Tabs for switching between the maps of the campaign. The game master also gets an eye per tab that shows or hides
- * the map for the players (as an eye marks what is hidden from them elsewhere), a plus button for new maps, a delete button, and double-click renames. The GM
+ * the map for the players (as an eye marks what is hidden from them elsewhere), a plus menu for creating maps, a delete button, and double-click renames. The GM
  * moves a tab by dragging it onto another one, or with Alt+Left/Right while it has focus.
  */
 @Component({
   selector: 'app-map-tabs',
-  imports: [Icon, ReorderRow],
+  imports: [FileButton, Icon, Menu, MenuItem, ReorderRow, VttImportDialog],
   template: `
-    <div class="strip" role="tablist" aria-label="Maps">
-      @for (map of maps(); track map.id; let i = $index) {
-        <div
-          #tab
-          class="tab"
-          role="presentation"
-          [appReorderRow]="reorder"
-          [reorderIndex]="i"
-          [reorderCount]="maps().length"
-          [class.active]="map.id === activeId()"
-          [class.hidden-map]="isGm() && !map.revealed"
-          [class.pinged]="pinged().has(map.id)"
-          [attr.draggable]="movable(map) ? 'true' : null"
-          (dragstart)="dragStart($event, map, i, tab)"
-          (dragend)="reorder.end()"
-        >
-          @if (pinged().get(map.id); as color) {
-            <span class="ping" [style.background]="color" title="Someone pinged this map"></span>
-          }
-          @if (editing() === map.id) {
-            <input
-              #rename
-              class="rename"
-              type="text"
-              maxlength="50"
-              [value]="map.name"
-              [attr.aria-label]="'Name of ' + map.name"
-              (keydown.enter)="commitRename(map, rename.value)"
-              (keydown.escape)="editing.set(null)"
-              (blur)="commitRename(map, rename.value)"
-            />
-          } @else {
-            <button
-              type="button"
-              class="name ellipsis"
-              role="tab"
-              [attr.aria-selected]="map.id === activeId()"
-              data-reorder-handle
-              [title]="
-                isGm()
-                  ? map.name + ' — double-click or F2 to rename; drag, or Alt+arrow keys, to move'
-                  : map.name
-              "
-              (click)="selected.emit(map.id)"
-              (dblclick)="startRename(map)"
-              (keydown.f2)="startRename(map)"
-              (keydown)="isGm() && reorder.key($event, i, maps().length)"
-            >
-              {{ map.name }}
-            </button>
-          }
-          @if (isGm()) {
-            <!-- After the name, away from where a click switches maps: a slip here shows players a secret map. -->
-            <button
-              type="button"
-              class="icon reveal"
-              [class.off]="!map.revealed"
-              [attr.aria-pressed]="map.revealed"
-              [attr.aria-label]="'Show ' + map.name + ' to players'"
-              [title]="
-                map.revealed
-                  ? 'Visible to players: click to hide this map from them'
-                  : 'Hidden from players: click to show them this map'
-              "
-              (click)="revealedChange.emit({ id: map.id, revealed: !map.revealed })"
-            >
-              <app-icon [name]="map.revealed ? 'eye' : 'eye-off'" [size]="16" />
-            </button>
-          }
-          @if (isGm() && maps().length > 1) {
-            <button
-              type="button"
-              class="trash"
-              [attr.aria-label]="'Delete map ' + map.name"
-              [title]="'Delete map ' + map.name"
-              (click)="removeRequested.emit(map)"
-            >
-              <app-icon name="trash" [size]="16" />
-            </button>
-          }
-        </div>
-      }
+    <div class="bar">
+      <div class="strip" role="tablist" aria-label="Maps">
+        @for (map of maps(); track map.id; let i = $index) {
+          <div
+            #tab
+            class="tab"
+            role="presentation"
+            [appReorderRow]="reorder"
+            [reorderIndex]="i"
+            [reorderCount]="maps().length"
+            [class.active]="map.id === activeId()"
+            [class.hidden-map]="isGm() && !map.revealed"
+            [class.pinged]="pinged().has(map.id)"
+            [attr.draggable]="movable(map) ? 'true' : null"
+            (dragstart)="dragStart($event, map, i, tab)"
+            (dragend)="reorder.end()"
+          >
+            @if (pinged().get(map.id); as color) {
+              <span class="ping" [style.background]="color" title="Someone pinged this map"></span>
+            }
+            @if (editing() === map.id) {
+              <input
+                #rename
+                class="rename"
+                type="text"
+                maxlength="50"
+                [value]="map.name"
+                [attr.aria-label]="'Name of ' + map.name"
+                (keydown.enter)="commitRename(map, rename.value)"
+                (keydown.escape)="editing.set(null)"
+                (blur)="commitRename(map, rename.value)"
+              />
+            } @else {
+              <button
+                type="button"
+                class="name ellipsis"
+                role="tab"
+                [attr.aria-selected]="map.id === activeId()"
+                data-reorder-handle
+                [title]="
+                  isGm()
+                    ? map.name + ' — double-click or F2 to rename; drag, or Alt+arrow keys, to move'
+                    : map.name
+                "
+                (click)="selected.emit(map.id)"
+                (dblclick)="startRename(map)"
+                (keydown.f2)="startRename(map)"
+                (keydown)="isGm() && reorder.key($event, i, maps().length)"
+              >
+                {{ map.name }}
+              </button>
+            }
+            @if (isGm()) {
+              <!-- After the name, away from where a click switches maps: a slip here shows players a secret map. -->
+              <button
+                type="button"
+                class="icon reveal"
+                [class.off]="!map.revealed"
+                [attr.aria-pressed]="map.revealed"
+                [attr.aria-label]="'Show ' + map.name + ' to players'"
+                [title]="
+                  map.revealed
+                    ? 'Visible to players: click to hide this map from them'
+                    : 'Hidden from players: click to show them this map'
+                "
+                (click)="revealedChange.emit({ id: map.id, revealed: !map.revealed })"
+              >
+                <app-icon [name]="map.revealed ? 'eye' : 'eye-off'" [size]="16" />
+              </button>
+            }
+            @if (isGm() && maps().length > 1) {
+              <button
+                type="button"
+                class="trash"
+                [attr.aria-label]="'Delete map ' + map.name"
+                [title]="'Delete map ' + map.name"
+                (click)="removeRequested.emit(map)"
+              >
+                <app-icon name="trash" [size]="16" />
+              </button>
+            }
+          </div>
+        }
+      </div>
       @if (isGm()) {
-        <button
-          type="button"
-          class="add"
-          aria-label="Add map"
-          title="Add map"
-          (click)="added.emit()"
-        >
-          +
-        </button>
+        <app-menu class="add-map" label="Add map" icon="plus" title="Add map" [iconOnly]="true">
+          <button appMenuItem (click)="added.emit()">Blank map</button>
+          <button
+            appMenuItem
+            appFileButton
+            accept=".rrpgmap.zip,.zip,application/zip"
+            fileInputName="mapArchive"
+            [disabled]="importing()"
+            [title]="importing() ? importingTitle : 'A map exported from RemoteRPG (.rrpgmap.zip)'"
+            (picked)="onMapFile($event)"
+          >
+            Import RemoteRPG map...
+          </button>
+          <button
+            appMenuItem
+            appFileButton
+            accept=".dd2vtt,.df2vtt,.uvtt,.zip,application/zip"
+            fileInputName="vttFile"
+            [disabled]="importing()"
+            [title]="
+              importing()
+                ? importingTitle
+                : 'A map in the Universal VTT format: .dd2vtt, .df2vtt, .uvtt, or a zip with one'
+            "
+            (picked)="onVttFile($event)"
+          >
+            Import DD2VTT map...
+          </button>
+        </app-menu>
       }
     </div>
+    @if (vttFile(); as file) {
+      <app-vtt-import-dialog
+        [fileName]="file.name"
+        (confirmed)="confirmVtt(file, $event)"
+        (cancelled)="vttFile.set(null)"
+      />
+    }
   `,
   styles: `
     :host {
@@ -114,8 +146,15 @@ import { moveItem, ReorderRow, RowReorder } from '../ui/row-reorder';
       padding: var(--space-xs) var(--space-md) 0;
       border-bottom: 1px solid var(--tint);
     }
+    .bar {
+      display: flex;
+      align-items: flex-end;
+      gap: var(--space-xs);
+    }
     /* Room at the ends for the line that marks where a dragged tab would land, which the scrolling would cut off. */
     .strip {
+      flex: 1;
+      min-width: 0;
       display: flex;
       align-items: flex-end;
       gap: var(--space-xs);
@@ -168,23 +207,19 @@ import { moveItem, ReorderRow, RowReorder } from '../ui/row-reorder';
       opacity: 0.7;
     }
     .name,
-    .trash,
-    .add {
+    .trash {
       background: none;
       border: none;
       padding: var(--space-2xs) var(--space-xs);
     }
-    .name,
-    .add {
-      color: inherit;
-    }
     /* A long name is cut short so the tab stays a tab; its tooltip has all of it. */
     .name {
+      color: inherit;
       max-width: 14rem;
     }
-    .add {
-      font-size: var(--text-xl);
-      line-height: 1;
+    /* The + after the tabs, in the middle of their height. */
+    .add-map {
+      flex: none;
       align-self: center;
     }
     /*
@@ -212,16 +247,26 @@ export class MapTabs {
   readonly isGm = input(false);
   /** Maps someone pinged lately while another map was shown, with the pinger's color. */
   readonly pinged = input<ReadonlyMap<string, string>>(new Map());
+  /** A map file is being imported: the + menu takes no other until it is done. */
+  readonly importing = input(false);
 
   readonly selected = output<string>();
   readonly revealedChange = output<{ id: string; revealed: boolean }>();
+  /** GM only: Blank map in the + menu, for a new empty map. */
   readonly added = output<void>();
+  /** GM only: a map file exported from RemoteRPG, chosen in the + menu, to become a new map. */
+  readonly importMap = output<File>();
+  /** GM only: a Universal VTT file and how to take it, asked about after the + menu, to become a new map. */
+  readonly importVtt = output<{ file: File; options: VttImportOptions }>();
   readonly renamed = output<{ id: string; name: string }>();
   readonly removeRequested = output<MapInfo>();
   /** GM only: the tabs were put in a new order; lists every map id, the leftmost first. */
   readonly reordered = output<string[]>();
 
   protected readonly editing = signal<string | null>(null);
+  protected readonly importingTitle = 'A map is being imported: wait for it first';
+  /** The Universal VTT file being asked about, before it is imported. */
+  protected readonly vttFile = signal<File | null>(null);
   /** The GM drags the tabs, or moves the focused one with Alt+Left/Right. */
   protected readonly reorder = new RowReorder(
     'application/x-rrpg-map-tab',
@@ -236,6 +281,24 @@ export class MapTabs {
     'horizontal',
   );
   private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('rename');
+
+  protected onMapFile(files: File[]): void {
+    if (files[0]) this.importMap.emit(files[0]);
+  }
+
+  protected onVttFile(files: File[]): void {
+    if (files[0]) this.vttFile.set(files[0]);
+  }
+
+  /** The getting-started card's shortcut opens the same new-map import flow as the + menu. */
+  chooseVtt(file: File): void {
+    this.vttFile.set(file);
+  }
+
+  protected confirmVtt(file: File, options: VttImportOptions): void {
+    this.vttFile.set(null);
+    this.importVtt.emit({ file, options });
+  }
 
   /** The GM moves a tab, except while renaming it. */
   protected movable(map: MapInfo): boolean {

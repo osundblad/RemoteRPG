@@ -149,14 +149,16 @@ describe('GettingStarted', () => {
     const file = new File(['{}'], 'cave.dd2vtt');
     Object.defineProperty(input, 'files', { value: [file] });
 
-    button('Import dd2vtt...').click();
+    button('Import DD2VTT as a new map...').click();
     expect(opened).toHaveBeenCalledOnce();
     input.dispatchEvent(new Event('change'));
 
     expect(chosen).toEqual([file]);
     expect(pictures).toEqual([]);
     expect(input.accept).toContain('.dd2vtt');
-    expect(root.querySelector('li p')?.textContent).toContain('(dd2vtt)');
+    // The button names the format, and its title the files it takes; the step's words send new maps to the +.
+    expect(button('Import DD2VTT as a new map...').title).toContain('.dd2vtt');
+    expect(root.querySelector('li p')?.textContent).toContain('Add a new map with +');
   });
 
   it('closes with its X, which is not the same as putting it away for good', () => {

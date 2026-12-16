@@ -319,6 +319,8 @@ export class BoardCanvas implements OnDestroy {
   readonly statesRequested = output<{ tokenId: string; clientX: number; clientY: number }>();
   /** Ctrl/Cmd+click on a PC or NPC: show its hit points, centred on the token (viewport coordinates). */
   readonly hitPointsRequested = output<{ tokenId: string; clientX: number; clientY: number }>();
+  /** A player pressed one of their PCs while the GM has paused the players' moves. */
+  readonly movesPaused = output<void>();
   /** The GM right-clicked an object; where, in viewport pixels. */
   readonly objectMenuRequested = output<{ objectId: string; clientX: number; clientY: number }>();
   /** The GM right-clicked a PC or NPC; where, in viewport pixels. */
@@ -434,6 +436,7 @@ export class BoardCanvas implements OnDestroy {
         isGm: me.role === 'GM',
         playersDraw: settings.playersDraw,
         playersMoveAnyPc: settings.playersMoveAnyPc,
+        playersFrozen: !!settings.playersFrozen,
         doorThickness: settings.doorThickness,
         mediumWallThickness: settings.mediumWallThickness ?? DEFAULT_WALL_WIDTHS.medium,
         thickWallThickness: settings.thickWallThickness ?? DEFAULT_WALL_WIDTHS.thick,
@@ -783,6 +786,7 @@ export class BoardCanvas implements OnDestroy {
           const rect = this.host().nativeElement.getBoundingClientRect();
           this.hitPointsRequested.emit({ tokenId, clientX: rect.left + x, clientY: rect.top + y });
         },
+        movesPaused: () => this.movesPaused.emit(),
         openObjectMenu: (objectId, x, y) => {
           const rect = this.host().nativeElement.getBoundingClientRect();
           this.objectMenuRequested.emit({

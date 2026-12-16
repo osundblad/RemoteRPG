@@ -192,6 +192,7 @@ public class ObjectCommands {
         if (object.isLocked()) {
             throw Errors.forbidden("The object is locked in place");
         }
+        access.requireNotFrozen(actor, sessionId);
         if (!actor.isGm() && !(object.isPlayersCanMove()
                 && fog.context(mapId).objectVisible(MapObjectDto.from(object)))) {
             throw Errors.forbidden("The game master has not allowed players to move this object");

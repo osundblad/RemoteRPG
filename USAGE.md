@@ -5,7 +5,8 @@ join from their own browsers with a link, wherever they are.
 
 - The GM puts up maps, draws on them and moves the PCs and NPCs. A campaign can have several maps, and the GM shows
   them to the players one at a time.
-- Players move their own PCs. The GM can let them move every PC, add their own and draw.
+- Players move their own PCs. The GM can let them move all PCs, add their own and draw, or pause their moves; the
+  top bar shows everybody [what players may do](#what-players-may-do).
 - Everything happens live: what one person does, everybody sees at once.
 
 Running a server of your own is described in the README of the source code.
@@ -38,8 +39,8 @@ New here? Pick your path. Each step links to the part of the reference below tha
 
    ![Game Master tools open on the front page, with a campaign name typed under Create a new game](help/gm-tools.jpg)
 
-2. **Put a map on the board.** Press **Upload a picture...** for a picture of it, **Import dd2vtt...** to get its walls
-   and doors too, or **Library or generate...** for the [image library](#image-library) and the
+2. **Put a map on the board.** Press **Upload a picture...** for a picture of it, **Import DD2VTT as a new map...**
+   to get its walls and doors too, or **Library or generate...** for the [image library](#image-library) and the
    [background generator](#background-generator). ([Maps](#maps))
 
    ![The Getting started card in the corner of an empty board: put a map on the board, invite the players, add their PCs](help/getting-started.jpg "slim")
@@ -83,20 +84,21 @@ time, with pictures, follow the [step-by-step guides](#/guide).
    board says so (the GM only; nothing for someone coming back). Its **Give a PC** list gives them one of the shown
    map's PCs that nobody controls yet, or **New PC for** them opens the add form with them picked under Controlled
    by; either, or its close button (X), puts the notice away.
-5. Under **Rules**, in the **Players** box, the GM can tick **Can move all PC tokens** (ignore ownership), **Can add
-   tokens** and **Can draw**. With **Can add tokens** on, players get the add form in the "Tokens" panel; their tokens are PC tokens that are
-   automatically assigned to them (at most 10 per player), and they may delete their own PCs.
+5. The three small pictures after **People** in the top bar say [what players may do](#what-players-may-do): which PCs
+   they move, whether they add PCs and whether they draw. The GM clicks them to change it. With **Players can add PCs**
+   on, players get the add form in the PCs/NPCs panel; their tokens are PC tokens that are automatically assigned to
+   them (at most 10 per player), and they may delete their own PCs.
 
 On a map with nothing drawn on it yet (no picture, walls, floors, drawings, objects or notes), the GM gets a **Getting
 started** card in the corner of the board with these steps: upload a map picture (or import a dd2vtt map with its walls
-and doors, or open the Map panel for the library and the background generator), copy the invite link, and add the PCs. A
+and doors, as a new map hidden from the players, or open the Map panel for the library and the background generator), copy the invite link, and add the PCs. A
 step gets a tick once it is done (players have joined, the campaign has PCs). Drag the card by its title bar to move it,
 over the side panels too; its **X** closes it until the board is opened again, and **Got it, don't show this again**
 puts it away for good in this browser. The card goes away as soon as the map has something on it, and is not shown in
 the player view.
 
 The left and right panels each show one section at a time, picked with the icons along the edge of the window: on the
-left Play, Draw, Walls (GM), Notes, Handouts and Sheet, on the right Rules (GM), Map (GM), PCs/NPCs, Objects and Dice.
+left Play, Draw, Walls (GM), Notes, Handouts and Sheet, on the right Map (GM), PCs/NPCs, Objects and Dice.
 Who is in the game is behind **People** in the top bar: the button says how many are connected (2/3: two of three),
 with a gold hand while hands are up, and opens a box with everybody in the game, each with a dot for their connection
 (green while connected, grey once gone), a moon by those who said they are away and each raised hand with its place
@@ -204,7 +206,7 @@ touch screen, while it is selected):
   there, opens it too. Every change is saved as you make it; press **Done** (where the card's pencil was), press
   Escape, press the pencil again or select something else to close the editor.
 - **Trash:** delete the token at once (**Ctrl+Delete**, or Cmd+Delete on a Mac, deletes the selected one); the **Undo** notice, or Ctrl+Z, brings it back, with its sheet. The GM can delete any token; a player can delete the PCs they
-  control while **Can add tokens** is on.
+  control while **Players can add PCs** is on and their moves are not paused.
 
 Below the list, the panel shows the selected token's name and formatted description, its editor once a pencil is
 pressed, and the add-token form while one of the buttons below opens it. For a PC/NPC whose sheet you may see (the GM
@@ -264,7 +266,7 @@ unsaved changes rather than discarding them. Renaming a table asks first, and na
 name it by the old name.
 
 ![The campaign's states in a ring around a token, with turn numbers outside it](help/state-ring.jpg "mock small")
-On a map whose **States** box is on, **Shift+click** a PC/NPC you may mark (the GM any, a player their own) to open
+On a map with **Track states** on (Map › **Turns and states**), **Shift+click** a PC/NPC you may mark (the GM any, a player their own) to open
 the ring of the campaign's states around it: a click sets a state until cleared, or clears it. Resting on a state that
 can last turns, on a map that counts turns, shows turn numbers outside the ring, which set it for that many turns (a
 digit key does the same). The campaign's states are listed on the **Campaign** page (GM), each with its icon, whether
@@ -1200,8 +1202,8 @@ have not seen).
 ### Fog of war
 
 ![Fog of war: what the PCs see now, the explored part greyed, and the dark rest of the map](help/fog-explored.jpg "mock small")
-Fog of war is set per map. Tick **Enable** in the **Fog of war** box at the end of the Map section (for the shown
-map tab) to hide the board from the players:
+Fog of war is set per map. Tick the box on the **Fog of war** line of the Map section, right under **Background** (for
+the shown map tab), to hide the board from the players:
 
 - **Field of vision** is what the PC tokens see right now. Each PC has a vision radius (the GM changes it by
   selecting the token). A PC without vision gets the map's **Default vision** when the GM activates it; that is 6
@@ -1300,7 +1302,7 @@ working; players already in the game stay in it.
 ### Light and darkness
 
 ![A dark map: the lit area around a PC carrying light, walls casting shadows](help/dark-map.jpg "mock small")
-Tick **Dark** in the **Light** box of the Map section to make a map dark. With fog of war the PCs then see only what is in
+Tick **Dark** on the **Light** line of the Map section to make a map dark. With fog of war the PCs then see only what is in
 their field of vision _and_ lit, or within their own **Dark sight**; hidden in the dark are NPCs, objects and drawings
 too, and walls whose face no light falls on. What they have explored stays explored. Without fog of war, darkness and
 light are only drawn.
@@ -1321,6 +1323,29 @@ light are only drawn.
 
 As with everything else, the fog follows right away with **Auto update**, and otherwise when the GM presses **Update FoW**;
 the light itself is always drawn as it is. The GM's player view sees what is lit, but the preview PC carries no light.
+
+### What players may do
+
+The three small pictures after **People** in the top bar show everybody what the players may do in the campaign, on
+every map: which PCs they move, whether they add PCs of their own, and whether they draw. One that is off is dimmed
+and struck through. Click them for the rules in words; the GM changes them there:
+
+- **Which PCs players move:** **No PCs**, **Own PCs** (to begin with: the PCs they control) or **All PCs** (whoever
+  controls them; NPCs stay the GM's).
+- **Players can add PCs:** they add PCs of their own in the PCs/NPCs panel, and may delete those.
+- **Players can draw:** they draw on the maps, and erase and clear the players' drawings.
+
+**No PCs** pauses the table, for a break or between sessions, when a PC walking off with the fog's **Auto update** on
+would reveal the map. Players then change nothing on the maps: they don't move, turn, resize or raise a PC, light or
+put out its light, add or remove one, or move an object the GM lets them move. Their sheets still work. Pressing their
+PC still selects it, with a crossed-out pointer and a notice why it stays put, and its editor says the size, height
+and light wait. The pause stays, after the GM leaves and after a restart, until the GM picks **Own PCs** or
+**All PCs**. While it lasts, the moves' picture is yellow; when a fight comes to a PC's turn, the GM is reminded once,
+with **Let them move**, and the player whose turn it is reads **Moving is paused by the GM** by **Your turn**.
+
+When the rules change, everybody gets one notice of what changed once the GM has stopped clicking for a moment (such
+as "The GM paused the players' moves and turned drawing off"); a rule turned off and on again tells nobody. The GM's
+notice has **Undo**.
 
 ### Owner, GMs and players
 
@@ -1422,8 +1447,9 @@ where the PCs can see them, walls as far as they have been explored and unfound 
 are on stays shown: if it is hidden from the players, as it would look to them, which the strip says. A colored strip
 and border remind you that you are in it; **Back to GM view** in the top bar (or the shortcut again) returns.
 
-In the player view the GM tools are gone (walls, notes, Update FoW, Rules, Map, hidden map tabs) and you get the players'
-controls: you can move every PC token and draw. What you draw there counts as a player drawing, so it is never hidden
+In the player view the GM tools are gone (walls, notes, Update FoW, Map, hidden map tabs) and you get the players'
+controls: you can move every PC token and draw, even while the players' moves are paused; the top bar still shows
+[what players may do](#what-players-may-do) as it is. What you draw there counts as a player drawing, so it is never hidden
 by the fog and **Clear player drawings** removes it. The view is remembered in the browser tab until you switch back.
 **Handouts** lists those revealed to all players, as they read them.
 
@@ -1993,9 +2019,9 @@ that shows it.
 A campaign has one or more maps, shown as **tabs** along the top of the board:
 
 - ![Map tabs along the top of the board: a shown map, and a hidden one with its crossed-out eye](help/map-tabs.jpg "mock small")
-  Click a tab to look at that map. Tokens, drawings, walls, doors and fog belong to one map; the rules under **Rules**
-  (move all PCs, add tokens, draw) apply to the whole campaign, while each map has its own **Fog of war**, **Turns**
-  and **States** boxes, at the end of the Map section. The browser
+  Click a tab to look at that map. Tokens, drawings, walls, doors and fog belong to one map; [what players may
+  do](#what-players-may-do) (which PCs they move, adding PCs, drawing) applies to the whole campaign, while each map
+  has its own **Fog of war**, **Light** and **Turns and states**, in the Map section. The browser
   remembers the map you look at in each campaign, so coming back to the board (from the tables, the object
   generator or settings, after a reload, or in another tab) shows the same map again.
 - **+** adds a map (it opens straight away). Double-click a tab (or press F2 on it) to rename it; its trashcan deletes
@@ -2009,13 +2035,20 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   tokens and walls cannot be found by inspecting the browser. Hiding the map a player is looking at switches them to
   another revealed map. If no map is revealed, players see an empty board with a hint.
 - Each map's token positions, fog and exploration are kept when you switch between maps or hide them.
+- **The Map section** (GM only) holds the shown map's settings in this order: **Background**, **Fog of war**, **Light**,
+  **Grid**, **Size**, **Scale**, **Dyson hatching**, **Turns and states**, **Placement areas** and **Map file**. Each
+  folds under one line that says how it stands, such as **Size** 44 × 18 squares: click the line or its arrow to open or
+  fold it, and the browser remembers it so. Until then **Background** is open, **Fog of war** and **Light** are open
+  while they are on, and the rest is folded. Their boxes are on the line itself, **On** for fog of war and **Dark** for
+  light, to switch them during play without opening them; the PCs who see nothing under the fog are named under the
+  line, folded or not.
 - **Background:** the **Background** group under **Map** (GM only) starts with the map's picture as it is now: a small
   copy of it with its name, or **No picture** (the board then shows its color). Under it are the ways to get one,
   each making the picture the map's in place of the one before: **Upload...** takes a file from your computer,
   **Library...** opens the [image library](#image-library), **Generate...** the
   [background generator](#background-generator), and **Search this campaign** finds the pictures the campaign
   already has. A new picture starts at its natural size at the top-left corner, and the board takes its size. While
-  the map has no picture, a hint says where a dd2vtt map is imported (**Export and import**, below).
+  the map has no picture, a hint points to **+** beside the map tabs to import a DD2VTT map as a new map.
 - **Undo of a picture:** a new picture, and the trashcan after the picture's name (which asks first; the board keeps
   its size), each give a notice with **Undo**, as Ctrl+Z (Cmd+Z on a Mac) does: it puts back the picture before, lined
   up as it was, and the board's size and corner, with what the PCs had explored on it (a new picture starts the fog
@@ -2032,31 +2065,34 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   the board and the surrounding space, so it shows wherever the picture does not cover. It is per map, shown to
   everybody and kept in campaign archives. The five colors offered in its picker are the **Background palette** on the
   **Maps** tab of the settings page.
-- **Exporting and importing a map:** the **Export and import** group at the bottom of the Map section (GM only).
+- **Adding maps:** press **+** after the map tabs (GM only). Choose **Blank map**, **Import RemoteRPG map...** or
+  **Import DD2VTT map...**. Each adds a new map, hidden from the players and last among the tabs, opens it, and leaves
+  the other maps untouched; show it with the eye on its tab. An imported map is named after its file. One file is
+  imported at a time: the import items wait while one uploads. The getting-started card's **Import DD2VTT as a new
+  map...** does the same as the menu's.
+- **Exporting a map:** the **Map file** group at the bottom of the Map section (GM only).
   **Export map...** asks for a format. **RemoteRPG** (`.rrpgmap.zip`) holds everything on the map and its settings, with the
   pictures it uses: also what is hidden, secret doors and the notes' GM text, so mind whom you give it to. NPC tokens and
   PC tokens are included as you choose, without character sheets and owners; the fog the players have explored and the
-  turn never are. **Import map...** adds such a file as a new map, hidden from the players and last among the tabs, in this or any other
-  campaign. Its NPCs are hidden, its tokens become new characters, and states the campaign does not have are dropped.
+  turn never are. A RemoteRPG archive's NPCs are hidden, its tokens become new characters, and states the campaign does
+  not have are dropped.
   **Universal VTT** (`.dd2vtt`) is for other virtual tabletops: a picture with the floors and the revealed objects painted into it
   (hidden objects, roofs and drawings as you choose), walls, doors, windows, and objects that block the view as
   obstacles (also hidden ones that show nothing, as those of an imported file), and the lights that are lit. The format has no objects, tokens or notes, no darkness, and no secret doors (one not yet found becomes a wall); it does not
   tell open doors from closed ones, and a window in it can always be looked through. More pixels per square give a sharper, larger file.
-- **Importing a map (dd2vtt):** **Import dd2vtt...** in the **Export and import** group (GM only) reads a map in the
+- **Importing a map (dd2vtt):** **Import DD2VTT map...** in the **+** menu after the map tabs (GM only) reads a map in the
   Universal VTT format, as Dungeondraft and other map makers export it (`.dd2vtt`, `.df2vtt` or `.uvtt`, up to 100 MB),
-  or a zip with one such file in it, into the map shown (where **Import map...** adds a new map). The shown map gets its picture, scaled to fit the grid, its board size, its walls,
+  or a zip with one such file in it, as a new map, leaving the other maps unchanged. A file that cannot be used
+  leaves no map behind, and the notice says why. The new map gets its picture, scaled to fit the grid, its board size, its walls,
   its doors, its windows (the openings the file says can be seen through, as open windows) and its [lights](#light-and-darkness).
-  A dialog asks first whether the **obstacles** (pillars, furniture) come too, whether the walls and obstacles on the map
-  go (objects with a picture or a color of their own stay, with their walls), whether the **lights** come too and those on
-  the map go, whether the [floors](#floors-gm) on the map go, which would cover the picture, and which **wall color** to use. Lines with very many points, such as the walls of caves, are simplified a
+  A dialog asks whether the **obstacles** (pillars, furniture) and **lights** come too, and which **wall color** to use.
+  Lines with very many points, such as the walls of caves, are simplified a
   little where the map would get more than 2000 walls. The file has only the outlines of its obstacles, so each becomes a
   hidden, locked object named Obstacle that shows nothing itself (the picture does) and blocks the view: a rectangle or
   a round one as **Blocks vision** does, one of any other shape with walls of its own. Where the map has no room for more
   objects (500), the obstacles left are plain walls.
   Each light becomes a hidden, locked object without a picture, and the map is made **Dark** when the file has lights and
-  little other light; **Picture already lit** is as the file says. Tokens, other objects, drawings and notes stay where they are; to keep the map as it is,
-  add a new one with **+** and import there. It restarts the fog exploration: with **Auto update** the
-  players see what the PCs see, otherwise nothing until the GM presses **Update FoW**. It cannot be undone, but for the floors: Undo brings those back.
+  little other light; **Picture already lit** is as the file says. To take the import back, delete the new map.
 - **Grid:** the **Grid** group under **Map**, above **Size**, starts with the grid's shape, **Squares** or **Hexes**,
   and for hexes **Flat top** or **Pointy top**: pick the one your picture has (see [Hex maps](#hex-maps)). Under it
   are **Token placement**, the **Show grid lines** checkbox, **Grid opacity** and **Grid color**. **Token placement** (Free, Half or Grid) says where everybody's tokens land on this map when let go, as
@@ -2143,7 +2179,7 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   each; on a board under 16 squares wide both take the whole width). They follow the board when it grows or shrinks.
   To change them, press **Edit placement areas** in the **Placement areas** box under **Map**: the areas show on the
   board, tinted and labelled. Drag one to move it, or a corner to resize it; they snap to the squares and are saved as
-  you go. **Reset** puts an area back where it started. **Done**, Escape, or leaving the Map section hides them
+  you go. **Reset** puts an area back where it started. **Done**, Escape, folding **Placement areas** or leaving the Map section hides them
   again. Only the GM ever sees them. Campaign downloads keep each map's areas.
 
 ### Hex maps
@@ -2176,8 +2212,8 @@ so every length keeps its meaning. On a hex map, read hexes wherever this help s
   a hex, on a corner or on a side's middle; the part eraser's Alt takes half a hex side at a time.
 - **Size** counts the hexes the board shows, one cut off at the edge counting.
 - **The hand-drawn picture** draws a pencil hex grid.
-- **dd2vtt:** an import keeps the map's hexes (the file's grid is squares); an export writes the map as squares, as
-  the format has no hexes.
+- **dd2vtt:** an import makes a map of squares, as the file's grid is; an export writes the map as squares, as the
+  format has no hexes.
 - **Lining up a picture:** **Line up the grid...** in the picture's **Fit to the grid** fits the board's hexes to the
   picture's; the guide [Use a hex map picture](#/guide/hex-map-picture) walks through it.
 
@@ -2753,6 +2789,7 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
   **Clear labels** shows all pictures again. The newest come first; **Show more** fetches the next
   ones. When nothing matches, the library says what it looked for, and **Clear search and labels** shows all pictures
   again; an empty library says so, and how to go on (an admin uploads, and in a campaign you can upload your own).
+  **Download** under a picture saves the whole picture, not the small preview, to your computer.
 - **Using a picture:** wherever you choose a picture in a campaign (an object in the Objects panel, a token's picture,
   a map's background), **Upload...** takes a file from your computer, the search field under it finds the pictures the
   campaign already has (type words of their name or folder), and **Library...** opens the library; click a picture to use

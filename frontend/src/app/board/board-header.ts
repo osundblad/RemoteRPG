@@ -19,6 +19,7 @@ import {
   NO_SIGNALS,
   Participant,
   SafetyCardKind,
+  SessionSettings,
   TableSignals,
   TokenSnap,
 } from '../core/models';
@@ -35,6 +36,7 @@ import { AboutCredits } from '../ui/about-credits';
 import { DiscordAnnounce } from './discord-announce';
 import { BoardSchedule } from '../schedule/board-schedule';
 import { BoardTime } from './game-time/board-time';
+import { PlayerRules } from './player-rules';
 import { menuItemFor } from '../ui/menu-keys';
 
 /** How the top bar's tooltip words where tokens land while Move is in hand. */
@@ -78,6 +80,7 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
     DiscordAnnounce,
     BoardSchedule,
     BoardTime,
+    PlayerRules,
   ],
   template: `
     @if (renaming()) {
@@ -159,6 +162,9 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
         </div>
       }
     </span>
+    @if (settings(); as s) {
+      <app-player-rules [settings]="s" [canChange]="isGm() && !viewAsPlayers()" [isGm]="isGm()" />
+    }
     @if (!isGm()) {
       <button
         type="button"
@@ -704,6 +710,8 @@ export class BoardHeader {
   readonly safetyCard = input(true);
   /** The campaign's in-game time, shown after the safety card while the GM keeps it. */
   readonly time = input<GameTime | null>(null);
+  /** The campaign's settings, for what players may do (see PlayerRules); null before the board has come. */
+  readonly settings = input<SessionSettings | null>(null);
   /** Raises hands, says the viewer is away, and plays the safety card. */
   protected readonly actions = inject(BoardActions);
   protected readonly safetyChoices = SAFETY_CHOICES;

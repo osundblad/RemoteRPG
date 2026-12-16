@@ -268,7 +268,7 @@ describe('the user guide', () => {
     }
     // The ways of putting up a map that the card offers.
     expect(steps[1].textContent).toContain('Upload a picture...');
-    expect(steps[1].textContent).toContain('Import dd2vtt...');
+    expect(steps[1].textContent).toContain('Import DD2VTT as a new map...');
     expect(steps[1].textContent).toContain('Library or generate...');
   });
 

@@ -35,6 +35,15 @@ describe('TurnNotice', () => {
     expect(root.textContent?.trim()).toBe('');
   });
 
+  it("says on a player's turn that the GM has paused their moves, so they know why their PC stays put", () => {
+    const { fixture, root } = setup('turn');
+    expect(root.querySelector('.paused')).toBeNull();
+
+    fixture.componentRef.setInput('paused', true);
+    fixture.detectChanges();
+    expect(root.querySelector('.paused')?.textContent?.trim()).toBe('Moving is paused by the GM');
+  });
+
   it("puts the turn in the tab's title while another tab is shown", () => {
     document.title = 'Campaign';
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);

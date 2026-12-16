@@ -69,6 +69,9 @@ public class BoardSettings {
         if (change.safetyCard() != null) {
             rules = rules.withSafetyCard(change.safetyCard());
         }
+        if (change.playersFrozen() != null) {
+            rules = rules.withPlayersFrozen(change.playersFrozen());
+        }
         session.setRules(rules);
         return BoardEvent.settingsChanged(settingsOf(session));
     }
@@ -91,6 +94,6 @@ public class BoardSettings {
         return new SessionSettings(rules.playersMoveAnyPc(), rules.playersAddTokens(), rules.playersDraw(),
                 rules.doorThickness(), rules.tokenSnap(), rules.initiative(), rules.mediumWallThickness(),
                 rules.thickWallThickness(), rules.campaignImageId(), rules.tests(), rules.distances(),
-                rules.safetyCard(), session.getTime());
+                rules.safetyCard(), session.getTime(), rules.playersFrozen());
     }
 }

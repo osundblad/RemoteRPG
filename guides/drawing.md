@@ -25,7 +25,7 @@ They are in **Draw**, in the left strip, from the left:
 3. **Draw.** Take a tool and draw on the board. The players see it too, where the fog of war lets them.
 4. **Take it back.** Ctrl+Z (Cmd+Z on a Mac) undoes what you drew last, or erase it.
 
-Players draw too once you tick **Players can draw** under **Rules**; they select and erase only the players'
+Players draw too once you tick **Players can draw** in the top bar; they select and erase only the players'
 drawings.
 
 ## Try it

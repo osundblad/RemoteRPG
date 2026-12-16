@@ -111,6 +111,7 @@ public class TokenCommands {
             imageId = cmd.imageId();
             access.requireImageOrNone(sessionId, imageId);
         } else {
+            access.requireNotFrozen(actor, sessionId);
             access.requirePlayersAddTokens(sessionId);
             room.requirePlayerTokenRoom(mapId, actor.participantId(), 1);
             type = TokenType.PC;
@@ -226,7 +227,8 @@ public class TokenCommands {
         requireCoordinate(cmd.y());
         requireRotation(cmd.rotation());
         Token token = token(mapId, cmd.tokenId());
-        if (!actor.isGm() && !access.mayMove(actor, sessionId, token)) {
+        access.requireNotFrozen(actor, sessionId);
+        if (!actor.isGm() && !access.mayPlace(actor, sessionId, token)) {
             throw Errors.forbidden("You can only move your own PC token");
         }
         double rotation = cmd.rotation() == null ? token.getRotation() : rotation(cmd.rotation());
@@ -325,6 +327,8 @@ public class TokenCommands {
         token.setImageId(cmd.imageId());
         boolean resized = size != token.getSize();
         if (resized) {
+            // A new size moves its footprint and where its vision starts, which the players may not while frozen.
+            access.requireNotFrozen(actor, sessionId);
             BoardPoint grown = TokenSize.resized(map.getGridShape(), token.getX(), token.getY(), token.getSize(), size);
             BoardPoint at = landing(snapOf(map), map, grown.x(), grown.y(), size);
             token.setX(at.x());
@@ -339,11 +343,15 @@ public class TokenCommands {
         return event;
     }
 
-    /** The GM may remove any token; a player only one they own, and only while players may add tokens. */
+    /**
+     * The GM may remove any token; a player only one they own, and only while players may add tokens and are not
+     * frozen.
+     */
     public BoardEvent removeToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RemoveTokenCommand cmd) {
         GameMap map = access.mapFor(actor, sessionId, mapId);
         Token token = token(mapId, cmd.tokenId());
         if (!actor.isGm()) {
+            access.requireNotFrozen(actor, sessionId);
             if (!access.playersAddTokens(sessionId) || !BoardAccess.controls(actor, token)) {
                 throw Errors.forbidden("You can only remove a token you own");
             }
@@ -402,7 +410,8 @@ public class TokenCommands {
                                      SetTokenLightCommand cmd) {
         access.mapFor(actor, sessionId, mapId);
         Token token = token(mapId, cmd.tokenId());
-        if (!actor.isGm() && !access.mayMove(actor, sessionId, token)) {
+        access.requireNotFrozen(actor, sessionId);
+        if (!actor.isGm() && !access.mayPlace(actor, sessionId, token)) {
             throw Errors.forbidden("You may not light this token");
         }
         Light before = token.getLight();
@@ -420,7 +429,8 @@ public class TokenCommands {
                                    SetTokenElevationCommand cmd) {
         GameMap map = access.mapFor(actor, sessionId, mapId);
         Token token = token(mapId, cmd.tokenId());
-        if (!actor.isGm() && !access.mayMove(actor, sessionId, token)) {
+        access.requireNotFrozen(actor, sessionId);
+        if (!actor.isGm() && !access.mayPlace(actor, sessionId, token)) {
             throw Errors.forbidden("You may not move this token");
         }
         int elevation = BoardValidation.elevation(cmd.elevation());
@@ -532,7 +542,8 @@ public class TokenCommands {
         Token token = tokens.findById(tokenId).filter(t -> sessionId.equals(t.getSessionId()))
                 .orElseThrow(() -> Errors.notFound("Token not found"));
         access.mapFor(actor, sessionId, token.getMapId());
-        if (!actor.isGm() && !access.mayMove(actor, sessionId, token)) {
+        access.requireNotFrozen(actor, sessionId);
+        if (!actor.isGm() && !access.mayPlace(actor, sessionId, token)) {
             throw Errors.forbidden("You may not light this token");
         }
         Light before = token.getLight();

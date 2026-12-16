@@ -164,6 +164,9 @@ export interface BoardCallbacks {
   /** A Ctrl+click (Cmd+click on a Mac) on a PC or NPC: show its hit points at its centre (canvas pixels). */
   openHitPoints(tokenId: string, x: number, y: number): void;
 
+  /** A player pressed a PC they would move but for the GM's pause of the players' moves: they are told why not. */
+  movesPaused(): void;
+
   /** The GM right-clicked an object without dragging: open its menu at {@code x}, {@code y} (canvas pixels). */
   openObjectMenu(objectId: string, x: number, y: number): void;
 
@@ -287,6 +290,8 @@ export interface RenderState {
   playersDraw: boolean;
   /** GM option: players may move all PC tokens, not just their own. */
   playersMoveAnyPc: boolean;
+  /** The GM has paused the players' moves: they move no token or object, whatever the options above say. */
+  playersFrozen: boolean;
   /** GM option: how thick (board pixels) doors are drawn as rectangles. */
   doorThickness: number;
   /** How thick medium and thick walls are drawn, in world pixels, as the campaign sets them. */

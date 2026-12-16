@@ -470,7 +470,9 @@ public class ArchiveService {
                 archive.trackExperience(), archive.statModifierStyle(), derivedValues(archive), null,
                 hitPoints == null ? null : hitPoints.hitRollsInLog(), fields(archive), null, initiative(archive),
                 archive.mediumWallThickness(), archive.thickWallThickness(), null, tests(archive),
-                distances(archive), null, resources(archive), rests(archive), archive.safetyCard()));
+                distances(archive), null, resources(archive), rests(archive), archive.safetyCard(),
+                // Not in the file: a campaign made from it starts with the players free to move.
+                null));
         session.setTime(archive.time() == null ? GameTime.DEFAULT : TimeKeeper.checked(archive.time()));
         List<HitLocationTableDto> tableList = hitLocationTables(hitPoints);
         session.setOwnerUserId(userId);

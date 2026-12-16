@@ -154,6 +154,12 @@ export interface SessionSettings {
   safetyCard?: boolean;
   /** The campaign's in-game time (missing from an older server: not kept). */
   time?: GameTime;
+  /**
+   * The GM has paused the players' moves: they change nothing on the maps (move, turn, resize, light or raise a PC,
+   * add or remove one, move an object) whatever the rules above say, which come back as they were when the GM lets
+   * them move again. Their sheets still work. Missing from an older server: not paused.
+   */
+  playersFrozen?: boolean;
 }
 
 /**

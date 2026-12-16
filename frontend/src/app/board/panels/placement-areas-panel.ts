@@ -1,18 +1,27 @@
-import { Component, computed, DestroyRef, inject, input } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, input, viewChild } from '@angular/core';
 import { MapInfo } from '../../core/models';
 import { BoardActions } from '../../pages/board/board-actions';
 import { PLACEMENT_KINDS, PLACEMENT_NAMES, PlacementKind } from '../placement-areas';
+import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
 
 /**
  * The GM's placement areas of the shown map, in the Map section: where new PCs, NPCs and objects are put. Edit
  * placement areas shows them on the board to drag and resize; Reset puts one back where the board's size puts it; Done
- * (or Escape) hides them again, as does leaving the Map section.
+ * (or Escape) hides them again, as do folding this part and leaving the Map section.
  */
 @Component({
   selector: 'app-placement-areas-panel',
+  imports: [SheetSection],
   template: `
-    <fieldset>
-      <legend>Placement areas</legend>
+    <app-sheet-section
+      role="group"
+      aria-label="Placement areas"
+      heading="Placement areas"
+      [summary]="summary()"
+      rememberAs="placement"
+      [rememberIn]="foldsKey"
+      startFolded
+    >
       @if (!actions.editingAreas()) {
         <p class="hint">
           New PCs, NPCs and objects are put in these areas at the edges of the map.
@@ -43,9 +52,12 @@ import { PLACEMENT_KINDS, PLACEMENT_NAMES, PlacementKind } from '../placement-ar
         </ul>
         <button type="button" class="done" (click)="actions.setEditingAreas(false)">Done</button>
       }
-    </fieldset>
+    </app-sheet-section>
   `,
   styles: `
+    app-sheet-section {
+      --section-gap: var(--space-sm);
+    }
     p {
       margin: 0;
     }
@@ -74,6 +86,18 @@ export class PlacementAreasPanel {
 
   /** Shows and hides the areas on the board, and resets them. */
   protected readonly actions = inject(BoardActions);
+  /** Where the Map section remembers its folded parts. */
+  protected readonly foldsKey = MAP_FOLDS_KEY;
+  private readonly section = viewChild.required(SheetSection);
+
+  /** The areas folded: being edited, all where the board's size puts them, or some moved. */
+  protected readonly summary = computed(() =>
+    this.actions.editingAreas()
+      ? 'editing'
+      : this.areas().some((area) => area.own)
+        ? 'moved'
+        : 'default',
+  );
 
   /** Each area, and whether the map has its own or uses the default. */
   protected readonly areas = computed(() => {
@@ -87,7 +111,12 @@ export class PlacementAreasPanel {
   });
 
   constructor() {
-    // The areas show only while this part of the Map section does.
+    // The areas show only while this part of the Map section does: not once it is folded, nor once the section is left.
     inject(DestroyRef).onDestroy(() => this.actions.setEditingAreas(false));
+    effect(() => {
+      if (this.section().folded() && this.actions.editingAreas()) {
+        this.actions.setEditingAreas(false);
+      }
+    });
   }
 }

@@ -1,13 +1,21 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { foldedSections, rememberFolded, SheetSection, SHEET_FOLDS_KEY } from './sheet-section';
+import {
+  foldedSections,
+  rememberFolded,
+  SheetSection,
+  SHEET_FOLDS_KEY,
+  unfoldedKey,
+} from './sheet-section';
 
 const KEY = 'rrpg.test.folded';
 
 afterEach(() => {
-  localStorage.removeItem(KEY);
-  localStorage.removeItem(SHEET_FOLDS_KEY);
+  for (const key of [KEY, SHEET_FOLDS_KEY]) {
+    localStorage.removeItem(key);
+    localStorage.removeItem(unfoldedKey(key));
+  }
 });
 
 describe('foldedSections and rememberFolded', () => {
@@ -155,5 +163,90 @@ describe('SheetSection', () => {
     expect(root.querySelector('.pcs')).not.toBeNull();
     doubleClick(pcs.querySelector('.count')!);
     expect(root.querySelector('.pcs')).toBeNull();
+  });
+});
+
+describe('SheetSection starting folded', () => {
+  @Component({
+    imports: [SheetSection],
+    template: `
+      <app-sheet-section
+        heading="Fog"
+        [summary]="summary()"
+        [rememberIn]="key"
+        rememberAs="fog"
+        [startFolded]="folded()"
+        [resetKey]="mapId()"
+      >
+        @if (warning()) {
+          <p sectionLead class="warning">Ada sees nothing</p>
+        }
+        <p class="body">Default vision</p>
+      </app-sheet-section>
+    `,
+  })
+  class Host {
+    readonly key = KEY;
+    readonly summary = signal<string | null>('off');
+    readonly folded = signal(true);
+    readonly mapId = signal('m1');
+    readonly warning = signal(false);
+  }
+
+  function setup(folded = true) {
+    const fixture = TestBed.createComponent(Host);
+    fixture.componentInstance.folded.set(folded);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const body = () => root.querySelector('.body');
+    const change = (update: (host: Host) => void) => {
+      update(fixture.componentInstance);
+      fixture.detectChanges();
+    };
+    const arrow = () => root.querySelector<HTMLButtonElement>('.fold')!;
+    return { root, body, change, arrow, fixture };
+  }
+
+  it('starts folded as told, with how it stands after its name', () => {
+    const { root, body, change } = setup();
+    expect(body()).toBeNull();
+    expect(root.querySelector('.summary')?.textContent?.trim()).toBe('off');
+    change((host) => host.summary.set(null));
+    expect(root.querySelector('.summary')).toBeNull();
+    expect(setup(false).body()).not.toBeNull();
+  });
+
+  it('does not fold or unfold as what it starts by changes, only for another map', () => {
+    const { body, change } = setup();
+    change((host) => host.folded.set(false));
+    expect(body()).toBeNull();
+    change((host) => host.mapId.set('m2'));
+    expect(body()).not.toBeNull();
+    change((host) => host.folded.set(true));
+    expect(body()).not.toBeNull();
+  });
+
+  it('remembers it unfolded by hand, which wins over starting folded', () => {
+    const first = setup();
+    first.arrow().click();
+    first.fixture.detectChanges();
+    expect(first.body()).not.toBeNull();
+    expect(foldedSections(unfoldedKey(KEY))).toEqual(['fog']);
+    expect(setup().body()).not.toBeNull();
+
+    first.arrow().click();
+    expect(foldedSections(KEY)).toEqual(['fog']);
+    expect(foldedSections(unfoldedKey(KEY))).toEqual([]);
+    expect(setup(false).body()).toBeNull();
+  });
+
+  it('shows the lead under its heading folded or not', () => {
+    const { root, change, arrow, fixture } = setup();
+    change((host) => host.warning.set(true));
+    expect(root.querySelector('.warning')?.textContent).toBe('Ada sees nothing');
+    arrow().click();
+    fixture.detectChanges();
+    expect(root.querySelector('.warning')).not.toBeNull();
+    expect(root.querySelector('.body')).not.toBeNull();
   });
 });

@@ -156,19 +156,19 @@ export class CampaignApiService {
   }
 
   /**
-   * GM: makes the map what a Universal VTT file (dd2vtt, or a zip with one) holds: its picture, size, walls and doors.
-   * They arrive over the board's connection; the answer says how much there was.
+   * GM: a new map, hidden from the players and named after the file, made of a Universal VTT file (dd2vtt, or a zip
+   * with one): its picture, size, walls and doors; all or nothing. They arrive over the board's connection; the answer
+   * has the new map's id and says how much there was.
    */
-  importVtt(
+  importVttAsNewMap(
     sessionId: string,
-    mapId: string,
     file: File,
-    options: VttImportOptions & { undoId?: string },
-  ): Observable<VttImported> {
+    options: VttImportOptions,
+  ): Observable<{ mapId: string; imported: VttImported }> {
     const body = new FormData();
     body.append('file', file);
-    return this.http.post<VttImported>(
-      `/api/sessions/${sessionId}/maps/${mapId}/vtt/import`,
+    return this.http.post<{ mapId: string; imported: VttImported }>(
+      `/api/sessions/${sessionId}/maps/vtt/import`,
       body,
       { params: { ...options } },
     );

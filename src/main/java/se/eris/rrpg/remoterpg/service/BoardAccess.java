@@ -1,7 +1,9 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.springframework.stereotype.Component;
+import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -51,15 +53,33 @@ public class BoardAccess {
         return mapFor(actor, sessionId, mapId);
     }
 
-    /** A player may move a PC token they own, or any PC token when the GM enabled that option. */
-    boolean mayMove(ParticipantPrincipal actor, UUID sessionId, Token token) {
+    /** Why a player is refused anything on the maps while the GM has frozen the players. */
+    static final String FROZEN = "The game master has paused the players' moves";
+
+    /**
+     * Whether a player may change where a token stands and what it sees: move or turn it, raise or lower it, resize it,
+     * or light it. A PC token they own, or any PC token when the GM enabled that option; none while the players are
+     * frozen ({@link #requireNotFrozen}, which callers check first to say why).
+     */
+    boolean mayPlace(ParticipantPrincipal actor, UUID sessionId, Token token) {
         if (token.getType() != TokenType.PC) {
             return false;
         }
-        if (controls(actor, token)) {
-            return true;
+        CampaignRules rules = sessions.findById(sessionId).map(GameSession::getRules).orElse(null);
+        if (rules == null || rules.playersFrozen()) {
+            return false;
         }
-        return sessions.findById(sessionId).map(s -> s.getRules().playersMoveAnyPc()).orElse(false);
+        return controls(actor, token) || rules.playersMoveAnyPc();
+    }
+
+    /**
+     * Refuses a player anything on the maps while the GM has frozen the players: moving, turning, resizing, lighting
+     * or raising a PC, adding or removing one, moving an object. Their sheets still work.
+     */
+    void requireNotFrozen(ParticipantPrincipal actor, UUID sessionId) {
+        if (!actor.isGm() && sessions.findById(sessionId).map(s -> s.getRules().playersFrozen()).orElse(false)) {
+            throw Errors.forbidden(FROZEN);
+        }
     }
 
     /** Whether the participant controls a token of this type and owner: a PC token of theirs. */

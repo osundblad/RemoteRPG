@@ -155,67 +155,75 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
             (cleared)="actions.clearTokenPicture(t.id)"
             (colorChange)="actions.setTokenColor(t.id, $event)"
           />
-          <div
-            class="field"
-            title="How many squares across it is. It grows to the right and down, keeping its top left corner."
-          >
-            <span
-              >Size ({{ cells() }})
-              @if (lengthText(sizeOf(t), actions.square()); as length) {
-                <span class="length">· {{ length }}</span>
-              }
-            </span>
-            <app-segmented-control
-              label="Token size"
-              [options]="sizeChoices()"
-              [value]="sizeOf(t)"
-              (picked)="actions.setTokenSize(t.id, $event)"
-            />
-          </div>
-          <!-- The GM may type any height; players only where the map gives room. -->
-          @if (isGm() || !keepsOnTheGround(actions.elevationRange())) {
-            <div class="elevation">
-              <label class="field" [title]="elevationTitle()">
-                <span
-                  >Above the ground ({{ cells() }})
-                  @if (elevationLength(t); as length) {
-                    <span class="length">· {{ length }}</span>
-                  }
-                </span>
-                <input
-                  type="number"
-                  name="elevation"
-                  step="1"
-                  [min]="elevationLimits(t).min"
-                  [max]="elevationLimits(t).max"
-                  [value]="elevationOf(t)"
-                  (change)="onElevation($event)"
-                />
-              </label>
-              @if (elevationOf(t) !== 0) {
-                <button
-                  type="button"
-                  class="icon"
-                  aria-label="Back to the ground"
-                  title="Back to the ground"
-                  (click)="actions.setTokenElevation(t.id, 0)"
-                >
-                  <app-icon name="land" [size]="14" />
-                </button>
-              }
+          <!-- Where it stands and what it sees: not while the GM has paused the players' moves. -->
+          <fieldset class="placement" [disabled]="paused()">
+            @if (paused()) {
+              <p class="hint">
+                The GM has paused the players' moves: size, height and light wait until then.
+              </p>
+            }
+            <div
+              class="field"
+              title="How many squares across it is. It grows to the right and down, keeping its top left corner."
+            >
+              <span
+                >Size ({{ cells() }})
+                @if (lengthText(sizeOf(t), actions.square()); as length) {
+                  <span class="length">· {{ length }}</span>
+                }
+              </span>
+              <app-segmented-control
+                label="Token size"
+                [options]="sizeChoices()"
+                [value]="sizeOf(t)"
+                (picked)="actions.setTokenSize(t.id, $event)"
+              />
             </div>
-          }
-          @if (dark()) {
-            <app-light-fields
-              label="Carries a light"
-              title="Lights what is around it on dark maps"
-              [light]="t.light ?? null"
-              [square]="actions.square()"
-              [hexes]="cells() === 'hexes'"
-              [burns]="isGm() && timeKept()"
-              (lightChange)="actions.setTokenLight(t.id, $event)"
-            />
-          }
+            <!-- The GM may type any height; players only where the map gives room. -->
+            @if (isGm() || !keepsOnTheGround(actions.elevationRange())) {
+              <div class="elevation">
+                <label class="field" [title]="elevationTitle()">
+                  <span
+                    >Above the ground ({{ cells() }})
+                    @if (elevationLength(t); as length) {
+                      <span class="length">· {{ length }}</span>
+                    }
+                  </span>
+                  <input
+                    type="number"
+                    name="elevation"
+                    step="1"
+                    [min]="elevationLimits(t).min"
+                    [max]="elevationLimits(t).max"
+                    [value]="elevationOf(t)"
+                    (change)="onElevation($event)"
+                  />
+                </label>
+                @if (elevationOf(t) !== 0) {
+                  <button
+                    type="button"
+                    class="icon"
+                    aria-label="Back to the ground"
+                    title="Back to the ground"
+                    (click)="actions.setTokenElevation(t.id, 0)"
+                  >
+                    <app-icon name="land" [size]="14" />
+                  </button>
+                }
+              </div>
+            }
+            @if (dark()) {
+              <app-light-fields
+                label="Carries a light"
+                title="Lights what is around it on dark maps"
+                [light]="t.light ?? null"
+                [square]="actions.square()"
+                [hexes]="cells() === 'hexes'"
+                [burns]="isGm() && timeKept()"
+                (lightChange)="actions.setTokenLight(t.id, $event)"
+              />
+            }
+          </fieldset>
           @if (isGm() && t.type === 'PC') {
             @if (fogEnabled()) {
               <label class="field">
@@ -285,6 +293,10 @@ import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
     .length {
       white-space: nowrap;
     }
+    /* Only groups what a pause holds back: no frame of its own. */
+    .placement {
+      display: contents;
+    }
     .elevation {
       display: flex;
       align-items: flex-end;
@@ -315,6 +327,8 @@ export class SelectedTokenPanel {
   readonly showDescription = input(true);
   /** Whether the editor may be opened from the card: the GM's tokens and a player's own PCs. */
   readonly canEdit = input(false);
+  /** A player whose moves the GM has paused: the token's size, height and light cannot be changed meanwhile. */
+  readonly paused = input(false);
   /** The pencil on the card, or a double-click or F2 on its name: open the editor. */
   readonly editRequested = output<void>();
   /** Done, or Escape in the editor: back to the name and description. */

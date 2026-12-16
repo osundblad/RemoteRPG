@@ -50,10 +50,13 @@ type PopoverElement = HTMLElement & { showPopover?: () => void; hidePopover?: ()
     <button
       #trigger
       type="button"
-      class="small menu-trigger"
+      class="menu-trigger"
+      [class.small]="!iconOnly()"
+      [class.icon]="iconOnly()"
       aria-haspopup="menu"
       [attr.aria-expanded]="open()"
       [attr.aria-controls]="panelId"
+      [attr.aria-label]="iconOnly() ? label() : null"
       [attr.title]="title()"
       (click)="toggle()"
       (keydown.arrowdown)="$event.preventDefault(); show()"
@@ -61,8 +64,10 @@ type PopoverElement = HTMLElement & { showPopover?: () => void; hidePopover?: ()
       @if (icon(); as name) {
         <app-icon [name]="name" [size]="16" />
       }
-      {{ label() }}
-      <app-icon class="menu-chevron" name="chevron-down" [size]="14" />
+      @if (!iconOnly()) {
+        {{ label() }}
+        <app-icon class="menu-chevron" name="chevron-down" [size]="14" />
+      }
     </button>
     <div
       #panel
@@ -89,6 +94,12 @@ type PopoverElement = HTMLElement & { showPopover?: () => void; hidePopover?: ()
       display: inline-flex;
       align-items: center;
       gap: var(--space-xs);
+    }
+    /* Only an icon, as the other small buttons of a bar (a map tab's eye and trash): no box of its own. */
+    app-menu .menu-trigger.icon {
+      border: none;
+      background: none;
+      color: inherit;
     }
     app-menu .menu-chevron {
       opacity: 0.8;
@@ -154,6 +165,11 @@ export class Menu {
   readonly icon = input<IconName | null>(null);
   /** The button's tooltip. */
   readonly title = input<string | null>(null);
+  /**
+   * A button with only the icon, for a bar that has no room for words (the map tabs' +): the label is then its
+   * accessible name, and the tooltip should say it too.
+   */
+  readonly iconOnly = input(false);
   /** Which edge of the button the list lines up with: its right (the default, for a button at a bar's end) or left. */
   readonly align = input<'start' | 'end'>('end');
 

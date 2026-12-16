@@ -9,6 +9,7 @@ import { ConfirmDialog } from '../confirm-dialog';
 import { brightness } from '../geometry';
 import { InfoTip } from '../../ui/info-tip';
 import { checkedOf } from '../../ui/dom-events';
+import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
 
 /** What a dark map looks like where nothing lights it, until the GM chooses (as the server's default). */
 const DEFAULT_AMBIENT_LIGHT = '#1c1e2c';
@@ -18,18 +19,40 @@ const DEFAULT_AMBIENT_SIGHT = 25;
 const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '#8c8478'];
 
 /**
- * GM: the options of the shown map in the Map panel: fog of war (with its default vision, the PCs that see nothing
- * and the reset of what the players explored), whether it is dark, turns and PC/NPC states.
- * Each map has its own; what applies to the whole campaign is under Rules.
+ * GM: how the shown map is seen, in the Map section after its background: fog of war (with its default vision, the PCs
+ * that see nothing and the reset of what the players explored) and whether it is dark. Each folds, and starts open
+ * while it is on, as these are what a GM changes during play. Each map has its own; what players may do in the whole
+ * campaign is in the top bar (see PlayerRules).
  */
 @Component({
   selector: 'app-map-rules-panel',
-  imports: [ColorPicker, ConfirmDialog, InfoTip],
+  imports: [ColorPicker, ConfirmDialog, InfoTip, SheetSection],
   template: `
     @let m = map();
-    <fieldset>
-      <legend>Fog of war</legend>
-      <label class="field check">
+    <app-sheet-section
+      role="group"
+      aria-label="Fog of war"
+      heading="Fog of war"
+      [summary]="fogSummary()"
+      rememberAs="fog"
+      [rememberIn]="foldsKey"
+      [startFolded]="!m.fogEnabled"
+      [resetKey]="m.id"
+    >
+      <!-- Folded or not, as nothing else on the board says why a player sees nothing. -->
+      @if (m.fogEnabled && pcsWithoutVision().length) {
+        <div sectionLead class="blind">
+          <p class="hint" role="status">
+            {{ blindNames() }} {{ pcsWithoutVision().length === 1 ? 'sees' : 'see' }} nothing:
+            vision is off.
+          </p>
+          <button type="button" class="small" (click)="actions.activateVision(blindIds())">
+            Activate all ({{ m.defaultVisionRadius }} squares)
+          </button>
+        </div>
+      }
+      <!-- On the heading's line, to switch without unfolding: the one fog setting a GM changes in play. -->
+      <label sectionActions class="switch">
         <input
           type="checkbox"
           aria-label="Fog of war"
@@ -38,7 +61,7 @@ const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '
           (change)="changeFog({ fogEnabled: checkedOf($event) })"
         />
         <span
-          >Enable
+          >On
           <app-info-tip
             tipId="fog-info"
             label="About fog of war"
@@ -87,15 +110,6 @@ const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '
         />
       </label>
       @if (m.fogEnabled) {
-        @if (pcsWithoutVision().length) {
-          <p class="hint" role="status">
-            {{ blindNames() }} {{ pcsWithoutVision().length === 1 ? 'sees' : 'see' }} nothing:
-            vision is off.
-          </p>
-          <button type="button" class="small" (click)="actions.activateVision(blindIds())">
-            Activate all ({{ m.defaultVisionRadius }} squares)
-          </button>
-        }
         <button
           type="button"
           class="small"
@@ -105,18 +119,18 @@ const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '
           Reset explored areas...
         </button>
       }
-    </fieldset>
-    <app-confirm-dialog
-      [open]="confirmingReset()"
-      heading="Reset explored areas?"
-      message="The players forget everything they have explored on this map. This cannot be undone."
-      confirmLabel="Reset"
-      (confirmed)="confirmingReset.set(false); actions.resetExploration()"
-      (cancelled)="confirmingReset.set(false)"
-    />
-    <fieldset>
-      <legend>Light</legend>
-      <label class="field check">
+    </app-sheet-section>
+    <app-sheet-section
+      role="group"
+      aria-label="Light"
+      heading="Light"
+      rememberAs="light"
+      [rememberIn]="foldsKey"
+      [startFolded]="!m.dark"
+      [resetKey]="m.id"
+    >
+      <!-- On the heading's line, as night falls during play. -->
+      <label sectionActions class="switch">
         <input
           type="checkbox"
           aria-label="Dark map"
@@ -133,7 +147,12 @@ const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '
             (click)="$event.preventDefault()"
         /></span>
       </label>
-      @if (m.dark) {
+      @if (!m.dark) {
+        <p class="hint">
+          Everything on the map is lit. On a dark map the PCs see by objects that give light, lights
+          carried and dark sight.
+        </p>
+      } @else {
         <label class="field" title="What the map looks like where nothing lights it"
           >Ambient light
           <app-color-picker
@@ -183,65 +202,15 @@ const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '
           /></span>
         </label>
       }
-    </fieldset>
-    <fieldset>
-      <legend>Turns</legend>
-      <label class="field check">
-        <input
-          type="checkbox"
-          aria-label="Track turns"
-          aria-describedby="turns-info"
-          [checked]="m.turnsEnabled"
-          (change)="actions.setTurnsEnabled(checkedOf($event))"
-        />
-        <span
-          >Track turns
-          <app-info-tip
-            tipId="turns-info"
-            label="About turns"
-            text="Counts the turns on this map and marks the PCs and NPCs that have acted. New turn clears the marks. Turning it on starts at Turn 1."
-            (click)="$event.preventDefault()"
-        /></span>
-      </label>
-    </fieldset>
-    <fieldset>
-      <legend>States</legend>
-      <label class="field check">
-        <input
-          type="checkbox"
-          aria-label="Track states"
-          aria-describedby="states-rule-info"
-          [checked]="m.statesEnabled"
-          (change)="actions.setStatesEnabled(checkedOf($event))"
-        />
-        <span
-          >Track states
-          <app-info-tip
-            tipId="states-rule-info"
-            label="About states"
-            text="Shows the PCs' and NPCs' states (stunned, prone, ...) on this map. Shift+click a PC or NPC to set them. The list of states is edited on the Campaign page."
-            (click)="$event.preventDefault()"
-        /></span>
-      </label>
-      <label class="field check">
-        <input
-          type="checkbox"
-          aria-label="Turns left for the GM only"
-          aria-describedby="state-turns-info"
-          [checked]="m.stateTurnsGmOnly"
-          [disabled]="!m.statesEnabled"
-          (change)="actions.setStateTurnsGmOnly(checkedOf($event))"
-        />
-        <span
-          >Turns left for the GM only
-          <app-info-tip
-            tipId="state-turns-info"
-            label="About turns left"
-            text="The players see which states their PCs and NPCs are in, but not how many turns they have left."
-            (click)="$event.preventDefault()"
-        /></span>
-      </label>
-    </fieldset>
+    </app-sheet-section>
+    <app-confirm-dialog
+      [open]="confirmingReset()"
+      heading="Reset explored areas?"
+      message="The players forget everything they have explored on this map. This cannot be undone."
+      confirmLabel="Reset"
+      (confirmed)="confirmingReset.set(false); actions.resetExploration()"
+      (cancelled)="confirmingReset.set(false)"
+    />
   `,
   styles: `
     :host {
@@ -250,12 +219,43 @@ const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '
       gap: var(--space-sm);
     }
 
-    fieldset {
-      margin-top: 0.2rem;
+    app-sheet-section {
+      --section-gap: var(--space-sm);
+    }
+    /* The dialogs open over the page: no room of their own between the parts while closed. */
+    app-confirm-dialog {
+      display: contents;
     }
 
-    fieldset > button {
+    app-sheet-section button,
+    .blind button {
       align-self: flex-start;
+    }
+
+    /* A part's box on its heading's line, at the end of it: on, or dark. */
+    .switch {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2xs);
+      margin-left: auto;
+      font-size: var(--text-sm);
+      cursor: pointer;
+    }
+
+    .hint {
+      margin: 0;
+    }
+
+    /* The PCs who see nothing, under Fog of war's heading whether it is folded or not. */
+    .blind {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+      margin-bottom: var(--space-xs);
+    }
+
+    .blind p {
+      margin: 0;
     }
   `,
 })
@@ -264,6 +264,8 @@ export class MapRulesPanel {
   readonly pcsWithoutVision = input<readonly Token[]>([]);
   /** Changes the map's options, activates the vision of PCs and forgets what was explored (asked first). */
   protected readonly actions = inject(BoardActions);
+  /** Where the Map section remembers its folded parts. */
+  protected readonly foldsKey = MAP_FOLDS_KEY;
   /** Whether the shown map has hexes, which lengths are counted in. */
   protected readonly hexes = computed(() => isHexes(this.actions.gridShape()));
   protected readonly lengthText = lengthText;
@@ -279,6 +281,12 @@ export class MapRulesPanel {
 
   /** The map being shown, whose options these are. */
   readonly map = input.required<MapInfo>();
+
+  /** Beside fog of war's box on its heading's line: whether it updates by itself. */
+  protected readonly fogSummary = computed(() => {
+    const map = this.map();
+    return map.fogEnabled && map.autoRecalculateFog ? 'auto update' : null;
+  });
 
   protected readonly maxVision = MAX_VISION_RADIUS;
   protected readonly defaultAmbient = DEFAULT_AMBIENT_LIGHT;

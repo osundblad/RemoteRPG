@@ -97,6 +97,18 @@ describe('ObjectLayer', () => {
     expect(drawn(asGm.objects, 'table').eventMode).toBe('none');
   });
 
+  it('lets players move no object while the GM has paused their moves, and the GM every one', () => {
+    const crate = mapObject({ id: 'crate', playersCanMove: true });
+    const asPlayer = layer({ isGm: false, canMoveAnyToken: false, playersFrozen: true });
+    asPlayer.objects.sync(renderState({ objects: [crate], isGm: false }), null, null, null);
+    expect(drawn(asPlayer.objects, 'crate').eventMode).toBe('none');
+    expect(asPlayer.objects.turnable('crate')!.movable).toBe(false);
+
+    asPlayer.board.viewer.playersFrozen = false;
+    asPlayer.objects.applyAllInteractivity();
+    expect(drawn(asPlayer.objects, 'crate').eventMode).toBe('static');
+  });
+
   it('lets nobody move or turn a locked object, though the GM can still press it', () => {
     const crate = mapObject({ id: 'crate', playersCanMove: true, locked: true });
     const asPlayer = layer({ isGm: false, canMoveAnyToken: false });

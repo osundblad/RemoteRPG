@@ -195,6 +195,18 @@ const SEARCH_DELAY = 250;
               <span class="tag">{{ label.name }}</span>
             }
           </div>
+          <!-- Browsing only: while choosing a picture for a campaign, a click on it is the choice. -->
+          @if (!pick()) {
+            <a
+              class="download"
+              [href]="downloadUrl(image)"
+              [download]="image.name"
+              [attr.aria-label]="'Download ' + image.name"
+              [title]="'Download ' + image.name"
+            >
+              <app-icon name="export" [size]="16" /> Download
+            </a>
+          }
         </li>
       } @empty {
         <!-- Still loading; then nothing passes the filter, or there is nothing at all: each says how to go on. -->
@@ -257,6 +269,14 @@ const SEARCH_DELAY = 250;
       gap: 0.35rem;
       align-items: center;
     }
+    .download {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      align-self: flex-start;
+      color: var(--accent);
+      font-size: var(--text-sm);
+    }
     .admin {
       display: flex;
       flex-wrap: wrap;
@@ -293,7 +313,7 @@ const SEARCH_DELAY = 250;
       aspect-ratio: 1;
       object-fit: contain;
       padding: 0;
-      background: var(--inset);
+      background: repeating-conic-gradient(#9a9a9a 0 25%, #d6d6d6 0 50%) 0 0 / 12px 12px;
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
     }
@@ -328,7 +348,7 @@ const SEARCH_DELAY = 250;
       width: 6rem;
       aspect-ratio: 1;
       object-fit: contain;
-      background: var(--inset);
+      background: repeating-conic-gradient(#9a9a9a 0 25%, #d6d6d6 0 50%) 0 0 / 12px 12px;
       border-radius: var(--radius-sm);
     }
     .editor-fields {
@@ -448,6 +468,11 @@ export class LibraryBrowser {
 
   protected thumbnail(image: LibraryImage): string {
     return this.libraryApi.libraryImageUrl(image.id, 256);
+  }
+
+  /** The original library image, rather than the smaller preview, for downloading. */
+  protected downloadUrl(image: LibraryImage): string {
+    return this.libraryApi.libraryImageUrl(image.id);
   }
 
   /** Selects a picture for the tools, or lets go of it when it is the one selected. */

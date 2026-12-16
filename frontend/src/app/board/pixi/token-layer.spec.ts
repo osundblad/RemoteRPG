@@ -275,6 +275,30 @@ describe('TokenLayer', () => {
     expect(anyPc.tokens.canDrag(orc)).toBe(false); // NPCs stay the GM's
   });
 
+  it('lets a player move no PC while the GM has paused their moves, but still press their own, which stays put', () => {
+    const otherPc = token({ id: 'bob', type: 'PC', ownerParticipantId: 'p2' });
+    const paused = layer({
+      isGm: false,
+      canMoveAnyToken: false,
+      myParticipantId: 'p1',
+      playersFrozen: true,
+    });
+    expect(paused.tokens.canDrag(alice)).toBe(false);
+    expect(paused.tokens.pausedFor(alice)).toBe(true);
+    expect(paused.tokens.pausedFor(otherPc)).toBe(false); // never theirs to move
+    expect(paused.tokens.pausedFor(orc)).toBe(false);
+
+    paused.tokens.sync(renderState({ tokens: [orc, alice] }), null, null);
+    expect(paused.tokens.views.get('alice')!.container.eventMode).toBe('static');
+    expect(paused.tokens.views.get('alice')!.container.cursor).toBe('not-allowed');
+    expect(paused.tokens.views.get('orc')!.container.cursor).toBe('default');
+
+    // With every PC allowed, the others' PCs are theirs to press too; the GM is never paused.
+    paused.board.viewer.playersMoveAnyPc = true;
+    expect(paused.tokens.pausedFor(otherPc)).toBe(true);
+    expect(layer({ playersFrozen: true }).tokens.canDrag(orc)).toBe(true);
+  });
+
   it('takes the pointer only with the select tool, showing whether a token may be grabbed or turned', () => {
     const { tokens, board } = layer({ isGm: false, canMoveAnyToken: false, myParticipantId: 'p1' });
     tokens.sync(renderState({ tokens: [orc, alice] }), null, null);

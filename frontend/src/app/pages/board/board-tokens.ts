@@ -36,6 +36,7 @@ import { numberNames, ToName, withoutNumber } from '../../core/number-names';
 import { expandRange, isRange } from '../../core/range-names';
 import { isHexes } from '../../core/hexes';
 import { mayRemoveToken } from '../../core/token-rules';
+import { playersMayAdd } from '../../core/player-rules';
 import { uploadFailure } from '../../core/upload-failure';
 import { NoticeService } from '../../ui/notices';
 import { mapOfMove } from './board-commands';
@@ -117,21 +118,21 @@ export class BoardTokens {
 
   /** Whether the viewer may remove the token, as its row's trash button does (see {@link mayRemoveToken}). */
   mayRemoveToken(token: Token): boolean {
-    return mayRemoveToken(
-      token,
-      this.store.viewer(),
-      this.store.board()?.settings.playersAddTokens ?? false,
-    );
+    return mayRemoveToken(token, this.store.viewer(), playersMayAdd(this.store.board()?.settings));
   }
 
-  /** Whoever may drag a token may turn it: the GM, and players their own PCs, or every PC when the GM allows it. */
+  /**
+   * Whoever may drag a token may turn it: the GM, and players their own PCs, or every PC when the GM allows it, but
+   * none while the GM has paused their moves.
+   */
   mayMoveToken(token: Token): boolean {
     const me = this.store.viewer();
+    const settings = this.store.board()?.settings;
     return (
       me?.role === 'GM' ||
       (token.type === 'PC' &&
-        (!!this.store.board()?.settings.playersMoveAnyPc ||
-          token.ownerParticipantId === me?.participantId))
+        !settings?.playersFrozen &&
+        (!!settings?.playersMoveAnyPc || token.ownerParticipantId === me?.participantId))
     );
   }
 

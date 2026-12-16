@@ -1,35 +1,54 @@
+import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { MapExportOptions } from '../../core/models';
 import { setupBoardCommands as setup } from '../../../testing/board-commands';
+import { NoticeService } from '../../ui/notices';
 
 describe('BoardMapFiles', () => {
-  it('imports a Universal VTT file, and says why when it cannot', async () => {
-    const { mapFiles, store } = setup();
-    const importVtt = vi.fn();
-    Object.assign(store, { importVtt });
-    const file = new File(['{}'], 'cave.dd2vtt');
-    const options = {
-      obstacles: true,
-      keepWalls: false,
-      color: '#000000',
-      lights: true,
-      keepLights: false,
-      keepFloors: true,
-    };
-    const done = { walls: 1, obstacles: 0, doors: 0, windows: 0, lights: 0, lightsLeftOut: 0 };
+  describe('importing a map file as a new map', () => {
+    const done = { walls: 3, obstacles: 1, doors: 1, windows: 0, lights: 0, lightsLeftOut: 0 };
+    const options = { obstacles: true, color: '#000000', lights: true };
 
-    importVtt.mockResolvedValueOnce(done);
-    expect(await mapFiles.importVtt('m1', file, options)).toEqual(done);
-    expect(importVtt).toHaveBeenCalledWith('m1', file, options);
+    it('says what a Universal VTT file held, and why when it could not be used', async () => {
+      const { mapFiles, store } = setup();
+      const importVttAsNewMap = vi.fn();
+      Object.assign(store, { importVttAsNewMap });
+      const notices = TestBed.inject(NoticeService);
+      const file = new File(['{}'], 'cave.dd2vtt');
 
-    // Without floors on the map there is nothing to remove, or to undo.
-    importVtt.mockResolvedValueOnce(done);
-    await mapFiles.importVtt('m1', file, { ...options, keepFloors: false });
-    expect(importVtt).toHaveBeenLastCalledWith('m1', file, { ...options, keepFloors: false });
+      importVttAsNewMap.mockResolvedValueOnce(done);
+      await mapFiles.importVttAsNewMap(file, options);
+      expect(importVttAsNewMap).toHaveBeenCalledWith(file, options);
+      expect(notices.notices().at(-1)?.text).toContain('3 walls');
 
-    importVtt.mockRejectedValueOnce(new Error('The file holds no picture'));
-    expect(await mapFiles.importVtt('m1', file, options)).toBeNull();
-    expect(store.latestError()?.text).toBe('Could not upload the map: The file holds no picture');
+      importVttAsNewMap.mockRejectedValueOnce(new Error('The file holds no picture'));
+      await mapFiles.importVttAsNewMap(file, options);
+      expect(store.latestError()?.text).toBe('Could not upload the map: The file holds no picture');
+      expect(mapFiles.importing()).toBe(false);
+    });
+
+    it('takes one file at a time, of either kind, so pressing again makes no second map', async () => {
+      const { mapFiles, store } = setup();
+      let finish = (_: unknown) => undefined as void;
+      const importVttAsNewMap = vi.fn(() => new Promise((resolve) => (finish = resolve)));
+      const importMap = vi.fn(async () => undefined);
+      Object.assign(store, { importVttAsNewMap, importMap });
+      const notices = TestBed.inject(NoticeService);
+      const file = new File(['{}'], 'cave.dd2vtt');
+
+      const first = mapFiles.importVttAsNewMap(file, options);
+      expect(mapFiles.importing()).toBe(true);
+      await mapFiles.importVttAsNewMap(file, options);
+      expect(await mapFiles.importMap(new File(['x'], 'Cellar.rrpgmap.zip'))).toBe(false);
+      expect(importVttAsNewMap).toHaveBeenCalledTimes(1);
+      expect(importMap).not.toHaveBeenCalled();
+      expect(notices.notices().at(-1)?.text).toContain('still being imported');
+
+      finish(done);
+      await first;
+      expect(mapFiles.importing()).toBe(false);
+      expect(await mapFiles.importMap(new File(['x'], 'Cellar.rrpgmap.zip'))).toBe(true);
+    });
   });
 
   describe("the map's picture, with Undo", () => {

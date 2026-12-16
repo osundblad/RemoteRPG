@@ -64,6 +64,20 @@ const field = (el: HTMLElement, label: string) => {
 describe('SelectedTokenPanel', () => {
   beforeEach(() => provideBoardActions());
 
+  it("holds back the size, height and light while the GM has paused the players' moves, not the name", () => {
+    const { fixture, el } = setup({ ...dormantPc, ownerParticipantId: alice.id }, false);
+    const placement = () => el.querySelector<HTMLFieldSetElement>('fieldset.placement')!;
+    expect(placement().disabled).toBe(false);
+    expect(el.querySelector('.placement .hint')).toBeNull();
+
+    fixture.componentRef.setInput('paused', true);
+    fixture.detectChanges();
+    expect(placement().disabled).toBe(true);
+    expect(el.querySelector('.placement .hint')?.textContent).toContain('paused');
+    expect(placement().querySelector('app-segmented-control')).not.toBeNull(); // the size is in it
+    expect(field(el, 'Name').closest('fieldset.placement')).toBeNull();
+  });
+
   it('shows only the formatted description until the editor is opened', () => {
     const { el } = setup({ ...npc, description: 'Guards the **gate**' }, true, true, false);
     expect(el.querySelector('legend')?.textContent?.trim()).toBe('Goblin (NPC)');

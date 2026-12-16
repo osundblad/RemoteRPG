@@ -17,6 +17,9 @@ const TURN_TITLE = 'Your turn';
     @if (kind() === 'turn') {
       <div class="board-notice floating turn" role="status">
         <span><strong>Your turn</strong>{{ name() ? ': ' + name() : '' }}</span>
+        @if (paused()) {
+          <span class="paused">Moving is paused by the GM</span>
+        }
         <button
           type="button"
           class="small primary"
@@ -37,6 +40,10 @@ const TURN_TITLE = 'Your turn';
     .turn {
       border: 2px solid #ffc83d;
     }
+    .paused {
+      color: var(--warning);
+      font-size: var(--text-sm);
+    }
     .next {
       padding: var(--space-xs) var(--space-md);
       font-size: var(--text-sm);
@@ -51,6 +58,8 @@ export class TurnNotice {
   readonly kind = input<TurnNoticeKind | null>(null);
   /** The PC(s) whose turn it is, or comes. */
   readonly name = input('');
+  /** The GM has paused the players' moves: said on their turn, so they do not wonder why their PC stays put. */
+  readonly paused = input(false);
   readonly endTurn = output();
 
   protected readonly hidden = signal(typeof document !== 'undefined' && document.hidden);

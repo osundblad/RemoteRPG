@@ -146,29 +146,22 @@ describe('CampaignApiService', () => {
     expect((request.body as FormData).get('file')).toBe(file);
   });
 
-  it('imports a Universal VTT file onto a map, as the GM chose', () => {
+  it('imports a Universal VTT file as a new map, as the GM chose', () => {
     const { api, http } = setup();
     const file = new File(['{}'], 'cave.dd2vtt');
 
     api
-      .importVtt('s1', 'm1', file, {
-        obstacles: false,
-        keepWalls: true,
-        color: '#112233',
-        lights: true,
-        keepLights: false,
-        keepFloors: false,
-        undoId: 'u1',
-      })
+      .importVttAsNewMap('s1', file, { obstacles: false, color: '#112233', lights: true })
       .subscribe();
 
-    const { request } = http.expectOne((r) => r.url === '/api/sessions/s1/maps/m1/vtt/import');
+    const { request } = http.expectOne((r) => r.url === '/api/sessions/s1/maps/vtt/import');
     expect(request.method).toBe('POST');
-    expect(
-      ['obstacles', 'keepWalls', 'color', 'lights', 'keepLights', 'keepFloors', 'undoId'].map(
-        (key) => request.params.get(key),
-      ),
-    ).toEqual([false, true, '#112233', true, false, false, 'u1'].map(String));
+    expect(request.params.keys()).toEqual(['obstacles', 'color', 'lights']);
+    expect(['obstacles', 'color', 'lights'].map((key) => request.params.get(key))).toEqual([
+      'false',
+      '#112233',
+      'true',
+    ]);
     expect((request.body as FormData).get('file')).toBe(file);
   });
 

@@ -139,22 +139,17 @@ describe('MapCommands', () => {
     expect(api.setMapImage).toHaveBeenCalledWith('s1', 'm2', 'img-1', 700, 700, undefined);
   });
 
-  it('imports a Universal VTT file on the map it was chosen for', async () => {
+  it('makes a new map of a Universal VTT file, and shows it', async () => {
     const done = { walls: 1, obstacles: 2, doors: 3, windows: 0, lights: 4, lightsLeftOut: 0 };
-    const api = { importVtt: vi.fn(() => of(done)) };
+    const api = { importVttAsNewMap: vi.fn(() => of({ mapId: 'm3', imported: done })) };
     await boardSession({ api });
+    const openMap = vi.spyOn(TestBed.inject(BoardStore), 'openMap');
     const file = new File(['{}'], 'cave.dd2vtt');
-    const options = {
-      obstacles: true,
-      keepWalls: false,
-      color: '#000000',
-      lights: true,
-      keepLights: false,
-      keepFloors: true,
-    };
+    const options = { obstacles: true, color: '#000000', lights: false };
 
-    expect(await TestBed.inject(MapCommands).importVtt('m2', file, options)).toEqual(done);
-    expect(api.importVtt).toHaveBeenCalledWith('s1', 'm2', file, options);
+    expect(await TestBed.inject(MapCommands).importVttAsNewMap(file, options)).toEqual(done);
+    expect(api.importVttAsNewMap).toHaveBeenCalledWith('s1', file, options);
+    expect(openMap).toHaveBeenCalledWith('m3');
   });
 
   it('exports a map, and shows the one imported', async () => {
