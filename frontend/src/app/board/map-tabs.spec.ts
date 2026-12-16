@@ -128,6 +128,10 @@ describe('MapTabs', () => {
     fixture.componentInstance.removeRequested.subscribe((m) => removed.push(m.id));
 
     root.querySelector<HTMLButtonElement>('button.add')!.click();
+    fixture.detectChanges();
+    [...root.querySelectorAll<HTMLButtonElement>('.add-menu button')]
+      .find((button) => button.textContent?.trim() === 'Blank map')!
+      .click();
     expect(added).toBe(1);
 
     root.querySelectorAll<HTMLButtonElement>('button.trash')[1].click();

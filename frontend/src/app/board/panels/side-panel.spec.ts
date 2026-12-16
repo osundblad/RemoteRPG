@@ -781,24 +781,6 @@ describe('SidePanel getting-started actions', () => {
     expect(shownTitle(root)).toBe(section_Map);
   });
 
-  it('shows the Map section with the question how to import a dd2vtt, once', () => {
-    const { fixture, root } = setup('GM');
-    fixture.componentRef.setInput('map', { id: 'm1', name: 'Town', walls: [], tokens: [] });
-    clickStrip(fixture, root, section_Objects);
-    const asked = () => root.querySelector('app-vtt-import-dialog .file')?.textContent;
-
-    fixture.componentInstance.importMap(new File(['{}'], 'cave.dd2vtt'));
-    fixture.detectChanges();
-    fixture.detectChanges();
-    expect(shownTitle(root)).toBe(section_Map);
-    expect(asked()).toBe('cave.dd2vtt');
-
-    // Taken, so showing the section again does not ask again.
-    clickStrip(fixture, root, section_Objects);
-    clickStrip(fixture, root, section_Map);
-    expect(asked()).toBeUndefined();
-  });
-
   it('opens the new PC form with nothing selected', () => {
     const { fixture, root } = setup('GM');
     const picked: (Token | null)[] = [];
@@ -876,6 +858,7 @@ describe('SidePanel hiding', () => {
 
 describe('SidePanel rules and map options', () => {
   afterEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
 
   const town: MapInfo = {
     id: 'm1',
@@ -902,10 +885,8 @@ describe('SidePanel rules and map options', () => {
     sortOrder: 0,
     revealed: true,
   };
-  const legends = (root: HTMLElement) =>
-    [...root.querySelectorAll('.content:not(.dock) legend')].map((l) => l.textContent?.trim());
 
-  it("keeps the shown map's options in the Map section, and no Rules section: what players may do is in the top bar", () => {
+  it("keeps the shown map's options in the Map section, in the order a GM needs them, and no Rules section: what players may do is in the top bar", () => {
     const { fixture, root } = setup('GM');
     fixture.componentRef.setInput('map', town);
     const turns: boolean[] = [];
@@ -914,7 +895,26 @@ describe('SidePanel rules and map options', () => {
     expect(root.querySelector('app-section-strip [aria-label="Rules section"]')).toBeNull();
 
     clickStrip(fixture, root, section_Map);
-    expect(legends(root)).toEqual(expect.arrayContaining(['Fog of war', 'Turns', 'States']));
+    // The picture first, then what changes during play, then what is set once a map.
+    const parts = [...root.querySelectorAll('.content:not(.dock) app-sheet-section')].map((p) =>
+      p.getAttribute('aria-label'),
+    );
+    expect(parts).toEqual([
+      'Background',
+      'Fog of war',
+      'Light',
+      'Grid',
+      'Size',
+      'Scale',
+      'Dyson hatching',
+      'Turns and states',
+      'Placement areas',
+      'Map file',
+    ]);
+    root
+      .querySelector<HTMLButtonElement>('app-sheet-section[aria-label="Turns and states"] .fold')!
+      .click();
+    fixture.detectChanges();
     const box = root.querySelector<HTMLInputElement>('[aria-label="Track turns"]')!;
     box.checked = true;
     box.dispatchEvent(new Event('change'));

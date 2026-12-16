@@ -1,11 +1,14 @@
 import { inject, Injectable } from '@angular/core';
+import { toObservable } from '@angular/core/rxjs-interop';
+import { filter, firstValueFrom, take, timeout } from 'rxjs';
 import { loadPicture, mapPicture, vttFile } from '../../board/map-picture';
 import { BoardStore } from '../../core/board.store';
 import { MapCommands } from '../../core/commands/map-commands';
 import { downloadBlob, safeFileName } from '../../core/download';
-import { MapExportOptions, MapInfo, VttImported, VttImportOptions } from '../../core/models';
+import { MapExportOptions, MapInfo, MapState, VttImported, VttImportOptions } from '../../core/models';
 import { failure, uploadFailure } from '../../core/upload-failure';
 import { BoardUndo } from './board-undo';
+import { NoticeService } from '../../ui/notices';
 
 /**
  * What the board page does with whole maps and their files: uploads a map's picture or picks a stored one as its
@@ -15,8 +18,10 @@ import { BoardUndo } from './board-undo';
 @Injectable()
 export class BoardMapFiles {
   private readonly store = inject(BoardStore);
+  private readonly activeMap$ = toObservable(this.store.activeMap);
   private readonly mapCommands = inject(MapCommands);
   private readonly undo = inject(BoardUndo);
+  private readonly notices = inject(NoticeService);
 
   /** Uploads a picture as the shown map's background, with Undo. */
   async uploadMap(file: File): Promise<void> {
@@ -90,6 +95,37 @@ export class BoardMapFiles {
     }
   }
 
+  /** Creates a fresh map, imports the Universal VTT file into it, and leaves every existing map untouched. */
+  async importVttAsNewMap(file: File, options: VttImportOptions): Promise<void> {
+    const existing = new Set(this.store.board()?.maps.map((map) => map.id) ?? []);
+    this.mapCommands.addMap();
+    let map: MapState;
+    try {
+      map = await firstValueFrom(
+        this.activeMap$.pipe(
+          filter((candidate): candidate is MapState => !!candidate && !existing.has(candidate.id)),
+          take(1),
+          timeout({ first: 15_000 }),
+        ),
+      );
+    } catch {
+      this.store.showError('Could not create a new map for this import.');
+      return;
+    }
+
+    const imported = await this.importVtt(map.id, file, {
+      ...options,
+      keepWalls: false,
+      keepLights: false,
+      keepFloors: false,
+    });
+    if (imported) {
+      this.notices.success(importedText(imported));
+    } else {
+      this.mapCommands.removeMap(map.id);
+    }
+  }
+
   /** Makes a picture the campaign has the shown map's background, with Undo. */
   async chooseBackground(imageId: string): Promise<void> {
     const map = this.store.activeMap();
@@ -115,6 +151,22 @@ export class BoardMapFiles {
     }
     this.undo.deleted(undoId, 'Map picture removed', map?.id);
   }
+}
+
+/** What was imported, in words: "Imported 70 walls, 35 obstacles, 8 doors and 17 lights." */
+function importedText(done: VttImported): string {
+  const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+  const parts = [
+    count(done.walls, 'wall'),
+    ...(done.obstacles ? [count(done.obstacles, 'obstacle')] : []),
+    count(done.doors, 'door'),
+    ...(done.windows ? [count(done.windows, 'window')] : []),
+    ...(done.lights ? [count(done.lights, 'light')] : []),
+  ];
+  const all = `Imported ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.`;
+  return done.lightsLeftOut
+    ? `${all} ${count(done.lightsLeftOut, 'light')} had no place on the map.`
+    : all;
 }
 
 /** What the Undo notice says of a new picture on the map: one in place of another, or its first. */

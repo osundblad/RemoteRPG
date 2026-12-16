@@ -302,6 +302,7 @@ button.trash {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-width: 2em;
   padding: var(--space-xs);
   color: var(--muted);
 }
@@ -313,6 +314,7 @@ button.icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-width: 2em;
   padding: var(--space-xs);
 }
 /*

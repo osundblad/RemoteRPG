@@ -34,9 +34,11 @@ import { PinButton } from '../../ui/pin-button';
 import { DicePanel } from './dice-panel';
 import { canSeeSheet } from './character-sheet-panel';
 import { MapFilesPanel } from './map-files-panel';
+import { MapBackgroundPanel } from './map-background-panel';
 import { MapPanel } from './map-panel';
 import { ObjectPanel } from './object-panel';
 import { MapRulesPanel } from './map-rules-panel';
+import { MapTurnsPanel } from './map-turns-panel';
 import { PlacementAreasPanel } from './placement-areas-panel';
 import { SectionDock } from './section-dock';
 import { SectionStrip, StripSection } from './section-strip';
@@ -52,7 +54,9 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
   selector: 'app-side-panel',
   imports: [
     MapRulesPanel,
+    MapTurnsPanel,
     PlacementAreasPanel,
+    MapBackgroundPanel,
     MapPanel,
     MapFilesPanel,
     ObjectPanel,
@@ -96,12 +100,17 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
                   <ng-container *ngTemplateOutlet="dice" />
                 }
                 @case ('Map') {
-                  <app-map-panel [map]="map()" />
-                  <!-- The shown map's own options, after its picture, size and grid. -->
+                  <!-- The picture first, as a new map needs it first; then fog and light, which a GM changes
+                       during play; then what is set once a map, each folded under how it stands. -->
+                  <app-map-background-panel [map]="map()" />
                   @if (map(); as m) {
                     <app-map-rules-panel [map]="m" [pcsWithoutVision]="pcsWithoutVision()" />
+                  }
+                  <app-map-panel [map]="map()" />
+                  @if (map(); as m) {
+                    <app-map-turns-panel [map]="m" />
                     <app-placement-areas-panel [map]="m" />
-                    <app-map-files-panel [map]="m" [(vttFile)]="vttFile" />
+                    <app-map-files-panel [map]="m" />
                   }
                 }
                 @case ('Objects') {
@@ -430,7 +439,6 @@ export class SidePanel {
   protected readonly newTokenStart = signal<NewTokenStart | null>(null);
 
   /** A Universal VTT file chosen outside the Map section, until the Map panel takes it. */
-  protected readonly vttFile = signal<File | null>(null);
 
   /** The token or object whose editor is open, from its edit button; selecting something else closes it. */
   protected readonly editingId = signal<string | null>(null);
@@ -532,12 +540,6 @@ export class SidePanel {
   /** Shows a section, as when its icon is picked; for the getting-started card's buttons. */
   showSection(section: 'Map' | 'Tokens'): void {
     this.dock.show(section);
-  }
-
-  /** Shows the Map section, which asks how to import the Universal VTT file (dd2vtt). */
-  importMap(file: File): void {
-    this.dock.show('Map');
-    this.vttFile.set(file);
   }
 
   /** Shows the PCs/NPCs section with the new PC form open, as + PC does; for {@code owner}, when given. */

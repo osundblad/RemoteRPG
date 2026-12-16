@@ -17,8 +17,8 @@ a map without floors gets none, and neither do medium or thick walls.
    ![](icon/room-wall) **Rectangle room**.
 2. **Lay the floors.** Open **Floors**, pick a texture, and click in each room with ![](icon/floor-fill) **Fill a
    room**.
-3. **Turn it on.** Under **Map** › **Dyson hatching**, tick **Hatch outside floored areas enclosed by thin walls**,
-   and pick a **Hatching color** if you like.
+3. **Turn it on.** Open **Map** › **Dyson hatching** and tick **Hatch outside floored areas enclosed by thin
+   walls**, and pick a **Hatching color** if you like.
 4. **Hide a room.** Draw a ![](icon/secret-door) **Secret door** in a wall, and floor the room behind it. You see
    the door dashed, and the room hatched round.
 

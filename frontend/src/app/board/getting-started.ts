@@ -94,9 +94,8 @@ export function mapIsEmpty(map: MapState): boolean {
             <div>
               <strong>Put a map on the board</strong>
               <p>
-                Upload a picture of it, import it with its walls and doors from Dungeondraft or
-                another map maker (dd2vtt), or take one from the library or make one in the Map
-                panel.
+                Add a new map with + beside the map tabs, or put a picture on this map from an
+                upload, the library or the background generator.
               </p>
               <div class="actions">
                 <button
@@ -118,7 +117,7 @@ export function mapIsEmpty(map: MapState): boolean {
                   title="A map in the Universal VTT format: .dd2vtt, .df2vtt, .uvtt, or a zip with one"
                   (picked)="onFile($event, vttChosen)"
                 >
-                  Import dd2vtt...
+                  Import DD2VTT as a new map...
                 </button>
                 <button type="button" class="small" (click)="mapPanel.emit()">
                   Library or generate...
