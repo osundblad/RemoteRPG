@@ -155,6 +155,36 @@ class ImageLibraryTests {
         assertThat(images.listByType(gm, sessionId, ImageType.TOKEN)).hasSize(3);
     }
 
+    /** Folders are stored as the database can keep them: without NUL, and cut to its length between characters. */
+    @Test
+    void foldersAreStoredWithoutNulAndWithWholeCharacters() throws IOException {
+        String emoji = "\uD83D\uDE00";
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        files.put("Mon\u0000sters/Orc.png", PNG);
+        files.put("a".repeat(254) + emoji + "b/Goblin.png", JPEG);
+
+        importLibrary(files);
+
+        assertThat(images.list(sessionId))
+                .extracting(ImageDto::name, ImageDto::folder)
+                .containsExactlyInAnyOrder(tuple("Orc", "Monsters"), tuple("Goblin", "a".repeat(254)));
+    }
+
+    /** Names are stored as the database can keep them: without NUL, and cut to its length between characters. */
+    @Test
+    void namesAreStoredWithoutNulAndWithWholeCharacters() throws IOException {
+        String emoji = "\uD83D\uDE00";
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        files.put("Monsters/Or\u0000c.png", PNG);
+        files.put("a".repeat(99) + emoji + "b.png", JPEG);
+
+        importLibrary(files);
+
+        assertThat(images.list(sessionId))
+                .extracting(ImageDto::name)
+                .containsExactlyInAnyOrder("Orc", "a".repeat(99));
+    }
+
     @Test
     void filesThatAreNotImagesAreSkippedAndHiddenFilesIgnored() throws IOException {
         Map<String, byte[]> files = new LinkedHashMap<>();

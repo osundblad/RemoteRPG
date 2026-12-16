@@ -8,6 +8,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.LibraryLabelDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
@@ -71,6 +72,22 @@ class ImageUploadLimitsTests {
         refused(() -> images.rename(sessionId, orc, "   "), HttpStatus.BAD_REQUEST, "The image name cannot be empty");
         refused(() -> images.rename(sessionId, orc, "x".repeat(101)), HttpStatus.BAD_REQUEST, "The image name is too long");
         assertThat(images.rename(sessionId, orc, "  Big orc ").name()).isEqualTo("Big orc");
+        assertThat(images.rename(sessionId, orc, "\u2003Big orc\u0001").name()).isEqualTo("Big orc");
+        refused(() -> images.rename(sessionId, orc, "\u0001\u00A0"), HttpStatus.BAD_REQUEST,
+                "The image name cannot be empty");
+    }
+
+    @Test
+    void aPictureIsNamedWithoutNul_whichTheDatabaseCannotStore() {
+        UUID orc = images.store(gm, sessionId, TestImages.png("Or\u0000c.png"), ImageType.TOKEN);
+        assertThat(images.list(sessionId)).extracting(ImageDto::name).containsExactly("Orc");
+
+        assertThat(images.rename(sessionId, orc, "Big\u0000 orc").name()).isEqualTo("Big orc");
+        assertThat(images.list(sessionId)).extracting(ImageDto::name).containsExactly("Big orc");
+
+        UUID lion = library.upload(TestImages.png("lion.png"), "Li\u0000on", List.of(), null).id();
+        assertThat(library.rename(lion, "Big\u0000 lion").name()).isEqualTo("Big lion");
+        assertThat(library.rename(lion, "a".repeat(99) + "\uD83D\uDE00b").name()).isEqualTo("a".repeat(99));
     }
 
     @Test
@@ -87,6 +104,8 @@ class ImageUploadLimitsTests {
         refused(() -> library.upload(file("empty.png", ""), null, List.of(), null), HttpStatus.BAD_REQUEST, "Empty file");
         refused(() -> library.contentType(UUID.randomUUID()), HttpStatus.NOT_FOUND, "Image not found");
         UUID lion = library.upload(TestImages.png("lion.png"), null, List.of(), null).id();
+        assertThat(library.upload(TestImages.png("tiger.png"), " \u00A0\u0001\u0085", List.of(), null).name())
+                .isEqualTo("tiger");
 
         refused(() -> library.rename(lion, "  "), HttpStatus.BAD_REQUEST, "A name is needed");
         assertThat(library.rename(lion, "x".repeat(150)).name()).hasSize(100);

@@ -24,6 +24,7 @@ import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.text.BreakIterator;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -31,6 +32,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -329,33 +331,55 @@ public class ImageService {
         return Arrays.stream(path.split("/")).anyMatch(part -> part.startsWith(".") || part.equals("__MACOSX"));
     }
 
-    /** A folder path with forward slashes and no blank, "." or ".." parts, trimmed to the stored length. */
+    /**
+     * A folder path with forward slashes and named parts only (no blank, "." or ".." part), at most the stored length.
+     * The part that does not fit is cut, never inside a character as it is seen (an emoji, a flag, a letter with its
+     * accent), and left out when what is left of it names nothing. Every part loses NUL, which the database cannot
+     * store, and the blanks and control characters at its ends.
+     */
     static String folder(String path) {
         if (path == null) {
             return "";
         }
-        String folder = Arrays.stream(path.replace('\\', '/').split("/"))
-                .map(String::strip)
-                .filter(part -> !part.isEmpty() && !part.equals(".") && !part.equals(".."))
-                .collect(Collectors.joining("/"));
-        if (folder.length() > MAX_FOLDER_LENGTH) {
-            folder = withoutTrailingSlashesOrBlanks(folder.substring(0, MAX_FOLDER_LENGTH));
+        StringBuilder folder = new StringBuilder();
+        for (String part : path.replace('\\', '/').split("/")) {
+            String name = trimmed(part);
+            if (!isNamed(name)) {
+                continue;
+            }
+            int room = MAX_FOLDER_LENGTH - folder.length() - (folder.isEmpty() ? 0 : 1);
+            boolean fits = name.length() <= room;
+            if (!fits) {
+                name = trimmed(cut(name, room));
+            }
+            if (isNamed(name)) {
+                folder.append(folder.isEmpty() ? "" : "/").append(name);
+            }
+            if (!fits) {
+                break;
+            }
         }
-        return folder;
+        return folder.toString();
+    }
+
+    /** Whether a part of a folder names something: it is not blank, "." or "..". */
+    private static boolean isNamed(String part) {
+        return !part.isEmpty() && !part.equals(".") && !part.equals("..");
     }
 
     /**
-     * {@code text} without the slashes and blanks (as {@link String#strip} counts them) at its end, which cutting a
-     * folder to the stored length can leave. Walked back from the end rather than matched with {@code [/\s]+$}: that
-     * regular expression tries every start in a run of blanks followed by something else, which takes time growing
-     * with the square of the run's length.
+     * The first {@code length} characters of {@code text}, which is longer, or fewer, so that the cut falls between
+     * characters as they are seen: never inside an emoji, a flag or a letter with its accent.
      */
-    static String withoutTrailingSlashesOrBlanks(String text) {
-        int end = text.length();
-        while (end > 0 && (text.charAt(end - 1) == '/' || Character.isWhitespace(text.charAt(end - 1)))) {
-            end--;
+    private static String cut(String text, int length) {
+        if (length <= 0) {
+            return "";
         }
-        return text.substring(0, end);
+        // Whether the cut may fall at length depends on what comes before it and on the one character after it, which
+        // takes two chars when it lies outside the Basic Multilingual Plane (most emoji, the halves of a flag).
+        BreakIterator characters = BreakIterator.getCharacterInstance(Locale.ROOT);
+        characters.setText(text.substring(0, Math.min(text.length(), length + 2)));
+        return text.substring(0, characters.isBoundary(length) ? length : characters.preceding(length));
     }
 
     /** Every image of a campaign, newest first, for the admin page: the caller has checked who may see them. */
@@ -379,16 +403,16 @@ public class ImageService {
 
     /** Renames an image, for the admin page: the caller has checked who may. */
     public ImageDto rename(UUID sessionId, UUID imageId, String name) {
-        String trimmed = name == null ? "" : name.trim();
-        if (trimmed.isEmpty()) {
+        String named = name == null ? "" : trimmed(name);
+        if (named.isEmpty()) {
             throw Errors.badRequest("The image name cannot be empty");
         }
-        if (trimmed.length() > MAX_NAME_LENGTH) {
+        if (named.length() > MAX_NAME_LENGTH) {
             throw Errors.badRequest("The image name is too long");
         }
         StoredImage image = images.findByIdAndSessionId(imageId, sessionId)
                 .orElseThrow(() -> Errors.notFound("Image not found"));
-        image.setName(trimmed);
+        image.setName(named);
         return ImageDto.from(image, imageData.sizeOf(image.getDataId()));
     }
 
@@ -510,11 +534,39 @@ public class ImageService {
         if (dot > 0) {
             base = base.substring(0, dot);
         }
-        base = base.trim();
-        if (base.isEmpty()) {
-            return "image";
+        String name = pictureName(base);
+        return name.isEmpty() ? "image" : name;
+    }
+
+    /**
+     * A picture's name as the database can keep it: without NUL, without blanks or control characters at its ends, and
+     * at most the stored length, cut between characters as they are seen; empty when nothing is left.
+     */
+    static String pictureName(String name) {
+        String named = name == null ? "" : trimmed(name);
+        return named.length() > MAX_NAME_LENGTH ? trimmed(cut(named, MAX_NAME_LENGTH)) : named;
+    }
+
+    /**
+     * The text without NUL, which the database cannot store, and without blanks or control characters at its ends: the
+     * blanks {@link String#strip} takes, the other space separators (such as the no-break space) and the C0 and C1
+     * control characters with DEL.
+     */
+    private static String trimmed(String text) {
+        String kept = text.replace("\0", "");
+        int start = 0;
+        int end = kept.length();
+        while (start < end && isBlankOrControl(kept.charAt(start))) {
+            start++;
         }
-        return base.length() > MAX_NAME_LENGTH ? base.substring(0, MAX_NAME_LENGTH) : base;
+        while (end > start && isBlankOrControl(kept.charAt(end - 1))) {
+            end--;
+        }
+        return kept.substring(start, end);
+    }
+
+    private static boolean isBlankOrControl(char c) {
+        return Character.isWhitespace(c) || Character.isSpaceChar(c) || Character.isISOControl(c);
     }
 
     /** The bytes of an image the actor may see. */

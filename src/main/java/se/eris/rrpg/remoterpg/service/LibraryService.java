@@ -111,15 +111,15 @@ public class LibraryService {
     // ---- Changing the library (admins) ----------------------------------------------------------------------------
 
     /**
-     * Adds a picture to the library, named {@code name} (or after its file when blank) and carrying the given labels.
+     * Adds a picture to the library, named {@code name} (or after its file when nothing is left of it once trimmed, as
+     * {@link ImageService#pictureName} trims) and carrying the given labels.
      * Only PNG, JPEG, GIF and WebP pictures are taken, of up to the configured size.
      */
     public LibraryImageDto upload(MultipartFile file, String name, Collection<UUID> labelIds, UUID uploadedBy) {
         ImageService.Upload upload = ImageService.readImage(file, maxUploadBytes,
                 "Library images may be up to " + DataSize.ofBytes(maxUploadBytes).toMegabytes() + " MB");
-        String named = name == null || name.isBlank()
-                ? ImageService.nameFromFilename(file.getOriginalFilename())
-                : cleanName(name);
+        String given = ImageService.pictureName(name);
+        String named = given.isEmpty() ? ImageService.nameFromFilename(file.getOriginalFilename()) : given;
         int[] size = ImageService.dimensions(upload.data());
         LibraryImage image = new LibraryImage(named, upload.contentType(), upload.data(),
                 size == null ? null : size[0], size == null ? null : size[1], uploadedBy);
@@ -233,12 +233,11 @@ public class LibraryService {
     }
 
     private static String cleanName(String name) {
-        String trimmed = name == null ? "" : name.trim();
-        if (trimmed.isEmpty()) {
+        String named = ImageService.pictureName(name);
+        if (named.isEmpty()) {
             throw Errors.badRequest("A name is needed");
         }
-        return trimmed.length() > ImageService.MAX_NAME_LENGTH
-                ? trimmed.substring(0, ImageService.MAX_NAME_LENGTH) : trimmed;
+        return named;
     }
 
     private static String labelName(String name) {

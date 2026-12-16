@@ -3,11 +3,13 @@ package se.eris.rrpg.remoterpg.service;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.stream.Stream;
 import java.util.zip.CRC32;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,6 +38,51 @@ class ImageNamesTests {
     @Test
     void aLongFileNameIsCutToTheStoredLength() {
         assertThat(ImageService.nameFromFilename("x".repeat(300) + ".png")).hasSize(100);
+    }
+
+    @Test
+    void aPictureNameLeavesOutNul_whichTheDatabaseCannotStore() {
+        assertThat(ImageService.nameFromFilename("Or\u0000c.png")).isEqualTo("Orc");
+        assertThat(ImageService.nameFromFilename("\u0000.png")).isEqualTo("image");
+        assertThat(ImageService.pictureName("\u0000")).isEmpty();
+    }
+
+    @Test
+    void aPictureNameHasNoBlanksOrControlCharactersAtItsEnds() {
+        assertThat(ImageService.pictureName(" \u0001Goblin\u2003 ")).isEqualTo("Goblin");
+        assertThat(ImageService.pictureName("\u2003\u0001Goblin\u0001\u2003")).isEqualTo("Goblin");
+        assertThat(ImageService.pictureName("\u0085\u00A0Goblin\u007F\u202F")).isEqualTo("Goblin");
+        assertThat(ImageService.pictureName("a".repeat(99) + "\u0001bbb")).isEqualTo("a".repeat(99));
+        assertThat(ImageService.pictureName("Big orc")).isEqualTo("Big orc");
+        assertThat(ImageService.pictureName(null)).isEmpty();
+    }
+
+    /**
+     * Characters as they are seen: an emoji, a flag, a family of three, a letter with its accent, a red heart, a hand
+     * with its skin tone and the flag of England (a black flag with five tag characters and their end).
+     */
+    static Stream<String> charactersAsSeen() {
+        return Stream.of(
+                "\uD83D\uDE00",
+                "\uD83C\uDDF8\uD83C\uDDEA",
+                "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67",
+                "e\u0301",
+                "\u2764\uFE0F",
+                "\uD83D\uDC4B\uD83C\uDFFD",
+                "\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F");
+    }
+
+    /** Wherever the cut at the stored length falls inside a character as it is seen, the name ends before it. */
+    @ParameterizedTest
+    @MethodSource("charactersAsSeen")
+    void aLongPictureNameIsCutBetweenCharacters(String character) {
+        for (int before = 101 - character.length(); before < 100; before++) {
+            String kept = "a".repeat(before);
+            assertThat(ImageService.nameFromFilename(kept + character + "b.png")).as("cut after %d", before)
+                    .isEqualTo(kept);
+        }
+        String whole = "a".repeat(100 - character.length()) + character;
+        assertThat(ImageService.nameFromFilename(whole + "b.png")).isEqualTo(whole);
     }
 
     @ParameterizedTest
@@ -67,15 +114,54 @@ class ImageNamesTests {
         assertThat(ImageService.folder(kept + blank.repeat(20) + "b")).isEqualTo(kept);
     }
 
-    @Test
-    void theEndOfAFolderIsTrimmedInTimeInLineWithItsLength_evenAfterALongRunOfBlanks() {
-        // The regular expression [/\s]+$ took about a minute for this: each tab a new start that fails at the b.
-        String folder = "a" + "\t".repeat(200_000) + "b";
+    /** The part the cut falls in is kept only while what is left of it names something; a name may start with a dot. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "252|/..b|''",
+            "253|/.b|''",
+            "251|'/.. b'|''",
+            "251|/..\u2003b|''",
+            "252|/.bc|/.b",
+    })
+    void aFolderCutToTheStoredLengthStillKeepsItsNamedPartsOnly(int length, String tail, String keptTail) {
+        String kept = "a".repeat(length);
 
-        assertTimeoutPreemptively(Duration.ofSeconds(1),
-                () -> assertThat(ImageService.withoutTrailingSlashesOrBlanks(folder)).isEqualTo(folder));
-        assertThat(ImageService.withoutTrailingSlashesOrBlanks("a b/ \t/")).isEqualTo("a b");
-        assertThat(ImageService.withoutTrailingSlashesOrBlanks(" / ")).isEmpty();
+        assertThat(ImageService.folder(kept + tail)).isEqualTo(kept + keptTail);
+    }
+
+    /** Wherever the cut at the stored length falls inside a character as it is seen, the folder ends before it. */
+    @ParameterizedTest
+    @MethodSource("charactersAsSeen")
+    void aFolderCutToTheStoredLengthKeepsWholeCharacters(String character) {
+        for (int before = 256 - character.length(); before < 255; before++) {
+            String kept = "a".repeat(before);
+            assertThat(ImageService.folder(kept + character + "b")).as("cut after %d", before).isEqualTo(kept);
+        }
+        String whole = "a".repeat(255 - character.length()) + character;
+        assertThat(ImageService.folder(whole + "b")).isEqualTo(whole);
+    }
+
+    @Test
+    void aFolderPartHasNoBlanksOrControlCharactersAtItsEnds() {
+        assertThat(ImageService.folder("\u0001Monsters\u007F/\u00A0Orcs\u0085")).isEqualTo("Monsters/Orcs");
+        assertThat(ImageService.folder("\u0001/\u202F/Orcs")).isEqualTo("Orcs");
+        assertThat(ImageService.folder("a".repeat(254) + "\u0001bbb")).isEqualTo("a".repeat(254));
+    }
+
+    @Test
+    void aFolderLeavesOutNul_whichTheDatabaseCannotStore() {
+        assertThat(ImageService.folder("Mon\u0000sters/Orcs")).isEqualTo("Monsters/Orcs");
+        assertThat(ImageService.folder("\u0000/Orcs")).isEqualTo("Orcs");
+        assertThat(ImageService.folder(".\u0000./Orcs")).isEqualTo("Orcs");
+    }
+
+    /** A folder takes time in line with its path's length, however long the runs of blanks, dots and slashes. */
+    @Test
+    void aFolderIsBuiltInTimeInLineWithItsPath_evenALongOne() {
+        assertTimeoutPreemptively(Duration.ofSeconds(1), () -> {
+            assertThat(ImageService.folder("a" + "\t".repeat(200_000) + "b")).isEqualTo("a");
+            assertThat(ImageService.folder(" ./".repeat(200_000) + "x")).isEqualTo("x");
+        });
     }
 
     @ParameterizedTest
