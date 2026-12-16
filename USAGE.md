@@ -1200,8 +1200,8 @@ have not seen).
 ### Fog of war
 
 ![Fog of war: what the PCs see now, the explored part greyed, and the dark rest of the map](help/fog-explored.jpg "mock small")
-Fog of war is set per map. Tick **Enable** in the **Fog of war** box at the end of the Map section (for the shown
-map tab) to hide the board from the players:
+Fog of war is set per map. Tick the box on the **Fog of war** line of the Map section, right under **Background** (for
+the shown map tab), to hide the board from the players:
 
 - **Field of vision** is what the PC tokens see right now. Each PC has a vision radius (the GM changes it by
   selecting the token). A PC without vision gets the map's **Default vision** when the GM activates it; that is 6
@@ -1300,7 +1300,7 @@ working; players already in the game stay in it.
 ### Light and darkness
 
 ![A dark map: the lit area around a PC carrying light, walls casting shadows](help/dark-map.jpg "mock small")
-Tick **Dark** in the **Light** box of the Map section to make a map dark. With fog of war the PCs then see only what is in
+Tick **Dark** on the **Light** line of the Map section to make a map dark. With fog of war the PCs then see only what is in
 their field of vision _and_ lit, or within their own **Dark sight**; hidden in the dark are NPCs, objects and drawings
 too, and walls whose face no light falls on. What they have explored stays explored. Without fog of war, darkness and
 light are only drawn.
@@ -1994,8 +1994,8 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
 
 - ![Map tabs along the top of the board: a shown map, and a hidden one with its crossed-out eye](help/map-tabs.jpg "mock small")
   Click a tab to look at that map. Tokens, drawings, walls, doors and fog belong to one map; the rules under **Rules**
-  (move all PCs, add tokens, draw) apply to the whole campaign, while each map has its own **Fog of war**, **Turns**
-  and **States** boxes, at the end of the Map section. The browser
+  (move all PCs, add tokens, draw) apply to the whole campaign, while each map has its own **Fog of war**, **Light**
+  and **Turns and states**, in the Map section. The browser
   remembers the map you look at in each campaign, so coming back to the board (from the tables, the object
   generator or settings, after a reload, or in another tab) shows the same map again.
 - **+** adds a map (it opens straight away). Double-click a tab (or press F2 on it) to rename it; its trashcan deletes
@@ -2009,13 +2009,20 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   tokens and walls cannot be found by inspecting the browser. Hiding the map a player is looking at switches them to
   another revealed map. If no map is revealed, players see an empty board with a hint.
 - Each map's token positions, fog and exploration are kept when you switch between maps or hide them.
+- **The Map section** (GM only) holds the shown map's settings in this order: **Background**, **Fog of war**, **Light**,
+  **Grid**, **Size**, **Scale**, **Dyson hatching**, **Turns and states**, **Placement areas** and **Map file**. Each
+  folds under one line that says how it stands, such as **Size** 44 × 18 squares: click the line or its arrow to open or
+  fold it, and the browser remembers it so. Until then **Background** is open, **Fog of war** and **Light** are open
+  while they are on, and the rest is folded. Their boxes are on the line itself, **On** for fog of war and **Dark** for
+  light, to switch them during play without opening them; the PCs who see nothing under the fog are named under the
+  line, folded or not.
 - **Background:** the **Background** group under **Map** (GM only) starts with the map's picture as it is now: a small
   copy of it with its name, or **No picture** (the board then shows its color). Under it are the ways to get one,
   each making the picture the map's in place of the one before: **Upload...** takes a file from your computer,
   **Library...** opens the [image library](#image-library), **Generate...** the
   [background generator](#background-generator), and **Search this campaign** finds the pictures the campaign
   already has. A new picture starts at its natural size at the top-left corner, and the board takes its size. While
-  the map has no picture, a hint says where a dd2vtt map is imported (**Export and import**, below).
+  the map has no picture, a hint says where a dd2vtt map is imported (**Map file**, below).
 - **Undo of a picture:** a new picture, and the trashcan after the picture's name (which asks first; the board keeps
   its size), each give a notice with **Undo**, as Ctrl+Z (Cmd+Z on a Mac) does: it puts back the picture before, lined
   up as it was, and the board's size and corner, with what the PCs had explored on it (a new picture starts the fog
@@ -2032,7 +2039,7 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   the board and the surrounding space, so it shows wherever the picture does not cover. It is per map, shown to
   everybody and kept in campaign archives. The five colors offered in its picker are the **Background palette** on the
   **Maps** tab of the settings page.
-- **Exporting and importing a map:** the **Export and import** group at the bottom of the Map section (GM only).
+- **Exporting and importing a map:** the **Map file** group at the bottom of the Map section (GM only).
   **Export map...** asks for a format. **RemoteRPG** (`.rrpgmap.zip`) holds everything on the map and its settings, with the
   pictures it uses: also what is hidden, secret doors and the notes' GM text, so mind whom you give it to. NPC tokens and
   PC tokens are included as you choose, without character sheets and owners; the fog the players have explored and the
@@ -2042,7 +2049,7 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   (hidden objects, roofs and drawings as you choose), walls, doors, windows, and objects that block the view as
   obstacles (also hidden ones that show nothing, as those of an imported file), and the lights that are lit. The format has no objects, tokens or notes, no darkness, and no secret doors (one not yet found becomes a wall); it does not
   tell open doors from closed ones, and a window in it can always be looked through. More pixels per square give a sharper, larger file.
-- **Importing a map (dd2vtt):** **Import dd2vtt...** in the **Export and import** group (GM only) reads a map in the
+- **Importing a map (dd2vtt):** **Import dd2vtt into this map...** in the **Map file** group (GM only) reads a map in the
   Universal VTT format, as Dungeondraft and other map makers export it (`.dd2vtt`, `.df2vtt` or `.uvtt`, up to 100 MB),
   or a zip with one such file in it, into the map shown (where **Import map...** adds a new map). The shown map gets its picture, scaled to fit the grid, its board size, its walls,
   its doors, its windows (the openings the file says can be seen through, as open windows) and its [lights](#light-and-darkness).
@@ -2143,7 +2150,7 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   each; on a board under 16 squares wide both take the whole width). They follow the board when it grows or shrinks.
   To change them, press **Edit placement areas** in the **Placement areas** box under **Map**: the areas show on the
   board, tinted and labelled. Drag one to move it, or a corner to resize it; they snap to the squares and are saved as
-  you go. **Reset** puts an area back where it started. **Done**, Escape, or leaving the Map section hides them
+  you go. **Reset** puts an area back where it started. **Done**, Escape, folding **Placement areas** or leaving the Map section hides them
   again. Only the GM ever sees them. Campaign downloads keep each map's areas.
 
 ### Hex maps

@@ -23,17 +23,24 @@ import { NoticeService } from '../../ui/notices';
 import { MapExportDialog } from '../map-export-dialog';
 import { isOnlyLight, isOnlyObstacle } from '../object-alpha';
 import { VttImportDialog } from '../vtt-import-dialog';
+import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
 
 /**
  * The GM's export of the shown map as a file, import of such a file as a new map, and import of a Universal VTT file
- * (dd2vtt) into the shown map, last in the Map section.
+ * (dd2vtt) into the shown map, last in the Map section and folded, as they are seldom needed.
  */
 @Component({
   selector: 'app-map-files-panel',
-  imports: [FileButton, MapExportDialog, VttImportDialog],
+  imports: [FileButton, MapExportDialog, SheetSection, VttImportDialog],
   template: `
-    <fieldset>
-      <legend>Export and import</legend>
+    <app-sheet-section
+      role="group"
+      aria-label="Map file"
+      heading="Map file"
+      rememberAs="file"
+      [rememberIn]="foldsKey"
+      startFolded
+    >
       <button
         type="button"
         title="Download the map as a file, for another campaign or virtual tabletop"
@@ -42,13 +49,6 @@ import { VttImportDialog } from '../vtt-import-dialog';
       >
         {{ exporting() ? 'Exporting...' : 'Export map...' }}
       </button>
-      @if (asking()) {
-        <app-map-export-dialog
-          [map]="map()"
-          (confirmed)="exportMap($event)"
-          (cancelled)="asking.set(false)"
-        />
-      }
       <button
         type="button"
         appFileButton
@@ -69,25 +69,38 @@ import { VttImportDialog } from '../vtt-import-dialog';
         [disabled]="importingVtt()"
         (picked)="onVttFile($event)"
       >
-        {{ importingVtt() ? 'Importing...' : 'Import dd2vtt...' }}
+        {{ importingVtt() ? 'Importing...' : 'Import dd2vtt into this map...' }}
       </button>
-      @if (toImport(); as chosen) {
-        <app-vtt-import-dialog
-          [fileName]="chosen.file.name"
-          [hasPicture]="!!map().mapImageId"
-          [hexes]="hexes()"
-          [hasWalls]="hasWalls()"
-          [hasLights]="hasLights()"
-          [hasFloors]="!!map().floors?.length"
-          (confirmed)="importVtt(chosen, $event)"
-          (cancelled)="toImport.set(null)"
-        />
-      }
       <p class="hint">
-        Import map... adds a new map; Import dd2vtt... replaces this map's picture, walls, doors and
-        lights.
+        Import map... adds a new map. Import dd2vtt into this map... takes a map from Dungeondraft
+        or another map maker, and replaces this map's picture, walls, doors and lights.
       </p>
-    </fieldset>
+    </app-sheet-section>
+    <!-- Out of the fold: a dd2vtt file chosen on the getting-started card is asked about here while it is folded. -->
+    @if (asking()) {
+      <app-map-export-dialog
+        [map]="map()"
+        (confirmed)="exportMap($event)"
+        (cancelled)="asking.set(false)"
+      />
+    }
+    @if (toImport(); as chosen) {
+      <app-vtt-import-dialog
+        [fileName]="chosen.file.name"
+        [hasPicture]="!!map().mapImageId"
+        [hexes]="hexes()"
+        [hasWalls]="hasWalls()"
+        [hasLights]="hasLights()"
+        [hasFloors]="!!map().floors?.length"
+        (confirmed)="importVtt(chosen, $event)"
+        (cancelled)="toImport.set(null)"
+      />
+    }
+  `,
+  styles: `
+    app-sheet-section {
+      --section-gap: var(--space-sm);
+    }
   `,
 })
 export class MapFilesPanel {
@@ -99,6 +112,8 @@ export class MapFilesPanel {
   readonly map = input.required<
     MapInfo & Partial<Pick<MapState, 'walls' | 'objects' | 'floors'>>
   >();
+  /** Where the Map section remembers its folded parts. */
+  protected readonly foldsKey = MAP_FOLDS_KEY;
   /** A Universal VTT file chosen elsewhere (the getting-started card); null again once the panel asks about it. */
   readonly vttFile = model<File | null>(null);
 

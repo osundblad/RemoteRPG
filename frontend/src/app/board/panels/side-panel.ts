@@ -33,9 +33,11 @@ import { PinButton } from '../../ui/pin-button';
 import { DicePanel } from './dice-panel';
 import { canSeeSheet } from './character-sheet-panel';
 import { MapFilesPanel } from './map-files-panel';
+import { MapBackgroundPanel } from './map-background-panel';
 import { MapPanel } from './map-panel';
 import { ObjectPanel } from './object-panel';
 import { MapRulesPanel } from './map-rules-panel';
+import { MapTurnsPanel } from './map-turns-panel';
 import { PlacementAreasPanel } from './placement-areas-panel';
 import { RulesPanel } from './rules-panel';
 import { SectionDock } from './section-dock';
@@ -53,7 +55,9 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
   imports: [
     RulesPanel,
     MapRulesPanel,
+    MapTurnsPanel,
     PlacementAreasPanel,
+    MapBackgroundPanel,
     MapPanel,
     MapFilesPanel,
     ObjectPanel,
@@ -100,10 +104,15 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
                   <app-rules-panel [settings]="b.settings" />
                 }
                 @case ('Map') {
-                  <app-map-panel [map]="map()" />
-                  <!-- The shown map's own options, after its picture, size and grid. -->
+                  <!-- The picture first, as a new map needs it first; then fog and light, which a GM changes
+                       during play; then what is set once a map, each folded under how it stands. -->
+                  <app-map-background-panel [map]="map()" />
                   @if (map(); as m) {
                     <app-map-rules-panel [map]="m" [pcsWithoutVision]="pcsWithoutVision()" />
+                  }
+                  <app-map-panel [map]="map()" />
+                  @if (map(); as m) {
+                    <app-map-turns-panel [map]="m" />
                     <app-placement-areas-panel [map]="m" />
                     <app-map-files-panel [map]="m" [(vttFile)]="vttFile" />
                   }

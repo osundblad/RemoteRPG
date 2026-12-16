@@ -489,6 +489,9 @@ describe('BoardPage wiring', () => {
     expect(canvas.placementAreas()).toBeNull();
     button('Map section').click();
     fixture.detectChanges();
+    // Folded, as it is seldom needed.
+    root.querySelector<HTMLButtonElement>('button[aria-label="Unfold Placement areas"]')!.click();
+    fixture.detectChanges();
 
     [...root.querySelectorAll('button')]
       .find((b) => b.textContent?.trim() === 'Edit placement areas')!

@@ -539,7 +539,7 @@ test('players cannot uncover the map by walking around; the GM decides when fog 
   // Fog on (each map has its own, in the Map section): the goblin disappears for the player, but not for the GM.
   await expect(gm.getByRole('button', { name: 'Update FoW' })).toHaveCount(0);
   await show(gm, 'Map');
-  await gm.getByLabel('Fog of war', { exact: true }).check();
+  await gm.getByRole('checkbox', { name: 'Fog of war', exact: true }).check();
   await expect(gm.getByRole('button', { name: 'Update FoW' })).toBeVisible();
   await expect.poll(async () => (await boardOf(player)).fog).not.toBeNull();
   const blindFog = (await boardOf(player)).fog;
@@ -778,6 +778,9 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   await expectConnected(player);
 
   await show(gm, 'Map');
+  // The size and the grid are folded until opened, as they are set once a map; they stay open in this browser.
+  await gm.getByRole('button', { name: 'Unfold Size' }).click();
+  await gm.getByRole('button', { name: 'Unfold Grid' }).click();
   const width = gm.getByLabel('Board width in squares');
   const height = gm.getByLabel('Board height in squares');
   const apply = gm.getByRole('button', { name: 'Set size' });
@@ -1181,7 +1184,7 @@ test('the GM drags an object, also under the fog of war', async ({ page }) => {
   await createGame(page, 'Object campaign');
   await expectConnected(page);
   await show(page, 'Map');
-  await page.getByLabel('Fog of war', { exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Fog of war', exact: true }).check();
 
   await show(page, 'Objects');
   await page.getByRole('button', { name: 'New object' }).click();
@@ -1553,6 +1556,7 @@ test('Alt lands dragged tokens on half squares and snaps dragged objects, held f
 
   // The map's Grid placement, in Map › Grid: dragged without Alt, the token lands in the middle of a square.
   await show(page, 'Map');
+  await page.getByRole('button', { name: 'Unfold Grid' }).click();
   const placement = page.getByRole('radiogroup', { name: 'Token placement' });
   await placement.getByText('Grid', { exact: true }).click();
   await expect(placement.getByRole('radio', { name: 'Grid', exact: true })).toBeChecked();
@@ -1689,7 +1693,7 @@ test("an object's picture over the tokens turns see-through while a token is und
   await expectConnected(page);
   // With fog of war the fog is drawn over the roof again, cut to its picture.
   await show(page, 'Map');
-  await page.getByLabel('Fog of war', { exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Fog of war', exact: true }).check();
 
   // A house as large as an object may be, with only a roof, over the tokens.
   await show(page, 'Objects');

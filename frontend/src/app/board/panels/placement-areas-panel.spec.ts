@@ -1,10 +1,14 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MapInfo } from '../../core/models';
 import { provideBoardActions } from '../../../testing/board-actions';
+import { forgetMapFolds, unfoldMapParts } from '../../../testing/map-folds';
 import { PlacementAreasPanel } from './placement-areas-panel';
 
 describe('PlacementAreasPanel', () => {
+  beforeEach(unfoldMapParts);
+  afterEach(forgetMapFolds);
+
   const map = (areas: Partial<MapInfo> = {}) =>
     ({
       id: 'm1',
@@ -28,7 +32,9 @@ describe('PlacementAreasPanel', () => {
 
   it('offers to edit the areas, which shows them on the board', () => {
     const { el, actions, button } = setup();
-    expect(el.querySelector('legend')?.textContent).toBe('Placement areas');
+    expect(el.querySelector('app-sheet-section')?.getAttribute('aria-label')).toBe(
+      'Placement areas',
+    );
 
     button('Edit placement areas')!.click();
 
@@ -54,6 +60,31 @@ describe('PlacementAreasPanel', () => {
 
     button('Done')!.click();
     expect(actions.setEditingAreas).toHaveBeenCalledWith(false);
+  });
+
+  it('is folded under whether the areas are moved or being edited', () => {
+    forgetMapFolds();
+    const { fixture, el, actions } = setup();
+    const summary = () => el.querySelector('.summary')?.textContent?.trim();
+    expect(el.querySelector('.section-body')).toBeNull();
+    expect(summary()).toBe('default');
+    fixture.componentRef.setInput('map', map({ pcArea: { x: 0, y: 0, width: 70, height: 70 } }));
+    fixture.detectChanges();
+    expect(summary()).toBe('moved');
+    actions.editingAreas.set(true);
+    fixture.detectChanges();
+    expect(summary()).toBe('editing');
+  });
+
+  it('hides the areas when it is folded', () => {
+    const { fixture, actions } = setup();
+    actions.editingAreas.set(true);
+    actions.setEditingAreas.mockImplementation((on) => actions.editingAreas.set(on));
+    fixture.detectChanges();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.fold')!.click();
+    fixture.detectChanges();
+    expect(actions.setEditingAreas).toHaveBeenCalledWith(false);
+    expect(actions.editingAreas()).toBe(false);
   });
 
   it('hides the areas when the Map section closes', () => {

@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MapExportOptions, MapInfo, MapObject, Wall } from '../../core/models';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
+import { forgetMapFolds, unfoldMapParts } from '../../../testing/map-folds';
 import { NoticeService } from '../../ui/notices';
 import { MapExportDialog } from '../map-export-dialog';
 import { VttImportDialog } from '../vtt-import-dialog';
@@ -16,6 +17,9 @@ function told(): string[] {
 }
 
 describe('MapFilesPanel', () => {
+  beforeEach(unfoldMapParts);
+  afterEach(forgetMapFolds);
+
   function setup() {
     const actions = provideBoardActions();
     const fixture = TestBed.createComponent(MapFilesPanel);
@@ -127,13 +131,15 @@ describe('MapFilesPanel', () => {
 
     it('comes after Import map..., which a hint tells it from', () => {
       const { el } = setup();
-      expect([...el.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual([
+      const body = el.querySelector('.section-body')!;
+      expect([...body.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual([
         'Export map...',
         'Import map...',
-        'Import dd2vtt...',
+        'Import dd2vtt into this map...',
       ]);
       expect(el.querySelector('.hint')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-        "Import map... adds a new map; Import dd2vtt... replaces this map's picture, walls, doors and lights.",
+        'Import map... adds a new map. Import dd2vtt into this map... takes a map from Dungeondraft or ' +
+          "another map maker, and replaces this map's picture, walls, doors and lights.",
       );
     });
 
@@ -244,6 +250,19 @@ describe('MapFilesPanel', () => {
       fixture.detectChanges();
       expect(dialog().componentInstance.fileName()).toBe('crypt.dd2vtt');
       expect(fixture.componentInstance.vttFile()).toBeNull();
+    });
+
+    it('asks about a file chosen elsewhere while Map file is folded', () => {
+      forgetMapFolds();
+      const { fixture, el } = setup();
+      expect(el.querySelector('app-sheet-section')?.getAttribute('aria-label')).toBe('Map file');
+      expect(el.querySelector('.section-body')).toBeNull();
+
+      fixture.componentRef.setInput('vttFile', new File(['{}'], 'crypt.dd2vtt'));
+      fixture.detectChanges();
+      expect(
+        fixture.debugElement.query(By.directive(VttImportDialog)).componentInstance.fileName(),
+      ).toBe('crypt.dd2vtt');
     });
 
     it('does nothing when the dialog is cancelled', () => {

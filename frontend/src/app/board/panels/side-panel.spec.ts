@@ -891,6 +891,7 @@ describe('SidePanel hiding', () => {
 
 describe('SidePanel rules and map options', () => {
   afterEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
 
   const town: MapInfo = {
     id: 'm1',
@@ -920,7 +921,7 @@ describe('SidePanel rules and map options', () => {
   const legends = (root: HTMLElement) =>
     [...root.querySelectorAll('.content:not(.dock) legend')].map((l) => l.textContent?.trim());
 
-  it("keeps the campaign's rules under Rules and the shown map's options in the Map section", () => {
+  it("keeps the campaign's rules under Rules and the shown map's options in the Map section, in the order a GM needs them", () => {
     const { fixture, root } = setup('GM');
     fixture.componentRef.setInput('map', town);
     const turns: boolean[] = [];
@@ -930,7 +931,26 @@ describe('SidePanel rules and map options', () => {
     expect(legends(root)).toEqual(['Players']);
 
     clickStrip(fixture, root, section_Map);
-    expect(legends(root)).toEqual(expect.arrayContaining(['Fog of war', 'Turns', 'States']));
+    // The picture first, then what changes during play, then what is set once a map.
+    const parts = [...root.querySelectorAll('.content:not(.dock) app-sheet-section')].map((p) =>
+      p.getAttribute('aria-label'),
+    );
+    expect(parts).toEqual([
+      'Background',
+      'Fog of war',
+      'Light',
+      'Grid',
+      'Size',
+      'Scale',
+      'Dyson hatching',
+      'Turns and states',
+      'Placement areas',
+      'Map file',
+    ]);
+    root
+      .querySelector<HTMLButtonElement>('app-sheet-section[aria-label="Turns and states"] .fold')!
+      .click();
+    fixture.detectChanges();
     const box = root.querySelector<HTMLInputElement>('[aria-label="Track turns"]')!;
     box.checked = true;
     box.dispatchEvent(new Event('change'));
