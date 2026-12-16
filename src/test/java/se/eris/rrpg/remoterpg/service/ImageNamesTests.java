@@ -7,9 +7,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.zip.CRC32;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 
@@ -71,7 +73,7 @@ class ImageNamesTests {
             "252|/..b|''",
             "253|/.b|''",
             "251|'/.. b'|''",
-            "252|/..\u2003b|''",
+            "251|/..\u2003b|''",
             "252|/.bc|/.b",
     })
     void aFolderCutToTheStoredLengthStillKeepsItsNamedPartsOnly(int length, String tail, String keptTail) {
@@ -80,12 +82,21 @@ class ImageNamesTests {
         assertThat(ImageService.folder(kept + tail)).isEqualTo(kept + keptTail);
     }
 
-    @Test
-    void aFolderCutToTheStoredLengthKeepsWholeCharacters() {
-        String emoji = "\uD83D\uDE00";
+    /** Characters as they are seen: an emoji, a flag, a family of three, a letter with its accent, a red heart. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "\uD83D\uDE00",
+            "\uD83C\uDDF8\uD83C\uDDEA",
+            "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67",
+            "e\u0301",
+            "\u2764\uFE0F",
+    })
+    void aFolderCutToTheStoredLengthKeepsWholeCharacters(String character) {
+        String across = "a".repeat(254 - character.length() + 2);
+        String inside = "a".repeat(255 - character.length());
 
-        assertThat(ImageService.folder("a".repeat(254) + emoji + "b")).isEqualTo("a".repeat(254));
-        assertThat(ImageService.folder("a".repeat(253) + emoji + "b")).isEqualTo("a".repeat(253) + emoji);
+        assertThat(ImageService.folder(across + character + "b")).isEqualTo(across);
+        assertThat(ImageService.folder(inside + character + "b")).isEqualTo(inside + character);
     }
 
     @Test
@@ -93,6 +104,15 @@ class ImageNamesTests {
         assertThat(ImageService.folder("Mon\u0000sters/Orcs")).isEqualTo("Monsters/Orcs");
         assertThat(ImageService.folder("\u0000/Orcs")).isEqualTo("Orcs");
         assertThat(ImageService.folder(".\u0000./Orcs")).isEqualTo("Orcs");
+    }
+
+    /** A folder takes time in line with its path's length, however long the runs of blanks, dots and slashes. */
+    @Test
+    void aFolderIsBuiltInTimeInLineWithItsPath_evenALongOne() {
+        assertTimeoutPreemptively(Duration.ofSeconds(1), () -> {
+            assertThat(ImageService.folder("a" + "\t".repeat(200_000) + "b")).isEqualTo("a");
+            assertThat(ImageService.folder(" ./".repeat(200_000) + "x")).isEqualTo("x");
+        });
     }
 
     @ParameterizedTest

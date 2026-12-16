@@ -24,6 +24,7 @@ import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.text.BreakIterator;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -31,6 +32,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -331,8 +333,9 @@ public class ImageService {
 
     /**
      * A folder path with forward slashes and named parts only (no blank, "." or ".." part), at most the stored length.
-     * The part that does not fit is cut, never between the two halves of a character, and left out when what is left
-     * of it names nothing. NUL, which the database cannot store, is left out of every part.
+     * The part that does not fit is cut, never inside a character as it is seen (an emoji, a flag, a letter with its
+     * accent), and left out when what is left of it names nothing. NUL, which the database cannot store, is left out of
+     * every part.
      */
     static String folder(String path) {
         if (path == null) {
@@ -365,14 +368,17 @@ public class ImageService {
     }
 
     /**
-     * The first {@code length} characters of {@code text}, which is longer, or one fewer when the last would be the
-     * first half of a character written as two (an emoji, say).
+     * The first {@code length} characters of {@code text}, which is longer, or fewer, so that the cut falls between
+     * characters as they are seen: never inside an emoji, a flag or a letter with its accent.
      */
     private static String cut(String text, int length) {
         if (length <= 0) {
             return "";
         }
-        return text.substring(0, Character.isHighSurrogate(text.charAt(length - 1)) ? length - 1 : length);
+        // Whether the cut may fall at length depends on what comes before it and the one character after it.
+        BreakIterator characters = BreakIterator.getCharacterInstance(Locale.ROOT);
+        characters.setText(text.substring(0, length + 1));
+        return text.substring(0, characters.isBoundary(length) ? length : characters.preceding(length));
     }
 
     /** Every image of a campaign, newest first, for the admin page: the caller has checked who may see them. */
