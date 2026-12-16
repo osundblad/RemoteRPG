@@ -219,22 +219,28 @@ export class CampaignApiService {
     });
   }
 
+  /** Makes the picture the map's; with an undo id, the GM can put back the picture before and the board. */
   setMapImage(
     sessionId: string,
     mapId: string,
     imageId: string,
     width: number,
     height: number,
+    undoId?: string,
   ): Observable<void> {
     return this.http.put<void>(`/api/sessions/${sessionId}/maps/${mapId}/image`, {
       imageId,
       width,
       height,
+      ...(undoId ? { undoId } : {}),
     });
   }
 
-  clearMapImage(sessionId: string, mapId: string): Observable<void> {
-    return this.http.delete<void>(`/api/sessions/${sessionId}/maps/${mapId}/image`);
+  /** Removes the map's picture; with an undo id, the GM can put it back. */
+  clearMapImage(sessionId: string, mapId: string, undoId?: string): Observable<void> {
+    return this.http.delete<void>(`/api/sessions/${sessionId}/maps/${mapId}/image`, {
+      params: undoId ? { undoId } : {},
+    });
   }
 
   /** An image's bytes, or with {@code size} a small copy for lists (its shorter side about that many pixels). */

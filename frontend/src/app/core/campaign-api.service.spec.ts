@@ -23,6 +23,26 @@ describe('CampaignApiService', () => {
     );
   });
 
+  it("sets and removes a map's picture, with an undo id only when one is given", () => {
+    const { api, http } = setup();
+    const url = '/api/sessions/s1/maps/m1/image';
+
+    api.setMapImage('s1', 'm1', 'i1', 700, 350).subscribe();
+    api.setMapImage('s1', 'm1', 'i2', 70, 70, 'u1').subscribe();
+    api.clearMapImage('s1', 'm1').subscribe();
+    api.clearMapImage('s1', 'm1', 'u2').subscribe();
+
+    const [plain, undoable] = http.match((r) => r.method === 'PUT' && r.url === url);
+    expect(plain.request.body).toEqual({ imageId: 'i1', width: 700, height: 350 });
+    expect(undoable.request.body).toEqual({ imageId: 'i2', width: 70, height: 70, undoId: 'u1' });
+    const [cleared, clearedUndoable] = http.match((r) => r.method === 'DELETE' && r.url === url);
+    expect(cleared.request.params.has('undoId')).toBe(false);
+    expect(clearedUndoable.request.params.get('undoId')).toBe('u2');
+    for (const request of [plain, undoable, cleared, clearedUndoable]) {
+      request.flush(null);
+    }
+  });
+
   it("saves the campaign's initiative, or that it uses none, and gives what was stored", () => {
     const { api, http } = setup();
     const saved: unknown[] = [];

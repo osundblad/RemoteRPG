@@ -1,3 +1,4 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideBoardStore } from '../../testing/board-store';
 import { of } from 'rxjs';
@@ -328,7 +329,7 @@ describe('ImageSelector, from the image library', () => {
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
 
-    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Library')!.click();
+    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Library...')!.click();
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -365,5 +366,26 @@ describe('ImageSelector, from the image library', () => {
     await fixture.whenStable();
 
     expect(chosen).toEqual([]);
+  });
+});
+
+describe('ImageSelector, with a source of its parent', () => {
+  @Component({
+    imports: [ImageSelector],
+    template: `
+      <app-image-selector imageType="BACKGROUND" [clearable]="true">
+        <button type="button" extraButton>Generate...</button>
+      </app-image-selector>
+    `,
+  })
+  class Host {}
+
+  it('shows its button after Library..., before the trashcan', () => {
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+    const row = (fixture.nativeElement as HTMLElement).querySelector('.file-row')!;
+    const buttons = [...row.querySelectorAll('button')];
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Library...', 'Generate...', '']);
+    expect(buttons[2].classList).toContain('trash');
   });
 });

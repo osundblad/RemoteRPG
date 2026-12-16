@@ -60,13 +60,16 @@ public class MapFileController {
     public void setMapImage(@PathVariable UUID sessionId, @PathVariable UUID mapId,
                             @Valid @RequestBody SetMapRequest request, ParticipantPrincipal actor) {
         BoardEvent event = maps.setImage(actor, sessionId, mapId, request.imageId(), request.width(),
-                request.height());
+                request.height(), request.undoId());
         publisher.publish(sessionId, event);
     }
 
+    /** GM only: removes the map's picture; with an {@code undoId}, the GM can put it back (see the undo). */
     @DeleteMapping("/sessions/{sessionId}/maps/{mapId}/image")
-    public void clearMapImage(@PathVariable UUID sessionId, @PathVariable UUID mapId, ParticipantPrincipal actor) {
-        publisher.publish(sessionId, maps.clearImage(actor, sessionId, mapId));
+    public void clearMapImage(@PathVariable UUID sessionId, @PathVariable UUID mapId,
+                              @RequestParam(value = "undoId", required = false) UUID undoId,
+                              ParticipantPrincipal actor) {
+        publisher.publish(sessionId, maps.clearImage(actor, sessionId, mapId, undoId));
     }
 
     /**

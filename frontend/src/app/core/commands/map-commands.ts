@@ -145,22 +145,34 @@ export class MapCommands {
 
   /**
    * Uploads a picture and makes it the background of a map, the shown one unless another is named; the board takes
-   * the picture's size. Resolves to the stored picture's id.
+   * the picture's size. With an undo id, the server keeps the picture before and the board for the GM's Undo. Resolves
+   * to the stored picture's id.
    */
-  async setMapImage(file: File, mapId: string = this.store.requireMapId()): Promise<string> {
+  async setMapImage(
+    file: File,
+    mapId: string = this.store.requireMapId(),
+    undoId?: string,
+  ): Promise<string> {
     const sessionId = this.store.requireSessionId();
     const { width, height } = await imageSize(file);
     const imageId = await this.campaignImages.uploadImage(file, 'BACKGROUND');
-    await firstValueFrom(this.campaignApi.setMapImage(sessionId, mapId, imageId, width, height));
+    await firstValueFrom(
+      this.campaignApi.setMapImage(sessionId, mapId, imageId, width, height, undoId),
+    );
     return imageId;
   }
 
-  /** Reuses an already stored background image as the shown map's background (no re-upload). */
-  async setMapImageFromExisting(imageId: string): Promise<void> {
+  /**
+   * Reuses an already stored background image as the shown map's background (no re-upload); with an undo id, as
+   * {@link setMapImage}.
+   */
+  async setMapImageFromExisting(imageId: string, undoId?: string): Promise<void> {
     const sessionId = this.store.requireSessionId();
     const mapId = this.store.requireMapId();
     const { width, height } = await imageSizeFromUrl(this.store.imageUrl(imageId));
-    await firstValueFrom(this.campaignApi.setMapImage(sessionId, mapId, imageId, width, height));
+    await firstValueFrom(
+      this.campaignApi.setMapImage(sessionId, mapId, imageId, width, height, undoId),
+    );
   }
 
   /** Makes a map what a Universal VTT file (dd2vtt, or a zip with one) holds, and says how much there was. */
@@ -194,10 +206,14 @@ export class MapCommands {
     this.store.openMap(mapId);
   }
 
-  /** Removes the shown map's background picture; the board keeps its size. */
-  async clearMapImage(): Promise<void> {
+  /** Removes the shown map's background picture; the board keeps its size. With an undo id, the GM can put it back. */
+  async clearMapImage(undoId?: string): Promise<void> {
     await firstValueFrom(
-      this.campaignApi.clearMapImage(this.store.requireSessionId(), this.store.requireMapId()),
+      this.campaignApi.clearMapImage(
+        this.store.requireSessionId(),
+        this.store.requireMapId(),
+        undoId,
+      ),
     );
   }
 

@@ -96,9 +96,14 @@ public class BoardAccess {
 
     /** Refuses an image id that is none (null) or not one of the campaign's images. */
     void requireImage(UUID sessionId, UUID imageId) {
-        if (imageId == null || !images.existsByIdAndSessionId(imageId, sessionId)) {
+        if (!hasImage(sessionId, imageId)) {
             throw Errors.badRequest("Unknown image");
         }
+    }
+
+    /** Whether the image id is one of the campaign's images (none, null, is not). */
+    boolean hasImage(UUID sessionId, UUID imageId) {
+        return imageId != null && images.existsByIdAndSessionId(imageId, sessionId);
     }
 
     void requireMayDraw(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {

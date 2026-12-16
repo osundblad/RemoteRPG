@@ -78,14 +78,35 @@ public class FogService {
     private record KnownView(UUID mapId) {
     }
 
-    /** The bitmaps of a map's fog state, as they are when a change of it takes the campaign's turn. */
-    private record Bitmaps(byte[] visible, byte[] explored, byte[] seenWalls, byte[] sight, byte[] litSight) {
+    /**
+     * The bitmaps of a map's fog state, as they are when a change of it takes the campaign's turn; also as kept for
+     * the undo of a picture change (see {@link #kept}).
+     */
+    record Bitmaps(byte[] visible, byte[] explored, byte[] seenWalls, byte[] sight, byte[] litSight) {
 
         /** Whether every bitmap holds what the other's does. */
         boolean sameAs(Bitmaps other) {
             return Arrays.equals(visible, other.visible) && Arrays.equals(explored, other.explored)
                     && Arrays.equals(seenWalls, other.seenWalls) && Arrays.equals(sight, other.sight)
                     && Arrays.equals(litSight, other.litSight);
+        }
+
+        /** About how much memory the bitmaps take, in bytes. */
+        long size() {
+            return length(visible) + length(explored) + length(seenWalls) + length(sight) + length(litSight);
+        }
+
+        private static long length(byte[] bitmap) {
+            return bitmap == null ? 0 : bitmap.length;
+        }
+
+        /** A copy, so that what is kept stays as it is whatever happens to the fog state it came from. */
+        Bitmaps copy() {
+            return new Bitmaps(clone(visible), clone(explored), clone(seenWalls), clone(sight), clone(litSight));
+        }
+
+        private static byte[] clone(byte[] bitmap) {
+            return bitmap == null ? null : bitmap.clone();
         }
     }
 
@@ -101,6 +122,7 @@ public class FogService {
     private final TokenCache tokenCache;
     private final BoardCaches caches;
     private final LightChanges lights;
+    private final UndoStash undo;
 
     /*
      * The runner is handed this service's method before the constructor ends, but calls it only once a run is asked
@@ -109,8 +131,9 @@ public class FogService {
     @SuppressWarnings("this-escape")
     public FogService(GameMapRepository maps, FogStateRepository states, ApplicationEventPublisher events,
                       PlatformTransactionManager transactions, @Qualifier("fogExecutor") Executor fogExecutor,
-                      BoardCaches caches, PlayState state, LightChanges lights) {
+                      BoardCaches caches, PlayState state, LightChanges lights, UndoStash undo) {
         this.lights = lights;
+        this.undo = undo;
         this.tokenCache = caches.tokens();
         this.caches = caches;
         this.maps = maps;
@@ -240,6 +263,7 @@ public class FogService {
         FogContext before = lockedContext(mapId);
         GameMap map = foggedMap(mapId);
         states.findById(mapId).ifPresent(states::delete);
+        undo.forgetFog(map.getSessionId(), mapId); // an undone picture must not bring back what was explored
         if (map.isAutoRecalculateFog()) {
             recalculate(map, before, false);
         } else {
@@ -296,9 +320,40 @@ public class FogService {
      */
     public void onMapReplaced(GameMap map, FogContext before) {
         states.findById(map.getId()).ifPresent(states::delete);
+        undo.forgetFog(map.getSessionId(), map.getId()); // nor what was explored of the map before
         if (map.isFogEnabled()) {
             publish(map, before, fogOf(map, null), null);
             autoRecalculate(map.getId());
+        }
+    }
+
+    /**
+     * The map's fog state as this transaction has it, copied, for putting back with {@link #putBack} when a picture
+     * change that drops it is undone; null when the map has none. The caller has taken the campaign's turn with
+     * {@link #lockedContext}.
+     */
+    Bitmaps kept(UUID mapId) {
+        Bitmaps stored = stored(mapId);
+        return stored == null ? null : stored.copy();
+    }
+
+    /**
+     * The board is again where and as large as it was when {@code kept} was taken from it (see {@link #kept}): the undo
+     * of a picture change. What the PCs had explored then and the walls they had seen come back; what they see is
+     * worked out from where they are now, as for a new picture, since what they saw then may be hidden from them now.
+     * With none kept, the fog starts over as after any change of the board's size. {@code before} is what the players
+     * saw, captured by the caller with {@link #lockedContext} before it modified the map.
+     */
+    void putBack(GameMap map, FogContext before, Bitmaps kept) {
+        if (kept == null) {
+            onWorldSizeChanged(map, before);
+            return;
+        }
+        // The recalculation takes only what was explored and seen of the walls from it; with fog off, turning it on
+        // recalculates.
+        write(map.getId(), kept);
+        if (map.isFogEnabled()) {
+            recalculate(map, before, false);
         }
     }
 

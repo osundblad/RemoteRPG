@@ -831,25 +831,23 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   // Players cannot change it.
   await expect(player.getByRole('button', { name: 'Set size' })).toHaveCount(0);
 
-  // The picture can be scaled against the grid. Without a picture there is nothing to scale, nor a slider.
+  // The picture can be scaled against the grid. Without a picture there is nothing to scale, nor a slider; an
+  // uploaded one opens Fit to the grid, to line it up.
   const scale = gm.getByRole('slider', { name: /^Image scale/ });
   await expect(scale).toHaveCount(0);
-  await gm
-    .locator('input[type=file]')
-    .first()
-    .setInputFiles({
-      name: 'map.png',
-      mimeType: 'image/png',
-      buffer: pngOf(400, 300),
-    });
-  await expect(scale).toBeEnabled();
+  await gm.getByLabel('Choose background image').setInputFiles({
+    name: 'map.png',
+    mimeType: 'image/png',
+    buffer: pngOf(400, 300),
+  });
+  await expect(scale).toBeVisible();
   await expect(scale).toHaveValue('100');
   expect((await snapshotOf(player)).maps[0]).toMatchObject({ imageScale: 1, worldWidth: 400 });
   await scale.fill('150');
   await expect
     .poll(async () => (await snapshotOf(player)).maps[0].imageScale, { timeout: 5000 })
     .toBe(1.5);
-  await expect(gm.getByText('Image scale: 150%')).toBeVisible();
+  await expect(gm.locator('details.fit summary')).toContainText('· 150%');
   await gm.getByRole('button', { name: 'Reset image scale' }).click();
   await expect
     .poll(async () => (await snapshotOf(player)).maps[0].imageScale, { timeout: 5000 })

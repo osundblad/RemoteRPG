@@ -64,9 +64,12 @@ public class MapService {
     private final LightChanges lights;
     private final LightService light;
     private final PlayState state;
+    /** The pictures replaced or removed lately, for the GM to put back. */
+    private final UndoStash undo;
 
     public MapService(GameMapRepository maps, BoardAccess access, FogService fog, CharacterSheets sheets,
-                      LightChanges lights, LightService light, PlayState state) {
+                      LightChanges lights, LightService light, PlayState state, UndoStash undo) {
+        this.undo = undo;
         this.lights = lights;
         this.light = light;
         this.state = state;
@@ -351,10 +354,24 @@ public class MapService {
     /** Sets the background image. {@code width} and {@code height} are the image's size, which is the board size. */
     public BoardEvent setImage(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UUID imageId, int width,
                                int height) {
+        return setImage(actor, sessionId, mapId, imageId, width, height, null);
+    }
+
+    /**
+     * Sets the background image, as {@link #setImage(ParticipantPrincipal, UUID, UUID, UUID, int, int)} does. With an
+     * {@code undoId}, the picture before, its scale and offset, and the board and its fog as they were are kept under
+     * it, for the GM to put back (see {@link UndoService#restore}).
+     */
+    public BoardEvent setImage(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UUID imageId, int width,
+                               int height, UUID undoId) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
         access.requireImage(sessionId, imageId);
         requireWorldSize(width, height);
         FogContext before = fog.lockedContext(mapId);
+        if (undoId != null) {
+            undo.keepPicture(undoId, actor, sessionId, mapId, UndoStash.Picture.of(map,
+                    UndoStash.Board.of(map, fog.kept(mapId), new UndoStash.Left(imageId, width, height))));
+        }
         becomePicture(map, imageId, 1.0, width, height); // a new picture starts at its natural size
         fog.onWorldSizeChanged(map, before);
         return BoardEvent.mapUpdated(MapDto.from(map));
@@ -382,7 +399,17 @@ public class MapService {
 
     /** Removes the background image. The board keeps its size, so nothing on it moves. */
     public BoardEvent clearImage(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        return clearImage(actor, sessionId, mapId, null);
+    }
+
+    /**
+     * Removes the background image, as {@link #clearImage(ParticipantPrincipal, UUID, UUID)} does. With an
+     * {@code undoId}, the picture, its scale and offset are kept under it, for the GM to put back (see
+     * {@link UndoService#restore}).
+     */
+    public BoardEvent clearImage(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UUID undoId) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
+        undo.keepPicture(undoId, actor, sessionId, mapId, UndoStash.Picture.of(map, null));
         map.setMapImageId(null);
         map.setImageScale(1.0);
         map.setImageOffsetX(0);

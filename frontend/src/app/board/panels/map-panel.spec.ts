@@ -1,16 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BoardGrowth, ImageInfo, MapInfo, Wall } from '../../core/models';
+import { BoardGrowth, ImageInfo, MapInfo } from '../../core/models';
 import { DEFAULT_GRID_PALETTE, SettingsService } from '../../core/settings.service';
 import { Bounds } from '../board-growth';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 import { chooseFile, clearImage, pickColor } from '../../../testing/dom-helpers';
-import { By } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { BackgroundDesigns } from '../../core/background-designs.service';
-import { VttImportDialog } from '../vtt-import-dialog';
 import { MapPanel } from './map-panel';
-import { NoticeService } from '../../ui/notices';
 
 /** The slider inside the label that starts with the given text. */
 function rangeOf(el: HTMLElement, label: string): HTMLInputElement {
@@ -20,25 +17,19 @@ function rangeOf(el: HTMLElement, label: string): HTMLInputElement {
   return field?.querySelector('input[type=range]') as HTMLInputElement;
 }
 
-/** What was told in notices, kind and words. */
-function told(): string[] {
-  return TestBed.inject(NoticeService)
-    .notices()
-    .map((n) => `${n.kind}: ${n.text}`);
-}
-
 describe('MapPanel', () => {
-  /** The maps with a background design: none, unless a test gives one. */
-  let designed: Set<string>;
+  /** The picture each map's background design made last: none, unless a test gives one. */
+  let designed: Map<string, string>;
   beforeEach(() => {
     provideBoardActions();
-    designed = new Set();
+    designed = new Map();
     TestBed.configureTestingModule({
       providers: [
         {
           provide: BackgroundDesigns,
           useValue: {
-            has: (mapId: string) => designed.has(mapId),
+            madeFrom: (mapId: string, imageId: string | null) =>
+              !!imageId && designed.get(mapId) === imageId,
             load: vi.fn(async () => null),
           },
         },
@@ -255,12 +246,73 @@ describe('MapPanel', () => {
     });
   });
 
-  it('shows no image heading without a background', () => {
-    const { el } = setup(map());
-    expect(el.querySelector('.hint')).toBeNull();
+  describe('the picture', () => {
+    const name = (el: HTMLElement) => el.querySelector('.picture .ellipsis')?.textContent?.trim();
+
+    it('says there is none, that the board shows its color, and where a dd2vtt map is imported', () => {
+      const { el } = setup(map());
+      expect(el.querySelector('.picture')?.textContent).toContain('No picture');
+      expect(el.querySelector('.picture img')).toBeNull();
+      expect(el.querySelector('.picture button.trash')).toBeNull();
+      expect(el.textContent).toContain('The board shows its color.');
+      expect(el.textContent).toContain('Import dd2vtt... is under Export and import.');
+      expect(buttonIn(el, 'Import dd2vtt')).toBeUndefined(); // it is there, not here
+    });
+
+    it('shows the picture the map has, small, named once its name is known', async () => {
+      const actions = providedBoardActions();
+      actions.imageUrl.mockImplementation((id: string, size?: number) => `/img/${id}?${size}`);
+      actions.loadBackgrounds.mockResolvedValue([
+        {
+          id: 'b3',
+          name: 'Dungeon',
+          folder: '',
+          type: 'BACKGROUND',
+          contentType: '',
+          createdAt: '',
+        },
+      ]);
+      const { fixture, el } = setup({ ...map(), mapImageId: 'b3' });
+      expect(el.querySelector('.picture img')?.getAttribute('src')).toBe('/img/b3?128');
+      expect(name(el)).toBe('Picture');
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(name(el)).toBe('Dungeon');
+      expect(el.textContent).not.toContain('No picture');
+      expect(el.textContent).not.toContain('Import dd2vtt');
+    });
+
+    it('offers Upload..., Library... and Generate... in a row, above the search', () => {
+      const { el } = setup(map());
+      const row = el.querySelector('.file-row')!;
+      expect(row.querySelector('.file-button')?.textContent?.trim()).toBe('Upload...');
+      expect([...row.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual([
+        'Library...',
+        'Generate...',
+      ]);
+      expect(el.querySelector('input[type=search]')?.getAttribute('placeholder')).toBe(
+        'Search this campaign',
+      );
+    });
+
+    it('says the picture was made with the background generator only while it is the one made there', () => {
+      designed.set('m1', 'made');
+      const { fixture, el } = setup({ ...map(), mapImageId: 'made' });
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      expect(el.querySelector('.picture')?.textContent).toContain(
+        'Made with the background generator',
+      );
+
+      buttonIn(el.querySelector('.picture')!, 'Edit...').click();
+      expect(navigate).toHaveBeenCalledWith(['/backgrounds'], { queryParams: { map: 'm1' } });
+
+      fixture.componentRef.setInput('map', { ...map(), mapImageId: 'uploaded' });
+      fixture.detectChanges();
+      expect(el.querySelector('.picture')?.textContent).not.toContain('background generator');
+    });
   });
 
-  it('shows each color as a plain swatch, nothing written over it, the background color too', () => {
+  it('shows each color as a plain swatch, nothing written over it, the board color too', () => {
     const { el } = setup(map());
     const swatch = el.querySelector('button[name="backgroundColor"]') as HTMLButtonElement;
     expect(swatch.dataset['color']).toBe('#2b2d36');
@@ -275,33 +327,96 @@ describe('MapPanel', () => {
     expect(el.querySelector('.file-button')?.textContent?.trim()).toBe('Upload...');
   });
 
-  it('removes the background with the trashcan after confirming, only when there is one', () => {
+  it('removes the picture with the trashcan after confirming, only when there is one', () => {
     expect(setup(map()).el.querySelector('button.trash')).toBeNull();
 
-    const { fixture } = setup({ ...map(), mapImageId: 'img1' });
+    const { fixture, el } = setup({ ...map(), mapImageId: 'img1' });
     let cleared = 0;
     providedBoardActions().clearBackground.mockImplementation(async () => void cleared++);
+    (el.querySelector('button.trash') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.querySelector('[role=dialog]')?.textContent).toContain('Remove picture?');
     clearImage(fixture);
     expect(cleared).toBe(1);
   });
 
-  it('keeps an uploaded file name in the heading through the resync, until the map changes', () => {
+  it('names an uploaded picture by its file through the resync, until the map changes', () => {
     const { fixture, el } = setup(map());
+    const uploaded: string[] = [];
+    providedBoardActions().uploadMap.mockImplementation(
+      async (file) => void uploaded.push(file.name),
+    );
     chooseFile(el, 'cave.png');
     fixture.detectChanges();
-    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Image: cave');
+    expect(uploaded).toEqual(['cave.png']);
 
     // The upload makes the board resync: the map briefly drops, then returns as the same map. The name survives.
     fixture.componentRef.setInput('map', null);
     fixture.detectChanges();
     fixture.componentRef.setInput('map', { ...map(), mapImageId: 'uploaded' });
     fixture.detectChanges();
-    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Image: cave');
+    expect(el.querySelector('.picture .ellipsis')?.textContent?.trim()).toBe('cave');
 
     // Switching to a different map forgets it.
     fixture.componentRef.setInput('map', { ...map(), id: 'm2', name: 'Cave' });
     fixture.detectChanges();
-    expect(el.querySelector('.hint')).toBeNull();
+    expect(el.querySelector('.picture')?.textContent).toContain('No picture');
+  });
+
+  describe('Fit to the grid', () => {
+    const pictured = (imageScale = 1): MapInfo => ({ ...map(), mapImageId: 'img1', imageScale });
+    const fold = (el: HTMLElement) => el.querySelector('details.fit') as HTMLDetailsElement | null;
+
+    it('is folded under a line that says how wide the picture is and its scale', () => {
+      providedBoardActions().pictureSize.mockReturnValue({ width: 2800, height: 2000 });
+      const { el } = setup(pictured(1.5));
+      expect(fold(el)?.open).toBe(false);
+      expect(fold(el)?.querySelector('summary')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+        'Fit to the grid · 60 squares wide · 150%',
+      );
+    });
+
+    it('counts hexes across on a hex map, and leaves the width out until the picture has loaded', () => {
+      const { fixture, el } = setup(pictured());
+      expect(fold(el)?.querySelector('summary')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+        'Fit to the grid · 100%',
+      );
+      providedBoardActions().pictureSize.mockReturnValue({ width: 2800, height: 2000 });
+      providedBoardActions().gridShape.set('HEX_FLAT');
+      fixture.componentRef.setInput('map', pictured(1.01));
+      fixture.detectChanges();
+      expect(fold(el)?.querySelector('summary')?.textContent).toContain('hexes across');
+    });
+
+    it('is not there until the map has a picture', () => {
+      expect(fold(setup(map()).el)).toBeNull();
+    });
+
+    it('opens by itself for a picture uploaded, chosen in the search or from the library', () => {
+      const { fixture, el } = setup(map());
+      chooseFile(el, 'cave.png');
+      fixture.componentRef.setInput('map', pictured());
+      fixture.detectChanges();
+      expect(fold(el)?.open).toBe(true);
+      expect(providedBoardActions().uploadMap).toHaveBeenCalledOnce();
+
+      fixture.componentRef.setInput('map', { ...pictured(), id: 'm2' }); // another map: folded again
+      fixture.detectChanges();
+      expect(fold(el)?.open).toBe(false);
+    });
+
+    it('opens while the grid is being lined up, and the GM folds and opens it', () => {
+      const { fixture, el } = setup(pictured());
+      providedBoardActions().lineUpState.set({ step: 'first' });
+      fixture.detectChanges();
+      expect(fold(el)?.open).toBe(true);
+
+      providedBoardActions().lineUpState.set(null);
+      fold(el)!.open = false;
+      fold(el)!.dispatchEvent(new Event('toggle'));
+      fixture.detectChanges();
+      expect(fold(el)?.open).toBe(false);
+    });
   });
 
   it('shows the size of the map in squares and has nothing to apply yet', () => {
@@ -781,10 +896,13 @@ describe('MapPanel', () => {
     expect(back()!.disabled).toBe(true);
   });
 
-  it('has a Background color picker that follows the map and reports the chosen color', () => {
+  it('has a Board color picker, last in Background, that follows the map and reports the chosen color', () => {
     const { fixture, el } = setup({ ...map(), backgroundColor: '#3a5f0b' });
     const picker = el.querySelector('button[name=backgroundColor]') as HTMLButtonElement;
-    expect(el.textContent).toContain('Background color');
+    const background = el.querySelector('fieldset.background')!;
+    expect(background.lastElementChild?.textContent?.trim()).toMatch(/^Board color/);
+    expect(picker.title).toBe("Shows wherever the picture doesn't cover the board, and around it");
+    expect(el.textContent).not.toContain('Background color');
     expect(picker.dataset['color']).toBe('#3a5f0b');
     const emitted: string[] = [];
     providedBoardActions().setBackgroundColor.mockImplementation((c) => emitted.push(c));
@@ -881,12 +999,13 @@ describe('MapPanel', () => {
         (b) => b.textContent?.trim() === text,
       ) as HTMLButtonElement;
 
-    it('is offered under the offset once the map has a picture', () => {
+    it('is offered first in Fit to the grid once the map has a picture', () => {
       expect(button(setup(map()).el, 'Line up the grid...')).toBeUndefined();
       TestBed.resetTestingModule();
       provideBoardActions();
       const { el } = setup(pictured());
       const start = button(el, 'Line up the grid...');
+      expect(el.querySelector('.fit-body')?.firstElementChild).toBe(start);
       expect(start.title).toContain('click the middles of two squares far apart');
       start.click();
       expect(providedBoardActions().startLineUp).toHaveBeenCalledOnce();
@@ -952,11 +1071,13 @@ describe('MapPanel', () => {
     const slider = (el: HTMLElement) => el.querySelector('#map-image-scale') as HTMLInputElement;
     const reset = (el: HTMLElement) =>
       el.querySelector('button[aria-label="Reset image scale"]') as HTMLButtonElement;
+    const summary = (el: HTMLElement) => el.querySelector('details.fit summary')?.textContent;
 
     it('shows the scale in percent and sends it as a fraction', () => {
       const { fixture, el } = setup(withPicture(1.5));
       expect(slider(el).value).toBe('150');
-      expect(el.textContent).toContain('Image scale: 150%');
+      expect(slider(el).getAttribute('aria-label')).toBe('Image scale');
+      expect(summary(el)).toContain('· 150%');
       const emitted: number[] = [];
       providedBoardActions().setImageScale.mockImplementation((s) => emitted.push(s));
 
@@ -965,7 +1086,7 @@ describe('MapPanel', () => {
       fixture.detectChanges();
 
       expect(emitted).toEqual([0.75]);
-      expect(el.textContent).toContain('Image scale: 75%');
+      expect(summary(el)).toContain('· 75%');
     });
 
     it('goes back to the natural size with Reset', () => {
@@ -1029,7 +1150,7 @@ describe('MapPanel', () => {
       type(exact(el), '123.456');
 
       expect(emitted).toEqual([1.2346]);
-      expect(el.textContent).toContain('Image scale: 123.46%');
+      expect(summary(el)).toContain('· 123.46%');
     });
 
     it('waits while the exact scale is out of range, and shows the scale again on blur', () => {
@@ -1084,7 +1205,7 @@ describe('MapPanel', () => {
       type(squares(el), '32');
 
       expect(emitted).toEqual([0.8]);
-      expect(el.textContent).toContain('Image scale: 80%');
+      expect(summary(el)?.replace(/\s+/g, ' ')).toContain('· 32 squares wide · 80%');
       expect(exact(el).value).toBe('80');
       expect(squares(el).value).toBe('32');
     });
@@ -1266,183 +1387,27 @@ describe('MapPanel', () => {
       expect(el.querySelector('ul.images')).toBeNull();
     });
 
-    it('adds the chosen background name to the heading', async () => {
+    it('names the chosen background, and opens Fit to the grid for it', async () => {
       const { fixture, el, type } = await searchSetup();
-      expect(el.querySelector('.hint')).toBeNull();
       type('forest');
       (el.querySelector('ul.images button') as HTMLButtonElement).click();
+      fixture.componentRef.setInput('map', { ...map(), mapImageId: 'b2' });
       fixture.detectChanges();
-      expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Image: Forest Clearing');
+      expect(el.querySelector('.picture .ellipsis')?.textContent?.trim()).toBe('Forest Clearing');
+      expect((el.querySelector('details.fit') as HTMLDetailsElement).open).toBe(true);
     });
 
-    it('names the current background in the heading once the list is loaded', async () => {
-      const fixture = TestBed.createComponent(MapPanel);
-      fixture.componentRef.setInput('map', { ...map(), mapImageId: 'b3' });
-      providedBoardActions().loadBackgrounds.mockResolvedValue(backgrounds);
-      fixture.detectChanges();
-      await fixture.whenStable();
-      fixture.detectChanges();
-      const el: HTMLElement = fixture.nativeElement;
-      expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Image: Dungeon Entrance');
-    });
-  });
-
-  describe('dd2vtt import', () => {
-    const wall = { id: 'a', kind: 'WALL', x1: 0, y1: 0, x2: 70, y2: 0 } as Wall;
-    const options = {
-      obstacles: true,
-      keepWalls: false,
-      color: '#000000',
-      lights: true,
-      keepLights: false,
-      keepFloors: true,
-    };
-
-    function choose(walls: Wall[] = []) {
-      const made = setup({ ...map(), walls } as MapInfo);
-      const input = made.el.querySelector('input[name="vttFile"]') as HTMLInputElement;
-      const file = new File(['{}'], 'cave.dd2vtt');
-      Object.defineProperty(input, 'files', { value: [file], configurable: true });
-      Object.defineProperty(input, 'value', { value: 'cave.dd2vtt', writable: true });
-      input.dispatchEvent(new Event('change'));
-      made.fixture.detectChanges();
-      const dialog = () => made.fixture.debugElement.query(By.directive(VttImportDialog));
-      const confirm = async () => {
-        (dialog().componentInstance as VttImportDialog).confirmed.emit(options);
-        await made.fixture.whenStable();
-        made.fixture.detectChanges();
-      };
-      return { ...made, file, input, dialog, confirm };
-    }
-
-    it('asks how to import the file chosen, telling whether the map has walls', () => {
-      const { dialog, input } = choose([wall]);
-
-      expect(dialog().componentInstance.fileName()).toBe('cave.dd2vtt');
-      expect(dialog().componentInstance.hasWalls()).toBe(true);
-      expect(choose().dialog().componentInstance.hasWalls()).toBe(false);
-      expect(input.value).toBe(''); // so the same file can be chosen again
-      expect(providedBoardActions().importVtt).not.toHaveBeenCalled();
-    });
-
-    it('offers to remove obstacles on the map without walls', () => {
-      const { fixture, dialog } = choose();
-      const pillar = {
-        blocksVision: true,
-        visionLimit: null,
-        imageId: null,
-        overheadImageId: null,
-        light: null,
-        color: '#ffffff00',
-      };
-      fixture.componentRef.setInput('map', { ...map(), walls: [], objects: [pillar] });
+    it('names a picture put back by an Undo by its own name, not the one chosen last', async () => {
+      const { fixture, el, type } = await searchSetup();
+      fixture.componentRef.setInput('map', { ...map(), mapImageId: 'b1' });
+      type('forest');
+      (el.querySelector('ul.images button') as HTMLButtonElement).click();
+      fixture.componentRef.setInput('map', { ...map(), mapImageId: 'b2' });
       fixture.detectChanges();
 
-      expect(dialog().componentInstance.hasWalls()).toBe(true);
-    });
-
-    it('imports it on the map shown, and says what there was', async () => {
-      const { el, file, dialog, confirm } = choose();
-      providedBoardActions().importVtt.mockResolvedValue({
-        walls: 70,
-        obstacles: 35,
-        doors: 1,
-        windows: 2,
-        lights: 17,
-        lightsLeftOut: 2,
-      });
-
-      await confirm();
-
-      expect(providedBoardActions().importVtt).toHaveBeenCalledWith('m1', file, options);
-      expect(dialog()).toBeNull();
-      expect(told()).toEqual([
-        'success: Imported 70 walls, 35 obstacles, 1 door, 2 windows and 17 lights. 2 lights had no place on the map.',
-      ]);
-      expect(buttonIn(el, 'Import dd2vtt').disabled).toBe(false);
-    });
-
-    it('cannot import another one meanwhile', async () => {
-      const { el, fixture, confirm } = choose();
-      let finish: (none: null) => void = () => undefined;
-      providedBoardActions().importVtt.mockReturnValue(new Promise((r) => (finish = r)));
-
-      await confirm();
-      expect(buttonIn(el, 'Importing').disabled).toBe(true);
-
-      finish(null);
-      await Promise.resolve();
-      await fixture.whenStable();
+      fixture.componentRef.setInput('map', { ...map(), mapImageId: 'b1' }); // the Undo
       fixture.detectChanges();
-      expect(buttonIn(el, 'Import dd2vtt').disabled).toBe(false);
-      expect(told()).toEqual([]); // it failed, which the board says
-    });
-
-    it('keeps the question and the answer while things on the map change', async () => {
-      const { fixture, dialog, confirm } = choose();
-      fixture.componentRef.setInput('map', { ...map() });
-      fixture.detectChanges();
-      expect(dialog()).not.toBeNull();
-
-      providedBoardActions().importVtt.mockResolvedValue({
-        walls: 2,
-        obstacles: 0,
-        doors: 1,
-        windows: 0,
-        lights: 1,
-        lightsLeftOut: 0,
-      });
-      await confirm();
-      fixture.componentRef.setInput('map', { ...map() });
-      fixture.detectChanges();
-      expect(told()).toEqual(['success: Imported 2 walls, 1 door and 1 light.']);
-    });
-
-    it('drops the question when another map is shown, but not what an import brought in', async () => {
-      const { fixture, dialog } = choose();
-      fixture.componentRef.setInput('map', { ...map(), id: 'm2' });
-      fixture.detectChanges();
-      expect(dialog()).toBeNull();
-
-      const again = choose();
-      providedBoardActions().importVtt.mockResolvedValue({
-        walls: 1,
-        obstacles: 0,
-        doors: 0,
-        windows: 0,
-        lights: 0,
-        lightsLeftOut: 0,
-      });
-      await again.confirm();
-      again.fixture.componentRef.setInput('map', { ...map(), id: 'm2' });
-      again.fixture.detectChanges();
-      expect(told()).toEqual(['success: Imported 1 wall and 0 doors.']); // it goes by itself
-    });
-
-    it('asks about a file chosen elsewhere, after the one being imported', async () => {
-      const { fixture, dialog, confirm } = choose();
-      let finish: (none: null) => void = () => undefined;
-      providedBoardActions().importVtt.mockReturnValue(new Promise((r) => (finish = r)));
-      await confirm();
-
-      fixture.componentRef.setInput('vttFile', new File(['{}'], 'crypt.dd2vtt'));
-      fixture.detectChanges();
-      expect(dialog()).toBeNull();
-
-      finish(null);
-      await Promise.resolve();
-      await fixture.whenStable();
-      fixture.detectChanges();
-      expect(dialog().componentInstance.fileName()).toBe('crypt.dd2vtt');
-      expect(fixture.componentInstance.vttFile()).toBeNull();
-    });
-
-    it('does nothing when the dialog is cancelled', () => {
-      const { fixture, dialog } = choose();
-      dialog().componentInstance.cancelled.emit();
-      fixture.detectChanges();
-      expect(dialog()).toBeNull();
-      expect(providedBoardActions().importVtt).not.toHaveBeenCalled();
+      expect(el.querySelector('.picture .ellipsis')?.textContent?.trim()).toBe('Dark Cave');
     });
   });
 
@@ -1451,16 +1416,16 @@ describe('MapPanel', () => {
       const { el } = setup(map(2100, 1400));
       const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
-      buttonIn(el, 'Generate background').click();
+      buttonIn(el, 'Generate...').click();
 
       expect(navigate).toHaveBeenCalledWith(['/backgrounds'], { queryParams: { map: 'm1' } });
     });
 
-    it("asks for the map's design, and edits its background where it has one", () => {
-      designed.add('m1');
-      const { el } = setup(map());
+    it("asks for the map's design, and reads Generate... where it has one too", () => {
+      designed.set('m1', 'made');
+      const { el } = setup({ ...map(), mapImageId: 'made' });
       expect(TestBed.inject(BackgroundDesigns).load).toHaveBeenCalledWith('m1');
-      expect(buttonIn(el, 'Edit background')).toBeDefined();
+      expect(buttonIn(el.querySelector('.file-row')!, 'Generate...')).toBeDefined();
       expect(buttonIn(el, 'Generate background')).toBeUndefined();
     });
   });
