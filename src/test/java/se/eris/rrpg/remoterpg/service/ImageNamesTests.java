@@ -3,12 +3,15 @@ package se.eris.rrpg.remoterpg.service;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.zip.CRC32;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 
@@ -53,6 +56,26 @@ class ImageNamesTests {
         String path = "a".repeat(254) + "/" + "b".repeat(20);
 
         assertThat(ImageService.folder(path)).isEqualTo("a".repeat(254));
+    }
+
+    /** Blanks inside a folder's name are kept, but not at its end when the cut falls among them, Unicode ones too. */
+    @ParameterizedTest
+    @ValueSource(strings = {" ", "\t", "\u2003", "\u3000"})
+    void aLongFolderCutAmongBlanksDoesNotEndInThem(String blank) {
+        String kept = "a".repeat(250);
+
+        assertThat(ImageService.folder(kept + blank.repeat(20) + "b")).isEqualTo(kept);
+    }
+
+    @Test
+    void theEndOfAFolderIsTrimmedInTimeInLineWithItsLength_evenAfterALongRunOfBlanks() {
+        // The regular expression [/\s]+$ took about a minute for this: each tab a new start that fails at the b.
+        String folder = "a" + "\t".repeat(200_000) + "b";
+
+        assertTimeoutPreemptively(Duration.ofSeconds(1),
+                () -> assertThat(ImageService.withoutTrailingSlashesOrBlanks(folder)).isEqualTo(folder));
+        assertThat(ImageService.withoutTrailingSlashesOrBlanks("a b/ \t/")).isEqualTo("a b");
+        assertThat(ImageService.withoutTrailingSlashesOrBlanks(" / ")).isEmpty();
     }
 
     @ParameterizedTest
