@@ -195,6 +195,15 @@ const SEARCH_DELAY = 250;
               <span class="tag">{{ label.name }}</span>
             }
           </div>
+          <a
+            class="download"
+            [href]="downloadUrl(image)"
+            [download]="image.name"
+            [attr.aria-label]="'Download ' + image.name"
+            [title]="'Download ' + image.name"
+          >
+            <app-icon name="export" [size]="16" /> Download
+          </a>
         </li>
       } @empty {
         <!-- Still loading; then nothing passes the filter, or there is nothing at all: each says how to go on. -->
@@ -256,6 +265,14 @@ const SEARCH_DELAY = 250;
       flex-wrap: wrap;
       gap: 0.35rem;
       align-items: center;
+    }
+    .download {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      align-self: flex-start;
+      color: var(--accent);
+      font-size: var(--text-sm);
     }
     .admin {
       display: flex;
@@ -448,6 +465,11 @@ export class LibraryBrowser {
 
   protected thumbnail(image: LibraryImage): string {
     return this.libraryApi.libraryImageUrl(image.id, 256);
+  }
+
+  /** The original library image, rather than the smaller preview, for downloading. */
+  protected downloadUrl(image: LibraryImage): string {
+    return this.libraryApi.libraryImageUrl(image.id);
   }
 
   /** Selects a picture for the tools, or lets go of it when it is the one selected. */

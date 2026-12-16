@@ -95,6 +95,16 @@ npm install
 npm start
 ```
 
+When Docker already uses port 8080, run both local processes together with the alternate backend port and proxy:
+
+```bash
+cd frontend
+npm run dev:local
+```
+
+This starts Spring on `http://localhost:8082` and Angular on `http://localhost:4200`; Ctrl+C stops both. The local
+proxy config is `frontend/proxy.local.conf.json`.
+
 Open <http://localhost:4200>.
 
 Campaigns and table projects whose names start with **stable** (any case, e.g. "Stable orcs") are kept between

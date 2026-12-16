@@ -72,7 +72,7 @@ const PALETTE_COLUMNS = 5;
 
     .swatch {
       width: 100%;
-      aspect-ratio: 1;
+      height: calc(18px + 2 * var(--space-sm) + 2px);
       padding: 0;
       border: 1px solid var(--muted);
       border-radius: var(--radius-sm);

@@ -40,7 +40,7 @@ import { ToolButton } from './tool-buttons';
       display: contents;
     }
 
-    /* Tool rows hold four equal buttons and wrap onto more lines when there are more. */
+    /* Fit as many square-or-wider buttons as the column allows, and wrap the rest. */
     .tools {
       display: flex;
       flex-wrap: wrap;
@@ -48,8 +48,8 @@ import { ToolButton } from './tool-buttons';
     }
 
     .tools button {
-      flex: 0 0 calc((100% - 0.75rem) / 4);
-      min-width: 0;
+      flex: 1 1 2.5rem;
+      min-width: 2.5rem;
       padding-inline: 0;
       display: flex;
       align-items: center;
