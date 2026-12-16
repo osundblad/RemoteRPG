@@ -293,7 +293,7 @@ const SEARCH_DELAY = 250;
       aspect-ratio: 1;
       object-fit: contain;
       padding: 0;
-      background: var(--inset);
+      background: repeating-conic-gradient(#9a9a9a 0 25%, #d6d6d6 0 50%) 0 0 / 12px 12px;
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
     }
@@ -328,7 +328,7 @@ const SEARCH_DELAY = 250;
       width: 6rem;
       aspect-ratio: 1;
       object-fit: contain;
-      background: var(--inset);
+      background: repeating-conic-gradient(#9a9a9a 0 25%, #d6d6d6 0 50%) 0 0 / 12px 12px;
       border-radius: var(--radius-sm);
     }
     .editor-fields {
