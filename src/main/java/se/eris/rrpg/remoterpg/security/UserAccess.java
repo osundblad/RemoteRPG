@@ -147,11 +147,13 @@ public class UserAccess {
      * made before their user was last blocked (see {@link #keepSignIn}).
      */
     public Optional<SignedIn> signedIn(Authentication signIn, HttpSession session) {
-        return accountOf(signIn)
-                .map(account -> {
-                    Users.SignIn now = users.signInOf(account);
-                    return new SignedIn(account, now.user(), now.role());
-                })
+        return accountOf(signIn).flatMap(account -> signedInAs(account, session));
+    }
+
+    /** The account's sign-in in the HTTP session ({@code session}; null for none) as it is now: see {@link #signedIn}. */
+    private Optional<SignedIn> signedInAs(Users.Account account, HttpSession session) {
+        Users.SignIn now = users.signInOf(account);
+        return Optional.of(new SignedIn(account, now.user(), now.role()))
                 .filter(signedIn -> signedIn.role() != Users.ServerRole.BLOCKED)
                 .filter(signedIn -> signedIn.user() == null
                         || signedIn.user().getTimesBlocked() == timesBlockedKept(session, signedIn.account()));
@@ -182,6 +184,27 @@ public class UserAccess {
      */
     static void keep(HttpServletRequest request, Optional<SignedIn> signedIn) {
         request.setAttribute(SIGNED_IN, signedIn);
+    }
+
+    /**
+     * Whether the sign-in the request was let in with (kept by {@link #keep} as {@link CampaignLoginFilter} read it, as
+     * the request arrived) still counts as it did: its account of the same user, with at least the same role (one
+     * gained meanwhile changes nothing, as the request has the roles it was let in with). True for a request let in
+     * without one.
+     */
+    public boolean signInStillAsLetIn(HttpServletRequest request) {
+        if (!(request.getAttribute(SIGNED_IN) instanceof Optional<?> kept) || kept.isEmpty()) {
+            return true;
+        }
+        SignedIn then = (SignedIn) kept.get();
+        return signedInAs(then.account(), request.getSession(false))
+                .filter(now -> now.role().compareTo(then.role()) >= 0
+                        && Objects.equals(idOf(now.user()), idOf(then.user())))
+                .isPresent();
+    }
+
+    private static UUID idOf(AppUser user) {
+        return user == null ? null : user.getId();
     }
 
     /** The user signed in on this browser; empty for none, or a blocked one. */

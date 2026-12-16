@@ -4,6 +4,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
@@ -24,7 +27,14 @@ import se.eris.rrpg.remoterpg.service.Users.Actor;
 import se.eris.rrpg.remoterpg.service.Users.Account;
 import se.eris.rrpg.remoterpg.service.Users.ServerRole;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -41,6 +51,10 @@ class AdminUsersTests {
     UserIdentityRepository identities;
     @Autowired
     SessionService sessions;
+    @Autowired
+    PlatformTransactionManager transactions;
+    @Autowired
+    JdbcTemplate jdbc;
 
     AppUser pending;
     AppUser approved;
@@ -105,6 +119,258 @@ class AdminUsersTests {
         assertThat(statusOf(approved)).isEqualTo(UserStatus.BLOCKED);
         users.update(asAdmin, approved.getId(), Dtos.updateUser(UserStatus.APPROVED, null));
         assertThat(statusOf(approved)).isEqualTo(UserStatus.APPROVED);
+    }
+
+    /**
+     * A block keeps the user's first way to sign in and its verified email: a way added later, and its email, through
+     * which a new way to sign in would become theirs, are theirs no more once they are let back in.
+     */
+    @Test
+    void aBlockKeepsOnlyTheFirstWayToSignIn_andItsEmail() {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        Account first = Account.google("first-" + tag, "kim-" + tag + "@example.com", true, "Kim");
+        users.signedIn(first, null);
+        AppUser kim = userOf(first);
+        users.update(asAdmin, kim.getId(), Dtos.updateUser(UserStatus.APPROVED, null));
+        Account added = Account.google("added-" + tag, "other-" + tag + "@example.com", true, "Other");
+        users.signedIn(added, kim.getId());
+        assertThat(userOf(added).getId()).isEqualTo(kim.getId());
+        assertThat(repository.findById(kim.getId()).orElseThrow().getEmail()).isEqualTo("other-" + tag + "@example.com");
+
+        users.update(asAdmin, kim.getId(), Dtos.updateUser(UserStatus.BLOCKED, null));
+
+        assertThat(identities.findByUserIdIn(List.of(kim.getId()))).extracting(UserIdentity::getSubject)
+                .containsExactly("first-" + tag);
+        assertThat(repository.findById(kim.getId()).orElseThrow().getEmail()).isEqualTo("kim-" + tag + "@example.com");
+
+        users.update(asAdmin, kim.getId(), Dtos.updateUser(UserStatus.APPROVED, null));
+        Account sameEmail = Account.google("new-" + tag, "other-" + tag + "@example.com", true, "Other");
+        assertThat(users.signedIn(sameEmail, null)).as("a new way with the email of the one removed")
+                .isEqualTo(ServerRole.PENDING);
+        assertThat(userOf(sameEmail).getId()).isNotEqualTo(kim.getId());
+        assertThat(users.signedIn(added, null)).isEqualTo(ServerRole.PENDING);
+        assertThat(userOf(added).getId()).isNotEqualTo(kim.getId());
+        assertThat(users.signedIn(first, null)).isEqualTo(ServerRole.USER);
+        assertThat(userOf(first).getId()).isEqualTo(kim.getId());
+    }
+
+    /** A first way that gave no verified email leaves the blocked user with none. */
+    @Test
+    void aBlockLeavesNoEmailWhenTheFirstWayGaveNoVerifiedOne() {
+        UserIdentity first = new UserIdentity(approved.getId(), SignInProvider.GOOGLE, "g-" + UUID.randomUUID());
+        first.setEmail("unverified-" + approved.getEmail());
+        first.setCreatedAt(Instant.now().minusSeconds(60));
+        identities.save(first);
+        UserIdentity later = new UserIdentity(approved.getId(), SignInProvider.GOOGLE, "g-" + UUID.randomUUID());
+        later.setEmail(approved.getEmail());
+        later.setEmailVerified(true);
+        identities.save(later);
+
+        users.update(asAdmin, approved.getId(), Dtos.updateUser(UserStatus.BLOCKED, null));
+
+        assertThat(identities.findByUserIdIn(List.of(approved.getId()))).extracting(UserIdentity::getId)
+                .containsExactly(first.getId());
+        assertThat(repository.findById(approved.getId()).orElseThrow().getEmail()).isNull();
+    }
+
+    /** Unblocking, or a change of anything but the status, keeps every way to sign in. */
+    @Test
+    void onlyABlockRemovesWaysToSignIn() {
+        UserIdentity one = new UserIdentity(approved.getId(), SignInProvider.TELEGRAM, "t-" + UUID.randomUUID());
+        one.setCreatedAt(Instant.now().minusSeconds(60));
+        identities.save(one);
+        UserIdentity two = identities.save(new UserIdentity(approved.getId(), SignInProvider.TELEGRAM,
+                "t-" + UUID.randomUUID()));
+
+        users.update(asAdmin, approved.getId(), Dtos.updateUser(UserStatus.PENDING, null));
+        users.update(asAdmin, approved.getId(), Dtos.updateUser(UserStatus.APPROVED, null));
+
+        assertThat(identities.findByUserIdIn(List.of(approved.getId()))).extracting(UserIdentity::getId)
+                .containsExactlyInAnyOrder(one.getId(), two.getId());
+        assertThat(repository.findById(approved.getId()).orElseThrow().getEmail()).isEqualTo(approved.getEmail());
+    }
+
+    private AppUser userOf(Account account) {
+        return identities.findByProviderAndSubject(account.provider(), account.subject())
+                .flatMap(identity -> repository.findById(identity.getUserId())).orElseThrow();
+    }
+
+    /**
+     * A sign-in with a way added to the account, made at the moment the account is blocked, waits for the block: the
+     * way is gone once the block is made, and the email it gave does not come back. A row lock forces the order that
+     * a sign-in at that moment would hit by chance.
+     */
+    @Test
+    void aSignInAtTheMomentOfABlockLeavesTheBlockWhole() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        Account first = Account.google("first-" + tag, "kim-" + tag + "@example.com", true, "Kim");
+        users.signedIn(first, null);
+        UUID kim = userOf(first).getId();
+        users.update(asAdmin, kim, Dtos.updateUser(UserStatus.APPROVED, null));
+        Account added = Account.google("added-" + tag, "other-" + tag + "@example.com", true, "Other");
+        users.signedIn(added, kim);
+        users.signedIn(first, null); // the user's email is the first way's: a sign-in with the other would change it
+
+        CompletableFuture<ServerRole> signingIn = duringABlockOf(kim, () -> users.signedIn(added, null));
+
+        assertThat(signingIn.get(10, TimeUnit.SECONDS)).isEqualTo(ServerRole.PENDING);
+        assertThat(identities.findByUserIdIn(List.of(kim))).extracting(UserIdentity::getSubject)
+                .containsExactly("first-" + tag);
+        assertThat(repository.findById(kim).orElseThrow().getEmail()).isEqualTo("kim-" + tag + "@example.com");
+        assertThat(userOf(added).getId()).isNotEqualTo(kim);
+    }
+
+    /** A way to sign in added at the moment the account is blocked is an account of its own. */
+    @Test
+    void aWayToSignInAddedAtTheMomentOfABlockIsNotTheirs() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        Account first = Account.google("first-" + tag, "kim-" + tag + "@example.com", true, "Kim");
+        users.signedIn(first, null);
+        UUID kim = userOf(first).getId();
+        users.update(asAdmin, kim, Dtos.updateUser(UserStatus.APPROVED, null));
+        Account added = Account.google("added-" + tag, "other-" + tag + "@example.com", true, "Other");
+
+        CompletableFuture<ServerRole> signingIn = duringABlockOf(kim, () -> users.signedIn(added, kim));
+
+        assertThat(signingIn.get(10, TimeUnit.SECONDS)).isEqualTo(ServerRole.PENDING);
+        assertThat(identities.findByUserIdIn(List.of(kim))).extracting(UserIdentity::getSubject)
+                .containsExactly("first-" + tag);
+        assertThat(userOf(added).getId()).isNotEqualTo(kim);
+    }
+
+    /**
+     * A new way to sign in with the verified email of a way the block takes away, added at that moment by whoever is
+     * signed in as the user, is an account of its own: the email is theirs no more, and a blocked user gets no new way.
+     */
+    @Test
+    void aNewWayWithTheEmailOfOneTakenAwayAtTheMomentOfABlockIsNotTheirs() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        Account first = Account.google("first-" + tag, "kim-" + tag + "@example.com", true, "Kim");
+        users.signedIn(first, null);
+        UUID kim = userOf(first).getId();
+        users.update(asAdmin, kim, Dtos.updateUser(UserStatus.APPROVED, null));
+        users.signedIn(Account.google("added-" + tag, "other-" + tag + "@example.com", true, "Other"), kim);
+        Account sameEmail = new Account(SignInProvider.DISCORD, "new-" + tag, "other-" + tag + "@example.com", true,
+                "Other");
+
+        CompletableFuture<ServerRole> signingIn = duringABlockOf(kim, () -> users.signedIn(sameEmail, kim));
+
+        assertThat(signingIn.get(10, TimeUnit.SECONDS)).isEqualTo(ServerRole.PENDING);
+        assertThat(identities.findByUserIdIn(List.of(kim))).extracting(UserIdentity::getSubject)
+                .containsExactly("first-" + tag);
+        assertThat(userOf(sameEmail).getId()).isNotEqualTo(kim);
+    }
+
+    /**
+     * A sign-in with a new way that has the verified email of the account's first way, made at the moment the account
+     * is blocked, is the blocked user's: refused, as the block is made before it.
+     */
+    @Test
+    void aNewWayWithTheFirstWaysEmailAtTheMomentOfABlockIsRefused() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        Account first = Account.google("first-" + tag, "kim-" + tag + "@example.com", true, "Kim");
+        users.signedIn(first, null);
+        UUID kim = userOf(first).getId();
+        users.update(asAdmin, kim, Dtos.updateUser(UserStatus.APPROVED, null));
+        Account sameEmail = new Account(SignInProvider.DISCORD, "new-" + tag, "kim-" + tag + "@example.com", true,
+                "Kim");
+
+        CompletableFuture<ServerRole> signingIn = duringABlockOf(kim, () -> users.signedIn(sameEmail, null));
+
+        assertThat(signingIn.get(10, TimeUnit.SECONDS)).isEqualTo(ServerRole.BLOCKED);
+    }
+
+    /** As one with the email of a user who has it from no way to sign in (from before there were any). */
+    @Test
+    void aNewWayWithTheUsersOwnEmailAtTheMomentOfABlockIsRefused() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        Account sameEmail = new Account(SignInProvider.DISCORD, "new-" + tag, approved.getEmail(), true, "Kim");
+
+        CompletableFuture<ServerRole> signingIn = duringABlockOf(approved.getId(),
+                () -> users.signedIn(sameEmail, null));
+
+        assertThat(signingIn.get(10, TimeUnit.SECONDS)).isEqualTo(ServerRole.BLOCKED);
+    }
+
+    /** One made at the moment the account is let back in counts, as that is made before it. */
+    @Test
+    void aNewWayWithTheFirstWaysEmailAtTheMomentOfAnUnblockCounts() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        Account first = Account.google("first-" + tag, "kim-" + tag + "@example.com", true, "Kim");
+        users.signedIn(first, null);
+        UUID kim = userOf(first).getId();
+        users.update(asAdmin, kim, Dtos.updateUser(UserStatus.BLOCKED, null));
+        Account sameEmail = new Account(SignInProvider.DISCORD, "new-" + tag, "kim-" + tag + "@example.com", true,
+                "Kim");
+
+        CompletableFuture<ServerRole> signingIn = whileWaiting(
+                () -> users.update(asAdmin, kim, Dtos.updateUser(UserStatus.APPROVED, null)),
+                () -> users.signedIn(sameEmail, null), () -> {
+                });
+
+        assertThat(signingIn.get(10, TimeUnit.SECONDS)).isEqualTo(ServerRole.USER);
+    }
+
+    /**
+     * An account deleted at the moment its user signs in waits for the sign-in, which locks the user before it writes
+     * their way to sign in: the deletion locks them first too, so neither waits for what the other holds.
+     */
+    @Test
+    void anAccountDeletedAtTheMomentOfASignInWaitsForIt() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        Account way = Account.google("first-" + tag, "kim-" + tag + "@example.com", true, "Kim");
+        users.signedIn(way, null);
+        UUID kim = userOf(way).getId();
+
+        CompletableFuture<Boolean> deleting = whileWaiting(() -> repository.findLockedById(kim), () -> {
+            users.delete(kim);
+            return true;
+        }, () -> {
+            UserIdentity written = identities.findByProviderAndSubject(SignInProvider.GOOGLE, "first-" + tag)
+                    .orElseThrow();
+            written.setName("Kim again");
+            identities.saveAndFlush(written);
+        });
+
+        assertThat(deleting.get(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(repository.findById(kim)).isEmpty();
+        assertThat(identities.findByProviderAndSubject(SignInProvider.GOOGLE, "first-" + tag)).isEmpty();
+    }
+
+    /**
+     * Blocks the user in a transaction that stays open until {@code work}, started on a thread of its own, waits for a
+     * lock; the work's result.
+     */
+    private <T> CompletableFuture<T> duringABlockOf(UUID userId, Supplier<T> work) {
+        return whileWaiting(() -> users.update(asAdmin, userId, Dtos.updateUser(UserStatus.BLOCKED, null)), work,
+                () -> {
+                });
+    }
+
+    /**
+     * Does {@code first} in a transaction that stays open until {@code work}, started on a thread of its own, waits for
+     * a lock, and does {@code then} in it before it ends; the work's result.
+     */
+    private <T> CompletableFuture<T> whileWaiting(Runnable first, Supplier<T> work, Runnable then) {
+        List<CompletableFuture<T>> started = new ArrayList<>();
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> {
+            first.run();
+            started.add(CompletableFuture.supplyAsync(work));
+            long until = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+            while (waitingForLocks() < 1) {
+                assertThat(System.nanoTime()).as("the work waiting for the lock").isLessThan(until);
+                Thread.onSpinWait();
+            }
+            then.run();
+        });
+        return started.getFirst();
+    }
+
+    /** How many database connections wait for a lock now. */
+    private int waitingForLocks() {
+        Integer count = jdbc.queryForObject("select count(*) from pg_stat_activity where wait_event_type = 'Lock'"
+                + " and datname = current_database()", Integer.class);
+        return count == null ? 0 : count;
     }
 
     @Test

@@ -12,6 +12,7 @@ import org.springframework.web.servlet.FlashMapManager;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
+import se.eris.rrpg.remoterpg.web.BodyArrivedCheck;
 import se.eris.rrpg.remoterpg.web.CampaignPathCheck;
 import se.eris.rrpg.remoterpg.web.GeneratorUserResolver;
 import se.eris.rrpg.remoterpg.web.HttpLoginResolver;
@@ -21,7 +22,8 @@ import java.util.List;
 
 /**
  * Refuses a campaign's id in a path not written as one is ({@link CampaignPathCheck}), first; then takes a campaign's
- * turn for the uploads that change it (see {@link UploadTurnInterceptor}). Gives the controllers the caller's campaign
+ * turn for the uploads that change it (see {@link UploadTurnInterceptor}); then checks a request whose body has
+ * arrived, that it still counts as it was let in ({@link BodyArrivedCheck}). Gives the controllers the caller's campaign
  * login ({@link HttpLoginResolver}) and who works with table projects ({@link GeneratorUserResolver}) as parameters.
  */
 @Configuration
@@ -29,12 +31,14 @@ class WebMvcConfig implements WebMvcConfigurer {
 
     private final CampaignPathCheck campaignPath;
     private final UploadTurnInterceptor uploadTurn;
+    private final BodyArrivedCheck bodyArrived;
     private final GeneratorUserResolver generatorUsers;
 
-    WebMvcConfig(CampaignPathCheck campaignPath, UploadTurnInterceptor uploadTurn,
+    WebMvcConfig(CampaignPathCheck campaignPath, UploadTurnInterceptor uploadTurn, BodyArrivedCheck bodyArrived,
                  GeneratorUserResolver generatorUsers) {
         this.campaignPath = campaignPath;
         this.uploadTurn = uploadTurn;
+        this.bodyArrived = bodyArrived;
         this.generatorUsers = generatorUsers;
     }
 
@@ -42,6 +46,7 @@ class WebMvcConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(campaignPath).addPathPatterns("/api/**");
         registry.addInterceptor(uploadTurn).addPathPatterns("/api/**");
+        registry.addInterceptor(bodyArrived).addPathPatterns("/api/**");
     }
 
     @Override

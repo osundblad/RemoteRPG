@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import se.eris.rrpg.remoterpg.domain.UserIdentity;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.AccountDeletionPreview;
 import se.eris.rrpg.remoterpg.dto.AdminUserDto;
@@ -65,17 +66,20 @@ public class AdminUserController {
      * browser signed in as them, as deleting the account does. Every sign-in, campaign login and calendar address of
      * theirs made before the block stops counting for good, those this cannot end too (one made at that moment, a
      * campaign login on a browser signed in as somebody else), as each keeps how many times they had been blocked: see
-     * {@link se.eris.rrpg.remoterpg.security.UserAccess} and {@link se.eris.rrpg.remoterpg.service.CalendarFeeds}.
+     * {@link se.eris.rrpg.remoterpg.security.UserAccess} and {@link se.eris.rrpg.remoterpg.service.CalendarFeeds}. The
+     * block keeps only their first way to sign in ({@link Users#update}); the browsers signed in with any are signed out.
      */
     @PatchMapping("/{userId}")
     public AdminUserDto update(@PathVariable UUID userId, @RequestBody UpdateUserRequest body,
                                Authentication authentication, HttpServletRequest request) {
+        // Read before the block removes all but the first: the browsers signed in with each are signed out
+        List<UserIdentity> ways = body.status() == UserStatus.BLOCKED ? users.identitiesOf(userId) : List.of();
         AdminUserDto updated = users.update(actor(authentication, request), userId, body);
         if (body.status() == UserStatus.BLOCKED) {
             // Only when this blocks them: a change of anything else leaves their browsers be
             // The connections first: should ending the sign-ins fail, the block holds (it is saved) and they are cut
             members.participantIdsOf(userId).forEach(sockets::close);
-            signIns.endAll(users.identitiesOf(userId));
+            signIns.endAll(ways);
         }
         if (body.displayName() != null) {
             // Their name in every campaign they are in changes too, and its players see it at once.

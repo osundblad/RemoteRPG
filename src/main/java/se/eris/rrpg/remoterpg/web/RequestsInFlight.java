@@ -44,6 +44,9 @@ import java.util.stream.Collectors;
 @Order(SecurityFilterProperties.DEFAULT_FILTER_ORDER + 1)
 public class RequestsInFlight extends OncePerRequestFilter {
 
+    /** The request attribute that tells that the request waited for one of its caller's others to end. */
+    private static final String WAITED = RequestsInFlight.class.getName() + ".waited";
+
     private final int perCaller;
     private final Duration wait;
     private final Set<String> sharedAddresses;
@@ -88,9 +91,13 @@ public class RequestsInFlight extends OncePerRequestFilter {
             return held;
         });
         try {
-            if (!caller.permits.tryAcquire(wait.toMillis(), TimeUnit.MILLISECONDS)) {
-                refuse(response);
-                return;
+            if (!caller.permits.tryAcquire(0, TimeUnit.MILLISECONDS)) { // in turn, as the semaphore is fair
+                if (!caller.permits.tryAcquire(wait.toMillis(), TimeUnit.MILLISECONDS)) {
+                    refuse(response);
+                    return;
+                }
+                // Let in before it waited: checked again before its handler (BodyArrivedCheck)
+                request.setAttribute(WAITED, Boolean.TRUE);
             }
             try {
                 chain.doFilter(request, response);
@@ -103,6 +110,11 @@ public class RequestsInFlight extends OncePerRequestFilter {
         } finally {
             callers.computeIfPresent(key, (_, held) -> --held.holders == 0 ? null : held);
         }
+    }
+
+    /** Whether the request waited here for one of its caller's others to end. */
+    static boolean waited(HttpServletRequest request) {
+        return request.getAttribute(WAITED) != null;
     }
 
     /** The caller's key: their session's id, else their address; null for an address that stands for many people. */

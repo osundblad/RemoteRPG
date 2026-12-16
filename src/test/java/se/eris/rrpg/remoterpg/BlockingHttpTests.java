@@ -18,6 +18,7 @@ import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
+import se.eris.rrpg.remoterpg.domain.UserIdentity;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
@@ -153,10 +154,9 @@ class BlockingHttpTests {
     }
 
     /**
-     * The user signs in while the admin blocks her: the sign-in read her as approved before the block was committed
-     * and writes her row after it. It writes only what it changed, so the block holds; and the sign-in counts for
-     * nothing, neither while she is blocked nor once she is let back in. A row lock forces the order that a sign-in at
-     * the same moment would hit by chance.
+     * The user signs in while the admin blocks her: the sign-in waits for the block, as both lock her row, and is
+     * refused; the block holds, and the sign-in counts for nothing, neither while she is blocked nor once she is let
+     * back in. A row lock forces the order that a sign-in at the same moment would hit by chance.
      */
     @Test
     void blockingHoldsAndEndsEverySignInOfTheUserForGood() throws Exception {
@@ -200,7 +200,7 @@ class BlockingHttpTests {
         }
 
         assertThat(blocked).isEqualTo(200);
-        assertThat(signedIn).as("the sign-in read her as approved").isEqualTo(200);
+        assertThat(signedIn).as("the sign-in, made once she is blocked").isEqualTo(403);
         assertThat(repository.findById(ulla).orElseThrow().getStatus()).as("her status afterwards")
                 .isEqualTo(UserStatus.BLOCKED);
         assertThat(role(racing)).as("the browser that signed in at the moment of the block").isNull();
@@ -750,6 +750,39 @@ class BlockingHttpTests {
             assertThat(calendar(CalendarFeeds.PATH + "?key=" + held)).as("the one from before")
                     .doesNotContain("Ulla's game");
         }
+    }
+
+    /**
+     * A way to sign in added to the account ("Also sign in with ...", as whoever held a sign-in of theirs may have)
+     * goes with a block: the browsers signed in with it are signed out, and once the user is let back in it is an
+     * account of its own. The first way stays theirs.
+     */
+    @Test
+    void aWayToSignInAddedToTheAccountGoesWithABlock() throws Exception {
+        long ullaId = uniqueId();
+        long addedId = uniqueId();
+        HttpTestClient laptop = new HttpTestClient(port);
+        signIn(laptop, ullaId, "Ulla");
+        UUID ulla = approve(ullaId, false).getId();
+        assertThat(laptop.post("/api/auth/link", "{}").statusCode()).isEqualTo(200);
+        signIn(laptop, addedId, "Added");
+        assertThat(userOf(addedId).getId()).as("the way added").isEqualTo(ulla);
+        HttpTestClient admin = admin();
+
+        assertThat(setStatus(admin, ulla, UserStatus.BLOCKED)).isEqualTo(200);
+
+        assertThat(role(laptop)).as("the browser signed in with the way added").isNull();
+        assertThat(identities.findByUserIdIn(List.of(ulla))).extracting(UserIdentity::getSubject)
+                .containsExactly(String.valueOf(ullaId));
+
+        assertThat(setStatus(admin, ulla, UserStatus.APPROVED)).isEqualTo(200);
+        HttpTestClient other = new HttpTestClient(port);
+        signIn(other, addedId, "Added");
+        assertThat(role(other)).isEqualTo("PENDING");
+        assertThat(userOf(addedId).getId()).isNotEqualTo(ulla);
+        HttpTestClient again = new HttpTestClient(port);
+        signIn(again, ullaId, "Ulla");
+        assertThat(role(again)).as("the first way").isEqualTo("USER");
     }
 
     /** Asks for the browser's user's calendar address, without waiting for the answer. */

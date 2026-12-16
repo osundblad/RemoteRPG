@@ -46,7 +46,8 @@ import java.util.concurrent.Semaphore;
  * handle every campaign's WebSocket commands). The body is at most {@link RequestBodyLimit}'s size, which that filter
  * enforces before this one. A form's fields are read from it here too, as the servlet container would. Reading takes no
  * turn, and nor does a file upload here: a large picture on a slow line would hold up the whole table. An upload takes
- * it once it has arrived ({@link UploadTurnInterceptor}).
+ * it once it has arrived ({@link UploadTurnInterceptor}). Once the turn is taken, the request is checked again, that
+ * it still counts as it was let in ({@link BodyArrivedCheck}).
  * <p>
  * The bodies held in memory at once, by every request together, are at most {@code rrpg.max-buffered} (256 MB unless
  * set): each request counts its body's bytes as they arrive, until it has been handled, and one whose bytes would go
@@ -59,6 +60,8 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
 
     /** The most bytes of a body read at once. */
     private static final int CHUNK = 64 * 1024;
+    /** The request attribute that tells that the request's body was read whole here. */
+    private static final String BODY_READ = CampaignOrderFilter.class.getName() + ".bodyRead";
 
     private final CampaignOrder order;
     private final UserAccess users;
@@ -102,6 +105,7 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
                 refuseBusy(response);
                 return;
             }
+            whole.setAttribute(BODY_READ, Boolean.TRUE);
             order.lock(campaign);
             try {
                 chain.doFilter(whole, response);
@@ -111,6 +115,11 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
         } finally {
             buffered.release((int) held.bytes);
         }
+    }
+
+    /** Whether the request's body was read whole here, before its campaign's turn was taken. */
+    static boolean bodyRead(HttpServletRequest request) {
+        return request.getAttribute(BODY_READ) != null;
     }
 
     /** Answers 503 at once: too many bodies are held already. The app's request may be tried again in a moment. */
