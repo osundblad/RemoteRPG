@@ -61,7 +61,7 @@ class AuthControllerTests {
         UserAccess access = new UserAccess(users, mock(ParticipantRepository.class));
         SignInLinking linking = new SignInLinking(access);
         return new AuthController(new RrpgAuthProperties(gate, List.of()), access, new SignIns(users, linking),
-                new TelegramLogin(telegramToken), linking, new SessionLogin(),
+                new TelegramLogin(telegramToken), linking, new SessionLogin(access),
                 new ParticipantSockets(mock(ConnectionCheck.class), new WaitingFrames()), notice, clients, users,
                 build(BUILD));
     }

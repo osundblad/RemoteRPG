@@ -14,7 +14,7 @@ import java.util.List;
 /**
  * The browsers' sign-ins, as the HTTP sessions keep them (Spring Session, in the database, indexed by the name of the
  * sign-in: the provider's id for the account). Ending them signs those browsers out of the account and of every
- * campaign they are logged in to, as signing out does: for an account that is deleted.
+ * campaign they are logged in to, as signing out does: for an account that is deleted or blocked.
  */
 @Component
 public class SignInSessions {

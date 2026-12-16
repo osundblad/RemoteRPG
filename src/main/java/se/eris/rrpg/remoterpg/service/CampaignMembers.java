@@ -87,7 +87,13 @@ public class CampaignMembers {
         this.state = state;
     }
 
-    public record JoinResult(SessionInfo info, ParticipantDto participant) {
+    /**
+     * A join made.
+     *
+     * @param takenOver whether a guest's place became the joining user's with it: the logins of it made before (with
+     *                  its rejoin key, on other browsers) work no more
+     */
+    public record JoinResult(SessionInfo info, ParticipantDto participant, boolean takenOver) {
     }
 
     /**
@@ -138,7 +144,9 @@ public class CampaignMembers {
         Optional<Participant> own = userId == null
                 ? Optional.empty()
                 : participants.findBySessionIdAndUserId(session.getId(), userId);
-        Participant participant = own.or(() -> rejoining(session, request.rejoinKey()))
+        Optional<Participant> found = own.or(() -> rejoining(session, request.rejoinKey()));
+        boolean takenOver = userId != null && found.filter(returning -> returning.getUserId() == null).isPresent();
+        Participant participant = found
                 .map(returning -> {
                     if (returning.getUserId() != null && !returning.getUserId().equals(userId)) {
                         throw Errors.forbidden(
@@ -157,7 +165,7 @@ public class CampaignMembers {
                     return participants.save(newPlayer);
                 });
         return new JoinResult(SessionService.info(session, participant),
-                participantDto(participant, Presence.DISCONNECTED, session));
+                participantDto(participant, Presence.DISCONNECTED, session), takenOver);
     }
 
     /** The campaign a join code, as typed (any case, spaces around it), lets in. */
@@ -364,13 +372,18 @@ public class CampaignMembers {
     public RejoinKeyResponse rejoinKeyOf(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
         Authorization.requireMember(actor, sessionId);
         Participant participant = member(sessionId, participantId);
+        GameSession session = sessions.require(sessionId);
         if (!actor.participantId().equals(participantId)) {
             Authorization.requireGm(actor, sessionId);
             if (participant.getUserId() != null) {
                 throw Errors.forbidden("They have an account, and come back by signing in");
             }
+            if (participant.getRole() == Role.GM) {
+                // Whoever comes in with it can make the place theirs, ending its other logins: only the owner removes
+                // a game master
+                requireOwner(actor, session);
+            }
         }
-        GameSession session = sessions.require(sessionId);
         return new RejoinKeyResponse(participant.newRejoinKey(), session.getJoinCode());
     }
 

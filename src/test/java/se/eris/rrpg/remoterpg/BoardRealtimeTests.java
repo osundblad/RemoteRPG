@@ -18,20 +18,12 @@ import org.springframework.messaging.simp.user.SimpSession;
 import org.springframework.messaging.simp.user.SimpUser;
 import org.springframework.messaging.simp.user.SimpUserRegistry;
 import org.springframework.messaging.support.MessageBuilder;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
-import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
-import se.eris.rrpg.remoterpg.domain.UserStatus;
-import se.eris.rrpg.remoterpg.dto.Dtos;
-import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
-import se.eris.rrpg.remoterpg.web.AdminUserController;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -62,11 +54,7 @@ class BoardRealtimeTests {
     @LocalServerPort
     int port;
     @Autowired
-    AppUserRepository appUsers;
-    @Autowired
     ParticipantRepository participantRepository;
-    @Autowired
-    AdminUserController adminUsers;
     @Autowired
     SimpUserRegistry userRegistry;
     @Autowired
@@ -869,41 +857,6 @@ class BoardRealtimeTests {
     private static void awaitDisconnected(StompSession session) {
         await("the connection to be closed").atMost(Duration.ofSeconds(5)).pollInterval(Duration.ofMillis(10))
                 .until(() -> !session.isConnected());
-    }
-
-    @Test
-    void aBlockedUserIsCutOffInEveryCampaign() throws Exception {
-        Client gm = new Client();
-        JsonNode created = gm.post("/api/sessions", "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");
-        UUID sessionId = UUID.fromString(created.get("sessionId").asString());
-        Client player = new Client();
-        UUID playerId = UUID.fromString(player.post("/api/sessions/join",
-                "{\"joinCode\":\"" + created.get("joinCode").asString() + "\",\"displayName\":\"Mallory\"}")
-                .get("participantId").asString());
-        // Mallory is a signed-in user (as if she had joined while signed in with Google).
-        AppUser mallory = appUsers.save(new AppUser("mallory-" + playerId + "@example.com",
-                "Mallory", "Mallory " + playerId.toString().substring(0, 8)));
-        Participant participant = participantRepository.findById(playerId).orElseThrow();
-        participant.setUserId(mallory.getId());
-        participantRepository.save(participant);
-
-        StompSession playerWs = player.connect();
-        subscribe(playerWs, "/topic/session/" + sessionId + "/board/players");
-        assertThat(player.status("/api/me")).isEqualTo(200);
-
-        // A superadmin blocks her on the Users page.
-        AppUser root = appUsers.save(new AppUser("root-" + playerId + "@example.com",
-                "Root", "Chief " + playerId.toString().substring(0, 8)));
-        adminUsers.update(mallory.getId(), Dtos.updateUser(UserStatus.BLOCKED, null),
-                UsernamePasswordAuthenticationToken.authenticated(root, null,
-                        List.of(new SimpleGrantedAuthority("ROLE_SUPERADMIN"))),
-                new MockHttpServletRequest());
-
-        awaitDisconnected(playerWs);
-        assertThat(player.status("/api/me")).isEqualTo(401);
-        assertThat(player.status("/api/sessions/" + sessionId + "/board")).isEqualTo(401);
-        // Nor does the browser's list of campaigns offer the campaign, with its join code, to go back to
-        assertThat(player.get("/api/me/logins")).isEmpty();
     }
 
     /** A campaign with a game master and a player who joined it, as clients. */

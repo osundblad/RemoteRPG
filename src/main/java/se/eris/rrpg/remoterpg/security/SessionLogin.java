@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.stereotype.Component;
+import se.eris.rrpg.remoterpg.service.Users;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -17,7 +18,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * The campaigns a browser is logged in to: every join or create adds a login to the HTTP session, so each browser tab
@@ -35,6 +38,10 @@ import java.util.UUID;
  * somebody else planted once it holds their login (a guest's, say) to whoever logs in on it later; so in production its
  * cookie is named {@code __Host-SESSION} (see docker-compose.yaml), which browsers take only from this host itself over
  * HTTPS, for every path and no other domain: neither a sibling subdomain nor a plain-HTTP response can plant one.
+ * <p>
+ * Each login is kept with how many times its participant's user had been blocked then, and works only while that is
+ * still so (see {@link UserAccess}): blocking a user ends their logins on every browser, also one signed in as somebody
+ * else, for good.
  */
 @Component
 public class SessionLogin {
@@ -51,13 +58,43 @@ public class SessionLogin {
     /** The attribute the logins were kept in together, before each had its own; read, and moved on the next change. */
     static final String ALL_IN_ONE = SessionLogin.class.getName() + ".logins";
 
-    /** A login as kept in the session: the participant, and when the browser logged in as them (for the order). */
-    record Kept(ParticipantPrincipal login, long at) implements Serializable {
+    /**
+     * A login as kept in the session: the participant, when the browser logged in as them (for the order), and what it
+     * was kept with ({@link UserAccess.KeptWith}): how many times the user of the place had been blocked then (0 in a
+     * login kept before that was), and who that user was (null for a guest's place, and in a login kept before that
+     * was).
+     */
+    record Kept(ParticipantPrincipal login, long at, int timesBlocked, UUID userId) implements Serializable {
         @Serial
         private static final long serialVersionUID = 1L;
+
+        /** What the login was kept with. */
+        UserAccess.KeptWith keptWith() {
+            return new UserAccess.KeptWith(userId, timesBlocked);
+        }
     }
 
+    private final UserAccess access;
+
+    public SessionLogin(UserAccess access) {
+        this.access = access;
+    }
+
+    /**
+     * Logs the browser in as the participant, a login that works while the place is still the user's it is now (if
+     * any), until that user is blocked: as a request let in by what the place is now.
+     */
     public void login(ParticipantPrincipal principal, HttpServletRequest request) {
+        login(principal, request, access.keptWithFor(principal.participantId()));
+    }
+
+    /**
+     * Logs the browser in as the participant, as a request let in when the place was {@code letInWith}'s user's, who
+     * had been blocked as many times as it says (by the browser's campaign login of the place, or its sign-in as its
+     * user): a login that works only while that is still so, also when the user has been blocked and let back in, or
+     * the place taken over, since the request was let in.
+     */
+    public void login(ParticipantPrincipal principal, HttpServletRequest request, UserAccess.KeptWith letInWith) {
         prepareForLogin(request);
         HttpSession session = request.getSession(true);
         moveAllInOne(session);
@@ -65,7 +102,8 @@ public class SessionLogin {
         logins.removeIf(kept -> kept.login().participantId().equals(principal.participantId()));
         long latest = logins.stream().mapToLong(Kept::at).max().orElse(0);
         session.setAttribute(PREFIX + principal.participantId(),
-                new Kept(principal, Math.max(System.currentTimeMillis(), latest + 1)));
+                new Kept(principal, Math.max(System.currentTimeMillis(), latest + 1), letInWith.timesBlocked(),
+                        letInWith.userId()));
         logins.stream().sorted(Comparator.comparingLong(Kept::at).reversed()).skip(MAX_LOGINS - 1)
                 .forEach(oldest -> session.removeAttribute(PREFIX + oldest.login().participantId()));
     }
@@ -111,18 +149,37 @@ public class SessionLogin {
         session.removeAttribute(PREFIX + participantId);
     }
 
-    /** Every login of the browser, the latest first. */
+    /**
+     * Every login of the browser that still works, the latest first: its participant still exists, is still the place
+     * of the user it was, and is no user who is blocked or has been since (see {@link UserAccess#working}).
+     */
     public List<ParticipantPrincipal> all(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
-        if (session == null) {
+        List<Kept> logins = session == null ? List.of() : stored(session);
+        if (logins.isEmpty()) {
             return List.of();
         }
-        return stored(session).stream().sorted(Comparator.comparingLong(Kept::at).reversed()).map(Kept::login)
+        Set<UUID> working = access.working(logins.stream().collect(Collectors.toMap(
+                kept -> kept.login().participantId(), Kept::keptWith, (first, _) -> first)));
+        return logins.stream().filter(kept -> working.contains(kept.login().participantId()))
+                .sorted(Comparator.comparingLong(Kept::at).reversed()).map(Kept::login)
                 .toList();
     }
 
-    /** The login the request names, or the latest when it names none; empty when it names one the browser lacks. */
-    public Optional<ParticipantPrincipal> selected(HttpServletRequest request) {
+    /** What the browser's campaign login of the participant was kept with (as it is kept); empty when it has none. */
+    public Optional<UserAccess.KeptWith> keptWith(HttpServletRequest request, UUID participantId) {
+        HttpSession session = request.getSession(false);
+        return (session == null ? List.<Kept>of() : stored(session)).stream()
+                .filter(kept -> kept.login().participantId().equals(participantId))
+                .map(Kept::keptWith)
+                .findFirst();
+    }
+
+    /**
+     * The login the request names, or the latest when it names none; empty when it names one the browser lacks.
+     * Whether it still works is for {@link CampaignLoginFilter} to check, which reads its participant for that.
+     */
+    Optional<Kept> selected(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
         if (session == null) {
             return Optional.empty();
@@ -132,7 +189,7 @@ public class SessionLogin {
             named = queryParameter(request.getQueryString());
         }
         if (named == null || named.isBlank()) {
-            return stored(session).stream().max(Comparator.comparingLong(Kept::at)).map(Kept::login);
+            return stored(session).stream().max(Comparator.comparingLong(Kept::at));
         }
         UUID participantId;
         try {
@@ -140,7 +197,7 @@ public class SessionLogin {
         } catch (IllegalArgumentException e) {
             return Optional.empty();
         }
-        return stored(session).stream().map(Kept::login).filter(login -> login.participantId().equals(participantId))
+        return stored(session).stream().filter(kept -> kept.login().participantId().equals(participantId))
                 .findFirst();
     }
 
@@ -177,7 +234,7 @@ public class SessionLogin {
         List<Kept> logins = new ArrayList<>();
         for (Map.Entry<?, ?> entry : map.entrySet()) {
             if (entry.getValue() instanceof ParticipantPrincipal login) {
-                logins.add(new Kept(login, logins.size()));
+                logins.add(new Kept(login, logins.size(), 0, null));
             }
         }
         return logins;

@@ -2,10 +2,14 @@ package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
+import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.UserStatus;
+import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import tools.jackson.databind.JsonNode;
 
 import java.net.URLEncoder;
@@ -13,6 +17,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Locale;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -32,6 +38,8 @@ class DevSignInTests {
 
     @LocalServerPort
     int port;
+    @Autowired
+    AppUserRepository users;
 
     private HttpTestClient browser;
 
@@ -70,8 +78,11 @@ class DevSignInTests {
     @Test
     void onlyApprovedUsersAreToldWhichBuildRuns() throws Exception {
         for (String approved : new String[]{"superadmin", "admin", "user"}) {
-            signIn(approved);
-            assertThat(Instant.parse(status().path("version").path("builtAt").asString())).as(approved)
+            assertThat(signIn(approved).statusCode()).as(approved).isEqualTo(303);
+            JsonNode told = status();
+            // This persona's answer, not the one signed in before (a failed sign-in keeps that one)
+            assertThat(told.get("role").asString()).isEqualTo(approved.toUpperCase(Locale.ROOT));
+            assertThat(Instant.parse(told.path("version").path("builtAt").asString())).as(approved)
                     .isBetween(Instant.parse("2026-12-15T00:00:00Z"), Instant.now());
         }
 
@@ -87,8 +98,7 @@ class DevSignInTests {
 
     /**
      * Who is told is worked out on every request: an approved user whom an admin sets back to waiting is not told on
-     * her next one, nor once blocked (her sign-in then counts for nothing, as if she had signed out). The answer, which
-     * differs by who asks, is never cached.
+     * her next one, nor once blocked (which signs her out). The answer, which differs by who asks, is never cached.
      */
     @Test
     void anApprovedUserIsNotToldOnceSetBackToWaitingOrBlocked_andTheAnswerIsNeverCached() throws Exception {
@@ -100,6 +110,7 @@ class DevSignInTests {
         String ulla = "/api/admin/users/" + HttpTestClient.json(approved).path("userId").asString();
         HttpTestClient admin = new HttpTestClient(port);
         signIn(admin, "admin");
+        int approvedAgain;
         try {
             assertThat(admin.send("PATCH", ulla, "{\"status\":\"PENDING\"}").statusCode()).isEqualTo(200);
             JsonNode waiting = status();
@@ -108,12 +119,68 @@ class DevSignInTests {
 
             assertThat(admin.send("PATCH", ulla, "{\"status\":\"BLOCKED\"}").statusCode()).isEqualTo(200);
             JsonNode blocked = status();
-            assertThat(blocked.get("role").isNull()).as("counted as signed out").isTrue();
+            assertThat(blocked.get("role").isNull()).as("signed out").isTrue();
             assertThat(blocked.get("version").isNull()).isTrue();
         } finally {
-            // The made-up users are kept between the tests: approved again, as the others expect her (they fail
-            // loudly should this not work, so nothing here hides a failure above).
-            admin.send("PATCH", ulla, "{\"status\":\"APPROVED\"}");
+            // The made-up users are kept between the tests: approved again, as the others expect her.
+            approvedAgain = admin.send("PATCH", ulla, "{\"status\":\"APPROVED\"}").statusCode();
+        }
+        // Checked only once the rest passed, so that a failure above is the one reported
+        assertThat(approvedAgain).isEqualTo(200);
+    }
+
+    /**
+     * Blocking signs the user out on every browser, as deleting the account does, rather than only ignoring her
+     * sign-in while she is blocked: once an admin lets her back in, each browser needs her to sign in again.
+     */
+    @Test
+    void blockingSignsTheUserOutOnEveryBrowser_soLettingHerBackInSignsNoneOfThemIn() throws Exception {
+        HttpTestClient laptop = new HttpTestClient(port);
+        signIn("user");
+        signIn(laptop, "user");
+        assertThat(status(laptop).get("role").asString()).as("signed in on the other browser too").isEqualTo("USER");
+        String ulla = "/api/admin/users/" + status().get("userId").asString();
+        HttpTestClient admin = new HttpTestClient(port);
+        signIn(admin, "admin");
+        int approvedAgain;
+        try {
+            assertThat(admin.send("PATCH", ulla, "{\"status\":\"BLOCKED\"}").statusCode()).isEqualTo(200);
+        } finally {
+            approvedAgain = admin.send("PATCH", ulla, "{\"status\":\"APPROVED\"}").statusCode();
+        }
+        assertThat(approvedAgain).isEqualTo(200);
+
+        assertThat(status().get("role").isNull()).as("this browser").isTrue();
+        assertThat(status(laptop).get("role").isNull()).as("the other browser").isTrue();
+        signIn("user");
+        assertThat(status().get("role").asString()).as("signing in again").isEqualTo("USER");
+    }
+
+    /**
+     * Only blocking a user signs them out: changing anything else of a user whose status is stored as blocked leaves
+     * their browsers be, as for a superadmin, whom nothing stored blocks (an admin renames them here).
+     */
+    @Test
+    void onlyBlockingSignsAUserOut_notChangingTheNameOfOneStoredAsBlocked() throws Exception {
+        signIn("superadmin");
+        assertThat(status().get("role").asString()).isEqualTo("SUPERADMIN");
+        UUID sigrid = UUID.fromString(status().get("userId").asString());
+        AppUser stored = users.findById(sigrid).orElseThrow();
+        String name = stored.getDisplayName();
+        stored.setStatus(UserStatus.BLOCKED);
+        users.save(stored);
+        HttpTestClient admin = new HttpTestClient(port);
+        signIn(admin, "admin");
+        try {
+            assertThat(admin.send("PATCH", "/api/admin/users/" + sigrid, "{\"displayName\":\"Sigrid Renamed\"}")
+                    .statusCode()).isEqualTo(200);
+            assertThat(status().get("role").asString()).as("still signed in").isEqualTo("SUPERADMIN");
+        } finally {
+            // The made-up users are kept between the tests: as before
+            AppUser restored = users.findById(sigrid).orElseThrow();
+            restored.setDisplayName(name);
+            restored.setStatus(UserStatus.APPROVED);
+            users.save(restored);
         }
     }
 
@@ -189,7 +256,11 @@ class DevSignInTests {
 
     /** The sign-in status, which answers everybody. */
     private JsonNode status() throws Exception {
-        HttpResponse<String> response = browser.get("/api/auth/status");
+        return status(browser);
+    }
+
+    private JsonNode status(HttpTestClient on) throws Exception {
+        HttpResponse<String> response = on.get("/api/auth/status");
         assertThat(response.statusCode()).isEqualTo(200);
         return HttpTestClient.json(response);
     }

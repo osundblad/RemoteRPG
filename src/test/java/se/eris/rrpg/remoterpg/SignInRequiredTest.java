@@ -11,14 +11,16 @@ import java.lang.annotation.Target;
 
 /**
  * A test of the application on a server of its own (a random port), as production runs it: hosting a campaign needs a
- * sign-in, and Telegram's sign-in is offered (with a made-up bot token). The test classes with it share one context and
- * database, apart from those of {@link ApplicationTest}.
+ * sign-in, and Telegram's sign-in is offered (with a made-up bot token, whose messages go to a closed port here,
+ * never to Telegram). The test classes with it share one context and database, apart from those of
+ * {@link ApplicationTest}.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"rrpg.auth.require-sign-in=true", "rrpg.auth.telegram.bot-token=123456:test-secret"})
+        properties = {"rrpg.auth.require-sign-in=true", "rrpg.auth.telegram.bot-token=123456:test-secret",
+                "rrpg.auth.telegram.api-url=http://127.0.0.1:9"})
 @Import(TestcontainersConfiguration.class)
 public @interface SignInRequiredTest {
 }

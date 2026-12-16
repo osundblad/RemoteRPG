@@ -56,11 +56,12 @@ public class CampaignLoginFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         Authentication stored = strategy.getContext().getAuthentication();
-        Optional<UserAccess.SignedIn> signedIn = users.signedIn(stored);
+        Optional<UserAccess.SignedIn> signedIn = users.signedIn(stored, request.getSession(false));
         UserAccess.keep(request, signedIn);
         Authentication signIn = signedIn.map(now -> withRoles((OAuth2AuthenticationToken) stored, now.role()))
                 .orElse(null);
-        ParticipantPrincipal principal = logins.selected(request).flatMap(this::current).orElse(null);
+        Optional<SessionLogin.Kept> selected = logins.selected(request);
+        ParticipantPrincipal principal = selected.flatMap(this::current).orElse(null);
         SecurityContext context = strategy.createEmptyContext();
         if (principal != null) {
             List<GrantedAuthority> authorities = new ArrayList<>();
@@ -68,7 +69,11 @@ public class CampaignLoginFilter extends OncePerRequestFilter {
             if (signIn != null) {
                 authorities.addAll(signIn.getAuthorities());
             }
-            context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(principal, null, authorities));
+            UsernamePasswordAuthenticationToken login =
+                    UsernamePasswordAuthenticationToken.authenticated(principal, null, authorities);
+            // Kept with it for what checks the login later without the browser's session: its WebSocket connection
+            login.setDetails(selected.orElseThrow().keptWith());
+            context.setAuthentication(login);
         } else {
             context.setAuthentication(signIn);
         }
@@ -79,10 +84,11 @@ public class CampaignLoginFilter extends OncePerRequestFilter {
     /**
      * The login as its participant is now: with the role they have in the campaign now (so making someone GM, or no
      * longer GM, takes effect at once), or as a player when a GM entered as one. Empty when the participant is gone,
-     * or is a user who has been blocked.
+     * or is a user who is blocked or has been since the login was made.
      */
-    private Optional<ParticipantPrincipal> current(ParticipantPrincipal stored) {
-        return users.activeParticipant(stored.participantId())
+    private Optional<ParticipantPrincipal> current(SessionLogin.Kept kept) {
+        ParticipantPrincipal stored = kept.login();
+        return users.activeParticipant(stored.participantId(), kept.keptWith())
                 .map(participant -> new ParticipantPrincipal(participant.getId(), participant.getSessionId(),
                         stored.asPlayer() ? Role.PLAYER : participant.getRole(),
                         stored.asPlayer() && participant.getRole() == Role.GM));

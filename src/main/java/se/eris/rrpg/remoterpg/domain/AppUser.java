@@ -9,6 +9,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -17,8 +18,13 @@ import java.util.UUID;
  * Someone who signs in: with Google, Discord or Telegram, each a {@link UserIdentity} of theirs. The email is the one
  * a provider last verified (none for someone who signs in only with Telegram), the name the one last given.
  * Superadmins are named in configuration, not here (see AccessControl.md).
+ * <p>
+ * Saving writes only the columns that changed ({@link DynamicUpdate}): a sign-in, which writes the names and the time,
+ * must not write back the status it read, which would undo an admin's block made meanwhile. An admin's change reads
+ * the user locked ({@code AppUserRepository.findLockedById}), so that two at once are made one after the other.
  */
 @Entity
+@DynamicUpdate
 @Table(name = "app_user")
 @Getter
 @Setter
@@ -51,6 +57,13 @@ public class AppUser extends NewEntity {
 
     @Column(nullable = false)
     private Instant lastSignedInAt;
+
+    /**
+     * How many times the user has been blocked. Their sign-ins and campaign logins count only while this is what it was
+     * when they were made, so none made before a block works again once they are let back in.
+     */
+    @Column(nullable = false)
+    private int timesBlocked;
 
     public AppUser(String email, String name, String displayName) {
         this.id = UUID.randomUUID();

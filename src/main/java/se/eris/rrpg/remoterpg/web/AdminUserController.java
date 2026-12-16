@@ -14,6 +14,7 @@ import se.eris.rrpg.remoterpg.dto.AccountDeletionPreview;
 import se.eris.rrpg.remoterpg.dto.AdminUserDto;
 import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
 import se.eris.rrpg.remoterpg.security.Authorization;
+import se.eris.rrpg.remoterpg.security.SignInSessions;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.AccountDeletion;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
@@ -39,11 +40,13 @@ public class AdminUserController {
     private final BoardEventPublisher publisher;
     private final Authorization authorization;
     private final AccountDeletion deletion;
+    private final SignInSessions signIns;
 
     public AdminUserController(Users users, UserAccess access, CampaignMembers members, ParticipantSockets sockets,
                                BoardEventPublisher publisher,
-                               Authorization authorization, AccountDeletion deletion) {
+                               Authorization authorization, AccountDeletion deletion, SignInSessions signIns) {
         this.deletion = deletion;
+        this.signIns = signIns;
         this.users = users;
         this.access = access;
         this.members = members;
@@ -58,15 +61,21 @@ public class AdminUserController {
     }
 
     /**
-     * Changes the user. Blocking also ends their open connections in every campaign at once; their logins stop working
-     * on their next request (see {@link se.eris.rrpg.remoterpg.security.CampaignLoginFilter}).
+     * Changes the user. Blocking also ends their open connections in every campaign at once and signs them out on every
+     * browser signed in as them, as deleting the account does. Every sign-in, campaign login and calendar address of
+     * theirs made before the block stops counting for good, those this cannot end too (one made at that moment, a
+     * campaign login on a browser signed in as somebody else), as each keeps how many times they had been blocked: see
+     * {@link se.eris.rrpg.remoterpg.security.UserAccess} and {@link se.eris.rrpg.remoterpg.service.CalendarFeeds}.
      */
     @PatchMapping("/{userId}")
     public AdminUserDto update(@PathVariable UUID userId, @RequestBody UpdateUserRequest body,
                                Authentication authentication, HttpServletRequest request) {
         AdminUserDto updated = users.update(actor(authentication, request), userId, body);
-        if (updated.status() == UserStatus.BLOCKED) {
+        if (body.status() == UserStatus.BLOCKED) {
+            // Only when this blocks them: a change of anything else leaves their browsers be
+            // The connections first: should ending the sign-ins fail, the block holds (it is saved) and they are cut
             members.participantIdsOf(userId).forEach(sockets::close);
+            signIns.endAll(users.identitiesOf(userId));
         }
         if (body.displayName() != null) {
             // Their name in every campaign they are in changes too, and its players see it at once.
