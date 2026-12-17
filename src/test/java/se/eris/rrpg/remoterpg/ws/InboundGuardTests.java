@@ -5,7 +5,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.messaging.Message;
+import org.springframework.messaging.MessageHandler;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
+import org.springframework.messaging.simp.SimpMessageType;
+import org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.MessageBuilder;
@@ -325,6 +330,66 @@ class InboundGuardTests {
             assertThat(subscribes("tab-1", "sub-2", "/user/queue/roll")).as("after its end").isFalse();
             assertThat(guard.connections()).isZero();
             assertThat(subscribes("tab-2", "sub-1", "/user/queue/errors")).as("another connection").isTrue();
+        }
+
+        /**
+         * A connection that has ended does not connect again: a session the broker made for it then would be kept as
+         * connected for good.
+         */
+        @ParameterizedTest
+        @EnumSource(value = StompCommand.class, names = {"CONNECT", "STOMP"})
+        void aConnectionThatHasEndedDoesNotConnectAgain(StompCommand connecting) {
+            Message<byte[]> before = frame(connecting, "tab-1", null, null);
+            assertThat(guard.preSend(before, null)).as("before its end").isSameAs(before);
+
+            guard.preSend(frame(StompCommand.DISCONNECT, "tab-1", null, null), null);
+
+            assertThat(guard.preSend(frame(connecting, "tab-1", null, null), null)).as("after its end").isNull();
+            Message<byte[]> another = frame(connecting, "tab-2", null, null);
+            assertThat(guard.preSend(another, null)).as("another connection").isSameAs(another);
+        }
+
+        /**
+         * A DISCONNECT that names a destination is dropped, but Spring may hand it to the broker all the same, which
+         * then ends the connection there: it ends it here too.
+         */
+        @Test
+        void aDisconnectNamingADestinationEndsTheConnectionAllTheSame() {
+            String players = BoardEventPublisher.playersTopic(campaign);
+            assertThat(subscribes("tab-1", "sub-1", players)).isTrue();
+
+            assertThat(guard.preSend(frame(StompCommand.DISCONNECT, "tab-1", null, players), null)).isNull();
+
+            assertThat(guard.keepsSubscriptionsOf("tab-1")).isFalse();
+            assertThat(subscribes("tab-1", "sub-2", players)).as("after its end").isFalse();
+            assertThat(guard.preSend(frame(StompCommand.CONNECT, "tab-1", null, null), null)).as("connecting").isNull();
+        }
+
+        /**
+         * The broker may handle a connection's CONNECT after its DISCONNECT: it is then handed the end again, so that
+         * it keeps no session of the connection. Only then, and only the broker.
+         */
+        @Test
+        void theBrokerIsHandedTheEndAgainWhenItHandledAConnectAfterTheConnectionEnded() {
+            SimpleBrokerMessageHandler broker = mock(SimpleBrokerMessageHandler.class);
+            MessageHandler other = mock(MessageHandler.class);
+            Message<byte[]> connect = frame(StompCommand.CONNECT, "tab-1", null, null);
+            guard.afterMessageHandled(connect, null, broker, null);
+            verify(broker, never()).handleMessage(any());
+
+            guard.preSend(frame(StompCommand.DISCONNECT, "tab-1", null, null), null);
+            guard.afterMessageHandled(connect, null, other, null);
+            guard.afterMessageHandled(frame(StompCommand.SEND, "tab-1", null, "/app/x"), null, broker, null);
+            verify(other, never()).handleMessage(any());
+            verify(broker, never()).handleMessage(any());
+
+            guard.afterMessageHandled(connect, null, broker, null);
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<Message<?>> end = ArgumentCaptor.forClass(Message.class);
+            verify(broker).handleMessage(end.capture());
+            assertThat(SimpMessageHeaderAccessor.getMessageType(end.getValue().getHeaders()))
+                    .isEqualTo(SimpMessageType.DISCONNECT);
+            assertThat(SimpMessageHeaderAccessor.getSessionId(end.getValue().getHeaders())).isEqualTo("tab-1");
         }
 
         /** The connection may disconnect at any time, while the participant is being checked too. */

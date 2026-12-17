@@ -5,6 +5,7 @@ import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.task.VirtualThreadTaskExecutor;
@@ -103,19 +104,24 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     /**
      * Has the STOMP handler mark each command it reads with the WebSocket message it came in (see
-     * {@link WaitingFrames}), once every bean is made: the handler is made with the endpoint's registry.
+     * {@link WaitingFrames}), and publish only the events of connections (see {@link StompEventPublisher}), once every
+     * bean is made: the handler is made with the endpoint's registry, which gives it the application as its publisher.
      */
     @Bean
-    SmartInitializingSingleton markWaitingFrames(
-            @Qualifier("subProtocolWebSocketHandler") ObjectProvider<WebSocketHandler> handler) {
+    SmartInitializingSingleton prepareStompHandler(
+            @Qualifier("subProtocolWebSocketHandler") ObjectProvider<WebSocketHandler> handler,
+            ApplicationEventPublisher events) {
         return () -> {
             SubProtocolWebSocketHandler subProtocols =
                     (SubProtocolWebSocketHandler) WebSocketHandlerDecorator.unwrap(handler.getObject());
             subProtocols.getProtocolHandlers().stream()
                     .filter(StompSubProtocolHandler.class::isInstance)
                     .map(StompSubProtocolHandler.class::cast)
-                    // Spring sets none of its own
-                    .forEach(stomp -> stomp.setHeaderInitializer(waitingFrames));
+                    .forEach(stomp -> {
+                        // Spring sets none of its own
+                        stomp.setHeaderInitializer(waitingFrames);
+                        stomp.setApplicationEventPublisher(new StompEventPublisher(events));
+                    });
         };
     }
 

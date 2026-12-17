@@ -25,6 +25,9 @@ import org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompDecoder;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.messaging.simp.user.SimpSession;
+import org.springframework.messaging.simp.user.SimpUserRegistry;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.messaging.support.ExecutorSubscribableChannel;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.messaging.support.MessageHeaderAccessor;
@@ -41,6 +44,9 @@ import org.springframework.web.socket.WebSocketExtension;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.WebSocketMessage;
 import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.handler.WebSocketHandlerDecorator;
+import org.springframework.web.socket.messaging.StompSubProtocolHandler;
+import org.springframework.web.socket.messaging.SubProtocolWebSocketHandler;
 import org.springframework.web.socket.server.support.WebSocketHttpRequestHandler;
 import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.domain.ImageType;
@@ -393,6 +399,8 @@ class StompRoutesTests {
     @Autowired
     @Qualifier("simpleBrokerMessageHandler")
     SimpleBrokerMessageHandler broker;
+    @Autowired
+    SimpUserRegistry userRegistry;
 
     private final ObjectMapper json = new ObjectMapper();
     /** The tabs opened in a test, closed after it. */
@@ -496,8 +504,8 @@ class StompRoutesTests {
     /**
      * What the guard refuses is dropped quietly: no error with a stack trace is logged for it, so a client sending
      * refused frames over and over cannot fill the server's log. Sending straight to a topic, a command for another
-     * campaign, a subscription to another campaign's topic, a subscription without an id, an unsubscription, and
-     * commands of STOMP the app does not use.
+     * campaign, a subscription to another campaign's topic, a subscription without an id or with a blank destination, an
+     * unsubscription, and commands of STOMP the app does not use.
      */
     @Test
     @ExtendWith(OutputCaptureExtension.class)
@@ -509,6 +517,7 @@ class StompRoutesTests {
         mine.gm.send(theirs.mapCommand("rename"), "{\"name\":\"Taken\"}");
         mine.gm.subscribe(BoardEventPublisher.gmTopic(theirs.campaign));
         mine.gm.frame("SUBSCRIBE\ndestination:/user/queue/roll\n\n");
+        mine.gm.frame("SUBSCRIBE\nid:blank\ndestination:\n\n");
         mine.gm.frame("UNSUBSCRIBE\n\n");
         mine.gm.frame("MESSAGE\ndestination:" + BoardEventPublisher.gmTopic(mine.campaign) + "\n\n");
         mine.gm.frame("ACK\nid:a-1\n\n");
@@ -518,6 +527,32 @@ class StompRoutesTests {
         assertThat(mine.gm.isOpen()).isTrue();
         assertThat(output.getAll()).doesNotContain("Failed to send message").doesNotContain("MessagingException")
                 .doesNotContain("not allowed").doesNotContain("No subscriptionId").doesNotContain("ERROR");
+    }
+
+    /**
+     * The server keeps the subscriptions it allows and no others: Spring's registry of users keeps the connection's
+     * session, for sending to the user, and none of its subscriptions.
+     */
+    @Test
+    void theRegistryOfUsersKeepsTheConnectionAndNoneOfItsSubscriptions() {
+        Board board = new Board();
+        ParticipantPrincipal pat = board.join("Pat");
+        Tab tab = new Tab(login(pat));
+        tab.connect();
+        tab.subscribe("/user/queue/errors");
+        String padding = "x".repeat(500);
+        StringBuilder frames = new StringBuilder();
+        for (int id = 0; id < 50; id++) {
+            frames.append("SUBSCRIBE\nid:other-").append(id).append("\ndestination:/topic/other-").append(padding)
+                    .append("\n\n\0");
+        }
+        tab.frame(frames.substring(0, frames.length() - 1));
+
+        assertThat(tab.sync()).isEmpty();
+        assertThat(guard.keepsSubscriptionsOf(tab.getId())).isTrue();
+        SimpSession session = userRegistry.getUser(pat.participantId().toString()).getSession(tab.getId());
+        assertThat(session).isNotNull();
+        assertThat(session.getSubscriptions()).isEmpty();
     }
 
     /**
@@ -953,6 +988,75 @@ class StompRoutesTests {
         assertThat(guard.keepsSubscriptionsOf(tab.getId())).isFalse();
         assertThat(subscribersTo(players)).doesNotContainKey(tab.getId());
         tab.closeNormally();
+    }
+
+    /**
+     * A connection that ends while one of its messages is handled keeps no session, in the broker or in the STOMP
+     * handler, whatever the rest of the message holds.
+     */
+    @Test
+    void aConnectionEndedWhileItsMessageIsHandledKeepsNoSession() {
+        Board board = new Board();
+        ParticipantPrincipal pat = board.join("Pat");
+        String players = BoardEventPublisher.playersTopic(board.campaign);
+        List<String> closed = new ArrayList<>();
+        for (String first : List.of("SEND\ndestination:/app/x\n\n", "SUBSCRIBE\nid:s\ndestination:/user/queue/roll\n\n")) {
+            Tab tab = new Tab(login(pat));
+            tab.frame(first + "\0CONNECT\naccept-version:1.2\nheart-beat:0,0\n\n\0SUBSCRIBE\nid:sub-1\ndestination:"
+                    + players + "\n\n");
+            assertThat(tab.isOpen()).as("ended").isFalse();
+            closed.add(tab.getId());
+        }
+
+        await().atMost(WAIT).untilAsserted(() -> {
+            assertThat(sessionsOf(broker)).as("the broker's sessions").doesNotContainAnyElementsOf(closed);
+            assertThat(sessionsOf(stompHandler())).as("the STOMP handler's sessions").doesNotContainAnyElementsOf(closed);
+            assertThat(subscribersTo(players)).doesNotContainKeys(closed.toArray(String[]::new));
+        });
+    }
+
+    /**
+     * The broker keeps no session of a connection whose CONNECT it handles after the connection's DISCONNECT went in,
+     * which it may when the two are handled at once.
+     */
+    @Test
+    void theBrokerKeepsNoSessionOfAConnectionThatEndedWhileItsConnectWasOnItsWay() {
+        Board board = new Board();
+        Principal pat = login(board.join("Pat"));
+        String connection = "connect-after-end-" + SOCKETS.incrementAndGet();
+        Map<String, Object> attributes = new ConcurrentHashMap<>();
+        guard.preSend(connectionFrame(StompCommand.DISCONNECT, connection, attributes, pat), inbound);
+
+        Message<byte[]> connect = connectionFrame(StompCommand.CONNECT, connection, attributes, pat);
+        broker.handleMessage(connect);
+        assertThat(sessionsOf(broker)).as("connected meanwhile").contains(connection);
+        guard.afterMessageHandled(connect, inbound, broker, null);
+
+        assertThat(sessionsOf(broker)).doesNotContain(connection);
+    }
+
+    /** A frame of the command, as the STOMP handler passes it on for the connection. */
+    private static Message<byte[]> connectionFrame(StompCommand command, String connection,
+                                                   Map<String, Object> attributes, Principal user) {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(command);
+        accessor.setSessionId(connection);
+        accessor.setSessionAttributes(attributes);
+        accessor.setUser(user);
+        accessor.setHeader(SimpMessageHeaderAccessor.HEART_BEAT_HEADER, new long[]{0, 0});
+        return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+    }
+
+    /** The ids of the sessions an object of Spring's keeps, which it offers no other way to read. */
+    private static Set<Object> sessionsOf(Object holder) {
+        return Set.copyOf(((Map<?, ?>) Objects.requireNonNull(ReflectionTestUtils.getField(holder, "sessions")))
+                .keySet());
+    }
+
+    /** The endpoint's STOMP handler. */
+    private StompSubProtocolHandler stompHandler() {
+        return ((SubProtocolWebSocketHandler) WebSocketHandlerDecorator.unwrap(endpoint())).getProtocolHandlers()
+                .stream().filter(StompSubProtocolHandler.class::isInstance).map(StompSubProtocolHandler.class::cast)
+                .findFirst().orElseThrow();
     }
 
     /** A subscription that reaches the broker after its connection closed is not kept there. */
