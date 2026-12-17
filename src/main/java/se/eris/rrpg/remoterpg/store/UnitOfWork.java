@@ -237,7 +237,9 @@ final class UnitOfWork implements TransactionSynchronization {
         if (!kind.scopedByMap() && !campaign.equals(kind.scopeOf().apply(typed))) {
             throw new IllegalStateException("The " + kind + " " + id + " moved to another campaign");
         }
-        return kind.toStored().apply(typed);
+        Stored stored = kind.toStored().apply(typed);
+        TextWithoutNul.check(stored);
+        return stored;
     }
 
     @Override

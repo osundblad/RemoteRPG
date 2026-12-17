@@ -15,10 +15,12 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.messaging.Message;
+import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.MessageHandler;
 import org.springframework.messaging.handler.DestinationPatternsMessageCondition;
 import org.springframework.messaging.handler.HandlerMethod;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
+import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.simp.SimpMessageMappingInfo;
 import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.messaging.simp.annotation.support.SimpAnnotationMethodMessageHandler;
@@ -781,7 +783,7 @@ class StompRoutesTests {
     /**
      * Each command waiting counts as a kilobyte at least, about what it takes in memory, however short it was sent:
      * a WebSocket message of thousands of tiny commands behind one that waits for its campaign's turn closes the
-     * connection, though the message itself is small.
+     * connection, though the message itself is small, and none of it is queued: it is not read past the limit.
      */
     @Test
     void aConnectionWithTooManyTinyCommandsWaitingIsClosed() {
@@ -794,15 +796,34 @@ class StompRoutesTests {
         }
         assertThat(message.length()).isLessThan(64 * 1024);
 
-        order.lock(board.campaign);
+        AtomicInteger queued = new AtomicInteger();
+        ChannelInterceptor counting = new ChannelInterceptor() {
+            @Override
+            public Message<?> preSend(Message<?> sent, MessageChannel channel) {
+                if (board.gm.getId().equals(SimpMessageHeaderAccessor.getSessionId(sent.getHeaders()))) {
+                    queued.incrementAndGet();
+                }
+                return sent;
+            }
+        };
+        inbound.addInterceptor(0, counting);
         try {
-            board.gm.frame(message.toString());
-            assertThat(board.gm.closeStatus()).isEqualTo(ParticipantSockets.TOO_MUCH_WAITING);
+            order.lock(board.campaign);
+            try {
+                board.gm.frame(message.toString());
+                // Closed by the STOMP handler, as a message it cannot read, or for having too much waiting
+                assertThat(board.gm.closeStatus()).isIn(CloseStatus.PROTOCOL_ERROR,
+                        ParticipantSockets.TOO_MUCH_WAITING);
+            } finally {
+                order.unlock(board.campaign);
+            }
+            WaitingFrames.Connection waiting = board.gm.waiting();
+            await().atMost(WAIT).until(() -> waiting.waiting() == 0);
+            // The connection's end alone (its DISCONNECT), none of the message's commands
+            assertThat(queued).hasValueLessThanOrEqualTo(1);
         } finally {
-            order.unlock(board.campaign);
+            inbound.removeInterceptor(counting);
         }
-        WaitingFrames.Connection waiting = board.gm.waiting();
-        await().atMost(WAIT).until(() -> waiting.waiting() == 0);
     }
 
     /**

@@ -14,6 +14,7 @@ import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
+import se.eris.rrpg.remoterpg.store.DelayedWrites;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
@@ -36,6 +37,8 @@ class TokenEditTests {
     BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
+    @Autowired
+    DelayedWrites delayed;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -121,6 +124,23 @@ class TokenEditTests {
                 .token().id();
         refused(() -> tokenCommands.updateToken(player, sessionId, mapId,
                 new UpdateTokenCommand(bobsPc, "Hacked", "#00ff00", null, null)), HttpStatus.FORBIDDEN, "your own token");
+    }
+
+    /**
+     * A label with the character NUL, which the database cannot store, is refused, and the token's change goes no
+     * further: nothing of the campaign waits to be written.
+     */
+    @Test
+    void aLabelWithANulIsRefused() {
+        UUID pcToken = tokenCommands.addToken(gm, sessionId, mapId,
+                Dtos.addToken(TokenType.PC, "Alice", "", 10, 10, "#0000ff", player.participantId(), null))
+                .token().id();
+
+        refused(() -> tokenCommands.updateToken(player, sessionId, mapId,
+                new UpdateTokenCommand(pcToken, "Al\0ice", "#ff00ff", null, null)),
+                HttpStatus.BAD_REQUEST, "NUL");
+
+        assertThat(delayed.hasUnwritten(sessionId)).isFalse();
     }
 
     @Test
