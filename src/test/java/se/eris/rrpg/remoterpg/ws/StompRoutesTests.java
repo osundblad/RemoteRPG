@@ -931,7 +931,8 @@ class StompRoutesTests {
 
     /**
      * A connection subscribes to nothing once it has ended: what it sent before its end may still be waiting to be
-     * handled after it. Its frames are handled in order, so by the time its command after them is, they were.
+     * handled after it. Its frames are handled in order, so by the time its command after them is, they were. The
+     * GM's connection is not ordered with the tab's, so the GM syncs until the command's event has come.
      */
     @Test
     void aConnectionSubscribesToNothingOnceItHasEnded() {
@@ -944,7 +945,11 @@ class StompRoutesTests {
                 + "SEND\ndestination:" + board.mapCommand("ping") + "\ncontent-type:application/json\n\n"
                 + "{\"x\":10,\"y\":10}");
 
-        assertThat(board.gm.sync()).map(Frame::eventType).contains("PING");
+        List<String> seenByGm = new ArrayList<>();
+        await().atMost(WAIT).until(() -> {
+            board.gm.sync().forEach(frame -> seenByGm.add(frame.eventType()));
+            return seenByGm.contains("PING");
+        });
         assertThat(guard.keepsSubscriptionsOf(tab.getId())).isFalse();
         assertThat(subscribersTo(players)).doesNotContainKey(tab.getId());
         tab.closeNormally();
