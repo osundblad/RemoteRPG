@@ -530,9 +530,8 @@ class StompRoutesTests {
     }
 
     /**
-     * The server keeps nothing of the subscriptions a client asks for beyond those it allows: Spring's registry of
-     * users keeps the connection's session, for sending to the user, and none of its subscriptions, however many the
-     * client sends under ids of their own.
+     * The server keeps the subscriptions it allows and no others: Spring's registry of users keeps the connection's
+     * session, for sending to the user, and none of its subscriptions.
      */
     @Test
     void theRegistryOfUsersKeepsTheConnectionAndNoneOfItsSubscriptions() {
@@ -992,12 +991,11 @@ class StompRoutesTests {
     }
 
     /**
-     * A connection that closed while one of its messages was handled leaves nothing behind: a frame before CONNECT
-     * closes it, and the CONNECT after that in the same message makes no session, in the broker or in the STOMP
-     * handler, that would be kept as connected for good.
+     * A connection that ends while one of its messages is handled keeps no session, in the broker or in the STOMP
+     * handler, whatever the rest of the message holds.
      */
     @Test
-    void aConnectionClosedByAFrameBeforeItsConnectLeavesNoSession() {
+    void aConnectionEndedWhileItsMessageIsHandledKeepsNoSession() {
         Board board = new Board();
         ParticipantPrincipal pat = board.join("Pat");
         String players = BoardEventPublisher.playersTopic(board.campaign);
@@ -1006,7 +1004,7 @@ class StompRoutesTests {
             Tab tab = new Tab(login(pat));
             tab.frame(first + "\0CONNECT\naccept-version:1.2\nheart-beat:0,0\n\n\0SUBSCRIBE\nid:sub-1\ndestination:"
                     + players + "\n\n");
-            assertThat(tab.isOpen()).as("closed by the frame before CONNECT").isFalse();
+            assertThat(tab.isOpen()).as("ended").isFalse();
             closed.add(tab.getId());
         }
 
@@ -1015,6 +1013,37 @@ class StompRoutesTests {
             assertThat(sessionsOf(stompHandler())).as("the STOMP handler's sessions").doesNotContainAnyElementsOf(closed);
             assertThat(subscribersTo(players)).doesNotContainKeys(closed.toArray(String[]::new));
         });
+    }
+
+    /**
+     * The broker keeps no session of a connection whose CONNECT it handles after the connection's DISCONNECT went in,
+     * which it may when the two are handled at once.
+     */
+    @Test
+    void theBrokerKeepsNoSessionOfAConnectionThatEndedWhileItsConnectWasOnItsWay() {
+        Board board = new Board();
+        Principal pat = login(board.join("Pat"));
+        String connection = "connect-after-end-" + SOCKETS.incrementAndGet();
+        Map<String, Object> attributes = new ConcurrentHashMap<>();
+        guard.preSend(connectionFrame(StompCommand.DISCONNECT, connection, attributes, pat), inbound);
+
+        Message<byte[]> connect = connectionFrame(StompCommand.CONNECT, connection, attributes, pat);
+        broker.handleMessage(connect);
+        assertThat(sessionsOf(broker)).as("connected meanwhile").contains(connection);
+        guard.afterMessageHandled(connect, inbound, broker, null);
+
+        assertThat(sessionsOf(broker)).doesNotContain(connection);
+    }
+
+    /** A frame of the command, as the STOMP handler passes it on for the connection. */
+    private static Message<byte[]> connectionFrame(StompCommand command, String connection,
+                                                   Map<String, Object> attributes, Principal user) {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(command);
+        accessor.setSessionId(connection);
+        accessor.setSessionAttributes(attributes);
+        accessor.setUser(user);
+        accessor.setHeader(SimpMessageHeaderAccessor.HEART_BEAT_HEADER, new long[]{0, 0});
+        return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
     }
 
     /** The ids of the sessions an object of Spring's keeps, which it offers no other way to read. */

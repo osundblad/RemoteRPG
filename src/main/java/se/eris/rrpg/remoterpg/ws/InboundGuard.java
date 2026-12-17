@@ -1,12 +1,18 @@
 package se.eris.rrpg.remoterpg.ws;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
+import org.springframework.messaging.MessageHandler;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
+import org.springframework.messaging.simp.SimpMessageType;
+import org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
-import org.springframework.messaging.support.ChannelInterceptor;
+import org.springframework.messaging.support.ExecutorChannelInterceptor;
+import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -32,8 +38,9 @@ import java.util.concurrent.ConcurrentMap;
  * <p>
  * A client sends the commands of STOMP that the app's client sends ({@link #FROM_CLIENTS}), and heart-beats; any other
  * frame is dropped. Those that concern the connection alone (connecting and disconnecting) name no destination; a
- * DISCONNECT that names one still ends the connection, as Spring hands it to the broker all the same. A connection
- * that has disconnected does not connect again.
+ * DISCONNECT that names one still ends the connection here, as Spring may hand it to the broker all the same. A connection
+ * that has disconnected does not connect again, and the broker keeps no session of it: when its CONNECT is handled by
+ * the broker after the connection's DISCONNECT went in, the broker is handed the end again.
  * <p>
  * Every command and subscription is also checked against the participant as they are now ({@link ConnectionCheck}):
  * when they were removed or blocked, or are no longer a game master while the connection is a GM's, the message is
@@ -54,7 +61,7 @@ import java.util.concurrent.ConcurrentMap;
  * frame, so a client sending refused frames over and over could fill the server's log. It is logged at debug level.
  */
 @Component
-public class InboundGuard implements ChannelInterceptor {
+public class InboundGuard implements ExecutorChannelInterceptor {
 
     private static final Logger log = LoggerFactory.getLogger(InboundGuard.class);
 
@@ -99,7 +106,7 @@ public class InboundGuard implements ChannelInterceptor {
         if (command != null && !FROM_CLIENTS.contains(command)
                 || OF_THE_CONNECTION.contains(command) && accessor.getDestination() != null) {
             if (StompCommand.DISCONNECT.equals(command)) {
-                // Spring hands a DISCONNECT to the broker even when it is dropped here, so it ends the connection
+                // Spring may hand a dropped DISCONNECT to the broker all the same (one naming a destination of its)
                 disconnected(accessor);
             }
             return refused(String.valueOf(command), accessor.getDestination(), accessor);
@@ -119,7 +126,7 @@ public class InboundGuard implements ChannelInterceptor {
         Map<String, Object> attributes = accessor.getSessionAttributes();
         String connection = accessor.getSessionId();
         if (CONNECTING.contains(command) && hasDisconnected(attributes)) {
-            // Connecting after the end: the broker would keep the session as connected for good (with no heart-beats)
+            // A connection that has ended does not connect again
             return refused(String.valueOf(command), null, accessor);
         }
         if (StompCommand.DISCONNECT.equals(command)) {
@@ -139,6 +146,27 @@ public class InboundGuard implements ChannelInterceptor {
             return null;
         }
         return subscribed(message, accessor, attributes);
+    }
+
+    /**
+     * Ends again in the broker a connection that disconnected while its CONNECT was on its way there: the broker may
+     * handle the two in either order, and the session it makes for a CONNECT after the end would be kept as connected
+     * for good. The connection is marked before its DISCONNECT goes on, so either the mark is seen here, or the
+     * DISCONNECT reaches the broker after this CONNECT was handled.
+     */
+    @Override
+    public void afterMessageHandled(Message<?> message, MessageChannel channel, MessageHandler handler,
+                                    @Nullable Exception ex) {
+        StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
+        if (accessor == null || !CONNECTING.contains(accessor.getCommand())
+                || !(handler instanceof SimpleBrokerMessageHandler) || !hasDisconnected(accessor.getSessionAttributes())) {
+            return;
+        }
+        SimpMessageHeaderAccessor end = SimpMessageHeaderAccessor.create(SimpMessageType.DISCONNECT);
+        end.setSessionId(accessor.getSessionId());
+        end.setSessionAttributes(accessor.getSessionAttributes());
+        end.setUser(accessor.getUser());
+        handler.handleMessage(MessageBuilder.createMessage(new byte[0], end.getMessageHeaders()));
     }
 
     /**

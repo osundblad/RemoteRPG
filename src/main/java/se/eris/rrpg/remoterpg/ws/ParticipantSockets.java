@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.ws;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.messaging.simp.SimpAttributes;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketHandler;
@@ -56,10 +57,17 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
     /** Sent to a connection without a campaign login, which Spring Security does not let through anyway. */
     static final CloseStatus NOT_LOGGED_IN = CloseStatus.POLICY_VIOLATION.withReason("Not logged in to a campaign");
     /**
-     * The status the end of a connection is run again with when it closed while one of its messages was handled: its
+     * The status the end of a connection is run again with when it ended while one of its messages was handled: its
      * own status went with the end run as it closed.
      */
     static final CloseStatus CLOSED_WHILE_HANDLED = CloseStatus.SESSION_NOT_RELIABLE;
+    /**
+     * The attribute that marks a connection whose end has begun: none of its messages is handed on after that (the
+     * socket may still deliver some until the client answers its close).
+     */
+    private static final String ENDED_ATTRIBUTE = ParticipantSockets.class.getName() + ".ended";
+    /** The attribute that marks a connection whose end has run again, which it does once at most. */
+    private static final String ENDED_AGAIN_ATTRIBUTE = ParticipantSockets.class.getName() + ".endedAgain";
     /** The attribute that marks a connection refused, whose frames and closing are not handed on. */
     private static final String REFUSED_ATTRIBUTE = ParticipantSockets.class.getName() + ".refused";
     /** The attribute that holds what the connection has waiting to be handled (see {@link WaitingFrames}). */
@@ -95,17 +103,17 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
 
             @Override
             public void handleMessage(WebSocketSession session, WebSocketMessage<?> message) throws Exception {
-                if (refused(session)) {
+                if (refused(session) || ended(session)) {
                     return;
                 }
                 if (!waiting.receive(waitingOf(session), message.getPayloadLength(),
                         () -> super.handleMessage(session, message))) {
                     session.close(TOO_MUCH_WAITING);
                 }
-                if (!session.isOpen()) {
-                    // Closed while its message was handled (STOMP's handler closes it on a frame before CONNECT, and
-                    // goes on with the rest of the message): the end runs again, so that a session the rest made after
-                    // it is not kept for good. Ending again does nothing more to a connection ended already.
+                if (ended(session) && session.getAttributes().putIfAbsent(ENDED_AGAIN_ATTRIBUTE, Boolean.TRUE) == null) {
+                    // Ended while its message was handled, whose rest may have been handled after the end: the end
+                    // runs again, once, so that nothing the rest made is kept. Ending again does nothing more to what
+                    // was ended already.
                     super.afterConnectionClosed(session, CLOSED_WHILE_HANDLED);
                 }
             }
@@ -115,6 +123,8 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
                 if (refused(session)) {
                     return;
                 }
+                // Marked first: a message being handled meanwhile runs the end again once it is done (see above)
+                session.getAttributes().put(ENDED_ATTRIBUTE, Boolean.TRUE);
                 // Not refused, so it has a participant
                 forgetConnection(participantOf(session), session);
                 super.afterConnectionClosed(session, status);
@@ -160,6 +170,16 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
             sessions.remove(session);
             return sessions.isEmpty() ? null : sessions;
         });
+    }
+
+    /** Whether the connection's end has begun. */
+    private static boolean ended(WebSocketSession session) {
+        return session.getAttributes().containsKey(ENDED_ATTRIBUTE);
+    }
+
+    /** Whether the end has begun of the connection whose attributes these are, as Spring hands them to its events. */
+    public static boolean hasEnded(SimpAttributes attributes) {
+        return attributes.getAttribute(ENDED_ATTRIBUTE) != null;
     }
 
     private static boolean refused(WebSocketSession session) {
