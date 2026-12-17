@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -847,6 +849,77 @@ class StompRoutesTests {
     }
 
     /**
+     * A command under way, which has left its connection's queue and waits for its campaign's turn, counts until it has
+     * been handled: while the campaign is busy, a participant whose connections each closed with one command under way
+     * opens no more than they may have open; once those are handled, a new one opens.
+     */
+    @Test
+    void aCommandUnderWayCountsUntilItHasBeenHandled() {
+        Board board = new Board();
+        String large = "\"" + "x".repeat(100_000) + "\""; // JSON, but no command's
+        board.gm.closeNormally();
+        List<Tab> closed = new ArrayList<>();
+        order.lock(board.campaign);
+        try {
+            for (int i = 0; i < ParticipantSockets.MAX_CONNECTIONS; i++) {
+                Tab tab = board.connect(board.gmLogin);
+                tab.send(board.mapCommand("rename"), large);
+                tab.closeNormally();
+                closed.add(tab);
+            }
+
+            Tab refused = new Tab(login(board.gmLogin));
+
+            assertThat(refused.closeStatus()).isEqualTo(ParticipantSockets.TOO_MANY);
+            assertThat(closed).allMatch(tab -> tab.waiting().waiting() > 0);
+        } finally {
+            order.unlock(board.campaign);
+        }
+        await().atMost(WAIT).until(() -> closed.stream().allMatch(tab -> tab.waiting().waiting() == 0));
+        await().atMost(WAIT).until(() -> new Tab(login(board.gmLogin)).isOpen());
+    }
+
+    /**
+     * Frames the STOMP handler does not queue count nothing once their message has been read: a connection that sent
+     * them and closed no longer counts among its participant's, and the participant may open as many again.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("framesThatAreNotQueued")
+    void framesThatAreNotQueuedCountNothingOnceRead(String what, boolean connectFirst, List<String> messages) {
+        Board board = new Board();
+        board.gm.closeNormally();
+        for (int i = 0; i <= ParticipantSockets.MAX_CONNECTIONS; i++) {
+            Tab tab = new Tab(login(board.gmLogin));
+            assertThat(tab.isOpen()).as("tab %d", i).isTrue();
+            if (connectFirst) {
+                tab.connect();
+            }
+            messages.forEach(tab::message);
+            await().atMost(WAIT).until(() -> tab.waiting().waiting() == 0);
+            tab.closeNormally();
+        }
+
+        await().atMost(WAIT).until(() -> new Tab(login(board.gmLogin)).isOpen());
+    }
+
+    static Stream<Arguments> framesThatAreNotQueued() {
+        return Stream.of(
+                Arguments.of("cut short", true, List.of("SEND\ndestination:/app/x\n\n")),
+                Arguments.of("in two messages", true, List.of("SEND\ndestination:/app/x\n\n\"x", "\"\0")),
+                Arguments.of("shorter than its length", true,
+                        List.of("SEND\ndestination:/app/x\ncontent-length:100\n\nshort\0")),
+                Arguments.of("not well formed", true, List.of("SEND\nbad\n\n\0")),
+                Arguments.of("a SUBSCRIBE with a body", true,
+                        List.of("SUBSCRIBE\nid:s-1\ndestination:/user/queue/errors\n\nbody\0")),
+                Arguments.of("before CONNECT", false, List.of("SEND\ndestination:/app/x\n\n\0")),
+                Arguments.of("a heart-beat before CONNECT", false, List.of("\n")),
+                Arguments.of("a second CONNECT", true,
+                        List.of("CONNECT\naccept-version:1.2\nheart-beat:0,0\n\n\0")),
+                Arguments.of("a heart-beat that is no number", false,
+                        List.of("CONNECT\naccept-version:1.2\nheart-beat:x,y\n\n\0")));
+    }
+
+    /**
      * A player asks to follow the game master's view: the game master is asked, and the view they share goes to that
      * player alone, on their own queue.
      */
@@ -1597,6 +1670,15 @@ class StompRoutesTests {
         private void frame(String text) {
             try {
                 handler.handleMessage(this, new TextMessage(text + "\0"));
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        /** Sends one WebSocket message as it is, its frames ended or not. */
+        void message(String text) {
+            try {
+                handler.handleMessage(this, new TextMessage(text));
             } catch (Exception e) {
                 throw new IllegalStateException(e);
             }

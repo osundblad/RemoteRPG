@@ -2,8 +2,10 @@ package se.eris.rrpg.remoterpg.ws;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.messaging.Message;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.messaging.support.ExecutorSubscribableChannel;
 import org.springframework.messaging.support.MessageBuilder;
 
 import java.util.ArrayList;
@@ -23,15 +25,24 @@ class WaitingFramesTests {
     private final WaitingFrames waiting = new WaitingFrames();
     private final WaitingFrames.Connection connection = new WaitingFrames.Connection();
 
-    /** The commands read from a message: each marked with the message, as the STOMP handler's reading marks it. */
+    /**
+     * The commands read from a message and queued: each marked with the message, as the STOMP handler's reading marks
+     * it, and given the heart-beat header it sets on each command it queues.
+     */
     private List<Message<byte[]>> read(int commands) {
         List<Message<byte[]>> read = new ArrayList<>();
         for (int i = 0; i < commands; i++) {
             StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SEND);
             waiting.initHeaders(accessor);
+            accessor.setHeader(SimpMessageHeaderAccessor.HEART_BEAT_HEADER, new long[] {0, 0});
             read.add(MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders()));
         }
         return read;
+    }
+
+    /** A frame whose command was read but that the STOMP handler never queued: cut short, say. */
+    private void readButNotQueued() {
+        waiting.initHeaders(StompHeaderAccessor.create(StompCommand.SEND));
     }
 
     @Test
@@ -77,6 +88,86 @@ class WaitingFramesTests {
 
         assertThat(handedOn).hasValue(0);
         assertThat(connection.waiting()).isZero();
+    }
+
+    /**
+     * A command sent on to the channel's handlers counts until each of them has handled it, whichever hears first: the
+     * handlers, or the sending of how many they are.
+     */
+    @Test
+    void aCommandSentOnCountsUntilEachHandlerHasHandledIt() throws Exception {
+        ExecutorSubscribableChannel channel = new ExecutorSubscribableChannel();
+        channel.subscribe(_ -> { });
+        channel.subscribe(_ -> { });
+        List<Message<byte[]>> queued = new ArrayList<>();
+        waiting.receive(connection, 30, () -> queued.addAll(read(2)));
+        Message<byte[]> first = queued.getFirst();
+        Message<byte[]> second = queued.getLast();
+
+        waiting.afterSendCompletion(first, channel, true, null);
+        waiting.afterMessageHandled(first, channel, null, null);
+        assertThat(connection.waiting()).isEqualTo(30 + 2 * WaitingFrames.COMMAND_BYTES);
+        waiting.afterMessageHandled(first, channel, null, null);
+        assertThat(connection.waiting()).isEqualTo(30 + WaitingFrames.COMMAND_BYTES);
+
+        waiting.afterMessageHandled(second, channel, null, null);
+        waiting.afterMessageHandled(second, channel, null, null);
+        assertThat(connection.waiting()).isEqualTo(30 + WaitingFrames.COMMAND_BYTES);
+        waiting.afterSendCompletion(second, channel, true, null);
+        assertThat(connection.waiting()).isZero();
+    }
+
+    /** A command refused or failed on its way into the channel no longer counts. */
+    @Test
+    void aCommandRefusedOnItsWayIntoTheChannelNoLongerCounts() throws Exception {
+        ExecutorSubscribableChannel channel = new ExecutorSubscribableChannel();
+        channel.subscribe(_ -> { });
+        List<Message<byte[]>> queued = new ArrayList<>();
+        waiting.receive(connection, 30, () -> queued.addAll(read(2)));
+
+        waiting.afterSendCompletion(queued.getFirst(), channel, false, null);
+        waiting.afterSendCompletion(queued.getLast(), channel, true, new IllegalStateException("failed"));
+
+        assertThat(connection.waiting()).isZero();
+    }
+
+    /** A command read but never queued counts nothing once its message has been handed on; those queued still do. */
+    @Test
+    void aCommandReadButNeverQueuedCountsNothingOnceItsMessageIsHandedOn() throws Exception {
+        List<Message<byte[]>> queued = new ArrayList<>();
+        AtomicInteger done = new AtomicInteger();
+
+        assertThat(waiting.receive(connection, 30, () -> {
+            readButNotQueued();
+            queued.addAll(read(1));
+            readButNotQueued();
+        })).isTrue();
+
+        assertThat(connection.waiting()).isEqualTo(30 + WaitingFrames.COMMAND_BYTES);
+        connection.closed(done::incrementAndGet);
+        assertThat(done).hasValue(0);
+        waiting.afterSendCompletion(queued.getFirst(), null, true, null);
+        assertThat(done).hasValue(1);
+    }
+
+    /**
+     * A command sent on at once while its message is handed on, without the heart-beat header (the DISCONNECT of a
+     * connection that ended meanwhile), is counted out once, as it is sent.
+     */
+    @Test
+    void aCommandSentOnAtOnceWhileItsMessageIsHandedOnIsCountedOutOnce() throws Exception {
+        assertThat(waiting.receive(connection, 30, () -> {
+            StompHeaderAccessor disconnect = StompHeaderAccessor.create(StompCommand.DISCONNECT);
+            waiting.initHeaders(disconnect);
+            Message<byte[]> message = MessageBuilder.createMessage(new byte[0], disconnect.getMessageHeaders());
+            assertThat(waiting.preSend(message, null)).isSameAs(message);
+            waiting.afterSendCompletion(message, null, true, null);
+        })).isTrue();
+
+        assertThat(connection.waiting()).isZero();
+        AtomicInteger done = new AtomicInteger();
+        connection.closed(done::incrementAndGet);
+        assertThat(done).hasValue(1);
     }
 
     @Test

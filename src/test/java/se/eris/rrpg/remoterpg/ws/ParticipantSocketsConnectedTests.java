@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.messaging.Message;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.MessageBuilder;
@@ -180,6 +181,7 @@ class ParticipantSocketsConnectedTests {
         frames.receive(connection, 10, () -> {
             StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SEND);
             frames.initHeaders(accessor);
+            accessor.setHeader(SimpMessageHeaderAccessor.HEART_BEAT_HEADER, new long[] {0, 0});
             read.add(MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders()));
         });
         return read.getFirst();
