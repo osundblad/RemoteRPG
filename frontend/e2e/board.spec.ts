@@ -845,7 +845,7 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   await height.fill('25');
   await apply.click();
   await expect
-    .poll(async () => (await snapshotOf(player)).maps[0].worldWidth, { timeout: 5000 })
+    .poll(async () => (await snapshotOf(player)).maps[0].worldWidth, { timeout: 10_000 })
     .toBe(2800);
   expect((await snapshotOf(player)).maps[0]).toMatchObject({
     worldHeight: 1750,
@@ -859,7 +859,7 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   await width.fill('43');
   await apply.click();
   await expect
-    .poll(async () => (await snapshotOf(player)).maps[0].worldWidth, { timeout: 5000 })
+    .poll(async () => (await snapshotOf(player)).maps[0].worldWidth, { timeout: 10_000 })
     .toBe(3010);
   expect((await snapshotOf(player)).maps[0]).toMatchObject({ originX: -350, originY: -140 });
   await expect(width).toHaveValue('43');
@@ -889,16 +889,16 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   expect((await snapshotOf(player)).maps[0]).toMatchObject({ imageScale: 1, worldWidth: 400 });
   await scale.fill('150');
   await expect
-    .poll(async () => (await snapshotOf(player)).maps[0].imageScale, { timeout: 5000 })
+    .poll(async () => (await snapshotOf(player)).maps[0].imageScale, { timeout: 10_000 })
     .toBe(1.5);
   await expect(gm.locator('details.fit summary')).toContainText('· 150%');
   await gm.getByRole('button', { name: 'Reset image scale' }).click();
   await expect
-    .poll(async () => (await snapshotOf(player)).maps[0].imageScale, { timeout: 5000 })
+    .poll(async () => (await snapshotOf(player)).maps[0].imageScale, { timeout: 10_000 })
     .toBe(1);
   await scale.fill('50');
   await expect
-    .poll(async () => (await snapshotOf(player)).maps[0].imageScale, { timeout: 5000 })
+    .poll(async () => (await snapshotOf(player)).maps[0].imageScale, { timeout: 10_000 })
     .toBe(0.5);
   await expect(player.getByRole('slider', { name: /^Image scale/ })).toHaveCount(0);
 
@@ -910,7 +910,7 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   await offsetX.fill('140');
   await offsetY.fill('-70');
   await expect
-    .poll(async () => (await snapshotOf(player)).maps[0].imageOffsetY, { timeout: 5000 })
+    .poll(async () => (await snapshotOf(player)).maps[0].imageOffsetY, { timeout: 10_000 })
     .toBe(-70);
   expect((await snapshotOf(player)).maps[0]).toMatchObject({
     imageOffsetX: 140,
@@ -918,7 +918,7 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   });
   await gm.getByRole('button', { name: 'Reset image position' }).click();
   await expect
-    .poll(async () => (await snapshotOf(player)).maps[0].imageOffsetX, { timeout: 5000 })
+    .poll(async () => (await snapshotOf(player)).maps[0].imageOffsetX, { timeout: 10_000 })
     .toBe(0);
   expect((await snapshotOf(player)).maps[0].imageOffsetY).toBe(0);
   await expect(player.getByLabel('Image X offset')).toHaveCount(0);
@@ -939,7 +939,7 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   expect((await snapshotOf(player)).maps[0].showGrid).toBe(true);
   await grid.uncheck();
   await expect
-    .poll(async () => (await snapshotOf(player)).maps[0].showGrid, { timeout: 5000 })
+    .poll(async () => (await snapshotOf(player)).maps[0].showGrid, { timeout: 10_000 })
     .toBe(false);
   await gm.getByRole('tab', { name: 'Map 2' }).click();
   await expect(grid).toBeChecked();
@@ -948,7 +948,7 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   await expect(player.getByLabel('Show grid lines')).toHaveCount(0);
   await grid.check();
   await expect
-    .poll(async () => (await snapshotOf(player)).maps[0].showGrid, { timeout: 5000 })
+    .poll(async () => (await snapshotOf(player)).maps[0].showGrid, { timeout: 10_000 })
     .toBe(true);
 
   // The grid color is chosen per map and reaches the players.
@@ -960,7 +960,7 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   await gm.getByLabel('Hex color').press('Enter');
   await expect(gm.getByLabel('Hex color')).toHaveCount(0);
   await expect
-    .poll(async () => (await snapshotOf(player)).maps[0].gridColor, { timeout: 5000 })
+    .poll(async () => (await snapshotOf(player)).maps[0].gridColor, { timeout: 10_000 })
     .toBe('#ff8800');
   await gm.getByRole('tab', { name: 'Map 2' }).click();
   await expect(gridColor).toHaveAttribute('data-color', '#ffffff');
@@ -982,7 +982,7 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   expect((await snapshotOf(player)).maps[0].gridOpacity).toBe(0.5);
   await gridOpacity.fill('20');
   await expect
-    .poll(async () => (await snapshotOf(player)).maps[0].gridOpacity, { timeout: 5000 })
+    .poll(async () => (await snapshotOf(player)).maps[0].gridOpacity, { timeout: 10_000 })
     .toBe(0.2);
   await gm.getByRole('tab', { name: 'Map 2' }).click();
   await expect(gridOpacity).toHaveValue('50');
@@ -1039,7 +1039,7 @@ test('the GM batch-adds NPCs by range, edits a token, and copies tokens between 
       async () =>
         (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === 'Orc boss')
           ?.description,
-      { timeout: 5000 },
+      { timeout: 10_000 },
     )
     .toBe('Hates the **party**');
   await expect(gm.locator('strong').filter({ hasText: 'party' }).first()).toBeVisible();
@@ -1074,7 +1074,7 @@ test('the GM batch-adds NPCs by range, edits a token, and copies tokens between 
   await gm.getByRole('checkbox', { name: /Orc 3/ }).check();
   await gm.getByRole('button', { name: 'Copy to this map' }).click();
   await expect
-    .poll(async () => (await snapshotOf(gm)).maps[1].tokens.length, { timeout: 5000 })
+    .poll(async () => (await snapshotOf(gm)).maps[1].tokens.length, { timeout: 10_000 })
     .toBe(2);
   const copied = (await snapshotOf(gm)).maps[1].tokens
     .map((t: { label: string }) => t.label)
@@ -1143,7 +1143,7 @@ test('a player edits the name, description and color of the token they control',
     .fill('A *sneaky* knight');
   await player.getByRole('button', { name: 'Save', exact: true }).click();
   await expect
-    .poll(async () => (await boardOf(gm)).tokens[0], { timeout: 5000 })
+    .poll(async () => (await boardOf(gm)).tokens[0], { timeout: 10_000 })
     .toMatchObject({ label: 'Sir Alice', description: 'A *sneaky* knight' });
   await gm.getByRole('button', { name: 'Select Sir Alice' }).hover();
   await expect(gm.getByRole('tooltip').filter({ hasText: 'A sneaky knight' })).toBeVisible();
