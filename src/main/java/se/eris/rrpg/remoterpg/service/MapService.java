@@ -370,7 +370,8 @@ public class MapService {
         FogContext before = fog.lockedContext(mapId);
         if (undoId != null) {
             undo.keepPicture(undoId, actor, sessionId, mapId, UndoStash.Picture.of(map,
-                    UndoStash.Board.of(map, fog.kept(mapId), new UndoStash.Left(imageId, width, height))));
+                    UndoStash.Board.of(map, fog.kept(mapId),
+                            new UndoStash.Left(imageId, width, height, fog.shownOnExploredLand(map)))));
         }
         becomePicture(map, imageId, 1.0, width, height); // a new picture starts at its natural size
         fog.onWorldSizeChanged(map, before);

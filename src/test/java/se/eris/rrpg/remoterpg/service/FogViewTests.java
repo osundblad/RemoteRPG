@@ -106,7 +106,8 @@ class FogViewTests {
         UUID gm = UUID.randomUUID();
         FogService.Bitmaps explored = new FogService.Bitmaps(new byte[1], new byte[1], null, null, null);
         UndoStash.Picture picture = new UndoStash.Picture(null, 1, 0, 0,
-                new UndoStash.Board(0, 0, 700, 700, explored, new UndoStash.Left(UUID.randomUUID(), 700, 700)));
+                new UndoStash.Board(0, 0, 700, 700, explored,
+                        new UndoStash.Left(UUID.randomUUID(), 700, 700, "shown")));
         UUID beforeReset = UUID.randomUUID();
         undo.entry(beforeReset, campaign, map.getId(), gm).picture = picture;
 

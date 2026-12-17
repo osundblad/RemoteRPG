@@ -9,25 +9,37 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EventType;
+import se.eris.rrpg.remoterpg.dto.FloorCommand;
+import se.eris.rrpg.remoterpg.dto.FloorDto;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.ImageOffsetCommand;
 import se.eris.rrpg.remoterpg.dto.ImageScaleCommand;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
+import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.ResizeMapCommand;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
+import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.dto.WallDto;
+import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.ObjectCommands;
+import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.DrawingCommands;
+import se.eris.rrpg.remoterpg.service.FloorCommands;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.UndoService;
@@ -36,6 +48,7 @@ import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
@@ -229,6 +242,14 @@ class MapImageScaleTests {
         FogChangeRecorder recorder;
         @Autowired
         StoredImageRepository storedImages;
+        @Autowired
+        ObjectCommands objectCommands;
+        @Autowired
+        DrawingCommands drawingCommands;
+        @Autowired
+        FloorCommands floorCommands;
+        @Autowired
+        BoardSettings boardSettings;
 
         private UUID picture(String name) {
             return TestImages.store(images, sessionId, gm.participantId(), name, ImageType.BACKGROUND);
@@ -288,8 +309,146 @@ class MapImageScaleTests {
             assertThat(revealedToPlayersSince(from)).doesNotContain(orc);
             assertThat(tokensSeenBy(player)).contains(aria).doesNotContain(orc);
             assertThat(fog.context(town).visible().at(490, 350)).isFalse();
-            assertThat(fog.context(town).visible().at(1750, 1150)).isTrue();
+            // without automatic fog, what the PCs see waits for the GM's Recalculate, as after a new picture
+            assertThat(fog.context(town).visible().at(1750, 1150)).isEqualTo(automatic);
             assertThat(fog.context(town).explored().at(490, 350)).isTrue(); // explored before the picture changed
+        }
+
+        @Test
+        void withoutAutomaticFog_aNewPictureShowsNothingNew_untilTheGmRecalculates() {
+            UUID aria = ariaAt(350, 350);
+            maps.updateFogSettings(gm, sessionId, town, new FogSettings(true, false));
+            tokenCommands.moveToken(player, sessionId, town, Dtos.moveToken(aria, 1750, 1150, true));
+            UUID orc = revealedOrcAt(1820, 1150); // in the dark, next to where Aria went
+            int from = recorder.changes.size();
+
+            maps.setImage(gm, sessionId, town, picture("cave.png"), 2100, 1400);
+
+            assertThat(revealedToPlayersSince(from)).doesNotContain(orc);
+            assertThat(tokensSeenBy(player)).doesNotContain(orc);
+            assertThat(fog.context(town).visible().at(1750, 1150)).isFalse();
+            assertThat(fog.context(town).explored().at(1750, 1150)).isFalse();
+
+            wallCommands.recalculateFog(gm, sessionId, town);
+
+            assertThat(tokensSeenBy(player)).contains(orc);
+        }
+
+        @Test
+        void withoutAutomaticFog_theUndoBringsBackWhatWasExplored_butShowsNothingNew_untilTheGmRecalculates() {
+            UUID aria = ariaAt(350, 350);
+            maps.updateFogSettings(gm, sessionId, town, new FogSettings(true, false));
+            UUID undoId = UUID.randomUUID();
+            maps.setImage(gm, sessionId, town, picture("cave.png"), 2100, 1400, undoId);
+            tokenCommands.moveToken(player, sessionId, town, Dtos.moveToken(aria, 1750, 1150, true));
+            UUID orc = revealedOrcAt(1820, 1150);
+            int from = recorder.changes.size();
+
+            undo(gm, undoId);
+
+            assertThat(revealedToPlayersSince(from)).doesNotContain(orc);
+            assertThat(tokensSeenBy(player)).doesNotContain(orc);
+            assertThat(fog.context(town).visible().at(1750, 1150)).isFalse();
+            assertThat(fog.context(town).explored().at(1750, 1150)).isFalse();
+            assertThat(fog.context(town).explored().at(350, 350)).isTrue(); // explored before the picture changed
+
+            wallCommands.recalculateFog(gm, sessionId, town);
+
+            assertThat(tokensSeenBy(player)).contains(orc);
+            assertThat(fog.context(town).explored().at(350, 350)).isTrue();
+        }
+
+        private UUID revealedOrcAt(int x, int y) {
+            UUID orc = tokenCommands.addToken(gm, sessionId, town,
+                    Dtos.addToken(TokenType.NPC, "Orc", null, x, y, "#00ff00", null, null)).token().id();
+            tokenCommands.setTokenRevealed(gm, sessionId, town, new RevealTokenCommand(orc, true));
+            return orc;
+        }
+
+        /**
+         * Something explored land would show the players, added or changed around (700, 700) after the picture
+         * changed, where nothing was explored then; its id.
+         */
+        private UUID shownOnExploredLand(String change, UUID secretDoor) {
+            return switch (change) {
+                case "door" -> wallCommands.addWall(gm, sessionId, town,
+                        Dtos.addWall(630, 770, 770, 770, WallKind.DOOR)).getFirst().wall().id();
+                case "revealed object" -> {
+                    UUID chest = objectCommands.addObject(gm, sessionId, town,
+                            new AddObjectCommand("Chest", null, 700, 700, 1, 1, false, null, null)).object().id();
+                    objectCommands.updateObject(gm, sessionId, town, Dtos.updateObject(chest, "Chest", null, 1, 1,
+                            false, true, false, false, null, null, null, null, null, null));
+                    yield chest;
+                }
+                case "drawing" -> drawingCommands.addStroke(gm, sessionId, town,
+                        Dtos.addStroke("#000000", 3, List.of(660.0, 660.0, 740.0, 740.0))).stroke().id();
+                case "floor" -> floorCommands.addFloor(gm, sessionId, town, new FloorCommand(UUID.randomUUID(),
+                        "Planks", List.of(630.0, 630.0, 770.0, 630.0, 770.0, 770.0, 630.0, 770.0),
+                        TestImages.store(images, sessionId, gm.participantId(), "planks.png", ImageType.FLOOR),
+                        16, 0, 0, 0, 0, 1)).floor().id();
+                case "found secret door" -> {
+                    wallCommands.revealSecretDoor(gm, sessionId, town, new WallIdCommand(secretDoor, null));
+                    yield secretDoor;
+                }
+                default -> throw new IllegalArgumentException(change);
+            };
+        }
+
+        /** The ids of the walls, objects, drawings and floors the players are shown on the town. */
+        private List<UUID> shownToPlayers() {
+            MapBoardDto shown = map(player, town);
+            return Stream.of(shown.walls().stream().map(WallDto::id), shown.objects().stream().map(MapObjectDto::id),
+                    shown.strokes().stream().map(StrokeDto::id), shown.floors().stream().map(FloorDto::id))
+                    .flatMap(ids -> ids).toList();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"door", "revealed object", "drawing", "floor", "found secret door"})
+        void withSomethingExploredLandShowsAddedOrChangedSince_theFogStartsOver(String change) {
+            // a secret door at the edge of what Aria sees, which the players take for a wall
+            UUID secretDoor = wallCommands.addWall(gm, sessionId, town,
+                    Dtos.addWall(840, 600, 840, 800, WallKind.SECRET_DOOR)).getFirst().wall().id();
+            ariaExploredAround(700, 700);
+            UUID undoId = UUID.randomUUID();
+            maps.setImage(gm, sessionId, town, picture("cave.png"), 1400, 1400, undoId);
+            UUID added = shownOnExploredLand(change, secretDoor);
+
+            undo(gm, undoId);
+
+            assertThat(map(gm, town).worldWidth()).isEqualTo(2100);
+            assertThat(fog.context(town).explored().at(700, 700)).isFalse();
+            assertThat(shownToPlayers()).doesNotContain(added);
+        }
+
+        @Test
+        void withSomethingExploredLandShowsAddedOnTheSamePictureAgain_theFogStartsOver() {
+            ariaExploredAround(700, 700);
+            UUID cave = picture("cave.png");
+            UUID undoId = UUID.randomUUID();
+            maps.setImage(gm, sessionId, town, cave, 1400, 1400, undoId);
+            UUID door = shownOnExploredLand("door", null);
+            maps.setImage(gm, sessionId, town, picture("forest.png"), 1400, 1400);
+            maps.setImage(gm, sessionId, town, cave, 1400, 1400); // cave again, on the board the first change left
+
+            undo(gm, undoId);
+
+            assertThat(fog.context(town).explored().at(700, 700)).isFalse();
+            assertThat(shownToPlayers()).doesNotContain(door);
+        }
+
+        @Test
+        void tokensAndThePlayersOwnDrawingsSince_keepTheFog() {
+            ariaExploredAround(700, 700);
+            UUID undoId = UUID.randomUUID();
+            maps.setImage(gm, sessionId, town, picture("cave.png"), 1400, 1400, undoId);
+            boardSettings.updateSettings(gm, sessionId, Dtos.settings(false, false, true));
+            drawingCommands.addStroke(player, sessionId, town,
+                    Dtos.addStroke("#000000", 3, List.of(660.0, 660.0, 740.0, 740.0)));
+            revealedOrcAt(700, 700);
+
+            undo(gm, undoId);
+
+            assertThat(fog.context(town).explored().at(700, 700)).isTrue();
         }
 
         @Test

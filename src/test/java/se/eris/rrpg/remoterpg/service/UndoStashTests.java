@@ -161,7 +161,7 @@ class UndoStashTests {
         stash.entry(replaced, session, map, gm).picture = new UndoStash.Picture(deletedPicture, 1.5, 3, 4, board);
         UUID merged = UUID.randomUUID();
         UndoStash.Board leftDuplicate = new UndoStash.Board(0, 0, 700, 700, null,
-                new UndoStash.Left(duplicate, 1400, 1050));
+                new UndoStash.Left(duplicate, 1400, 1050, "shown"));
         stash.entry(merged, session, map, gm).picture = new UndoStash.Picture(duplicate, 1, 0, 0, leftDuplicate);
         UUID none = UUID.randomUUID();
         stash.entry(none, session, map, gm).picture = new UndoStash.Picture(null, 1, 0, 0, null);
@@ -174,7 +174,7 @@ class UndoStashTests {
         assertThat(stash.peek(merged, session, gm).picture.imageId()).isEqualTo(kept);
         // the map shows the one kept now, so what the PCs explored still fits it
         assertThat(stash.peek(merged, session, gm).picture.board().left())
-                .isEqualTo(new UndoStash.Left(kept, 1400, 1050));
+                .isEqualTo(new UndoStash.Left(kept, 1400, 1050, "shown"));
         assertThat(stash.peek(none, session, gm).picture.imageId()).isNull();
     }
 
@@ -182,7 +182,7 @@ class UndoStashTests {
     void aMapsFogStartedOver_isForgottenFromItsPicturesKept_butTheBoardStaysToBePutBack() {
         UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, new TestClock());
         FogService.Bitmaps fog = new FogService.Bitmaps(new byte[4], new byte[4], new byte[1], null, null);
-        UndoStash.Left left = new UndoStash.Left(UUID.randomUUID(), 700, 700);
+        UndoStash.Left left = new UndoStash.Left(UUID.randomUUID(), 700, 700, "shown");
         UUID onThisMap = UUID.randomUUID();
         stash.entry(onThisMap, session, map, gm).picture =
                 new UndoStash.Picture(null, 1, 0, 0, new UndoStash.Board(0, 0, 2100, 1400, fog, left));
@@ -215,7 +215,8 @@ class UndoStashTests {
         clock.now = clock.now.plusSeconds(1);
         FogService.Bitmaps fog = new FogService.Bitmaps(new byte[300], new byte[300], null, null, null);
         UndoStash.Picture picture = new UndoStash.Picture(null, 1, 0, 0,
-                new UndoStash.Board(0, 0, 2100, 1400, fog, new UndoStash.Left(UUID.randomUUID(), 700, 700)));
+                new UndoStash.Board(0, 0, 2100, 1400, fog,
+                        new UndoStash.Left(UUID.randomUUID(), 700, 700, "shown")));
         UUID undoId = UUID.randomUUID();
         ParticipantPrincipal actor = new ParticipantPrincipal(gm, session, Role.GM);
 
