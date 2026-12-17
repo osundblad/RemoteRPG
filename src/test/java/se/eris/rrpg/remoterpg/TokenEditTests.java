@@ -4,9 +4,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
+import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
@@ -16,10 +20,15 @@ import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.store.DelayedWrites;
+import se.eris.rrpg.remoterpg.store.PlayState;
+import se.eris.rrpg.remoterpg.store.StoreProbe;
 
+import java.time.Duration;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
@@ -36,6 +45,14 @@ class TokenEditTests {
     BoardSnapshots snapshots;
     @Autowired
     TokenCommands tokenCommands;
+    @Autowired
+    DelayedWrites delayed;
+    @Autowired
+    PlayState state;
+    @Autowired
+    JdbcTemplate jdbc;
+    @Autowired
+    PlatformTransactionManager transactions;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -121,6 +138,52 @@ class TokenEditTests {
                 .token().id();
         refused(() -> tokenCommands.updateToken(player, sessionId, mapId,
                 new UpdateTokenCommand(bobsPc, "Hacked", "#00ff00", null, null)), HttpStatus.FORBIDDEN, "your own token");
+    }
+
+    /**
+     * A label with the character NUL, which the database cannot store, is refused, and the token's change goes no
+     * further: nothing of the campaign waits to be written.
+     */
+    @Test
+    void aLabelWithANulIsRefused() {
+        UUID pcToken = tokenCommands.addToken(gm, sessionId, mapId,
+                Dtos.addToken(TokenType.PC, "Alice", "", 10, 10, "#0000ff", player.participantId(), null))
+                .token().id();
+
+        refused(() -> tokenCommands.updateToken(player, sessionId, mapId,
+                new UpdateTokenCommand(pcToken, "Al\0ice", "#ff00ff", null, null)),
+                HttpStatus.BAD_REQUEST, "NUL");
+
+        assertThat(delayed.hasUnwritten(sessionId)).isFalse();
+    }
+
+    /**
+     * Text a row holds already, as stored before NUL was refused (a label typed with a backslash and u0000, which a
+     * text column keeps), does not stop a change to the rest of the row, and a label may be typed so; a NUL itself is
+     * still refused.
+     */
+    @Test
+    void textStoredBefore_doesNotStopAChangeToTheRestOfItsRow() {
+        String typed = "Hero" + '\\' + "u0000";
+        UUID pcToken = tokenCommands.addToken(gm, sessionId, mapId,
+                Dtos.addToken(TokenType.PC, "Hero", "", 10, 10, "#0000ff", player.participantId(), null))
+                .token().id();
+        await().atMost(Duration.ofSeconds(10)).until(() -> !delayed.hasUnwritten(sessionId));
+        StoreProbe.forget(state, sessionId);
+        Integer planted = new TransactionTemplate(transactions).execute(_ ->
+                jdbc.update("update token set label = ? where id = ?", typed, pcToken));
+        assertThat(planted).isEqualTo(1);
+
+        tokenCommands.moveToken(player, sessionId, mapId, new MoveTokenCommand(pcToken, 40, 40, null, true));
+
+        assertThat(StoreProbe.writeNow(state, sessionId)).isTrue();
+        assertThat(jdbc.queryForMap("select label, x from token where id = ?", pcToken))
+                .containsEntry("label", typed).containsEntry("x", 40.0);
+        tokenCommands.updateToken(gm, sessionId, mapId,
+                new UpdateTokenCommand(npcToken, "Orc" + '\\' + "u0000", "#ff00ff", null, null));
+        refused(() -> tokenCommands.updateToken(player, sessionId, mapId,
+                new UpdateTokenCommand(pcToken, "He\0ro", "#ff00ff", null, null)),
+                HttpStatus.BAD_REQUEST, "NUL");
     }
 
     @Test

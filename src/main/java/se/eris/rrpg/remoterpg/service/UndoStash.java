@@ -188,18 +188,23 @@ public class UndoStash {
 
     /**
      * The picture a change gave a map, on the board it gave it: the picture's own size, from the top left corner (as
-     * {@link MapService} makes a new picture's board).
+     * {@link MapService} makes a new picture's board); and what explored land showed on the map then (see {@link
+     * FogService#shownOnExploredLand}).
      */
-    record Left(UUID imageId, int width, int height) {
+    record Left(UUID imageId, int width, int height, String shown) {
 
-        /** Whether the map still shows that picture on that board. */
-        boolean isOn(GameMap map) {
+        /**
+         * Whether the map still shows that picture on that board, with the same things on it that explored land shows:
+         * {@code shownNow} is what it shows now. Anything added or changed there since was added where nothing was
+         * explored, so what was explored before the change no longer fits the map.
+         */
+        boolean isOn(GameMap map, String shownNow) {
             return imageId.equals(map.getMapImageId()) && map.getOriginX() == 0 && map.getOriginY() == 0
-                    && map.getWorldWidth() == width && map.getWorldHeight() == height;
+                    && map.getWorldWidth() == width && map.getWorldHeight() == height && shown.equals(shownNow);
         }
 
         Left showing(UUID otherImageId) {
-            return new Left(otherImageId, width, height);
+            return new Left(otherImageId, width, height, shown);
         }
     }
 

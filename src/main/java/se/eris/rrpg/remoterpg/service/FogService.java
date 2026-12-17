@@ -32,12 +32,18 @@ import se.eris.rrpg.remoterpg.store.Kind;
 import se.eris.rrpg.remoterpg.store.Kinds;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.Rows.FogStateRow;
+import se.eris.rrpg.remoterpg.store.Rows.StrokeRow;
 import se.eris.rrpg.remoterpg.store.Stored;
 
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -68,6 +74,9 @@ public class FogService {
     private static final Known UNKNOWN = new Known(false, FogContext.disabled(), true);
     /** What the fog's readers read of a campaign: its maps and their fog states. */
     private static final Set<Kind<?>> FOG = Set.of(Kinds.GAME_MAP, Kinds.FOG_STATE);
+    /** The things on a map that explored land shows the players, in the order {@link #shownOnExploredLand} reads. */
+    private static final List<Kind<?>> SHOWN_ON_EXPLORED_LAND = List.of(Kinds.WALL, Kinds.MAP_OBJECT, Kinds.STROKE,
+            Kinds.MAP_FLOOR);
 
     /** Whether the players know about a map, the fog state they see on it, and whether the turns left on states are
      * kept from them. */
@@ -302,13 +311,20 @@ public class FogService {
     }
 
     /**
-     * A new board size makes the old bitmaps meaningless: forget them and start over. {@code before} is what the
-     * players saw, captured by the caller with {@link #lockedContext} before it modified the map.
+     * A new board size makes the old bitmaps meaningless: forget them and start over. With automatic recalculation the
+     * fog starts over from what the PCs can see right now; without it the players see nothing until the GM
+     * recalculates, as after {@link #resetExploration}. {@code before} is what the players saw, captured by the caller
+     * with {@link #lockedContext} before it modified the map.
      */
     public void onWorldSizeChanged(GameMap map, FogContext before) {
         states.findById(map.getId()).ifPresent(states::delete);
-        if (map.isFogEnabled()) {
+        if (!map.isFogEnabled()) {
+            return;
+        }
+        if (map.isAutoRecalculateFog()) {
             recalculate(map, before, false);
+        } else {
+            publish(map, before, fogOf(map, null), null);
         }
     }
 
@@ -339,8 +355,9 @@ public class FogService {
 
     /**
      * The board is again where and as large as it was when {@code kept} was taken from it (see {@link #kept}): the undo
-     * of a picture change. What the PCs had explored then and the walls they had seen come back; what they see is
-     * worked out from where they are now, as for a new picture, since what they saw then may be hidden from them now.
+     * of a picture change. What the PCs had explored then and the walls they had seen come back. With automatic
+     * recalculation what they see is worked out from where they are now, as for a new picture, since what they saw
+     * then may be hidden from them now; without it they see nothing until the GM recalculates, as after a new picture.
      * With none kept, the fog starts over as after any change of the board's size. {@code before} is what the players
      * saw, captured by the caller with {@link #lockedContext} before it modified the map.
      */
@@ -349,11 +366,61 @@ public class FogService {
             onWorldSizeChanged(map, before);
             return;
         }
-        // The recalculation takes only what was explored and seen of the walls from it; with fog off, turning it on
-        // recalculates.
-        write(map.getId(), kept);
+        if (map.isAutoRecalculateFog()) {
+            // The recalculation takes only what was explored and seen of the walls from it; with fog off, turning it
+            // on recalculates.
+            write(map.getId(), kept);
+            if (map.isFogEnabled()) {
+                recalculate(map, before, false);
+            }
+            return;
+        }
+        int originX = map.getOriginX();
+        int originY = map.getOriginY();
+        int width = map.getWorldWidth();
+        int height = map.getWorldHeight();
+        FogGrid nothingInView = FogGrid.empty(originX, originY, width, height);
+        write(map.getId(), new Bitmaps(nothingInView.toBytes(), kept.explored(), kept.seenWalls(), new byte[0], null));
         if (map.isFogEnabled()) {
-            recalculate(map, before, false);
+            publish(map, before, new FogContext(true, nothingInView,
+                    FogGrid.fromBytes(originX, originY, width, height, kept.explored()),
+                    SeenWalls.fromBytes(kept.seenWalls()), "", null, map.getGridShape()), null);
+        }
+    }
+
+    /**
+     * What explored land shows of the map, as this transaction has it: its walls (doors, windows and secret doors, and
+     * how they are), its objects, the GM's drawings and its floors, every detail of them, as a short text (a SHA-256
+     * digest) that stays the same exactly as long as none of them is added, changed or removed. The players' own
+     * drawings, which they see whatever the fog, and the tokens, which are shown where the PCs see them now, are left
+     * out. The undo of a picture change compares it with what it was then (see {@link UndoStash.Left#isOn}).
+     */
+    String shownOnExploredLand(GameMap map) {
+        CampaignRows rows = state.current(map.getSessionId(), Set.copyOf(SHOWN_ON_EXPLORED_LAND));
+        MessageDigest digest = sha256();
+        for (Kind<?> kind : SHOWN_ON_EXPLORED_LAND) {
+            List<byte[]> things = rows.group(kind, map.getId()).stream()
+                    .map(Stored::row)
+                    .filter(row -> !(row instanceof StrokeRow stroke && stroke.playerDrawn()))
+                    .map(Record::toString)
+                    .sorted()
+                    .map(text -> text.getBytes(StandardCharsets.UTF_8))
+                    .toList();
+            digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(things.size()).array());
+            for (byte[] thing : things) {
+                // Each with its length first, so that no texts in one run together into another's.
+                digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(thing.length).array());
+                digest.update(thing);
+            }
+        }
+        return HexFormat.of().formatHex(digest.digest());
+    }
+
+    private static MessageDigest sha256() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("Every Java has SHA-256", e);
         }
     }
 

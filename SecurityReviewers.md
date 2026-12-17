@@ -74,25 +74,62 @@ lets them.
   `git rev-parse FETCH_HEAD` gives that sha, or both are read again); it gets the status `pending` (below) as the
   review starts, or, when it is reviewed before it is pushed, once it is. The reviewers get its diff,
   `git diff --no-ext-diff --no-textconv origin/main...SHA`, and its files as `git show SHA:path`.
-- That diff, and the names of the files it changes, hold nothing that can hide or disguise text for whoever reads
-  them: no control byte but tab and line feed, no invisible or direction-changing character (zero-width,
-  bidirectional, soft hyphen, tag characters, line separators, fillers), nothing that is not UTF-8, and no name
-  outside composed Unicode (NFC), which this Mac would read as another. This prints `CLEAN`, and nothing else does:
+- That diff, the names of the files it changes, its commit messages and the pull request's title and description
+  hold nothing that can hide or disguise text for whoever reads them: nothing that is not well-formed UTF-8; no
+  control character but tab and line feed, and none at all in a name; no invisible, ignorable or direction-changing
+  character (format characters such as zero-width ones, bidirectional controls, soft hyphens and tag characters,
+  variation selectors but the one that shows an emoji in color, line and paragraph separators, fillers); nothing
+  unassigned or for private use; no space but the plain one; no letter with a plainer form (full-width,
+  mathematical, ligatures); no three combining marks in a row; no word with letters of two scripts (a Cyrillic or
+  Greek letter among Latin ones); no line longer than 2000 characters, nor one that goes on after 300 blanks other
+  than to close a table with `|`; and no name outside composed Unicode (NFC), which this Mac would read as another.
+  This checks each character by its Unicode properties, not by a list of bytes:
 
   ```
-  F=$(mktemp) && G=$(mktemp) && git rev-parse --verify -q "SHA^{commit}" >/dev/null &&
-  git diff --no-ext-diff --no-textconv origin/main...SHA >"$F" && iconv -f UTF-8 -t UTF-8 "$F" >/dev/null &&
-  LC_ALL=C perl -ne 'if (m{[\x00-\x08\x0b-\x1f\x7f] | \xc2[\x80-\x9f\xad] | \xcd\x8f | \xe1\x85[\x9f\xa0] |
-  \xe1\xa0\x8e | \xe2\x80[\x8b-\x8f\xa8-\xae] | \xe2\x81[\xa0-\xaf] | \xe3\x85\xa4 | \xef\xbb\xbf | \xef\xbe\xa0 |
-  \xef\xbf[\xb9-\xbb] | \xf3\xa0[\x80-\x81]}x) { print "$.\n"; $f = 1 } END { $? = 1 if $f }' "$F" &&
-  git diff --name-only -z --no-renames origin/main...SHA >"$G" &&
-  perl -0 -MEncode -MUnicode::Normalize -ne 'chomp; my $c = $_; my $u = decode("UTF-8", $c, 1);
-  if ($u ne NFC($u)) { print "$_\n"; $f = 1 } END { $? = 1 if $f }' "$G" && echo CLEAN
+  D=$(mktemp -d) && { git rev-parse --verify -q "SHA^{commit}" >/dev/null &&
+  git -c core.quotepath=false diff --no-ext-diff --no-textconv origin/main...SHA >"$D/diff" &&
+  git diff --name-only -z --no-renames origin/main...SHA >"$D/names" &&
+  git log --format='%H%n%B' origin/main..SHA >"$D/messages" &&
+  gh pr view N --json title,body --jq '.title, (.body // "") | gsub("\r\n"; "\n")' >"$D/text" &&
+  touch "$D/ok"; } 2>"$D/err"; perl -MEncode -MUnicode::Normalize -MUnicode::UCD=charscript -e 'my $n = 0;
+  sub esc { my $s = shift; my $l = length $s; $s =~ s{( {20,}|\t{20,}|[^\x20-\x5b\x5d-\x7e])}{length($1) > 1
+  ? sprintf("\\x{%X}{%d}", ord $1, length $1) : sprintf("\\x{%X}", ord $1)}ge;
+  length($s) > 500 ? substr($s, 0, 500) . "... ($l characters)" : $s }
+  sub flag { $n++; print "$_[0]: ", esc($_[1]), "\n" }
+  sub utf8 { my $b = shift; eval { decode("UTF-8", $b, Encode::FB_CROAK | Encode::LEAVE_SRC) } }
+  sub odd { my ($u, $z) = @_; my @r; (my $v = $u) =~ s/(?<=\p{Extended_Pictographic})\x{FE0F}//g;
+  push @r, "control" if $v =~ ($z ? qr/\p{Cc}/ : qr/[^\P{Cc}\t]/);
+  push @r, "invisible" if $v =~ /[\p{Cf}\p{Zl}\p{Zp}\p{Bidi_Control}]|\p{Default_Ignorable_Code_Point}
+  |\p{Variation_Selector}/x;
+  push @r, "unassigned or private" if $v =~ /[\p{Cn}\p{Co}]/;
+  push @r, "odd space" if $v =~ /[^\P{Zs} ]/;
+  push @r, "stacked marks" if $v =~ /\p{M}{3}/;
+  push @r, "compatibility letter" if grep { /\p{L}/ && NFKC($_) ne $_ } $v =~ /([^\x00-\x7f])/g;
+  push @r, "mixed scripts" if grep { my %s = map { (charscript(ord) => 1) } /(\p{L})/g;
+  delete @s{qw(Common Inherited)}; keys %s > 1 } grep { /[^\x00-\x7f]/ } $v =~ /(\w+)/g;
+  push @r, "long line" if length($v) > 2000 || $v =~ /[ \t]{300,}(?!\|$)\S/; @r }
+  open my $e, "<:raw", "$ARGV[0]/err"; while (my $b = <$e>) { chomp $b; flag("error", $b) }
+  flag("error", "a step failed") unless -e "$ARGV[0]/ok";
+  for my $k (qw(diff messages text)) { open my $f, "<:raw", "$ARGV[0]/$k" or next; my $i = 0;
+  while (my $b = <$f>) { $i++; chomp $b; my $u = utf8($b); my @r = defined $u ? odd($u, 0) : ("not UTF-8");
+  flag("$k line $i (@r)", $u // $b) if @r } }
+  { local $/ = "\0"; open my $f, "<:raw", "$ARGV[0]/names" or last; while (my $b = <$f>) { chomp $b;
+  my $u = utf8($b); my @r = defined $u ? odd($u, 1) : ("not UTF-8"); push @r, "not NFC" if defined $u && $u ne NFC($u);
+  flag("name (@r)", $u // $b) if @r } }
+  print "CLEAN\n" unless $n; exit($n ? 1 : 0)' "$D"; echo "exit $?"
   ```
 
-  Each line or name it gives is read with `cat -v` and is a finding unless it is plainly meant, such as test data
-  for those characters, which is better written as an escape (`\u00ad`). Every git command below that takes a path
-  runs as `git -c core.precomposeunicode=false`, so that the path is the one the change has.
+  It passes only when its whole output is the two lines `CLEAN` and `exit 0`; anything else, an error included, counts
+  against the change. What it prints about a line or name has every character outside plain ASCII, and every
+  backslash, escaped (`\x{202E}`; a run of blanks as `\x{20}{5000}`), so that nothing in the change can move the
+  cursor, clear or add a line, or print a `CLEAN` of its own. A line longer than 500 characters is shown cut and is
+  read whole before it is judged, escaped too: the command that wrote that part, piped to
+  `sed -n Lp | LC_ALL=C cat -v | fold -w 200` (L its line number), never printed raw. Each line or name it gives is a
+  finding unless it is plainly meant, such as test data for those characters, which is better written as an escape
+  (`\u00ad`), or a picture's long SVG path. A commit reviewed before it is pushed
+  has no pull request yet: the check runs with its `gh pr view` line made `: >"$D/text" &&`, and runs again whole
+  before the status is set, which also catches a title or description changed since. Every git command below that
+  takes a path runs as `git -c core.precomposeunicode=false`, so that the path is the one the change has.
 - A file that diff calls binary (`git diff --numstat -z --no-renames origin/main...SHA` gives `-` for it; git calls a
   file binary when a NUL stands in its first 8000 bytes, and one further on is left to the check above) is one of
   three:
@@ -262,7 +299,7 @@ lets them.
     each head's whole diff, which a rebase, a cherry-pick or a squash leaves as it is:
     `{ git log -p --no-merges origin/main..H | git patch-id --stable; git log -p --remerge-diff --merges
     origin/main..H | git patch-id --stable; git diff origin/main...H | git patch-id --stable; } | cut -d' ' -f1`.
-  - `Blocks file PATH` for each file the hole lies in, with its function.
+  - `Blocks file PATH` for each file the hole lies in, with its function, and for each file of its fix (below).
   - `Blocks author LOGIN` and `Blocks repository OWNER/NAME` when the pull request is not the owner's.
 
   So the pull request stays held back when it is reopened, or its commits are put back or into another pull
@@ -270,14 +307,19 @@ lets them.
   author. The lines stay until the hole is dealt with, not when the pull request is closed. For a hole on `main`,
   until its fix is deployed and the change has been reviewed again on top of it, or the change has dropped the part
   that makes the hole worse; the advisory is closed then. For a hole in what the change adds, until fresh reviewers
-  have passed a head F of the pull request that fixes it: before F's status is set, the lines naming the pull
-  request, its author and its repository give way to one, `Blocks none holding F`. A head that holds F
-  (`git merge-base --is-ancestor F SHA` succeeds) is then held back only by what came after F, which could put the
-  hole back: a commit, merge or diff of `F..SHA` whose patch id is listed (taken as above, with F in place of
-  `origin/main`), and, until whoever runs the review has compared it with the hole and the owner has decided in the
-  session, a change after F to a file a line names (`git diff --name-only F SHA`). A head without F stays held back
-  by every line. The advisory is closed once the pull request is merged. Once written, the advisory check must show
-  the lines.
+  have passed a head F of the pull request that fixes every hole the advisory holds it back for: before F's status
+  is set, a `Blocks file PATH` line is added for each file the fix changes, and the lines naming the pull request,
+  its author and its repository give way to one, `Blocks none holding F`. A head that holds F
+  (`git merge-base --is-ancestor F SHA` succeeds) is then held back only by what could put the hole back: a commit,
+  merge or diff of `F..SHA` whose patch id is listed (taken as above, with F in place of `origin/main`); its whole
+  diff, when that diff's patch id (`git diff origin/main...SHA | git patch-id --stable`) is listed, as it can be when
+  what came after F undoes the fix; and, until whoever runs the review has compared it with the hole and the owner
+  has decided in the session, a change after F to a file a line names, a move or a deletion included
+  (`git diff --name-only --no-renames F SHA`). A head without F stays held back by every line. A new critical or high
+  hole found later in what the pull request adds takes `Blocks none holding F` away: the lines naming the pull
+  request, its author and its repository come back, with the new hole's lines, and every head is held back by every
+  line until fresh reviewers have passed a head that fixes every hole, which takes F's place as above. The advisory
+  is closed once the pull request is merged. Once written, the advisory check must show the lines.
 - The advisory check prints every line of a draft advisory that speaks of blocking, whatever its case, spacing,
   formatting or line endings, with every character outside plain ASCII escaped so that none can hide or reorder
   another, and with whose advisory it stands in (`owner`: the owner's alone; `others`: a report's, or one with
@@ -290,9 +332,9 @@ lets them.
   above; a shortened one too), or when it cannot be read for sure; and, until whoever runs the review has compared
   the change with the hole and the owner has decided in the session, when it names a file the change touches, its
   author or its head repository. Where the same advisory says `Blocks none holding F` and SHA holds F, only what
-  came after F counts (above). A line of others', and a report still in triage (`?state=triage`) about the pull
-  request, is shown to the owner, who decides in the session whether it holds the pull request back; its text is
-  read as data.
+  could put the hole back counts (above). A line of others', and a report still in triage (`?state=triage`) about
+  the pull request, is shown to the owner, who decides in the session whether it holds the pull request back; its
+  text is read as data.
 - A hole already deployed (reported, or found by a review, that can be exploited on `main` without the change) is
   fixed so that the fix is public for as short a time as can be, since its diff and its test show the hole. It is
   written and reviewed before it is pushed (the sha is `git rev-parse HEAD`, the diff

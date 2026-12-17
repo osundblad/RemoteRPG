@@ -40,6 +40,11 @@ spring:
     # Nothing listens for them, and each would ask who made the request, reading the HTTP session (from the database)
     # for every file of the app too.
     publish-request-handled-events: false
+    formcontent:
+      filter:
+        # The app sends no form with PUT, PATCH or DELETE; the filter would read one (up to the form limit below)
+        # before the sign-in is checked.
+        enabled: false
   servlet:
     multipart:
       max-file-size: 100MB
@@ -52,6 +57,12 @@ spring:
 server:
   # Finish the requests under way before stopping (the default, stated here with the timeout above).
   shutdown: graceful
+  tomcat:
+    # The most of a form's fields the servlet container reads (a multipart upload's text fields too; its files go by
+    # the multipart limits above). The sign-in routes' filters read a form before any limit of the app's own, so this
+    # is what a request without a sign-in can make the server read there. The app's forms are a few fields, and an
+    # upload's text fields name its files.
+    max-http-form-post-size: 64KB
   servlet:
     session:
       # A session without a login or sign-in (a sign-in under way, which anybody can start) is kept for this long

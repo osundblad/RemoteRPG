@@ -7,6 +7,7 @@ import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -26,10 +27,12 @@ import java.io.InputStreamReader;
 import java.net.URLDecoder;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -44,10 +47,12 @@ import java.util.concurrent.Semaphore;
  * The request's body is read whole before the turn is taken, so a client that is slow to send it holds up only its own
  * request, not every other change to the campaign (nor, through the commands waiting for that turn, the threads that
  * handle every campaign's WebSocket commands). The body is at most {@link RequestBodyLimit}'s size, which that filter
- * enforces before this one. A form's fields are read from it here too, as the servlet container would. Reading takes no
- * turn, and nor does a file upload here: a large picture on a slow line would hold up the whole table. An upload takes
- * it once it has arrived ({@link UploadTurnInterceptor}). Once the turn is taken, the request is checked again, that
- * it still counts as it was let in ({@link BodyArrivedCheck}).
+ * enforces before this one. A form's fields are read from it here too, as the servlet container would: from a POST's
+ * body of at most {@code server.tomcat.max-http-form-post-size}, and no more fields than
+ * {@code server.tomcat.max-parameter-count} (from query and body together). Reading takes no turn, and nor does a
+ * file upload here: a large picture on a slow line would hold up the whole table. An upload takes it once it has
+ * arrived ({@link UploadTurnInterceptor}). Once the turn is taken, the request is checked again, that it still counts
+ * as it was let in ({@link BodyArrivedCheck}).
  * <p>
  * The bodies held in memory at once, by every request together, are at most {@code rrpg.max-buffered} (256 MB unless
  * set): each request counts its body's bytes as they arrive, until it has been handled, and one whose bytes would go
@@ -67,15 +72,29 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
     private final UserAccess users;
     /** The bytes of request bodies that may still be held; a permit is a byte. */
     private final Semaphore buffered;
+    /** The largest body whose form fields are read, as the servlet container's. */
+    private final long maxForm;
+    /** The most fields of a form, query and body together, as the servlet container's. */
+    private final int maxFields;
 
+    /** The filter, with the servlet container's defaults for forms (as the app sets them). */
+    public CampaignOrderFilter(CampaignOrder order, UserAccess users, DataSize maxBody, DataSize maxBuffered) {
+        this(order, users, maxBody, maxBuffered, DataSize.ofKilobytes(64), 1000);
+    }
+
+    @Autowired
     public CampaignOrderFilter(CampaignOrder order, UserAccess users, @Value("${rrpg.max-body:6MB}") DataSize maxBody,
-                               @Value("${rrpg.max-buffered:256MB}") DataSize maxBuffered) {
+                               @Value("${rrpg.max-buffered:256MB}") DataSize maxBuffered,
+                               @Value("${server.tomcat.max-http-form-post-size:2MB}") DataSize maxForm,
+                               @Value("${server.tomcat.max-parameter-count:1000}") int maxFields) {
         if (maxBuffered.toBytes() > Integer.MAX_VALUE || maxBuffered.toBytes() < maxBody.toBytes()) {
             throw new IllegalArgumentException("rrpg.max-buffered must be at least rrpg.max-body and below 2 GB");
         }
         this.order = order;
         this.users = users;
         this.buffered = new Semaphore((int) maxBuffered.toBytes());
+        this.maxForm = maxForm.toBytes();
+        this.maxFields = maxFields;
     }
 
     /** The bytes one request has counted as held. */
@@ -150,7 +169,11 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
         }
         String type = request.getContentType();
         boolean form = type != null && type.toLowerCase(Locale.ROOT).startsWith("application/x-www-form-urlencoded");
-        return new Buffered(request, body.toByteArray(), form);
+        return new Buffered(request, body.toByteArray(), form ? new FormLimits(maxForm, maxFields) : null);
+    }
+
+    /** The largest body whose fields are read, and the most fields, query and body together. */
+    private record FormLimits(long bytes, int fields) {
     }
 
     /** A request whose body has been read into memory: it is read from there, as often as asked. */
@@ -159,35 +182,49 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
         /** A form's fields, from the query and the body; null for a body that is no form. */
         private final Map<String, String[]> fields;
 
-        Buffered(HttpServletRequest request, byte[] body, boolean form) {
+        Buffered(HttpServletRequest request, byte[] body, FormLimits form) {
             super(request);
             this.body = body;
-            this.fields = form ? Collections.unmodifiableMap(fields(request, body, charsetOf(request))) : null;
+            this.fields = form != null
+                    ? Collections.unmodifiableMap(fields(request, body, charsetOf(request), form)) : null;
         }
 
         /**
          * The query's fields (and those of the body that a filter before this one read, as Spring's for a PUT form),
-         * then the body's, as the servlet container gives them. A field that cannot be decoded is left out.
+         * then the body's, as the servlet container gives them: of a POST only, as it reads no other method's. A field
+         * that cannot be decoded is left out, though it counts; so are the body's fields when it is larger than a form
+         * may be, and every field past the most there may be.
          */
-        private static Map<String, String[]> fields(HttpServletRequest request, byte[] body, Charset charset) {
-            Map<String, String[]> fields = new LinkedHashMap<>(request.getParameterMap());
-            for (String pair : new String(body, charset).split("&")) {
-                int equals = pair.indexOf('=');
-                try {
-                    String name = URLDecoder.decode(equals < 0 ? pair : pair.substring(0, equals), charset);
-                    String value = equals < 0 ? "" : URLDecoder.decode(pair.substring(equals + 1), charset);
-                    if (!name.isEmpty()) {
-                        fields.merge(name, new String[]{value}, (known, added) -> {
-                            String[] both = Arrays.copyOf(known, known.length + added.length);
-                            System.arraycopy(added, 0, both, known.length, added.length);
-                            return both;
-                        });
+        private static Map<String, String[]> fields(HttpServletRequest request, byte[] body, Charset charset,
+                                                    FormLimits limits) {
+            Map<String, List<String>> fields = new LinkedHashMap<>();
+            int count = 0;
+            for (Map.Entry<String, String[]> field : request.getParameterMap().entrySet()) {
+                fields.put(field.getKey(), new ArrayList<>(Arrays.asList(field.getValue())));
+                count += field.getValue().length;
+            }
+            if ("POST".equals(request.getMethod()) && body.length <= limits.bytes()) {
+                for (String pair : new String(body, charset).split("&")) {
+                    if (pair.isEmpty() || pair.startsWith("=")) {
+                        continue;
                     }
-                } catch (IllegalArgumentException malformed) {
-                    // Left out, as the servlet container leaves out a field it cannot decode
+                    // Counted before it is decoded, so that fields that cannot be decoded count too
+                    if (++count > limits.fields()) {
+                        break;
+                    }
+                    int equals = pair.indexOf('=');
+                    try {
+                        String name = URLDecoder.decode(equals < 0 ? pair : pair.substring(0, equals), charset);
+                        String value = equals < 0 ? "" : URLDecoder.decode(pair.substring(equals + 1), charset);
+                        fields.computeIfAbsent(name, _ -> new ArrayList<>()).add(value);
+                    } catch (IllegalArgumentException malformed) {
+                        // Left out, as the servlet container leaves out a field it cannot decode
+                    }
                 }
             }
-            return fields;
+            Map<String, String[]> read = new LinkedHashMap<>();
+            fields.forEach((name, values) -> read.put(name, values.toArray(String[]::new)));
+            return read;
         }
 
         /** The request's encoding, or UTF-8 (JSON's encoding) when it does not say. */

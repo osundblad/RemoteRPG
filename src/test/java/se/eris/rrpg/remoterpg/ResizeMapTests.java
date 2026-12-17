@@ -207,6 +207,24 @@ class ResizeMapTests {
     }
 
     @Test
+    void afterTheExplorationWasReset_withoutAutomaticFog_resizingRevealsNothing() {
+        UUID pc = tokenCommands.addToken(gm, sessionId, town,
+                Dtos.addToken(TokenType.PC, "Aria", null, 700, 700, "#ff0000", player.participantId(), null))
+                .token().id();
+        tokenCommands.setVision(gm, sessionId, town, Dtos.setVision(pc, 6));
+        maps.updateFogSettings(gm, sessionId, town, new FogSettings(true, false));
+        fog.resetExploration(town); // the players see nothing until the GM recalculates
+
+        maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(1, 1, 1, 1));
+
+        var dto = map(player, town).fog();
+        assertThat(dto.originX()).isEqualTo(-70);
+        FogContext after = fog.context(town);
+        assertThat(after.visible().at(700, 700)).isFalse();
+        assertThat(after.explored().cardinality()).isZero();
+    }
+
+    @Test
     void shrinkingFromTheTopAndLeftMovesTheCornerInwardAndLeavesTheContentWhereItIs() {
         tokenCommands.addToken(gm, sessionId, town,
                 Dtos.addToken(TokenType.NPC, "Orc", null, 805, 805, "#00ff00", null, null));

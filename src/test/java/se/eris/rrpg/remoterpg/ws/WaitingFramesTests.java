@@ -33,14 +33,28 @@ class WaitingFramesTests {
      * it, and given the heart-beat header it sets on each command it queues.
      */
     private List<Message<byte[]>> read(int commands) {
-        List<Message<byte[]>> read = new ArrayList<>();
+        // The decoder reads every command of the message first, the handler then queues each
+        List<StompHeaderAccessor> decoded = new ArrayList<>();
         for (int i = 0; i < commands; i++) {
             StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SEND);
             waiting.initHeaders(accessor);
+            decoded.add(accessor);
+        }
+        List<Message<byte[]>> read = new ArrayList<>();
+        for (StompHeaderAccessor accessor : decoded) {
             accessor.setHeader(SimpMessageHeaderAccessor.HEART_BEAT_HEADER, new long[] {0, 0});
             read.add(MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders()));
         }
         return read;
+    }
+
+    /** As {@link #read}, but as the handler takes a message it cannot read: none of it is queued. */
+    private List<Message<byte[]>> readAsTheHandlerDoes(int commands) {
+        try {
+            return read(commands);
+        } catch (WaitingFrames.TooMuchWaiting e) {
+            return List.of();
+        }
     }
 
     /** A frame whose command was read but that the STOMP handler never queued: cut short, say. */
@@ -72,15 +86,70 @@ class WaitingFramesTests {
     @Test
     void tooManyCommandsWaitingDropThemAll() throws Exception {
         List<Message<byte[]>> queued = new ArrayList<>();
-        int tooMany = (int) (WaitingFrames.MAX_BYTES / WaitingFrames.COMMAND_BYTES) + 1;
+        int fits = (int) (WaitingFrames.MAX_BYTES / WaitingFrames.COMMAND_BYTES) - 20;
+        assertThat(waiting.receive(connection, 10_000, () -> queued.addAll(readAsTheHandlerDoes(fits)))).isTrue();
 
-        assertThat(waiting.receive(connection, 10_000, () -> queued.addAll(read(tooMany)))).isFalse();
+        assertThat(waiting.receive(connection, 10_000, () -> queued.addAll(readAsTheHandlerDoes(100)))).isFalse();
 
+        assertThat(queued).hasSize(fits);
         AtomicInteger handedOn = new AtomicInteger();
         assertThat(waiting.receive(connection, 1, handedOn::incrementAndGet)).isFalse();
         assertThat(handedOn).hasValue(0);
         assertThat(queued).allSatisfy(command -> assertThat(waiting.preSend(command, null)).isNull());
         assertThat(connection.waiting()).isZero();
+    }
+
+    /**
+     * A message whose commands come to more than the limit as they are read is not read on: the handler queues none of
+     * it, and the connection's waiting commands are dropped.
+     */
+    @Test
+    void aMessageWhoseCommandsGoPastTheLimitAsTheyAreReadIsNotReadOn() throws Exception {
+        int tooMany = (int) (WaitingFrames.MAX_BYTES / WaitingFrames.COMMAND_BYTES) * 2;
+        AtomicInteger read = new AtomicInteger();
+
+        assertThat(waiting.receive(connection, 30, () -> {
+            try {
+                for (int i = 0; i < tooMany; i++) {
+                    waiting.initHeaders(StompHeaderAccessor.create(StompCommand.ACK));
+                    read.incrementAndGet();
+                }
+            } catch (WaitingFrames.TooMuchWaiting e) {
+                // The handler takes it as a message it cannot read, and queues none of it
+            }
+        })).isFalse();
+
+        assertThat(read).hasValueLessThan((int) (WaitingFrames.MAX_BYTES / WaitingFrames.COMMAND_BYTES));
+        assertThat(connection.waiting()).isZero();
+        assertThat(waiting.receive(connection, 1, () -> { })).isFalse();
+    }
+
+    /**
+     * Once a message was not read on, the DISCONNECT the handler makes as it closes the connection, on the same thread
+     * while the message is still being received, goes on unmarked: it reaches the channel and ends the connection.
+     */
+    @Test
+    void theDisconnectMadeAsTheConnectionClosesGoesOn() throws Exception {
+        int tooMany = (int) (WaitingFrames.MAX_BYTES / WaitingFrames.COMMAND_BYTES) * 2;
+        List<StompHeaderAccessor> disconnects = new ArrayList<>();
+
+        waiting.receive(connection, 30, () -> {
+            try {
+                for (int i = 0; i < tooMany; i++) {
+                    waiting.initHeaders(StompHeaderAccessor.create(StompCommand.ACK));
+                }
+            } catch (WaitingFrames.TooMuchWaiting e) {
+                StompHeaderAccessor disconnect = StompHeaderAccessor.create(StompCommand.DISCONNECT);
+                waiting.initHeaders(disconnect);
+                disconnects.add(disconnect);
+            }
+        });
+
+        assertThat(disconnects).singleElement().satisfies(disconnect -> {
+            assertThat(disconnect.getHeader(WaitingFrames.HEADER)).isNull();
+            Message<byte[]> sent = MessageBuilder.createMessage(new byte[0], disconnect.getMessageHeaders());
+            assertThat(waiting.preSend(sent, null)).isSameAs(sent);
+        });
     }
 
     @Test
@@ -257,9 +326,10 @@ class WaitingFramesTests {
     @Test
     void aConnectionWithTooMuchWaitingIsDoneOnceWhatWaitedIsDropped() throws Exception {
         List<Message<byte[]>> queued = new ArrayList<>();
-        int tooMany = (int) (WaitingFrames.MAX_BYTES / WaitingFrames.COMMAND_BYTES) + 1;
+        int fits = (int) (WaitingFrames.MAX_BYTES / WaitingFrames.COMMAND_BYTES) - 20;
         AtomicInteger done = new AtomicInteger();
-        waiting.receive(connection, 10_000, () -> queued.addAll(read(tooMany)));
+        waiting.receive(connection, 10_000, () -> queued.addAll(readAsTheHandlerDoes(fits)));
+        waiting.receive(connection, 10_000, () -> queued.addAll(readAsTheHandlerDoes(100)));
 
         connection.closed(done::incrementAndGet);
 

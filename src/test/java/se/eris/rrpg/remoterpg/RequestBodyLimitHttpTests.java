@@ -3,8 +3,12 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.tomcat.TomcatWebServer;
+import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.annotation.Import;
+import org.springframework.web.filter.FormContentFilter;
 
 import java.io.ByteArrayInputStream;
 import java.net.http.HttpRequest;
@@ -27,6 +31,8 @@ class RequestBodyLimitHttpTests {
 
     @LocalServerPort
     int port;
+    @Autowired
+    WebServerApplicationContext context;
 
     private HttpTestClient browser;
 
@@ -144,5 +150,22 @@ class RequestBodyLimitHttpTests {
     @Test
     void aChangeToACampaignPastTheLimitIsRefused() throws Exception {
         assertThat(renameInChunks(newCampaign(), 2000).statusCode()).isEqualTo(413);
+    }
+
+    /**
+     * The servlet container reads at most 64 KB of a form's fields, wherever it is read: the sign-in routes' filters
+     * read one before any limit of the app's own.
+     */
+    @Test
+    void theServerReadsNoMoreThan64KBOfAForm() {
+        TomcatWebServer server = (TomcatWebServer) context.getWebServer();
+
+        assertThat(server.getTomcat().getConnector().getMaxPostSize()).isEqualTo(64 * 1024);
+    }
+
+    /** A form sent with PUT, PATCH or DELETE is not read for its fields: the app sends none. */
+    @Test
+    void aFormSentWithPutPatchOrDeleteIsNotRead() {
+        assertThat(context.getBeansOfType(FormContentFilter.class)).isEmpty();
     }
 }

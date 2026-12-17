@@ -67,22 +67,26 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
   in meet, and the whole change too unless its diff and its status still stand and no advisory blocks it. A pull
   request held back is named in a draft advisory of its own, which only the owner sees and is never published: its
   number, its commits (force-pushed ones too), the patch ids of those, of what its merges add and of its diff, the
-  files of the hole, and an outside author, so that it stays held back reopened, rebased or squashed, whether or not
-  it is closed; once a fixed head has passed, only what comes after the fix is held against it. One held back by a
-  hole already deployed is not given `success` while it waits, and that hole's fix goes first, at once. Before
-  setting the status and before merging, read every line about blocking in the draft advisories, escaped, acting on
-  those in the owner's own and showing the owner the others and the reports in triage; before merging also check
-  that the commit is the one the latest review passed, that its status was set by the owner's login, and that no
-  check run has its name, in any case or spelling, or a name outside plain ASCII. The diff holds no control byte and
-  no invisible or direction-changing character, and the names it changes are in composed Unicode. A file git calls
-  binary is a finding unless the diff's own status says the change deletes it, it is a picture by name and content
-  that is looked at, ends where its format ends and is the owner's, or the owner explains it. A finding left open,
-  and a hole that can be exploited on `main` without the change, goes into a draft security advisory, which only the
-  owner sees, and for a report its reporter, where private vulnerability reports (`SECURITY.md`) arrive too. A hole
-  already deployed (on stage too, which, while it holds a copy of production's data, runs only a clean checkout of
-  `main` or of a commit with the owner's `success` that nothing holds back, and is moved off it first) is fixed so
-  that its fix is public for the shortest time: reviewed before it is pushed, pushed only when it can be deployed at
-  once, then merged and deployed as soon as the checks pass.
+  files of the hole and of its fix, and an outside author, so that it stays held back reopened, rebased or squashed,
+  whether or not it is closed; once a head that fixes every hole has passed, only what could put a hole back is held
+  against it (what comes after the fix, a change to those files, a whole diff with a listed patch id), until a new
+  hole turns up. One held back by a hole already deployed is not given `success` while it waits, and that hole's fix
+  goes first, at once. Before setting the status and before merging, read every line about blocking in the draft
+  advisories, escaped, acting on those in the owner's own and showing the owner the others and the reports in
+  triage; before merging also check that the commit is the one the latest review passed, that its status was set by
+  the owner's login, and that no check run has its name, in any case or spelling, or a name outside plain ASCII. The
+  diff, the names it changes, the commit messages and the pull request's title and description hold no control
+  character but tab and line feed, no invisible, direction-changing or look-alike character, no odd space and no
+  overlong line, judged by Unicode properties, and the names are in composed Unicode; that check prints all it flags
+  escaped and passes only on the output `CLEAN` with the exit status 0. A file git calls binary is a finding unless
+  the diff's own status says the change deletes it, it is a picture by name and content that is looked at, ends
+  where its format ends and is the owner's, or the owner explains it. A finding left open, and a hole that can be
+  exploited on `main` without the change, goes into a draft security advisory, which only the owner sees, and for a
+  report its reporter, where private vulnerability reports (`SECURITY.md`) arrive too. A hole already deployed (on
+  stage too, which, while it holds a copy of production's data, runs only a clean checkout of `main` or of a commit
+  with the owner's `success` that nothing holds back, and is moved off it first) is fixed so that its fix is public
+  for the shortest time: reviewed before it is pushed, pushed only when it can be deployed at once, then merged and
+  deployed as soon as the checks pass.
 - Everything reaches `main` through a pull request: the repository's ruleset "main via PRs" blocks pushing to it,
   force pushes and deleting it, for everyone, and requires the CI's checks, the `security-review` status and a branch
   up to date with `main`; auto-merge is off for the repository and stays off. Should a push to `main` ever be made

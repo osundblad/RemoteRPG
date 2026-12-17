@@ -92,9 +92,12 @@ public final class GeneratorUploads {
         return kinds;
     }
 
-    /** An uploaded file's name; "table.json" for one sent without a name. */
+    /**
+     * An uploaded file's name, without NUL (which the database cannot store); "table.json" for one sent without a
+     * name.
+     */
     private static String nameOf(MultipartFile file) {
-        return file.getOriginalFilename() == null ? "table.json" : file.getOriginalFilename();
+        return file.getOriginalFilename() == null ? "table.json" : file.getOriginalFilename().replace("\0", "");
     }
 
     /**

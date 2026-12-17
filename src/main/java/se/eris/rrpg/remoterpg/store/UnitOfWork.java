@@ -220,6 +220,7 @@ final class UnitOfWork implements TransactionSynchronization {
             }
             Stored now = toStored(kind, id, entity);
             if (!now.equals(base.get(kind, id))) {
+                TextWithoutNul.check(now);
                 changes.computeIfAbsent(kind, _ -> new HashMap<>()).put(id, now);
             }
         }));

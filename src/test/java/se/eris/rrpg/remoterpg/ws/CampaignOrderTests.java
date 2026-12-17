@@ -5,6 +5,8 @@ import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageHandler;
@@ -663,6 +665,61 @@ class CampaignOrderTests {
         handled.get(5, TimeUnit.SECONDS);
 
         assertThat(seen.get()).isEqualTo("Form");
+    }
+
+    /**
+     * A form's body is read for its fields as the servlet container would read it: not one larger than a form may be,
+     * and no more fields than there may be, the query's counted first; many fields of one name are read quickly.
+     */
+    @Test
+    void aFormsBodyIsReadWithinTheServersLimitsForForms() throws Exception {
+        CampaignOrderFilter filter = new CampaignOrderFilter(order, users, DataSize.ofMegabytes(6),
+                DataSize.ofMegabytes(256), DataSize.ofKilobytes(64), 1000);
+        AtomicReference<HttpServletRequest> seen = new AtomicReference<>();
+        MockHttpServletRequest many = new MockHttpServletRequest("POST", "/api/sessions/" + campaign + "/x");
+        many.setContentType("application/x-www-form-urlencoded");
+        many.addParameter("a", "query");
+        many.setContent("a&".repeat(30_000).getBytes(StandardCharsets.UTF_8));
+        loggedIn(many);
+
+        filter.doFilter(many, new MockHttpServletResponse(), (request, _) -> seen.set((HttpServletRequest) request));
+
+        assertThat(seen.get().getParameterValues("a")).hasSize(1000).startsWith("query", "");
+        MockHttpServletRequest large = new MockHttpServletRequest("POST", "/api/sessions/" + campaign + "/x");
+        large.setContentType("application/x-www-form-urlencoded");
+        large.addParameter("q", "query");
+        large.setContent(("b=1&c=" + "x".repeat(64 * 1024)).getBytes(StandardCharsets.UTF_8));
+        loggedIn(large);
+
+        filter.doFilter(large, new MockHttpServletResponse(), (request, _) -> seen.set((HttpServletRequest) request));
+
+        assertThat(seen.get().getParameterMap()).containsOnlyKeys("q");
+        // Fields that cannot be decoded count too
+        MockHttpServletRequest malformed = new MockHttpServletRequest("POST", "/api/sessions/" + campaign + "/x");
+        malformed.setContentType("application/x-www-form-urlencoded");
+        malformed.setContent(("%=x&".repeat(1000) + "ok=1").getBytes(StandardCharsets.UTF_8));
+        loggedIn(malformed);
+
+        filter.doFilter(malformed, new MockHttpServletResponse(),
+                (request, _) -> seen.set((HttpServletRequest) request));
+
+        assertThat(seen.get().getParameter("ok")).isNull();
+    }
+
+    /** A form's body sent with another method than POST is not read for fields, as the servlet container reads none. */
+    @ParameterizedTest
+    @ValueSource(strings = {"PUT", "PATCH", "DELETE"})
+    void aFormSentWithAnotherMethodIsNotReadForFields(String method) throws Exception {
+        MockHttpServletRequest form = new MockHttpServletRequest(method, "/api/sessions/" + campaign + "/x");
+        form.setContentType("application/x-www-form-urlencoded");
+        form.addParameter("q", "query");
+        form.setContent("b=1".getBytes(StandardCharsets.UTF_8));
+        loggedIn(form);
+        AtomicReference<HttpServletRequest> seen = new AtomicReference<>();
+
+        filter().doFilter(form, new MockHttpServletResponse(), (request, _) -> seen.set((HttpServletRequest) request));
+
+        assertThat(seen.get().getParameterMap()).containsOnlyKeys("q");
     }
 
     /**
