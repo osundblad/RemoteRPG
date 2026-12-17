@@ -31,7 +31,9 @@ import java.util.concurrent.ConcurrentMap;
  * campaign's turn.
  * <p>
  * A client sends the commands of STOMP that the app's client sends ({@link #FROM_CLIENTS}), and heart-beats; any other
- * frame is dropped. Those that concern the connection alone (connecting and disconnecting) name no destination.
+ * frame is dropped. Those that concern the connection alone (connecting and disconnecting) name no destination; a
+ * DISCONNECT that names one still ends the connection, as Spring hands it to the broker all the same. A connection
+ * that has disconnected does not connect again.
  * <p>
  * Every command and subscription is also checked against the participant as they are now ({@link ConnectionCheck}):
  * when they were removed or blocked, or are no longer a game master while the connection is a GM's, the message is
@@ -81,6 +83,8 @@ public class InboundGuard implements ChannelInterceptor {
     /** The commands that concern the connection alone, which name no destination. */
     private static final Set<StompCommand> OF_THE_CONNECTION = EnumSet.of(StompCommand.CONNECT, StompCommand.STOMP,
             StompCommand.DISCONNECT);
+    /** The commands that open a connection's STOMP session. */
+    private static final Set<StompCommand> CONNECTING = EnumSet.of(StompCommand.CONNECT, StompCommand.STOMP);
     /** The connection's attribute that marks it as disconnected, from its DISCONNECT on. */
     private static final String DISCONNECTED = InboundGuard.class.getName() + ".disconnected";
     static final String COMMAND_PREFIX = APP_PREFIX + "session/";
@@ -94,6 +98,10 @@ public class InboundGuard implements ChannelInterceptor {
         StompCommand command = accessor.getCommand();
         if (command != null && !FROM_CLIENTS.contains(command)
                 || OF_THE_CONNECTION.contains(command) && accessor.getDestination() != null) {
+            if (StompCommand.DISCONNECT.equals(command)) {
+                // Spring hands a DISCONNECT to the broker even when it is dropped here, so it ends the connection
+                disconnected(accessor);
+            }
             return refused(String.valueOf(command), accessor.getDestination(), accessor);
         }
         if (StompCommand.SEND.equals(accessor.getCommand())) {
@@ -110,14 +118,12 @@ public class InboundGuard implements ChannelInterceptor {
         }
         Map<String, Object> attributes = accessor.getSessionAttributes();
         String connection = accessor.getSessionId();
+        if (CONNECTING.contains(command) && hasDisconnected(attributes)) {
+            // Connecting after the end: the broker would keep the session as connected for good (with no heart-beats)
+            return refused(String.valueOf(command), null, accessor);
+        }
         if (StompCommand.DISCONNECT.equals(command)) {
-            // Marked first, so that no subscription is kept once the connection's are forgotten (see subscribed)
-            if (attributes != null) {
-                attributes.put(DISCONNECTED, Boolean.TRUE);
-            }
-            if (connection != null) {
-                subscriptions.remove(connection);
-            }
+            disconnected(accessor);
             return message;
         }
         if (!StompCommand.SUBSCRIBE.equals(command)) {
@@ -133,6 +139,21 @@ public class InboundGuard implements ChannelInterceptor {
             return null;
         }
         return subscribed(message, accessor, attributes);
+    }
+
+    /**
+     * Marks the connection as disconnected and forgets its subscriptions: marked first, so that no subscription is kept
+     * once the connection's are forgotten (see {@link #subscribed}).
+     */
+    private void disconnected(StompHeaderAccessor accessor) {
+        Map<String, Object> attributes = accessor.getSessionAttributes();
+        if (attributes != null) {
+            attributes.put(DISCONNECTED, Boolean.TRUE);
+        }
+        String connection = accessor.getSessionId();
+        if (connection != null) {
+            subscriptions.remove(connection);
+        }
     }
 
     /** Whether the sender may subscribe to the destination: one of its own queues, or a topic it may hear. */

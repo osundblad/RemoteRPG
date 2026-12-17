@@ -327,6 +327,39 @@ class InboundGuardTests {
             assertThat(subscribes("tab-2", "sub-1", "/user/queue/errors")).as("another connection").isTrue();
         }
 
+        /**
+         * A connection that has ended does not connect again: a session the broker made for it then would be kept as
+         * connected for good.
+         */
+        @ParameterizedTest
+        @EnumSource(value = StompCommand.class, names = {"CONNECT", "STOMP"})
+        void aConnectionThatHasEndedDoesNotConnectAgain(StompCommand connecting) {
+            Message<byte[]> before = frame(connecting, "tab-1", null, null);
+            assertThat(guard.preSend(before, null)).as("before its end").isSameAs(before);
+
+            guard.preSend(frame(StompCommand.DISCONNECT, "tab-1", null, null), null);
+
+            assertThat(guard.preSend(frame(connecting, "tab-1", null, null), null)).as("after its end").isNull();
+            Message<byte[]> another = frame(connecting, "tab-2", null, null);
+            assertThat(guard.preSend(another, null)).as("another connection").isSameAs(another);
+        }
+
+        /**
+         * A DISCONNECT that names a destination is dropped, but Spring hands it to the broker all the same, which ends
+         * the connection there: it ends it here too.
+         */
+        @Test
+        void aDisconnectNamingADestinationEndsTheConnectionAllTheSame() {
+            String players = BoardEventPublisher.playersTopic(campaign);
+            assertThat(subscribes("tab-1", "sub-1", players)).isTrue();
+
+            assertThat(guard.preSend(frame(StompCommand.DISCONNECT, "tab-1", null, players), null)).isNull();
+
+            assertThat(guard.keepsSubscriptionsOf("tab-1")).isFalse();
+            assertThat(subscribes("tab-1", "sub-2", players)).as("after its end").isFalse();
+            assertThat(guard.preSend(frame(StompCommand.CONNECT, "tab-1", null, null), null)).as("connecting").isNull();
+        }
+
         /** The connection may disconnect at any time, while the participant is being checked too. */
         @Test
         void aConnectionThatDisconnectsWhileItsSubscriptionIsCheckedKeepsNone() {

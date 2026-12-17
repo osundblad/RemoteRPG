@@ -55,6 +55,11 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
     static final CloseStatus TOO_MUCH_WAITING = new CloseStatus(4003, "Too many commands waiting");
     /** Sent to a connection without a campaign login, which Spring Security does not let through anyway. */
     static final CloseStatus NOT_LOGGED_IN = CloseStatus.POLICY_VIOLATION.withReason("Not logged in to a campaign");
+    /**
+     * The status the end of a connection is run again with when it closed while one of its messages was handled: its
+     * own status went with the end run as it closed.
+     */
+    static final CloseStatus CLOSED_WHILE_HANDLED = CloseStatus.SESSION_NOT_RELIABLE;
     /** The attribute that marks a connection refused, whose frames and closing are not handed on. */
     private static final String REFUSED_ATTRIBUTE = ParticipantSockets.class.getName() + ".refused";
     /** The attribute that holds what the connection has waiting to be handled (see {@link WaitingFrames}). */
@@ -96,6 +101,12 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
                 if (!waiting.receive(waitingOf(session), message.getPayloadLength(),
                         () -> super.handleMessage(session, message))) {
                     session.close(TOO_MUCH_WAITING);
+                }
+                if (!session.isOpen()) {
+                    // Closed while its message was handled (STOMP's handler closes it on a frame before CONNECT, and
+                    // goes on with the rest of the message): the end runs again, so that a session the rest made after
+                    // it is not kept for good. Ending again does nothing more to a connection ended already.
+                    super.afterConnectionClosed(session, CLOSED_WHILE_HANDLED);
                 }
             }
 
