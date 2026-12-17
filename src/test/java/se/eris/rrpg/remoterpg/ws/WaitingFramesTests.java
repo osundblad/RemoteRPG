@@ -8,13 +8,15 @@ import org.springframework.messaging.support.MessageBuilder;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * A connection's waiting frames count their bytes and a kilobyte for each command read from them, until each command
- * has left the queue; past the limit nothing more is handed on, and what waits is dropped.
+ * has left the queue; past the limit nothing more is handed on, and what waits is dropped. A closed connection is done
+ * once nothing it sent waits any more.
  */
 class WaitingFramesTests {
 
@@ -75,5 +77,81 @@ class WaitingFramesTests {
 
         assertThat(handedOn).hasValue(0);
         assertThat(connection.waiting()).isZero();
+    }
+
+    @Test
+    void aConnectionClosedWithNothingWaitingIsDoneAtOnce_andCountsNothingMoreIn() throws Exception {
+        AtomicInteger done = new AtomicInteger();
+
+        connection.closed(done::incrementAndGet);
+
+        assertThat(done).hasValue(1);
+        AtomicInteger handedOn = new AtomicInteger();
+        assertThat(waiting.receive(connection, 10, handedOn::incrementAndGet)).isFalse();
+        assertThat(handedOn).hasValue(0);
+        assertThat(connection.waiting()).isZero();
+        assertThat(done).hasValue(1);
+    }
+
+    @Test
+    void aConnectionClosedWithCommandsWaitingIsDoneOnceTheyHaveLeftTheQueue_once() throws Exception {
+        List<Message<byte[]>> queued = new ArrayList<>();
+        AtomicInteger done = new AtomicInteger();
+        waiting.receive(connection, 30, () -> queued.addAll(read(2)));
+
+        connection.closed(done::incrementAndGet);
+
+        assertThat(done).hasValue(0);
+        waiting.afterSendCompletion(queued.getFirst(), null, true, null);
+        assertThat(done).hasValue(0);
+        waiting.afterSendCompletion(queued.getLast(), null, true, null);
+        assertThat(done).hasValue(1);
+        connection.closed(done::incrementAndGet);
+        assertThat(done).hasValue(1);
+    }
+
+    /** Closed for having too much waiting, the connection is done once what waited has been dropped. */
+    @Test
+    void aConnectionWithTooMuchWaitingIsDoneOnceWhatWaitedIsDropped() throws Exception {
+        List<Message<byte[]>> queued = new ArrayList<>();
+        int tooMany = (int) (WaitingFrames.MAX_BYTES / WaitingFrames.COMMAND_BYTES) + 1;
+        AtomicInteger done = new AtomicInteger();
+        waiting.receive(connection, 10_000, () -> queued.addAll(read(tooMany)));
+
+        connection.closed(done::incrementAndGet);
+
+        assertThat(done).hasValue(0);
+        queued.forEach(command -> waiting.preSend(command, null));
+        assertThat(done).hasValue(1);
+    }
+
+    /** The connection closing as its last command leaves the queue, on another thread: done once, whichever is first. */
+    @Test
+    void aConnectionClosingAsItsLastCommandLeavesIsDoneOnce() throws Exception {
+        for (int round = 0; round < 2_000; round++) {
+            WaitingFrames.Connection closing = new WaitingFrames.Connection();
+            List<Message<byte[]>> queued = new ArrayList<>();
+            waiting.receive(closing, 10, () -> queued.addAll(read(1)));
+            AtomicInteger done = new AtomicInteger();
+            CyclicBarrier start = new CyclicBarrier(2);
+            Thread leaving = Thread.ofPlatform().start(() -> {
+                await(start);
+                waiting.afterSendCompletion(queued.getFirst(), null, true, null);
+            });
+
+            await(start);
+            closing.closed(done::incrementAndGet);
+            leaving.join();
+
+            assertThat(done).as("round %d", round).hasValue(1);
+        }
+    }
+
+    private static void await(CyclicBarrier barrier) {
+        try {
+            barrier.await();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

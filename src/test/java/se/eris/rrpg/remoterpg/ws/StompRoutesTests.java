@@ -390,6 +390,8 @@ class StompRoutesTests {
     @Autowired
     CampaignOrder order;
     @Autowired
+    ParticipantSockets sockets;
+    @Autowired
     InboundGuard guard;
     @Autowired
     CampaignInitiative initiative;
@@ -799,6 +801,49 @@ class StompRoutesTests {
         }
         WaitingFrames.Connection waiting = board.gm.waiting();
         await().atMost(WAIT).until(() -> waiting.waiting() == 0);
+    }
+
+    /**
+     * A closed connection counts among its participant's until what it sent has been handled: while the campaign is
+     * busy, a participant whose connections closed with commands waiting, by the tab or by the server, opens no more
+     * than they may have open, and has no more waiting than those may; once what waited is handled, a new one opens.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aClosedConnectionCountsAmongItsParticipantsUntilWhatItSentHasBeenHandled(boolean closedByTheServer) {
+        Board board = new Board();
+        String large = "\"" + "x".repeat(100_000) + "\""; // JSON, but no command's
+        int fits = (int) (WaitingFrames.MAX_BYTES / 100_000) - 2;
+        List<Tab> tabs = new ArrayList<>(List.of(board.gm));
+        while (tabs.size() < ParticipantSockets.MAX_CONNECTIONS) {
+            tabs.add(board.connect(board.gmLogin));
+        }
+        order.lock(board.campaign);
+        try {
+            for (Tab tab : tabs) {
+                for (int i = 0; i < fits; i++) {
+                    tab.send(board.mapCommand("rename"), large);
+                }
+                assertThat(tab.isOpen()).isTrue();
+            }
+            if (closedByTheServer) {
+                sockets.close(board.gmLogin.participantId(), ParticipantSockets.ROLE_CHANGED);
+            } else {
+                tabs.forEach(Tab::closeNormally);
+            }
+            assertThat(tabs).noneMatch(Tab::isOpen);
+
+            Tab refused = new Tab(login(board.gmLogin));
+
+            assertThat(refused.closeStatus()).isEqualTo(ParticipantSockets.TOO_MANY);
+            assertThat(tabs.stream().mapToLong(tab -> tab.waiting().waiting()).sum())
+                    .isPositive()
+                    .isLessThanOrEqualTo(ParticipantSockets.MAX_CONNECTIONS * WaitingFrames.MAX_BYTES);
+        } finally {
+            order.unlock(board.campaign);
+        }
+        await().atMost(Duration.ofSeconds(60)).until(() -> tabs.stream().allMatch(tab -> tab.waiting().waiting() == 0));
+        await().atMost(WAIT).until(() -> new Tab(login(board.gmLogin)).isOpen());
     }
 
     /**

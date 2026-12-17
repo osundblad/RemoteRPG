@@ -25,6 +25,10 @@ import java.util.concurrent.atomic.AtomicLong;
  * {@code ACK} is 6 bytes), each taking a kilobyte. The commands are found as the STOMP handler reads them: it is given
  * this as its header initializer, which marks each command read from the message being received on this thread with
  * that message's {@link Batch}.
+ * <p>
+ * A connection's commands still wait once its socket has closed, and are handled in turn (or dropped, when it was closed
+ * for having too much waiting): {@link Connection#closed} says when nothing of it waits any more, so that
+ * {@link ParticipantSockets} counts it among the participant's connections until then.
  */
 @Component
 public class WaitingFrames implements ChannelInterceptor, MessageHeaderInitializer {
@@ -41,13 +45,51 @@ public class WaitingFrames implements ChannelInterceptor, MessageHeaderInitializ
 
     /** What one connection has waiting. */
     static final class Connection {
+        /**
+         * What {@link #bytes} holds once the connection is closed and has nothing waiting: far below zero, so that it
+         * stays below zero whatever is counted in after (and is refused, see {@link #receive}).
+         */
+        private static final long DONE = Long.MIN_VALUE / 2;
+
         private final AtomicLong bytes = new AtomicLong();
         /** Set once the connection is closed for having too much waiting: what it still has waiting is dropped. */
         private volatile boolean dropped;
+        /** What to run once the connection is closed and has nothing waiting; set as it closes. */
+        private volatile @Nullable Runnable whenDone;
 
         /** The bytes the connection has waiting to be handled, its commands counted as {@link #COMMAND_BYTES} each. */
         long waiting() {
-            return bytes.get();
+            return Math.max(0, bytes.get());
+        }
+
+        /**
+         * The connection's socket has closed: {@code whenDone} runs once nothing of it waits to be handled any more, at
+         * once if nothing does, and once only. Nothing more is counted in after that.
+         */
+        void closed(Runnable whenDone) {
+            this.whenDone = whenDone;
+            doneIfNothingWaits();
+        }
+
+        /** Counts bytes in or out; what is counted out may leave nothing waiting of a closed connection. */
+        private long add(long delta) {
+            long now = bytes.addAndGet(delta);
+            if (now == 0) {
+                doneIfNothingWaits();
+            }
+            return now;
+        }
+
+        /**
+         * Runs {@link #whenDone} if the connection is closed and nothing waits. Both the closing and the counting out
+         * that leaves nothing check here, each after its own write, so that one of them at least sees the other's, and
+         * only the one that turns the count from nothing to {@link #DONE} runs it.
+         */
+        private void doneIfNothingWaits() {
+            Runnable done = whenDone;
+            if (done != null && bytes.compareAndSet(0, DONE)) {
+                done.run();
+            }
         }
     }
 
@@ -68,18 +110,18 @@ public class WaitingFrames implements ChannelInterceptor, MessageHeaderInitializ
         /** A command read from the message: it holds the message's bytes, and counts its own. */
         void command() {
             holders.incrementAndGet();
-            connection.bytes.addAndGet(COMMAND_BYTES);
+            connection.add(COMMAND_BYTES);
         }
 
         /** A command read from the message has left the queue, or been dropped. */
         void commandDone() {
-            connection.bytes.addAndGet(-COMMAND_BYTES);
+            connection.add(-COMMAND_BYTES);
             release();
         }
 
         void release() {
             if (holders.decrementAndGet() == 0) {
-                connection.bytes.addAndGet(-bytes);
+                connection.add(-bytes);
             }
         }
     }
@@ -95,13 +137,20 @@ public class WaitingFrames implements ChannelInterceptor, MessageHeaderInitializ
      * its commands and queues them); false, handing nothing on, when the connection's waiting frames would then come to
      * more than {@link #MAX_BYTES}, or when they do once its commands have been read (each counts
      * {@link #COMMAND_BYTES} too), or when the connection was found to have too much waiting before. The connection's
-     * waiting commands are then dropped, and the connection is to be closed.
+     * waiting commands are then dropped, and the connection is to be closed. False too, handing nothing on, for a
+     * connection closed with nothing waiting, which counts nothing more in.
      */
     boolean receive(Connection connection, long bytes, Handing handing) throws Exception {
-        if (connection.dropped || connection.bytes.addAndGet(bytes) > MAX_BYTES) {
-            if (!connection.dropped) {
-                connection.bytes.addAndGet(-bytes);
-            }
+        if (connection.dropped) {
+            return false;
+        }
+        long now = connection.add(bytes);
+        if (now < 0) {
+            // Closed with nothing waiting: done, and stays so
+            return false;
+        }
+        if (now > MAX_BYTES) {
+            connection.add(-bytes);
             connection.dropped = true;
             return false;
         }

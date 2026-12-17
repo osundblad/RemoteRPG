@@ -4,17 +4,27 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.simp.stomp.StompCommand;
+import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.WebSocketSession;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
+import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -31,13 +41,14 @@ class ParticipantSocketsConnectedTests {
     private static final UUID OTHER_CAMPAIGN = UUID.randomUUID();
 
     private final ConnectionCheck check = mock(ConnectionCheck.class);
+    private final WaitingFrames frames = new WaitingFrames();
     private ParticipantSockets sockets;
     private WebSocketHandler handler;
 
     @BeforeEach
     void newSockets() {
         when(check.opening(any())).thenReturn(ConnectionCheck.Verdict.HOLDS);
-        sockets = new ParticipantSockets(check, new WaitingFrames());
+        sockets = new ParticipantSockets(check, frames);
         handler = sockets.decorate(mock(WebSocketHandler.class));
     }
 
@@ -120,17 +131,79 @@ class ParticipantSocketsConnectedTests {
         assertThat(sockets.connected()).isEqualTo(new ParticipantSockets.Connected(1, 1, 1));
     }
 
+    /**
+     * A connection that closed with a command waiting keeps its place among its participant's until the command has
+     * been handled, though nobody has it open: one more past the limit is refused meanwhile.
+     */
+    @Test
+    void aConnectionClosedWithACommandWaitingKeepsItsPlaceUntilItIsHandled_butIsNotConnected() throws Exception {
+        UUID player = UUID.randomUUID();
+        List<WebSocketSession> open = new ArrayList<>();
+        while (open.size() < ParticipantSockets.MAX_CONNECTIONS) {
+            open.add(open(player, CAMPAIGN));
+        }
+        Message<byte[]> command = commandWaiting(open.getFirst());
+
+        handler.afterConnectionClosed(open.getFirst(), CloseStatus.NORMAL);
+
+        assertThat(sockets.connected())
+                .isEqualTo(new ParticipantSockets.Connected(1, 1, ParticipantSockets.MAX_CONNECTIONS - 1));
+        WebSocketSession refused = open(player, CAMPAIGN);
+        verify(refused).close(ParticipantSockets.TOO_MANY);
+
+        frames.afterSendCompletion(command, null, true, null);
+
+        WebSocketSession again = open(player, CAMPAIGN);
+        verify(again, never()).close(any());
+        assertThat(sockets.connected())
+                .isEqualTo(new ParticipantSockets.Connected(1, 1, ParticipantSockets.MAX_CONNECTIONS));
+    }
+
+    /** A connection the server could not close no longer counts all the same. */
+    @Test
+    void aConnectionThatCouldNotBeClosedNoLongerCounts() throws Exception {
+        UUID player = UUID.randomUUID();
+        WebSocketSession broken = open(player, CAMPAIGN);
+        doThrow(new IOException("broken")).when(broken).close(any());
+
+        sockets.close(player);
+
+        assertThat(sockets.connected()).isEqualTo(new ParticipantSockets.Connected(0, 0, 0));
+    }
+
+    /** A command read from a message of the connection that waits to be handled, as the STOMP handler reads it. */
+    private Message<byte[]> commandWaiting(WebSocketSession session) throws Exception {
+        WaitingFrames.Connection connection = session.getAttributes().values().stream()
+                .filter(WaitingFrames.Connection.class::isInstance).map(WaitingFrames.Connection.class::cast)
+                .findFirst().orElseThrow();
+        List<Message<byte[]>> read = new ArrayList<>();
+        frames.receive(connection, 10, () -> {
+            StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SEND);
+            frames.initHeaders(accessor);
+            read.add(MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders()));
+        });
+        return read.getFirst();
+    }
+
     private WebSocketSession open(UUID participant, UUID campaign) throws Exception {
         WebSocketSession session = session(new ParticipantPrincipal(participant, campaign, Role.PLAYER, false));
         handler.afterConnectionEstablished(session);
         return session;
     }
 
-    private static WebSocketSession session(ParticipantPrincipal login) {
+    /** A connection whose closing runs its end, as Tomcat's does, once. */
+    private WebSocketSession session(ParticipantPrincipal login) throws Exception {
         WebSocketSession session = mock(WebSocketSession.class);
         when(session.getPrincipal()).thenReturn(login);
         when(session.getAttributes()).thenReturn(new HashMap<>());
         when(session.getId()).thenReturn(UUID.randomUUID().toString());
+        AtomicBoolean closed = new AtomicBoolean();
+        doAnswer(invocation -> {
+            if (closed.compareAndSet(false, true)) {
+                handler.afterConnectionClosed(session, invocation.getArgument(0));
+            }
+            return null;
+        }).when(session).close(any());
         return session;
     }
 }
