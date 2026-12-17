@@ -8,12 +8,15 @@ import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ExecutorSubscribableChannel;
 import org.springframework.messaging.support.MessageBuilder;
 
+import java.lang.ref.WeakReference;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 /**
  * A connection's waiting frames count their bytes and a kilobyte for each command read from them, until each command
@@ -131,6 +134,55 @@ class WaitingFramesTests {
         assertThat(connection.waiting()).isZero();
     }
 
+    /**
+     * A command still waiting keeps nothing of the other commands read from its message: once handled, their headers
+     * are let go of.
+     */
+    @Test
+    void aCommandWaitingKeepsNothingOfTheOtherCommandsOfItsMessage() throws Exception {
+        List<Message<byte[]>> queued = new ArrayList<>();
+        waiting.receive(connection, 30, () -> queued.addAll(read(3)));
+        Message<byte[]> stillWaiting = queued.removeLast();
+        List<WeakReference<Object>> handled = new ArrayList<>();
+        for (Message<byte[]> command : queued) {
+            waiting.afterSendCompletion(command, null, true, null);
+            handled.add(new WeakReference<>(command.getHeaders()));
+        }
+        queued.clear();
+
+        await().atMost(Duration.ofSeconds(10)).until(() -> {
+            System.gc();
+            return handled.stream().allMatch(headers -> headers.get() == null);
+        });
+        assertThat(connection.waiting()).isEqualTo(30 + WaitingFrames.COMMAND_BYTES);
+        waiting.afterSendCompletion(stillWaiting, null, true, null);
+        assertThat(connection.waiting()).isZero();
+    }
+
+    /**
+     * A command that has reached the channel while its message is handed on is left to its handlers, whatever its
+     * headers say: it counts until they have handled it.
+     */
+    @Test
+    void aCommandThatReachedTheChannelCountsUntilItsHandlersAreDone() throws Exception {
+        ExecutorSubscribableChannel channel = new ExecutorSubscribableChannel();
+        channel.subscribe(_ -> { });
+        List<Message<byte[]>> sent = new ArrayList<>();
+
+        waiting.receive(connection, 30, () -> {
+            StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SEND);
+            waiting.initHeaders(accessor);
+            Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+            assertThat(waiting.preSend(message, channel)).isSameAs(message);
+            waiting.afterSendCompletion(message, channel, true, null);
+            sent.add(message);
+        });
+
+        assertThat(connection.waiting()).isEqualTo(30 + WaitingFrames.COMMAND_BYTES);
+        waiting.afterMessageHandled(sent.getFirst(), channel, null, null);
+        assertThat(connection.waiting()).isZero();
+    }
+
     /** A command read but never queued counts nothing once its message has been handed on; those queued still do. */
     @Test
     void aCommandReadButNeverQueuedCountsNothingOnceItsMessageIsHandedOn() throws Exception {
@@ -226,11 +278,11 @@ class WaitingFramesTests {
             AtomicInteger done = new AtomicInteger();
             CyclicBarrier start = new CyclicBarrier(2);
             Thread leaving = Thread.ofPlatform().start(() -> {
-                await(start);
+                meet(start);
                 waiting.afterSendCompletion(queued.getFirst(), null, true, null);
             });
 
-            await(start);
+            meet(start);
             closing.closed(done::incrementAndGet);
             leaving.join();
 
@@ -238,7 +290,7 @@ class WaitingFramesTests {
         }
     }
 
-    private static void await(CyclicBarrier barrier) {
+    private static void meet(CyclicBarrier barrier) {
         try {
             barrier.await();
         } catch (Exception e) {

@@ -49,7 +49,7 @@ public class WaitingFrames implements ExecutorChannelInterceptor, MessageHeaderI
     static final long COMMAND_BYTES = 1024;
 
     /** The header that marks a command read from a message with its {@link Command}. */
-    private static final String HEADER = "rrpgWaitingBatch";
+    private static final String HEADER = "rrpgWaitingCommand";
     /** The message being received on this thread, while the STOMP handler reads its commands. */
     private static final ThreadLocal<Batch> RECEIVING = new ThreadLocal<>();
 
@@ -104,14 +104,17 @@ public class WaitingFrames implements ExecutorChannelInterceptor, MessageHeaderI
     }
 
     /**
-     * One WebSocket message's bytes, counted as waiting until each command read from it has left the queue: held once
+     * One WebSocket message's bytes, counted as waiting until each command read from it no longer waits: held once
      * while it is read, and once by each of its commands, which also count {@link #COMMAND_BYTES} each themselves.
      */
     private static final class Batch {
         private final Connection connection;
         private final long bytes;
         private final AtomicInteger holders = new AtomicInteger(1);
-        /** The commands read from the message, with their headers; only the receiving thread reads and adds. */
+        /**
+         * The commands read from the message, until it has been settled; only the receiving thread reads and changes
+         * it.
+         */
         private final List<Command> read = new ArrayList<>();
 
         Batch(Connection connection, long bytes) {
@@ -131,15 +134,21 @@ public class WaitingFrames implements ExecutorChannelInterceptor, MessageHeaderI
         /**
          * Counts out each command read from the message that the STOMP handler did not queue: it sets the heart-beat
          * header on each command as the last thing before queueing it, so a command without one never reached the
-         * queue (and none of the channel's interceptors will see it). One the handler sent on at once without that
-         * header, the DISCONNECT of a connection ended meanwhile, was counted out as it was sent.
+         * queue (and none of the channel's interceptors will see it). A command that has reached the channel already
+         * (the DISCONNECT the handler sends at once for a connection ended meanwhile, or one sent on from the queue at
+         * once) is not looked at: other threads may be changing its headers. Then the commands are let go of, so that
+         * none of them keeps the others' headers while it waits.
          */
         void settle() {
             for (Command command : read) {
-                if (command.accessor.getHeader(SimpMessageHeaderAccessor.HEART_BEAT_HEADER) == null) {
+                MessageHeaderAccessor accessor = command.accessor;
+                command.accessor = null;
+                if (!command.reached && accessor != null
+                        && accessor.getHeader(SimpMessageHeaderAccessor.HEART_BEAT_HEADER) == null) {
                     command.done();
                 }
             }
+            read.clear();
         }
 
         void release() {
@@ -155,7 +164,10 @@ public class WaitingFrames implements ExecutorChannelInterceptor, MessageHeaderI
      */
     private static final class Command {
         private final Batch batch;
-        private final MessageHeaderAccessor accessor;
+        /** The command's headers, until its message has been settled; only the receiving thread reads and sets it. */
+        private @Nullable MessageHeaderAccessor accessor;
+        /** Set once the command has reached the channel: it was queued. */
+        private volatile boolean reached;
         private final AtomicBoolean done = new AtomicBoolean();
         /**
          * The channel's handlers still to handle the command, less those that have: each handler's task may finish
@@ -252,12 +264,18 @@ public class WaitingFrames implements ExecutorChannelInterceptor, MessageHeaderI
         }
     }
 
-    /** Drops a command of a connection closed for having too much waiting, rather than handling it. */
+    /**
+     * Marks the command as having reached the channel (see {@link Batch#settle}); drops it, rather than handling it,
+     * when its connection was closed for having too much waiting.
+     */
     @Override
     public @Nullable Message<?> preSend(Message<?> message, MessageChannel channel) {
-        if (message.getHeaders().get(HEADER) instanceof Command command && command.batch.connection.dropped) {
-            command.done();
-            return null;
+        if (message.getHeaders().get(HEADER) instanceof Command command) {
+            command.reached = true;
+            if (command.batch.connection.dropped) {
+                command.done();
+                return null;
+            }
         }
         return message;
     }
