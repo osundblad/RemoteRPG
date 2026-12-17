@@ -5,6 +5,8 @@ import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageHandler;
@@ -690,6 +692,32 @@ class CampaignOrderTests {
         loggedIn(large);
 
         filter.doFilter(large, new MockHttpServletResponse(), (request, _) -> seen.set((HttpServletRequest) request));
+
+        assertThat(seen.get().getParameterMap()).containsOnlyKeys("q");
+        // Fields that cannot be decoded count too
+        MockHttpServletRequest malformed = new MockHttpServletRequest("POST", "/api/sessions/" + campaign + "/x");
+        malformed.setContentType("application/x-www-form-urlencoded");
+        malformed.setContent(("%=x&".repeat(1000) + "ok=1").getBytes(StandardCharsets.UTF_8));
+        loggedIn(malformed);
+
+        filter.doFilter(malformed, new MockHttpServletResponse(),
+                (request, _) -> seen.set((HttpServletRequest) request));
+
+        assertThat(seen.get().getParameter("ok")).isNull();
+    }
+
+    /** A form's body sent with another method than POST is not read for fields, as the servlet container reads none. */
+    @ParameterizedTest
+    @ValueSource(strings = {"PUT", "PATCH", "DELETE"})
+    void aFormSentWithAnotherMethodIsNotReadForFields(String method) throws Exception {
+        MockHttpServletRequest form = new MockHttpServletRequest(method, "/api/sessions/" + campaign + "/x");
+        form.setContentType("application/x-www-form-urlencoded");
+        form.addParameter("q", "query");
+        form.setContent("b=1".getBytes(StandardCharsets.UTF_8));
+        loggedIn(form);
+        AtomicReference<HttpServletRequest> seen = new AtomicReference<>();
+
+        filter().doFilter(form, new MockHttpServletResponse(), (request, _) -> seen.set((HttpServletRequest) request));
 
         assertThat(seen.get().getParameterMap()).containsOnlyKeys("q");
     }

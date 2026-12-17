@@ -810,6 +810,18 @@ class StompRoutesTests {
             }
         };
         inbound.addInterceptor(counting);
+        // And what enters the channel at all: none of the message's commands, not even to be dropped there
+        List<StompCommand> entering = new CopyOnWriteArrayList<>();
+        ChannelInterceptor first = new ChannelInterceptor() {
+            @Override
+            public Message<?> preSend(Message<?> sent, MessageChannel channel) {
+                if (board.gm.getId().equals(SimpMessageHeaderAccessor.getSessionId(sent.getHeaders()))) {
+                    entering.add(StompHeaderAccessor.wrap(sent).getCommand());
+                }
+                return sent;
+            }
+        };
+        inbound.addInterceptor(0, first);
         try {
             order.lock(board.campaign);
             try {
@@ -825,7 +837,9 @@ class StompRoutesTests {
             // The connection's end alone (its DISCONNECT, which ends it in the broker), none of the message's commands
             await().atMost(WAIT).until(() -> queued.contains(StompCommand.DISCONNECT));
             assertThat(queued).doesNotContain(StompCommand.SEND);
+            assertThat(entering).doesNotContain(StompCommand.SEND);
         } finally {
+            inbound.removeInterceptor(first);
             inbound.removeInterceptor(counting);
         }
     }

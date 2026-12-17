@@ -47,12 +47,12 @@ import java.util.concurrent.Semaphore;
  * The request's body is read whole before the turn is taken, so a client that is slow to send it holds up only its own
  * request, not every other change to the campaign (nor, through the commands waiting for that turn, the threads that
  * handle every campaign's WebSocket commands). The body is at most {@link RequestBodyLimit}'s size, which that filter
- * enforces before this one. A form's fields are read from it here too, as the servlet container would: from a body of
- * at most {@code server.tomcat.max-http-form-post-size}, and no more fields than
- * {@code server.tomcat.max-parameter-count} (from query and body together). Reading takes no
- * turn, and nor does a file upload here: a large picture on a slow line would hold up the whole table. An upload takes
- * it once it has arrived ({@link UploadTurnInterceptor}). Once the turn is taken, the request is checked again, that
- * it still counts as it was let in ({@link BodyArrivedCheck}).
+ * enforces before this one. A form's fields are read from it here too, as the servlet container would: from a POST's
+ * body of at most {@code server.tomcat.max-http-form-post-size}, and no more fields than
+ * {@code server.tomcat.max-parameter-count} (from query and body together). Reading takes no turn, and nor does a
+ * file upload here: a large picture on a slow line would hold up the whole table. An upload takes it once it has
+ * arrived ({@link UploadTurnInterceptor}). Once the turn is taken, the request is checked again, that it still counts
+ * as it was let in ({@link BodyArrivedCheck}).
  * <p>
  * The bodies held in memory at once, by every request together, are at most {@code rrpg.max-buffered} (256 MB unless
  * set): each request counts its body's bytes as they arrive, until it has been handled, and one whose bytes would go
@@ -191,8 +191,9 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
 
         /**
          * The query's fields (and those of the body that a filter before this one read, as Spring's for a PUT form),
-         * then the body's, as the servlet container gives them. A field that cannot be decoded is left out; so are the
-         * body's fields when it is larger than a form may be, and every field past the most there may be.
+         * then the body's, as the servlet container gives them: of a POST only, as it reads no other method's. A field
+         * that cannot be decoded is left out, though it counts; so are the body's fields when it is larger than a form
+         * may be, and every field past the most there may be.
          */
         private static Map<String, String[]> fields(HttpServletRequest request, byte[] body, Charset charset,
                                                     FormLimits limits) {
@@ -202,19 +203,20 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
                 fields.put(field.getKey(), new ArrayList<>(Arrays.asList(field.getValue())));
                 count += field.getValue().length;
             }
-            if (body.length <= limits.bytes()) {
+            if ("POST".equals(request.getMethod()) && body.length <= limits.bytes()) {
                 for (String pair : new String(body, charset).split("&")) {
-                    if (count >= limits.fields()) {
+                    if (pair.isEmpty() || pair.startsWith("=")) {
+                        continue;
+                    }
+                    // Counted before it is decoded, so that fields that cannot be decoded count too
+                    if (++count > limits.fields()) {
                         break;
                     }
                     int equals = pair.indexOf('=');
                     try {
                         String name = URLDecoder.decode(equals < 0 ? pair : pair.substring(0, equals), charset);
                         String value = equals < 0 ? "" : URLDecoder.decode(pair.substring(equals + 1), charset);
-                        if (!name.isEmpty()) {
-                            fields.computeIfAbsent(name, _ -> new ArrayList<>()).add(value);
-                            count++;
-                        }
+                        fields.computeIfAbsent(name, _ -> new ArrayList<>()).add(value);
                     } catch (IllegalArgumentException malformed) {
                         // Left out, as the servlet container leaves out a field it cannot decode
                     }
