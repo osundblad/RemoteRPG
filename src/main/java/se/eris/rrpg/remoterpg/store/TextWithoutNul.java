@@ -10,11 +10,13 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Refuses a row of the play state with text the database cannot hold: the character NUL (U+0000), which Postgres
- * refuses in text, or its escape in JSON (a backslash, {@code u} and four zeros), which it refuses in JSONB. Such a
- * row could never be written, so the campaign's later changes would wait for ever; refused when it is made, its
- * change goes no further. Text coming in is refused before (see {@code config.TextWithoutNulConfiguration}); this
- * holds for every way in.
+ * Refuses a change to the play state that brings text the database cannot hold: the character NUL (U+0000), which
+ * Postgres refuses in text, or, in text that is JSON (an object or a list, as the JSON columns hold), its escape (a
+ * backslash, {@code u} and four zeros), which it refuses in JSONB. Such a row could never be written, so the
+ * campaign's later changes would wait for ever; refused when it is made, its change goes no further. NUL itself is
+ * never stored, so any is new; of the escapes only what the change brings counts: a text with no more of them than
+ * the row had before passes, so that what is stored already never stops a change to the rest of its row. Text coming
+ * in is refused before (see {@code config.TextWithoutNulConfiguration}); this holds for every way in.
  */
 public final class TextWithoutNul {
 
@@ -35,42 +37,71 @@ public final class TextWithoutNul {
     private TextWithoutNul() {
     }
 
-    /** Refuses the thing's row or a row of its children that holds a NUL, as a bad request. */
-    static void check(Stored stored) {
-        check(stored.row());
-        stored.children().forEach(rows -> rows.forEach(TextWithoutNul::check));
-    }
-
-    private static void check(Record row) {
-        for (MethodHandle text : TEXTS.get(row.getClass())) {
-            if (holdsNul(read(text, row))) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, REFUSED);
+    /**
+     * Refuses, as a bad request, a thing whose row or a row of its children has a NUL in a text, or more of its JSON
+     * escapes than it had before (see {@link #escapes}): {@code before} is the thing as it is stored, null for a new
+     * one; a child row not stored before counts as new.
+     */
+    static void check(Stored now, Stored before) {
+        check(now.row(), before == null ? null : before.row());
+        for (int i = 0; i < now.children().size(); i++) {
+            List<? extends Record> were = before == null || i >= before.children().size()
+                    ? List.of() : before.children().get(i);
+            for (Record child : now.children().get(i)) {
+                if (!were.contains(child)) {
+                    check(child, null);
+                }
             }
         }
     }
 
     /**
-     * Whether the text holds NUL, or its JSON escape (a backslash, {@code u} and four zeros) after an even number
-     * of backslashes (none, or escaped ones), so that the text would read as NUL in JSON. Text that is not JSON but
-     * shows the escape (a label typed so) is refused too, which costs nothing real.
+     * Refuses a row with a NUL in a text, or more JSON escapes of it than {@code before} (of the same kind, or null)
+     * has in that text.
      */
+    private static void check(Record row, Record before) {
+        for (MethodHandle text : TEXTS.get(row.getClass())) {
+            String value = read(text, row);
+            if (value == null) {
+                continue;
+            }
+            int escapes = escapes(value);
+            if (value.indexOf('\0') >= 0
+                    || escapes > 0 && escapes > (before == null ? 0 : escapes(read(text, before)))) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, REFUSED);
+            }
+        }
+    }
+
+    /** Whether the text holds what the database cannot hold: a NUL, or a JSON escape of one (see {@link #escapes}). */
     public static boolean holdsNul(String text) {
+        return text != null && (text.indexOf('\0') >= 0 || escapes(text) > 0);
+    }
+
+    /**
+     * How many JSON escapes of NUL the text holds, in text that is JSON (it starts with an object or a list): a
+     * backslash, {@code u} and four zeros after an even number of backslashes (none, or escaped ones), which reads as
+     * NUL in JSON. Other text that shows the escape (a label typed so) holds none: a text column keeps it.
+     */
+    static int escapes(String text) {
         if (text == null) {
-            return false;
+            return 0;
         }
-        if (text.indexOf('\0') >= 0) {
-            return true;
+        String start = text.stripLeading();
+        if (!start.startsWith("{") && !start.startsWith("[")) {
+            return 0;
         }
+        int nuls = 0;
         for (int at = text.indexOf("\\u0000"); at >= 0; at = text.indexOf("\\u0000", at + 1)) {
             int backslashes = 0;
             for (int i = at; i >= 0 && text.charAt(i) == '\\'; i--) {
                 backslashes++;
             }
             if (backslashes % 2 == 1) {
-                return true;
+                nuls++;
             }
         }
-        return false;
+        return nuls;
     }
 
     private static MethodHandle accessor(RecordComponent component) {

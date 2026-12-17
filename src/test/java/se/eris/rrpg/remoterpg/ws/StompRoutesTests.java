@@ -90,6 +90,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -796,17 +797,19 @@ class StompRoutesTests {
         }
         assertThat(message.length()).isLessThan(64 * 1024);
 
-        AtomicInteger queued = new AtomicInteger();
+        // What of the connection reaches the channel past its own interceptors (after them); the frames of its setup
+        // may still be on their way
+        List<StompCommand> queued = new CopyOnWriteArrayList<>();
         ChannelInterceptor counting = new ChannelInterceptor() {
             @Override
             public Message<?> preSend(Message<?> sent, MessageChannel channel) {
                 if (board.gm.getId().equals(SimpMessageHeaderAccessor.getSessionId(sent.getHeaders()))) {
-                    queued.incrementAndGet();
+                    queued.add(StompHeaderAccessor.wrap(sent).getCommand());
                 }
                 return sent;
             }
         };
-        inbound.addInterceptor(0, counting);
+        inbound.addInterceptor(counting);
         try {
             order.lock(board.campaign);
             try {
@@ -819,8 +822,9 @@ class StompRoutesTests {
             }
             WaitingFrames.Connection waiting = board.gm.waiting();
             await().atMost(WAIT).until(() -> waiting.waiting() == 0);
-            // The connection's end alone (its DISCONNECT), none of the message's commands
-            assertThat(queued).hasValueLessThanOrEqualTo(1);
+            // The connection's end alone (its DISCONNECT, which ends it in the broker), none of the message's commands
+            await().atMost(WAIT).until(() -> queued.contains(StompCommand.DISCONNECT));
+            assertThat(queued).doesNotContain(StompCommand.SEND);
         } finally {
             inbound.removeInterceptor(counting);
         }

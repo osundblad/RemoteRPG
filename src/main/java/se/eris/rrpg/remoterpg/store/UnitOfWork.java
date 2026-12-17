@@ -219,7 +219,9 @@ final class UnitOfWork implements TransactionSynchronization {
                 return;
             }
             Stored now = toStored(kind, id, entity);
-            if (!now.equals(base.get(kind, id))) {
+            Stored before = base.get(kind, id);
+            if (!now.equals(before)) {
+                TextWithoutNul.check(now, before);
                 changes.computeIfAbsent(kind, _ -> new HashMap<>()).put(id, now);
             }
         }));
@@ -237,9 +239,7 @@ final class UnitOfWork implements TransactionSynchronization {
         if (!kind.scopedByMap() && !campaign.equals(kind.scopeOf().apply(typed))) {
             throw new IllegalStateException("The " + kind + " " + id + " moved to another campaign");
         }
-        Stored stored = kind.toStored().apply(typed);
-        TextWithoutNul.check(stored);
-        return stored;
+        return kind.toStored().apply(typed);
     }
 
     @Override

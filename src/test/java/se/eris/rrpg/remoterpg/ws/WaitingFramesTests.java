@@ -124,6 +124,34 @@ class WaitingFramesTests {
         assertThat(waiting.receive(connection, 1, () -> { })).isFalse();
     }
 
+    /**
+     * Once a message was not read on, the DISCONNECT the handler makes as it closes the connection, on the same thread
+     * while the message is still being received, goes on unmarked: it reaches the channel and ends the connection.
+     */
+    @Test
+    void theDisconnectMadeAsTheConnectionClosesGoesOn() throws Exception {
+        int tooMany = (int) (WaitingFrames.MAX_BYTES / WaitingFrames.COMMAND_BYTES) * 2;
+        List<StompHeaderAccessor> disconnects = new ArrayList<>();
+
+        waiting.receive(connection, 30, () -> {
+            try {
+                for (int i = 0; i < tooMany; i++) {
+                    waiting.initHeaders(StompHeaderAccessor.create(StompCommand.ACK));
+                }
+            } catch (WaitingFrames.TooMuchWaiting e) {
+                StompHeaderAccessor disconnect = StompHeaderAccessor.create(StompCommand.DISCONNECT);
+                waiting.initHeaders(disconnect);
+                disconnects.add(disconnect);
+            }
+        });
+
+        assertThat(disconnects).singleElement().satisfies(disconnect -> {
+            assertThat(disconnect.getHeader(WaitingFrames.HEADER)).isNull();
+            Message<byte[]> sent = MessageBuilder.createMessage(new byte[0], disconnect.getMessageHeaders());
+            assertThat(waiting.preSend(sent, null)).isSameAs(sent);
+        });
+    }
+
     @Test
     void aMessageThatWouldGoPastTheLimitIsNotHandedOn() throws Exception {
         AtomicInteger handedOn = new AtomicInteger();

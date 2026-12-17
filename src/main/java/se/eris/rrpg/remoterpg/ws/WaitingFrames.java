@@ -51,7 +51,7 @@ public class WaitingFrames implements ExecutorChannelInterceptor, MessageHeaderI
     static final long COMMAND_BYTES = 1024;
 
     /** The header that marks a command read from a message with its {@link Command}. */
-    private static final String HEADER = "rrpgWaitingCommand";
+    static final String HEADER = "rrpgWaitingCommand";
     /** The message being received on this thread, while the STOMP handler reads its commands. */
     private static final ThreadLocal<Batch> RECEIVING = new ThreadLocal<>();
 
@@ -268,12 +268,15 @@ public class WaitingFrames implements ExecutorChannelInterceptor, MessageHeaderI
      * Marks a command read from the message being received with that message's batch (see the class comment). The
      * STOMP handler asks for no other messages but the DISCONNECT it sends for a closed connection, which goes to the
      * channel too. Once the connection's waiting frames come to more than {@link #MAX_BYTES}, the connection's
-     * waiting commands are dropped and the rest of the message is not read ({@link TooMuchWaiting}).
+     * waiting commands are dropped and the rest of the message is not read ({@link TooMuchWaiting}); what is read
+     * after that (the DISCONNECT for the closed connection) goes on unmarked.
      */
     @Override
     public void initHeaders(MessageHeaderAccessor accessor) {
         Batch batch = RECEIVING.get();
-        if (batch != null) {
+        // Once the connection is dropped, what is read goes on unmarked: the DISCONNECT the handler makes as it then
+        // closes the connection, on this thread, reaches the channel and ends the connection there
+        if (batch != null && !batch.connection.dropped) {
             accessor.setHeader(HEADER, batch.command(accessor));
             if (batch.connection.bytes.get() > MAX_BYTES) {
                 batch.connection.dropped = true;

@@ -123,9 +123,10 @@ lets them.
   against the change. What it prints about a line or name has every character outside plain ASCII, and every
   backslash, escaped (`\x{202E}`; a run of blanks as `\x{20}{5000}`), so that nothing in the change can move the
   cursor, clear or add a line, or print a `CLEAN` of its own. A line longer than 500 characters is shown cut and is
-  read whole before it is judged: the command that wrote that part, piped to `sed -n Lp | fold -w 200` (L its line
-  number). Each line or name it gives is a finding unless it is plainly meant, such as test data for those characters,
-  which is better written as an escape (`\u00ad`), or a picture's long SVG path. A commit reviewed before it is pushed
+  read whole before it is judged, escaped too: the command that wrote that part, piped to
+  `sed -n Lp | LC_ALL=C cat -v | fold -w 200` (L its line number), never printed raw. Each line or name it gives is a
+  finding unless it is plainly meant, such as test data for those characters, which is better written as an escape
+  (`\u00ad`), or a picture's long SVG path. A commit reviewed before it is pushed
   has no pull request yet: the check runs with its `gh pr view` line made `: >"$D/text" &&`, and runs again whole
   before the status is set, which also catches a title or description changed since. Every git command below that
   takes a path runs as `git -c core.precomposeunicode=false`, so that the path is the one the change has.

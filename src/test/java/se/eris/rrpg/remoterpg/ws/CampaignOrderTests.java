@@ -666,6 +666,35 @@ class CampaignOrderTests {
     }
 
     /**
+     * A form's body is read for its fields as the servlet container would read it: not one larger than a form may be,
+     * and no more fields than there may be, the query's counted first; many fields of one name are read quickly.
+     */
+    @Test
+    void aFormsBodyIsReadWithinTheServersLimitsForForms() throws Exception {
+        CampaignOrderFilter filter = new CampaignOrderFilter(order, users, DataSize.ofMegabytes(6),
+                DataSize.ofMegabytes(256), DataSize.ofKilobytes(64), 1000);
+        AtomicReference<HttpServletRequest> seen = new AtomicReference<>();
+        MockHttpServletRequest many = new MockHttpServletRequest("POST", "/api/sessions/" + campaign + "/x");
+        many.setContentType("application/x-www-form-urlencoded");
+        many.addParameter("a", "query");
+        many.setContent("a&".repeat(30_000).getBytes(StandardCharsets.UTF_8));
+        loggedIn(many);
+
+        filter.doFilter(many, new MockHttpServletResponse(), (request, _) -> seen.set((HttpServletRequest) request));
+
+        assertThat(seen.get().getParameterValues("a")).hasSize(1000).startsWith("query", "");
+        MockHttpServletRequest large = new MockHttpServletRequest("POST", "/api/sessions/" + campaign + "/x");
+        large.setContentType("application/x-www-form-urlencoded");
+        large.addParameter("q", "query");
+        large.setContent(("b=1&c=" + "x".repeat(64 * 1024)).getBytes(StandardCharsets.UTF_8));
+        loggedIn(large);
+
+        filter.doFilter(large, new MockHttpServletResponse(), (request, _) -> seen.set((HttpServletRequest) request));
+
+        assertThat(seen.get().getParameterMap()).containsOnlyKeys("q");
+    }
+
+    /**
      * A form's body is read here, counted as any other body, and its fields are given after the query's, as the servlet
      * container would; one that cannot be decoded is left out.
      */
