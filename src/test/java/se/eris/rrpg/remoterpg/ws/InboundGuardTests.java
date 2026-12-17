@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.ws;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.simp.stomp.StompCommand;
@@ -13,12 +14,18 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.security.Principal;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -124,6 +131,47 @@ class InboundGuardTests {
         assertThat(guard.preSend(send("/app/session/" + campaign + "/roll", null), null)).as("dropped").isNull();
     }
 
+    /** A frame of the command, to the destination (none if null), from the player. */
+    private Message<byte[]> frameOf(StompCommand command, String destination) {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(command);
+        accessor.setDestination(destination);
+        accessor.setUser(login(player));
+        accessor.setSessionId("tab-1");
+        return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+    }
+
+    /** The commands the app's client sends go through (see below), and heart-beats; no other command does. */
+    @ParameterizedTest
+    @EnumSource(value = StompCommand.class, names = {"MESSAGE", "ERROR", "RECEIPT", "CONNECTED", "ACK", "NACK", "BEGIN",
+            "COMMIT", "ABORT", "UNSUBSCRIBE"})
+    void onlyTheCommandsTheAppsClientSendsGoThrough(StompCommand command) {
+        when(check.forCommand(any())).thenReturn(ConnectionCheck.Verdict.HOLDS);
+
+        assertThat(guard.preSend(frameOf(command, BoardEventPublisher.gmTopic(campaign)), null)).isNull();
+        assertThat(guard.preSend(frameOf(command, "/user/" + UUID.randomUUID() + "/queue/roll"), null)).isNull();
+        assertThat(guard.preSend(frameOf(command, "/app/session/" + campaign + "/roll"), null)).isNull();
+        assertThat(guard.preSend(frameOf(command, null), null)).isNull();
+    }
+
+    /** Connecting and disconnecting concern the connection alone, and name no destination. */
+    @ParameterizedTest
+    @EnumSource(value = StompCommand.class, names = {"CONNECT", "STOMP", "DISCONNECT"})
+    void connectingAndDisconnectingGoThrough_withoutADestination(StompCommand command) {
+        Message<byte[]> frame = frameOf(command, null);
+
+        assertThat(guard.preSend(frame, null)).isSameAs(frame);
+        assertThat(guard.preSend(frameOf(command, "/app/x"), null)).isNull();
+        assertThat(guard.preSend(frameOf(command, BoardEventPublisher.playersTopic(campaign)), null)).isNull();
+    }
+
+    @Test
+    void heartBeatsGoThrough() {
+        Message<byte[]> heartBeat = MessageBuilder.createMessage(new byte[0],
+                StompHeaderAccessor.createForHeartbeat().getMessageHeaders());
+
+        assertThat(guard.preSend(heartBeat, null)).isSameAs(heartBeat);
+    }
+
     @Nested
     class Subscribing {
 
@@ -133,10 +181,15 @@ class InboundGuardTests {
             when(check.now(any())).thenReturn(ConnectionCheck.Verdict.HOLDS);
         }
 
-        private static Message<byte[]> subscribe(String destination, Principal user) {
+        private int connections;
+
+        /** A subscription to the destination, as a connection of its own makes it (so each is its first). */
+        private Message<byte[]> subscribe(String destination, Principal user) {
             StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
             accessor.setDestination(destination);
             accessor.setUser(user);
+            accessor.setSessionId("connection-" + ++connections);
+            accessor.setSubscriptionId("sub-1");
             return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
         }
 
@@ -174,16 +227,34 @@ class InboundGuardTests {
             assertThat(allowed("/topic/everything", gm)).isFalse();
         }
 
-        @Test
-        void theirOwnQueuesAreOpenToEverybody() {
-            assertThat(allowed("/user/queue/errors", player)).isTrue();
+        @ParameterizedTest
+        @ValueSource(strings = {"/user/queue/errors", "/user/queue/gm-view", "/user/queue/roll",
+                "/user/queue/handout", "/user/queue/sheet"})
+        void theirOwnQueuesAreOpenToEverybody(String queue) {
+            assertThat(allowed(queue, player)).isTrue();
+            assertThat(allowed(queue, gm)).isTrue();
         }
+
+        /** Only the five names, as they are written: none other, however near, and no name with wildcards in it. */
+        @ParameterizedTest
+        @ValueSource(strings = {"/user/queue/", "/user/queue/other", "/user/queue/errors/more", "/user/queue/ROLL",
+                "/user/queue/roll ", "/user/queue/*", "/user/queue/**", "/user/queue/roll*", "/user/queue/r?ll",
+                "/user/queue/{name}", "/user/queue/{name:.*}", "/user/queue/{name:.*)|(.*}", "/user/topic/errors",
+                "/user/queue//errors", "/user/queue/errors/../roll", "/queue/errors", "/queue/roll-user1"})
+        void onlyTheQueuesTheAppUsesMayBeSubscribedTo_byTheirExactNames(String destination) {
+            assertThat(allowed(destination, player)).isFalse();
+            assertThat(allowed(destination, gm)).isFalse();
+        }
+
+        /** Each connection's attributes, which every frame of the connection carries, by its {@code tab}. */
+        private final Map<String, Map<String, Object>> attributes = new HashMap<>();
 
         /** A frame of the command about a subscription, on a connection ({@code tab}). */
         private Message<byte[]> frame(StompCommand command, String tab, String id, String destination) {
             StompHeaderAccessor accessor = StompHeaderAccessor.create(command);
             accessor.setUser(login(player));
             accessor.setSessionId(tab);
+            accessor.setSessionAttributes(attributes.computeIfAbsent(tab, _ -> new ConcurrentHashMap<>()));
             accessor.setSubscriptionId(id);
             accessor.setDestination(destination);
             return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
@@ -196,34 +267,105 @@ class InboundGuardTests {
 
         /** Each event to the destination would be sent to it once more for every time it subscribed. */
         @Test
-        void aConnectionSubscribesToADestinationOnce_untilItUnsubscribes() {
+        void aConnectionSubscribesToADestinationOnce() {
             String players = BoardEventPublisher.playersTopic(campaign);
 
             assertThat(subscribes("tab-1", "sub-1", players)).isTrue();
             assertThat(subscribes("tab-1", "sub-2", players)).as("again").isFalse();
             assertThat(subscribes("tab-2", "sub-1", players)).as("another connection").isTrue();
+        }
 
-            guard.preSend(frame(StompCommand.UNSUBSCRIBE, "tab-1", "sub-1", null), null);
-            assertThat(subscribes("tab-1", "sub-3", players)).isTrue();
+        /** The broker keeps a connection's subscription by its id: a second one under that id would not be its own. */
+        @Test
+        void aSubscriptionsIdNamesOneSubscriptionOfTheConnection() {
+            assertThat(subscribes("tab-1", "sub-1", "/user/queue/errors")).isTrue();
+
+            assertThat(subscribes("tab-1", "sub-1", "/user/queue/roll")).as("under the same id").isFalse();
+            assertThat(subscribes("tab-2", "sub-1", "/user/queue/roll")).as("another connection").isTrue();
+            assertThat(subscribes("tab-1", "sub-2", "/user/queue/roll")).as("under an id of its own").isTrue();
         }
 
         @Test
-        void aConnectionsSubscriptionsAreForgottenWhenItEnds() {
+        void aSubscriptionNamesAnId() {
+            assertThat(guard.preSend(frame(StompCommand.SUBSCRIBE, "tab-1", null, "/user/queue/errors"), null))
+                    .isNull();
+            assertThat(guard.connections()).isZero();
+        }
+
+        /**
+         * The app's client never unsubscribes: it ends its connection. A connection keeps its subscriptions until then,
+         * however it asks to end one, so it may not subscribe to their destinations again.
+         */
+        @Test
+        void aConnectionKeepsItsSubscriptionsUntilItEnds() {
+            String players = BoardEventPublisher.playersTopic(campaign);
+            assertThat(subscribes("tab-1", "sub-1", players)).isTrue();
+
+            for (String destination : Arrays.asList(null, "/app/x", players)) {
+                Message<byte[]> unsubscription = frame(StompCommand.UNSUBSCRIBE, "tab-1", "sub-1", destination);
+                assertThat(guard.preSend(unsubscription, null)).as(destination).isNull();
+            }
+
+            assertThat(subscribes("tab-1", "sub-2", players)).as("still subscribed").isFalse();
+        }
+
+        /**
+         * Once a connection ends, its subscriptions are forgotten, and it subscribes to nothing more: what it sent
+         * before its end may still be waiting to be handled after it.
+         */
+        @Test
+        void aConnectionsSubscriptionsAreForgottenWhenItEnds_andItSubscribesToNothingMore() {
             assertThat(subscribes("tab-1", "sub-1", "/user/queue/errors")).isTrue();
             assertThat(guard.connections()).isOne();
 
-            guard.preSend(frame(StompCommand.DISCONNECT, "tab-1", null, null), null);
+            Message<byte[]> disconnect = frame(StompCommand.DISCONNECT, "tab-1", null, null);
+            assertThat(guard.preSend(disconnect, null)).isSameAs(disconnect);
 
             assertThat(guard.connections()).isZero();
-            assertThat(subscribes("tab-1", "sub-1", "/user/queue/errors")).isTrue();
+            assertThat(subscribes("tab-1", "sub-2", "/user/queue/roll")).as("after its end").isFalse();
+            assertThat(guard.connections()).isZero();
+            assertThat(subscribes("tab-2", "sub-1", "/user/queue/errors")).as("another connection").isTrue();
         }
 
+        /** The connection may disconnect at any time, while the participant is being checked too. */
         @Test
-        void aConnectionSubscribesToSoManyDestinationsAtMost() {
-            for (int i = 0; i < InboundGuard.MAX_SUBSCRIPTIONS; i++) {
-                assertThat(subscribes("tab-1", "sub-" + i, "/user/queue/q" + i)).isTrue();
+        void aConnectionThatDisconnectsWhileItsSubscriptionIsCheckedKeepsNone() {
+            when(check.now(any())).thenAnswer(_ -> {
+                guard.preSend(frame(StompCommand.DISCONNECT, "tab-1", null, null), null);
+                return ConnectionCheck.Verdict.HOLDS;
+            });
+
+            assertThat(subscribes("tab-1", "sub-1", "/user/queue/errors")).isFalse();
+            assertThat(guard.connections()).isZero();
+        }
+
+        /** The participant is checked (which may ask the database) only for a subscription that may be kept. */
+        @Test
+        void theParticipantIsCheckedOnlyForASubscriptionThatMayBeKept() {
+            assertThat(subscribes("tab-1", "sub-1", "/user/queue/errors")).isTrue();
+            clearInvocations(check);
+
+            assertThat(subscribes("tab-1", "sub-2", "/user/queue/other")).isFalse();
+            assertThat(subscribes("tab-1", "sub-3", BoardEventPublisher.gmTopic(campaign))).as("a GM's").isFalse();
+            assertThat(subscribes("tab-1", "sub-4", "/user/queue/errors")).as("again").isFalse();
+            assertThat(subscribes("tab-1", "sub-1", "/user/queue/roll")).as("its id again").isFalse();
+            assertThat(guard.preSend(frame(StompCommand.SUBSCRIBE, "tab-1", null, "/user/queue/roll"), null))
+                    .as("without an id").isNull();
+            verify(check, never()).now(any());
+        }
+
+        /** What a connection may hold: its own queues and its campaign's players' topic (a player's), once each. */
+        @Test
+        void aConnectionHoldsTheDestinationsTheAppUses_eachOnce() {
+            List<String> destinations = new ArrayList<>(InboundGuard.USER_QUEUES);
+            destinations.add(BoardEventPublisher.playersTopic(campaign));
+            for (int i = 0; i < destinations.size(); i++) {
+                assertThat(subscribes("tab-1", "sub-" + i, destinations.get(i))).as(destinations.get(i)).isTrue();
             }
 
+            for (String destination : destinations) {
+                assertThat(subscribes("tab-1", "sub-again", destination)).as(destination).isFalse();
+            }
             assertThat(subscribes("tab-1", "sub-more", "/user/queue/more")).isFalse();
         }
     }

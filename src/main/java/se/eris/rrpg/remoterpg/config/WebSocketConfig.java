@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.task.VirtualThreadTaskExecutor;
 import org.springframework.messaging.handler.invocation.HandlerMethodArgumentResolver;
 import org.springframework.messaging.simp.annotation.support.SimpAnnotationMethodMessageHandler;
+import org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler;
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
@@ -140,6 +141,27 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                     List<HandlerMethodArgumentResolver> resolvers = new ArrayList<>(handler.getArgumentResolvers());
                     handler.setArgumentResolvers(null); // clears them: a list given is added to those there
                     handler.setArgumentResolvers(ArgumentResolvers.first(resolvers, StompLoginResolver.class));
+                }
+                return bean;
+            }
+        };
+    }
+
+    /**
+     * Gives the broker its subscriptions ({@link BrokerSubscriptions}, none kept of a connection that has
+     * disconnected), and has it match each subscription to the one destination it names
+     * ({@link ExactDestinationMatcher}). Set on the broker alone, once it is made: {@link
+     * MessageBrokerRegistry#setPathMatcher} would set the matcher on the handlers' mappings too, whose destinations
+     * have ids in braces.
+     */
+    @Bean
+    static BeanPostProcessor brokerSubscriptions() {
+        return new BeanPostProcessor() {
+            @Override
+            public Object postProcessAfterInitialization(Object bean, String name) {
+                if (bean instanceof SimpleBrokerMessageHandler broker) {
+                    broker.setSubscriptionRegistry(new BrokerSubscriptions());
+                    broker.setPathMatcher(new ExactDestinationMatcher());
                 }
                 return bean;
             }
