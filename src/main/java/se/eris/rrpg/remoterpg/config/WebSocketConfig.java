@@ -97,8 +97,9 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
         registration.executor(inboundExecutor());
-        // What waits is counted until it leaves its connection's queue, whatever the others do with it (see
-        // WaitingFrames); then the guard: a message it drops never waits for its campaign's turn
+        // What waits is counted until each handler has handled it, whatever the others do with it (see
+        // WaitingFrames, first so that it hears of every handler's task); then the guard: a message it drops never
+        // waits for its campaign's turn
         registration.interceptors(waitingFrames, inboundGuard, campaignOrder);
     }
 

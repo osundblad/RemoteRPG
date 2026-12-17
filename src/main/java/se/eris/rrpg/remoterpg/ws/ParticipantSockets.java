@@ -27,7 +27,9 @@ import java.util.concurrent.ConcurrentMap;
  * signed out ({@link #ROLE_CHANGED}), where the app asks who it is now and connects again. A participant has at most
  * {@value #MAX_CONNECTIONS} open at once; one more is refused ({@link #TOO_MANY}), as is one without a campaign login
  * ({@link #NOT_LOGGED_IN}), which the app never opens. A connection that has sent more than it may have waiting to be
- * handled is closed ({@link #TOO_MUCH_WAITING}, see {@link WaitingFrames}).
+ * handled is closed ({@link #TOO_MUCH_WAITING}, see {@link WaitingFrames}). A closed connection counts among the
+ * participant's until nothing it sent waits to be handled any more: so a participant has no more waiting, open or closed,
+ * than {@value #MAX_CONNECTIONS} open connections may.
  */
 @Slf4j
 @Component
@@ -87,6 +89,8 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
         return new WebSocketHandlerDecorator(handler) {
             @Override
             public void afterConnectionEstablished(WebSocketSession session) throws Exception {
+                // Before it is counted in: a closing of the participant's connections may end it from then on
+                session.getAttributes().put(WAITING_ATTRIBUTE, new WaitingFrames.Connection());
                 UUID participantId = participantOf(session);
                 CloseStatus refusal = participantId == null ? NOT_LOGGED_IN
                         : !opened(participantId, session) ? TOO_MANY
@@ -97,7 +101,6 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
                     session.close(refusal);
                     return;
                 }
-                session.getAttributes().put(WAITING_ATTRIBUTE, new WaitingFrames.Connection());
                 super.afterConnectionEstablished(session);
             }
 
@@ -126,7 +129,7 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
                 // Marked first: a message being handled meanwhile runs the end again once it is done (see above)
                 session.getAttributes().put(ENDED_ATTRIBUTE, Boolean.TRUE);
                 // Not refused, so it has a participant
-                forgetConnection(participantOf(session), session);
+                release(participantOf(session), session);
                 super.afterConnectionClosed(session, status);
             }
         };
@@ -165,6 +168,14 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
         return refusal;
     }
 
+    /**
+     * The connection's socket has closed: it no longer counts among the participant's once nothing it sent waits to be
+     * handled any more (see {@link WaitingFrames.Connection#closed}).
+     */
+    private void release(UUID participantId, WebSocketSession session) {
+        waitingOf(session).closed(() -> forgetConnection(participantId, session));
+    }
+
     private void forgetConnection(UUID participantId, WebSocketSession session) {
         open.computeIfPresent(participantId, (_, sessions) -> {
             sessions.remove(session);
@@ -186,7 +197,7 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
         return Boolean.TRUE.equals(session.getAttributes().get(REFUSED_ATTRIBUTE));
     }
 
-    /** What the connection has waiting to be handled; it is an open connection's, which has one from the start. */
+    /** What the connection has waiting to be handled; every connection has one from the start. */
     private static WaitingFrames.Connection waitingOf(WebSocketSession session) {
         return (WaitingFrames.Connection) session.getAttributes().get(WAITING_ATTRIBUTE);
     }
@@ -207,12 +218,7 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
         }
         for (WebSocketSession session : sessions) {
             if (connectionId.equals(session.getId())) {
-                forgetConnection(participantId, session);
-                try {
-                    session.close(REMOVED);
-                } catch (IOException | RuntimeException e) {
-                    log.debug("Could not close a connection of participant {}", participantId, e);
-                }
+                close(participantId, session, REMOVED);
             }
         }
     }
@@ -221,16 +227,28 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
     public void close(UUID participantId, CloseStatus status) {
         // Something about the participant changed: their next message is checked against how they are now
         check.forget(participantId);
-        Set<WebSocketSession> sessions = open.remove(participantId);
+        Set<WebSocketSession> sessions = open.get(participantId);
         if (sessions == null) {
             return;
         }
         for (WebSocketSession session : sessions) {
-            try {
-                session.close(status);
-            } catch (IOException | RuntimeException e) {
-                log.debug("Could not close a connection of participant {}", participantId, e);
-            }
+            close(participantId, session, status);
+        }
+    }
+
+    /**
+     * Closes one connection of the participant, unless it has ended already; its end counts it out, once nothing it
+     * sent waits any more. When the closing fails, it is counted out all the same.
+     */
+    private void close(UUID participantId, WebSocketSession session, CloseStatus status) {
+        if (ended(session)) {
+            return;
+        }
+        try {
+            session.close(status);
+        } catch (IOException | RuntimeException e) {
+            log.debug("Could not close a connection of participant {}", participantId, e);
+            release(participantId, session);
         }
     }
 
@@ -247,6 +265,10 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
             // A set emptied by a closing in the meantime is about to go: nobody of it is connected
             boolean any = false;
             for (WebSocketSession session : sessions) {
+                if (ended(session)) {
+                    // Closed, its commands still waiting to be handled: nobody has it open
+                    continue;
+                }
                 any = true;
                 connections++;
                 Principals.find(session.getPrincipal()).ifPresent(login -> campaigns.add(login.sessionId()));
