@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import org.jspecify.annotations.NonNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -65,7 +66,7 @@ public class AccountController {
     }
 
     /** The signed-in user, with what they may do now; 401 when nobody (or a blocked user) is signed in. */
-    private Users.Actor me(HttpServletRequest request) {
+    private Users.@NonNull Actor me(HttpServletRequest request) {
         return access.currentSignIn(request)
                 .filter(signedIn -> signedIn.user() != null)
                 .map(signedIn -> new Users.Actor(signedIn.role(), signedIn.user().getId()))

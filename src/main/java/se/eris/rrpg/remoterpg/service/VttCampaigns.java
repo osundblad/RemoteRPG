@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -61,7 +62,7 @@ public class VttCampaigns {
     }
 
     /** The file's name without its folders and extension, cut to the length a campaign name may have. */
-    static String campaignName(String filename) {
+    static String campaignName(@Nullable String filename) {
         String name = filename == null || filename.isBlank() ? UNNAMED : ImageService.nameFromFilename(filename);
         return name.length() > SessionService.MAX_NAME_LENGTH
                 ? name.substring(0, SessionService.MAX_NAME_LENGTH).strip()

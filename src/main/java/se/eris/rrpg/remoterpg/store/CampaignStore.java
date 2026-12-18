@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -110,7 +112,7 @@ public class CampaignStore {
     }
 
     /** The campaigns in memory now. */
-    public Collection<UUID> loaded() {
+    public @NonNull Collection<UUID> loaded() {
         return List.copyOf(campaigns.keySet());
     }
 
@@ -118,7 +120,7 @@ public class CampaignStore {
      * The campaign a thing belongs to: from memory for the campaigns there, else from the database (where a campaign
      * not in memory has everything written); null when there is no such thing. For the fog, {@code id} is its map's.
      */
-    public UUID campaignOf(Kind<?> kind, UUID id) {
+    public @Nullable UUID campaignOf(Kind<?> kind, @Nullable UUID id) {
         if (id == null) {
             return null;
         }
@@ -137,7 +139,7 @@ public class CampaignStore {
      * The campaign of a character: of its first token (whose id the character's is), its sheet, or a copy on another
      * map; from memory for the campaigns there, else from the database. Null when there is none.
      */
-    public UUID campaignOfCharacter(UUID characterId) {
+    public @Nullable UUID campaignOfCharacter(UUID characterId) {
         UUID known = index.get(Kinds.TOKEN).get(characterId);
         if (known == null) {
             known = index.get(Kinds.CHARACTER_SHEET).get(characterId);

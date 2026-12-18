@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.ws;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -168,7 +169,7 @@ public class PresenceService implements PresenceTracker {
      * that came after the heartbeat was read found them connected still: they are put back, and nothing is announced.
      * A ping after this check finds them gone and announces itself as connected.
      */
-    private static boolean found(Set<UUID> connected, Map<UUID, Long> seen, UUID participantId, Long at) {
+    private static boolean found(Set<UUID> connected, Map<UUID, Long> seen, UUID participantId, @Nullable Long at) {
         if (!connected.remove(participantId)) {
             return false;
         }
@@ -183,7 +184,7 @@ public class PresenceService implements PresenceTracker {
     }
 
     /** Forgets when a participant found gone last had a board shown, unless a ping came after the sweep read. */
-    private void forgetShown(UUID sessionId, UUID participantId, Long at) {
+    private void forgetShown(UUID sessionId, UUID participantId, @Nullable Long at) {
         Map<UUID, Long> shown = lastShown.get(sessionId);
         if (shown != null) {
             shown.computeIfPresent(participantId, (_, time) -> at == null || time <= at ? null : time);

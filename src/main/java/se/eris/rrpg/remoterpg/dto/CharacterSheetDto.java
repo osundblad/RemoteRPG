@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -25,7 +27,7 @@ public record CharacterSheetDto(UUID characterId, List<UUID> tokenIds, List<Stat
     }
 
     /** The sheet of a character that has none yet: nothing on it but the resources it starts with. */
-    public static CharacterSheetDto empty(UUID characterId, List<UUID> tokenIds, List<ResourceDto> resources) {
+    public static @NonNull CharacterSheetDto empty(UUID characterId, List<UUID> tokenIds, List<ResourceDto> resources) {
         return new CharacterSheetDto(characterId, tokenIds, List.of(), List.of(), null, List.of(), 0, List.of(), null,
                 "", List.of(), Map.of(), resources);
     }

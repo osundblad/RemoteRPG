@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameMap;
@@ -85,7 +86,8 @@ public class BoardSnapshots {
      * none) when it is hidden from the players: as they would get it.
      */
     @Transactional(readOnly = true)
-    public BoardSnapshot snapshot(ParticipantPrincipal actor, UUID sessionId, boolean asPlayers, UUID besides) {
+    public @NonNull BoardSnapshot snapshot(ParticipantPrincipal actor, UUID sessionId, boolean asPlayers,
+                                           UUID besides) {
         Authorization.requireMember(actor, sessionId);
         GameSession session = sessions.require(sessionId);
         boolean seesAll = actor.isGm() && !asPlayers;
@@ -153,7 +155,7 @@ public class BoardSnapshots {
     }
 
     /** The map with what {@code known} lets through, unless the caller {@code seesAll}. */
-    private MapBoardDto mapBoard(boolean seesAll, GameMap map, FogContext known, InitiativeRules initiative) {
+    private @NonNull MapBoardDto mapBoard(boolean seesAll, GameMap map, FogContext known, InitiativeRules initiative) {
         UUID mapId = map.getId();
         List<TokenDto> onMap = tokenCache.onMap(map.getSessionId(), mapId);
         CombatDto combat = CombatTracker.dto(map, onMap, initiative);

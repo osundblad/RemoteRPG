@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -118,7 +120,7 @@ final class PastSessionGroups {
     }
 
     /** A session that was not planned: what happened in it, up to a microsecond after the last of it. */
-    private static Group unplanned(List<Happened> run) {
+    private static @NonNull Group unplanned(List<Happened> run) {
         Instant first = run.getFirst().at();
         return new Group(first, run.getLast().at().plusNanos(1000), first, null, List.copyOf(run));
     }

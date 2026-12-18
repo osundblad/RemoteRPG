@@ -4,6 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -34,13 +35,13 @@ public class CharacterSheet {
     private int totalAp;
 
     /** The {@link HitLocationTable} the character's hit locations come from; null: the campaign's first. */
-    private UUID hitLocationTableId;
+    private @Nullable UUID hitLocationTableId;
 
     /**
      * The sheet file (or edit) last put on the sheet, as JSON, so values the campaign had no stat or hit location for
      * then can be used when it gets them; null for none.
      */
-    private String source;
+    private @Nullable String source;
 
     private List<StatValue> stats = new ArrayList<>();
 
@@ -76,7 +77,7 @@ public class CharacterSheet {
         return data.description();
     }
 
-    public void setDescription(String description) {
+    public void setDescription(@Nullable String description) {
         data = data.withDescription(description == null ? "" : description);
     }
 

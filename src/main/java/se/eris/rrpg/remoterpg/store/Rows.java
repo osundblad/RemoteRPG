@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.jspecify.annotations.NonNull;
+
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Objects;
@@ -153,7 +155,7 @@ public final class Rows {
         }
 
         @Override
-        public String toString() {
+        public @NonNull String toString() {
             return "FogStateRow[mapId=" + mapId + ", updatedAt=" + updatedAt + "]";
         }
     }

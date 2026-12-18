@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.repository.CampaignStatRepository;
@@ -32,12 +33,12 @@ public class SheetCampaigns {
     }
 
     /** The campaign's rules, stats and hit location tables as they are now. */
-    SheetCampaign load(UUID sessionId) {
+    @NonNull SheetCampaign load(UUID sessionId) {
         GameSession session = sessions.require(sessionId);
         return new SheetCampaign(session, stats.findBySessionIdOrderBySortOrder(sessionId), tables(sessionId));
     }
 
-    private SheetCampaign.Tables tables(UUID sessionId) {
+    private SheetCampaign.@NonNull Tables tables(UUID sessionId) {
         Map<UUID, List<HitLocation>> byTable = new HashMap<>();
         for (HitLocation location : locations.findBySessionIdOrderBySortOrder(sessionId)) {
             byTable.computeIfAbsent(location.getTableId(), _ -> new ArrayList<>()).add(location);

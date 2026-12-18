@@ -2,6 +2,8 @@ package se.eris.rrpg.remoterpg.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.With;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.Objects;
@@ -58,7 +60,7 @@ public record TestRules(String skillRoll, String skillTarget, String statRoll, S
         }
 
         /** How the dice log shows the comparison. */
-        public String operator() {
+        public @NonNull String operator() {
             return this == AT_MOST ? "<=" : ">=";
         }
     }
@@ -139,7 +141,7 @@ public record TestRules(String skillRoll, String skillTarget, String statRoll, S
                 : difficulties.stream().filter(Objects::nonNull).toList();
     }
 
-    private static String orDefault(String formula, String fallback) {
+    private static String orDefault(@Nullable String formula, String fallback) {
         return formula == null || formula.isBlank() ? fallback : formula.strip();
     }
 
@@ -159,7 +161,7 @@ public record TestRules(String skillRoll, String skillTarget, String statRoll, S
      *
      * @throws IllegalArgumentException when the rules have no difficulty of that name
      */
-    public Difficulty difficulty(String name) {
+    public @Nullable Difficulty difficulty(@Nullable String name) {
         if (name == null || name.isBlank()) {
             return difficulties.isEmpty() ? null : difficulties.getFirst();
         }

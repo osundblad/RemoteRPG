@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode.Size;
@@ -50,7 +52,8 @@ final class SheetLayoutCheck {
      * may, a box's frame when it has none…) so equal layouts are stored alike, and an id given to a component without
      * one. Null stays null.
      */
-    static SheetLayoutNode checked(SheetLayoutNode layout, Set<String> groupNames, List<String> statAbbreviations) {
+    static @Nullable SheetLayoutNode checked(@Nullable SheetLayoutNode layout, Set<String> groupNames,
+                                             List<String> statAbbreviations) {
         if (layout == null) {
             return null;
         }
@@ -64,7 +67,7 @@ final class SheetLayoutCheck {
     }
 
     /** How many components the layout has. */
-    private static int count(SheetLayoutNode node) {
+    private static int count(@Nullable SheetLayoutNode node) {
         int count = 1;
         if (node != null && node.children() != null) {
             for (SheetLayoutNode child : node.children()) {
@@ -89,7 +92,7 @@ final class SheetLayoutCheck {
         }
 
         /** A component, checked; {@code parent} is the orientation of the box it is in (null: the layout itself). */
-        SheetLayoutNode node(SheetLayoutNode node, int depth, String parent) {
+        SheetLayoutNode node(SheetLayoutNode node, int depth, @Nullable String parent) {
             if (node == null || node.kind() == null) {
                 throw Errors.badRequest("A sheet layout has an empty entry");
             }
@@ -125,7 +128,8 @@ final class SheetLayoutCheck {
             };
         }
 
-        private SheetLayoutNode box(SheetLayoutNode node, SheetLayoutNode.SheetLayoutNodeBuilder b, int depth) {
+        private @NonNull SheetLayoutNode box(SheetLayoutNode node, SheetLayoutNode.SheetLayoutNodeBuilder b,
+                                             int depth) {
             if (depth > MAX_DEPTH) {
                 throw Errors.badRequest("Boxes can be at most " + MAX_DEPTH + " deep in a sheet layout");
             }
@@ -161,7 +165,7 @@ final class SheetLayoutCheck {
         }
 
         /** The component's id, or a new one when it has none; ids are letters, digits, - and _, each used once. */
-        private String id(String id) {
+        private String id(@Nullable String id) {
             String checked = id == null || id.isBlank() ? newId() : id.trim();
             if (checked.length() > MAX_ID || !checked.matches("[A-Za-z0-9_-]+")) {
                 throw Errors.badRequest("A sheet layout's ids are up to " + MAX_ID + " letters, digits, - and _");
@@ -216,7 +220,7 @@ final class SheetLayoutCheck {
          * The stats' order as the campaign spells its abbreviations, each once; one the campaign does not have (taken
          * away since) is left out, and the order is left out when it is the campaign's own.
          */
-        private List<String> order(List<String> order) {
+        private @Nullable List<String> order(@Nullable List<String> order) {
             if (order == null) {
                 return null;
             }
@@ -231,7 +235,7 @@ final class SheetLayoutCheck {
             return known.isEmpty() || campaigns.subList(0, known.size()).equals(known) ? null : known;
         }
 
-        private static String text(String text) {
+        private static @NonNull String text(String text) {
             if (text == null || text.isBlank()) {
                 throw Errors.badRequest("A text of a sheet layout needs something to say");
             }
@@ -242,7 +246,7 @@ final class SheetLayoutCheck {
         }
 
         /** What the sheet calls the part; null for its own name. */
-        private static String label(String label) {
+        private static @Nullable String label(@Nullable String label) {
             if (label == null || label.isBlank()) {
                 return null;
             }
@@ -253,13 +257,13 @@ final class SheetLayoutCheck {
         }
 
         /** left or below; right is left out. */
-        private static String valueAlign(String align) {
+        private static @Nullable String valueAlign(String align) {
             String checked = oneOf(align, VALUE_ALIGNS, "right", "A value's alignment");
             return "right".equals(checked) ? null : checked;
         }
 
         /** The part's look, one of its looks; the usual one (the first) is left out, as is any on a part without looks. */
-        private static String look(String part, String look) {
+        private static @Nullable String look(String part, String look) {
             List<String> looks = looksOf(part);
             if (looks.isEmpty()) {
                 return null;
@@ -284,7 +288,7 @@ final class SheetLayoutCheck {
             return oneOf(style, MODIFIER_STYLES, null, "How a changed value is shown");
         }
 
-        private static Integer columns(Integer columns) {
+        private static @Nullable Integer columns(@Nullable Integer columns) {
             if (columns == null || columns == 0) {
                 return null;
             }
@@ -294,7 +298,7 @@ final class SheetLayoutCheck {
             return columns;
         }
 
-        private static Integer weight(Integer weight) {
+        private static @Nullable Integer weight(@Nullable Integer weight) {
             if (weight == null || weight == 1) {
                 return null;
             }
@@ -304,7 +308,7 @@ final class SheetLayoutCheck {
             return weight;
         }
 
-        private static Integer minWidth(Integer minWidth) {
+        private static @Nullable Integer minWidth(@Nullable Integer minWidth) {
             if (minWidth == null) {
                 return null;
             }
@@ -315,7 +319,7 @@ final class SheetLayoutCheck {
         }
 
         /** fill (left out), content or fixed pixels. */
-        private static Size width(Size size) {
+        private static @Nullable Size width(@Nullable Size size) {
             if (size == null || size.mode() == null || Size.FILL.equals(size.mode())) {
                 return null;
             }
@@ -327,7 +331,7 @@ final class SheetLayoutCheck {
         }
 
         /** content (left out), fill or fixed pixels. */
-        private static Size height(Size size) {
+        private static @Nullable Size height(@Nullable Size size) {
             if (size == null || size.mode() == null || Size.CONTENT.equals(size.mode())) {
                 return null;
             }
@@ -345,7 +349,7 @@ final class SheetLayoutCheck {
             return value;
         }
 
-        private static String oneOf(String value, List<String> values, String missing, String what) {
+        private static String oneOf(@Nullable String value, List<String> values, String missing, String what) {
             if (value == null) {
                 return missing;
             }

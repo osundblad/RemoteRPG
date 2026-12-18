@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
@@ -35,7 +36,7 @@ public class CampaignTests {
      * Saves the campaign's test rules (GM), the defaults for null. The formulas are checked against the campaign's
      * stats, attributes and derived values. Everybody gets the settings with the rules as stored.
      */
-    public BoardEvent update(ParticipantPrincipal actor, UUID sessionId, TestRules rules) {
+    public BoardEvent update(ParticipantPrincipal actor, UUID sessionId, @Nullable TestRules rules) {
         Authorization.requireGm(actor, sessionId);
         GameSession session = sessions.require(sessionId);
         TestRules tests = rules == null ? TestRules.DEFAULT : rules;

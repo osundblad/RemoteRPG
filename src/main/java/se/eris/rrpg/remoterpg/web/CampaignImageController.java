@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.web;
 
 import jakarta.validation.Valid;
+import org.jspecify.annotations.NonNull;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -46,9 +47,9 @@ public class CampaignImageController {
     }
 
     @PostMapping(value = "/sessions/{sessionId}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ImageUploaded upload(@PathVariable UUID sessionId, @RequestParam("file") MultipartFile file,
-                                @RequestParam(value = "type", defaultValue = "TOKEN") ImageType type,
-                                ParticipantPrincipal actor) {
+    public @NonNull ImageUploaded upload(@PathVariable UUID sessionId, @RequestParam("file") MultipartFile file,
+                                         @RequestParam(value = "type", defaultValue = "TOKEN") ImageType type,
+                                         ParticipantPrincipal actor) {
         return new ImageUploaded(images.store(actor, sessionId, file, type));
     }
 
@@ -57,8 +58,10 @@ public class CampaignImageController {
      * {@link ImageService#storeBuiltin}.
      */
     @PostMapping(value = "/sessions/{sessionId}/images/floor-texture", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ImageUploaded uploadFloorTexture(@PathVariable UUID sessionId, @RequestParam("file") MultipartFile file,
-                                            @RequestParam("builtin") String builtin, ParticipantPrincipal actor) {
+    public @NonNull ImageUploaded uploadFloorTexture(@PathVariable UUID sessionId,
+                                                     @RequestParam("file") MultipartFile file,
+                                                     @RequestParam("builtin") String builtin,
+                                                     ParticipantPrincipal actor) {
         return new ImageUploaded(images.storeBuiltin(actor, sessionId, file, builtin));
     }
 
@@ -77,8 +80,8 @@ public class CampaignImageController {
      * copy of it, made the first time. A player may only use one for a token.
      */
     @PostMapping("/sessions/{sessionId}/images/from-library")
-    public ImageUploaded fromLibrary(@PathVariable UUID sessionId, @Valid @RequestBody FromLibraryRequest body,
-                                     ParticipantPrincipal actor) {
+    public @NonNull ImageUploaded fromLibrary(@PathVariable UUID sessionId, @Valid @RequestBody FromLibraryRequest body,
+                                              ParticipantPrincipal actor) {
         return new ImageUploaded(library.copyToCampaign(actor, sessionId, body.libraryImageId(), body.type()));
     }
 

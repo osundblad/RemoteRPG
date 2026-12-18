@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.dto.MapScaleCommand;
 import se.eris.rrpg.remoterpg.dto.MapTokenSnapCommand;
 import se.eris.rrpg.remoterpg.domain.SquareScale;
@@ -79,7 +80,7 @@ public class MapService {
         this.fog = fog;
     }
 
-    public BoardEvent addMap(ParticipantPrincipal actor, UUID sessionId, AddMapCommand cmd) {
+    public BoardEvent addMap(ParticipantPrincipal actor, UUID sessionId, @Nullable AddMapCommand cmd) {
         Authorization.requireGm(actor, sessionId);
         List<GameMap> all = maps.findBySessionIdOrderBySortOrder(sessionId);
         int sortOrder = nextSortOrder(all);
@@ -110,7 +111,7 @@ public class MapService {
      * Puts the map tabs in a new order. The command lists every map, the leftmost first; an update goes out for each
      * map whose place changed.
      */
-    public List<BoardEvent> reorderMaps(ParticipantPrincipal actor, UUID sessionId, ReorderMapsCommand cmd) {
+    public List<BoardEvent> reorderMaps(ParticipantPrincipal actor, UUID sessionId, @Nullable ReorderMapsCommand cmd) {
         Authorization.requireGm(actor, sessionId);
         List<GameMap> leftFirst = OrderedLists.inListedOrder(cmd == null ? null : cmd.mapIds(),
                 maps.findBySessionIdOrderBySortOrder(sessionId), GameMap::getId, "The map list is out of date");
@@ -151,7 +152,8 @@ public class MapService {
      * GM only: draws the map with Dyson hatching in the rock outside its walls, or without, for everybody who sees it.
      * Each viewer's board draws it from what they know of the map.
      */
-    public BoardEvent setHatching(ParticipantPrincipal actor, UUID sessionId, UUID mapId, HatchingCommand cmd) {
+    public BoardEvent setHatching(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                  @Nullable HatchingCommand cmd) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
         map.setHatching(cmd != null && cmd.on());
         return BoardEvent.mapUpdated(MapDto.from(map));
@@ -159,7 +161,7 @@ public class MapService {
 
     /** GM only: the color the map's hatching is drawn in, #rrggbb; none for the colors of the walls it lies along. */
     public BoardEvent setHatchingColor(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
-                                       HatchingColorCommand cmd) {
+                                       @Nullable HatchingColorCommand cmd) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
         String color = cmd == null ? null : cmd.color();
         map.setHatchingColor(color == null ? null : BoardValidation.solidColor(color, "Hatching color"));
@@ -167,7 +169,8 @@ public class MapService {
     }
 
     /** Scales the picture relative to the grid, so it can be lined up with it. The board itself does not change. */
-    public BoardEvent setImageScale(ParticipantPrincipal actor, UUID sessionId, UUID mapId, ImageScaleCommand cmd) {
+    public BoardEvent setImageScale(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                    @Nullable ImageScaleCommand cmd) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
         double scale = cmd == null ? Double.NaN : cmd.scale(); // none is refused as no scale at all
         requireImageScale(scale);
@@ -207,7 +210,8 @@ public class MapService {
     }
 
     /** Sets how strongly the grid lines show, for everybody. */
-    public BoardEvent setGridOpacity(ParticipantPrincipal actor, UUID sessionId, UUID mapId, GridOpacityCommand cmd) {
+    public BoardEvent setGridOpacity(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                     @Nullable GridOpacityCommand cmd) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
         double opacity = cmd == null ? Double.NaN : cmd.opacity(); // none is refused as no opacity at all
         requireGridOpacity(opacity);
@@ -224,14 +228,15 @@ public class MapService {
     }
 
     /** Sets the color of the grid lines, for everybody. */
-    public BoardEvent setGridColor(ParticipantPrincipal actor, UUID sessionId, UUID mapId, GridColorCommand cmd) {
+    public BoardEvent setGridColor(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                   @Nullable GridColorCommand cmd) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
         map.setGridColor(BoardValidation.solidColor(cmd == null ? null : cmd.color(), "Color"));
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
     /** Sets how long a square is on the map (null: as long as the campaign's), for everybody. */
-    public BoardEvent setScale(ParticipantPrincipal actor, UUID sessionId, UUID mapId, MapScaleCommand cmd) {
+    public BoardEvent setScale(ParticipantPrincipal actor, UUID sessionId, UUID mapId, @Nullable MapScaleCommand cmd) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
         SquareScale scale = cmd == null ? null : cmd.scale();
         if (scale != null) {
@@ -256,7 +261,7 @@ public class MapService {
 
     /** Sets the color of the board where the background picture does not cover it, for everybody. */
     public BoardEvent setBackgroundColor(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
-                                         BackgroundColorCommand cmd) {
+                                         @Nullable BackgroundColorCommand cmd) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
         map.setBackgroundColor(BoardValidation.solidColor(cmd == null ? null : cmd.color(), "Color"));
         return BoardEvent.mapUpdated(MapDto.from(map));
@@ -330,7 +335,7 @@ public class MapService {
     }
 
     /** The area as stored, after checking it: at least a square each way, at most a whole board, at a valid place. */
-    static PlacementArea placementArea(AreaDto area) {
+    static @Nullable PlacementArea placementArea(@Nullable AreaDto area) {
         if (area == null) {
             return null;
         }
@@ -363,7 +368,7 @@ public class MapService {
      * it, for the GM to put back (see {@link UndoService#restore}).
      */
     public BoardEvent setImage(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UUID imageId, int width,
-                               int height, UUID undoId) {
+                               int height, @Nullable UUID undoId) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
         access.requireImage(sessionId, imageId);
         requireWorldSize(width, height);

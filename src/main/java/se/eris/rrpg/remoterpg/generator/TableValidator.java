@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.generator;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 import se.eris.rrpg.remoterpg.generator.engine.ResultTemplate;
@@ -42,7 +44,7 @@ public final class TableValidator {
      * @param projectTables the names of the project's tables, which {@code $[name]} may also refer to
      * @param projectForms  the names of the project's forms, which rows may have filled in
      */
-    public static Result validate(TableJson table, Set<String> projectTables, Set<String> projectForms) {
+    public static @NonNull Result validate(TableJson table, Set<String> projectTables, Set<String> projectForms) {
         TableValidator validator = new TableValidator(projectTables, projectForms);
         validator.check(table, table.name() == null ? "" : table.name());
         return new Result(List.copyOf(validator.errors), List.copyOf(validator.warnings));
@@ -147,7 +149,7 @@ public final class TableValidator {
     }
 
     /** A form filled in has a name and how many times; one the project does not have is only warned about. */
-    private void checkForms(Map<String, String> forms, int expressionCount, String where) {
+    private void checkForms(@Nullable Map<String, String> forms, int expressionCount, String where) {
         if (forms == null) {
             return;
         }
@@ -170,7 +172,7 @@ public final class TableValidator {
     }
 
     /** A parameter may be blank (it is left out) but not null, which reading it into a roll cannot take. */
-    private void checkParameters(List<String> parameters, String where) {
+    private void checkParameters(@Nullable List<String> parameters, String where) {
         if (parameters == null) {
             return;
         }
@@ -182,7 +184,7 @@ public final class TableValidator {
     }
 
     /** Each attribute is a list of values, none of them null; the values may use the row's expressions. */
-    private void checkAttributes(Map<String, List<String>> attributes, int expressionCount, String where) {
+    private void checkAttributes(@Nullable Map<String, List<String>> attributes, int expressionCount, String where) {
         if (attributes == null) {
             return;
         }
@@ -282,7 +284,7 @@ public final class TableValidator {
         }
     }
 
-    private void checkRefs(String text, int expressionCount, String where) {
+    private void checkRefs(@Nullable String text, int expressionCount, String where) {
         if (text == null) {
             return;
         }

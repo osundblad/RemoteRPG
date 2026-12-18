@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 
 import java.util.UUID;
@@ -10,7 +11,7 @@ import java.util.UUID;
  */
 public record CampaignStatDto(UUID id, String name, String abbreviation) {
 
-    public static CampaignStatDto from(CampaignStat s) {
+    public static @NonNull CampaignStatDto from(CampaignStat s) {
         return new CampaignStatDto(s.getId(), s.getName(), s.getAbbreviation());
     }
 }

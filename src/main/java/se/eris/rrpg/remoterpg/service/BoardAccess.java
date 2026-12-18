@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.GameMap;
@@ -39,7 +40,7 @@ public class BoardAccess {
     /**
      * The map a participant works on. Players cannot even tell that a map they have not been shown exists.
      */
-    GameMap mapFor(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+    GameMap mapFor(ParticipantPrincipal actor, UUID sessionId, @Nullable UUID mapId) {
         Authorization.requireMember(actor, sessionId);
         GameMap map = mapId == null ? null : maps.findByIdAndSessionId(mapId, sessionId).orElse(null);
         if (map == null || (!actor.isGm() && !map.isRevealed())) {
@@ -108,7 +109,7 @@ public class BoardAccess {
     }
 
     /** Refuses an image id that is not one of the campaign's images; none (null) is fine. */
-    void requireImageOrNone(UUID sessionId, UUID imageId) {
+    void requireImageOrNone(UUID sessionId, @Nullable UUID imageId) {
         if (imageId != null) {
             requireImage(sessionId, imageId);
         }
@@ -122,7 +123,7 @@ public class BoardAccess {
     }
 
     /** Whether the image id is one of the campaign's images (none, null, is not). */
-    boolean hasImage(UUID sessionId, UUID imageId) {
+    boolean hasImage(UUID sessionId, @Nullable UUID imageId) {
         return imageId != null && images.existsByIdAndSessionId(imageId, sessionId);
     }
 
@@ -134,7 +135,7 @@ public class BoardAccess {
     }
 
     /** Returns the owner id after checking it is a player of this session; null means "nobody". */
-    UUID requireOwner(UUID sessionId, UUID ownerId) {
+    @Nullable UUID requireOwner(UUID sessionId, @Nullable UUID ownerId) {
         if (ownerId == null) {
             return null;
         }

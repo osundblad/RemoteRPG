@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -59,7 +60,8 @@ public class DragSnapshots {
     }
 
     /** The token's position under way, relayed from what its drag found; null when the command must check it. */
-    public BoardEvent relayToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId, MoveTokenCommand cmd) {
+    public @Nullable BoardEvent relayToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                           MoveTokenCommand cmd) {
         if (cmd.done() || cmd.tokenId() == null) {
             return null;
         }
@@ -78,7 +80,8 @@ public class DragSnapshots {
      * The object's position under way, relayed from what its drag found; null when the command must check it. A
      * player's drag is still checked against what the players see, from memory.
      */
-    public BoardEvent relayObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId, MoveObjectCommand cmd) {
+    public @Nullable BoardEvent relayObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                            MoveObjectCommand cmd) {
         if (cmd.done() || cmd.objectId() == null) {
             return null;
         }
@@ -93,7 +96,7 @@ public class DragSnapshots {
     }
 
     /** The note's position under way, relayed from what its drag found; null when the command must check it. */
-    public BoardEvent relayNote(ParticipantPrincipal actor, UUID sessionId, UUID mapId, MoveNoteCommand cmd) {
+    public @Nullable BoardEvent relayNote(ParticipantPrincipal actor, UUID sessionId, UUID mapId, MoveNoteCommand cmd) {
         if (cmd.done() || cmd.noteId() == null) {
             return null;
         }
@@ -158,7 +161,7 @@ public class DragSnapshots {
     }
 
     /** What the drag found, when it is this participant's drag of the item on this map and has not paused too long. */
-    private <T> T find(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UUID itemId, Class<T> type) {
+    private <T> @Nullable T find(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UUID itemId, Class<T> type) {
         Key key = new Key(actor.participantId(), itemId);
         Snapshot snapshot = snapshots.get(key);
         long now = clock.getAsLong();
@@ -171,7 +174,7 @@ public class DragSnapshots {
         return type.cast(snapshot.item());
     }
 
-    private void forgetItem(UUID itemId) {
+    private void forgetItem(@Nullable UUID itemId) {
         if (itemId != null) {
             snapshots.keySet().removeIf(key -> key.itemId().equals(itemId));
         }

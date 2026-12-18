@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,7 +55,7 @@ public class CampaignTables {
      * is gone has no name, tables or forms.
      */
     @Transactional(readOnly = true)
-    public List<CampaignTablesProjectDto> projects(ParticipantPrincipal actor, UUID sessionId) {
+    public @NonNull List<CampaignTablesProjectDto> projects(ParticipantPrincipal actor, UUID sessionId) {
         Authorization.requireGm(actor, sessionId);
         return linked(sessionId).stream().map(generator::linkedProject).toList();
     }
@@ -83,7 +85,8 @@ public class CampaignTables {
      * filled in.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public List<CreatureRollDto> rollForms(ParticipantPrincipal actor, UUID sessionId, CreatureRollRequest request) {
+    public List<CreatureRollDto> rollForms(ParticipantPrincipal actor, UUID sessionId,
+                                           @Nullable CreatureRollRequest request) {
         Authorization.requireGm(actor, sessionId);
         List<String> forms = request == null || request.forms() == null ? List.of() : request.forms();
         if (forms.isEmpty() || forms.size() > MAX_ROLLED_FORMS) {
@@ -145,7 +148,7 @@ public class CampaignTables {
      * The tables of the linked projects, to fill in forms with; none when the campaign links to none, or they cannot
      * be read (a project is gone, or a table needs fixing), which {@code unavailable} then says.
      */
-    private LinkedTables linkedTables(List<UUID> linked) {
+    private @NonNull LinkedTables linkedTables(List<UUID> linked) {
         if (linked.isEmpty()) {
             return new LinkedTables(List.of(), "the campaign links to no table project");
         }
@@ -161,7 +164,7 @@ public class CampaignTables {
     private record LinkedTables(List<Table> list, String unavailable) {
 
         /** What a form that rolls the table {@code table}, which is not among them, is told. */
-        String missing(String table) {
+        @NonNull String missing(String table) {
             return unavailable == null ? "No table %s in the campaign's table projects".formatted(table)
                     : "No table %s: %s".formatted(table, unavailable);
         }

@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.domain;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -29,7 +30,7 @@ public class Stroke {
     private boolean playerDrawn;
 
     /** Who drew it; null for strokes drawn before this was recorded, and for imported ones. */
-    private UUID authorParticipantId;
+    private @Nullable UUID authorParticipantId;
 
     private Instant createdAt;
 

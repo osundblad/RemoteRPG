@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.web;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -38,8 +39,8 @@ public class ClockController {
      * the players fill. {@code undo} names the caller's line this takes back, which is struck through.
      */
     @PutMapping("/sessions/{sessionId}/clocks/{clockId}/filled")
-    public ClockFilledDto fill(@PathVariable UUID sessionId, @PathVariable UUID clockId,
-                               @RequestBody FillClockRequest request, ParticipantPrincipal actor) {
+    public @NonNull ClockFilledDto fill(@PathVariable UUID sessionId, @PathVariable UUID clockId,
+                                        @RequestBody FillClockRequest request, ParticipantPrincipal actor) {
         ClockCommands.Filled filled = clocks.fill(actor, sessionId, clockId, request);
         publisher.publish(sessionId, filled.event());
         if (request.undo() != null) {

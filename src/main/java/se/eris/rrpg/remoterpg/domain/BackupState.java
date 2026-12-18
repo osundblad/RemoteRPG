@@ -9,6 +9,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Immutable;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 
@@ -47,7 +48,7 @@ public class BackupState {
     private Instant requestedAt;
 
     /** Whether the backup container has a Google Drive folder to write to; null until it has run. */
-    private Boolean googleDriveAvailable;
+    private @Nullable Boolean googleDriveAvailable;
 
     /** When the backup container last looked in; it does every half minute while it runs. */
     private Instant seenAt;

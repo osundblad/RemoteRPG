@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.fog;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.GridShape;
 import se.eris.rrpg.remoterpg.domain.TokenSize;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -25,7 +27,7 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
     private static final FogContext DISABLED = new FogContext(false, null, null, SeenWalls.none(), "", null,
             GridShape.SQUARES);
 
-    public static FogContext disabled() {
+    public static @NonNull FogContext disabled() {
         return DISABLED;
     }
 
@@ -122,7 +124,7 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
      * line never gives it away; it looks like the wall it lies in, one of the map's {@code walls} (see
      * {@link WallDto#asPlainWallAmong}), so neither does its color, nor the hatching along it.
      */
-    public WallDto playerView(WallDto wall, Collection<WallDto> walls) {
+    public @Nullable WallDto playerView(WallDto wall, Collection<WallDto> walls) {
         if (wall.isOpenable() && (!enabled || centreExplored(wall))) {
             return wall;
         }
@@ -148,7 +150,7 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
         return explored.at(cx, cy) || explored.at(cx + nx, cy + ny) || explored.at(cx - nx, cy - ny);
     }
 
-    public FogDto toDto() {
+    public @Nullable FogDto toDto() {
         if (!enabled) {
             return null;
         }

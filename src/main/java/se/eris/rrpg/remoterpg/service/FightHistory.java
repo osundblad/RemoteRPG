@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.domain.TokenState;
@@ -32,11 +33,11 @@ class FightHistory {
     /** One of a token's states at one moment. */
     record StateSnap(UUID stateId, Integer turnsLeft, UUID turnOf) {
 
-        static StateSnap of(TokenState state) {
+        static @NonNull StateSnap of(TokenState state) {
             return new StateSnap(state.getStateId(), state.getTurnsLeft(), state.getTurnOf());
         }
 
-        TokenState state() {
+        @NonNull TokenState state() {
             return new TokenState(stateId, turnsLeft, turnOf);
         }
     }
@@ -66,7 +67,7 @@ class FightHistory {
     }
 
     /** The last turn change of the map's fight, without taking it. */
-    Optional<Step> last(UUID mapId) {
+    @NonNull Optional<Step> last(UUID mapId) {
         Deque<Step> steps = byMap.get(mapId);
         if (steps == null) {
             return Optional.empty();

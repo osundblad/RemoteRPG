@@ -1,6 +1,8 @@
 package se.eris.rrpg.remoterpg.dice;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
 import se.eris.rrpg.remoterpg.generator.engine.DiceRecord;
 import se.eris.rrpg.remoterpg.generator.engine.DiceTerm;
@@ -94,7 +96,7 @@ public final class DiceNotation {
         }
 
         /** The dice rolled, added ({@code sign} 1) or subtracted (-1). */
-        public static RolledTerm of(int sign, DiceTerm.Rolled rolled) {
+        public static @NonNull RolledTerm of(int sign, DiceTerm.Rolled rolled) {
             return new RolledTerm(sign, rolled.term().count(), rolled.term().sides(), rolled.faces(),
                     sign * rolled.value(), rolled.dropped(), rolled.exploded(), rolled.successes());
         }
@@ -159,7 +161,7 @@ public final class DiceNotation {
     /**
      * @throws IllegalArgumentException with a message for the user when the text is not dice
      */
-    public static DiceNotation parse(String text) {
+    public static @NonNull DiceNotation parse(String text) {
         if (text == null || text.isBlank()) {
             throw new IllegalArgumentException("Enter dice to roll, like 2d6+1");
         }
@@ -186,7 +188,7 @@ public final class DiceNotation {
             this.text = text;
         }
 
-        List<List<Part>> rolls() {
+        @NonNull List<List<Part>> rolls() {
             List<List<Part>> rolls = new ArrayList<>();
             List<Part> parts = new ArrayList<>();
             String label = null;
@@ -221,7 +223,7 @@ public final class DiceNotation {
         }
 
         /** A roll's parts; a test is a roll on its own. */
-        private static List<Part> roll(List<Part> parts) {
+        private static @NonNull List<Part> roll(List<Part> parts) {
             if (parts.size() > 1 && parts.stream().anyMatch(Part::isTest)) {
                 throw new IllegalArgumentException("A test, such as d20 >= 15, cannot be added to other dice");
             }
@@ -232,7 +234,7 @@ public final class DiceNotation {
          * The name of a part starting here, as shown, which is then read: a text in quotes, or a word that is not
          * dice ({@code d20}) or a function ({@code floor(}); null when there is none.
          */
-        private String label() {
+        private @Nullable String label() {
             char c = text.charAt(pos);
             if (c == '"' || c == '\'') {
                 int end = text.indexOf(c, pos + 1);
@@ -259,7 +261,7 @@ public final class DiceNotation {
         }
 
         /** The part starting here: a sum, a test of one, or else a formula. */
-        private Part part(String label) {
+        private @NonNull Part part(String label) {
             int start = pos;
             List<Term> left = sum();
             if (left != null) {
@@ -287,7 +289,7 @@ public final class DiceNotation {
          * Dice and whole numbers joined by {@code +} and {@code -}, the first maybe with a sign too, and the space
          * after them; null when what is here is not only that, such as a formula, which is then read from its start.
          */
-        private List<Term> sum() {
+        private @Nullable List<Term> sum() {
             List<Term> terms = new ArrayList<>();
             while (true) {
                 skipSpace();
@@ -308,7 +310,7 @@ public final class DiceNotation {
         }
 
         /** Dice or a whole number here, or null. */
-        private Term term(int sign) {
+        private @Nullable Term term(int sign) {
             DiceTerm.Read read = DiceTerm.read(text, pos);
             if (read != null) {
                 DiceTerm dice = read.term();
@@ -362,7 +364,7 @@ public final class DiceNotation {
         }
 
         /** The pattern's match that starts right at {@code from} (it may look ahead to the text's end), or null. */
-        private Matcher at(Pattern pattern, int from) {
+        private @Nullable Matcher at(Pattern pattern, int from) {
             Matcher match = pattern.matcher(text).region(from, text.length());
             return match.lookingAt() ? match : null;
         }
@@ -374,7 +376,7 @@ public final class DiceNotation {
      * @throws IllegalArgumentException when a formula cannot be worked out with the dice that came up, such as a
      *                                  division by zero, or the branch it took rolls more dice than the log takes
      */
-    public Result roll(IntUnaryOperator random) {
+    public @NonNull Result roll(IntUnaryOperator random) {
         Dice dice = new Dice(random, sumDice);
         try {
             return new Result(rolls.stream().map(parts -> roll(parts, dice)).toList());
@@ -383,7 +385,7 @@ public final class DiceNotation {
         }
     }
 
-    private static RolledRoll roll(List<Part> parts, Dice dice) {
+    private static @NonNull RolledRoll roll(List<Part> parts, Dice dice) {
         List<RolledPart> rolled = new ArrayList<>();
         int total = 0;
         Boolean success = null;
@@ -425,7 +427,7 @@ public final class DiceNotation {
         return new RolledRoll(List.copyOf(rolled), total, success, text);
     }
 
-    private static List<RolledTerm> sum(List<Term> terms, IntUnaryOperator random) {
+    private static @NonNull List<RolledTerm> sum(List<Term> terms, IntUnaryOperator random) {
         return terms.stream()
                 .map(term -> term.isDice()
                         ? RolledTerm.of(term.sign(), term.dice().roll(random))
@@ -449,7 +451,7 @@ public final class DiceNotation {
     }
 
     /** The value as a whole number, or null when it is not one (2.5, or too large). */
-    private static Integer whole(String value) {
+    private static @Nullable Integer whole(String value) {
         try {
             return Integer.valueOf(value);
         } catch (NumberFormatException e) {
@@ -473,7 +475,7 @@ public final class DiceNotation {
         }
 
         /** The dice for a formula, which keep what it rolls in {@code terms}. */
-        DiceRecord into(List<RolledTerm> terms) {
+        @NonNull DiceRecord into(List<RolledTerm> terms) {
             return new DiceRecord() {
                 @Override
                 public int applyAsInt(int sides) {
@@ -495,11 +497,11 @@ public final class DiceNotation {
         }
     }
 
-    private static IllegalArgumentException sides() {
+    private static @NonNull IllegalArgumentException sides() {
         return new IllegalArgumentException("Dice must have 1 to %d sides".formatted(MAX_SIDES));
     }
 
-    private static IllegalArgumentException tooManyDice() {
+    private static @NonNull IllegalArgumentException tooManyDice() {
         return new IllegalArgumentException("Roll at most %d dice at once".formatted(MAX_DICE));
     }
 

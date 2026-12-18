@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.NonNull;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -32,7 +33,7 @@ public class CombatDeck {
     }
 
     /** A copy that shares nothing with this one. */
-    public CombatDeck copy() {
+    public @NonNull CombatDeck copy() {
         return new CombatDeck(kind, left);
     }
 }

@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.generator.engine.table.range;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -23,7 +25,7 @@ public record IntRange(Integer from, Integer to) {
             throw new IllegalArgumentException("Invalid range: from (%s) is greater than to (%s)".formatted(from, to));
         }
     }
-    public static IntRange parse(String s) {
+    public static @NonNull IntRange parse(String s) {
         if (Objects.equals(s.replaceAll("\\s", ""), "*")) {
             return MATCH_ALL;
         }
@@ -37,19 +39,19 @@ public record IntRange(Integer from, Integer to) {
         Integer to = group2.equals("*") ? null :Integer.valueOf(group2);
         return new IntRange(from, to);
     }
-    public static IntRange from(int from) {
+    public static @NonNull IntRange from(int from) {
         return new IntRange(from, null);
     }
 
-    public static IntRange to(int to) {
+    public static @NonNull IntRange to(int to) {
         return new IntRange(null, to);
     }
 
-    public static IntRange range(int from, int to) {
+    public static @NonNull IntRange range(int from, int to) {
         return new IntRange(from, to);
     }
 
-    public static IntRange single(int single) {
+    public static @NonNull IntRange single(int single) {
         return new IntRange(single, single);
     }
 
@@ -88,7 +90,7 @@ public record IntRange(Integer from, Integer to) {
         }
 
         /** The one kept here that the range overlaps, if any; as they do not overlap each other, there is one. */
-        public Optional<T> overlapping(IntRange range) {
+        public @NonNull Optional<T> overlapping(IntRange range) {
             Integer end = range.to() == null ? Integer.MAX_VALUE : range.to();
             Map.Entry<Integer, T> before = byStart.floorEntry(end);
             return before != null && rangeOf.apply(before.getValue()).overlap(range)
@@ -96,7 +98,7 @@ public record IntRange(Integer from, Integer to) {
         }
 
         /** The one kept here whose range holds the value, if any. */
-        public Optional<T> containing(int value) {
+        public @NonNull Optional<T> containing(int value) {
             Map.Entry<Integer, T> before = byStart.floorEntry(value);
             return before != null && rangeOf.apply(before.getValue()).contains(value)
                     ? Optional.of(before.getValue()) : Optional.empty();

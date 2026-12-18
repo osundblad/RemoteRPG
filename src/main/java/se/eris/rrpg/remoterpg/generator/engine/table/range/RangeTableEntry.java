@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine.table.range;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 import se.eris.rrpg.remoterpg.generator.engine.Expressions;
@@ -19,14 +20,14 @@ public final class RangeTableEntry extends TableEntryBase {
         this.range = range;
     }
 
-    public static RangeTableEntry from(IntRange range, EvaluatableString result, Attributes attributes,
-                                       Set<Parameter> parameters, Expressions expressions, Limits limits,
-                                       Map<String, String> forms) {
+    public static @NonNull RangeTableEntry from(IntRange range, EvaluatableString result, Attributes attributes,
+                                                Set<Parameter> parameters, Expressions expressions, Limits limits,
+                                                Map<String, String> forms) {
         return new RangeTableEntry(range, result, parameters, attributes, expressions, limits, forms);
     }
 
     /** A row with only a range and a result. */
-    public static RangeTableEntry from(IntRange range, EvaluatableString result) {
+    public static @NonNull RangeTableEntry from(IntRange range, EvaluatableString result) {
         return new RangeTableEntry(range, result, Set.of(), Attributes.empty(), Expressions.empty(), Limits.empty(),
                 Map.of());
     }
@@ -40,7 +41,7 @@ public final class RangeTableEntry extends TableEntryBase {
     }
 
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         return "RangeTableEntry{" +
                 "range=" + range +
                 ", parameters=" + parameters +

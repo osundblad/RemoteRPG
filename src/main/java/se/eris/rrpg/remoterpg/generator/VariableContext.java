@@ -1,5 +1,8 @@
 package se.eris.rrpg.remoterpg.generator;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -13,7 +16,7 @@ public class VariableContext {
     Map<String, Object> variables = HashMap.newHashMap(100);
     private final VariableContext parent;
 
-    public static VariableContext newInstance() {
+    public static @NonNull VariableContext newInstance() {
         return new VariableContext(null);
     }
 
@@ -26,11 +29,11 @@ public class VariableContext {
     }
 
     /** A scope of its own that reads this context's variables too. */
-    public VariableContext child() {
+    public @NonNull VariableContext child() {
         return new VariableContext(this);
     }
 
-    public void put(String variable, Object value) {
+    public void put(@Nullable String variable, Object value) {
         if (variable != null) {
             variables.put(variable, value);
         }
@@ -57,7 +60,7 @@ public class VariableContext {
     }
 
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         return parent == null ? variables.keySet().toString() : variables.keySet() + " < " + parent;
     }
 }

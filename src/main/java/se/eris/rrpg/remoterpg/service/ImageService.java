@@ -1,6 +1,8 @@
 package se.eris.rrpg.remoterpg.service;
 
 import jakarta.persistence.EntityManager;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -121,7 +123,7 @@ public class ImageService {
 
     /** {@link #store}, as the campaign's picture of a floor texture that comes with the app ({@code builtin}). */
     private UUID store(ParticipantPrincipal actor, UUID sessionId, MultipartFile file, ImageType type,
-                       String builtin) {
+                       @Nullable String builtin) {
         // Players may upload too, so they can set a picture on their own token.
         Authorization.requireMember(actor, sessionId);
         Upload upload = actor.isGm() ? readImage(file, Long.MAX_VALUE, null)
@@ -148,7 +150,7 @@ public class ImageService {
      * Reads an uploaded picture, refusing it when it is empty, larger than {@code maxBytes} (with the message
      * {@code tooLarge}), not a PNG, JPEG, GIF or WebP picture, or wider or higher than {@link #MAX_SIDE}.
      */
-    static Upload readImage(MultipartFile file, long maxBytes, String tooLarge) {
+    static @NonNull Upload readImage(MultipartFile file, long maxBytes, String tooLarge) {
         if (file == null || file.isEmpty()) {
             throw Errors.badRequest("Empty file");
         }
@@ -188,7 +190,7 @@ public class ImageService {
      * caller has checked that the campaign is theirs to change. One the campaign has already (the same bytes and name,
      * as {@link #save} finds it) is counted as such, not added again.
      */
-    public ImageImportResult importLibrary(UUID sessionId, InputStream in, ImageType type) {
+    public @NonNull ImageImportResult importLibrary(UUID sessionId, InputStream in, ImageType type) {
         sessions.require(sessionId);
         List<ImageDto> stored = new ArrayList<>();
         int[] existing = {0};
@@ -317,7 +319,7 @@ public class ImageService {
      * The width and height a picture's header gives, without decoding it (WebP's read by {@link WebpHeader}, as Java
      * has no reader for it); null when it cannot be read.
      */
-    public static int[] dimensions(byte[] data) {
+    public static int @Nullable [] dimensions(byte[] data) {
         try {
             int[] size = ImageReaders.read(data, reader -> new int[]{reader.getWidth(0), reader.getHeight(0)});
             return size != null ? size : WebpHeader.dimensions(data);
@@ -337,7 +339,7 @@ public class ImageService {
      * accent), and left out when what is left of it names nothing. Every part loses NUL, which the database cannot
      * store, and the blanks and control characters at its ends.
      */
-    static String folder(String path) {
+    static @NonNull String folder(@Nullable String path) {
         if (path == null) {
             return "";
         }
@@ -371,7 +373,7 @@ public class ImageService {
      * The first {@code length} characters of {@code text}, which is longer, or fewer, so that the cut falls between
      * characters as they are seen: never inside an emoji, a flag or a letter with its accent.
      */
-    private static String cut(String text, int length) {
+    private static @NonNull String cut(String text, int length) {
         if (length <= 0) {
             return "";
         }
@@ -390,7 +392,7 @@ public class ImageService {
 
     /** The bytes of any campaign's image, for the admin page: the caller has checked who may see them. */
     @Transactional(readOnly = true)
-    public byte[] bytesForAdmin(UUID sessionId, UUID imageId) {
+    public byte @NonNull [] bytesForAdmin(UUID sessionId, UUID imageId) {
         return imageData.bytesOf(imageId, sessionId).orElseThrow(() -> Errors.notFound("Image not found"));
     }
 
@@ -402,7 +404,7 @@ public class ImageService {
     }
 
     /** Renames an image, for the admin page: the caller has checked who may. */
-    public ImageDto rename(UUID sessionId, UUID imageId, String name) {
+    public ImageDto rename(UUID sessionId, UUID imageId, @Nullable String name) {
         String named = name == null ? "" : trimmed(name);
         if (named.isEmpty()) {
             throw Errors.badRequest("The image name cannot be empty");
@@ -452,7 +454,7 @@ public class ImageService {
      * who may), as {@link #delete} does one; keeps the others, those something shows by now and the textures that come
      * with the app, rather than refusing them all. A picture the campaign does not have counts as deleted.
      */
-    public ImagesDeleted deleteAllUnused(UUID sessionId, Collection<UUID> imageIds) {
+    public @NonNull ImagesDeleted deleteAllUnused(UUID sessionId, Collection<UUID> imageIds) {
         sessions.require(sessionId);
         Set<UUID> used = references.all(sessionId).keySet();
         List<UUID> deleted = new ArrayList<>();
@@ -496,7 +498,7 @@ public class ImageService {
      * the app's own textures, or else the oldest; everything that showed the others (and things deleted lately that
      * did, when undone) shows it from then on, and the others go. Their bytes stay, as the one kept shows them.
      */
-    public MergedImages mergeDuplicates(UUID sessionId) {
+    public @NonNull MergedImages mergeDuplicates(UUID sessionId) {
         sessions.require(sessionId);
         Map<UUID, UUID> replaced = new HashMap<>();
         List<StoredImage> merged = new ArrayList<>();
@@ -524,7 +526,7 @@ public class ImageService {
     }
 
     /** The filename without its extension, trimmed to the stored length; a blank or missing name becomes "image". */
-    static String nameFromFilename(String filename) {
+    static String nameFromFilename(@Nullable String filename) {
         if (filename == null || filename.isBlank()) {
             return "image";
         }
@@ -542,7 +544,7 @@ public class ImageService {
      * A picture's name as the database can keep it: without NUL, without blanks or control characters at its ends, and
      * at most the stored length, cut between characters as they are seen; empty when nothing is left.
      */
-    static String pictureName(String name) {
+    static String pictureName(@Nullable String name) {
         String named = name == null ? "" : trimmed(name);
         return named.length() > MAX_NAME_LENGTH ? trimmed(cut(named, MAX_NAME_LENGTH)) : named;
     }
@@ -552,7 +554,7 @@ public class ImageService {
      * blanks {@link String#strip} takes, the other space separators (such as the no-break space) and the C0 and C1
      * control characters with DEL.
      */
-    private static String trimmed(String text) {
+    private static @NonNull String trimmed(String text) {
         String kept = text.replace("\0", "");
         int start = 0;
         int end = kept.length();
@@ -571,7 +573,7 @@ public class ImageService {
 
     /** The bytes of an image the actor may see. */
     @Transactional(readOnly = true)
-    public byte[] bytes(ParticipantPrincipal actor, UUID sessionId, UUID imageId) {
+    public byte @NonNull [] bytes(ParticipantPrincipal actor, UUID sessionId, UUID imageId) {
         requireVisible(actor, sessionId, imageId);
         return imageData.bytesOf(imageId, sessionId).orElseThrow(() -> Errors.notFound("Image not found"));
     }
@@ -581,14 +583,14 @@ public class ImageService {
      * serving a small copy that is cached already.
      */
     @Transactional(readOnly = true)
-    public String contentType(ParticipantPrincipal actor, UUID sessionId, UUID imageId) {
+    public @NonNull String contentType(ParticipantPrincipal actor, UUID sessionId, UUID imageId) {
         requireVisible(actor, sessionId, imageId);
         return images.contentTypeOf(imageId, sessionId).orElseThrow(() -> Errors.notFound("Image not found"));
     }
 
     /** As {@link #contentType}, for the admin page: the caller has checked who may see it. */
     @Transactional(readOnly = true)
-    public String contentTypeForAdmin(UUID sessionId, UUID imageId) {
+    public @NonNull String contentTypeForAdmin(UUID sessionId, UUID imageId) {
         return images.contentTypeOf(imageId, sessionId).orElseThrow(() -> Errors.notFound("Image not found"));
     }
 
@@ -604,7 +606,7 @@ public class ImageService {
     }
 
     /** Trusts the file contents rather than the client supplied content type. */
-    static String detectContentType(byte[] d) {
+    static @Nullable String detectContentType(byte[] d) {
         if (d.length >= 8 && (d[0] & 0xFF) == 0x89 && d[1] == 'P' && d[2] == 'N' && d[3] == 'G') {
             return "image/png";
         }

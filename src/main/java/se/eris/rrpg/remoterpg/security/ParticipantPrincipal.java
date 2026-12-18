@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.security;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.Role;
 
 import java.io.Serializable;
@@ -19,7 +20,7 @@ public record ParticipantPrincipal(UUID participantId, UUID sessionId, Role role
     }
 
     @Override
-    public String getName() {
+    public @NonNull String getName() {
         return participantId.toString();
     }
 

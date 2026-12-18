@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.domain;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -93,7 +95,7 @@ public final class GridPlacement {
     }
 
     /** The places a piece of {@code size} may go within {@link #RINGS} rings of {@code landing}. */
-    private static List<BoardPoint> places(GridShape shape, TokenSnap snap, BoardPoint landing, double size) {
+    private static @NonNull List<BoardPoint> places(GridShape shape, TokenSnap snap, BoardPoint landing, double size) {
         Set<BoardPoint> places = new HashSet<>();
         if (shape.hexes()) {
             boolean corners = TokenSize.across(size) % 2 == 0;
@@ -117,7 +119,7 @@ public final class GridPlacement {
     }
 
     /** A corner, rounded so the same corner of neighbouring hexes is one place. */
-    private static BoardPoint rounded(BoardPoint point) {
+    private static @NonNull BoardPoint rounded(BoardPoint point) {
         return new BoardPoint(Math.round(point.x() * 1000) / 1000.0, Math.round(point.y() * 1000) / 1000.0);
     }
 

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -23,7 +24,7 @@ public class SiteNotice {
     /** The connections come with auto-commit off (see application.yaml): a change is written in a transaction. */
     private final TransactionTemplate transaction;
     /** The text as last read or written; null until first asked for. */
-    private volatile String text;
+    private volatile @Nullable String text;
 
     public SiteNotice(JdbcTemplate jdbc, PlatformTransactionManager transactions) {
         this.jdbc = jdbc;
@@ -31,7 +32,7 @@ public class SiteNotice {
     }
 
     /** The notice; null when there is none. */
-    public String current() {
+    public @Nullable String current() {
         String known = text;
         if (known == null) {
             known = jdbc.queryForObject("select text from site_notice where id = 1", String.class);
@@ -44,7 +45,7 @@ public class SiteNotice {
      * Puts up the notice, trimmed, or takes it down (blank or null). 400 when it is longer than
      * {@value #MAX_LENGTH} characters. Returns it as {@link #current} will.
      */
-    public synchronized String set(String notice) {
+    public synchronized String set(@Nullable String notice) {
         String trimmed = notice == null ? "" : notice.strip();
         if (trimmed.length() > MAX_LENGTH) {
             throw Errors.badRequest("A notice is at most " + MAX_LENGTH + " characters");

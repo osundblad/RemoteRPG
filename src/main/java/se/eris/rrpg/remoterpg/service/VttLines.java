@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.fog.Segment;
 
 import java.util.ArrayDeque;
@@ -49,8 +50,8 @@ final class VttLines {
         return lines;
     }
 
-    private static double[] line(End start, int first, List<Segment> segments, Map<End, List<Integer>> meeting,
-                                 Set<Integer> used) {
+    private static double @NonNull [] line(End start, int first, List<Segment> segments,
+                                           Map<End, List<Integer>> meeting, Set<Integer> used) {
         Deque<End> points = new ArrayDeque<>(List.of(start));
         Integer next = first;
         while (next != null) {

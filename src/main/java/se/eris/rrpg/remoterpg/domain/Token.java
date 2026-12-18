@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.domain;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -32,7 +33,7 @@ public class Token {
      * null otherwise, when {@code TokenCache} gives its character's. Never saved with the token: it is the character's,
      * kept on its {@link CharacterSheet}.
      */
-    private String description;
+    private @Nullable String description;
 
     private double x;
 
@@ -63,7 +64,7 @@ public class Token {
     private int darkSight;
 
     /** The light it carries; null for none. */
-    private Light light;
+    private @Nullable Light light;
 
     /** Whether the players may know about this token. NPCs start hidden until the GM reveals them; PCs are always known. */
     private boolean revealed;

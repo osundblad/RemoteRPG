@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -27,7 +29,7 @@ public class CampaignLoader {
     }
 
     /** The campaign as stored; null when there is no such campaign. */
-    public CampaignRows load(UUID campaignId) {
+    public @Nullable CampaignRows load(UUID campaignId) {
         Map<Kind<?>, List<Stored>> loaded = new LinkedHashMap<>();
         for (Kind<?> kind : Kinds.ALL) {
             List<? extends Record> rows = rows(kind.table(), "t", filter(kind, "t"), campaignId);
@@ -57,7 +59,7 @@ public class CampaignLoader {
     }
 
     /** The condition on a kind's table (as {@code alias}) that picks the campaign's rows. */
-    private static String filter(Kind<?> kind, String alias) {
+    private static @NonNull String filter(Kind<?> kind, String alias) {
         if (kind.campaignColumn() != null) {
             return alias + "." + kind.campaignColumn() + " = ?";
         }
@@ -75,7 +77,7 @@ public class CampaignLoader {
     }
 
     private <R extends Record> List<R> rows(RowTable<R> table, String alias, String where, UUID campaignId,
-                                            String join) {
+                                            @Nullable String join) {
         String sql = "select " + table.selectList(alias) + " from " + table.name() + " " + alias
                 + (join != null ? join : " where " + where);
         return jdbc.query(sql, (rs, _) -> table.read(rs), campaignId);

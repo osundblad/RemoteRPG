@@ -7,6 +7,7 @@ import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
+import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -124,7 +125,7 @@ public class RequestBodyLimit extends OncePerRequestFilter {
     }
 
     /** The size in megabytes, or in kilobytes when less than one. */
-    private static String size(long bytes) {
+    private static @NonNull String size(long bytes) {
         DataSize size = DataSize.ofBytes(bytes);
         return size.toMegabytes() > 0 ? size.toMegabytes() + " MB" : size.toKilobytes() + " KB";
     }
@@ -153,7 +154,7 @@ public class RequestBodyLimit extends OncePerRequestFilter {
         return known;
     }
 
-    private static Upload upload(RequestMappingInfo info) {
+    private static @NonNull Upload upload(RequestMappingInfo info) {
         if (info.getPathPatternsCondition() == null) {
             throw new IllegalStateException("An upload's route is not mapped with path patterns: " + info);
         }

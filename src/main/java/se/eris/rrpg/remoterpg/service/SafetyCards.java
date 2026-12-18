@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -74,7 +75,7 @@ public class SafetyCards {
      * played the same card within {@link #AGAIN_AFTER_MS}.
      */
     @Transactional(readOnly = true)
-    public Optional<BoardEvent> play(ParticipantPrincipal actor, UUID sessionId, SafetyCardKind kind) {
+    public @NonNull Optional<BoardEvent> play(ParticipantPrincipal actor, UUID sessionId, SafetyCardKind kind) {
         Authorization.requireMember(actor, sessionId);
         if (kind == null) {
             throw Errors.badRequest("Which card?");
@@ -110,7 +111,7 @@ public class SafetyCards {
     }
 
     /** A GM got the card: it goes for every GM, and the players are told. Nothing when it was already got. */
-    public Optional<BoardEvent> got(ParticipantPrincipal actor, UUID sessionId, UUID cardId) {
+    public @NonNull Optional<BoardEvent> got(ParticipantPrincipal actor, UUID sessionId, UUID cardId) {
         Authorization.requireGm(actor, sessionId);
         Map<SafetyCardKind, Open> cards = open.get(sessionId);
         if (cards == null) {
@@ -134,7 +135,7 @@ public class SafetyCards {
      * The open cards for the board loaded, the one played first first: a GM gets every one no GM got yet, a player
      * those played within {@link #PLAYERS_SEE_MS}.
      */
-    public List<SafetyCardDto> visibleTo(ParticipantPrincipal actor, UUID sessionId) {
+    public @NonNull List<SafetyCardDto> visibleTo(ParticipantPrincipal actor, UUID sessionId) {
         Map<SafetyCardKind, Open> cards = open.get(sessionId);
         if (cards == null) {
             return List.of();

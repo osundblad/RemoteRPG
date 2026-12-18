@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -86,7 +87,7 @@ public class TimeKeeper {
     public record Moved(UUID id, long from, long to, boolean hidden, List<BoardEvent> events) {
 
         /** Its line in the Dice log: "Time: Day 3 · 22:00 → Day 4 · 06:00", and why in brackets (null: no why). */
-        public String line(String why) {
+        public String line(@Nullable String why) {
             String line = "Time: " + GameTime.text(from) + " → " + GameTime.text(to);
             return why == null ? line : line + " (" + why + ")";
         }
@@ -154,7 +155,7 @@ public class TimeKeeper {
      *                                                                or neither or both of seconds and a time; 409 while
      *                                                                the campaign does not keep its time
      */
-    public Moved move(ParticipantPrincipal actor, UUID sessionId, TimeMove move) {
+    public @Nullable Moved move(ParticipantPrincipal actor, UUID sessionId, TimeMove move) {
         Authorization.requireGm(actor, sessionId);
         if (move == null || (move.seconds() == null) == (move.to() == null)) {
             throw Errors.badRequest("Say how much to move the time, or to when");
@@ -210,7 +211,7 @@ public class TimeKeeper {
      * Moves the time by some seconds, putting out the lights whose time comes; {@code undoable} keeps the move to be
      * taken back. Null while the campaign does not keep its time, or for no move at all.
      */
-    Moved pass(UUID sessionId, long seconds, boolean undoable) {
+    @Nullable Moved pass(UUID sessionId, long seconds, boolean undoable) {
         GameSession session = sessions.require(sessionId);
         GameTime time = session.getTime();
         if (!time.running() || seconds == 0) {
@@ -234,7 +235,7 @@ public class TimeKeeper {
      * Takes back a move kept to be taken back, without asking who asks (a rest's own undo has asked): the events, or
      * null when the move is not kept (any more).
      */
-    List<BoardEvent> takeBack(UUID sessionId, UUID id) {
+    @Nullable List<BoardEvent> takeBack(UUID sessionId, UUID id) {
         Move move = take(sessionId, id);
         if (move == null) {
             return null;
@@ -291,7 +292,7 @@ public class TimeKeeper {
      * what it has left (a new one when it had nothing left, or burns for a new length); not lit, it keeps what it has
      * left. While the time is not kept ({@code now} null) a light that is lit does not burn down.
      */
-    static Light burning(Light before, Light sent, boolean gm, Long now) {
+    static @Nullable Light burning(@Nullable Light before, @Nullable Light sent, boolean gm, @Nullable Long now) {
         if (sent == null) {
             return null;
         }
@@ -313,13 +314,13 @@ public class TimeKeeper {
     }
 
     /** A new light in place of the old: lit, burning for as long as it burns from new. */
-    static Light relit(Light light, Long now) {
+    static Light relit(Light light, @Nullable Long now) {
         boolean burns = light.burnsFor() != null && now != null;
         return light.withLit(true).withOutAt(burns ? now + light.burnsFor() : null).withLeft(null);
     }
 
     /** How long a light has left to burn at {@code now}, in seconds; null for as long as a new one. */
-    static Long left(Light light, Long now) {
+    static @Nullable Long left(@Nullable Light light, @Nullable Long now) {
         if (light == null || light.burnsFor() == null) {
             return null;
         }
@@ -380,7 +381,7 @@ public class TimeKeeper {
     }
 
     /** The move with this id, no longer kept; null when there is none, or it is too old. */
-    private Move take(UUID sessionId, UUID id) {
+    private @Nullable Move take(UUID sessionId, @Nullable UUID id) {
         Deque<Move> kept = moves.get(sessionId);
         if (kept == null || id == null) {
             return null;

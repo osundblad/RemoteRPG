@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
@@ -83,7 +84,7 @@ public class CampaignStates {
     }
 
     @Transactional(readOnly = true)
-    public List<CampaignStateDto> list(UUID sessionId) {
+    public @NonNull List<CampaignStateDto> list(UUID sessionId) {
         return states.findBySessionIdOrderBySortOrder(sessionId).stream().map(CampaignStateDto::from).toList();
     }
 

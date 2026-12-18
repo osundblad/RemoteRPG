@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * The width and height of a WebP picture, read from its header: Java has no reader for WebP, and the server never
  * decodes one, but its size is in the first thirty bytes. A WebP file is a RIFF file whose first chunk says which
@@ -15,7 +17,7 @@ final class WebpHeader {
     }
 
     /** The picture's width and height, or null when the bytes are not a WebP picture whose size can be read. */
-    static int[] dimensions(byte[] data) {
+    static int @Nullable [] dimensions(byte[] data) {
         if (data.length < HEADER_LENGTH || !tag(data, 0, "RIFF") || !tag(data, 8, "WEBP")) {
             return null;
         }

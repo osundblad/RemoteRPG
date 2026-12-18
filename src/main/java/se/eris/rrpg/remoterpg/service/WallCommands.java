@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.Wall;
@@ -126,7 +128,7 @@ public class WallCommands {
         return events;
     }
 
-    private void requireWallKindAndColor(WallKind kind, String color) {
+    private void requireWallKindAndColor(WallKind kind, @Nullable String color) {
         if (kind == null) {
             throw Errors.badRequest("Wall kind is required");
         }
@@ -140,7 +142,7 @@ public class WallCommands {
      * doors, which look alike).
      */
     private Wall newWall(UUID sessionId, UUID mapId, double x1, double y1, double x2, double y2, WallKind kind,
-                         String color, WallThickness thickness, WallCap cap) {
+                         @Nullable String color, @Nullable WallThickness thickness, @Nullable WallCap cap) {
         Wall wall = new Wall(sessionId, mapId, round(x1), round(y1), round(x2), round(y2), kind);
         wall.setColor(color == null ? null : color.toLowerCase(Locale.ROOT));
         wall.setThickness(thickness == null ? WallThickness.THIN : thickness);
@@ -275,7 +277,7 @@ public class WallCommands {
     }
 
     /** The walls listed, each once, at least one and at most {@code MAX_WALLS_PER_COMMAND}; all on the map. */
-    private List<Wall> listedWalls(UUID mapId, List<UUID> ids) {
+    private @NonNull List<Wall> listedWalls(UUID mapId, List<UUID> ids) {
         if (ids == null || ids.isEmpty()) {
             throw Errors.badRequest("Walls are required");
         }
@@ -386,12 +388,12 @@ public class WallCommands {
         }
     }
 
-    private static List<double[]> spansOf(EraseWallPartsCommand.Part part) {
+    private static @NonNull List<double[]> spansOf(EraseWallPartsCommand.Part part) {
         return part.spans().stream().map(span -> new double[]{span.from(), span.to()}).toList();
     }
 
     /** Puts the pieces left of a wall in its place. */
-    private List<BoardEvent> replace(Wall wall, List<Segment> pieces, UndoStash.Deleted undoable) {
+    private List<BoardEvent> replace(Wall wall, List<Segment> pieces, UndoStash.@Nullable Deleted undoable) {
         List<BoardEvent> events = new ArrayList<>();
         walls.delete(wall);
         if (undoable != null) {
@@ -419,7 +421,7 @@ public class WallCommands {
     }
 
     /** A new wall with the id the client made for it, so it can remove it again to undo building it. */
-    private Wall withId(Wall wall, UUID id) {
+    private Wall withId(Wall wall, @Nullable UUID id) {
         requireNewId(walls, id, "A wall with that id exists");
         if (id != null) {
             wall.setId(id);

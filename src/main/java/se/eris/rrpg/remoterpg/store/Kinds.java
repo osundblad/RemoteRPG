@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.CampaignCreature;
 import se.eris.rrpg.remoterpg.domain.CampaignGear;
 import se.eris.rrpg.remoterpg.domain.CampaignSkill;
@@ -579,11 +581,11 @@ public final class Kinds {
         throw new IllegalArgumentException("Not a kind of the play state: " + type);
     }
 
-    static Instant micros(Instant instant) {
+    static @Nullable Instant micros(@Nullable Instant instant) {
         return instant == null ? null : instant.truncatedTo(ChronoUnit.MICROS);
     }
 
-    private static String name(Enum<?> value) {
+    private static @Nullable String name(@Nullable Enum<?> value) {
         return value == null ? null : value.name();
     }
 
@@ -591,7 +593,7 @@ public final class Kinds {
      * A part of a thing kept in columns of its own (an area's x, a box's width), as its column holds it: null when
      * there is no such thing (the map uses the default area, the box is not placed in the figure).
      */
-    private static <T, V> V part(T whole, Function<T, V> part) {
+    private static <T, V> @Nullable V part(@Nullable T whole, Function<T, V> part) {
         return whole == null ? null : part.apply(whole);
     }
 
@@ -601,19 +603,20 @@ public final class Kinds {
     }
 
     /** The thing of its four columns; null when any of them is null, as {@link #part} writes no thing. */
-    private static <V, T> T whole(V x, V y, V width, V height, Four<V, T> thing) {
+    private static <V, T> @Nullable T whole(@Nullable V x, @Nullable V y, @Nullable V width, @Nullable V height,
+                                            Four<V, T> thing) {
         return x == null || y == null || width == null || height == null ? null : thing.of(x, y, width, height);
     }
 
-    private static byte[] copy(byte[] bytes) {
+    private static byte @Nullable [] copy(byte @Nullable [] bytes) {
         return bytes == null ? null : bytes.clone();
     }
 
-    private static <T, R> List<R> map(List<T> list, Function<T, R> mapping) {
+    private static <T, R> @NonNull List<R> map(@Nullable List<T> list, Function<T, R> mapping) {
         return list == null ? List.of() : list.stream().map(mapping).toList();
     }
 
-    private static <T> List<T> sorted(List<T> list, java.util.function.ToIntFunction<T> order) {
+    private static <T> @NonNull List<T> sorted(List<T> list, java.util.function.ToIntFunction<T> order) {
         return list.stream().sorted(java.util.Comparator.comparingInt(order)).toList();
     }
 
@@ -621,7 +624,7 @@ public final class Kinds {
         R apply(T item, int index);
     }
 
-    private static <T, R> List<R> indexed(List<T> list, Indexed<T, R> mapping) {
+    private static <T, R> @NonNull List<R> indexed(@Nullable List<T> list, Indexed<T, R> mapping) {
         return list == null ? List.of()
                 : IntStream.range(0, list.size()).mapToObj(i -> mapping.apply(list.get(i), i)).toList();
     }

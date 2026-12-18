@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import tools.jackson.core.json.JsonReadFeature;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -19,7 +20,7 @@ final class Json5 {
     }
 
     /** {@code mapper}, also reading JSON5. */
-    static JsonMapper reader(JsonMapper mapper) {
+    static @NonNull JsonMapper reader(JsonMapper mapper) {
         return mapper.rebuild()
                 .enable(JsonReadFeature.ALLOW_JAVA_COMMENTS,
                         JsonReadFeature.ALLOW_TRAILING_COMMA,

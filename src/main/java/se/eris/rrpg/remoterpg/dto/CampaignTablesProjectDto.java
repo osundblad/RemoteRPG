@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.List;
 import java.util.UUID;
 
@@ -11,7 +13,7 @@ import java.util.UUID;
 public record CampaignTablesProjectDto(UUID id, String name, List<String> tables, List<Form> forms) {
 
     /** The project as listed once it is gone. */
-    public static CampaignTablesProjectDto gone(UUID id) {
+    public static @NonNull CampaignTablesProjectDto gone(UUID id) {
         return new CampaignTablesProjectDto(id, null, List.of(), List.of());
     }
 

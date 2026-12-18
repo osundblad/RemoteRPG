@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.jspecify.annotations.NonNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -165,7 +166,8 @@ public class SessionController {
      * changes too, and its players see it at once.
      */
     @PutMapping("/me/display-name")
-    public Map<String, String> setDisplayName(@Valid @RequestBody DisplayNameRequest body, HttpServletRequest request) {
+    public @NonNull Map<String, String> setDisplayName(@Valid @RequestBody DisplayNameRequest body,
+                                                       HttpServletRequest request) {
         AppUser me = users.currentUser(request)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in first"));
         // Their own name: no role is needed for that, only for renaming someone else

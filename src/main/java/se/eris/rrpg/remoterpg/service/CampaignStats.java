@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
@@ -81,13 +83,13 @@ public class CampaignStats {
     }
 
     @Transactional(readOnly = true)
-    public List<CampaignStatDto> list(UUID sessionId) {
+    public @NonNull List<CampaignStatDto> list(UUID sessionId) {
         return stats.findBySessionIdOrderBySortOrder(sessionId).stream().map(CampaignStatDto::from).toList();
     }
 
     /** GM: the stats with how many sheets have a value for each. */
     @Transactional(readOnly = true)
-    public CampaignStatsDto withCounts(ParticipantPrincipal actor, UUID sessionId) {
+    public @NonNull CampaignStatsDto withCounts(ParticipantPrincipal actor, UUID sessionId) {
         Authorization.requireGm(actor, sessionId);
         return new CampaignStatsDto(list(sessionId), sheets.countStatValues(sessionId));
     }
@@ -174,7 +176,7 @@ public class CampaignStats {
      * most {@link #MAX_TABLES_PROJECTS}, each listed once, each one the campaign already has or one {@code owner} can
      * read). Null when there are no projects, so no table may be rolled.
      */
-    private Set<String> tableNames(List<UUID> tablesProjects, List<UUID> linked, String owner) {
+    private @Nullable Set<String> tableNames(List<UUID> tablesProjects, List<UUID> linked, String owner) {
         if (tablesProjects.size() > MAX_TABLES_PROJECTS) {
             throw Errors.badRequest("Derived values can roll on the tables of at most %d projects"
                     .formatted(MAX_TABLES_PROJECTS));

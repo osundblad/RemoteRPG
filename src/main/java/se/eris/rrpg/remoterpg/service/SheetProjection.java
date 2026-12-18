@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
@@ -65,7 +67,8 @@ public class SheetProjection {
      * The events of a changed sheet: as the GM and the controlling players see it, and its tokens with the wounds,
      * weapons and (when {@code described}, as it changed) description it gives them, saved.
      */
-    CharacterSheets.Change change(SheetCampaign campaign, UUID characterId, CharacterSheet sheet, boolean described) {
+    CharacterSheets.@NonNull Change change(SheetCampaign campaign, UUID characterId, CharacterSheet sheet,
+                                           boolean described) {
         UUID sessionId = campaign.session().getId();
         // Worked out once, for the weapons on the tokens and both views of the sheet.
         List<CharacterSheetDto.Value> values = derivedValues(campaign, sheet);
@@ -119,7 +122,7 @@ public class SheetProjection {
      *
      * @param weapons null to keep the token's weapons (see {@link #tokenWeapons})
      */
-    BoardEvent setWounds(Token token, List<TokenWound> wounds, List<TokenWeapon> weapons) {
+    @Nullable BoardEvent setWounds(Token token, List<TokenWound> wounds, @Nullable List<TokenWeapon> weapons) {
         List<TokenWeapon> put = weapons == null ? List.copyOf(token.getWeapons()) : weapons;
         if (token.getWounds().equals(wounds) && token.getWeapons().equals(put)) {
             return null;
@@ -155,8 +158,8 @@ public class SheetProjection {
      * values are asked of {@code derived} only when a weapon refers to one. With {@code forTokens}, null as
      * {@link #tokenWeapons} gives it.
      */
-    private static List<TokenWeapon> weapons(CharacterSheet sheet, Supplier<List<CharacterSheetDto.Value>> derived,
-                                             boolean forTokens) {
+    private static List<TokenWeapon> weapons(@Nullable CharacterSheet sheet,
+                                             Supplier<List<CharacterSheetDto.Value>> derived, boolean forTokens) {
         if (sheet == null) {
             return List.of();
         }
@@ -184,7 +187,7 @@ public class SheetProjection {
     }
 
     /** The hurt locations (and Total HP) of a sheet, in its table's order; none while HP are not tracked. */
-    static List<TokenWound> wounds(SheetCampaign campaign, CharacterSheet sheet) {
+    static List<TokenWound> wounds(SheetCampaign campaign, @Nullable CharacterSheet sheet) {
         List<TokenWound> wounds = new ArrayList<>();
         CampaignRules rules = campaign.rules();
         if (sheet == null || !rules.hitPointsEnabled()) {
@@ -213,7 +216,7 @@ public class SheetProjection {
         return dto(campaign, characterId, tokenIds(characterTokens), sheet, gm, isPc(characterTokens));
     }
 
-    private static List<UUID> tokenIds(List<Token> characterTokens) {
+    private static @NonNull List<UUID> tokenIds(List<Token> characterTokens) {
         return characterTokens.stream().map(Token::getId).toList();
     }
 
@@ -221,7 +224,7 @@ public class SheetProjection {
      * The sheet of a character with these tokens as the GM ({@code gm}) or a player sees it: only the GM gets the held
      * experience. A PC ({@code pc}) has the resources for PCs too.
      */
-    CharacterSheetDto dto(SheetCampaign campaign, UUID characterId, List<UUID> tokenIds, CharacterSheet sheet,
+    CharacterSheetDto dto(SheetCampaign campaign, UUID characterId, List<UUID> tokenIds, @Nullable CharacterSheet sheet,
                           boolean gm, boolean pc) {
         return dto(campaign, characterId, tokenIds, sheet, gm,
                 sheet == null ? List.of() : derivedValues(campaign, sheet), pc);

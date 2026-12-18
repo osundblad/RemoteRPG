@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.domain;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.dto.CreatureSource;
 
 import java.util.UUID;
@@ -31,7 +32,7 @@ public class CampaignCreature {
     private String form = "";
 
     /** The description of the NPCs added from it; null: the one each filled-in form gives. */
-    private String description;
+    private @Nullable String description;
 
     /** How many squares across its tokens are (see {@link TokenSize}). */
     private double size = TokenSize.DEFAULT;
@@ -40,10 +41,10 @@ public class CampaignCreature {
     private String color;
 
     /** Its tokens' picture, one of the campaign's; null: none. */
-    private UUID imageId;
+    private @Nullable UUID imageId;
 
     /** The table project's form it was copied from, for showing only; null: none. */
-    private CreatureSource source;
+    private @Nullable CreatureSource source;
 
     public CampaignCreature(UUID sessionId) {
         this.id = UUID.randomUUID();

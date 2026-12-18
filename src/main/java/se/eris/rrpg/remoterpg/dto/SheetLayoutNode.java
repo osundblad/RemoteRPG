@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Builder;
+import org.jspecify.annotations.NonNull;
 
 import java.util.List;
 
@@ -69,11 +70,11 @@ public record SheetLayoutNode(String id, String kind,
         public static final String FIXED = "fixed";
     }
 
-    public static SheetLayoutNode part(String id, String part) {
+    public static @NonNull SheetLayoutNode part(String id, String part) {
         return builder().id(id).kind(PART).part(part).build();
     }
 
-    public static SheetLayoutNode box(String id, String orientation, List<SheetLayoutNode> children) {
+    public static @NonNull SheetLayoutNode box(String id, String orientation, List<SheetLayoutNode> children) {
         return builder().id(id).kind(BOX).orientation(orientation).children(children).build();
     }
 

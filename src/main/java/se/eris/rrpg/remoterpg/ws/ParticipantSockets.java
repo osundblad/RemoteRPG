@@ -1,6 +1,8 @@
 package se.eris.rrpg.remoterpg.ws;
 
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.messaging.simp.SimpAttributes;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
@@ -85,7 +87,7 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
     }
 
     @Override
-    public WebSocketHandler decorate(WebSocketHandler handler) {
+    public @NonNull WebSocketHandler decorate(WebSocketHandler handler) {
         return new WebSocketHandlerDecorator(handler) {
             @Override
             public void afterConnectionEstablished(WebSocketSession session) throws Exception {
@@ -211,7 +213,7 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
      * Closes one open connection of the participant, by its id (the STOMP session's id), e.g. one whose login works no
      * more while the participant's others do.
      */
-    public void closeConnection(UUID participantId, String connectionId) {
+    public void closeConnection(UUID participantId, @Nullable String connectionId) {
         Set<WebSocketSession> sessions = open.get(participantId);
         if (sessions == null || connectionId == null) {
             return;
@@ -257,7 +259,7 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
      * connections that is. The management endpoint {@link ConnectionsEndpoint} tells it to deploy.sh, which waits with
      * restarting the server while a game is under way.
      */
-    public Connected connected() {
+    public @NonNull Connected connected() {
         int participants = 0;
         int connections = 0;
         Set<UUID> campaigns = new HashSet<>();
@@ -290,7 +292,7 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
     public record Connected(int participants, int campaigns, int connections) {
     }
 
-    private static UUID participantOf(WebSocketSession session) {
+    private static @Nullable UUID participantOf(WebSocketSession session) {
         return Principals.find(session.getPrincipal()).map(ParticipantPrincipal::participantId).orElse(null);
     }
 }

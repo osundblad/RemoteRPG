@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.fog;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 
@@ -49,8 +51,8 @@ public final class FogCalculator {
      * fields of vision, encoded for the clients (see {@link Sights}). The map is dark but for the {@code lamps}, or,
      * when they are null, not dark at all.
      */
-    public static Seen see(List<WallDto> walls, List<MapObjectDto> objects, List<Eye> eyes, List<Lamp> lamps,
-                           FogGrid visible, SeenWalls seenWalls) {
+    public static @NonNull Seen see(List<WallDto> walls, List<MapObjectDto> objects, List<Eye> eyes,
+                                    @Nullable List<Lamp> lamps, FogGrid visible, SeenWalls seenWalls) {
         Scene scene = scene(walls, objects);
         Set<Integer> seenObjects = new LinkedHashSet<>();
         List<Sights.View> views = new ArrayList<>();
@@ -78,7 +80,7 @@ public final class FogCalculator {
     }
 
     /** The polygon each lamp shines on, within its radius; as {@link Visibility#sight} gives them. */
-    public static List<double[]> shine(List<WallDto> walls, List<MapObjectDto> objects, List<Lamp> lamps) {
+    public static @NonNull List<double[]> shine(List<WallDto> walls, List<MapObjectDto> objects, List<Lamp> lamps) {
         Scene scene = scene(walls, objects);
         return lamps.stream().map(lamp -> shine(scene, lamp)).toList();
     }
@@ -92,7 +94,7 @@ public final class FogCalculator {
                 scene.darkness()).polygon();
     }
 
-    private static Scene scene(List<WallDto> all, List<MapObjectDto> mapObjects) {
+    private static @NonNull Scene scene(List<WallDto> all, List<MapObjectDto> mapObjects) {
         List<WallDto> blocking = all.stream().filter(WallDto::blocksVision).toList();
         List<Segment> wallSegments = blocking.stream().map(WallDto::segment).toList();
         // Darkness hides itself as well as what lies behind it, so it never counts as an ordinary blocking object.
@@ -150,7 +152,8 @@ public final class FogCalculator {
                 outline -> !Visibility.contains(outline, x, y));
     }
 
-    private static Blockers blockers(List<Segment> wallSegments, List<double[]> outlines, Predicate<double[]> blocks) {
+    private static @NonNull Blockers blockers(List<Segment> wallSegments, List<double[]> outlines,
+                                              Predicate<double[]> blocks) {
         List<Segment> blockers = new ArrayList<>(wallSegments);
         List<Integer> blockerObjects = new ArrayList<>();
         for (int i = 0; i < outlines.size(); i++) {

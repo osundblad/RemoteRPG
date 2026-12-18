@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import se.eris.rrpg.remoterpg.dice.DiceNotation;
 import se.eris.rrpg.remoterpg.domain.Participant;
@@ -170,8 +172,8 @@ public class DiceRolls {
      *
      * @param text what the line says, from how much there was before to how much there is after
      */
-    public NoteLine note(UUID sessionId, Noted noted, String key, int from, int to,
-                         BiFunction<Integer, Integer, String> text) {
+    public @NonNull NoteLine note(UUID sessionId, Noted noted, @Nullable String key, int from, int to,
+                                  BiFunction<Integer, Integer, String> text) {
         String name = participants.findById(noted.participantId()).map(Participant::getDisplayName).orElse("?");
         Deque<RollDto> log = logOf(sessionId);
         RollDto line;
@@ -231,7 +233,7 @@ public class DiceRolls {
      * Strikes through a line that is no roll ({@link #note}), as what it tells of was taken back by the one who made
      * it; the line as it is now, or empty when the log no longer has such a line of theirs (or it is struck through).
      */
-    public Optional<RollDto> undo(UUID sessionId, UUID participantId, UUID id) {
+    public @NonNull Optional<RollDto> undo(UUID sessionId, UUID participantId, UUID id) {
         Deque<RollDto> log = logOf(sessionId);
         RollDto undone = null;
         synchronized (log) {
@@ -259,7 +261,7 @@ public class DiceRolls {
         return Optional.of(undone);
     }
 
-    private static RollDto withNote(RollDto line, String note, boolean undone) {
+    private static @NonNull RollDto withNote(RollDto line, String note, boolean undone) {
         return new RollDto(line.id(), line.participantId(), line.name(), line.notation(), line.results(),
                 line.hidden(), line.at(), line.pcs(), line.preview(), line.label(), line.tokenId(), note, undone);
     }
@@ -300,7 +302,7 @@ public class DiceRolls {
      * The campaign's recent rolls the viewer may see, oldest first. With {@code asPlayers} the GM sees only what the
      * players all see.
      */
-    public List<RollDto> visibleTo(ParticipantPrincipal viewer, UUID sessionId, boolean asPlayers) {
+    public @NonNull List<RollDto> visibleTo(ParticipantPrincipal viewer, UUID sessionId, boolean asPlayers) {
         Deque<RollDto> log = logOf(sessionId);
         synchronized (log) {
             return log.stream().filter(roll -> visible(roll, viewer, asPlayers)).toList();

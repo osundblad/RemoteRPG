@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.security;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
@@ -30,7 +31,7 @@ public class SignInSessions {
      * provider's id at another provider (a Discord and a Telegram account may share a number) is left alone.
      * Returns the ids of the sessions ended.
      */
-    public List<String> endAll(Collection<UserIdentity> identities) {
+    public @NonNull List<String> endAll(Collection<UserIdentity> identities) {
         return identities.stream()
                 .flatMap(identity -> sessions.findByPrincipalName(identity.getSubject()).entrySet().stream()
                         .filter(session -> isOf(session.getValue(), identity))

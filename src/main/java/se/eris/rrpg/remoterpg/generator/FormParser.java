@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.generator;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 
 import java.util.ArrayList;
@@ -42,7 +44,7 @@ final class FormParser {
     record Expr(String expression, int line) implements Part {
 
         /** The expression as it is written in the form. */
-        public String original() {
+        public @NonNull String original() {
             return "${" + expression + '}';
         }
     }
@@ -55,7 +57,7 @@ final class FormParser {
     }
 
     /** The parts of a form; {@code $$[} and {@code $${} are a literal {@code $[} and <code>${</code>. */
-    static Parsed parse(String text) {
+    static @NonNull Parsed parse(String text) {
         List<Part> parts = new ArrayList<>();
         List<String> problems = new ArrayList<>();
         StringBuilder literal = new StringBuilder();
@@ -104,7 +106,7 @@ final class FormParser {
      * The tag of what is between {@code $[} and {@code ]}, stripped, on the line {@code line} of its form; null when it
      * is not a roll.
      */
-    static Tag tag(String inner, String raw, int line) {
+    static @Nullable Tag tag(String inner, String raw, int line) {
         String[] headAndRest = inner.split("\\s+", 2);
         Matcher head = HEAD.matcher(headAndRest[0]);
         if (!head.matches()) {

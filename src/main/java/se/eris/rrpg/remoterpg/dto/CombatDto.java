@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.domain.CombatEntry;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -37,7 +38,7 @@ public record CombatDto(Combat.Stage stage, UUID current, List<Entry> entries, I
     /** What the players' view of a fight needs to know of a token in it. */
     public record Seen(UUID id, TokenType type, boolean revealed, double x, double y, double size) {
 
-        static Seen of(TokenDto token) {
+        static @NonNull Seen of(TokenDto token) {
             return new Seen(token.id(), token.type(), token.revealed(), token.x(), token.y(), token.size());
         }
     }
@@ -46,8 +47,8 @@ public record CombatDto(Combat.Stage stage, UUID current, List<Entry> entries, I
      * The fight as the game master sees it, with the tokens on its map by id; ids of tokens no longer there are left
      * out, and so are entries left with none.
      */
-    public static CombatDto of(Combat combat, Map<UUID, TokenDto> tokens, boolean npcValuesGmOnly,
-                               Integer cardsLeft) {
+    public static @NonNull CombatDto of(Combat combat, Map<UUID, TokenDto> tokens, boolean npcValuesGmOnly,
+                                        Integer cardsLeft) {
         List<Entry> entries = new ArrayList<>(combat.getEntries().size());
         for (CombatEntry e : combat.getEntries()) {
             List<Seen> seen = e.getTokens().stream().filter(tokens::containsKey).map(id -> Seen.of(tokens.get(id)))
@@ -70,7 +71,7 @@ public record CombatDto(Combat.Stage stage, UUID current, List<Entry> entries, I
      * when the NPCs' values are the GM's, or none of its NPCs is in view; and so are its card and the problem with it.
      * How many cards the deck has left is the GM's.
      */
-    public CombatDto forPlayers(FogContext known) {
+    public @NonNull CombatDto forPlayers(FogContext known) {
         List<Entry> shown = new ArrayList<>(entries.size());
         for (Entry e : entries) {
             if (e.tokenIds().isEmpty()) {

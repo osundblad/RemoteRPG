@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import org.jspecify.annotations.NonNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -79,7 +80,7 @@ public class AuthController {
      * approved user (see {@link AuthStatus}).
      */
     @GetMapping("/status")
-    public AuthStatus status(HttpServletRequest request) {
+    public @NonNull AuthStatus status(HttpServletRequest request) {
         if (!auth.requireSignIn()) {
             return new AuthStatus(false, true, null, null, List.of(), null, null, null, notice.current(), List.of(),
                     null);
@@ -109,7 +110,7 @@ public class AuthController {
      * the result (see {@link TelegramLogin#start}).
      */
     @PostMapping("/telegram/start")
-    public TelegramStart startTelegram(HttpServletRequest request) {
+    public @NonNull TelegramStart startTelegram(HttpServletRequest request) {
         requireTelegram();
         return new TelegramStart(telegram.start(request.getSession()));
     }

@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
@@ -80,7 +82,7 @@ public class BoardSettings {
      * GM only: saves how the campaign counts distances, the defaults for null, and gives everybody the settings with
      * them as stored.
      */
-    public BoardEvent updateDistances(ParticipantPrincipal actor, UUID sessionId, Distances distances) {
+    public BoardEvent updateDistances(ParticipantPrincipal actor, UUID sessionId, @Nullable Distances distances) {
         Authorization.requireGm(actor, sessionId);
         Distances saved = distances == null ? Distances.DEFAULT : distances;
         requireScale(saved.square());
@@ -89,7 +91,7 @@ public class BoardSettings {
         return BoardEvent.settingsChanged(settingsOf(session));
     }
 
-    public static SessionSettings settingsOf(GameSession session) {
+    public static @NonNull SessionSettings settingsOf(GameSession session) {
         CampaignRules rules = session.getRules();
         return new SessionSettings(rules.playersMoveAnyPc(), rules.playersAddTokens(), rules.playersDraw(),
                 rules.doorThickness(), rules.tokenSnap(), rules.initiative(), rules.mediumWallThickness(),

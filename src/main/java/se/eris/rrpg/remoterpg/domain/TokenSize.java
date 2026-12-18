@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.domain;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.Set;
 import java.util.function.BiPredicate;
 
@@ -77,7 +79,7 @@ public final class TokenSize {
      * Where a token's centre goes when it changes size on a grid of {@code shape}: on squares its footprint's top left
      * stays ({@link #resized(double, double, double)}); on hexes, whose footprints grow all round, its centre stays.
      */
-    public static BoardPoint resized(GridShape shape, double x, double y, double from, double to) {
+    public static @NonNull BoardPoint resized(GridShape shape, double x, double y, double from, double to) {
         if (shape.hexes()) {
             return new BoardPoint(x, y);
         }

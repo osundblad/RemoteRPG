@@ -5,6 +5,8 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -38,16 +40,16 @@ public class Combat {
     private Stage stage = Stage.GATHERING;
 
     /** The entry whose turn it is, while {@link Stage#RUNNING}; else null. */
-    private UUID current;
+    private @Nullable UUID current;
 
     /** The entries in the order they act. */
     private List<CombatEntry> entries = new ArrayList<>();
 
     /** The deck the values are drawn from, once a card has been drawn; null else. */
-    private CombatDeck deck;
+    private @Nullable CombatDeck deck;
 
     /** The entry with this id. */
-    public Optional<CombatEntry> entry(UUID id) {
+    public Optional<CombatEntry> entry(@Nullable UUID id) {
         return id == null ? Optional.empty() : entries.stream().filter(e -> e.getId().equals(id)).findFirst();
     }
 
@@ -63,12 +65,12 @@ public class Combat {
     }
 
     /** Every entry that has this token: its own and its extra turns. */
-    public List<CombatEntry> entriesOf(UUID tokenId) {
+    public @NonNull List<CombatEntry> entriesOf(UUID tokenId) {
         return entries.stream().filter(e -> e.getTokens().contains(tokenId)).toList();
     }
 
     /** The extra turns of the entry. */
-    public List<CombatEntry> extrasOf(CombatEntry entry) {
+    public @NonNull List<CombatEntry> extrasOf(CombatEntry entry) {
         return entries.stream().filter(e -> entry.getId().equals(e.getExtraOf())).toList();
     }
 

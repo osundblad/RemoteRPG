@@ -97,7 +97,7 @@ public class InboundGuard implements ExecutorChannelInterceptor {
     static final String COMMAND_PREFIX = APP_PREFIX + "session/";
 
     @Override
-    public Message<?> preSend(Message<?> message, MessageChannel channel) {
+    public @Nullable Message<?> preSend(Message<?> message, MessageChannel channel) {
         StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
         if (accessor == null) {
             return message;
@@ -224,7 +224,7 @@ public class InboundGuard implements ExecutorChannelInterceptor {
      * Whether the connection whose attributes these are has disconnected: its DISCONNECT went through, the client's or
      * the one sent when its socket closed.
      */
-    public static boolean hasDisconnected(Map<String, Object> attributes) {
+    public static boolean hasDisconnected(@Nullable Map<String, Object> attributes) {
         return attributes != null && attributes.containsKey(DISCONNECTED);
     }
 
@@ -242,7 +242,7 @@ public class InboundGuard implements ExecutorChannelInterceptor {
     }
 
     /** Drops a frame the guard refuses, noting it at debug level only (see the class comment). */
-    private static Message<?> refused(String what, String destination, StompHeaderAccessor accessor) {
+    private static @Nullable Message<?> refused(String what, String destination, StompHeaderAccessor accessor) {
         log.debug("{} to {} refused in session {}", what, destination, accessor.getSessionId());
         return null;
     }
@@ -261,7 +261,7 @@ public class InboundGuard implements ExecutorChannelInterceptor {
      * The campaign a command is for: the id right after {@value #COMMAND_PREFIX}, written as an id is (in either
      * case), so that the command takes that campaign's turn (see {@link CampaignOrder}). Null for anything else.
      */
-    static UUID campaignOf(String destination) {
+    static @Nullable UUID campaignOf(String destination) {
         UUID campaign = CampaignOrder.campaignOf(destination);
         if (campaign == null) {
             return null;

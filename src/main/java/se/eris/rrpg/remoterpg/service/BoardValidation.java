@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.Clock;
 import se.eris.rrpg.remoterpg.domain.GameTime;
 import se.eris.rrpg.remoterpg.domain.Light;
@@ -28,7 +30,7 @@ public final class BoardValidation {
      * thing of the kind has it already, on any map of any campaign: saving with it would overwrite that thing and move
      * it here. No id passes; it is the server's to give.
      */
-    static void requireNewId(PlayRepository<?> things, UUID id, String taken) {
+    static void requireNewId(PlayRepository<?> things, @Nullable UUID id, String taken) {
         if (id != null && things.existsById(id)) {
             throw Errors.badRequest(taken);
         }
@@ -145,7 +147,7 @@ public final class BoardValidation {
      * A name (of a campaign, a map, a token in an archive) stripped of leading and trailing white space, Unicode's
      * too: 1 to {@code max} characters, else refused with "{@code what} must be 1-{@code max} characters".
      */
-    static String name(String value, int max, String what) {
+    static String name(@Nullable String value, int max, String what) {
         String stripped = value == null ? "" : value.strip();
         if (stripped.isEmpty() || stripped.length() > max) {
             throw Errors.badRequest(what + " must be 1-" + max + " characters");
@@ -190,7 +192,7 @@ public final class BoardValidation {
     }
 
     /** A token's label, trimmed: 1 to {@link #MAX_TOKEN_LABEL} characters. */
-    static String tokenLabel(String label) {
+    static String tokenLabel(@Nullable String label) {
         String trimmed = label == null ? "" : label.trim();
         if (trimmed.isEmpty() || trimmed.length() > MAX_TOKEN_LABEL) {
             throw Errors.badRequest("Token label must be 1-" + MAX_TOKEN_LABEL + " characters");
@@ -221,14 +223,14 @@ public final class BoardValidation {
      * A colour without see-through ({@code #rrggbb}), in lower case. One that is not is refused with
      * "{@code what} must be a hex value like #aabbcc".
      */
-    static String solidColor(String color, String what) {
+    static @NonNull String solidColor(String color, String what) {
         if (color == null || !SOLID_COLOR.matcher(color).matches()) {
             throw Errors.badRequest(what + " must be a hex value like #aabbcc");
         }
         return color.toLowerCase(Locale.ROOT);
     }
 
-    static String noteTitle(String title) {
+    static String noteTitle(@Nullable String title) {
         String trimmed = title == null ? "" : title.trim();
         if (trimmed.isEmpty()) {
             trimmed = "Note";
@@ -239,7 +241,7 @@ public final class BoardValidation {
         return trimmed;
     }
 
-    static String noteText(String text) {
+    static String noteText(@Nullable String text) {
         String value = text == null ? "" : text;
         if (value.length() > MAX_NOTE_TEXT) {
             throw Errors.badRequest("Note text is too long");
@@ -248,7 +250,7 @@ public final class BoardValidation {
     }
 
     /** A handout's title, trimmed: "Handout" when blank, as a note's is "Note". */
-    static String handoutTitle(String title) {
+    static String handoutTitle(@Nullable String title) {
         String trimmed = title == null ? "" : title.trim();
         if (trimmed.isEmpty()) {
             trimmed = "Handout";
@@ -260,7 +262,7 @@ public final class BoardValidation {
     }
 
     /** A handout's player or GM text: none is empty, and it may be as long as a note's. */
-    static String handoutText(String text) {
+    static String handoutText(@Nullable String text) {
         String value = text == null ? "" : text;
         if (value.length() > MAX_NOTE_TEXT) {
             throw Errors.badRequest("Handout text is too long");
@@ -269,7 +271,7 @@ public final class BoardValidation {
     }
 
     /** A clock's name, trimmed: "Clock" when blank, at most as long as a note's title. */
-    static String clockName(String name) {
+    static String clockName(@Nullable String name) {
         String trimmed = name == null ? "" : name.trim();
         if (trimmed.isEmpty()) {
             trimmed = "Clock";
@@ -289,7 +291,7 @@ public final class BoardValidation {
         return segments;
     }
 
-    static String objectName(String name) {
+    static String objectName(@Nullable String name) {
         String trimmed = name == null ? "" : name.trim();
         if (trimmed.isEmpty() || trimmed.length() > 50) {
             throw Errors.badRequest("Object name must be 1-50 characters");
@@ -315,7 +317,7 @@ public final class BoardValidation {
     }
 
     /** How far a PC sees inside darkness, in squares, or null for an object that is not darkness. */
-    static Integer visionLimit(Integer squares) {
+    static Integer visionLimit(@Nullable Integer squares) {
         if (squares != null && (squares < 0 || squares > MAX_VISION_RADIUS)) {
             throw Errors.badRequest("Vision in darkness must be between 0 and " + MAX_VISION_RADIUS + " squares");
         }
@@ -323,7 +325,7 @@ public final class BoardValidation {
     }
 
     /** A light after checking it, its range to a tenth of a square and its brightness to two decimals; null for none. */
-    static Light light(Light light) {
+    static @Nullable Light light(@Nullable Light light) {
         if (light == null) {
             return null;
         }
@@ -345,7 +347,7 @@ public final class BoardValidation {
     }
 
     /** The light of an object after checking it ({@link #light}): an object's light never burns out. */
-    static Light objectLight(Light light) {
+    static @Nullable Light objectLight(Light light) {
         Light checked = light(light);
         return checked == null ? null : checked.withBurnsFor(null);
     }
@@ -359,7 +361,7 @@ public final class BoardValidation {
     }
 
     /** Refuses an angle that is no number (NaN, infinite); none ({@code null}) is fine. */
-    static void requireRotation(Double degrees) {
+    static void requireRotation(@Nullable Double degrees) {
         if (degrees != null && !Double.isFinite(degrees)) {
             throw Errors.badRequest("Rotation out of range");
         }
@@ -392,7 +394,7 @@ public final class BoardValidation {
     }
 
     /** A height above the ground a measure or template sends: none is the ground, more is refused as above. */
-    static int elevationOrGround(Integer squares) {
+    static int elevationOrGround(@Nullable Integer squares) {
         return squares == null ? 0 : elevation(squares.intValue());
     }
 
@@ -408,12 +410,12 @@ public final class BoardValidation {
     }
 
     /** As {@link #elevationLimit}, but none (from an archive made before maps had the limits) is 0. */
-    static int elevationLimitOrNone(Integer squares, String name) {
+    static int elevationLimitOrNone(@Nullable Integer squares, String name) {
         return squares == null ? 0 : elevationLimit(squares, name);
     }
 
     /** A token's size (see {@link TokenSize}): {@code orElse} when not given; refused when not one of the sizes. */
-    static double tokenSize(Double size, double orElse) {
+    static double tokenSize(@Nullable Double size, double orElse) {
         if (size == null) {
             return orElse;
         }
@@ -424,7 +426,7 @@ public final class BoardValidation {
     }
 
     /** Trims a description and caps it at {@link #MAX_DESCRIPTION} characters (the database column limit). */
-    static String description(String value) {
+    static String description(@Nullable String value) {
         if (value == null) {
             return "";
         }
@@ -444,7 +446,7 @@ public final class BoardValidation {
      * (00: not drawn at all, as the walls a building's picture already shows, though it still blocks the view). One
      * that is not is refused with "{@code what} must be a hex value like #aabbcc or #aabbcc80".
      */
-    static String wallColor(String color, String what) {
+    static @NonNull String wallColor(String color, String what) {
         if (color == null || !COLOR.matcher(color).matches()) {
             throw Errors.badRequest(what + " must be a hex value like #aabbcc or #aabbcc80");
         }

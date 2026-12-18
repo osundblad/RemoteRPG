@@ -2,6 +2,8 @@ package se.eris.rrpg.remoterpg.domain;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Locale;
 
@@ -17,7 +19,7 @@ public enum WeaponType {
 
     /** The type named {@code text} (ignoring case and surrounding spaces); null for none of them. */
     @JsonCreator
-    public static WeaponType of(String text) {
+    public static @Nullable WeaponType of(@Nullable String text) {
         if (text == null) {
             return null;
         }
@@ -32,7 +34,7 @@ public enum WeaponType {
 
     /** The name files and JSON use. */
     @JsonValue
-    public String key() {
+    public @NonNull String key() {
         return name().toLowerCase(Locale.ROOT);
     }
 }

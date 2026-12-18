@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -121,7 +123,7 @@ final class Cascades {
         return kind;
     }
 
-    private static Kind<?> rootKindOrNull(String table) {
+    private static @Nullable Kind<?> rootKindOrNull(String table) {
         return Kinds.ALL.stream().filter(k -> k.table().name().equals(table)).findFirst().orElse(null);
     }
 }

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.Ordered;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -34,7 +35,7 @@ final class UnitOfWork implements TransactionSynchronization {
     private final PlayState state;
     private final boolean readOnly;
     /** The campaign this unit may change, once it read or changed it; null before. */
-    private UUID campaign;
+    private @Nullable UUID campaign;
     /** That campaign as committed when this unit took its turn (empty for one being made). */
     private CampaignRows base;
     private final Map<Kind<?>, Map<UUID, Object>> tracked = new HashMap<>();
@@ -54,7 +55,7 @@ final class UnitOfWork implements TransactionSynchronization {
     }
 
     /** The campaign as this unit sees it, taking its turn when this is the first campaign a writing unit touches. */
-    private CampaignRows rows(UUID campaignId, boolean write) {
+    private @Nullable CampaignRows rows(UUID campaignId, boolean write) {
         if (campaignId.equals(campaign)) {
             return base;
         }
@@ -74,7 +75,7 @@ final class UnitOfWork implements TransactionSynchronization {
     }
 
     /** The thing of a campaign with an id, or null: this unit's copy, when it may change the campaign. */
-    <E> E find(Kind<E> kind, UUID campaignId, UUID id) {
+    <E> @Nullable E find(Kind<E> kind, @Nullable UUID campaignId, @Nullable UUID id) {
         if (campaignId == null || id == null) {
             return null;
         }
@@ -101,7 +102,7 @@ final class UnitOfWork implements TransactionSynchronization {
     }
 
     /** The things of a kind in a group of the campaign (a map), or all of them when {@code group} is null; no order. */
-    <E> List<E> findAll(Kind<E> kind, UUID campaignId, UUID group) {
+    <E> List<E> findAll(Kind<E> kind, @Nullable UUID campaignId, @Nullable UUID group) {
         List<E> found = new ArrayList<>();
         if (campaignId == null) {
             return found;
@@ -123,7 +124,7 @@ final class UnitOfWork implements TransactionSynchronization {
         return found;
     }
 
-    private static Stream<Stored> stored(CampaignRows rows, Kind<?> kind, UUID group) {
+    private static Stream<Stored> stored(@Nullable CampaignRows rows, Kind<?> kind, @Nullable UUID group) {
         if (rows == null) {
             return Stream.empty();
         }
@@ -167,7 +168,7 @@ final class UnitOfWork implements TransactionSynchronization {
      * {@code kinds}, only the changes to those kinds and what deletions do to them are in it, which is all a reader of
      * those kinds needs, and cheaper.
      */
-    CampaignRows current(UUID campaignId, Set<Kind<?>> kinds) {
+    @Nullable CampaignRows current(UUID campaignId, Set<Kind<?>> kinds) {
         CampaignRows rows = rows(campaignId, false);
         if (!campaignId.equals(campaign)) {
             return rows;
@@ -212,7 +213,7 @@ final class UnitOfWork implements TransactionSynchronization {
     }
 
     /** {@link #changes()}, of these kinds and the campaign itself only (null: all), and every deletion. */
-    private Map<Kind<?>, Map<UUID, Stored>> changes(Set<Kind<?>> kinds) {
+    private Map<Kind<?>, Map<UUID, Stored>> changes(@Nullable Set<Kind<?>> kinds) {
         Map<Kind<?>, Map<UUID, Stored>> changes = new HashMap<>();
         tracked.forEach((kind, byId) -> byId.forEach((id, entity) -> {
             if (kinds != null && kind != Kinds.GAME_SESSION && !kinds.contains(kind)) {

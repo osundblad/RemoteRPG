@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.domain;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -38,7 +39,7 @@ public class MapObject {
      * A second picture drawn over the tokens, such as a tree's crown or a house's roof, and see-through while a token is
      * under it; null for none. An object with only this picture shows nothing beneath the tokens.
      */
-    private UUID overheadImageId;
+    private @Nullable UUID overheadImageId;
 
     /** As {@code #rrggbb} or, see-through, {@code #rrggbbaa}; the object is drawn in it when it has no image. */
     private String color = DEFAULT_COLOR;
@@ -73,7 +74,7 @@ public class MapObject {
     private Integer visionLimit;
 
     /** The light it gives; null for none. It shines whether the object is revealed or not, as darkness darkens. */
-    private Light light;
+    private @Nullable Light light;
 
     /** How opaque the object is drawn, from 0.1 (faint) to 1 (solid); its image too, if it has one. */
     private double opacity = 1;

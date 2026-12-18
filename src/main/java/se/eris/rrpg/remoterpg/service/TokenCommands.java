@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.ElevationRange;
@@ -144,7 +146,7 @@ public class TokenCommands {
      * side to the right, in rows as wide as fit before the edge of where anything can be placed, the rows going down,
      * or up when they would pass the bottom edge.
      */
-    static SpotDto spread(double x, double y, int i, int count, double step) {
+    static @NonNull SpotDto spread(double x, double y, int i, int count, double step) {
         int perRow = (int) Math.max(1, Math.floor((MAX_COORDINATE - x) / step) + 1);
         int rows = (count + perRow - 1) / perRow;
         double down = y + (rows - 1) * step <= MAX_COORDINATE ? step : -step;
@@ -264,7 +266,7 @@ public class TokenCommands {
      * where anything may be placed: a square or hex at the very edge has its middle or corner a little beyond it, and a
      * campaign's download refuses anything past the edge.
      */
-    private static BoardPoint landing(TokenSnap snap, GameMap map, double x, double y, double size) {
+    private static @NonNull BoardPoint landing(TokenSnap snap, GameMap map, double x, double y, double size) {
         BoardPoint at = snap.snap(map.getGridShape(), x, y, size);
         return new BoardPoint(onBoard(at.x()), onBoard(at.y()));
     }
@@ -555,7 +557,7 @@ public class TokenCommands {
     }
 
     /** The token's light changed: it is saved, the fog follows, and a burning light goes with it to its other maps. */
-    private List<BoardEvent> lightChanged(UUID sessionId, Token token, Light before) {
+    private List<BoardEvent> lightChanged(UUID sessionId, Token token, @Nullable Light before) {
         UUID mapId = token.getMapId();
         Token saved = tokens.save(token);
         fog.autoRecalculate(mapId);
@@ -569,7 +571,7 @@ public class TokenCommands {
     }
 
     /** The campaign's in-game time now, while it is kept; else null. */
-    private Long now(UUID sessionId) {
+    private @Nullable Long now(UUID sessionId) {
         GameTime kept = sessions.require(sessionId).getTime();
         return kept.running() ? kept.now() : null;
     }

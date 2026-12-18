@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
@@ -93,7 +94,7 @@ public class CampaignOrder {
     }
 
     /** The campaign a destination such as /app/session/{id}/... or a path such as /api/sessions/{id}/... is about. */
-    public static UUID campaignOf(String destinationOrPath) {
+    public static @Nullable UUID campaignOf(@Nullable String destinationOrPath) {
         if (destinationOrPath == null) {
             return null;
         }

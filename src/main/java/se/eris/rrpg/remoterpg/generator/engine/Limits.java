@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.List;
 
 public class Limits {
@@ -7,7 +9,7 @@ public class Limits {
     private static final Limits LIMITS_EMPTY = new Limits(List.of());
     private final List<Limit> limits;
 
-    public static Limits empty() {
+    public static @NonNull Limits empty() {
         return LIMITS_EMPTY;
     }
 

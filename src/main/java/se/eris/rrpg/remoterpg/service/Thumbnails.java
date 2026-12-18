@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import javax.imageio.IIOImage;
@@ -117,7 +119,7 @@ public class Thumbnails {
     }
 
     /** Makes the copy once for everybody who asks for it meanwhile, and caches it. */
-    private Made make(Key key, Supplier<byte[]> original) {
+    private @NonNull Made make(Key key, Supplier<byte[]> original) {
         CompletableFuture<Thumbnail> mine = new CompletableFuture<>();
         CompletableFuture<Thumbnail> running = making.putIfAbsent(key, mine);
         if (running != null) {
@@ -149,7 +151,7 @@ public class Thumbnails {
      * Loads the original and makes the copy once it is this request's turn, so those waiting hold no originals; the
      * copy is null when the original is to be served, and {@link #NOT_MADE} when the wait was interrupted.
      */
-    private Made decodeInTurn(Supplier<byte[]> original, int size) {
+    private @NonNull Made decodeInTurn(Supplier<byte[]> original, int size) {
         try {
             decoding.acquire();
         } catch (InterruptedException e) {
@@ -200,7 +202,7 @@ public class Thumbnails {
     }
 
     /** A smaller copy of the image; null when the original should be served instead. */
-    private static Thumbnail make(byte[] original, int size) {
+    private static @Nullable Thumbnail make(byte[] original, int size) {
         try {
             BufferedImage source = read(original, size);
             if (source == null) {

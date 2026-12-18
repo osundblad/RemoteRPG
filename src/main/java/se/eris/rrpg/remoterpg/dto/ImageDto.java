@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
 
@@ -30,7 +31,7 @@ public record ImageDto(
     }
 
     /** The picture, its bytes being {@code size} long. */
-    public static ImageDto from(StoredImage image, long size) {
+    public static @NonNull ImageDto from(StoredImage image, long size) {
         return new ImageDto(image.getId(), image.getName(), image.getFolder(), image.getType(), image.getContentType(),
                 image.getCreatedAt(), image.getBuiltin(), size, image.getDataId());
     }

@@ -10,6 +10,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.DynamicUpdate;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -35,7 +36,7 @@ public class AppUser extends NewEntity {
     private UUID id;
 
     /** The email a provider last verified; null when none has. */
-    private String email;
+    private @Nullable String email;
 
     /** The name a provider last gave. */
     private String name;

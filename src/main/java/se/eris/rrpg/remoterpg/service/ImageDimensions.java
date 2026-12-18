@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.ImageData;
 import se.eris.rrpg.remoterpg.repository.ImageDataRepository;
@@ -59,7 +60,7 @@ public class ImageDimensions {
     }
 
     /** What the start of the bytes tells, or else all of them when there are more. */
-    private Dimensions measured(byte[] start, int size, UUID id) {
+    private @Nullable Dimensions measured(byte[] start, int size, UUID id) {
         int[] read = ImageService.dimensions(start);
         if (read == null && size > start.length) {
             read = imageData.bytesById(id).map(ImageService::dimensions).orElse(null);

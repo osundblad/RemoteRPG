@@ -7,6 +7,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -31,22 +32,22 @@ public class CalendarFeed {
     private String token;
 
     /** The signed-in user whose feed it is, with all their campaigns; null for a guest's. */
-    private UUID userId;
+    private @Nullable UUID userId;
 
     /** The guest whose feed it is, with their one campaign; null for a signed-in user's. */
-    private UUID participantId;
+    private @Nullable UUID participantId;
 
     @Column(nullable = false)
     private Instant createdAt;
 
     /** When its owner made a new address in its place; null while it is the one in use. */
-    private Instant replacedAt;
+    private @Nullable Instant replacedAt;
 
     /** When Google's calendar last fetched it; null when it never did. */
-    private Instant googleFetchedAt;
+    private @Nullable Instant googleFetchedAt;
 
     /** When any other calendar last fetched it; null when none did. */
-    private Instant otherFetchedAt;
+    private @Nullable Instant otherFetchedAt;
     /**
      * How many times its user had been blocked when it was made (0 for a guest's): it shows their sessions only while
      * that is still so and they are not blocked, so one made before a block shows nothing after it, also once they are
@@ -60,7 +61,7 @@ public class CalendarFeed {
      * sessions only while the place is still theirs, so one made as a guest's shows nothing once a user has taken the
      * place over. Null for a user's own feed.
      */
-    private UUID placeUserId;
+    private @Nullable UUID placeUserId;
 
     public CalendarFeed(String token, UUID userId, UUID participantId, UUID placeUserId, int timesBlocked,
                         Instant now) {

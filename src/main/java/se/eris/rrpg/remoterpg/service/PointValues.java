@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -31,7 +33,7 @@ final class PointValues {
     }
 
     /** The points as they are stored, "x0,y0,x1,y1,...", each rounded as {@link BoardValidation#round} does. */
-    static String stored(List<Double> points) {
+    static @NonNull String stored(List<Double> points) {
         return points.stream().map(d -> Double.toString(BoardValidation.round(d))).collect(Collectors.joining(","));
     }
 }

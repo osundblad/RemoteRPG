@@ -7,6 +7,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -27,7 +28,7 @@ public class BackgroundDesign {
     private UUID mapId;
 
     /** The picture last made from it; null when not known. */
-    private UUID imageId;
+    private @Nullable UUID imageId;
 
     /** The design, as JSON. */
     @Column(nullable = false)

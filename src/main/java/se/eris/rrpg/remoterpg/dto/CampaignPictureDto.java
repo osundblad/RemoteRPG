@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 
 import java.time.Instant;
@@ -26,7 +27,7 @@ public record CampaignPictureDto(
         List<PictureUse> uses) {
 
     /** The picture {@code image}, {@code width} by {@code height} pixels, shown by {@code uses}. */
-    public static CampaignPictureDto of(ImageDto image, Integer width, Integer height, List<PictureUse> uses) {
+    public static @NonNull CampaignPictureDto of(ImageDto image, Integer width, Integer height, List<PictureUse> uses) {
         return new CampaignPictureDto(image.id(), image.name(), image.folder(), image.type(), image.contentType(),
                 image.createdAt(), image.builtin(), image.size(), image.dataId(), width, height, List.copyOf(uses));
     }

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.SquareScale;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GridShape;
@@ -25,7 +26,7 @@ public record MapDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, 
                      SquareScale scale, TokenSnap tokenSnap, int highestAbove, int deepestBelow,
                      GridShape gridShape) {
 
-    public static MapDto from(GameMap m) {
+    public static @NonNull MapDto from(GameMap m) {
         return new MapDto(m.getId(), m.getName(), m.getMapImageId(), m.isFogEnabled(), m.isAutoRecalculateFog(),
                 m.isRevealed(), m.getOriginX(), m.getOriginY(), m.getWorldWidth(), m.getWorldHeight(),
                 m.isShowGrid(), m.getGridColor(),

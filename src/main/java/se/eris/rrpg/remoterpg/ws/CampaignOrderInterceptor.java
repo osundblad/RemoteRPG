@@ -51,7 +51,7 @@ public class CampaignOrderInterceptor implements ExecutorChannelInterceptor {
     }
 
     /** The campaign of a command (SEND to /app/session/{id}/...); null for anything else. */
-    private static UUID campaignOf(Message<?> message, MessageHandler handler) {
+    private static @Nullable UUID campaignOf(Message<?> message, MessageHandler handler) {
         StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
         if (!(handler instanceof SimpAnnotationMethodMessageHandler) || accessor == null
                 || !StompCommand.SEND.equals(accessor.getCommand())) {

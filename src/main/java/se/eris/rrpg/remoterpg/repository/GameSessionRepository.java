@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.repository;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -29,7 +30,7 @@ public class GameSessionRepository extends PlayRepository<GameSession> {
     }
 
     /** The campaign with this id, which a request names; 404 "Session not found" when there is none. */
-    public GameSession require(UUID id) {
+    public @NonNull GameSession require(UUID id) {
         return findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Session not found"));
     }
 

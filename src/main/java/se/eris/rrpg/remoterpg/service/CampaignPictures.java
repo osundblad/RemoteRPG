@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameSession;
@@ -42,7 +43,7 @@ public class CampaignPictures {
     }
 
     /** The campaign's pictures, newest first, with its name. */
-    public CampaignPicturesDto pictures(UUID sessionId) {
+    public @NonNull CampaignPicturesDto pictures(UUID sessionId) {
         GameSession session = sessions.require(sessionId);
         List<ImageDto> listed = images.describeNewestFirstBySessionId(sessionId);
         Map<UUID, List<PictureUse>> uses = references.all(sessionId);
@@ -55,7 +56,7 @@ public class CampaignPictures {
     }
 
     /** How many pictures the campaign has, how many of them are unused, and how many bytes they take up. */
-    public PicturesSummary summary(UUID sessionId) {
+    public @NonNull PicturesSummary summary(UUID sessionId) {
         sessions.require(sessionId);
         List<ImageDto> listed = images.describeNewestFirstBySessionId(sessionId);
         Map<UUID, List<PictureUse>> uses = references.all(sessionId);

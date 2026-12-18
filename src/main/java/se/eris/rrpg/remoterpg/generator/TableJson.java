@@ -2,6 +2,8 @@ package se.eris.rrpg.remoterpg.generator;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.table.RangeTable;
@@ -57,7 +59,7 @@ public record TableJson(String name,
         subTables = copy(subTables);
     }
 
-    private static List<String> labels(List<String> labels) {
+    private static @NonNull List<String> labels(@Nullable List<String> labels) {
         if (labels == null) {
             return List.of();
         }
@@ -69,7 +71,7 @@ public record TableJson(String name,
                 .toList();
     }
 
-    private static <T> List<T> copy(List<T> list) {
+    private static <T> @NonNull List<T> copy(@Nullable List<T> list) {
         return list == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(list));
     }
 
@@ -83,17 +85,17 @@ public record TableJson(String name,
         this(name, null, type, parameters, attributes, entries, subTables, value);
     }
 
-    public TableJson withName(String newName) {
+    public @NonNull TableJson withName(String newName) {
         return new TableJson(newName, labels, type, parameters, attributes, entries, subTables, value);
     }
 
     /** A table name as it is stored: trimmed, with spaces as underscores (the UI shows underscores as spaces). */
-    public static String tableName(String name) {
+    public static @Nullable String tableName(@Nullable String name) {
         return name == null ? null : name.strip().replaceAll("\\s", "_");
     }
 
     /** The table with its own and its sub-tables' names as {@link #tableName(String)} stores them. */
-    public TableJson withTableNames() {
+    public @NonNull TableJson withTableNames() {
         return new TableJson(tableName(name), labels, type, parameters, attributes, entries,
                 subTables.stream().map(sub -> sub == null ? null : sub.withTableNames()).toList(), value);
     }
@@ -125,7 +127,7 @@ public record TableJson(String name,
         return lines;
     }
 
-    private static void addAttributes(List<String> lines, Map<String, List<String>> attributes) {
+    private static void addAttributes(List<String> lines, @Nullable Map<String, List<String>> attributes) {
         if (attributes != null) {
             attributes.forEach((key, values) -> lines.add(values == null || values.isEmpty() ? key
                     : key + ": " + String.join(", ", values.stream().map(String::valueOf).toList())));
@@ -139,7 +141,7 @@ public record TableJson(String name,
     }
 
     /** The table with a form that its rows, or its sub-tables', have filled in under another name. */
-    public TableJson withFormRenamed(String from, String to) {
+    public @NonNull TableJson withFormRenamed(String from, String to) {
         return new TableJson(name, labels, type, parameters, attributes,
                 entries.stream().map(e -> e == null ? null : e.withFormRenamed(from, to)).toList(),
                 subTables.stream().map(sub -> sub == null ? null : sub.withFormRenamed(from, to)).toList(), value);

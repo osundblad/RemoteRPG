@@ -1,5 +1,8 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -103,7 +106,8 @@ final class ArchiveFile implements AutoCloseable {
         }
     }
 
-    private static ArchiveFile open(Path file, Zips.Limits limits, String what, String mainFile, String mainFile5) {
+    private static @NonNull ArchiveFile open(Path file, Zips.Limits limits, String what, String mainFile,
+                                             String mainFile5) {
         ZipFile zip;
         try {
             zip = new ZipFile(file.toFile(), StandardCharsets.UTF_8);
@@ -174,7 +178,7 @@ final class ArchiveFile implements AutoCloseable {
     }
 
     /** The file of that name in the archive, unpacked; null when there is none. */
-    byte[] file(String name) {
+    byte @Nullable [] file(@Nullable String name) {
         ZipEntry entry = name == null ? null : files.get(name);
         if (entry == null) {
             return null;
@@ -199,7 +203,7 @@ final class ArchiveFile implements AutoCloseable {
     }
 
     /** The list, empty when the archive has none. */
-    static <T> List<T> listOf(List<T> list) {
+    static <T> List<T> listOf(@Nullable List<T> list) {
         return list == null ? List.of() : list;
     }
 }

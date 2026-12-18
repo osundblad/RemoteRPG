@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 
 import java.util.Arrays;
@@ -15,13 +16,13 @@ import java.util.UUID;
 public record StrokeDto(UUID id, String color, double width, double[] points, boolean playerDrawn,
                         UUID authorParticipantId) {
 
-    public static StrokeDto from(Stroke s) {
+    public static @NonNull StrokeDto from(Stroke s) {
         return new StrokeDto(s.getId(), s.getColor(), s.getWidth(), Points.parse(s.getPoints()), s.isPlayerDrawn(),
                 s.getAuthorParticipantId());
     }
 
     /** The points as boxed numbers, for an archive. */
-    public List<Double> pointList() {
+    public @NonNull List<Double> pointList() {
         return Points.boxed(points);
     }
 
@@ -39,7 +40,7 @@ public record StrokeDto(UUID id, String color, double width, double[] points, bo
     }
 
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         return "StrokeDto[id=%s, color=%s, width=%s, points=%d values, playerDrawn=%s]"
                 .formatted(id, color, width, points.length, playerDrawn);
     }

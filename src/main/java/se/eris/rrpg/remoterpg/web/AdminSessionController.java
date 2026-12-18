@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.jspecify.annotations.NonNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
@@ -100,8 +102,8 @@ public class AdminSessionController {
 
     /** The campaigns the caller manages, each saying whether they may switch to it and download it. */
     @GetMapping
-    public List<AdminSessionDto> list(Principal principal, Optional<ParticipantPrincipal> login,
-                                      HttpServletRequest request) {
+    public @NonNull List<AdminSessionDto> list(Principal principal, Optional<ParticipantPrincipal> login,
+                                               HttpServletRequest request) {
         Optional<UUID> user = users.currentUserId(request);
         Predicate<UUID> managed = authorization.managedBy(principal);
         // Whether each may be opened is told from its owner as listed: no campaign is read into memory for it.
@@ -122,7 +124,7 @@ public class AdminSessionController {
     /**
      * Switches this browser to the campaign as a game master, for its owner or a superadmin (see AccessControl.md).
      * The owner comes in as their own participant, made one of its GMs when they are not (see
-     * {@link SessionService#ownersGameMaster(UUID)}). A superadmin comes in as the campaign's game master (its owner's
+     * {@link SessionService#ownersGameMaster(GameSession)}). A superadmin comes in as the campaign's game master (its owner's
      * participant, or the first GM), changing nothing about them: they do not rename the owner or take over a guest
      * game master, as joining with their key would. In a campaign nobody owns, a GM comes in as themselves (see
      * {@link SessionService#gameMasterToEnter}). Anyone but a superadmin comes in only as their own place, and is
@@ -274,8 +276,8 @@ public class AdminSessionController {
      * one each; whoever has a map open whose things showed one of the others loads it again.
      */
     @PostMapping("/{sessionId}/images/merge-duplicates")
-    public ImagesMerged mergeDuplicateImages(@PathVariable UUID sessionId, Principal principal,
-                                             Optional<ParticipantPrincipal> login) {
+    public @NonNull ImagesMerged mergeDuplicateImages(@PathVariable UUID sessionId, Principal principal,
+                                                      Optional<ParticipantPrincipal> login) {
         authorization.requireAdminOf(principal, login.orElse(null), sessionId);
         ImageService.MergedImages merged = images.mergeDuplicates(sessionId);
         merged.events().forEach(publisher.to(sessionId));

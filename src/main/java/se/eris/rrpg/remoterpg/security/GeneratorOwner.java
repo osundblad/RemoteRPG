@@ -1,6 +1,8 @@
 package se.eris.rrpg.remoterpg.security;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
 
@@ -25,7 +27,7 @@ public class GeneratorOwner {
     }
 
     /** The owner of the user's table projects (see migration V86). */
-    public static String ofUser(UUID userId) {
+    public static @NonNull String ofUser(UUID userId) {
         return "user:" + userId;
     }
 
@@ -33,7 +35,7 @@ public class GeneratorOwner {
      * The owner, or null when sign-in is required and nobody is signed in, or their user may not own projects
      * (not approved yet, or blocked).
      */
-    public String of(HttpServletRequest request) {
+    public @Nullable String of(HttpServletRequest request) {
         String owner = approvedOwner(request);
         if (owner != null) {
             return owner;
@@ -45,7 +47,7 @@ public class GeneratorOwner {
      * {@code user:} and the signed-in user's id: projects belong to the user, whichever way they sign in and whatever
      * their email (see migration V86). Null unless they are approved. The user and their role are read once.
      */
-    private String approvedOwner(HttpServletRequest request) {
+    private @Nullable String approvedOwner(HttpServletRequest request) {
         return users.currentSignIn(request)
                 .filter(signedIn -> signedIn.role().canHost() && signedIn.user() != null)
                 .map(signedIn -> ofUser(signedIn.user().getId()))

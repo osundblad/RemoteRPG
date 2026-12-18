@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.security;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
@@ -42,7 +43,7 @@ public class SignIns {
      *
      * @throws OAuth2AuthenticationException ({@code blocked}) when the user is blocked
      */
-    public void record(SignInProvider provider, OAuth2User user, HttpServletRequest request) {
+    public void record(SignInProvider provider, OAuth2User user, @Nullable HttpServletRequest request) {
         UUID signedInUser = request == null ? null : linking.target(request).orElse(null);
         Users.Account account = UserAccess.accountOf(provider, user);
         Users.Recorded recorded = users.record(account, signedInUser);
@@ -86,7 +87,7 @@ public class SignIns {
     }
 
     /** The request of the sign-in under way on this thread; null outside one. */
-    private static HttpServletRequest currentRequest() {
+    private static @Nullable HttpServletRequest currentRequest() {
         return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
                 ? attributes.getRequest()
                 : null;

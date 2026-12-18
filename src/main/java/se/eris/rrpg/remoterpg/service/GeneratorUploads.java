@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
@@ -301,7 +302,7 @@ public final class GeneratorUploads {
     }
 
     /** The name of the file at {@code path} in a ZIP, without its folders. */
-    private static String fileOf(String path) {
+    private static @NonNull String fileOf(String path) {
         return path.substring(path.lastIndexOf('/') + 1);
     }
 

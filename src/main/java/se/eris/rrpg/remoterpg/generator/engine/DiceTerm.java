@@ -1,5 +1,8 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -99,7 +102,7 @@ public record DiceTerm(int count, int sides, Explosion explode, Keep keep, Condi
     }
 
     /** {@code count} plain dice of {@code sides}. */
-    public static DiceTerm of(int count, int sides) {
+    public static @NonNull DiceTerm of(int count, int sides) {
         return new DiceTerm(count, sides, Explosion.NONE, null, null);
     }
 
@@ -112,7 +115,7 @@ public record DiceTerm(int count, int sides, Explosion explode, Keep keep, Condi
      *                                  exploding, more dice kept or dropped than are rolled, keeping and dropping both,
      *                                  or the same written twice
      */
-    public static Read read(String text, int pos) {
+    public static @Nullable Read read(String text, int pos) {
         Matcher core = CORE.matcher(text).region(pos, text.length());
         if (!core.lookingAt()) {
             return null;
@@ -164,7 +167,7 @@ public record DiceTerm(int count, int sides, Explosion explode, Keep keep, Condi
     }
 
     /** Rolls the dice, each with {@code random}, which gives a number from 1 to its argument. */
-    public Rolled roll(IntUnaryOperator random) {
+    public @NonNull Rolled roll(IntUnaryOperator random) {
         List<Integer> faces = new ArrayList<>();
         List<Integer> exploded = new ArrayList<>();
         int extra = 0;
@@ -199,7 +202,7 @@ public record DiceTerm(int count, int sides, Explosion explode, Keep keep, Condi
      * The places of the dice that do not count, in order. Of dice that show the same, the one rolled first is taken
      * first, whether to keep or to drop.
      */
-    private List<Integer> dropped(List<Integer> faces) {
+    private @NonNull List<Integer> dropped(List<Integer> faces) {
         if (keep == null) {
             return List.of();
         }
@@ -215,7 +218,7 @@ public record DiceTerm(int count, int sides, Explosion explode, Keep keep, Condi
 
     /** The dice as written: 1d6, 2d20kh1, 5d6!cs>=6, 1d10^. */
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         return count + "d" + sides + explode.symbol + (keep == null ? "" : keep)
                 + (counts == null ? "" : "cs" + counts.operator() + counts.value());
     }
@@ -225,7 +228,7 @@ public record DiceTerm(int count, int sides, Explosion explode, Keep keep, Condi
     }
 
     /** The pattern's match that starts right at {@code pos}, or null. */
-    private static Matcher at(Pattern pattern, String text, int pos) {
+    private static @Nullable Matcher at(Pattern pattern, String text, int pos) {
         Matcher match = pattern.matcher(text).region(pos, text.length());
         return match.lookingAt() ? match : null;
     }

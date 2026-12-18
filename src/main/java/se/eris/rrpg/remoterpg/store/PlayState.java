@@ -1,6 +1,8 @@
 package se.eris.rrpg.remoterpg.store;
 
 import jakarta.persistence.EntityManagerFactory;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.orm.jpa.EntityManagerHolder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -48,7 +50,7 @@ public class PlayState {
     }
 
     /** The thing of a campaign with an id. */
-    public <E> Optional<E> find(Kind<E> kind, UUID campaignId, UUID id) {
+    public <E> @NonNull Optional<E> find(Kind<E> kind, @Nullable UUID campaignId, @Nullable UUID id) {
         UnitOfWork unit = unit();
         if (unit != null) {
             return Optional.ofNullable(unit.find(kind, campaignId, id));
@@ -64,7 +66,7 @@ public class PlayState {
     }
 
     /** The things of a kind in a group of a campaign (a map's), or all of them when {@code group} is null; no order. */
-    public <E> List<E> findAll(Kind<E> kind, UUID campaignId, UUID group) {
+    public <E> List<E> findAll(Kind<E> kind, @Nullable UUID campaignId, @Nullable UUID group) {
         UnitOfWork unit = unit();
         if (unit != null) {
             return unit.findAll(kind, campaignId, group);
@@ -88,7 +90,7 @@ public class PlayState {
     }
 
     /** Deletes the thing of a campaign with an id, if there is one. */
-    public void delete(Kind<?> kind, UUID campaignId, UUID id) {
+    public void delete(Kind<?> kind, @Nullable UUID campaignId, @Nullable UUID id) {
         if (campaignId == null || id == null) {
             return;
         }
@@ -102,7 +104,7 @@ public class PlayState {
      * The campaign as the transaction under way sees it, with its changes so far (as committed without one); null when
      * there is no such campaign.
      */
-    public CampaignRows current(UUID campaignId) {
+    public @Nullable CampaignRows current(UUID campaignId) {
         return current(campaignId, null);
     }
 
@@ -110,7 +112,7 @@ public class PlayState {
      * {@link #current(UUID)}, for a reader of these kinds only: the transaction's changes to other kinds may be left
      * out (it is cheaper).
      */
-    public CampaignRows current(UUID campaignId, Set<Kind<?>> kinds) {
+    public @Nullable CampaignRows current(@Nullable UUID campaignId, Set<Kind<?>> kinds) {
         if (campaignId == null) {
             return null;
         }
@@ -119,7 +121,7 @@ public class PlayState {
     }
 
     /** The campaign as last committed, whatever the transaction under way changed; null when there is none. */
-    public CampaignRows committed(UUID campaignId) {
+    public @Nullable CampaignRows committed(@Nullable UUID campaignId) {
         return campaignId == null ? null : store.committed(campaignId);
     }
 
@@ -139,7 +141,7 @@ public class PlayState {
      * The campaign a character belongs to (its tokens' and its sheet's); null when there is none. The tokens and sheets
      * the transaction under way made are known too.
      */
-    public UUID campaignOfCharacter(UUID characterId) {
+    public @Nullable UUID campaignOfCharacter(@Nullable UUID characterId) {
         if (characterId == null) {
             return null;
         }
@@ -208,7 +210,7 @@ public class PlayState {
     }
 
     /** The unit of work of the transaction under way; null without one. */
-    private UnitOfWork unit() {
+    private @Nullable UnitOfWork unit() {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             return null;
         }

@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
 import se.eris.rrpg.remoterpg.domain.Combat;
@@ -117,7 +119,7 @@ class MapArchive {
     }
 
     /** The picture as an archive lists it. */
-    static ImageEntry imageEntry(ImageDto image) {
+    static @NonNull ImageEntry imageEntry(ImageDto image) {
         boolean floor = image.type() == ImageType.FLOOR;
         return new ImageEntry(image.id(), image.name(), image.folder(), floor ? ImageType.BACKGROUND : image.type(),
                 image.contentType(), "images/" + image.id() + extensionOf(image.contentType()), image.createdAt(),
@@ -135,7 +137,7 @@ class MapArchive {
     }
 
     /** Everything about the map, for an archive. */
-    MapEntry entry(GameMap map, Map<UUID, String> stateNames) {
+    @NonNull MapEntry entry(GameMap map, Map<UUID, String> stateNames) {
         UUID mapId = map.getId();
         return new MapEntry(
                 mapId,
@@ -291,7 +293,7 @@ class MapArchive {
     }
 
     /** Which of the app's own floor textures the picture is; null for another. */
-    private static String builtin(ImageEntry entry) {
+    private static @Nullable String builtin(ImageEntry entry) {
         return Boolean.TRUE.equals(entry.floor()) && entry.builtin() != null
                 && ImageService.isBuiltin(entry.builtin()) ? entry.builtin() : null;
     }
@@ -718,7 +720,7 @@ class MapArchive {
         }
     }
 
-    private static UUID imageId(UUID archived, Map<UUID, UUID> imageIds) {
+    private static @Nullable UUID imageId(@Nullable UUID archived, Map<UUID, UUID> imageIds) {
         if (archived == null) {
             return null;
         }
@@ -738,7 +740,7 @@ class MapArchive {
         }
     }
 
-    private static Instant createdAt(Instant archived) {
+    private static Instant createdAt(@Nullable Instant archived) {
         return archived == null ? Instant.now() : archived;
     }
 
@@ -746,7 +748,7 @@ class MapArchive {
         return Base64.getEncoder().encodeToString(data);
     }
 
-    private static byte[] decode(String value, int max) {
+    private static byte[] decode(@Nullable String value, int max) {
         if (value == null) {
             return new byte[0];
         }

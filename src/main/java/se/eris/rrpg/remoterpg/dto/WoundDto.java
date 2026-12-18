@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.TokenWound;
 
 /**
@@ -11,16 +13,16 @@ public record WoundDto(String name, boolean down, Integer currentHp, Integer max
     /** How much of its max HP a location has lost: under 20%, under 60%, under all of it, or all of it. */
     public enum Level { LIGHT, WOUNDED, HEAVY, DOWN }
 
-    public WoundDto(String name, boolean down, Integer currentHp, Integer maxHp) {
+    public WoundDto(String name, boolean down, @Nullable Integer currentHp, @Nullable Integer maxHp) {
         this(name, down, currentHp, maxHp, currentHp == null || maxHp == null
                 ? (down ? Level.DOWN : Level.LIGHT) : level(currentHp, maxHp));
     }
 
-    public static WoundDto from(TokenWound w) {
+    public static @NonNull WoundDto from(TokenWound w) {
         return new WoundDto(w.getName(), w.getCurrentHp() <= 0, w.getCurrentHp(), w.getMaxHp());
     }
 
-    public WoundDto redacted() {
+    public @NonNull WoundDto redacted() {
         return new WoundDto(name, down, null, null, level);
     }
 

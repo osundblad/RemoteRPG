@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.ImageType;
@@ -125,7 +127,7 @@ public class ObjectImportService {
     }
 
     /** Reads the archive, refusing one without a list of objects in {@value #OBJECTS_FILE}, or with too many. */
-    private Archive readArchive(InputStream in) {
+    private @NonNull Archive readArchive(InputStream in) {
         Map<String, byte[]> files = read(in);
         byte[] description = files.get(OBJECTS_FILE);
         if (description == null) {
@@ -330,7 +332,7 @@ public class ObjectImportService {
     }
 
     /** "Forest.objects.zip" → "Forest"; "objects" when there is no name. */
-    private static String archiveBase(String archiveName) {
+    private static String archiveBase(@Nullable String archiveName) {
         String base = archiveName == null ? "" : archiveName.substring(archiveName.lastIndexOf('/') + 1).strip();
         String lower = base.toLowerCase(Locale.ROOT);
         for (String suffix : List.of(".objects.zip", ".zip")) {

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.Light;
@@ -248,7 +249,7 @@ public class ObjectCommands {
      * Where the ends of a wall of an object that was at {@code from} lie once it is at {@code to}, kept to two
      * decimals: x1, y1, x2 and y2.
      */
-    private static double[] followed(Wall wall, ObjectFrame from, ObjectFrame to) {
+    private static double @NonNull [] followed(Wall wall, ObjectFrame from, ObjectFrame to) {
         double[] start = to.follow(from, wall.getX1(), wall.getY1());
         double[] end = to.follow(from, wall.getX2(), wall.getY2());
         return new double[]{round(start[0]), round(start[1]), round(end[0]), round(end[1])};

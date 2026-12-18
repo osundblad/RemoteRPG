@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.RollRange;
 
@@ -39,7 +40,7 @@ public record HitLocationDto(UUID id, String name, List<RollRange> rolls, Box bo
         this(id, name, rolls, box, null);
     }
 
-    public static HitLocationDto from(HitLocation l) {
+    public static @NonNull HitLocationDto from(HitLocation l) {
         return new HitLocationDto(l.getId(), l.getName(), l.getRolls(), l.getBox(), l.getNumber());
     }
 

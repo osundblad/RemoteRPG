@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.domain;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 
 import java.util.UUID;
 
@@ -23,7 +24,7 @@ public class CampaignGear {
     private int sortOrder;
 
     /** Its damage, skill and the durability copies start at; null: not a weapon. */
-    private WeaponStats weapon;
+    private @Nullable WeaponStats weapon;
 
     public CampaignGear(UUID sessionId, String name, GearEffects effects, int sortOrder) {
         this.id = UUID.randomUUID();

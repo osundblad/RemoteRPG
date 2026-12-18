@@ -2,6 +2,8 @@ package se.eris.rrpg.remoterpg.config;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -61,7 +63,7 @@ class WebMvcConfig implements WebMvcConfigurer {
      * each of the app's files too (and writes it back).
      */
     @Bean
-    static BeanPostProcessor noFlashAttributes() {
+    static @NonNull BeanPostProcessor noFlashAttributes() {
         return new BeanPostProcessor() {
             @Override
             public Object postProcessAfterInitialization(Object bean, String name) {
@@ -75,7 +77,7 @@ class WebMvcConfig implements WebMvcConfigurer {
     private static final class NoFlashMaps implements FlashMapManager {
 
         @Override
-        public FlashMap retrieveAndUpdate(HttpServletRequest request, HttpServletResponse response) {
+        public @Nullable FlashMap retrieveAndUpdate(HttpServletRequest request, HttpServletResponse response) {
             return null;
         }
 
@@ -87,7 +89,7 @@ class WebMvcConfig implements WebMvcConfigurer {
 
     /** Puts {@link HttpLoginResolver} before Spring's own resolver of principals (see {@link ArgumentResolvers}). */
     @Bean
-    static BeanPostProcessor httpLoginResolverFirst() {
+    static @NonNull BeanPostProcessor httpLoginResolverFirst() {
         return new BeanPostProcessor() {
             @Override
             public Object postProcessAfterInitialization(Object bean, String name) {

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -99,7 +100,7 @@ public class LightService {
         return lit;
     }
 
-    private static void add(List<Shining> lit, Light light, double x, double y, double extraSquares) {
+    private static void add(List<Shining> lit, @Nullable Light light, double x, double y, double extraSquares) {
         if (light != null && light.lit()) {
             lit.add(new Shining(new Lamp(x, y, (light.range() + extraSquares) * SQUARE, light.shadows()), light));
         }

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.CampaignCreature;
 
 import java.util.UUID;
@@ -13,7 +14,7 @@ import java.util.UUID;
 public record CreatureDto(UUID id, String name, String form, String description, Double size, String color,
                           UUID imageId, CreatureSource source) {
 
-    public static CreatureDto from(CampaignCreature creature) {
+    public static @NonNull CreatureDto from(CampaignCreature creature) {
         return new CreatureDto(creature.getId(), creature.getName(), creature.getForm(), creature.getDescription(),
                 creature.getSize(), creature.getColor(), creature.getImageId(), creature.getSource());
     }

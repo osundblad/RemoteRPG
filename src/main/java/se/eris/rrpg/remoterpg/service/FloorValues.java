@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 
 import java.util.List;
@@ -53,7 +54,7 @@ final class FloorValues {
         return (int) (points.chars().filter(c -> c == ',').count() + 1) / 2;
     }
 
-    private static String name(String name) {
+    private static String name(@Nullable String name) {
         String trimmed = name == null ? "" : name.strip();
         if (trimmed.isEmpty() || trimmed.length() > 50) {
             throw Errors.badRequest("Floor name must be 1-50 characters");

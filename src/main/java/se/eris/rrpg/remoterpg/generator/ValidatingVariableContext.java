@@ -1,12 +1,14 @@
 package se.eris.rrpg.remoterpg.generator;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 
 public class ValidatingVariableContext extends VariableContext {
 
-    public static ValidatingVariableContext newInstance() {
+    public static @NonNull ValidatingVariableContext newInstance() {
         return new ValidatingVariableContext();
     }
 
@@ -21,14 +23,14 @@ public class ValidatingVariableContext extends VariableContext {
     }
 
     @Override
-    public Optional<Object> get(String variable) {
+    public @NonNull Optional<Object> get(String variable) {
         get.add(variable);
         return Optional.of(0);
     }
 
     /** Not set while checking, so the fallback is checked too; the name is noted as one that need not be set. */
     @Override
-    public Optional<Object> find(String variable) {
+    public @NonNull Optional<Object> find(String variable) {
         optional.add(variable);
         return Optional.empty();
     }

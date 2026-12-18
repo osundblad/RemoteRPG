@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.store.CampaignRows;
 import se.eris.rrpg.remoterpg.store.Kind;
 import se.eris.rrpg.remoterpg.store.PlayState;
@@ -49,7 +50,7 @@ public abstract class MapItemsCache<E, D> {
         return onMap(state.committed(sessionId), mapId);
     }
 
-    private List<D> onMap(CampaignRows rows, UUID mapId) {
+    private List<D> onMap(@Nullable CampaignRows rows, @Nullable UUID mapId) {
         if (rows == null || mapId == null) {
             return List.of();
         }

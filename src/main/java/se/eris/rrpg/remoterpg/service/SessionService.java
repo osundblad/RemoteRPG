@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.AppUser;
@@ -107,7 +108,7 @@ public class SessionService {
      * whether the caller may switch to it and download it, as {@code canOpen} answers from its owner.
      */
     @Transactional(readOnly = true)
-    public List<AdminSessionDto> listAll(OpenCheck canOpen) {
+    public @NonNull List<AdminSessionDto> listAll(OpenCheck canOpen) {
         List<GameSession> all = sessions.findAllByOrderByCreatedAtDesc();
         Map<UUID, String> ownerEmails = users.findAllById(all.stream().map(GameSession::getOwnerUserId)
                         .filter(Objects::nonNull).collect(Collectors.toSet())).stream()
@@ -151,7 +152,7 @@ public class SessionService {
      * AccessControl.md): a player of the campaign is made a GM, and someone not in it joins it as one, under their
      * display name. For a caller who has checked that the actor is an admin and the user approved.
      */
-    public OwnerChange setOwner(UUID sessionId, UUID ownerUserId) {
+    public @NonNull OwnerChange setOwner(UUID sessionId, UUID ownerUserId) {
         GameSession session = sessions.require(sessionId);
         Optional<Participant> previous = session.getOwnerUserId() == null ? Optional.empty()
                 : participants.findBySessionIdAndUserId(sessionId, session.getOwnerUserId());
@@ -172,7 +173,7 @@ public class SessionService {
      * is not, or a new one when they are not in it (as for a campaign given to them before owners were always its
      * GMs). They never switch in as another person.
      */
-    private OwnerChange ownersGameMaster(GameSession session) {
+    private @NonNull OwnerChange ownersGameMaster(GameSession session) {
         UUID userId = session.getOwnerUserId();
         Optional<Participant> existing = participants.findBySessionIdAndUserId(session.getId(), userId);
         if (existing.isPresent()) {
@@ -242,7 +243,8 @@ public class SessionService {
      * of its GMs when they are not ({@link #ownersGameMaster(GameSession)}); in a campaign nobody owns, a GM of it
      * ({@code login}) as themselves.
      */
-    public OwnerChange gameMasterToEnter(UUID sessionId, boolean superadmin, Optional<ParticipantPrincipal> login) {
+    public @NonNull OwnerChange gameMasterToEnter(UUID sessionId, boolean superadmin,
+                                                  Optional<ParticipantPrincipal> login) {
         if (superadmin) {
             return new OwnerChange(gameMasterOf(sessionId), List.of(), null);
         }
@@ -323,7 +325,7 @@ public class SessionService {
     }
 
     /** The participant as they act: as a player, for a GM who entered as one ({@code asPlayer}). */
-    static SessionInfo info(GameSession session, Participant participant, boolean asPlayer) {
+    static @NonNull SessionInfo info(GameSession session, Participant participant, boolean asPlayer) {
         Role role = asPlayer ? Role.PLAYER : participant.getRole();
         return new SessionInfo(
                 session.getId(),

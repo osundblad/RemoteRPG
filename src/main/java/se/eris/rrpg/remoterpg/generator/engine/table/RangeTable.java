@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.generator.engine.table;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
@@ -38,8 +40,9 @@ public final class RangeTable extends Table {
      * @param value the name of the variable to look up, with or without a leading {@code $}; null or blank:
      *              {@link #DEFAULT_VARIABLE}
      */
-    public static RangeTable from(String name, String value, List<RangeTableEntry> entries,
-                                  Collection<Table> subTables, Set<Parameter> parameters, Attributes attributes) {
+    public static @NonNull RangeTable from(String name, String value, List<RangeTableEntry> entries,
+                                           Collection<Table> subTables, Set<Parameter> parameters,
+                                           Attributes attributes) {
         return new RangeTable(name, variableOf(value), entries, subTables, parameters, attributes);
     }
 
@@ -47,7 +50,7 @@ public final class RangeTable extends Table {
      * The variable a table's {@code value} names: the text without a leading {@code $} (as tables used to write it),
      * {@link #DEFAULT_VARIABLE} when blank. It is a variable name only when {@link #isVariableName} says so.
      */
-    public static String variableOf(String value) {
+    public static String variableOf(@Nullable String value) {
         if (value == null || value.isBlank()) {
             return DEFAULT_VARIABLE;
         }
@@ -56,7 +59,7 @@ public final class RangeTable extends Table {
     }
 
     /** Whether the text is a variable name: a letter (any language), then letters, digits and _. */
-    public static boolean isVariableName(String text) {
+    public static boolean isVariableName(@Nullable String text) {
         return text != null && VARIABLE_NAME.matcher(text).matches();
     }
 

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.config;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.session.jdbc.PostgreSqlJdbcIndexedSessionRepositoryCustomizer;
@@ -14,7 +15,7 @@ import org.springframework.session.jdbc.PostgreSqlJdbcIndexedSessionRepositoryCu
 class HttpSessionConfig {
 
     @Bean
-    PostgreSqlJdbcIndexedSessionRepositoryCustomizer upsertSessionAttributes() {
+    @NonNull PostgreSqlJdbcIndexedSessionRepositoryCustomizer upsertSessionAttributes() {
         return new PostgreSqlJdbcIndexedSessionRepositoryCustomizer();
     }
 }

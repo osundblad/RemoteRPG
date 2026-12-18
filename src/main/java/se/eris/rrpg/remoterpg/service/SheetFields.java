@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 
@@ -35,7 +37,7 @@ public final class SheetFields {
      * @param abbreviations the campaign's stat abbreviations, which a key may not be (formulas read both alike)
      * @throws IllegalArgumentException with what is wrong
      */
-    public static List<SheetField> checked(List<SheetField> fields, Set<String> abbreviations) {
+    public static @NonNull List<SheetField> checked(List<SheetField> fields, Set<String> abbreviations) {
         if (fields.size() > MAX_FIELDS) {
             throw new IllegalArgumentException("A campaign can have at most " + MAX_FIELDS + " attributes");
         }
@@ -95,7 +97,7 @@ public final class SheetFields {
      * {@link #MAX_VALUE} characters, a number (as written) when the attribute holds those, and one of its choices when
      * it has any (as the campaign writes it); the rest, and empty values, are left out.
      */
-    public static Map<String, String> kept(Map<String, String> values, List<SheetField> fields) {
+    public static Map<String, String> kept(@Nullable Map<String, String> values, List<SheetField> fields) {
         Map<String, String> kept = new LinkedHashMap<>();
         if (values == null) {
             return kept;

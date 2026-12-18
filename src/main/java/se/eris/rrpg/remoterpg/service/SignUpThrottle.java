@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -27,7 +29,7 @@ final class SignUpThrottle {
     }
 
     /** The sign-ups to tell of now: this one, after a quiet spell; else none, and it waits for {@link #due}. */
-    synchronized List<Users.SignedUp> offer(Users.SignedUp signUp) {
+    synchronized @NonNull List<Users.SignedUp> offer(Users.SignedUp signUp) {
         Instant now = clock.instant();
         if (waiting.isEmpty() && !now.isBefore(quietUntil)) {
             quietUntil = now.plus(interval);

@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -71,7 +73,7 @@ public class CampaignDiscord {
 
     private final boolean available;
     /** The server's public address without a slash at the end; null when not known. */
-    private final String publicUrl;
+    private final @Nullable String publicUrl;
     private final DiscordLinkRepository links;
     private final DiscordClient client;
     private final DiscordPosts posts;
@@ -234,7 +236,7 @@ public class CampaignDiscord {
 
     /** GM: what the campaign posts (null: the defaults). */
     @Transactional
-    public DiscordSettingsDto options(ParticipantPrincipal actor, UUID sessionId, DiscordOptions options) {
+    public DiscordSettingsDto options(ParticipantPrincipal actor, UUID sessionId, @Nullable DiscordOptions options) {
         Authorization.requireGm(actor, sessionId);
         GameSession session = sessions.require(sessionId);
         session.setRules(session.getRules().withDiscord(options == null ? DiscordOptions.DEFAULT : options));
@@ -271,7 +273,7 @@ public class CampaignDiscord {
      * title, when the campaign's channel takes messages and its options say so. Only queued here (see
      * {@link DiscordPosts}), so it holds up nothing; never throws.
      */
-    public void handoutOpened(UUID sessionId, HandoutDto handout) {
+    public void handoutOpened(UUID sessionId, @Nullable HandoutDto handout) {
         if (!available || handout == null || !handout.toAll() || handout.recapOf() != null) {
             return;
         }
@@ -341,13 +343,13 @@ public class CampaignDiscord {
                 .thenApply(outcome -> new DiscordPostResult(outcome.posted(), outcome.why(), settingsOf(sessionId)));
     }
 
-    private DiscordClient.Message message(GameSession session, String content, List<String> mentions) {
+    private DiscordClient.@NonNull Message message(GameSession session, String content, List<String> mentions) {
         return new DiscordClient.Message(content, DiscordTexts.username(session.getName()),
                 publicUrl == null ? null : publicUrl + "/logo-512.png", mentions);
     }
 
     /** The webhook of the campaign's channel, which takes messages; refused when there is none. */
-    private DiscordWebhook connected(UUID sessionId) {
+    private @NonNull DiscordWebhook connected(UUID sessionId) {
         requireAvailable();
         return links.findById(sessionId)
                 .filter(link -> link.getStoppedAt() == null)
@@ -381,7 +383,7 @@ public class CampaignDiscord {
     }
 
     /** The campaign's players, first joined first. */
-    private List<Participant> players(UUID sessionId) {
+    private @NonNull List<Participant> players(UUID sessionId) {
         return participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
                 .filter(p -> p.getRole() == Role.PLAYER)
                 .toList();
@@ -405,7 +407,7 @@ public class CampaignDiscord {
     }
 
     /** Now, as the database keeps it. */
-    private Instant now() {
+    private @NonNull Instant now() {
         return clock.instant().truncatedTo(ChronoUnit.MICROS);
     }
 }

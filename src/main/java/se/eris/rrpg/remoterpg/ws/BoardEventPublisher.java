@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.ws;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -45,11 +46,11 @@ public class BoardEventPublisher {
         this.discord = discord;
     }
 
-    public static String gmTopic(UUID sessionId) {
+    public static @NonNull String gmTopic(UUID sessionId) {
         return "/topic/session/" + sessionId + "/board/gm";
     }
 
-    public static String playersTopic(UUID sessionId) {
+    public static @NonNull String playersTopic(UUID sessionId) {
         return "/topic/session/" + sessionId + "/board/players";
     }
 

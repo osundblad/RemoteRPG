@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.generator;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 import se.eris.rrpg.remoterpg.generator.engine.Expressions;
@@ -87,7 +88,7 @@ public record EntryJson(Integer weight,
     }
 
     /** The row with a form it has filled in under another name; as it is when it does not have that form filled in. */
-    EntryJson withFormRenamed(String from, String to) {
+    @NonNull EntryJson withFormRenamed(String from, String to) {
         if (forms == null || !forms.containsKey(from)) {
             return this;
         }

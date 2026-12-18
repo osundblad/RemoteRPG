@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 
@@ -14,7 +15,7 @@ import java.util.UUID;
 public record StateEndedDto(UUID tokenId, UUID stateId, @JsonIgnore TokenType type, @JsonIgnore boolean revealed,
                             @JsonIgnore double x, @JsonIgnore double y, @JsonIgnore double size) {
 
-    public static StateEndedDto of(Token token, UUID stateId) {
+    public static @NonNull StateEndedDto of(Token token, UUID stateId) {
         return new StateEndedDto(token.getId(), stateId, token.getType(), token.isRevealed(), token.getX(),
                 token.getY(), token.getSize());
     }

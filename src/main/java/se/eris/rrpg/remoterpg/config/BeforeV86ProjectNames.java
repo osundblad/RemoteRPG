@@ -4,6 +4,7 @@ import org.flywaydb.core.api.MigrationVersion;
 import org.flywaydb.core.api.callback.Callback;
 import org.flywaydb.core.api.callback.Context;
 import org.flywaydb.core.api.callback.Event;
+import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -104,7 +105,7 @@ public class BeforeV86ProjectNames implements Callback {
     }
 
     @Override
-    public String getCallbackName() {
+    public @NonNull String getCallbackName() {
         return "Rename table projects that V86 would make clash";
     }
 }

@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
@@ -68,7 +70,7 @@ public class LibraryService {
      * {@code labelIds}, newest first, {@link #PAGE_SIZE} to a page from page 0.
      */
     @Transactional(readOnly = true)
-    public LibraryPage search(String name, Collection<UUID> labelIds, int page) {
+    public @NonNull LibraryPage search(@Nullable String name, @Nullable Collection<UUID> labelIds, int page) {
         String pattern = "%" + (name == null ? "" : LikePatterns.escape(name.trim().toLowerCase(Locale.ROOT))) + "%";
         List<UUID> wanted = labelIds == null ? List.of() : labelIds.stream().distinct().toList();
         // An empty list cannot be bound to "in"; with no labels wanted the condition is not looked at anyway.
@@ -98,13 +100,13 @@ public class LibraryService {
 
     /** A library image's content type, without loading the picture: for serving a small copy that is cached. */
     @Transactional(readOnly = true)
-    public String contentType(UUID id) {
+    public @NonNull String contentType(UUID id) {
         return library.contentTypeOf(id).orElseThrow(() -> Errors.notFound("Image not found"));
     }
 
     /** A library image with its bytes, to serve it. */
     @Transactional(readOnly = true)
-    public LibraryImage image(UUID id) {
+    public @NonNull LibraryImage image(UUID id) {
         return library.findById(id).orElseThrow(() -> Errors.notFound("Image not found"));
     }
 
@@ -115,7 +117,8 @@ public class LibraryService {
      * {@link ImageService#pictureName} trims) and carrying the given labels.
      * Only PNG, JPEG, GIF and WebP pictures are taken, of up to the configured size.
      */
-    public LibraryImageDto upload(MultipartFile file, String name, Collection<UUID> labelIds, UUID uploadedBy) {
+    public @NonNull LibraryImageDto upload(MultipartFile file, String name, @Nullable Collection<UUID> labelIds,
+                                           UUID uploadedBy) {
         ImageService.Upload upload = ImageService.readImage(file, maxUploadBytes,
                 "Library images may be up to " + DataSize.ofBytes(maxUploadBytes).toMegabytes() + " MB");
         String given = ImageService.pictureName(name);
@@ -131,7 +134,7 @@ public class LibraryService {
         return describe(library.save(image));
     }
 
-    public LibraryImageDto rename(UUID imageId, String name) {
+    public @NonNull LibraryImageDto rename(UUID imageId, String name) {
         LibraryImage image = image(imageId);
         image.setName(cleanName(name));
         return describe(image);
@@ -142,20 +145,20 @@ public class LibraryService {
         library.delete(image(imageId));
     }
 
-    public LibraryImageDto addLabel(UUID imageId, UUID labelId) {
+    public @NonNull LibraryImageDto addLabel(UUID imageId, UUID labelId) {
         LibraryImage image = image(imageId);
         image.getLabels().add(label(labelId));
         return describe(image);
     }
 
-    public LibraryImageDto removeLabel(UUID imageId, UUID labelId) {
+    public @NonNull LibraryImageDto removeLabel(UUID imageId, UUID labelId) {
         LibraryImage image = image(imageId);
         image.getLabels().removeIf(l -> l.getId().equals(labelId));
         return describe(image);
     }
 
     /** A new label; its name must differ from every other label's, ignoring case. */
-    public LibraryLabelDto createLabel(String name) {
+    public @NonNull LibraryLabelDto createLabel(String name) {
         String named = labelName(name);
         if (labels.existsByNameIgnoreCase(named)) {
             throw Errors.conflict("There is already a label called " + named);
@@ -164,7 +167,7 @@ public class LibraryService {
     }
 
     /** Renames a label; images carry it by its id, so they need no change. */
-    public LibraryLabelDto renameLabel(UUID labelId, String name) {
+    public @NonNull LibraryLabelDto renameLabel(UUID labelId, String name) {
         LibraryLabel label = label(labelId);
         String named = labelName(name);
         if (labels.existsByNameIgnoreCaseAndIdNot(named, labelId)) {
@@ -220,11 +223,11 @@ public class LibraryService {
 
     // ---- Helpers --------------------------------------------------------------------------------------------------
 
-    private LibraryLabel label(UUID labelId) {
+    private @NonNull LibraryLabel label(UUID labelId) {
         return labels.findById(labelId).orElseThrow(() -> Errors.notFound("Label not found"));
     }
 
-    private static LibraryImageDto describe(LibraryImage image) {
+    private static @NonNull LibraryImageDto describe(LibraryImage image) {
         return new LibraryImageDto(image.getId(), image.getName(), image.getContentType(), image.getWidth(),
                 image.getHeight(), image.getLabels().stream()
                 .sorted(Comparator.comparing(l -> l.getName().toLowerCase(Locale.ROOT)))
@@ -240,7 +243,7 @@ public class LibraryService {
         return named;
     }
 
-    private static String labelName(String name) {
+    private static String labelName(@Nullable String name) {
         String trimmed = name == null ? "" : name.trim();
         if (trimmed.isEmpty() || trimmed.length() > MAX_LABEL_LENGTH) {
             throw Errors.badRequest("A label's name is 1 to " + MAX_LABEL_LENGTH + " characters");

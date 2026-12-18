@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.domain;
 
+import org.jspecify.annotations.NonNull;
+
 /**
  * How far below and above the ground a map lets the PCs and NPCs on it go, in whole squares of where their feet are
  * ({@link GameMap#getDeepestBelow()}, {@link GameMap#getHighestAbove()}); 0 and 0 keeps everybody on the ground, which
@@ -11,7 +13,7 @@ package se.eris.rrpg.remoterpg.domain;
 public record ElevationRange(int deepest, int highest) {
 
     /** The range the map lets its PCs and NPCs go within. */
-    public static ElevationRange of(GameMap map) {
+    public static @NonNull ElevationRange of(GameMap map) {
         return new ElevationRange(map.getDeepestBelow(), map.getHighestAbove());
     }
 

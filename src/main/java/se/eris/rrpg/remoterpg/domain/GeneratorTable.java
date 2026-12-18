@@ -7,6 +7,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -42,7 +43,7 @@ public class GeneratorTable extends NewEntity {
      * Why the table cannot be used yet, for a file uploaded as it was so it can be fixed in the Raw tab; null for a
      * usable table. With a problem, {@link #content} is the uploaded text rather than the table format's JSON.
      */
-    private String problem;
+    private @Nullable String problem;
 
     public GeneratorTable(UUID projectId, String name, String content) {
         this.id = UUID.randomUUID();

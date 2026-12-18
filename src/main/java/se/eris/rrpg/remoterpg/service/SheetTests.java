@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.dice.DiceNotation;
 import se.eris.rrpg.remoterpg.domain.TestRules;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
@@ -45,8 +47,9 @@ final class SheetTests {
      *
      * @throws IllegalArgumentException when a formula cannot be worked out, or does not give a number
      */
-    static DiceNotation.RolledRoll roll(TestRules rules, boolean stat, int value, TestRules.Difficulty difficulty,
-                                        int mod, VariableContext variables, IntUnaryOperator random) {
+    static DiceNotation.@NonNull RolledRoll roll(TestRules rules, boolean stat, int value,
+                                                 TestRules.@Nullable Difficulty difficulty, int mod,
+                                                 VariableContext variables, IntUnaryOperator random) {
         VariableContext withValue = variables.child();
         withValue.put("value", (double) value);
         withValue.put("mod", (double) mod);
@@ -111,8 +114,8 @@ final class SheetTests {
     }
 
     /** Rolls {@code check} against its target as the test is judged, shown in the dice log labelled {@code label}. */
-    private static Checked check(TestRules rules, String label, TestRules.Check check, VariableContext variables,
-                                 IntUnaryOperator random) {
+    private static @NonNull Checked check(TestRules rules, String label, TestRules.Check check,
+                                          VariableContext variables, IntUnaryOperator random) {
         SheetFormulas.Dice dice = new SheetFormulas.Dice(random);
         String what = label.isEmpty() ? "The confirmation" : label;
         int total = whole(what, DiceExpression.evaluate(check.roll(), dice, variables.child()));
@@ -123,7 +126,7 @@ final class SheetTests {
     }
 
     /** What a roll is compared with in the dice log: nothing without a target. */
-    private static DiceNotation.Compared compared(TestRules rules, Integer target) {
+    private static DiceNotation.@Nullable Compared compared(TestRules rules, @Nullable Integer target) {
         return target == null ? null : new DiceNotation.Compared(rules.compare().operator(),
                 List.of(new DiceNotation.RolledTerm(1, 0, 0, List.of(), target)), target);
     }

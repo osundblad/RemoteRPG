@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.Resource;
@@ -58,7 +59,7 @@ public class SampleTables {
     }
 
     /** The files of a sample set, by file name, to add as uploaded; 404 for a set there is none of. */
-    public Map<String, byte[]> files(String name) {
+    public @NonNull Map<String, byte[]> files(String name) {
         Map<String, byte[]> files = sets.get(name);
         if (files == null) {
             throw Errors.notFound("No sample tables called " + name);

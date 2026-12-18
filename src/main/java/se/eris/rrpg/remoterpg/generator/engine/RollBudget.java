@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
 
 import java.time.Duration;
@@ -139,7 +140,7 @@ public final class RollBudget {
             return evaluator instanceof Timed timed && timed.output == this ? evaluator : new Timed(evaluator, this);
         }
 
-        private RollTooLargeException tookTooLong(String last) {
+        private @NonNull RollTooLargeException tookTooLong(String last) {
             return new RollTooLargeException("The roll took more than %d seconds, last %s"
                     .formatted(duration.toSeconds(), last));
         }

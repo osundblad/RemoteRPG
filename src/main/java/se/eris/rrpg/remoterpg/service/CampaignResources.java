@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameSession;
@@ -42,7 +43,7 @@ public class CampaignResources {
      * formula may read. Everybody gets them as stored, the sheets are sent again with the resources they now have, and
      * everybody gets the PC tokens whose resources everybody sees changed.
      */
-    public RulesUpdate update(ParticipantPrincipal actor, UUID sessionId, ResourcesRequest request) {
+    public RulesUpdate update(ParticipantPrincipal actor, UUID sessionId, @Nullable ResourcesRequest request) {
         Authorization.requireGm(actor, sessionId);
         GameSession session = sessions.require(sessionId);
         Set<String> readable = new HashSet<>();

@@ -5,6 +5,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterProperties;
@@ -118,7 +119,7 @@ public class RequestsInFlight extends OncePerRequestFilter {
     }
 
     /** The caller's key: their session's id, else their address; null for an address that stands for many people. */
-    private String callerOf(HttpServletRequest request) {
+    private @Nullable String callerOf(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
         if (session != null) {
             return "s:" + session.getId();

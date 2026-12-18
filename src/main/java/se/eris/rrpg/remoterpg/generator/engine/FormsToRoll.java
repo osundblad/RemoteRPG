@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -26,12 +28,12 @@ public final class FormsToRoll {
     }
 
     /** Collects forms to be filled in up to {@code max} times together. */
-    public static FormsToRoll upTo(int max) {
+    public static @NonNull FormsToRoll upTo(int max) {
         return new FormsToRoll(max);
     }
 
     /** Leaves the forms alone: their counts are not even worked out, as they may need dice or variables. */
-    public static FormsToRoll ignored() {
+    public static @NonNull FormsToRoll ignored() {
         return IGNORED;
     }
 
@@ -72,7 +74,7 @@ public final class FormsToRoll {
     }
 
     /** What was collected, in the order the tables were rolled. */
-    public List<FormToRoll> forms() {
+    public @NonNull List<FormToRoll> forms() {
         return List.copyOf(forms);
     }
 }

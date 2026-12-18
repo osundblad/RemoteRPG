@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
@@ -114,7 +116,8 @@ public final class SheetImporter {
      * {@code modifiers} gives, limited so the modified stat stays from 0 to the max value.
      */
     private static List<StatValue> statValues(CharacterSheet sheet, SheetInput input,
-                                              Map<String, CampaignStat> statsByKey, Map<String, Integer> modifiers) {
+                                              Map<String, CampaignStat> statsByKey,
+                                              @Nullable Map<String, Integer> modifiers) {
         Map<UUID, Integer> oldModifiers = new HashMap<>();
         sheet.getStats().forEach(s -> oldModifiers.put(s.getStatId(), s.getModifier()));
         if (modifiers != null) {
@@ -183,7 +186,8 @@ public final class SheetImporter {
      * The sheet's hit locations with the file's max HP and armor of the locations of its table (which this sets on the
      * sheet), keeping the current HP within the new max; those of other tables stay.
      */
-    private static List<LocationHp> locationValues(SheetCampaign campaign, CharacterSheet sheet, SheetInput.Hp hp) {
+    private static List<LocationHp> locationValues(SheetCampaign campaign, CharacterSheet sheet,
+                                                   SheetInput.@Nullable Hp hp) {
         SheetCampaign.Tables campaignTables = campaign.tables();
         HitLocationTable named = hp == null ? null : campaignTables.named(hp.table());
         sheet.setHitLocationTableId(named == null ? null : named.getId());
@@ -226,7 +230,8 @@ public final class SheetImporter {
      * The sheet's gear from the file's gear and weapons (a weapon keeping what it had of the one of its name), or null
      * when the file has neither; what the file leaves out of the two stays as it was.
      */
-    private static List<SheetGear> gear(CharacterSheet sheet, SheetInput input, Map<String, CampaignStat> statsByKey) {
+    private static @Nullable List<SheetGear> gear(CharacterSheet sheet, SheetInput input,
+                                                  Map<String, CampaignStat> statsByKey) {
         if (input.gear() != null || input.weapons() != null) {
             Map<String, UUID> statIds = new HashMap<>();
             statsByKey.forEach((k, stat) -> statIds.put(k, stat.getId()));
@@ -360,7 +365,7 @@ public final class SheetImporter {
             throw Errors.badRequest("A description has at most %d characters".formatted(MAX_SHEET_DESCRIPTION));
         }
     }
-    private static void entries(String what, Map<String, ?> values) {
+    private static void entries(String what, @Nullable Map<String, ?> values) {
         if (values == null) {
             return;
         }
@@ -369,7 +374,7 @@ public final class SheetImporter {
         }
         values.keySet().forEach(key -> name(what, key));
     }
-    private static void name(String what, String name) {
+    private static void name(String what, @Nullable String name) {
         if (name != null && name.length() > MAX_SHEET_NAME) {
             throw Errors.badRequest("A name in a sheet's %s has at most %d characters".formatted(what, MAX_SHEET_NAME));
         }
@@ -402,7 +407,7 @@ public final class SheetImporter {
      * The first {@link #MAX_SHEET_ENTRIES} of the values whose keys are at most {@link #MAX_SHEET_NAME} long; null for
      * none.
      */
-    private static <V> Map<String, V> withinSize(Map<String, V> values) {
+    private static <V> @Nullable Map<String, V> withinSize(@Nullable Map<String, V> values) {
         if (values == null) {
             return null;
         }
@@ -424,7 +429,7 @@ public final class SheetImporter {
      * A sheet's copy of the gear, on unless it says otherwise. A weapon has the durability it gives, else what
      * {@code before} (the weapon it replaces, or null) had left, capped at the max, else all of it.
      */
-    static SheetGear sheetGear(GearDto g, String name, SheetGear before) {
+    static @NonNull SheetGear sheetGear(GearDto g, String name, @Nullable SheetGear before) {
         WeaponStats weapon = g.weaponStats();
         if (weapon != null) {
             Integer max = weapon.durabilityMax();
@@ -444,11 +449,11 @@ public final class SheetImporter {
         return current;
     }
     /** A name as names are compared: trimmed and in lower case; empty for none. */
-    static String key(String name) {
+    static @NonNull String key(@Nullable String name) {
         return name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
     }
 
-    static boolean valid(Integer value) {
+    static boolean valid(@Nullable Integer value) {
         return value != null && value >= 0 && value <= MAX_VALUE;
     }
 }

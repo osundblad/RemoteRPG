@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine.table;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatedTableEntry;
@@ -33,12 +34,12 @@ public class TableEvaluation {
     private final Map<String, Table> tables;
     private final TableEvaluation parentContext;
 
-    public static TableEvaluation fromTables(RollContext context, Collection<Table> tables) {
+    public static @NonNull TableEvaluation fromTables(RollContext context, Collection<Table> tables) {
         return new TableEvaluation(context, tables.stream()
                 .collect(Collectors.toMap(Table::getName, t -> t, (a, _) -> a)), null);
     }
 
-    private static TableEvaluation fromSubTables(TableEvaluation parentContext, Table table) {
+    private static @NonNull TableEvaluation fromSubTables(TableEvaluation parentContext, Table table) {
         return new TableEvaluation(parentContext.context, table.getSubTables(), parentContext);
     }
 

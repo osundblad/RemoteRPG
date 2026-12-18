@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -92,7 +94,7 @@ public class GeneratorRolls {
     }
 
     /** The project's form filled in {@code times} times, each with rolls of its own; 404 when it has no such form. */
-    private List<String> fill(GeneratorProject project, String name, GeneratorFormRollRequest request) {
+    private List<String> fill(GeneratorProject project, String name, @Nullable GeneratorFormRollRequest request) {
         GeneratorForm form = GeneratorService.findForm(forms, project.getId(), name);
         int times = rollTimes(request == null ? null : request.times());
         List<Table> models = parsed.models(project);
@@ -190,8 +192,8 @@ public class GeneratorRolls {
      * table still to be fixed, which cannot be rolled.
      */
     @Transactional(readOnly = true)
-    public List<GeneratorVariableDto> tableVariables(ParticipantPrincipal actor, String owner, UUID projectId,
-                                                     String name) {
+    public @NonNull List<GeneratorVariableDto> tableVariables(ParticipantPrincipal actor, String owner, UUID projectId,
+                                                              String name) {
         GeneratorService.readable(projects, actor, owner, projectId);
         if (!tables.existsByProjectIdAndName(projectId, name)) {
             throw Errors.notFound("No table called " + name);
@@ -213,7 +215,7 @@ public class GeneratorRolls {
         return variable + (text ? "='...'" : "=10");
     }
 
-    private static int rollTimes(Integer requested) {
+    private static int rollTimes(@Nullable Integer requested) {
         int times = requested == null ? 1 : requested;
         if (times < 1 || times > MAX_ROLLS) {
             throw Errors.badRequest("Roll 1 to %d times".formatted(MAX_ROLLS));
@@ -233,7 +235,7 @@ public class GeneratorRolls {
 
     /** The names of the project's tables (none when it is gone). */
     @Transactional(readOnly = true)
-    public Set<String> tableNamesOf(UUID projectId) {
+    public @NonNull Set<String> tableNamesOf(UUID projectId) {
         return new HashSet<>(tables.findNamesByProjectId(projectId));
     }
 
@@ -260,7 +262,7 @@ public class GeneratorRolls {
      * @throws IllegalArgumentException when a project is gone or a table cannot be read
      */
     @Transactional(readOnly = true, noRollbackFor = IllegalArgumentException.class)
-    public List<Table> tablesOf(List<UUID> projectIds) {
+    public @NonNull List<Table> tablesOf(List<UUID> projectIds) {
         Map<String, Table> byName = new LinkedHashMap<>();
         for (UUID projectId : projectIds) {
             for (Table table : tablesOf(projectId)) {
@@ -276,7 +278,7 @@ public class GeneratorRolls {
     }
 
     /** The table's content, or null when it cannot be read: to be fixed, or saved before it was checked. */
-    static TableJson readTable(JsonMapper json, GeneratorTable table) {
+    static @Nullable TableJson readTable(JsonMapper json, GeneratorTable table) {
         if (table.getProblem() != null) {
             return null;
         }

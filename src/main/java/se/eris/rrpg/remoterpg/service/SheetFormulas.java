@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.dice.DiceNotation;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
@@ -35,7 +36,8 @@ final class SheetFormulas {
      * What a formula reads of a sheet. Its derived values are worked out only when the formula reads a name the stats
      * and attributes do not have.
      */
-    static VariableContext variables(SheetProjection projection, SheetCampaign campaign, CharacterSheet sheet) {
+    static @NonNull VariableContext variables(SheetProjection projection, SheetCampaign campaign,
+                                              CharacterSheet sheet) {
         VariableContext own = DerivedValues.variables(campaign.stats(), campaign.fields(), sheet);
         return new WithDerived(own, Suppliers.memoized(() -> derived(projection.derivedValues(campaign, sheet))));
     }
@@ -59,7 +61,7 @@ final class SheetFormulas {
     }
 
     /** The name a formula reads a derived value by: its name with each run of spaces written as {@code _}. */
-    static String variableName(String derivedName) {
+    static @NonNull String variableName(String derivedName) {
         return derivedName.strip().replaceAll("\\s+", "_");
     }
 
@@ -112,7 +114,7 @@ final class SheetFormulas {
     private static final class SampleSheet extends ValidatingVariableContext {
 
         @Override
-        public Optional<Object> get(String variable) {
+        public @NonNull Optional<Object> get(String variable) {
             super.get(variable);
             return Optional.of(10.0);
         }
@@ -179,7 +181,7 @@ final class SheetFormulas {
          * dice dropped among them struck out, then what the rest of the formula added to make the {@code total}; just
          * the total when no dice were rolled.
          */
-        DiceNotation.RolledPart shownPart(int total) {
+        DiceNotation.@NonNull RolledPart shownPart(int total) {
             List<DiceNotation.RolledTerm> terms = new ArrayList<>(rolled);
             int rest = total - sum();
             if (rest != 0 || terms.isEmpty()) {
@@ -189,7 +191,7 @@ final class SheetFormulas {
         }
 
         /** {@link #shownPart} as a roll of its own. */
-        DiceNotation.RolledRoll shown(int total) {
+        DiceNotation.@NonNull RolledRoll shown(int total) {
             return new DiceNotation.RolledRoll(List.of(shownPart(total)), total);
         }
     }

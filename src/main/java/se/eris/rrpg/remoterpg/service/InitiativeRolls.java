@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.dice.DiceNotation;
@@ -70,7 +72,7 @@ class InitiativeRolls {
      * Rolls the value of a PC/NPC by its token, with the surprised formula when it is {@code surprised} in the first
      * round. The sheets of a command share the campaign's time limit for derived values ({@link SheetCampaign}).
      */
-    Rolled roll(SheetCampaign campaign, InitiativeRules rules, Token token, boolean surprised) {
+    @NonNull Rolled roll(SheetCampaign campaign, InitiativeRules rules, Token token, boolean surprised) {
         VariableContext variables = variables(campaign, token);
         String problem = null;
         if (variables != null) {
@@ -124,7 +126,7 @@ class InitiativeRolls {
         return InitiativeCards.draw(deck, held, count, order, random);
     }
 
-    private Rolled rolled(Attempt attempt, String problem, List<Double> ties, String formula) {
+    private @NonNull Rolled rolled(Attempt attempt, String problem, List<Double> ties, String formula) {
         return new Rolled(attempt.value(), problem, ties, tieRoll(), formula, attempt.dice());
     }
 
@@ -146,7 +148,7 @@ class InitiativeRolls {
     private record Attempt(Integer value, String problem, DiceNotation.RolledRoll dice) {
     }
 
-    private Attempt attempt(String formula, VariableContext variables) {
+    private @NonNull Attempt attempt(String formula, VariableContext variables) {
         SheetFormulas.Dice dice = new SheetFormulas.Dice(random);
         String result;
         try {
@@ -173,7 +175,7 @@ class InitiativeRolls {
      * What a formula reads of the token's sheet; null when it has none. Its derived values are worked out only when
      * the formula reads a name the stats and attributes do not have.
      */
-    private VariableContext variables(SheetCampaign campaign, Token token) {
+    private @Nullable VariableContext variables(SheetCampaign campaign, Token token) {
         Optional<CharacterSheet> sheet = token.getCharacterId() == null ? Optional.empty()
                 : sheets.findIn(campaign.session().getId(), token.getCharacterId());
         if (sheet.isEmpty()) {

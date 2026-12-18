@@ -1,5 +1,8 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -28,13 +31,13 @@ public final class RowTable<R extends Record> {
     private final List<String> columns;
     private final List<String> keys;
     /** The column of a child table that holds its parent's key (a token state's {@code token_id}); null for others. */
-    private final String parentColumn;
+    private final @Nullable String parentColumn;
     private final Class<?>[] types;
     private final int[] sqlTypes;
     private final Method[] accessors;
     private final Constructor<R> constructor;
 
-    private RowTable(String name, Class<R> type, List<String> keys, String parentColumn) {
+    private RowTable(String name, Class<R> type, List<String> keys, @Nullable String parentColumn) {
         this.name = name;
         RecordComponent[] components = type.getRecordComponents();
         this.columns = Arrays.stream(components).map(c -> snakeCase(c.getName())).toList();
@@ -54,12 +57,12 @@ public final class RowTable<R extends Record> {
     }
 
     /** A table whose rows are things of their own, with this primary key. */
-    public static <R extends Record> RowTable<R> of(String name, Class<R> type, String... keys) {
+    public static <R extends Record> @NonNull RowTable<R> of(String name, Class<R> type, String... keys) {
         return new RowTable<>(name, type, List.of(keys), null);
     }
 
     /** A table of the rows a thing has (a token's states), written again as a whole when one changes. */
-    public static <R extends Record> RowTable<R> child(String name, Class<R> type, String parentColumn) {
+    public static <R extends Record> @NonNull RowTable<R> child(String name, Class<R> type, String parentColumn) {
         return new RowTable<>(name, type, List.of(parentColumn), parentColumn);
     }
 
@@ -81,17 +84,17 @@ public final class RowTable<R extends Record> {
     }
 
     /** The SQL types of the columns, in order, for the values of {@link #values}. */
-    int[] sqlTypes() {
+    int @NonNull [] sqlTypes() {
         return sqlTypes.clone();
     }
 
     /** The columns, qualified with {@code alias}: for a select that joins. */
-    public String selectList(String alias) {
+    public @NonNull String selectList(String alias) {
         return columns.stream().map(c -> alias + "." + c).collect(Collectors.joining(", "));
     }
 
     /** Inserts a row, or replaces every column of the row with its key. */
-    String upsert() {
+    @NonNull String upsert() {
         String update = columns.stream().filter(c -> !keys.contains(c)).map(c -> c + " = excluded." + c)
                 .collect(Collectors.joining(", "));
         String insert = insert() + " on conflict (" + String.join(", ", keys) + ") do ";
@@ -103,13 +106,13 @@ public final class RowTable<R extends Record> {
         return insert + "update set " + update + guard;
     }
 
-    String insert() {
+    @NonNull String insert() {
         return "insert into " + name + " (" + String.join(", ", columns) + ") values ("
                 + columns.stream().map(_ -> "?").collect(Collectors.joining(", ")) + ")";
     }
 
     /** Deletes the row with a key (one column), or for a child table every row of a parent. */
-    String deleteByKey() {
+    @NonNull String deleteByKey() {
         return "delete from " + name + " where " + (parentColumn != null ? parentColumn : keys.getFirst()) + " = ?";
     }
 
@@ -122,7 +125,7 @@ public final class RowTable<R extends Record> {
      * Deletes the row with a key (one column) if it is the campaign's: a row another campaign has under the same key
      * stays. For a table without a campaign column, as {@link #deleteByKey}.
      */
-    String deleteInCampaign() {
+    @NonNull String deleteInCampaign() {
         return ofCampaign() ? deleteByKey() + " and session_id = ?" : deleteByKey();
     }
 
@@ -184,7 +187,7 @@ public final class RowTable<R extends Record> {
         return construct(values);
     }
 
-    private static Object read(ResultSet rs, int column, Class<?> type) throws SQLException {
+    private static @Nullable Object read(ResultSet rs, int column, Class<?> type) throws SQLException {
         if (type == UUID.class) {
             return rs.getObject(column, UUID.class);
         } else if (type == String.class) {
@@ -234,7 +237,7 @@ public final class RowTable<R extends Record> {
     }
 
     /** {@code originX} as {@code origin_x}, {@code x1} as {@code x1}. */
-    static String snakeCase(String camelCase) {
+    static @NonNull String snakeCase(String camelCase) {
         StringBuilder snake = new StringBuilder();
         for (char c : camelCase.toCharArray()) {
             if (Character.isUpperCase(c)) {

@@ -1,5 +1,8 @@
 package se.eris.rrpg.remoterpg.fog;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -70,7 +73,8 @@ public final class Visibility {
      * {@link Darkness#depth()} into a darkness, which holds for an origin inside the darkness as well. A darkness
      * thinner than its depth can be seen through. A radius of 0 or less sees nothing: an empty polygon.
      */
-    public static Sight sight(double ox, double oy, double radius, List<Segment> walls, List<Darkness> darkness) {
+    public static @NonNull Sight sight(double ox, double oy, double radius, List<Segment> walls,
+                                       List<Darkness> darkness) {
         if (radius <= 0) {
             // The box would shrink to a point, and the rays would end at infinity.
             return new Sight(new double[0], List.of());
@@ -149,8 +153,8 @@ public final class Visibility {
      * The angles to cast rays at: at both ends of every segment and just beside them, and at the corners of the
      * darknesses near, sorted.
      */
-    private static Angles rayAngles(List<Segment> segments, List<Darkness> near, List<Boolean> inside, double ox,
-                                    double oy) {
+    private static @NonNull Angles rayAngles(List<Segment> segments, List<Darkness> near, List<Boolean> inside,
+                                             double ox, double oy) {
         double[] angles = new double[segments.size() * 6];
         int n = 0;
         for (Segment s : segments) {
@@ -371,7 +375,7 @@ public final class Visibility {
     }
 
     /** The part of the segment within the circle, or null if none of it is. */
-    private static Segment insideCircle(Segment s, double cx, double cy, double radius) {
+    private static @Nullable Segment insideCircle(Segment s, double cx, double cy, double radius) {
         double[] stretch = s.insideCircle(cx, cy, radius);
         if (stretch == null) {
             return null;
@@ -422,7 +426,7 @@ public final class Visibility {
     }
 
     /** The part of the segment inside the box, or null if none of it is. */
-    private static Segment clip(Segment s, double minX, double minY, double maxX, double maxY) {
+    private static @Nullable Segment clip(Segment s, double minX, double minY, double maxX, double maxY) {
         double[] inside = s.insideBox(minX, minY, maxX, maxY);
         if (inside == null) {
             return null;

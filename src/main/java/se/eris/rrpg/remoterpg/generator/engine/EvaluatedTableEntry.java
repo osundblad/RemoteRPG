@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
 import se.eris.rrpg.remoterpg.generator.engine.table.TableEntryBase;
 
@@ -22,8 +23,8 @@ public class EvaluatedTableEntry {
      * value counts against what the request may make as it is made: its characters and one for the value (see
      * {@link RollBudget.Output}).
      */
-    public static EvaluatedTableEntry from(TableEntryBase entry, List<String> values, Evaluator evaluator,
-                                           VariableContext variables, RollBudget budget, String tableName) {
+    public static @NonNull EvaluatedTableEntry from(TableEntryBase entry, List<String> values, Evaluator evaluator,
+                                                    VariableContext variables, RollBudget budget, String tableName) {
         UnaryOperator<String> fill = text -> {
             String value = ResultTemplate.apply(text, values, evaluator, variables, budget, tableName);
             budget.made(tableName, value.length() + 1L);
@@ -39,7 +40,7 @@ public class EvaluatedTableEntry {
         });
     }
 
-    public static EvaluatedTableEntry noPossibleResult(String name) {
+    public static @NonNull EvaluatedTableEntry noPossibleResult(String name) {
         return new EvaluatedTableEntry(new EvaluatableString(""),
                 Attributes.from(FAILURE, "No possible result from table [%s]".formatted(name)), Map::of);
     }
@@ -54,7 +55,7 @@ public class EvaluatedTableEntry {
      * This entry with {@code first}, the attributes of the table rolled, merged in ahead of its own; they count against
      * what the request may make, as the entry's own do.
      */
-    public EvaluatedTableEntry withAttributesFirst(Attributes first, RollBudget budget, String tableName) {
+    public @NonNull EvaluatedTableEntry withAttributesFirst(Attributes first, RollBudget budget, String tableName) {
         if (first.isEmpty()) {
             return this;
         }

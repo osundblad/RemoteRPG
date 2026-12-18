@@ -16,7 +16,7 @@ COPY systems /build/systems
 RUN npx ng build --configuration production
 
 # 2) Build the Spring Boot jar with the Angular app served as static resources
-FROM eclipse-temurin:25-jdk@sha256:eb239215d8ac266fa3bee3a79b24274dcfb53ce7e762d24d2147685435b1aaec AS backend
+FROM eclipse-temurin:25-jdk@sha256:a3004be8af9de358fb952d3535a3c3475d16d32430b9dff29f91a6fb8f9c8677 AS backend
 WORKDIR /build
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
@@ -31,7 +31,7 @@ ARG GIT_COMMIT=unknown
 RUN ./mvnw -q -B -DskipTests -Drrpg.commit="$GIT_COMMIT" package && mv target/RemoteRPG-*.jar /build/app.jar
 
 # 3) Run
-FROM eclipse-temurin:25-jre@sha256:9d77fb5aea608a432ba5d27f56955e785b8f7f2f646672f702d1c662d4de556c
+FROM eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a
 # The commit this was built from (deploy.sh passes it): `docker inspect --format '{{index .Config.Labels "revision"}}'`
 ARG GIT_COMMIT=unknown
 LABEL revision=$GIT_COMMIT

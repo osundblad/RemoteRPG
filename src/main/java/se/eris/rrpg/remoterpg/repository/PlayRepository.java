@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.repository;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.store.CampaignRows;
 import se.eris.rrpg.remoterpg.store.Kind;
 import se.eris.rrpg.remoterpg.store.Kinds;
@@ -36,7 +37,7 @@ public abstract class PlayRepository<E> {
         this.kind = kind;
     }
 
-    public Optional<E> findById(UUID id) {
+    public Optional<E> findById(@Nullable UUID id) {
         return id == null ? Optional.empty() : state.find(kind, id);
     }
 
@@ -96,7 +97,7 @@ public abstract class PlayRepository<E> {
         return kind.scopedByMap() ? campaignOfMap(scope) : scope;
     }
 
-    protected UUID campaignOfMap(UUID mapId) {
+    protected @Nullable UUID campaignOfMap(@Nullable UUID mapId) {
         return mapId == null ? null : state.campaignOf(Kinds.GAME_MAP, mapId);
     }
 
@@ -121,7 +122,7 @@ public abstract class PlayRepository<E> {
     }
 
     /** The one with this id, when it is the campaign's. */
-    protected Optional<E> findIn(UUID campaignId, UUID id) {
+    protected Optional<E> findIn(@Nullable UUID campaignId, @Nullable UUID id) {
         return campaignId == null || id == null ? Optional.empty() : state.find(kind, campaignId, id);
     }
 

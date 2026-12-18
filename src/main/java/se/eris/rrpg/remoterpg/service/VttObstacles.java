@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.BoardGrid;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.MapObject;
@@ -63,7 +65,7 @@ final class VttObstacles {
     }
 
     /** What the line encloses as the shape of an object, when it is one: closed, and a rectangle or a disc. */
-    static Shape shape(double[][] line) {
+    static @Nullable Shape shape(double[][] line) {
         if (line.length < 5 || distance(line[0], line[line.length - 1]) >= 1) {
             return null;
         }
@@ -91,7 +93,7 @@ final class VttObstacles {
         return corners;
     }
 
-    private static Shape rectangle(List<double[]> c) {
+    private static @Nullable Shape rectangle(List<double[]> c) {
         double[][] sides = new double[4][];
         for (int i = 0; i < 4; i++) {
             double[] a = c.get(i);
@@ -118,7 +120,7 @@ final class VttObstacles {
     }
 
     /** Corners all round a centre, in order, about as far from it and not far apart. */
-    private static Shape disc(List<double[]> c) {
+    private static @Nullable Shape disc(List<double[]> c) {
         double area = 0;
         double x = 0;
         double y = 0;
@@ -151,7 +153,7 @@ final class VttObstacles {
     }
 
     /** The box round the segments, as far as an object can be so small or large. */
-    private static Shape box(List<Segment> segments) {
+    private static @NonNull Shape box(List<Segment> segments) {
         double left = Double.POSITIVE_INFINITY;
         double top = Double.POSITIVE_INFINITY;
         double right = Double.NEGATIVE_INFINITY;
@@ -169,7 +171,7 @@ final class VttObstacles {
         return Math.clamp(pixels / BoardGrid.SQUARE, BoardValidation.MIN_OBJECT_SIZE, BoardValidation.MAX_OBJECT_SIZE);
     }
 
-    private static double[] minus(double[] a, double[] b) {
+    private static double @NonNull [] minus(double[] a, double[] b) {
         return new double[]{a[0] - b[0], a[1] - b[1]};
     }
 

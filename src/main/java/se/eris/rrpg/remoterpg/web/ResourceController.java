@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.web;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -52,8 +53,9 @@ public class ResourceController {
 
     /** GM: saves the campaign's resources and rests and returns them as stored; the sheets are sent again. */
     @PutMapping("/sessions/{sessionId}/resources")
-    public ResourcesRequest updateResources(@PathVariable UUID sessionId, @RequestBody ResourcesRequest request,
-                                            ParticipantPrincipal actor) {
+    public @NonNull ResourcesRequest updateResources(@PathVariable UUID sessionId,
+                                                     @RequestBody ResourcesRequest request,
+                                                     ParticipantPrincipal actor) {
         RulesUpdate update = campaignResources.update(actor, sessionId, request);
         publisher.publishRules(sessionId, update);
         return new ResourcesRequest(update.event().resources(), update.event().rests());
@@ -64,8 +66,9 @@ public class ResourceController {
      * everybody sees, the change goes in the Dice log, on the caller's line of the last few seconds when there is one.
      */
     @PutMapping("/sessions/{sessionId}/tokens/{tokenId}/sheet/resource")
-    public ResourceChangedDto setResource(@PathVariable UUID sessionId, @PathVariable UUID tokenId,
-                                          @RequestBody SetResourceRequest request, ParticipantPrincipal actor) {
+    public @NonNull ResourceChangedDto setResource(@PathVariable UUID sessionId, @PathVariable UUID tokenId,
+                                                   @RequestBody SetResourceRequest request,
+                                                   ParticipantPrincipal actor) {
         CharacterSheets.ResourceSet set = characterSheets.setResource(actor, sessionId, tokenId, request);
         publisher.publishSheet(set.change());
         if (set.undo() != null) {

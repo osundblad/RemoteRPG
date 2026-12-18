@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -121,7 +122,8 @@ public class SheetRolls {
     private record Rolled(String notation, List<DiceNotation.RolledRoll> results, String label) {
     }
 
-    private Rolled skill(SheetCampaign campaign, CharacterSheet sheet, String name, String difficulty, int mod) {
+    private @NonNull Rolled skill(SheetCampaign campaign, CharacterSheet sheet, String name, String difficulty,
+                                  int mod) {
         SkillValue skill = sheet.getSkills().stream().filter(s -> s.name().equalsIgnoreCase(name.strip()))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("The sheet has no skill " + name.strip()));
@@ -129,7 +131,7 @@ public class SheetRolls {
         return test(campaign, sheet, false, skill.name(), value, difficulty, mod);
     }
 
-    private Rolled stat(SheetCampaign campaign, CharacterSheet sheet, String id, String difficulty, int mod) {
+    private @NonNull Rolled stat(SheetCampaign campaign, CharacterSheet sheet, String id, String difficulty, int mod) {
         UUID statId;
         try {
             statId = UUID.fromString(id.strip());
@@ -149,8 +151,8 @@ public class SheetRolls {
      * Rolls the test, labelled in the dice log with what was rolled and its value, then the difficulty unless it is the
      * first (the one used unless another is chosen) and the modifier unless 0: "Lyssna 13, Svår, −2".
      */
-    private Rolled test(SheetCampaign campaign, CharacterSheet sheet, boolean stat, String name, int value,
-                        String difficultyName, int mod) {
+    private @NonNull Rolled test(SheetCampaign campaign, CharacterSheet sheet, boolean stat, String name, int value,
+                                 String difficultyName, int mod) {
         TestRules rules = campaign.session().getRules().tests();
         TestRules.Difficulty difficulty = rules.difficulty(difficultyName);
         DiceNotation.RolledRoll result = SheetTests.roll(rules, stat, value, difficulty, mod,
@@ -165,7 +167,7 @@ public class SheetRolls {
         return new Rolled(rules.roll(stat), List.of(result), label.toString());
     }
 
-    private Rolled damage(SheetCampaign campaign, CharacterSheet sheet, String gearId) {
+    private @NonNull Rolled damage(SheetCampaign campaign, CharacterSheet sheet, String gearId) {
         SheetGear weapon = sheet.getGear().stream()
                 .filter(g -> g.id() != null && g.id().toString().equals(gearId.strip()))
                 .filter(g -> g.active() && g.weapon() != null)

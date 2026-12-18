@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.dto;
 
 import java.util.UUID;
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.Clock;
 import se.eris.rrpg.remoterpg.domain.ClockKind;
 
@@ -11,7 +12,7 @@ import se.eris.rrpg.remoterpg.domain.ClockKind;
 public record ClockDto(UUID id, String name, int segments, int filled, ClockKind kind, boolean shown, boolean pinned,
                        boolean playersFill) {
 
-    public static ClockDto from(Clock c) {
+    public static @NonNull ClockDto from(Clock c) {
         return new ClockDto(c.getId(), c.getName(), c.getSegments(), c.getFilled(), c.getKind(), c.isShown(),
                 c.isPinned(), c.isPlayersFill());
     }

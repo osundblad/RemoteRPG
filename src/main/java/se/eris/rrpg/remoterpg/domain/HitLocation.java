@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.domain;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto.Box;
 
 import java.util.List;
@@ -33,12 +34,12 @@ public class HitLocation {
      * The range of each of the table's hit rolls that hits this location, in the table's order; null where that roll
      * never hits it.
      */
-    private List<RollRange> rolls;
+    private @Nullable List<RollRange> rolls;
 
     private int sortOrder;
 
     /** Its box in the table's figure of a body, in grid cells (in halves); null when it has none. */
-    private Box box;
+    private @Nullable Box box;
 
     public HitLocation(UUID sessionId, UUID tableId, int number, String name, List<RollRange> rolls, int sortOrder) {
         this.id = UUID.randomUUID();

@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
@@ -112,7 +114,7 @@ public final class DerivedValues {
      * A new budget for derived values, with the time limit {@link #MAX_DURATION}: one for each command, which every
      * sheet it works out shares (see {@link SheetCampaign#derivedBudget}).
      */
-    public static RollBudget.Output budget() {
+    public static RollBudget.@NonNull Output budget() {
         return new RollBudget.Output(MAX_DURATION);
     }
 
@@ -151,7 +153,7 @@ public final class DerivedValues {
     }
 
     /** Whether the text refers to one of the values that was not worked out in time, see {@link #fillIn}. */
-    public static boolean refersToNotInTime(String text, List<CharacterSheetDto.Value> values) {
+    public static boolean refersToNotInTime(@Nullable String text, List<CharacterSheetDto.Value> values) {
         if (text == null || text.indexOf('{') < 0) {
             return false;
         }
@@ -171,7 +173,7 @@ public final class DerivedValues {
     }
 
     /** Whether the text has a {@code {name}} reference that {@link #fillIn} would look up. */
-    public static boolean hasReference(String text) {
+    public static boolean hasReference(@Nullable String text) {
         return text != null && REFERENCE.matcher(text).find();
     }
 
@@ -181,7 +183,7 @@ public final class DerivedValues {
      * case. A name with no value, or whose value could not be worked out, is left as written. The frontend's
      * {@code fillDerived} does the same for the sheet it shows.
      */
-    public static String fillIn(String text, List<CharacterSheetDto.Value> values) {
+    public static String fillIn(@Nullable String text, List<CharacterSheetDto.Value> values) {
         if (text == null || values.isEmpty() || text.indexOf('{') < 0) {
             return text;
         }
@@ -200,7 +202,7 @@ public final class DerivedValues {
      * Every roll the sheet's values make shares {@code output}, and its time limit is checked before each variable, and
      * before the tables are asked for, which may read a large tables project.
      */
-    private static DiceExpression.TableRoller roller(Supplier<List<Table>> tables, RollBudget.Output output) {
+    private static DiceExpression.@NonNull TableRoller roller(Supplier<List<Table>> tables, RollBudget.Output output) {
         return new DiceExpression.TableRoller() {
             @Override
             public String roll(String tag, VariableContext variables) {
@@ -323,7 +325,7 @@ public final class DerivedValues {
     }
 
     /** While checking: the tag's {@code name=expression} parameters are read (so their stats are checked), then 1. */
-    private static String sampleRoll(String tag, VariableContext variables) {
+    private static @NonNull String sampleRoll(String tag, VariableContext variables) {
         for (String parameter : FormFiller.readTag(tag).parameters()) {
             FormFiller.assignment(parameter).ifPresent(assignment ->
                     DiceExpression.evaluate(assignment.expression(), NO_DICE, variables, DerivedValues::sampleRoll));
@@ -363,7 +365,7 @@ public final class DerivedValues {
     }
 
     /** The values as stored: names and formulas trimmed. */
-    public static List<DerivedValue> cleaned(List<DerivedValue> derived) {
+    public static @NonNull List<DerivedValue> cleaned(List<DerivedValue> derived) {
         return derived.stream()
                 .map(d -> new DerivedValue(d.name().strip(), d.section(), d.formula().strip()))
                 .toList();

@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.domain;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -40,12 +41,12 @@ public class Participant {
      * The rejoin key itself, while it is known in this request: just made, or the one the participant came back
      * with; null otherwise. Never stored.
      */
-    private String rejoinKey;
+    private @Nullable String rejoinKey;
 
     private Instant createdAt;
 
     /** The signed-in user this participant is, or null for a guest (see AccessControl.md). */
-    private UUID userId;
+    private @Nullable UUID userId;
 
     public Participant(UUID sessionId, String displayName, Role role) {
         this.id = UUID.randomUUID();

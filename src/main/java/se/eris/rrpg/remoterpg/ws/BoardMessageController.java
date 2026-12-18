@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.ws;
 
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.dto.AwayCommand;
 import se.eris.rrpg.remoterpg.dto.HandCommand;
 import se.eris.rrpg.remoterpg.dto.HeartbeatCommand;
@@ -620,7 +622,7 @@ public class BoardMessageController {
         undoService.restore(actor, sessionId, cmd).forEach(publisher.to(sessionId));
     }
 
-    private static UUID undoIdOf(UndoIdCommand cmd) {
+    private static @Nullable UUID undoIdOf(@Nullable UndoIdCommand cmd) {
         return cmd == null ? null : cmd.undoId();
     }
 
@@ -1117,7 +1119,7 @@ public class BoardMessageController {
 
     @MessageExceptionHandler(ResponseStatusException.class)
     @SendToUser(destinations = "/queue/errors", broadcast = false)
-    public ErrorMessage onRejected(ResponseStatusException e) {
+    public @NonNull ErrorMessage onRejected(ResponseStatusException e) {
         return new ErrorMessage(e.getStatusCode().value(), e.getReason());
     }
 
@@ -1125,7 +1127,7 @@ public class BoardMessageController {
     @MessageExceptionHandler({MessageConversionException.class, MethodArgumentNotValidException.class,
             MethodArgumentTypeMismatchException.class})
     @SendToUser(destinations = "/queue/errors", broadcast = false)
-    public ErrorMessage onMalformed(Exception e) {
+    public @NonNull ErrorMessage onMalformed(Exception e) {
         log.debug("Malformed board command: {}", e.getMessage());
         return new ErrorMessage(400, "Invalid command");
     }
@@ -1136,7 +1138,7 @@ public class BoardMessageController {
      */
     @MessageExceptionHandler(Exception.class)
     @SendToUser(destinations = "/queue/errors", broadcast = false)
-    public ErrorMessage onError(Exception e) {
+    public @NonNull ErrorMessage onError(Exception e) {
         log.warn("Failed to handle board command", e);
         return new ErrorMessage(500, SERVER_FAULT);
     }

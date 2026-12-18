@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.domain;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.Locale;
 import java.util.Optional;
 
@@ -10,7 +12,7 @@ public enum SignInProvider {
     TELEGRAM;
 
     /** The provider of a Spring OAuth2 client registration id ("google", "discord", "telegram"). */
-    public static Optional<SignInProvider> ofRegistration(String registrationId) {
+    public static @NonNull Optional<SignInProvider> ofRegistration(String registrationId) {
         try {
             return Optional.of(valueOf(registrationId.toUpperCase(Locale.ROOT)));
         } catch (IllegalArgumentException | NullPointerException unknown) {
@@ -19,7 +21,7 @@ public enum SignInProvider {
     }
 
     /** The Spring OAuth2 client registration id of the provider. */
-    public String registrationId() {
+    public @NonNull String registrationId() {
         return name().toLowerCase(Locale.ROOT);
     }
 }

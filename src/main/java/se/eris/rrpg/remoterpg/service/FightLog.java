@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.dto.CombatLogLine;
 import se.eris.rrpg.remoterpg.repository.FightLogRepository;
@@ -67,7 +68,7 @@ public class FightLog {
     }
 
     /** The map's log, oldest first; for the players only {@code all} false leaves out the GM's lines. */
-    public List<CombatLogLine> lines(UUID mapId, boolean all) {
+    public @NonNull List<CombatLogLine> lines(UUID mapId, boolean all) {
         Deque<CombatLogLine> log = going(mapId).lines();
         synchronized (log) {
             return log.stream().filter(l -> all || !l.gmOnly()).toList();
