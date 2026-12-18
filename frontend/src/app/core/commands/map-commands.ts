@@ -144,6 +144,19 @@ export class MapCommands {
   }
 
   /**
+   * Fits the shown map's board to its picture as it lies now: the scale and offset still waiting for the pause between
+   * sends go out first, so the server fits the picture the GM sees.
+   */
+  fitBoardToPicture(): void {
+    const mapId = this.store.activeMap()?.id;
+    if (mapId) {
+      const waiting = [`map/${mapId}/image-scale`, `map/${mapId}/image-offset`];
+      this.store.flushThrottled((key) => waiting.includes(key));
+      this.store.sendToMap('fit-to-picture', {}, mapId);
+    }
+  }
+
+  /**
    * Uploads a picture and makes it the background of a map, the shown one unless another is named; the board takes
    * the picture's size. With an undo id, the server keeps the picture before and the board for the GM's Undo. Resolves
    * to the stored picture's id.

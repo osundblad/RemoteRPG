@@ -923,6 +923,25 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   expect((await snapshotOf(player)).maps[0].imageOffsetY).toBe(0);
   await expect(player.getByLabel('Image X offset')).toHaveCount(0);
 
+  // At half its size the 400 by 300 picture leaves board color showing; Fit the board to the picture makes the board
+  // the whole squares around it, at once as nothing is left off the board.
+  await expect(gm.locator('.board-fit p')).toHaveText(
+    'Board color shows past the picture on the right and bottom. The board becomes 3 by 3 squares.',
+  );
+  await gm.getByRole('button', { name: 'Fit the board to the picture' }).click();
+  await expect
+    .poll(async () => (await snapshotOf(player)).maps[0].worldWidth, { timeout: 10_000 })
+    .toBe(210);
+  expect((await snapshotOf(player)).maps[0]).toMatchObject({
+    worldHeight: 210,
+    originX: 0,
+    originY: 0,
+    imageScale: 0.5,
+  });
+  await expect(gm.locator('.board-fit p')).toHaveText('The board fits the picture.');
+  await expect(gm.getByRole('button', { name: 'Fit the board to the picture' })).toBeDisabled();
+  await expect(player.getByRole('button', { name: 'Fit the board to the picture' })).toHaveCount(0);
+
   // Fit to content fits the board to what is placed on it, not to its picture (the background, which the new edges cut
   // off): with only a picture on the board, there is nothing to fit it to, and no dialog asks.
   const fit = gm.getByRole('button', { name: 'Fit to content...' });

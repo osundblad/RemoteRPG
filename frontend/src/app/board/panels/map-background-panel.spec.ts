@@ -558,6 +558,130 @@ describe('MapBackgroundPanel', () => {
     });
   });
 
+  describe('Fit the board to the picture', () => {
+    const pictured = (
+      fields: Partial<MapInfo> = {},
+      picture = { width: 700, height: 700 },
+    ): MapInfo => {
+      providedBoardActions().pictureSize.mockReturnValue(picture);
+      return { ...map(700, 700), mapImageId: 'img1', ...fields };
+    };
+    const status = (el: HTMLElement) =>
+      el.querySelector('.board-fit p')?.textContent?.replace(/\s+/g, ' ').trim();
+    const fitButton = (el: HTMLElement) =>
+      Array.from(el.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Fit the board to the picture',
+      ) as HTMLButtonElement | undefined;
+
+    it('says the board fits the picture, and has nothing to do then', () => {
+      const { el } = setup(pictured());
+      expect(status(el)).toBe('The board fits the picture.');
+      expect(fitButton(el)?.disabled).toBe(true);
+    });
+
+    it('is not there until the picture has loaded', () => {
+      const { el } = setup({ ...map(), mapImageId: 'img1' });
+      expect(el.querySelector('.board-fit')).toBeNull();
+    });
+
+    it('says where a scaled-up picture is cut off and how large the board becomes, and fits it at once', () => {
+      const { fixture, el } = setup(pictured({ imageScale: 1.5 }));
+      expect(status(el)).toBe(
+        'The picture is cut off on the right and bottom. The board becomes 15 by 15 squares.',
+      );
+
+      fitButton(el)!.click();
+      fixture.detectChanges();
+
+      expect(providedBoardActions().fitBoardToPicture).toHaveBeenCalledOnce();
+      expect(el.querySelector('[role=dialog]')).toBeNull();
+    });
+
+    it('counts hexes across and down on a hex map', () => {
+      providedBoardActions().gridShape.set('HEX_FLAT');
+      const { el } = setup(pictured({ imageScale: 1.5 }));
+      expect(status(el)).toContain('The board becomes ');
+      expect(status(el)).toMatch(/\d+ hexes across by \d+ down\.$/);
+    });
+
+    it('follows the scale as the GM moves the slider', () => {
+      const { fixture, el } = setup(pictured());
+      const slider = el.querySelector('input[aria-label="Image scale"]') as HTMLInputElement;
+      slider.value = '50';
+      slider.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(status(el)).toBe(
+        'Board color shows past the picture on the right and bottom. The board becomes 5 by 5 squares.',
+      );
+    });
+
+    it('fits a smaller board at once when nothing is left off it', () => {
+      const { fixture, el } = setup(pictured({ imageScale: 0.5 }));
+      providedBoardActions().leftOffBoard.mockReturnValue({
+        pcs: 0,
+        npcs: 0,
+        objects: 0,
+        walls: 0,
+        floors: 0,
+        drawings: 0,
+        notes: 0,
+        explored: false,
+      });
+
+      fitButton(el)!.click();
+      fixture.detectChanges();
+
+      expect(providedBoardActions().leftOffBoard).toHaveBeenCalledWith({
+        minX: 0,
+        minY: 0,
+        maxX: 350,
+        maxY: 350,
+      });
+      expect(providedBoardActions().fitBoardToPicture).toHaveBeenCalledOnce();
+    });
+
+    it('asks first when the smaller board leaves things off it, naming them', () => {
+      const { fixture, el, dialog, dialogButton } = setup(pictured({ imageScale: 0.5 }));
+      providedBoardActions().leftOffBoard.mockReturnValue({
+        pcs: 2,
+        npcs: 0,
+        objects: 0,
+        walls: 14,
+        floors: 0,
+        drawings: 0,
+        notes: 0,
+        explored: true,
+      });
+
+      fitButton(el)!.click();
+      fixture.detectChanges();
+
+      expect(dialog()?.textContent).toContain(
+        '2 PCs and 14 walls end up off the board; what the PCs explored there is forgotten.',
+      );
+      expect(providedBoardActions().fitBoardToPicture).not.toHaveBeenCalled();
+      dialogButton('Cancel').click();
+      fixture.detectChanges();
+      expect(dialog()).toBeNull();
+      expect(providedBoardActions().fitBoardToPicture).not.toHaveBeenCalled();
+
+      fitButton(el)!.click();
+      fixture.detectChanges();
+      dialogButton('Fit the board').click();
+      fixture.detectChanges();
+      expect(providedBoardActions().fitBoardToPicture).toHaveBeenCalledOnce();
+    });
+
+    it('says when the picture needs a larger board than there can be, and cannot fit then', () => {
+      const { el } = setup(pictured({ imageScale: 4 }, { width: 7000, height: 700 }));
+      expect(status(el)).toBe(
+        'The picture is cut off on the right and bottom. The picture needs 400 by 40 squares; a board can be at ' +
+          'most 200 by 200. Scale it down first.',
+      );
+      expect(fitButton(el)?.disabled).toBe(true);
+    });
+  });
+
   describe('image position', () => {
     const withPicture = (imageOffsetX = 0, imageOffsetY = 0): MapInfo => ({
       ...map(),
