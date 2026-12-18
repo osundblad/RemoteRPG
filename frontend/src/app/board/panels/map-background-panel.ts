@@ -320,9 +320,17 @@ import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
       display: flex;
       flex-direction: column;
     }
+    /*
+     * Width in squares and Scale side by side, on one line: their fields end together, and Scale's label sits at the
+     * bottom of its row beside the reset icon, so the two labels share a baseline however each wraps.
+     */
     .size {
       display: flex;
+      align-items: flex-end;
       gap: var(--space-sm);
+    }
+    .size .field-head {
+      align-items: flex-end;
     }
     .size .field {
       flex: 1;
