@@ -235,6 +235,20 @@ import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
               (input)="onScale($event)"
               (change)="dragging = false; onScale($event)"
             />
+            <!-- The button that makes the board show all of the picture, and whether it does: by the scale, which changes it. -->
+            @if (boardFit(); as fit) {
+              <div class="board-fit" role="group" aria-label="Fit the board">
+                <button
+                  type="button"
+                  title="Fit the board to the picture: the whole squares around it, so all of it shows; the picture and the grid stay where they are"
+                  [disabled]="!fit.possible"
+                  (click)="fitBoard()"
+                >
+                  Fit the board
+                </button>
+                <p class="hint" aria-live="polite">{{ fit.words }}</p>
+              </div>
+            }
             <div class="field offset-group" role="group" aria-labelledby="map-image-offset">
               <span id="map-image-offset">Offset (px)</span>
               <div class="offset">
@@ -278,20 +292,6 @@ import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
                 </button>
               </div>
             </div>
-            <!-- Whether the board shows all of the picture, and the button that makes it. -->
-            @if (boardFit(); as fit) {
-              <div class="board-fit" role="group" aria-label="Fit the board">
-                <p class="hint" aria-live="polite">{{ fit.words }}</p>
-                <button
-                  type="button"
-                  title="Makes the board the whole squares around the picture, so all of it shows; the picture and the grid stay where they are"
-                  [disabled]="!fit.possible"
-                  (click)="fitBoard()"
-                >
-                  Fit the board to the picture
-                </button>
-              </div>
-            }
           </div>
         </details>
         <app-confirm-dialog

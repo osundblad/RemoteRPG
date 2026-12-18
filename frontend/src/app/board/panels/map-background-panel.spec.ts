@@ -570,7 +570,7 @@ describe('MapBackgroundPanel', () => {
       el.querySelector('.board-fit p')?.textContent?.replace(/\s+/g, ' ').trim();
     const fitButton = (el: HTMLElement) =>
       Array.from(el.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Fit the board to the picture',
+        (b) => b.textContent?.trim() === 'Fit the board',
       ) as HTMLButtonElement | undefined;
 
     it('says the board fits the picture, and has nothing to do then', () => {
@@ -582,6 +582,12 @@ describe('MapBackgroundPanel', () => {
     it('is not there until the picture has loaded', () => {
       const { el } = setup({ ...map(), mapImageId: 'img1' });
       expect(el.querySelector('.board-fit')).toBeNull();
+    });
+
+    it('sits right under the scale slider, where the GM changes what it tells', () => {
+      const { el } = setup(pictured({ imageScale: 1.5 }));
+      const slider = el.querySelector('input[aria-label="Image scale"]');
+      expect(slider?.nextElementSibling?.classList).toContain('board-fit');
     });
 
     it('says where a scaled-up picture is cut off and how large the board becomes, and fits it at once', () => {

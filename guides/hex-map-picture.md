@@ -16,7 +16,7 @@ hexes.
    notice, and try two hexes further apart.
 4. **Keep the tokens in the hexes.** Pick **Grid** under **Token placement**: a token lands in the middle of a hex,
    a big one where three hexes meet. Untick **Show grid lines** if the picture's own lines are enough.
-5. **Fit the board to the picture**, last in **Fit to the grid**.
+5. **Fit the board** under the scale in **Fit to the grid**.
 
 A token of 2 then takes 3 hexes, of 3 takes 7, of 4 takes 12; the Ruler counts hexes, with no diagonals.
 
