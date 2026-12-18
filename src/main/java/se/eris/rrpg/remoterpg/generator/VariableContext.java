@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.generator;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -30,7 +32,7 @@ public class VariableContext {
         return new VariableContext(this);
     }
 
-    public void put(String variable, Object value) {
+    public void put(@Nullable String variable, Object value) {
         if (variable != null) {
             variables.put(variable, value);
         }

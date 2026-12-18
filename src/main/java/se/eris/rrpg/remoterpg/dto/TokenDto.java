@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -32,7 +33,7 @@ public record TokenDto(UUID id, TokenType type, String label, String description
      * The token with its character's description (null: none) and the resources everybody sees, which tokens do not
      * keep (see TokenCache).
      */
-    public static TokenDto from(Token t, String description, List<ResourceDto> resources) {
+    public static TokenDto from(Token t, @Nullable String description, List<ResourceDto> resources) {
         description = description == null ? "" : description;
         return new TokenDto(t.getId(), t.getType(), t.getLabel(), description, t.getX(), t.getY(), t.getColor(),
                 t.getOwnerParticipantId(), t.getImageId(), t.getVisionRadius(), t.isRevealed(), t.getCharacterId(),

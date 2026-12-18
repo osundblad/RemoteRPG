@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -83,7 +84,8 @@ public class CampaignTables {
      * filled in.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public List<CreatureRollDto> rollForms(ParticipantPrincipal actor, UUID sessionId, CreatureRollRequest request) {
+    public List<CreatureRollDto> rollForms(ParticipantPrincipal actor, UUID sessionId,
+                                           @Nullable CreatureRollRequest request) {
         Authorization.requireGm(actor, sessionId);
         List<String> forms = request == null || request.forms() == null ? List.of() : request.forms();
         if (forms.isEmpty() || forms.size() > MAX_ROLLED_FORMS) {

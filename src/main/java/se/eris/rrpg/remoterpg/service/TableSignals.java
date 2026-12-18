@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.TableSignalsDto;
@@ -90,7 +91,7 @@ public class TableSignals {
      * Lowers a hand: a GM anybody's, or (with no participant) every hand; anyone else only their own, as with
      * {@link #raiseHand}.
      */
-    public Optional<BoardEvent> lowerHand(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
+    public Optional<BoardEvent> lowerHand(ParticipantPrincipal actor, UUID sessionId, @Nullable UUID participantId) {
         Authorization.requireMember(actor, sessionId);
         if (!actor.isGm() && !actor.participantId().equals(participantId)) {
             throw Errors.forbidden("Only a game master can lower another's hand");

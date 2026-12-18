@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.dice.DiceNotation;
 import se.eris.rrpg.remoterpg.domain.CombatDeck;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
@@ -58,7 +59,7 @@ final class InitiativeCards {
     }
 
     /** Whether the card is one of the deck's. */
-    static boolean valid(Deck kind, Integer card) {
+    static boolean valid(Deck kind, @Nullable Integer card) {
         return card != null && card >= 1 && card <= size(kind);
     }
 
@@ -94,7 +95,7 @@ final class InitiativeCards {
      * The deck of the kind the rules name: the fight's own while it is of that kind, else a new one holding every card
      * the entries do not ({@code held}).
      */
-    static CombatDeck deckOf(CombatDeck current, Deck kind, Collection<Integer> held) {
+    static CombatDeck deckOf(@Nullable CombatDeck current, Deck kind, Collection<Integer> held) {
         if (current != null && current.getKind() == kind) {
             return current;
         }

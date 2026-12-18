@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.fog;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 
@@ -49,7 +50,7 @@ public final class FogCalculator {
      * fields of vision, encoded for the clients (see {@link Sights}). The map is dark but for the {@code lamps}, or,
      * when they are null, not dark at all.
      */
-    public static Seen see(List<WallDto> walls, List<MapObjectDto> objects, List<Eye> eyes, List<Lamp> lamps,
+    public static Seen see(List<WallDto> walls, List<MapObjectDto> objects, List<Eye> eyes, @Nullable List<Lamp> lamps,
                            FogGrid visible, SeenWalls seenWalls) {
         Scene scene = scene(walls, objects);
         Set<Integer> seenObjects = new LinkedHashSet<>();

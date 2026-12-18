@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.domain;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -90,16 +91,16 @@ public class GameMap {
     private boolean hatching;
 
     /** The color the hatching is drawn in (#rrggbb); null for the colors of the walls it lies along. */
-    private String hatchingColor;
+    private @Nullable String hatchingColor;
 
     /** GM option: how long a square is on this map, such as 1 km on a map of a land; null for the campaign's. */
-    private SquareScale scale;
+    private @Nullable SquareScale scale;
 
     /**
      * GM option: where tokens may be put down on this map, for everyone; null for the campaign's (from before each map
      * had its own).
      */
-    private TokenSnap tokenSnap;
+    private @Nullable TokenSnap tokenSnap;
 
     /**
      * GM option: how far above the ground the PCs and NPCs on this map may go, in squares of where their feet are; 0
@@ -129,7 +130,7 @@ public class GameMap {
      * The fight on this map, while there is one (see {@link Combat}); null otherwise. Only a campaign that uses
      * initiative starts one.
      */
-    private Combat combat;
+    private @Nullable Combat combat;
 
     /** Whether the players know about this map and can see it. */
     private boolean revealed;
@@ -137,13 +138,13 @@ public class GameMap {
     private int sortOrder;
 
     /** Where new PCs are put; null for the default area (see {@link PlacementArea}). */
-    private PlacementArea pcArea;
+    private @Nullable PlacementArea pcArea;
 
     /** Where new NPCs are put; null for the default area. */
-    private PlacementArea npcArea;
+    private @Nullable PlacementArea npcArea;
 
     /** Where new objects are put; null for the default area. */
-    private PlacementArea objectArea;
+    private @Nullable PlacementArea objectArea;
 
     private Instant createdAt;
 

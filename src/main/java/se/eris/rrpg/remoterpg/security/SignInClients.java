@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.security;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.security.oauth2.client.autoconfigure.OAuth2ClientProperties;
 import org.springframework.boot.security.oauth2.client.autoconfigure.OAuth2ClientPropertiesMapper;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
@@ -33,7 +34,7 @@ public final class SignInClients implements ClientRegistrationRepository {
     }
 
     /** The clients set up in the Spring Boot properties, none when there are no properties. */
-    public static SignInClients of(OAuth2ClientProperties properties) {
+    public static SignInClients of(@Nullable OAuth2ClientProperties properties) {
         return new SignInClients(properties == null
                 ? Map.of()
                 : new OAuth2ClientPropertiesMapper(properties).asClientRegistrations());

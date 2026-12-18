@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.domain.GameTime;
@@ -96,7 +97,7 @@ public final class JsonColumn<T> {
     }
 
     /** The text to keep for a value. */
-    public String write(T value) {
+    public @Nullable String write(@Nullable T value) {
         if (writesNull.test(value)) {
             return null;
         }
@@ -104,7 +105,7 @@ public final class JsonColumn<T> {
     }
 
     /** The value kept as this text. */
-    public T read(String text) {
+    public T read(@Nullable String text) {
         return text == null || text.isBlank() ? empty : JSON.readValue(text, type);
     }
 }

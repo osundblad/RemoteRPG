@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.config;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.bind.WebDataBinder;
@@ -61,7 +62,7 @@ public class TextWithoutNulConfiguration {
         void textWithoutNul(WebDataBinder binder) {
             binder.registerCustomEditor(String.class, new PropertyEditorSupport() {
                 @Override
-                public void setAsText(String text) {
+                public void setAsText(@Nullable String text) {
                     if (text != null && text.indexOf('\0') >= 0) {
                         throw new IllegalArgumentException(TextWithoutNul.REFUSED);
                     }

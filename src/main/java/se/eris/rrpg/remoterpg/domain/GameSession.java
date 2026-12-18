@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.domain;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -30,15 +31,15 @@ public class GameSession {
     private GameTime time = GameTime.DEFAULT;
 
     /** How the campaign's sheets are laid out (see SheetLayouts); null for the default layout. */
-    private SheetLayoutNode sheetLayout;
+    private @Nullable SheetLayoutNode sheetLayout;
 
     /** How the Sheet panel shows them; null for as the full sheet does. */
-    private SheetLayoutNode sheetPanelLayout;
+    private @Nullable SheetLayoutNode sheetPanelLayout;
 
     private Instant createdAt;
 
     /** The user who owns the campaign (see AccessControl.md); null for a campaign nobody signed in created. */
-    private UUID ownerUserId;
+    private @Nullable UUID ownerUserId;
 
     public GameSession(String name, String joinCode) {
         this.id = UUID.randomUUID();

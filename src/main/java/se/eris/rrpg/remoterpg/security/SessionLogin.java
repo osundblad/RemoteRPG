@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.security;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.service.Users;
@@ -202,7 +203,7 @@ public class SessionLogin {
     }
 
     /** Only from the query string: reading request parameters would parse a form or multipart body too early. */
-    private static String queryParameter(String query) {
+    private static @Nullable String queryParameter(@Nullable String query) {
         if (query == null) {
             return null;
         }

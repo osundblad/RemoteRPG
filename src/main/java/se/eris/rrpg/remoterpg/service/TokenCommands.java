@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.ElevationRange;
@@ -555,7 +556,7 @@ public class TokenCommands {
     }
 
     /** The token's light changed: it is saved, the fog follows, and a burning light goes with it to its other maps. */
-    private List<BoardEvent> lightChanged(UUID sessionId, Token token, Light before) {
+    private List<BoardEvent> lightChanged(UUID sessionId, Token token, @Nullable Light before) {
         UUID mapId = token.getMapId();
         Token saved = tokens.save(token);
         fog.autoRecalculate(mapId);
@@ -569,7 +570,7 @@ public class TokenCommands {
     }
 
     /** The campaign's in-game time now, while it is kept; else null. */
-    private Long now(UUID sessionId) {
+    private @Nullable Long now(UUID sessionId) {
         GameTime kept = sessions.require(sessionId).getTime();
         return kept.running() ? kept.now() : null;
     }

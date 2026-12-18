@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
@@ -68,7 +69,7 @@ public class LibraryService {
      * {@code labelIds}, newest first, {@link #PAGE_SIZE} to a page from page 0.
      */
     @Transactional(readOnly = true)
-    public LibraryPage search(String name, Collection<UUID> labelIds, int page) {
+    public LibraryPage search(@Nullable String name, @Nullable Collection<UUID> labelIds, int page) {
         String pattern = "%" + (name == null ? "" : LikePatterns.escape(name.trim().toLowerCase(Locale.ROOT))) + "%";
         List<UUID> wanted = labelIds == null ? List.of() : labelIds.stream().distinct().toList();
         // An empty list cannot be bound to "in"; with no labels wanted the condition is not looked at anyway.
@@ -115,7 +116,8 @@ public class LibraryService {
      * {@link ImageService#pictureName} trims) and carrying the given labels.
      * Only PNG, JPEG, GIF and WebP pictures are taken, of up to the configured size.
      */
-    public LibraryImageDto upload(MultipartFile file, String name, Collection<UUID> labelIds, UUID uploadedBy) {
+    public LibraryImageDto upload(MultipartFile file, String name, @Nullable Collection<UUID> labelIds,
+                                  UUID uploadedBy) {
         ImageService.Upload upload = ImageService.readImage(file, maxUploadBytes,
                 "Library images may be up to " + DataSize.ofBytes(maxUploadBytes).toMegabytes() + " MB");
         String given = ImageService.pictureName(name);
@@ -240,7 +242,7 @@ public class LibraryService {
         return named;
     }
 
-    private static String labelName(String name) {
+    private static String labelName(@Nullable String name) {
         String trimmed = name == null ? "" : name.trim();
         if (trimmed.isEmpty() || trimmed.length() > MAX_LABEL_LENGTH) {
             throw Errors.badRequest("A label's name is 1 to " + MAX_LABEL_LENGTH + " characters");

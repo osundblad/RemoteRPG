@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.fog;
 
+import org.jspecify.annotations.Nullable;
+
 /** A line segment: a wall that blocks vision, or a stretch of a line. */
 public record Segment(double x1, double y1, double x2, double y2) {
 
@@ -49,7 +51,7 @@ public record Segment(double x1, double y1, double x2, double y2) {
      * The stretch of it within the circle, as fractions along it: {@code [from, to]} with 0 at its start and 1 at its
      * end; null if none of it is.
      */
-    public double[] insideCircle(double cx, double cy, double radius) {
+    public double @Nullable [] insideCircle(double cx, double cy, double radius) {
         double dx = x2 - x1;
         double dy = y2 - y1;
         double fx = x1 - cx;
@@ -74,7 +76,7 @@ public record Segment(double x1, double y1, double x2, double y2) {
      * The stretch of it within the box whose sides run along the axes (Liang-Barsky), as fractions along it:
      * {@code [from, to]} as {@link #insideCircle} gives them; null if none of it is.
      */
-    public double[] insideBox(double minX, double minY, double maxX, double maxY) {
+    public double @Nullable [] insideBox(double minX, double minY, double maxX, double maxY) {
         double dx = x2 - x1;
         double dy = y2 - y1;
         // Each side keeps the points where p * t <= q: left, right, top and bottom

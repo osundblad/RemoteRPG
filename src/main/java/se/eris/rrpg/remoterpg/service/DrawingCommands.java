@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.dto.MeasureDto;
 import se.eris.rrpg.remoterpg.dto.MeasureCommand;
 import org.springframework.stereotype.Service;
@@ -243,7 +244,7 @@ public class DrawingCommands {
     }
 
     /** Puts the pieces left of a drawing in its place. */
-    private BoardEvent replace(Stroke stroke, List<double[]> pieces, UndoStash.Deleted undoable) {
+    private BoardEvent replace(Stroke stroke, List<double[]> pieces, UndoStash.@Nullable Deleted undoable) {
         strokes.delete(stroke);
         List<StrokeDto> rest = new ArrayList<>();
         List<UUID> added = new ArrayList<>();

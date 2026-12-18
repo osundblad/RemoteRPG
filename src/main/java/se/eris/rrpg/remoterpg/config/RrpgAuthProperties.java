@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.config;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.util.List;
@@ -25,12 +26,12 @@ public record RrpgAuthProperties(boolean requireSignIn, List<String> superadmins
     }
 
     /** True when the email is the first superadmin's: they own the campaigns from before user accounts. */
-    public boolean isFirstSuperadmin(String email) {
+    public boolean isFirstSuperadmin(@Nullable String email) {
         return email != null && !superadmins.isEmpty() && superadmins.getFirst().trim().equalsIgnoreCase(email.trim());
     }
 
     /** True when the email is a superadmin's (case-insensitive, trimmed). */
-    public boolean isSuperadmin(String email) {
+    public boolean isSuperadmin(@Nullable String email) {
         if (email == null) {
             return false;
         }

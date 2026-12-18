@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -51,7 +52,7 @@ public final class TextWithoutNul {
     }
 
     /** Whether the text holds a NUL, which the database cannot hold. */
-    public static boolean holdsNul(String text) {
+    public static boolean holdsNul(@Nullable String text) {
         return text != null && text.indexOf('\0') >= 0;
     }
 

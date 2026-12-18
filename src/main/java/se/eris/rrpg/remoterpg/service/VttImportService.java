@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameMap;
@@ -118,7 +119,7 @@ public class VttImportService {
      * The name of a map made of a file: the file's name without its extension, cut to what a map's name may hold; null
      * (the next "Map n") for a name with nothing left.
      */
-    static String mapName(String filename) {
+    static @Nullable String mapName(@Nullable String filename) {
         if (filename == null || filename.isBlank()) {
             return null;
         }

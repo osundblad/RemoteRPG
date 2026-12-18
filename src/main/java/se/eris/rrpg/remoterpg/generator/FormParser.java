@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 
 import java.util.ArrayList;
@@ -104,7 +105,7 @@ final class FormParser {
      * The tag of what is between {@code $[} and {@code ]}, stripped, on the line {@code line} of its form; null when it
      * is not a roll.
      */
-    static Tag tag(String inner, String raw, int line) {
+    static @Nullable Tag tag(String inner, String raw, int line) {
         String[] headAndRest = inner.split("\\s+", 2);
         Matcher head = HEAD.matcher(headAndRest[0]);
         if (!head.matches()) {

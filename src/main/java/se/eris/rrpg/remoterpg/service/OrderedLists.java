@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -69,7 +71,8 @@ final class OrderedLists {
      * names others, or leaves one out (made or deleted meanwhile), is refused with {@code outOfDate} (e.g. "The map
      * list is out of date").
      */
-    static <E> List<E> inListedOrder(List<UUID> ids, List<E> stored, Function<E, UUID> idOf, String outOfDate) {
+    static <E> List<E> inListedOrder(@Nullable List<UUID> ids, List<E> stored, Function<E, UUID> idOf,
+                                     String outOfDate) {
         List<UUID> listed = ids == null ? List.of() : ids;
         Map<UUID, E> byId = stored.stream().collect(Collectors.toMap(idOf, Function.identity()));
         if (listed.size() != byId.size() || !byId.keySet().equals(new HashSet<>(listed))) {

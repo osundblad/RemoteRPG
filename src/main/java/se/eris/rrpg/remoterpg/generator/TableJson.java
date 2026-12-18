@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.generator;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.table.RangeTable;
@@ -57,7 +58,7 @@ public record TableJson(String name,
         subTables = copy(subTables);
     }
 
-    private static List<String> labels(List<String> labels) {
+    private static List<String> labels(@Nullable List<String> labels) {
         if (labels == null) {
             return List.of();
         }
@@ -69,7 +70,7 @@ public record TableJson(String name,
                 .toList();
     }
 
-    private static <T> List<T> copy(List<T> list) {
+    private static <T> List<T> copy(@Nullable List<T> list) {
         return list == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(list));
     }
 
@@ -88,7 +89,7 @@ public record TableJson(String name,
     }
 
     /** A table name as it is stored: trimmed, with spaces as underscores (the UI shows underscores as spaces). */
-    public static String tableName(String name) {
+    public static @Nullable String tableName(@Nullable String name) {
         return name == null ? null : name.strip().replaceAll("\\s", "_");
     }
 
@@ -125,7 +126,7 @@ public record TableJson(String name,
         return lines;
     }
 
-    private static void addAttributes(List<String> lines, Map<String, List<String>> attributes) {
+    private static void addAttributes(List<String> lines, @Nullable Map<String, List<String>> attributes) {
         if (attributes != null) {
             attributes.forEach((key, values) -> lines.add(values == null || values.isEmpty() ? key
                     : key + ": " + String.join(", ", values.stream().map(String::valueOf).toList())));

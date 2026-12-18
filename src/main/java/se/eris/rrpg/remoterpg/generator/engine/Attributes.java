@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -27,7 +29,7 @@ public record Attributes(Map<String, List<String>> attributes) {
         return new Attributes(Map.of(key, List.of(values)));
     }
 
-    public static Attributes from(Map<String, List<String>> attributes) {
+    public static Attributes from(@Nullable Map<String, List<String>> attributes) {
         return attributes == null ? empty() : new Attributes(attributes);
     }
 

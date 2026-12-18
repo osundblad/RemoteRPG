@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.CombatEntry;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 
@@ -59,7 +60,7 @@ final class CombatOrder implements Comparator<CombatEntry> {
         };
     }
 
-    private static Double tie(CombatEntry entry, int index) {
+    private static @Nullable Double tie(CombatEntry entry, int index) {
         return index < entry.getTies().size() ? entry.getTies().get(index) : null;
     }
 

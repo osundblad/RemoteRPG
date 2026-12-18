@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.MapObject;
@@ -76,7 +77,7 @@ final class VttLights {
     }
 
     /** {@code #rrggbb} from the file's color, which starts with its opacity; {@code missing} for none. */
-    private static String color(String argb, String missing) {
+    private static String color(@Nullable String argb, String missing) {
         Matcher hex = HEX.matcher(argb == null ? "" : argb.strip());
         return hex.matches() ? "#" + hex.group(1).toLowerCase(Locale.ROOT) : missing;
     }

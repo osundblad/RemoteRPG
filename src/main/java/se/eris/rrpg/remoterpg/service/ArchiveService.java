@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameSession;
@@ -194,7 +195,7 @@ public class ArchiveService {
      * The archive's initiative rules, checked against its stats (the defaults when it has none), attributes and
      * derived values; null when the campaign did not use initiative.
      */
-    private static InitiativeRules initiative(CampaignArchive archive) {
+    private static @Nullable InitiativeRules initiative(CampaignArchive archive) {
         InitiativeRules rules = archive.initiative();
         if (rules == null) {
             return null;
@@ -553,7 +554,7 @@ public class ArchiveService {
      * {@value HitPointsDto#DEFAULT_TABLE} when it was made before there could be several. A table (or location) of an
      * archive made before a table could be rolled on in several ways has one hit roll, its die (or its range).
      */
-    private static List<HitLocationTableDto> hitLocationTables(HitPointsEntry hitPoints) {
+    private static List<HitLocationTableDto> hitLocationTables(@Nullable HitPointsEntry hitPoints) {
         if (hitPoints == null) {
             return List.of(HitLocations.DEFAULT_TABLE);
         }

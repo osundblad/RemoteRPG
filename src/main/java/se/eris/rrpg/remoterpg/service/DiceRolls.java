@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import se.eris.rrpg.remoterpg.dice.DiceNotation;
 import se.eris.rrpg.remoterpg.domain.Participant;
@@ -170,7 +171,7 @@ public class DiceRolls {
      *
      * @param text what the line says, from how much there was before to how much there is after
      */
-    public NoteLine note(UUID sessionId, Noted noted, String key, int from, int to,
+    public NoteLine note(UUID sessionId, Noted noted, @Nullable String key, int from, int to,
                          BiFunction<Integer, Integer, String> text) {
         String name = participants.findById(noted.participantId()).map(Participant::getDisplayName).orElse("?");
         Deque<RollDto> log = logOf(sessionId);

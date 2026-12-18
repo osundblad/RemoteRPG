@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -227,7 +228,7 @@ public class CombatTracker {
      * deck; a player that of their own PCs while the values are gathered, when the players roll their own and it has
      * none yet, unless the values are drawn. The entry takes its place.
      */
-    public Change setValue(ParticipantPrincipal actor, UUID sessionId, UUID mapId, SetInitiativeCommand cmd) {
+    public Change setValue(ParticipantPrincipal actor, UUID sessionId, UUID mapId, @Nullable SetInitiativeCommand cmd) {
         Fight fight = fight(actor, sessionId, mapId, false);
         CombatEntry entry = fight.entry(cmd == null ? null : cmd.entryId());
         if (!actor.isGm()) {
@@ -349,7 +350,7 @@ public class CombatTracker {
     }
 
     /** Moves an entry to just before another, or to the end (GM). Its value stays, and so does whose turn it is. */
-    public Change move(ParticipantPrincipal actor, UUID sessionId, UUID mapId, MoveEntryCommand cmd) {
+    public Change move(ParticipantPrincipal actor, UUID sessionId, UUID mapId, @Nullable MoveEntryCommand cmd) {
         Fight fight = fight(actor, sessionId, mapId, true);
         CombatEntry entry = fight.entry(cmd == null ? null : cmd.entryId());
         List<CombatEntry> entries = fight.combat.getEntries();
@@ -383,7 +384,7 @@ public class CombatTracker {
      * that joined after its place had passed. Now, it interrupts the turn under way, which carries on after it;
      * {@code after}, it acts next. Between rounds it acts last in the round, and keeps that place.
      */
-    public Change actNow(ParticipantPrincipal actor, UUID sessionId, UUID mapId, ActNowCommand cmd) {
+    public Change actNow(ParticipantPrincipal actor, UUID sessionId, UUID mapId, @Nullable ActNowCommand cmd) {
         Fight fight = fight(actor, sessionId, mapId, false);
         Combat combat = fight.combat;
         CombatEntry entry = fight.entry(cmd == null ? null : cmd.entryId());
@@ -438,7 +439,7 @@ public class CombatTracker {
     }
 
     /** Takes an entry out of the fight (GM); when it is its turn, the turn passes on. Its tokens stay on the map. */
-    public Change remove(ParticipantPrincipal actor, UUID sessionId, UUID mapId, CombatEntryCommand cmd) {
+    public Change remove(ParticipantPrincipal actor, UUID sessionId, UUID mapId, @Nullable CombatEntryCommand cmd) {
         Fight fight = fight(actor, sessionId, mapId, true);
         CombatEntry entry = fight.entry(cmd == null ? null : cmd.entryId());
         fight.log(fight.logName(entry) + " leaves the fight", fight.hiddenFromPlayers(entry));
@@ -489,7 +490,7 @@ public class CombatTracker {
      * values are drawn, it draws a card of its own and takes its place. The entry keeps at least one of its own, and
      * its extra turns keep the same; the new one has none until its values are gathered again.
      */
-    public Change split(ParticipantPrincipal actor, UUID sessionId, UUID mapId, SplitEntryCommand cmd) {
+    public Change split(ParticipantPrincipal actor, UUID sessionId, UUID mapId, @Nullable SplitEntryCommand cmd) {
         Fight fight = fight(actor, sessionId, mapId, true);
         CombatEntry entry = fight.entry(cmd == null ? null : cmd.entryId());
         if (entry.isExtra()) {
@@ -577,7 +578,7 @@ public class CombatTracker {
      * gets the entry's own card in exchange, or draws another when it had none; else the card is taken from the
      * deck, and the entry's own put back in it. The entries take their places.
      */
-    public Change chooseCard(ParticipantPrincipal actor, UUID sessionId, UUID mapId, ChooseCardCommand cmd) {
+    public Change chooseCard(ParticipantPrincipal actor, UUID sessionId, UUID mapId, @Nullable ChooseCardCommand cmd) {
         Fight fight = fight(actor, sessionId, mapId, true);
         if (!fight.rules.cards()) {
             throw Errors.badRequest("The values are not drawn from cards in this campaign");
@@ -619,7 +620,7 @@ public class CombatTracker {
      * An entry keeps its card for the next round rather than drawing one, or no longer does (its player, or the GM),
      * when the rules let it (Dragonbane's Veteran): cards drawn every round. It is kept once, at the next round.
      */
-    public Change keepCard(ParticipantPrincipal actor, UUID sessionId, UUID mapId, KeepCardCommand cmd) {
+    public Change keepCard(ParticipantPrincipal actor, UUID sessionId, UUID mapId, @Nullable KeepCardCommand cmd) {
         Fight fight = fight(actor, sessionId, mapId, false);
         if (!fight.rules.cardsKept()) {
             throw Errors.badRequest("The rules do not let a card be kept for the next round");
@@ -667,7 +668,7 @@ public class CombatTracker {
     }
 
     /** The fight on a map as everybody gets it on a board load, for the GM; null when there is none. */
-    static CombatDto dto(GameMap map, List<TokenDto> onMap, InitiativeRules rules) {
+    static @Nullable CombatDto dto(GameMap map, List<TokenDto> onMap, @Nullable InitiativeRules rules) {
         Combat combat = map.getCombat();
         if (combat == null) {
             return null;
@@ -717,7 +718,7 @@ public class CombatTracker {
     private final class Fight {
 
         /** Who gave the command; null for a change that follows from another command (a token deleted). */
-        final ParticipantPrincipal actor;
+        final @Nullable ParticipantPrincipal actor;
         final GameMap map;
         final Combat combat;
         final InitiativeRules rules;
@@ -743,7 +744,7 @@ public class CombatTracker {
         /** The campaign's states by id, read when first needed. */
         private Map<UUID, CampaignState> states;
         /** The fight, the round and the tokens before a turn change, for Previous; null when it is none. */
-        private String combatBefore;
+        private @Nullable String combatBefore;
         private int roundBefore;
         private Map<UUID, FightHistory.TokenSnap> tokensBefore;
 
@@ -797,7 +798,7 @@ public class CombatTracker {
          * else, for a state that counts at a turn, those of the token's own entry, while it is in the fight. Null: at
          * the new round.
          */
-        private Clock clock(Token token, TokenState state) {
+        private @Nullable Clock clock(Token token, TokenState state) {
             CampaignState campaignState = states().get(state.getStateId());
             CampaignState.CountsAt at = campaignState == null ? CampaignState.CountsAt.NEW_ROUND
                     : campaignState.getCountsAt();
@@ -952,7 +953,7 @@ public class CombatTracker {
         }
 
         /** The entry whose turn it is, which must be the one the command names, when it names one. */
-        CombatEntry turnOf(CombatEntryCommand cmd) {
+        CombatEntry turnOf(@Nullable CombatEntryCommand cmd) {
             CombatEntry current = combat.currentEntry().orElse(null);
             if (current == null) {
                 throw Errors.badRequest("It is nobody's turn");
@@ -1163,7 +1164,7 @@ public class CombatTracker {
         }
 
         /** The entry's first PC/NPC; null for a free entry. */
-        private Token first(CombatEntry entry) {
+        private @Nullable Token first(CombatEntry entry) {
             return entry.isFree() ? null : onMap.get(entry.getTokens().getFirst());
         }
 

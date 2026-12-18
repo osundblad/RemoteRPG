@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.Locale;
 import java.util.Set;
 
@@ -22,7 +24,7 @@ record ListNoun(String one, String many, String label) {
      * The entry's name, trimmed: one there is, of at most {@code max} characters and (with {@code seen}, which it is
      * added to) not one the list has already, ignoring case.
      */
-    String checked(String name, int max, Set<String> seen) {
+    String checked(String name, int max, @Nullable Set<String> seen) {
         if (name == null || name.isBlank()) {
             throw Errors.badRequest("Every " + one + " needs a name");
         }

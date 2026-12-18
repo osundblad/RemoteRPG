@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
+
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
@@ -24,7 +26,7 @@ final class ImageReaders {
      * What {@code read} reads of the picture with the first reader that knows its format, set to it to read forwards
      * only and without its metadata, and disposed of afterwards; null when no reader knows the format.
      */
-    static <T> T read(byte[] data, Read<T> read) throws IOException {
+    static <T> @Nullable T read(byte[] data, Read<T> read) throws IOException {
         // In memory: the default stream copies the picture to a temporary file first
         try (ImageInputStream in = new MemoryCacheImageInputStream(new ByteArrayInputStream(data))) {
             Iterator<ImageReader> readers = ImageIO.getImageReaders(in);

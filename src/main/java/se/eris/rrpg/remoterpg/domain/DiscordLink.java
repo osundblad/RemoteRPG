@@ -7,6 +7,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -35,7 +36,7 @@ public class DiscordLink {
     private String webhookToken;
 
     /** The thread of the channel it posts in; null for the channel itself. */
-    private String threadId;
+    private @Nullable String threadId;
 
     /** The webhook's name in Discord when it was connected, which tells the GM which one it is. */
     @Column(nullable = false)
@@ -49,10 +50,10 @@ public class DiscordLink {
     private Instant lastFailedAt;
 
     /** Why the last message that failed did, for the GM; null when none has. */
-    private String lastFailure;
+    private @Nullable String lastFailure;
 
     /** When Discord said the webhook is gone (deleted in Discord); null while it takes messages. */
-    private Instant stoppedAt;
+    private @Nullable Instant stoppedAt;
 
     public DiscordLink(UUID sessionId, DiscordWebhook webhook, String webhookName, Instant connectedAt) {
         this.sessionId = sessionId;

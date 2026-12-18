@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
@@ -116,7 +117,7 @@ public class SheetArchive {
                 g.stats(), g.skills(), g.damage(), g.durability(), g.durabilityCurrent(), g.skill(), g.type());
     }
 
-    public static SheetInput.Gear gearInput(GearEntry g) {
+    public static SheetInput.@Nullable Gear gearInput(@Nullable GearEntry g) {
         if (g == null) {
             return null;
         }
@@ -131,7 +132,7 @@ public class SheetArchive {
     }
 
     /** The archived sheet's resources by name: how much it has ({@code max} false) or its own maximums; null: none. */
-    private static Map<String, Integer> resourceValues(SheetEntry archived, boolean max) {
+    private static @Nullable Map<String, Integer> resourceValues(SheetEntry archived, boolean max) {
         if (archived.resources() == null) {
             return null;
         }

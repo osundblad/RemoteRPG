@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import javax.imageio.IIOImage;
@@ -200,7 +201,7 @@ public class Thumbnails {
     }
 
     /** A smaller copy of the image; null when the original should be served instead. */
-    private static Thumbnail make(byte[] original, int size) {
+    private static @Nullable Thumbnail make(byte[] original, int size) {
         try {
             BufferedImage source = read(original, size);
             if (source == null) {

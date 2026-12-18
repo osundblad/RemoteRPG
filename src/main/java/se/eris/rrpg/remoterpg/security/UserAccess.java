@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.security;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -184,7 +185,7 @@ public class UserAccess {
      * How many times the user of the session's sign-in of the account had been blocked when it was made; 0 for a
      * sign-in from before that was kept, as for one of another account.
      */
-    private static int timesBlockedKept(HttpSession session, Users.Account account) {
+    private static int timesBlockedKept(@Nullable HttpSession session, Users.Account account) {
         return session != null
                 && session.getAttribute(SIGN_IN_KEPT) instanceof SignInKept(SignInProvider provider, String subject, int timesBlocked)
                 && provider == account.provider() && Objects.equals(subject, account.subject())
@@ -216,7 +217,7 @@ public class UserAccess {
                 .isPresent();
     }
 
-    private static UUID idOf(AppUser user) {
+    private static @Nullable UUID idOf(@Nullable AppUser user) {
         return user == null ? null : user.getId();
     }
 
@@ -307,7 +308,7 @@ public class UserAccess {
      * for a guest's) and how many times that user has been blocked now ({@code timesBlockedNow}; null for a guest, or a
      * user who no longer exists, whom nothing blocks).
      */
-    private static boolean counts(UUID userNow, Integer timesBlockedNow, KeptWith kept) {
+    private static boolean counts(UUID userNow, @Nullable Integer timesBlockedNow, KeptWith kept) {
         return Objects.equals(userNow, kept.userId()) && (timesBlockedNow == null
                 || timesBlockedNow != Users.NEVER_COUNTS && timesBlockedNow == kept.timesBlocked());
     }

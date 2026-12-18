@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
@@ -103,7 +104,7 @@ public class TokenCache {
                 shared(state.current(token.getSessionId(), READS), token.getType(), token.getCharacterId()));
     }
 
-    private static Campaign campaign(CampaignRows rows) {
+    private static Campaign campaign(@Nullable CampaignRows rows) {
         if (rows == null) {
             return NONE;
         }
@@ -119,7 +120,7 @@ public class TokenCache {
         });
     }
 
-    private static Map<UUID, String> descriptions(CampaignRows rows) {
+    private static Map<UUID, String> descriptions(@Nullable CampaignRows rows) {
         if (rows == null) {
             return Map.of();
         }
@@ -136,7 +137,7 @@ public class TokenCache {
     }
 
     /** The resources everybody sees of a character, for a PC token; none for an NPC's. */
-    private static List<ResourceDto> shared(CampaignRows rows, TokenType type, UUID characterId) {
+    private static List<ResourceDto> shared(@Nullable CampaignRows rows, TokenType type, UUID characterId) {
         if (rows == null || type != TokenType.PC) {
             return List.of();
         }

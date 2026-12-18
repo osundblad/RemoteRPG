@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -92,7 +93,7 @@ public class GeneratorRolls {
     }
 
     /** The project's form filled in {@code times} times, each with rolls of its own; 404 when it has no such form. */
-    private List<String> fill(GeneratorProject project, String name, GeneratorFormRollRequest request) {
+    private List<String> fill(GeneratorProject project, String name, @Nullable GeneratorFormRollRequest request) {
         GeneratorForm form = GeneratorService.findForm(forms, project.getId(), name);
         int times = rollTimes(request == null ? null : request.times());
         List<Table> models = parsed.models(project);
@@ -213,7 +214,7 @@ public class GeneratorRolls {
         return variable + (text ? "='...'" : "=10");
     }
 
-    private static int rollTimes(Integer requested) {
+    private static int rollTimes(@Nullable Integer requested) {
         int times = requested == null ? 1 : requested;
         if (times < 1 || times > MAX_ROLLS) {
             throw Errors.badRequest("Roll 1 to %d times".formatted(MAX_ROLLS));
@@ -276,7 +277,7 @@ public class GeneratorRolls {
     }
 
     /** The table's content, or null when it cannot be read: to be fixed, or saved before it was checked. */
-    static TableJson readTable(JsonMapper json, GeneratorTable table) {
+    static @Nullable TableJson readTable(JsonMapper json, GeneratorTable table) {
         if (table.getProblem() != null) {
             return null;
         }

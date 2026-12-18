@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.With;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Locale;
 import java.util.Map;
@@ -51,7 +52,7 @@ public record GameTime(Boolean kept, Long now, Boolean playersSee, Integer round
     }
 
     /** How long the rest of that name (ignoring case) takes, in seconds; 0 when it has no length. */
-    public long restSeconds(String rest) {
+    public long restSeconds(@Nullable String rest) {
         if (rest == null) {
             return 0;
         }

@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.security;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -36,7 +37,7 @@ public class LetIn {
      * Keeps with the request the campaign login it is let in with: {@code kept} as the session holds it and
      * {@code as} as it counts now; null for none.
      */
-    static void keep(HttpServletRequest request, SessionLogin.Kept kept, ParticipantPrincipal as) {
+    static void keep(HttpServletRequest request, SessionLogin.@Nullable Kept kept, @Nullable ParticipantPrincipal as) {
         request.setAttribute(ATTRIBUTE, Optional.ofNullable(kept == null || as == null ? null : new Login(kept, as)));
     }
 

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -128,7 +129,7 @@ public class CalendarFeeds {
     }
 
     /** How the member's feed stands; null when they have none yet. */
-    public CalendarFeedStateDto stateOf(Memberships.Member member) {
+    public @Nullable CalendarFeedStateDto stateOf(Memberships.Member member) {
         return current(member.userId(), member.userId() == null ? member.participantId() : null)
                 .filter(this::counts)
                 .map(feed -> new CalendarFeedStateDto(kind(feed), feed.getGoogleFetchedAt(), feed.getOtherFetchedAt()))
@@ -141,7 +142,7 @@ public class CalendarFeeds {
      * has been blocked
      * since it was made, and while they are blocked.
      */
-    public String render(String token, String userAgent) {
+    public String render(@Nullable String token, String userAgent) {
         CalendarFeed feed = (token == null || !TOKEN.matcher(token).matches() ? Optional.<CalendarFeed>empty()
                 : feeds.findByToken(token))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such calendar"));
@@ -194,12 +195,12 @@ public class CalendarFeeds {
     }
 
     /** The user whose feed it is: its own, or the user its place is now; null for a guest's. */
-    private UUID userOf(CalendarFeed feed) {
+    private @Nullable UUID userOf(CalendarFeed feed) {
         return userOf(feed.getUserId(), feed.getParticipantId());
     }
 
     /** The user, or the user the place is; null for a guest's place, or one that is gone. */
-    private UUID userOf(UUID userId, UUID participantId) {
+    private @Nullable UUID userOf(@Nullable UUID userId, UUID participantId) {
         if (userId != null) {
             return userId;
         }
@@ -211,7 +212,7 @@ public class CalendarFeeds {
      * How many times the user has been blocked, as a feed made for them now keeps (0 without a user, for a guest's):
      * {@link Users#NEVER_COUNTS} while they are blocked, or when they are gone.
      */
-    private int timesBlockedOf(UUID userId) {
+    private int timesBlockedOf(@Nullable UUID userId) {
         return userId == null ? 0 : users.timesBlocked(Set.of(userId)).getOrDefault(userId, Users.NEVER_COUNTS);
     }
 
@@ -226,7 +227,7 @@ public class CalendarFeeds {
         return guest == null ? List.of() : List.of(guest.getSessionId());
     }
 
-    private void noteFetch(CalendarFeed feed, String userAgent, Instant now) {
+    private void noteFetch(CalendarFeed feed, @Nullable String userAgent, Instant now) {
         boolean google = userAgent != null && userAgent.toLowerCase(Locale.ROOT).contains("google");
         Instant before = now.minus(FETCH_NOTED);
         if (google) {
@@ -236,7 +237,7 @@ public class CalendarFeeds {
         }
     }
 
-    private Optional<CalendarFeed> current(UUID userId, UUID participantId) {
+    private Optional<CalendarFeed> current(@Nullable UUID userId, UUID participantId) {
         return userId != null ? feeds.findByUserIdAndReplacedAtIsNull(userId)
                 : feeds.findByParticipantIdAndReplacedAtIsNull(participantId);
     }
@@ -275,7 +276,7 @@ public class CalendarFeeds {
      * Does the work under the lock of the owner's addresses (the user's, or the place's). Never within a transaction:
      * each change must be committed before the next request for the owner looks, or it would not see it.
      */
-    private <T> T asOwner(UUID userId, UUID participantId, Supplier<T> work) {
+    private <T> T asOwner(@Nullable UUID userId, UUID participantId, Supplier<T> work) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Calendar addresses are made outside transactions");
         }
@@ -325,7 +326,7 @@ public class CalendarFeeds {
      * 429 when {@link #MADE_AT_MOST} addresses have been made for the owner within {@link #MADE_WITHIN} (the first one
      * counts too), so that replaced ones do not pile up.
      */
-    private void requireFewMadeLately(UUID userId, UUID participantId) {
+    private void requireFewMadeLately(@Nullable UUID userId, UUID participantId) {
         Instant since = now().minus(MADE_WITHIN);
         long made = userId != null ? feeds.countByUserIdAndCreatedAtAfter(userId, since)
                 : feeds.countByParticipantIdAndCreatedAtAfter(participantId, since);
@@ -369,7 +370,7 @@ public class CalendarFeeds {
      * guest's), or the user (or the user the place is) has been blocked since the request was let in, or is now; a
      * guest's place, without one, counts as 0.
      */
-    private void requireNotBlockedSince(UUID userId, UUID participantId, UUID placeUser, int letInWith) {
+    private void requireNotBlockedSince(UUID userId, @Nullable UUID participantId, UUID placeUser, int letInWith) {
         UUID user = userOf(userId, participantId);
         if (letInWith == Users.NEVER_COUNTS || participantId != null && !Objects.equals(user, placeUser)
                 || timesBlockedOf(user) != letInWith) {

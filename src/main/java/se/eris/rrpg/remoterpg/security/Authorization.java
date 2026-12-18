@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.security;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
@@ -62,7 +63,7 @@ public class Authorization {
      * The caller's role among the server's administrators, for managing users: superadmin, admin, or null for anyone
      * else.
      */
-    public Users.ServerRole administratorRole(Principal principal) {
+    public Users.@Nullable ServerRole administratorRole(Principal principal) {
         return has(principal, RrpgAuthProperties.SUPERADMIN_ROLE) ? Users.ServerRole.SUPERADMIN
                 : has(principal, RrpgAuthProperties.ADMIN_ROLE) ? Users.ServerRole.ADMIN
                 : null;
@@ -129,7 +130,7 @@ public class Authorization {
     }
 
     /** Whether the login ({@code actor}, null for none) is a game master of the campaign. */
-    public static boolean isGmOf(ParticipantPrincipal actor, UUID sessionId) {
+    public static boolean isGmOf(@Nullable ParticipantPrincipal actor, UUID sessionId) {
         return actor != null && actor.isGm() && actor.sessionId().equals(sessionId);
     }
 
@@ -144,7 +145,8 @@ public class Authorization {
      * Requires the campaign's owner, acting as one of its game masters: the GM whose user ({@code actorUserId}, null
      * for a guest) owns it. In a campaign nobody owns ({@code ownerUserId} null, made without sign-in) every GM may.
      */
-    public static void requireOwner(ParticipantPrincipal actor, UUID sessionId, UUID ownerUserId, UUID actorUserId) {
+    public static void requireOwner(ParticipantPrincipal actor, UUID sessionId, @Nullable UUID ownerUserId,
+                                    UUID actorUserId) {
         requireGm(actor, sessionId);
         if (ownerUserId != null && !ownerUserId.equals(actorUserId)) {
             throw forbidden("Only the campaign's owner can do that");
@@ -200,7 +202,7 @@ public class Authorization {
      * every campaign.
      */
     public boolean canOpen(Principal principal, Optional<ParticipantPrincipal> login, Optional<UUID> user,
-                           UUID ownerUserId, UUID sessionId) {
+                           @Nullable UUID ownerUserId, UUID sessionId) {
         if (superadmin(principal)) {
             return true;
         }

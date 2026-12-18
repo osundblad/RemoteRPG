@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -217,7 +218,7 @@ public class PastSessions {
     }
 
     /** Whether a fight is going on on the map (none when the map is gone). */
-    private static boolean going(GameMap map) {
+    private static boolean going(@Nullable GameMap map) {
         return map != null && map.getCombat() != null;
     }
 

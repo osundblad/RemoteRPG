@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.Arrays;
 import java.util.List;
 
@@ -13,7 +15,7 @@ public final class Points {
     }
 
     /** The points as stored, "x0,y0,x1,y1,...", read without boxing each number; none for null or empty text. */
-    public static double[] parse(String stored) {
+    public static double[] parse(@Nullable String stored) {
         if (stored == null || stored.isEmpty()) {
             return new double[0];
         }

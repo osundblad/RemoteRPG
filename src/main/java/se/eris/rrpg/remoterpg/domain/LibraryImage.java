@@ -10,6 +10,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.HashSet;
@@ -40,11 +41,11 @@ public class LibraryImage extends NewEntity {
     private byte[] data;
 
     /** In pixels; null when the picture could not be measured (WebP, uploaded before the server read its size). */
-    private Integer width;
+    private @Nullable Integer width;
     private Integer height;
 
     /** The admin who uploaded it; null once their account is gone. */
-    private UUID uploadedBy;
+    private @Nullable UUID uploadedBy;
 
     @Column(nullable = false)
     private Instant createdAt;

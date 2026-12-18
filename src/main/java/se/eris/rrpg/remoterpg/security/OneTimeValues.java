@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.security;
 
 import jakarta.servlet.http.HttpSession;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Clock;
 import java.time.DateTimeException;
@@ -36,7 +37,7 @@ final class OneTimeValues {
      * Takes the value kept in the session under the attribute: it is gone from the session after this, whatever it
      * held. Empty when there is no session, nothing was kept, or what was kept cannot be read.
      */
-    static Optional<Kept> take(HttpSession session, String attribute) {
+    static Optional<Kept> take(@Nullable HttpSession session, String attribute) {
         if (session == null) {
             return Optional.empty();
         }

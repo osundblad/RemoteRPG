@@ -11,6 +11,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
@@ -48,13 +49,13 @@ public class PlannedSession {
     private String timeZone;
 
     /** A line for the players ("Chapter 3: the crypt"); null for none. */
-    private String note;
+    private @Nullable String note;
 
     /** Its start before it was last moved; null when it was never moved. */
-    private Instant movedFrom;
+    private @Nullable Instant movedFrom;
 
     /** When it was cancelled; null while it is on. */
-    private Instant cancelledAt;
+    private @Nullable Instant cancelledAt;
 
     /** Its iCalendar SEQUENCE: raised whenever its time changes or it is cancelled. */
     @Column(nullable = false)
@@ -72,10 +73,10 @@ public class PlannedSession {
     private Instant updatedAt;
 
     /** When the reminder the day before was posted in Discord, or passed over; null while it is still to come. */
-    private Instant dayRemindedAt;
+    private @Nullable Instant dayRemindedAt;
 
     /** When the reminder two hours before was posted in Discord, or passed over; null while it is still to come. */
-    private Instant hoursRemindedAt;
+    private @Nullable Instant hoursRemindedAt;
 
     /** The players (participant ids) who said they can't make it. */
     @ElementCollection(fetch = FetchType.EAGER)

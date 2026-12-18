@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.domain;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto.Box;
 
 import java.util.List;
@@ -34,10 +35,10 @@ public class HitLocationTable {
     private int sortOrder;
 
     /** The box of Total HP in the figure of a body, in grid cells (in halves); null when it has none. */
-    private Box totalBox;
+    private @Nullable Box totalBox;
 
     /** The box of the button that rolls a hit location, in grid cells (in halves); null when it has none. */
-    private Box rollBox;
+    private @Nullable Box rollBox;
 
     public HitLocationTable(UUID sessionId, String name, List<HitRoll> rolls, int sortOrder) {
         this.id = UUID.randomUUID();

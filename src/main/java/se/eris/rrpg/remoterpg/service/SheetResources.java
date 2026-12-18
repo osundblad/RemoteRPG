@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
@@ -59,7 +60,7 @@ public final class SheetResources {
         return pc ? of(rules, stats, sheet, true, true) : List.of();
     }
 
-    private static List<ResourceDto> of(CampaignRules rules, List<CampaignStat> stats, CharacterSheet sheet,
+    private static List<ResourceDto> of(CampaignRules rules, List<CampaignStat> stats, @Nullable CharacterSheet sheet,
                                         boolean pc, boolean sharedOnly) {
         List<ResourceDto> shown = new ArrayList<>();
         Supplier<VariableContext> variables = memoized(() -> sheet == null ? VariableContext.newInstance()
@@ -100,17 +101,17 @@ public final class SheetResources {
     }
 
     /** How much of the resource the sheet has: as kept, else what it starts with. */
-    static int currentOf(Resource resource, CharacterSheet sheet, Integer max) {
+    static int currentOf(Resource resource, @Nullable CharacterSheet sheet, Integer max) {
         ResourceValue value = sheet == null ? null : sheet.getData().resources().get(resource.id());
         return value != null && value.current() != null ? value.current() : startOf(resource, max);
     }
 
     /** What the resource starts with, and what the rest that brings it back leaves: full, or empty when it counts up. */
-    static int startOf(Resource resource, Integer max) {
+    static int startOf(Resource resource, @Nullable Integer max) {
         return resource.restEmpties() || max == null ? 0 : max;
     }
 
-    private static Integer ownMax(Resource resource, CharacterSheet sheet) {
+    private static @Nullable Integer ownMax(Resource resource, @Nullable CharacterSheet sheet) {
         ResourceValue value = sheet == null ? null : sheet.getData().resources().get(resource.id());
         return value == null ? null : value.max();
     }
@@ -147,7 +148,7 @@ public final class SheetResources {
      *
      * @throws IllegalArgumentException with what is wrong
      */
-    public static List<Rest> checkedRests(List<Rest> rests) {
+    public static List<Rest> checkedRests(@Nullable List<Rest> rests) {
         if (rests == null || rests.isEmpty()) {
             return Rest.DEFAULT;
         }
@@ -178,7 +179,7 @@ public final class SheetResources {
      *
      * @throws IllegalArgumentException with what is wrong
      */
-    public static List<Resource> checked(List<Resource> resources, List<Rest> rests, Set<String> readable) {
+    public static List<Resource> checked(@Nullable List<Resource> resources, List<Rest> rests, Set<String> readable) {
         if (resources == null || resources.isEmpty()) {
             return List.of();
         }

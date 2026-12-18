@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.regex.Pattern;
@@ -43,7 +44,7 @@ public record SheetField(String key, String label, List<String> choices, Type ty
     }
 
     /** Whether the text is a number as an attribute can have it: {@code 2}, {@code +2}, {@code -1.5}. */
-    public static boolean isNumber(String text) {
+    public static boolean isNumber(@Nullable String text) {
         return text != null && NUMBER.matcher(text).matches();
     }
 

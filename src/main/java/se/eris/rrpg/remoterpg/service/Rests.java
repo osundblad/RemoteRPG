@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -304,7 +305,7 @@ public class Rests {
     }
 
     /** The rest with this id, no longer kept; null when there is none, or it is too old. */
-    private Given take(UUID sessionId, UUID id) {
+    private @Nullable Given take(UUID sessionId, @Nullable UUID id) {
         Deque<Given> kept = given.get(sessionId);
         if (kept == null || id == null) {
             return null;

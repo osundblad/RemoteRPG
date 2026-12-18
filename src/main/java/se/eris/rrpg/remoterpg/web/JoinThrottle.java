@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -131,7 +132,7 @@ public class JoinThrottle {
      * limits is used up. Counting first, in one step with the check, keeps many guesses sent at once from all passing
      * the check before any of them is counted.
      */
-    public Attempt attempt(String browser, String address) {
+    public Attempt attempt(@Nullable String browser, String address) {
         return attempt(browser == null || browser.isBlank() ? List.of() : List.of("b:" + browser), address,
                 Pool.ANONYMOUS);
     }
@@ -141,7 +142,7 @@ public class JoinThrottle {
      * address, as {@link #attempt(String, String)} does, held up by and counted towards the server-wide limits of its
      * pool (see {@link Pool}).
      */
-    Attempt attempt(List<String> keys, String address, Pool pool) {
+    Attempt attempt(List<String> keys, @Nullable String address, Pool pool) {
         synchronized (total) {
             Instant now = clock.instant();
             forgetOld(total, now);
@@ -216,7 +217,7 @@ public class JoinThrottle {
     }
 
     /** What tells the request's browser apart: its {@value #BROWSER_COOKIE} cookie; null when it sent none. */
-    static String browserOf(HttpServletRequest request) {
+    static @Nullable String browserOf(HttpServletRequest request) {
         Cookie cookie = WebUtils.getCookie(request, BROWSER_COOKIE);
         return cookie == null ? null : cookie.getValue();
     }

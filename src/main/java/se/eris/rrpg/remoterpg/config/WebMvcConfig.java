@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.config;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -75,7 +76,7 @@ class WebMvcConfig implements WebMvcConfigurer {
     private static final class NoFlashMaps implements FlashMapManager {
 
         @Override
-        public FlashMap retrieveAndUpdate(HttpServletRequest request, HttpServletResponse response) {
+        public @Nullable FlashMap retrieveAndUpdate(HttpServletRequest request, HttpServletResponse response) {
             return null;
         }
 

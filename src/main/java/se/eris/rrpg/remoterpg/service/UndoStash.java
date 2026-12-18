@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -71,7 +72,7 @@ public class UndoStash {
         /** Clocks, which are on no map either. */
         final List<se.eris.rrpg.remoterpg.domain.Clock> clocks = new CopyOnWriteArrayList<>();
         /** The map's picture as it was before the GM replaced or removed it; null when it was not changed. */
-        volatile Picture picture;
+        volatile @Nullable Picture picture;
 
         Deleted(UUID sessionId, UUID mapId, UUID actorId, Instant at) {
             this.sessionId = sessionId;
@@ -120,7 +121,7 @@ public class UndoStash {
                     + 50L * addedStrokes.size();
         }
 
-        private static long length(String text) {
+        private static long length(@Nullable String text) {
             return text == null ? 0 : text.length();
         }
 
@@ -282,7 +283,7 @@ public class UndoStash {
      * of the same undo, by the same participant on the same map), or a new one; null without an undo id, when nothing
      * is kept. An undo id already used for something else is refused.
      */
-    synchronized Deleted entry(UUID undoId, UUID sessionId, UUID mapId, UUID actorId) {
+    synchronized @Nullable Deleted entry(@Nullable UUID undoId, UUID sessionId, UUID mapId, UUID actorId) {
         if (undoId == null) {
             return null;
         }

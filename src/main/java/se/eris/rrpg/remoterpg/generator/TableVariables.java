@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 import se.eris.rrpg.remoterpg.generator.engine.ResultTemplate;
 import se.eris.rrpg.remoterpg.generator.engine.WeightMods;
@@ -55,7 +56,7 @@ public final class TableVariables {
     private record Scope(Scope around, TableJson table) {
 
         /** The table of that name here, with its own scope; null when it is one of the project's, if any. */
-        Scope find(String name) {
+        @Nullable Scope find(String name) {
             for (Scope scope = this; scope != null; scope = scope.around()) {
                 for (TableJson sub : scope.table().subTables()) {
                     if (sub != null && name.equals(sub.name())) {
@@ -118,7 +119,7 @@ public final class TableVariables {
     }
 
     /** The variable a range table looks up; null for a weight table, or when it names none that can be. */
-    private static String lookedUp(TableJson table) {
+    private static @Nullable String lookedUp(TableJson table) {
         if (!TableJson.TYPE_RANGE.equals(table.type())) {
             return null;
         }
@@ -175,7 +176,7 @@ public final class TableVariables {
     }
 
     /** Adds the text's {@code ${...}} to the expressions, and follows its {@code $[...]}, which only a result rolls. */
-    private void addTemplate(String text, List<String> expressions, Scope scope, boolean rolls) {
+    private void addTemplate(@Nullable String text, List<String> expressions, Scope scope, boolean rolls) {
         if (text == null) {
             return;
         }

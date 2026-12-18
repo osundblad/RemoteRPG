@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -318,7 +319,8 @@ public class CharacterSheets {
      * {@code durability}, kept from 0 to its max). A character without a sheet gets one. Added gear whose name the
      * sheet already has is called "name 2" and so on; added weapons start at full durability unless they say otherwise.
      */
-    public Change setGear(ParticipantPrincipal actor, UUID sessionId, UUID tokenId, SheetGearRequest request) {
+    public Change setGear(ParticipantPrincipal actor, UUID sessionId, UUID tokenId,
+                          @Nullable SheetGearRequest request) {
         Token token = accessible(actor, sessionId, tokenId);
         long given = request == null ? 0 : Stream.of(request.fromLibrary(), request.gearId(), request.add())
                 .filter(Objects::nonNull).count();
@@ -437,7 +439,7 @@ public class CharacterSheets {
      * @param input null for no sheet
      * @return the description, as kept
      */
-    public String create(ParticipantPrincipal actor, UUID sessionId, UUID characterId, SheetInput input,
+    public String create(ParticipantPrincipal actor, UUID sessionId, UUID characterId, @Nullable SheetInput input,
                          String description) {
         String kept = BoardValidation.description(description);
         if (input == null && kept.isEmpty()) {
@@ -643,7 +645,7 @@ public class CharacterSheets {
         return sheet == null ? List.of() : projection.weapons(campaigns.load(sheet.getSessionId()), sheet);
     }
 
-    private Token accessible(ParticipantPrincipal actor, UUID sessionId, UUID tokenId) {
+    private Token accessible(ParticipantPrincipal actor, UUID sessionId, @Nullable UUID tokenId) {
         Authorization.requireMember(actor, sessionId);
         Token token = tokenId == null ? null : tokens.findById(tokenId)
                 .filter(t -> t.getSessionId().equals(sessionId)).orElse(null);

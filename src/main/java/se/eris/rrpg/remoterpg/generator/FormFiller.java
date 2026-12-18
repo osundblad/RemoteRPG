@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.generator.FormParser.Expr;
 import se.eris.rrpg.remoterpg.generator.FormParser.Parsed;
 import se.eris.rrpg.remoterpg.generator.FormParser.Part;
@@ -238,7 +239,7 @@ public final class FormFiller {
      *
      * @throws IllegalStateException when the joined values would be longer
      */
-    private static String partOf(RollResult roll, String table, String part) {
+    private static String partOf(RollResult roll, String table, @Nullable String part) {
         if (part == null || part.equals(RESULT)) {
             return roll.string();
         }
@@ -301,7 +302,7 @@ public final class FormFiller {
      *
      * @throws IllegalArgumentException when a part is not {@code name=expression} or cannot be evaluated
      */
-    public static void assignVariables(String text, VariableContext scope,
+    public static void assignVariables(@Nullable String text, VariableContext scope,
                                        BiFunction<String, VariableContext, String> expressions) {
         if (text == null) {
             return;
@@ -356,7 +357,7 @@ public final class FormFiller {
     /**
      * The parameters of each roll, from its first tag with any; later tags with others are warned about.
      */
-    private static Map<String, List<String>> rollParameters(List<Part> parts, List<String> warnings) {
+    private static Map<String, List<String>> rollParameters(List<Part> parts, @Nullable List<String> warnings) {
         Map<String, List<String>> parameters = new HashMap<>();
         for (Part part : parts) {
             if (!(part instanceof Tag tag)) {

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
 import se.eris.rrpg.remoterpg.generator.engine.table.TableEntryBase;
 
@@ -22,7 +23,7 @@ public class Expressions {
         return new Expressions(List.of(expressions));
     }
 
-    public static Expressions from(List<String> expressions) {
+    public static Expressions from(@Nullable List<String> expressions) {
         if (expressions == null) {
             return Expressions.empty();
         }

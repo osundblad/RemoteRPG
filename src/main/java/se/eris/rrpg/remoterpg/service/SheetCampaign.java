@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
@@ -103,19 +104,19 @@ record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables table
     record Tables(List<HitLocationTable> list, Map<UUID, List<HitLocation>> locations) {
 
         /** The table a sheet uses: the one it names, else the first; null when the campaign has none. */
-        HitLocationTable of(CharacterSheet sheet) {
+        HitLocationTable of(@Nullable CharacterSheet sheet) {
             UUID id = sheet == null ? null : sheet.getHitLocationTableId();
             return list.stream().filter(t -> t.getId().equals(id)).findFirst()
                     .orElse(list.isEmpty() ? null : list.getFirst());
         }
 
         /** The table with this name, ignoring case; null when there is none. */
-        HitLocationTable named(String name) {
+        @Nullable HitLocationTable named(@Nullable String name) {
             return name == null ? null
                     : list.stream().filter(t -> key(t.getName()).equals(key(name))).findFirst().orElse(null);
         }
 
-        List<HitLocation> locationsOf(HitLocationTable table) {
+        List<HitLocation> locationsOf(@Nullable HitLocationTable table) {
             return table == null ? List.of() : locations.getOrDefault(table.getId(), List.of());
         }
 
@@ -134,7 +135,7 @@ record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables table
          * The location a sheet's key refers to: a number, e.g. "3"; or, in a file from before locations had numbers, a
          * name. Null when the campaign has no such location.
          */
-        HitLocation find(String fileKey) {
+        HitLocation find(@Nullable String fileKey) {
             String trimmed = fileKey == null ? "" : fileKey.trim();
             if (trimmed.matches("\\d{1,9}")) {
                 return byNumber.get(Integer.parseInt(trimmed));

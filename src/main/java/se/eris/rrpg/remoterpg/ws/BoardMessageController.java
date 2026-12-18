@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.ws;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.dto.AwayCommand;
 import se.eris.rrpg.remoterpg.dto.HandCommand;
 import se.eris.rrpg.remoterpg.dto.HeartbeatCommand;
@@ -620,7 +621,7 @@ public class BoardMessageController {
         undoService.restore(actor, sessionId, cmd).forEach(publisher.to(sessionId));
     }
 
-    private static UUID undoIdOf(UndoIdCommand cmd) {
+    private static @Nullable UUID undoIdOf(@Nullable UndoIdCommand cmd) {
         return cmd == null ? null : cmd.undoId();
     }
 

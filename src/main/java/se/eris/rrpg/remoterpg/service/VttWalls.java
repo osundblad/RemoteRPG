@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.fog.Segment;
 
 import java.util.ArrayDeque;
@@ -88,7 +89,7 @@ final class VttWalls {
     }
 
     /** A place of the file on the board, whose top left corner is the map's. */
-    static double[] toBoard(VttFile.Point origin, VttFile.Point point) {
+    static double[] toBoard(VttFile.@Nullable Point origin, VttFile.Point point) {
         if (point == null || point.x() == null || point.y() == null) {
             throw Errors.badRequest("The file has a point without a place");
         }
@@ -99,7 +100,7 @@ final class VttWalls {
         return new double[]{BoardValidation.round(x), BoardValidation.round(y)};
     }
 
-    private static List<double[][]> lines(VttFile.Point origin, Collection<List<VttFile.Point>> lines) {
+    private static List<double[][]> lines(VttFile.Point origin, @Nullable Collection<List<VttFile.Point>> lines) {
         return lines == null ? List.of() : lines.stream()
                 .filter(Objects::nonNull)
                 .map(line -> welded(line.stream().map(point -> toBoard(origin, point)).toList()))

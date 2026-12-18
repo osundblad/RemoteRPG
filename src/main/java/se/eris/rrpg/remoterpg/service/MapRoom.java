@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
@@ -128,7 +129,7 @@ public class MapRoom {
      * number ({@link FloorValues#MAX_FLOORS_PER_MAP}) and their corners in all
      * ({@link FloorValues#MAX_CORNERS_PER_MAP}).
      */
-    void requireFloorRoom(UUID mapId, List<MapFloor> more, MapFloor changed) {
+    void requireFloorRoom(UUID mapId, List<MapFloor> more, @Nullable MapFloor changed) {
         List<MapFloor> present = floors.findByMapIdStacked(mapId);
         if (present.size() + more.size() > FloorValues.MAX_FLOORS_PER_MAP && !more.isEmpty()) {
             throw Errors.badRequest("Too many floors");

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -80,7 +81,7 @@ public class GeneratorService {
     // ---- projects
 
     @Transactional(readOnly = true)
-    public GeneratorProjectsDto myProjects(ParticipantPrincipal actor, String owner) {
+    public GeneratorProjectsDto myProjects(ParticipantPrincipal actor, @Nullable String owner) {
         Authorization.requireGm(actor);
         if (owner == null) {
             return new GeneratorProjectsDto(false, List.of());
@@ -91,7 +92,8 @@ public class GeneratorService {
     }
 
     @Transactional(readOnly = true)
-    public List<GeneratorProjectDto> searchPublic(ParticipantPrincipal actor, String owner, String query) {
+    public List<GeneratorProjectDto> searchPublic(ParticipantPrincipal actor, @Nullable String owner,
+                                                  @Nullable String query) {
         Authorization.requireGm(actor);
         String q = LikePatterns.escape(query == null ? "" : query.strip());
         return projects.searchPublic(owner == null ? "" : owner, q, Limit.of(SEARCH_LIMIT)).stream()
@@ -578,7 +580,7 @@ public class GeneratorService {
     /**
      * The form name, with {@code .txt} when it has no extension; it is a file name, without folders.
      */
-    static String formName(String requested) {
+    static String formName(@Nullable String requested) {
         String name = requested == null ? "" : requested.strip();
         if (name.isEmpty() || name.startsWith(".") || name.contains("/") || name.contains("\\")) {
             throw Errors.badRequest("A form name is a file name such as orc.yaml");
@@ -601,7 +603,7 @@ public class GeneratorService {
         return name.isEmpty() ? "form.txt" : name;
     }
 
-    private static String formContent(String content) {
+    private static String formContent(@Nullable String content) {
         String text = content == null ? "" : content;
         if (text.length() > GeneratorUploads.MAX_FORM_CHARS) {
             throw Errors.badRequest("A form has at most %d characters".formatted(GeneratorUploads.MAX_FORM_CHARS));

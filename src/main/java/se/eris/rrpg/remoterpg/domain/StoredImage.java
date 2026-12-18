@@ -10,6 +10,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -63,10 +64,10 @@ public class StoredImage extends NewEntity {
     private Instant createdAt;
 
     /** The library image this is a campaign's copy of; null for an image uploaded to the campaign. */
-    private UUID libraryImageId;
+    private @Nullable UUID libraryImageId;
 
     /** Which of the textures that come with the app this is, as "planks@1"; null for any other image. */
-    private String builtin;
+    private @Nullable String builtin;
 
     /** A new picture, without its bytes yet: {@code ImageService.save} stores them, or finds them stored. */
     public StoredImage(UUID sessionId, String name, ImageType type, String contentType) {

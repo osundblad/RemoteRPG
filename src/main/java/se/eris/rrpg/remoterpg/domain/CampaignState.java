@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.domain;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 
 import java.util.UUID;
 
@@ -50,7 +51,7 @@ public class CampaignState {
     }
 
     public CampaignState(UUID sessionId, String name, String icon, boolean hasDuration, boolean mayAct,
-                         CountsAt countsAt, int sortOrder) {
+                         @Nullable CountsAt countsAt, int sortOrder) {
         this.id = UUID.randomUUID();
         this.sessionId = sessionId;
         this.name = name;

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -71,7 +72,7 @@ public class CampaignDiscord {
 
     private final boolean available;
     /** The server's public address without a slash at the end; null when not known. */
-    private final String publicUrl;
+    private final @Nullable String publicUrl;
     private final DiscordLinkRepository links;
     private final DiscordClient client;
     private final DiscordPosts posts;
@@ -234,7 +235,7 @@ public class CampaignDiscord {
 
     /** GM: what the campaign posts (null: the defaults). */
     @Transactional
-    public DiscordSettingsDto options(ParticipantPrincipal actor, UUID sessionId, DiscordOptions options) {
+    public DiscordSettingsDto options(ParticipantPrincipal actor, UUID sessionId, @Nullable DiscordOptions options) {
         Authorization.requireGm(actor, sessionId);
         GameSession session = sessions.require(sessionId);
         session.setRules(session.getRules().withDiscord(options == null ? DiscordOptions.DEFAULT : options));
@@ -271,7 +272,7 @@ public class CampaignDiscord {
      * title, when the campaign's channel takes messages and its options say so. Only queued here (see
      * {@link DiscordPosts}), so it holds up nothing; never throws.
      */
-    public void handoutOpened(UUID sessionId, HandoutDto handout) {
+    public void handoutOpened(UUID sessionId, @Nullable HandoutDto handout) {
         if (!available || handout == null || !handout.toAll() || handout.recapOf() != null) {
             return;
         }

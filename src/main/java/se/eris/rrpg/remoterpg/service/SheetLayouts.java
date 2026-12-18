@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignSkill;
@@ -156,7 +157,7 @@ public class SheetLayouts {
      * Saves the {@code changed} layouts and returns the event telling everybody; null when they are as
      * {@code before}.
      */
-    private BoardEvent saveIfChanged(UUID sessionId, Layouts before, Layouts changed) {
+    private @Nullable BoardEvent saveIfChanged(UUID sessionId, Layouts before, Layouts changed) {
         if (changed.equals(before)) {
             return null;
         }
@@ -168,7 +169,7 @@ public class SheetLayouts {
      * Skill groups were renamed (old name to new): their parts follow, in both layouts. Returns the event telling
      * everybody, or null when neither has any of them.
      */
-    public BoardEvent renameGroups(UUID sessionId, Map<String, String> renamed) {
+    public @Nullable BoardEvent renameGroups(UUID sessionId, Map<String, String> renamed) {
         Layouts layouts = get(sessionId);
         if (layouts.none() || renamed.isEmpty()) {
             return null;
@@ -177,7 +178,8 @@ public class SheetLayouts {
                 new Layouts(renamedGroups(layouts.full(), renamed), renamedGroups(layouts.panel(), renamed)));
     }
 
-    private static SheetLayoutNode renamedGroups(SheetLayoutNode layout, Map<String, String> renamed) {
+    private static @Nullable SheetLayoutNode renamedGroups(@Nullable SheetLayoutNode layout,
+                                                           Map<String, String> renamed) {
         return layout == null ? null : renamed(layout, renamed, new HashSet<>());
     }
 
@@ -186,7 +188,8 @@ public class SheetLayouts {
      * in the stats' order and as a part of its own, in both layouts. Returns the event telling everybody, or null when
      * neither has any of them.
      */
-    public BoardEvent statsRenamed(UUID sessionId, List<CampaignStatDto> before, List<CampaignStatDto> after) {
+    public @Nullable BoardEvent statsRenamed(UUID sessionId, List<CampaignStatDto> before,
+                                             List<CampaignStatDto> after) {
         Layouts layouts = get(sessionId);
         if (layouts.none()) {
             return null;
@@ -207,7 +210,7 @@ public class SheetLayouts {
                 new Layouts(reordered(layouts.full(), renamed), reordered(layouts.panel(), renamed)));
     }
 
-    private static SheetLayoutNode reordered(SheetLayoutNode node, Map<String, String> renamed) {
+    private static @Nullable SheetLayoutNode reordered(@Nullable SheetLayoutNode node, Map<String, String> renamed) {
         if (node == null) {
             return null;
         }
@@ -276,7 +279,8 @@ public class SheetLayouts {
 
     /** The layout with the groups' parts renamed; a part that would be placed twice is left out, and so is a box left
      * empty by that. */
-    private static SheetLayoutNode renamed(SheetLayoutNode node, Map<String, String> renamed, Set<String> placed) {
+    private static @Nullable SheetLayoutNode renamed(SheetLayoutNode node, Map<String, String> renamed,
+                                                     Set<String> placed) {
         if (node.showsPart()) {
             String part = node.part();
             if (part != null && part.startsWith(GROUP_PREFIX)) {

@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.domain;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -20,7 +22,7 @@ public record DiscordWebhook(String id, String token, String threadId) {
     private static final Pattern THREAD = Pattern.compile("[?&]thread_id=(\\d{1,25})(?:&|$)");
 
     /** The webhook of a link, or none when it is not a Discord webhook link. Spaces round it are fine. */
-    public static Optional<DiscordWebhook> parse(String link) {
+    public static Optional<DiscordWebhook> parse(@Nullable String link) {
         if (link == null) {
             return Optional.empty();
         }

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -214,7 +215,7 @@ public class HandoutCommands {
     }
 
     /** The players a handout is to be for, once each: each must be one of the campaign's players. */
-    private List<UUID> players(UUID sessionId, List<UUID> chosen) {
+    private List<UUID> players(UUID sessionId, @Nullable List<UUID> chosen) {
         if (chosen == null || chosen.isEmpty()) {
             return new ArrayList<>();
         }

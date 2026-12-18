@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.BackgroundDesign;
@@ -183,12 +184,12 @@ public class ImageReferences {
     }
 
     /** A thing on a map that shows a picture; with no map known when its map is not the campaign's. */
-    private static PictureUse onMap(PictureUse.Kind kind, UUID id, String name, GameMap map) {
+    private static PictureUse onMap(PictureUse.Kind kind, UUID id, String name, @Nullable GameMap map) {
         return map == null ? new PictureUse(kind, id, name, null, null, false)
                 : new PictureUse(kind, id, name, map.getId(), map.getName(), !map.isRevealed());
     }
 
-    private static void add(Map<UUID, List<PictureUse>> all, UUID imageId, PictureUse use) {
+    private static void add(Map<UUID, List<PictureUse>> all, @Nullable UUID imageId, PictureUse use) {
         if (imageId != null) {
             all.computeIfAbsent(imageId, id -> new ArrayList<>()).add(use);
         }
@@ -283,12 +284,12 @@ public class ImageReferences {
     }
 
     /** The picture {@code replaced} maps {@code imageId} to; {@code imageId} itself (or none) when it maps it nowhere. */
-    static UUID replacing(Map<UUID, UUID> replaced, UUID imageId) {
+    static @Nullable UUID replacing(Map<UUID, UUID> replaced, @Nullable UUID imageId) {
         return imageId == null ? null : replaced.getOrDefault(imageId, imageId);
     }
 
     /** The picture {@code replaced} maps {@code imageId} to; null when it maps it nowhere. */
-    private static UUID to(Map<UUID, UUID> replaced, UUID imageId) {
+    private static @Nullable UUID to(Map<UUID, UUID> replaced, @Nullable UUID imageId) {
         return imageId == null ? null : replaced.get(imageId);
     }
 

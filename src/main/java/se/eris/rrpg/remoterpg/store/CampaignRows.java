@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -62,7 +64,7 @@ public final class CampaignRows {
     }
 
     /** The thing of a kind with an id; null when there is none. */
-    public Stored get(Kind<?> kind, UUID id) {
+    public @Nullable Stored get(Kind<?> kind, UUID id) {
         UUID group = groups.getOrDefault(kind, Map.of()).get(id);
         return group == null ? null : things.get(kind).get(group).get(id);
     }

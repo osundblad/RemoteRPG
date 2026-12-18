@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameSession;
@@ -45,7 +46,7 @@ public class CampaignPicture {
      * GM: makes one of the campaign's images its picture, or with null takes it away; everybody gets the settings
      * with it. An image of another campaign, or none, is refused.
      */
-    public BoardEvent update(ParticipantPrincipal actor, UUID sessionId, UUID imageId) {
+    public BoardEvent update(ParticipantPrincipal actor, UUID sessionId, @Nullable UUID imageId) {
         Authorization.requireGm(actor, sessionId);
         GameSession session = sessions.require(sessionId);
         if (imageId != null && !images.existsByIdAndSessionId(imageId, sessionId)) {
@@ -64,7 +65,7 @@ public class CampaignPicture {
      * GM chose it to be seen.
      */
     @Transactional(readOnly = true)
-    public Picture of(List<ParticipantPrincipal> logins, UUID userId, UUID participantId) {
+    public Picture of(List<ParticipantPrincipal> logins, @Nullable UUID userId, UUID participantId) {
         Participant participant = participants.findCommitted(Set.of(participantId)).get(participantId);
         boolean mine = participant != null && (logins.stream().anyMatch(login ->
                 login.participantId().equals(participantId) && login.sessionId().equals(participant.getSessionId()))

@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.domain;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.fog.Segment;
 
 import java.time.Instant;
@@ -39,7 +40,7 @@ public class Wall {
     private boolean revealed;
 
     /** The color the GM drew it in ({@code #rrggbb}); null for the default look. */
-    private String color;
+    private @Nullable String color;
 
     /** How thick it is drawn, centred on its line; only the look (see {@link WallThickness}). */
     private WallThickness thickness = WallThickness.THIN;

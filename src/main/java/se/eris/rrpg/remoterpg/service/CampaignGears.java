@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignGear;
@@ -248,7 +249,7 @@ public class CampaignGears {
      * and for a weapon ({@code weapon} not null) its damage, skill, durability and type.
      */
     public static SheetInput.Gear toFile(String name, Boolean active, GearEffects effects,
-                                         Map<UUID, String> abbreviationsById, WeaponStats weapon) {
+                                         Map<UUID, String> abbreviationsById, @Nullable WeaponStats weapon) {
         WeaponStats w = weapon == null ? WeaponStats.NONE : weapon;
         Map<String, Integer> statChanges = new LinkedHashMap<>();
         effects.stats().forEach(s -> {

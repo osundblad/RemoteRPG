@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -26,19 +27,19 @@ public class CombatEntry {
     private List<UUID> tokens = new ArrayList<>();
 
     /** A free entry's name; null for the entry of tokens, which go by their own names. */
-    private String label;
+    private @Nullable String label;
 
     /** The initiative value; null while it is still to be rolled, drawn or typed. */
-    private Integer value;
+    private @Nullable Integer value;
 
     /** The card it holds, when the values are drawn from cards (its value is the card's); else null. */
-    private Integer card;
+    private @Nullable Integer card;
 
     /**
      * The entry whose extra turn this is, for a PC/NPC with more than one turn a round; null for the PC/NPC's own
      * entry. An extra turn has the same PCs/NPCs as its own entry, and a value of its own.
      */
-    private UUID extraOf;
+    private @Nullable UUID extraOf;
 
     /** The results of the rules' tie-breakers, worked out when the value came, so a reload changes nothing. */
     private List<Double> ties = new ArrayList<>();
@@ -74,7 +75,7 @@ public class CombatEntry {
     private boolean hidden;
 
     /** Why the value could not be rolled (the GM types it then); null when nothing went wrong. */
-    private String problem;
+    private @Nullable String problem;
 
     /** A new entry of these tokens (none for a free entry). */
     public CombatEntry(List<UUID> tokens, String label) {

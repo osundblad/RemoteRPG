@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.fog;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -371,7 +373,7 @@ public final class Visibility {
     }
 
     /** The part of the segment within the circle, or null if none of it is. */
-    private static Segment insideCircle(Segment s, double cx, double cy, double radius) {
+    private static @Nullable Segment insideCircle(Segment s, double cx, double cy, double radius) {
         double[] stretch = s.insideCircle(cx, cy, radius);
         if (stretch == null) {
             return null;
@@ -422,7 +424,7 @@ public final class Visibility {
     }
 
     /** The part of the segment inside the box, or null if none of it is. */
-    private static Segment clip(Segment s, double minX, double minY, double maxX, double maxY) {
+    private static @Nullable Segment clip(Segment s, double minX, double minY, double maxX, double maxY) {
         double[] inside = s.insideBox(minX, minY, maxX, maxY);
         if (inside == null) {
             return null;

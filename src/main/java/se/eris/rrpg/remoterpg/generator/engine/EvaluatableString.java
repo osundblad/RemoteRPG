@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
 import se.eris.rrpg.remoterpg.generator.engine.ResultTemplate.Part;
 import se.eris.rrpg.remoterpg.generator.engine.ResultTemplate.Roll;
@@ -36,7 +37,7 @@ public class EvaluatableString {
     /**
      * @throws IllegalArgumentException when the text cannot be read (see {@link #problem(String)})
      */
-    public EvaluatableString(String result) {
+    public EvaluatableString(@Nullable String result) {
         this.parts = ResultTemplate.parse(result == null ? "" : result);
     }
 
@@ -45,7 +46,7 @@ public class EvaluatableString {
     }
 
     /** Why the text cannot be read (an unclosed {@code ${} or {@code $[}, a bad table name), or null. */
-    public static String problem(String result) {
+    public static @Nullable String problem(@Nullable String result) {
         try {
             ResultTemplate.parse(result == null ? "" : result);
             return null;
@@ -54,7 +55,7 @@ public class EvaluatableString {
         }
     }
 
-    public static boolean isTableName(String name) {
+    public static boolean isTableName(@Nullable String name) {
         return name != null && name.matches(TABLE_NAME);
     }
 

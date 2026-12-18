@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,7 +43,7 @@ public class WeightMods {
         return EMPTY_WEIGHT_MODS;
     }
 
-    public static WeightMods from(Map<String, String> weightMods) {
+    public static WeightMods from(@Nullable Map<String, String> weightMods) {
         if (weightMods == null) {
             return empty();
         }

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
@@ -40,7 +41,7 @@ public class Memberships {
     }
 
     /** The place with the participant id, when it is the browser's or the user's: 404 for any other. */
-    public Member of(List<ParticipantPrincipal> logins, UUID userId, UUID participantId) {
+    public Member of(List<ParticipantPrincipal> logins, @Nullable UUID userId, UUID participantId) {
         Participant participant = participants.findCommitted(Set.of(participantId)).get(participantId);
         boolean mine = participant != null && (logins.stream().anyMatch(login ->
                 login.participantId().equals(participantId) && login.sessionId().equals(participant.getSessionId()))
@@ -52,7 +53,7 @@ public class Memberships {
     }
 
     /** Every place of the browser's logins and the user's, each once. */
-    public List<Member> all(List<ParticipantPrincipal> logins, UUID userId) {
+    public List<Member> all(List<ParticipantPrincipal> logins, @Nullable UUID userId) {
         Map<UUID, Member> found = new LinkedHashMap<>();
         Map<UUID, Participant> logged = participants.findCommitted(
                 logins.stream().map(ParticipantPrincipal::participantId).toList());
@@ -70,7 +71,7 @@ public class Memberships {
     }
 
     /** The place as the browser signed in as the user ({@code null} for none) acts as it. */
-    private static Member member(Participant participant, UUID signedIn) {
+    private static Member member(Participant participant, @Nullable UUID signedIn) {
         UUID theirs = signedIn != null && signedIn.equals(participant.getUserId()) ? signedIn : null;
         return new Member(participant.getId(), participant.getSessionId(), participant.getRole(), theirs,
                 participant.getDisplayName());

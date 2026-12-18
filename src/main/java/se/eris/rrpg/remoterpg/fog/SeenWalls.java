@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.fog;
 
+import org.jspecify.annotations.Nullable;
+
 import java.nio.ByteBuffer;
 import java.util.BitSet;
 import java.util.HashMap;
@@ -42,7 +44,7 @@ public final class SeenWalls {
      * The seen part of the wall as {from, to} along it, running from the start of the first seen piece to the end
      * of the last; null when none of it has been seen.
      */
-    public double[] extent(UUID wall, double length) {
+    public double @Nullable [] extent(UUID wall, double length) {
         BitSet bits = pieces.get(wall);
         if (bits == null || bits.isEmpty()) {
             return null;

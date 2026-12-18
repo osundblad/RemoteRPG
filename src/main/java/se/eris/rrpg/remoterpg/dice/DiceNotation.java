@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.dice;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
 import se.eris.rrpg.remoterpg.generator.engine.DiceRecord;
 import se.eris.rrpg.remoterpg.generator.engine.DiceTerm;
@@ -232,7 +233,7 @@ public final class DiceNotation {
          * The name of a part starting here, as shown, which is then read: a text in quotes, or a word that is not
          * dice ({@code d20}) or a function ({@code floor(}); null when there is none.
          */
-        private String label() {
+        private @Nullable String label() {
             char c = text.charAt(pos);
             if (c == '"' || c == '\'') {
                 int end = text.indexOf(c, pos + 1);
@@ -287,7 +288,7 @@ public final class DiceNotation {
          * Dice and whole numbers joined by {@code +} and {@code -}, the first maybe with a sign too, and the space
          * after them; null when what is here is not only that, such as a formula, which is then read from its start.
          */
-        private List<Term> sum() {
+        private @Nullable List<Term> sum() {
             List<Term> terms = new ArrayList<>();
             while (true) {
                 skipSpace();
@@ -308,7 +309,7 @@ public final class DiceNotation {
         }
 
         /** Dice or a whole number here, or null. */
-        private Term term(int sign) {
+        private @Nullable Term term(int sign) {
             DiceTerm.Read read = DiceTerm.read(text, pos);
             if (read != null) {
                 DiceTerm dice = read.term();
@@ -362,7 +363,7 @@ public final class DiceNotation {
         }
 
         /** The pattern's match that starts right at {@code from} (it may look ahead to the text's end), or null. */
-        private Matcher at(Pattern pattern, int from) {
+        private @Nullable Matcher at(Pattern pattern, int from) {
             Matcher match = pattern.matcher(text).region(from, text.length());
             return match.lookingAt() ? match : null;
         }
@@ -449,7 +450,7 @@ public final class DiceNotation {
     }
 
     /** The value as a whole number, or null when it is not one (2.5, or too large). */
-    private static Integer whole(String value) {
+    private static @Nullable Integer whole(String value) {
         try {
             return Integer.valueOf(value);
         } catch (NumberFormatException e) {

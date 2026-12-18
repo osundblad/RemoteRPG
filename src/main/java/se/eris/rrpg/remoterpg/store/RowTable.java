@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.jspecify.annotations.Nullable;
+
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -28,13 +30,13 @@ public final class RowTable<R extends Record> {
     private final List<String> columns;
     private final List<String> keys;
     /** The column of a child table that holds its parent's key (a token state's {@code token_id}); null for others. */
-    private final String parentColumn;
+    private final @Nullable String parentColumn;
     private final Class<?>[] types;
     private final int[] sqlTypes;
     private final Method[] accessors;
     private final Constructor<R> constructor;
 
-    private RowTable(String name, Class<R> type, List<String> keys, String parentColumn) {
+    private RowTable(String name, Class<R> type, List<String> keys, @Nullable String parentColumn) {
         this.name = name;
         RecordComponent[] components = type.getRecordComponents();
         this.columns = Arrays.stream(components).map(c -> snakeCase(c.getName())).toList();
@@ -184,7 +186,7 @@ public final class RowTable<R extends Record> {
         return construct(values);
     }
 
-    private static Object read(ResultSet rs, int column, Class<?> type) throws SQLException {
+    private static @Nullable Object read(ResultSet rs, int column, Class<?> type) throws SQLException {
         if (type == UUID.class) {
             return rs.getObject(column, UUID.class);
         } else if (type == String.class) {

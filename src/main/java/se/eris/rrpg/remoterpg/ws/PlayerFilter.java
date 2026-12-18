@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.ws;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
@@ -127,7 +128,7 @@ public class PlayerFilter {
     }
 
     /** What the players get of an event on a map: nothing on a map they do not know, else what {@code shown} gives. */
-    private BoardEvent onRevealedMap(BoardEvent event, BiFunction<BoardEvent, UUID, BoardEvent> shown) {
+    private @Nullable BoardEvent onRevealedMap(BoardEvent event, BiFunction<BoardEvent, UUID, BoardEvent> shown) {
         UUID mapId = event.mapId();
         return mapId != null && fog.isRevealed(mapId) ? shown.apply(event, mapId) : null;
     }
@@ -139,7 +140,7 @@ public class PlayerFilter {
      * before they looked at it as a wall, say: {@code playersKnew}) is gone for them; of a wall they never knew they hear
      * nothing, not even that it changed.
      */
-    private BoardEvent wall(BoardEvent event, UUID mapId) {
+    private @Nullable BoardEvent wall(BoardEvent event, UUID mapId) {
         WallDto wall = fog.playerView(mapId, event.wall());
         if (wall == null) {
             return event.playersKnew() ? BoardEvent.wallRemoved(mapId, event.wall().id()) : null;
@@ -154,7 +155,7 @@ public class PlayerFilter {
      * hidden again by the GM, disappears for them. Drag updates are not repeated for hidden tokens, to avoid noise, and
      * of a change to one they could not see before either ({@code playersKnew}) they hear nothing.
      */
-    private BoardEvent token(BoardEvent event, UUID mapId) {
+    private @Nullable BoardEvent token(BoardEvent event, UUID mapId) {
         TokenDto token = event.token();
         if (fog.context(mapId).tokenVisible(token.type(), token.revealed(), token.x(), token.y(), token.size())) {
             TokenDto shown = token.redacted(fog.stateTurnsHidden(mapId));
@@ -170,7 +171,7 @@ public class PlayerFilter {
     }
 
     /** An object the players can see; hidden again, or dropped in unexplored territory, it disappears for them. */
-    private BoardEvent object(BoardEvent event, UUID mapId) {
+    private @Nullable BoardEvent object(BoardEvent event, UUID mapId) {
         MapObjectDto object = event.object();
         if (fog.context(mapId).objectVisible(object)) {
             return event;
@@ -180,7 +181,7 @@ public class PlayerFilter {
     }
 
     /** A floor the players can see; changed so that it lies in unexplored territory only, it disappears for them. */
-    private BoardEvent floor(BoardEvent event, UUID mapId) {
+    private @Nullable BoardEvent floor(BoardEvent event, UUID mapId) {
         if (fog.context(mapId).floorVisible(event.floor())) {
             return event;
         }

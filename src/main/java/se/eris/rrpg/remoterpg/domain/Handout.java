@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.domain;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -34,7 +35,7 @@ public class Handout {
     private String gmText = "";
 
     /** The picture, one of the campaign's; null for none. */
-    private UUID imageId;
+    private @Nullable UUID imageId;
 
     /** Whether the players it is for can see it yet. */
     private boolean revealed;
@@ -46,7 +47,7 @@ public class Handout {
     private List<UUID> players = new ArrayList<>();
 
     /** When it was last revealed or opened for the players; null when it never was. */
-    private Instant shownAt;
+    private @Nullable Instant shownAt;
 
     /**
      * For a recap, which tells what happened in a past session: when that session started, to the microsecond as the
@@ -75,7 +76,7 @@ public class Handout {
     }
 
     /** Makes it a recap of the past session that started at {@code start}, or (null) an ordinary handout. */
-    public void setRecapOf(Instant start) {
+    public void setRecapOf(@Nullable Instant start) {
         this.recapOf = start == null ? null : start.truncatedTo(ChronoUnit.MICROS);
     }
 

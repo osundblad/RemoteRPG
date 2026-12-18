@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
@@ -151,7 +152,7 @@ public final class DerivedValues {
     }
 
     /** Whether the text refers to one of the values that was not worked out in time, see {@link #fillIn}. */
-    public static boolean refersToNotInTime(String text, List<CharacterSheetDto.Value> values) {
+    public static boolean refersToNotInTime(@Nullable String text, List<CharacterSheetDto.Value> values) {
         if (text == null || text.indexOf('{') < 0) {
             return false;
         }
@@ -171,7 +172,7 @@ public final class DerivedValues {
     }
 
     /** Whether the text has a {@code {name}} reference that {@link #fillIn} would look up. */
-    public static boolean hasReference(String text) {
+    public static boolean hasReference(@Nullable String text) {
         return text != null && REFERENCE.matcher(text).find();
     }
 
@@ -181,7 +182,7 @@ public final class DerivedValues {
      * case. A name with no value, or whose value could not be worked out, is left as written. The frontend's
      * {@code fillDerived} does the same for the sheet it shows.
      */
-    public static String fillIn(String text, List<CharacterSheetDto.Value> values) {
+    public static String fillIn(@Nullable String text, List<CharacterSheetDto.Value> values) {
         if (text == null || values.isEmpty() || text.indexOf('{') < 0) {
             return text;
         }

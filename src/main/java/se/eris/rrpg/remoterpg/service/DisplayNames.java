@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
+
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.Set;
@@ -31,7 +33,7 @@ public final class DisplayNames {
      *
      * @throws org.springframework.web.server.ResponseStatusException 400 when it is empty or too long
      */
-    public static String clean(String name) {
+    public static String clean(@Nullable String name) {
         String trimmed = name == null ? "" : name.strip();
         if (trimmed.isEmpty() || trimmed.length() > MAX_LENGTH) {
             throw Errors.badRequest("A name has 1-" + MAX_LENGTH + " characters");
@@ -70,7 +72,7 @@ public final class DisplayNames {
      * Lower case, accents taken off, and digits, signs and Cyrillic and Greek letters that stand in for Latin letters
      * turned into those letters.
      */
-    static String plain(String name) {
+    static String plain(@Nullable String name) {
         String decomposed = Normalizer.normalize(name == null ? "" : name, Normalizer.Form.NFKD);
         String unaccented = MARKS.matcher(decomposed).replaceAll("").toLowerCase(Locale.ROOT);
         StringBuilder plain = new StringBuilder(unaccented.length());

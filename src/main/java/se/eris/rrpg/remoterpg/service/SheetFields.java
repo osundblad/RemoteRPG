@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 
@@ -95,7 +96,7 @@ public final class SheetFields {
      * {@link #MAX_VALUE} characters, a number (as written) when the attribute holds those, and one of its choices when
      * it has any (as the campaign writes it); the rest, and empty values, are left out.
      */
-    public static Map<String, String> kept(Map<String, String> values, List<SheetField> fields) {
+    public static Map<String, String> kept(@Nullable Map<String, String> values, List<SheetField> fields) {
         Map<String, String> kept = new LinkedHashMap<>();
         if (values == null) {
             return kept;

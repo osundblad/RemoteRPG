@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.fog.Segment;
 
 import java.util.ArrayList;
@@ -27,7 +28,7 @@ final class StrokePieces {
      * it goes), or null when the path does not touch it. Line and path are flat lists x0, y0, x1, y1, ...; a line of
      * a single point is a dot, which goes whole. No piece has more points than the line.
      */
-    static List<double[]> outside(double[] points, double[] path, double reach) {
+    static @Nullable List<double[]> outside(double[] points, double[] path, double reach) {
         if (points.length < 2 || !Box.of(points, 0, points.length).near(Box.of(path, 0, path.length), reach)) {
             return null;
         }
@@ -113,7 +114,7 @@ final class StrokePieces {
         return union(union(start, s.insideCircle(band[2], band[3], reach)), insideRectangle(s, band, reach));
     }
 
-    private static double[] union(double[] a, double[] b) {
+    private static double[] union(double @Nullable [] a, double @Nullable [] b) {
         if (a == null || b == null) {
             return a == null ? b : a;
         }

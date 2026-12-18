@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.BackgroundDesign;
@@ -49,7 +50,7 @@ public class BackgroundDesignService {
      * GM only: keeps a background design as the map's, with the picture made from it (one of the campaign's images, or
      * none). A design is a JSON object with a whole-number version, of at most {@link #MAX_BYTES}.
      */
-    public void save(ParticipantPrincipal actor, UUID sessionId, UUID mapId, BackgroundDesignDto dto) {
+    public void save(ParticipantPrincipal actor, UUID sessionId, UUID mapId, @Nullable BackgroundDesignDto dto) {
         access.gmMap(actor, sessionId, mapId);
         JsonNode design = dto == null ? null : dto.design();
         if (!isDesign(design)) {
@@ -72,7 +73,7 @@ public class BackgroundDesignService {
      * none when the picture did not come with it). One that is no design, or too large, is left out: the map comes in
      * without it rather than not at all.
      */
-    void importDesign(UUID mapId, BackgroundDesignDto archived, Map<UUID, UUID> imageIds) {
+    void importDesign(UUID mapId, @Nullable BackgroundDesignDto archived, Map<UUID, UUID> imageIds) {
         if (archived == null || !isDesign(archived.design()) || !fits(archived.design())) {
             return;
         }
@@ -80,7 +81,7 @@ public class BackgroundDesignService {
         keep(mapId, imageId, archived.design());
     }
 
-    private static boolean isDesign(JsonNode design) {
+    private static boolean isDesign(@Nullable JsonNode design) {
         return design != null && design.isObject() && design.path("version").isIntegralNumber();
     }
 

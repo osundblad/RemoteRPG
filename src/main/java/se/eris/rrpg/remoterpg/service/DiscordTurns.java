@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
 import jakarta.annotation.PreDestroy;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -100,7 +101,7 @@ public class DiscordTurns {
      * The fight on a map changed, as the GM's event has it (null: it is over): a new turn is checked once it has stood
      * a moment, and a turn still waiting keeps waiting.
      */
-    public void combatUpdated(UUID sessionId, UUID mapId, CombatDto combat) {
+    public void combatUpdated(UUID sessionId, @Nullable UUID mapId, @Nullable CombatDto combat) {
         if (!discord.available() || mapId == null) {
             return;
         }

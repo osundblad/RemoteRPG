@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Objects;
@@ -32,7 +34,7 @@ public class Parameters {
     }
 
     /** The parameters by name, trimmed, leaving out empty names (and nulls, which a roll request may send). */
-    public static Set<Parameter> parse(Collection<String> parameters) {
+    public static Set<Parameter> parse(@Nullable Collection<String> parameters) {
         if (parameters == null || parameters.isEmpty()) {
             return Set.of();
         }

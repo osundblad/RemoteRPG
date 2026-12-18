@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -112,7 +114,7 @@ public record DiceTerm(int count, int sides, Explosion explode, Keep keep, Condi
      *                                  exploding, more dice kept or dropped than are rolled, keeping and dropping both,
      *                                  or the same written twice
      */
-    public static Read read(String text, int pos) {
+    public static @Nullable Read read(String text, int pos) {
         Matcher core = CORE.matcher(text).region(pos, text.length());
         if (!core.lookingAt()) {
             return null;
@@ -225,7 +227,7 @@ public record DiceTerm(int count, int sides, Explosion explode, Keep keep, Condi
     }
 
     /** The pattern's match that starts right at {@code pos}, or null. */
-    private static Matcher at(Pattern pattern, String text, int pos) {
+    private static @Nullable Matcher at(Pattern pattern, String text, int pos) {
         Matcher match = pattern.matcher(text).region(pos, text.length());
         return match.lookingAt() ? match : null;
     }

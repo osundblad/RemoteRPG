@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -183,8 +184,8 @@ public class Users {
      * locks them, and found again: a block at the same moment may have taken the email from them, and leaves a blocked
      * user no new way to sign in. The lock is the first read of the user here, so the user is as the block left them.
      */
-    private AppUser userFor(SignInProvider provider, String email, boolean verified, String name,
-                            UUID signedInUserId, boolean superadmin) {
+    private AppUser userFor(SignInProvider provider, @Nullable String email, boolean verified, @Nullable String name,
+                            @Nullable UUID signedInUserId, boolean superadmin) {
         if (verified) {
             Optional<AppUser> same = withVerifiedEmail(email)
                     .flatMap(users::findLockedById)
@@ -227,7 +228,7 @@ public class Users {
      * that looks like an admin's unless they are a superadmin; and, if someone has it already (ignoring case),
      * with " 2", " 3"... after it.
      */
-    private String freeDisplayName(String base, boolean superadmin) {
+    private String freeDisplayName(@Nullable String base, boolean superadmin) {
         String name = base == null ? "" : base.strip();
         if (name.isEmpty() || (!superadmin && DisplayNames.looksLikeAdmin(name))) {
             name = "Player";
@@ -263,7 +264,7 @@ public class Users {
     }
 
     /** Whether the user with this id (none: a guest) is an admin now. */
-    public boolean isAdmin(UUID userId) {
+    public boolean isAdmin(@Nullable UUID userId) {
         return userId != null && users.findById(userId).map(this::isAdmin).orElse(false);
     }
 
@@ -456,7 +457,7 @@ public class Users {
         return users.findById(userId).orElseThrow(() -> Errors.notFound("No such user"));
     }
 
-    private static void requireAdmin(Actor actor) {
+    private static void requireAdmin(@Nullable Actor actor) {
         Authorization.requireUserAdmin(actor == null ? null : actor.role());
     }
 
@@ -567,7 +568,7 @@ public class Users {
     }
 
     /** The email trimmed and in lower case; null for none. */
-    static String normalized(String email) {
+    static @Nullable String normalized(@Nullable String email) {
         String trimmed = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
         return trimmed.isEmpty() ? null : trimmed;
     }

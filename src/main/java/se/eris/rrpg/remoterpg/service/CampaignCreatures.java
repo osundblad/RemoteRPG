@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignCreature;
@@ -164,7 +165,7 @@ public class CampaignCreatures {
      * The description of the creature called {@code name} as given, stripped as a token's is; null when it is null or
      * blank, as each NPC then has the one its form gives.
      */
-    private static String description(String name, String description) {
+    private static @Nullable String description(String name, @Nullable String description) {
         if (description == null || description.isBlank()) {
             return null;
         }
@@ -180,7 +181,7 @@ public class CampaignCreatures {
      * Where the creature called {@code name} was copied from, as given, its form name stripped: it needs both the
      * project and a form name a table project may have. Null for none.
      */
-    private static CreatureSource source(String name, CreatureSource source) {
+    private static @Nullable CreatureSource source(String name, @Nullable CreatureSource source) {
         if (source == null) {
             return null;
         }

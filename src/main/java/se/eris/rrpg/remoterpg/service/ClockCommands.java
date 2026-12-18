@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.Clock;
@@ -57,7 +58,7 @@ public class ClockCommands {
      * Changes what the command gives of a clock. With fewer segments than are filled, it is full: what was filled past
      * the new end is gone.
      */
-    public BoardEvent update(ParticipantPrincipal actor, UUID sessionId, UpdateClockCommand cmd) {
+    public BoardEvent update(ParticipantPrincipal actor, UUID sessionId, @Nullable UpdateClockCommand cmd) {
         Authorization.requireGm(actor, sessionId);
         Clock clock = clock(sessionId, cmd == null ? null : cmd.clockId());
         boolean wasShown = clock.isShown();
@@ -82,7 +83,7 @@ public class ClockCommands {
     }
 
     /** Deletes a clock, kept under the undo id for the GM to put back. */
-    public BoardEvent remove(ParticipantPrincipal actor, UUID sessionId, RemoveClockCommand cmd) {
+    public BoardEvent remove(ParticipantPrincipal actor, UUID sessionId, @Nullable RemoveClockCommand cmd) {
         Authorization.requireGm(actor, sessionId);
         Clock clock = clock(sessionId, cmd == null ? null : cmd.clockId());
         clocks.delete(clock);

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.DiscordOptions;
 
 import java.time.Instant;
@@ -29,7 +30,7 @@ final class DiscordTexts {
     }
 
     /** The text as it is, on one line, with Discord's Markdown characters escaped. */
-    static String plain(String text) {
+    static String plain(@Nullable String text) {
         String line = LINE_BREAKS.matcher(text == null ? "" : text).replaceAll(" ").strip();
         return MARKDOWN.matcher(line).replaceAll("\\\\$1");
     }
@@ -38,7 +39,7 @@ final class DiscordTexts {
      * The name to post under, the campaign's; null when Discord would refuse it (too long, or with a word Discord
      * keeps for itself), which posts under the webhook's own name.
      */
-    static String username(String campaignName) {
+    static @Nullable String username(@Nullable String campaignName) {
         String name = LINE_BREAKS.matcher(campaignName == null ? "" : campaignName).replaceAll(" ").strip();
         String lower = name.toLowerCase(Locale.ROOT);
         boolean refused = name.isEmpty() || name.length() > MAX_USERNAME || lower.contains("discord")
@@ -75,7 +76,7 @@ final class DiscordTexts {
     }
 
     /** The session is starting, mentioning the players who are not on the board yet. */
-    static String sessionStarts(String campaign, String gameUrl, List<String> mentionIds) {
+    static String sessionStarts(String campaign, @Nullable String gameUrl, List<String> mentionIds) {
         StringBuilder text = new StringBuilder("🎲 **").append(plain(campaign)).append("** is starting.");
         if (gameUrl != null) {
             text.append(" Open the game: ").append(gameUrl);
@@ -85,7 +86,7 @@ final class DiscordTexts {
     }
 
     /** A handout the GM opened for all the players. */
-    static String handout(String title, String gameUrl) {
+    static String handout(String title, @Nullable String gameUrl) {
         return "📜 New handout: **" + plain(title) + "**."
                 + (gameUrl == null ? "" : " Read it in the game: " + gameUrl);
     }
@@ -94,7 +95,7 @@ final class DiscordTexts {
      * A recap shown to the players: its title, and its text (Markdown, as Discord shows it too), cut to what a message
      * holds with a link to read the rest in the game.
      */
-    static String recap(String title, String text, String gameUrl) {
+    static String recap(String title, @Nullable String text, @Nullable String gameUrl) {
         String head = "📜 **" + plain(title) + "**";
         String body = text == null ? "" : text.strip();
         String rest = gameUrl == null ? "Read the rest in the game." : "Read the rest in the game: " + gameUrl;
@@ -115,7 +116,7 @@ final class DiscordTexts {
     }
 
     /** It is the PC's (or PCs') turn, in the round, and its players are away from the board. */
-    static String turn(List<String> pcs, int round, List<Player> players, String gameUrl) {
+    static String turn(List<String> pcs, int round, List<Player> players, @Nullable String gameUrl) {
         String names = listed(pcs.stream().map(pc -> "**" + plain(pc) + "**").toList());
         String who = String.join(", ", players.stream()
                 .map(p -> plain(p.name()) + (p.discordId() == null ? "" : " " + mention(p.discordId())))
@@ -137,7 +138,7 @@ final class DiscordTexts {
     }
 
     /** A session cancelled, with the next one planned; null when there is none. */
-    static String sessionCancelled(Instant start, Instant next) {
+    static String sessionCancelled(Instant start, @Nullable Instant next) {
         return "📅 The session of " + time(start, 'F') + " is cancelled."
                 + (next == null ? " No new date yet." : " Next session: **" + time(next, 'F') + "**.");
     }
@@ -176,7 +177,7 @@ final class DiscordTexts {
     }
 
     /** The link to the game after the rest; nothing when the server's address is not known. */
-    private static String open(String gameUrl) {
+    private static String open(@Nullable String gameUrl) {
         return gameUrl == null ? "" : " Open the game: " + gameUrl;
     }
 

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
@@ -162,7 +163,7 @@ public class TurnTracker {
     }
 
     /** Marks a PC or NPC as having acted this turn, or not. The GM marks any token, a player only those they control. */
-    public BoardEvent setActed(ParticipantPrincipal actor, UUID sessionId, UUID mapId, SetActedCommand cmd) {
+    public BoardEvent setActed(ParticipantPrincipal actor, UUID sessionId, UUID mapId, @Nullable SetActedCommand cmd) {
         turnsMap(access.mapFor(actor, sessionId, mapId));
         Token token = token(mapId, cmd == null ? null : cmd.tokenId());
         if (!actor.isGm() && !BoardAccess.controls(actor, token)) {

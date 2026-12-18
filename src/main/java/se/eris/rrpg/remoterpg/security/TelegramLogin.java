@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.security;
 
 import jakarta.servlet.http.HttpSession;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
@@ -67,7 +68,7 @@ public class TelegramLogin {
     }
 
     /** The bot's id: the part of its token before the colon. Public (Telegram's login page is opened with it). */
-    public String botId() {
+    public @Nullable String botId() {
         return enabled() ? botToken.substring(0, botToken.indexOf(':')) : null;
     }
 
@@ -139,7 +140,7 @@ public class TelegramLogin {
     }
 
     /** Puts the field among those signed when Telegram gave it. */
-    private static void putGiven(Map<String, String> signed, String key, String value) {
+    private static void putGiven(Map<String, String> signed, String key, @Nullable String value) {
         if (value != null) {
             signed.put(key, value);
         }
@@ -158,7 +159,7 @@ public class TelegramLogin {
     }
 
     /** A Telegram user's name: first and last name, else their @username. */
-    public static String displayName(Map<String, Object> attributes) {
+    public static @Nullable String displayName(Map<String, Object> attributes) {
         String name = (text(attributes, "first_name") + " " + text(attributes, "last_name")).trim();
         if (!name.isEmpty()) {
             return name;

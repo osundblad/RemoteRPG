@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.CampaignGear;
 import se.eris.rrpg.remoterpg.domain.SheetGear;
 import se.eris.rrpg.remoterpg.domain.GearEffects;
@@ -58,7 +59,7 @@ public record GearDto(UUID id, String name, Boolean active, List<ArmorChange> ar
     }
 
     /** Null when it is not a weapon. */
-    public WeaponStats weaponStats() {
+    public @Nullable WeaponStats weaponStats() {
         return weapon ? new WeaponStats(damage, skill, durabilityMax, durability, weaponType) : null;
     }
 
@@ -70,7 +71,7 @@ public record GearDto(UUID id, String name, Boolean active, List<ArmorChange> ar
         return from(gear.id(), gear.name(), gear.active(), gear.effects(), gear.weapon());
     }
 
-    private static GearDto from(UUID id, String name, Boolean active, GearEffects e, WeaponStats w) {
+    private static GearDto from(UUID id, String name, Boolean active, GearEffects e, @Nullable WeaponStats w) {
         return w == null
                 ? new GearDto(id, name, active, e.armor(), e.stats(), e.skills())
                 : new GearDto(id, name, active, e.armor(), e.stats(), e.skills(), true, w.damage(), w.durability(),

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.dice.DiceNotation;
@@ -173,7 +174,7 @@ class InitiativeRolls {
      * What a formula reads of the token's sheet; null when it has none. Its derived values are worked out only when
      * the formula reads a name the stats and attributes do not have.
      */
-    private VariableContext variables(SheetCampaign campaign, Token token) {
+    private @Nullable VariableContext variables(SheetCampaign campaign, Token token) {
         Optional<CharacterSheet> sheet = token.getCharacterId() == null ? Optional.empty()
                 : sheets.findIn(campaign.session().getId(), token.getCharacterId());
         if (sheet.isEmpty()) {

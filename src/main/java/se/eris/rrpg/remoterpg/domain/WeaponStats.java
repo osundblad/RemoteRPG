@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import org.jspecify.annotations.Nullable;
 
 /**
  * What makes a piece of gear a weapon, kept as JSON: its {@code damage}, e.g. "1T8", the name of the sheet's
@@ -29,7 +30,7 @@ public record WeaponStats(String damage, String skill, Integer durabilityMax, In
         return new WeaponStats(damage, skill, durabilityMax, durability, type);
     }
 
-    private static String blankToNull(String text) {
+    private static @Nullable String blankToNull(@Nullable String text) {
         return text == null || text.isBlank() ? null : text.trim();
     }
 }

@@ -7,6 +7,7 @@ import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -155,7 +156,7 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
      * read counted until the request ends, once a piece would go past the bodies that may be held at once. A form's
      * fields are read from the body too, as the servlet container would have, besides those of the query.
      */
-    private HttpServletRequest readWhole(HttpServletRequest request, Held held) throws IOException {
+    private @Nullable HttpServletRequest readWhole(HttpServletRequest request, Held held) throws IOException {
         InputStream in = request.getInputStream();
         long declared = request.getContentLengthLong();
         byte[] chunk = new byte[(int) (declared < 0 ? CHUNK : Math.min(CHUNK, Math.max(declared, 1)))];
@@ -180,7 +181,7 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
     private static final class Buffered extends HttpServletRequestWrapper {
         private final byte[] body;
         /** A form's fields, from the query and the body; null for a body that is no form. */
-        private final Map<String, String[]> fields;
+        private final @Nullable Map<String, String[]> fields;
 
         Buffered(HttpServletRequest request, byte[] body, FormLimits form) {
             super(request);
@@ -289,7 +290,7 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
         }
 
         @Override
-        public String getParameter(String name) {
+        public @Nullable String getParameter(String name) {
             if (fields == null) {
                 return super.getParameter(name);
             }
@@ -308,7 +309,7 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
         }
 
         @Override
-        public String[] getParameterValues(String name) {
+        public String @Nullable [] getParameterValues(String name) {
             if (fields == null) {
                 return super.getParameterValues(name);
             }

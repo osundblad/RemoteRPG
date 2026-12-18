@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -136,7 +137,7 @@ public class CampaignMembers {
     }
 
     /** The join of {@link #join(JoinSessionRequest, UUID, Consumer)}, in the turn of the campaign the code was for. */
-    private JoinResult joinNow(JoinSessionRequest request, UUID userId, UUID campaign) {
+    private JoinResult joinNow(JoinSessionRequest request, @Nullable UUID userId, UUID campaign) {
         // The code as it is now, in the turn: the game master may have made a new one meanwhile
         GameSession session = byJoinCode(request.joinCode()).filter(found -> found.getId().equals(campaign))
                 .orElseThrow(() -> Errors.notFound("No campaign with that invitation code"));
@@ -177,7 +178,7 @@ public class CampaignMembers {
      * The name someone is shown by in a campaign: a signed-in user's display name (they are not asked for one), or
      * the name a guest typed, trimmed and not one that looks like an admin's (see AccessControl.md).
      */
-    String nameFor(UUID userId, String typed) {
+    String nameFor(@Nullable UUID userId, String typed) {
         if (userId != null) {
             return users.findById(userId).map(AppUser::getDisplayName)
                     .orElseThrow(() -> Errors.notFound("No such user"));
@@ -191,7 +192,7 @@ public class CampaignMembers {
      * the sign-in provider's, which could look like an admin's.
      */
     @Transactional(readOnly = true)
-    public String importerName(ParticipantPrincipal login, UUID userId) {
+    public String importerName(@Nullable ParticipantPrincipal login, UUID userId) {
         Optional<String> inCampaign = login == null ? Optional.empty()
                 : participants.findByIdAndSessionId(login.participantId(), login.sessionId())
                         .map(Participant::getDisplayName);
@@ -309,7 +310,7 @@ public class CampaignMembers {
      * as the campaign logins filter refuses it.
      */
     @Transactional(readOnly = true)
-    public List<SessionInfo> loginsOf(List<ParticipantPrincipal> logins, UUID userId) {
+    public List<SessionInfo> loginsOf(List<ParticipantPrincipal> logins, @Nullable UUID userId) {
         Map<UUID, Participant> found = participants.findCommitted(logins.stream()
                 .map(ParticipantPrincipal::participantId).collect(Collectors.toSet()));
         Map<UUID, GameSession> campaigns = sessions.findCommitted(found.values().stream()
@@ -342,7 +343,7 @@ public class CampaignMembers {
 
     /** The user's own participant, to log in as from any device; 404 when it is not theirs. */
     @Transactional(readOnly = true)
-    public ParticipantPrincipal ownParticipant(UUID userId, UUID participantId) {
+    public ParticipantPrincipal ownParticipant(@Nullable UUID userId, UUID participantId) {
         return participants.findById(participantId)
                 .filter(participant -> userId != null && userId.equals(participant.getUserId()))
                 .map(participant -> new ParticipantPrincipal(participant.getId(), participant.getSessionId(),
@@ -350,7 +351,7 @@ public class CampaignMembers {
                 .orElseThrow(() -> Errors.notFound("Not your campaign"));
     }
 
-    private Optional<Participant> rejoining(GameSession session, String rejoinKey) {
+    private Optional<Participant> rejoining(GameSession session, @Nullable String rejoinKey) {
         if (rejoinKey == null || rejoinKey.isBlank()) {
             return Optional.empty();
         }

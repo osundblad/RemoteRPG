@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
@@ -256,7 +257,7 @@ public class HitLocations {
     }
 
     /** The table at {@code index} of the list: the stored one it names changed to it, or a new one when none. */
-    private static HitLocationTable table(UUID sessionId, HitLocationTableDto dto, HitLocationTable stored,
+    private static HitLocationTable table(UUID sessionId, HitLocationTableDto dto, @Nullable HitLocationTable stored,
                                           int index) {
         List<HitRoll> rolls = checkedRolls(dto.rolls());
         HitLocationTable table = stored != null ? stored
@@ -387,7 +388,7 @@ public class HitLocations {
      * The box of the roll button, when it has one, inside the grid and not on top of a hit location's box or that of
      * Total HP.
      */
-    private static void checkRollBox(Box box, Box totalBox, List<HitLocationDto> list) {
+    private static void checkRollBox(@Nullable Box box, @Nullable Box totalBox, List<HitLocationDto> list) {
         checkExtraBox(box, "the roll button", list);
         if (box != null && totalBox != null && box.overlaps(totalBox)) {
             throw Errors.badRequest("The boxes of Total HP and the roll button overlap");
@@ -398,7 +399,7 @@ public class HitLocations {
      * The box of something in the figure besides the locations (Total HP, the roll button), when it has one: inside
      * the grid and not on top of a hit location's box.
      */
-    private static void checkExtraBox(Box box, String name, List<HitLocationDto> list) {
+    private static void checkExtraBox(@Nullable Box box, String name, List<HitLocationDto> list) {
         if (box == null) {
             return;
         }
@@ -410,7 +411,7 @@ public class HitLocations {
         }
     }
 
-    private static void checkBox(Box box, String name) {
+    private static void checkBox(@Nullable Box box, String name) {
         if (box == null) {
             return;
         }
