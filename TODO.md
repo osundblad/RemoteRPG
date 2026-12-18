@@ -1,6 +1,14 @@
 # TODO
 
 ## Next
+* image library
+  * multi-select and assign token
+  * select icon size: small, medium (current)
+  * list view
+  * double click to open separate dialog/window: full size image with scrolling if needed
+  * advanced token find: & | ()
+  * regexp search
+
 
 ## Bugs
 

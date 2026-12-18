@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
@@ -122,7 +123,7 @@ public class AdminSessionController {
     /**
      * Switches this browser to the campaign as a game master, for its owner or a superadmin (see AccessControl.md).
      * The owner comes in as their own participant, made one of its GMs when they are not (see
-     * {@link SessionService#ownersGameMaster(UUID)}). A superadmin comes in as the campaign's game master (its owner's
+     * {@link SessionService#ownersGameMaster(GameSession)}). A superadmin comes in as the campaign's game master (its owner's
      * participant, or the first GM), changing nothing about them: they do not rename the owner or take over a guest
      * game master, as joining with their key would. In a campaign nobody owns, a GM comes in as themselves (see
      * {@link SessionService#gameMasterToEnter}). Anyone but a superadmin comes in only as their own place, and is

@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.security;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import org.jspecify.annotations.NonNull;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -49,13 +50,19 @@ public class UserAccess {
     public record SignedIn(Users.Account account, AppUser user, Users.ServerRole role) {
     }
 
-    /** The request attribute that keeps the request's sign-in as it is now (see {@link #keep}). */
+    /**
+     * The request attribute that keeps the request's sign-in as it is now (see {@link #keep}).
+     */
     private static final String SIGNED_IN = UserAccess.class.getName() + ".signedIn";
 
-    /** The session attribute that keeps how many times the user of the browser's sign-in had been blocked then. */
+    /**
+     * The session attribute that keeps how many times the user of the browser's sign-in had been blocked then.
+     */
     static final String SIGN_IN_KEPT = UserAccess.class.getName() + ".signInKept";
 
-    /** A sign-in's account, and how many times its user had been blocked when it was made. */
+    /**
+     * A sign-in's account, and how many times its user had been blocked when it was made.
+     */
     record SignInKept(SignInProvider provider, String subject, int timesBlocked) implements Serializable {
         @Serial
         private static final long serialVersionUID = 1L;
@@ -69,10 +76,14 @@ public class UserAccess {
         this.participants = participants;
     }
 
-    /** The account of a sign-in kept with a request (see {@link #accountOf(SignInProvider, OAuth2User)}). */
+    /**
+     * The account of a sign-in kept with a request (see {@link #accountOf(SignInProvider, OAuth2User)}).
+     */
     public static Optional<Users.Account> accountOf(Authentication authentication) {
-        if (!(authentication instanceof OAuth2AuthenticationToken token) || token.getPrincipal().getName() == null) {
+        if (!(authentication instanceof OAuth2AuthenticationToken token)) {
             return Optional.empty();
+        } else {
+            token.getPrincipal().getName();
         }
         return SignInProvider.ofRegistration(token.getAuthorizedClientRegistrationId())
                 .map(provider -> accountOf(provider, token.getPrincipal()));
@@ -150,7 +161,9 @@ public class UserAccess {
         return accountOf(signIn).flatMap(account -> signedInAs(account, session));
     }
 
-    /** The account's sign-in in the HTTP session ({@code session}; null for none) as it is now: see {@link #signedIn}. */
+    /**
+     * The account's sign-in in the HTTP session ({@code session}; null for none) as it is now: see {@link #signedIn}.
+     */
     private Optional<SignedIn> signedInAs(Users.Account account, HttpSession session) {
         Users.SignIn now = users.signInOf(account);
         return Optional.of(new SignedIn(account, now.user(), now.role()))
@@ -172,10 +185,10 @@ public class UserAccess {
      * sign-in from before that was kept, as for one of another account.
      */
     private static int timesBlockedKept(HttpSession session, Users.Account account) {
-        return session != null && session.getAttribute(SIGN_IN_KEPT) instanceof SignInKept kept
-                && kept.provider() == account.provider() && Objects.equals(kept.subject(), account.subject())
-                ? kept.timesBlocked()
-                : 0;
+        return session != null
+                && session.getAttribute(SIGN_IN_KEPT) instanceof SignInKept(SignInProvider provider, String subject, int timesBlocked)
+                && provider == account.provider() && Objects.equals(subject, account.subject())
+                ? timesBlocked : 0;
     }
 
     /**
@@ -207,12 +220,16 @@ public class UserAccess {
         return user == null ? null : user.getId();
     }
 
-    /** The user signed in on this browser; empty for none, or a blocked one. */
+    /**
+     * The user signed in on this browser; empty for none, or a blocked one.
+     */
     public Optional<AppUser> currentUser(HttpServletRequest request) {
         return currentSignIn(request).map(SignedIn::user);
     }
 
-    /** The id of the user signed in on this browser; empty for none, or a blocked one. */
+    /**
+     * The id of the user signed in on this browser; empty for none, or a blocked one.
+     */
     public Optional<UUID> currentUserId(HttpServletRequest request) {
         return currentUser(request).map(AppUser::getId);
     }
@@ -223,12 +240,16 @@ public class UserAccess {
      */
     public record ParticipantNow(Participant participant, Integer timesBlocked) {
 
-        /** Whether the participant's user is blocked now. */
+        /**
+         * Whether the participant's user is blocked now.
+         */
         public boolean blocked() {
             return timesBlocked != null && timesBlocked == Users.NEVER_COUNTS;
         }
 
-        /** Whether a login of the participant kept with {@code kept} still works. */
+        /**
+         * Whether a login of the participant kept with {@code kept} still works.
+         */
         public boolean counts(KeptWith kept) {
             return UserAccess.counts(participant.getUserId(), timesBlocked, kept);
         }
@@ -241,11 +262,15 @@ public class UserAccess {
     public record KeptWith(UUID userId, int timesBlocked) implements Serializable {
         @Serial
         private static final long serialVersionUID = 1L;
-        /** What a login of a guest's place is kept with. */
+        /**
+         * What a login of a guest's place is kept with.
+         */
         public static final KeptWith GUEST = new KeptWith(null, 0);
     }
 
-    /** The participant as they are now (see {@link ParticipantNow}), while they still exist. */
+    /**
+     * The participant as they are now (see {@link ParticipantNow}), while they still exist.
+     */
     public Optional<ParticipantNow> participantNow(UUID participantId) {
         return participants.findById(participantId).map(participant -> new ParticipantNow(participant,
                 participant.getUserId() == null ? null
@@ -292,6 +317,7 @@ public class UserAccess {
      * blocked, read now ({@link Users#NEVER_COUNTS} while they are blocked); {@link KeptWith#GUEST} for a guest's
      * place, or a participant who no longer exists.
      */
+    @NonNull
     public KeptWith keptWithFor(UUID participantId) {
         UUID userId = participants.findCommitted(Set.of(participantId)).values().stream()
                 .map(Participant::getUserId).filter(Objects::nonNull).findFirst().orElse(null);
@@ -299,7 +325,9 @@ public class UserAccess {
                 : new KeptWith(userId, users.timesBlocked(Set.of(userId)).getOrDefault(userId, 0));
     }
 
-    /** The authorities of a role: the host role for approved users, and the admin roles above. */
+    /**
+     * The authorities of a role: the host role for approved users, and the admin roles above.
+     */
     public static List<GrantedAuthority> authoritiesOf(Users.ServerRole role) {
         List<GrantedAuthority> authorities = new ArrayList<>();
         if (role.canHost()) {
