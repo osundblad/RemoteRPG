@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
@@ -36,7 +37,7 @@ public class TableSignals {
         private final Set<UUID> away = new LinkedHashSet<>();
         private final List<UUID> hands = new ArrayList<>();
 
-        private TableSignalsDto dto() {
+        private @NonNull TableSignalsDto dto() {
             return new TableSignalsDto(List.copyOf(away), List.copyOf(hands));
         }
 
@@ -74,14 +75,14 @@ public class TableSignals {
     }
 
     /** Anyone says they are away for a moment, or back. */
-    public Optional<BoardEvent> setAway(ParticipantPrincipal actor, UUID sessionId, boolean away) {
+    public @NonNull Optional<BoardEvent> setAway(ParticipantPrincipal actor, UUID sessionId, boolean away) {
         Authorization.requireMember(actor, sessionId);
         UUID self = actor.participantId();
         return change(sessionId, s -> away ? s.away.add(self) : s.away.remove(self));
     }
 
     /** Anyone raises their hand (it goes last in line), or lowers it. */
-    public Optional<BoardEvent> raiseHand(ParticipantPrincipal actor, UUID sessionId, boolean up) {
+    public @NonNull Optional<BoardEvent> raiseHand(ParticipantPrincipal actor, UUID sessionId, boolean up) {
         Authorization.requireMember(actor, sessionId);
         UUID self = actor.participantId();
         return change(sessionId, s -> up ? !s.hands.contains(self) && s.hands.add(self) : s.hands.remove(self));
@@ -91,7 +92,8 @@ public class TableSignals {
      * Lowers a hand: a GM anybody's, or (with no participant) every hand; anyone else only their own, as with
      * {@link #raiseHand}.
      */
-    public Optional<BoardEvent> lowerHand(ParticipantPrincipal actor, UUID sessionId, @Nullable UUID participantId) {
+    public @NonNull Optional<BoardEvent> lowerHand(ParticipantPrincipal actor, UUID sessionId,
+                                                   @Nullable UUID participantId) {
         Authorization.requireMember(actor, sessionId);
         if (!actor.isGm() && !actor.participantId().equals(participantId)) {
             throw Errors.forbidden("Only a game master can lower another's hand");
@@ -107,12 +109,12 @@ public class TableSignals {
     }
 
     /** The participant did something at the table (rolled, moved a token, ended a turn): they are not away. */
-    public Optional<BoardEvent> back(UUID sessionId, UUID participantId) {
+    public @NonNull Optional<BoardEvent> back(UUID sessionId, UUID participantId) {
         return change(sessionId, s -> s.away.remove(participantId));
     }
 
     /** The participant's boards are gone: their hand goes down, and they are no longer away either. */
-    public Optional<BoardEvent> gone(UUID sessionId, UUID participantId) {
+    public @NonNull Optional<BoardEvent> gone(UUID sessionId, UUID participantId) {
         return change(sessionId, s -> s.away.remove(participantId) | s.hands.remove(participantId));
     }
 
@@ -135,7 +137,7 @@ public class TableSignals {
      * Changes the campaign's signals under its lock, and gives the event with them all when they changed. A campaign
      * left with none is forgotten, so campaigns no longer played do not pile up.
      */
-    private Optional<BoardEvent> change(UUID sessionId, Change change) {
+    private @NonNull Optional<BoardEvent> change(UUID sessionId, Change change) {
         while (true) {
             Signals signals = campaigns.computeIfAbsent(sessionId, _ -> new Signals());
             synchronized (signals) {

@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.jspecify.annotations.NonNull;
 import org.springframework.core.MethodParameter;
 import org.springframework.stereotype.Component;
 import org.springframework.web.bind.support.WebDataBinderFactory;
@@ -30,8 +31,8 @@ public class GeneratorUserResolver implements HandlerMethodArgumentResolver {
     }
 
     @Override
-    public GeneratorUser resolveArgument(MethodParameter parameter, ModelAndViewContainer container,
-                                         NativeWebRequest request, WebDataBinderFactory binders) {
+    public @NonNull GeneratorUser resolveArgument(MethodParameter parameter, ModelAndViewContainer container,
+                                                  NativeWebRequest request, WebDataBinderFactory binders) {
         HttpServletRequest http = request.getNativeRequest(HttpServletRequest.class);
         return new GeneratorUser(Principals.from(request.getUserPrincipal()), owners.of(http));
     }

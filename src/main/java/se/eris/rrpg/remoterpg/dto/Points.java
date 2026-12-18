@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
@@ -39,7 +40,7 @@ public final class Points {
     }
 
     /** The points as boxed numbers, for an archive or a command. */
-    public static List<Double> boxed(double[] points) {
+    public static @NonNull List<Double> boxed(double[] points) {
         return Arrays.stream(points).boxed().toList();
     }
 }

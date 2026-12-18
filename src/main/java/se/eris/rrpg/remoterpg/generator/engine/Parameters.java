@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Collection;
@@ -17,7 +18,7 @@ public class Parameters {
 
     private final Set<Parameter> parameters;
 
-    public static Parameters empty() {
+    public static @NonNull Parameters empty() {
         return new Parameters(Set.of());
     }
 
@@ -25,16 +26,16 @@ public class Parameters {
         return from(Stream.of(parameters).toList());
     }
 
-    public static Parameters from(Collection<String> parameters) {
+    public static @NonNull Parameters from(Collection<String> parameters) {
         return new Parameters(parse(parameters));
     }
 
-    public static Parameters of(Parameter... parameters) {
+    public static @NonNull Parameters of(Parameter... parameters) {
         return new Parameters(Set.of(parameters));
     }
 
     /** The parameters by name, trimmed, leaving out empty names (and nulls, which a roll request may send). */
-    public static Set<Parameter> parse(@Nullable Collection<String> parameters) {
+    public static @NonNull Set<Parameter> parse(@Nullable Collection<String> parameters) {
         if (parameters == null || parameters.isEmpty()) {
             return Set.of();
         }
@@ -59,7 +60,7 @@ public class Parameters {
     }
 
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         return "Parameters{" + parameters + '}';
     }
 }

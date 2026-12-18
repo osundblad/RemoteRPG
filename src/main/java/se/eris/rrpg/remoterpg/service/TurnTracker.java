@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -294,7 +295,7 @@ public class TurnTracker {
     }
 
     /** The campaign's states that keep a PC/NPC from acting, if the map uses states (none otherwise). */
-    Set<UUID> noActionStates(GameMap map) {
+    @NonNull Set<UUID> noActionStates(GameMap map) {
         if (!map.isStatesEnabled()) {
             return Set.of();
         }

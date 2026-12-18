@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -93,7 +94,7 @@ public class SignUpNotices {
     }
 
     /** The Telegram chats of the admins and superadmins: one for each (their first Telegram account), if they have one. */
-    private Collection<String> recipients() {
+    private @NonNull Collection<String> recipients() {
         Map<UUID, String> chats = new LinkedHashMap<>();
         for (UserIdentity identity : identities.findByProvider(SignInProvider.TELEGRAM)) {
             chats.putIfAbsent(identity.getUserId(), identity.getSubject());
@@ -108,7 +109,7 @@ public class SignUpNotices {
      * The message: who signed up, and how, and where to approve or block them. Several are listed, the first
      * {@link #NAMED} by name and the rest counted.
      */
-    String text(List<Users.SignedUp> signUps) {
+    @NonNull String text(List<Users.SignedUp> signUps) {
         StringBuilder text = new StringBuilder();
         if (signUps.size() == 1) {
             text.append("New user waiting for approval: ").append(who(signUps.getFirst()));
@@ -126,7 +127,7 @@ public class SignUpNotices {
     }
 
     /** A sign-up as the message names it: the display name, how they signed in, and their verified email. */
-    private static String who(Users.SignedUp signUp) {
+    private static @NonNull String who(Users.SignedUp signUp) {
         String provider = signUp.provider().name().charAt(0)
                 + signUp.provider().name().substring(1).toLowerCase(Locale.ROOT);
         return signUp.displayName() + " (signed in with " + provider

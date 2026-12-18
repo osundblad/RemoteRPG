@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -77,7 +78,7 @@ public class ImageReferences {
                        boolean campaign) {
 
         /** Counted from the things that show the picture: an object showing it twice (also over the tokens) once. */
-        static Uses of(List<PictureUse> uses) {
+        static @NonNull Uses of(List<PictureUse> uses) {
             return new Uses(
                     count(uses, PictureUse.Kind.BACKGROUND),
                     count(uses, PictureUse.Kind.TOKEN),
@@ -102,7 +103,7 @@ public class ImageReferences {
          * Why the picture cannot be deleted, as "Used by 1 map and 2 tokens: change or delete them first", "Used by 1
          * floor: change or delete it first", or "Used as the campaign's picture: choose another first".
          */
-        public String message() {
+        public @NonNull String message() {
             List<String> parts = new ArrayList<>();
             count(parts, maps, "map");
             count(parts, tokens, "token");
@@ -184,7 +185,7 @@ public class ImageReferences {
     }
 
     /** A thing on a map that shows a picture; with no map known when its map is not the campaign's. */
-    private static PictureUse onMap(PictureUse.Kind kind, UUID id, String name, @Nullable GameMap map) {
+    private static @NonNull PictureUse onMap(PictureUse.Kind kind, UUID id, String name, @Nullable GameMap map) {
         return map == null ? new PictureUse(kind, id, name, null, null, false)
                 : new PictureUse(kind, id, name, map.getId(), map.getName(), !map.isRevealed());
     }

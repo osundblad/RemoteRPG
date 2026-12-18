@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.Role;
 
 import java.util.UUID;
@@ -18,7 +19,7 @@ public record SessionInfo(UUID sessionId, String sessionName, String joinCode, U
                           UUID imageId, String gmName) {
 
     /** The same, naming the campaign's game master. */
-    public SessionInfo withGmName(String name) {
+    public @NonNull SessionInfo withGmName(String name) {
         return new SessionInfo(sessionId, sessionName, joinCode, participantId, displayName, role, rejoinKey, owner,
                 asPlayer, imageId, name);
     }

@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.function.Supplier;
 
 /** Suppliers that work out what they give only when it is first asked for. */
@@ -13,7 +15,7 @@ final class Suppliers {
      * is costly to work out, such as a sheet's derived values. A null is not kept, so it is asked for again. For one
      * thread: two asking at once may both ask {@code supplier}.
      */
-    static <T> Supplier<T> memoized(Supplier<T> supplier) {
+    static <T> @NonNull Supplier<T> memoized(Supplier<T> supplier) {
         return new Supplier<>() {
             private T value;
 

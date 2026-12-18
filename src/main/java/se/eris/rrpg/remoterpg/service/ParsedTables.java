@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.GeneratorProject;
 import se.eris.rrpg.remoterpg.domain.GeneratorTable;
 import se.eris.rrpg.remoterpg.generator.TableJson;
@@ -70,7 +71,7 @@ final class ParsedTables {
     }
 
     /** Reads the project's tables. */
-    private Read parse(UUID projectId) {
+    private @NonNull Read parse(UUID projectId) {
         List<Table> models = new ArrayList<>();
         long characters = 0;
         for (GeneratorTable table : tables.findByProjectIdOrderByNameAsc(projectId)) {

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -66,7 +67,8 @@ public class SheetProjection {
      * The events of a changed sheet: as the GM and the controlling players see it, and its tokens with the wounds,
      * weapons and (when {@code described}, as it changed) description it gives them, saved.
      */
-    CharacterSheets.Change change(SheetCampaign campaign, UUID characterId, CharacterSheet sheet, boolean described) {
+    CharacterSheets.@NonNull Change change(SheetCampaign campaign, UUID characterId, CharacterSheet sheet,
+                                           boolean described) {
         UUID sessionId = campaign.session().getId();
         // Worked out once, for the weapons on the tokens and both views of the sheet.
         List<CharacterSheetDto.Value> values = derivedValues(campaign, sheet);
@@ -214,7 +216,7 @@ public class SheetProjection {
         return dto(campaign, characterId, tokenIds(characterTokens), sheet, gm, isPc(characterTokens));
     }
 
-    private static List<UUID> tokenIds(List<Token> characterTokens) {
+    private static @NonNull List<UUID> tokenIds(List<Token> characterTokens) {
         return characterTokens.stream().map(Token::getId).toList();
     }
 

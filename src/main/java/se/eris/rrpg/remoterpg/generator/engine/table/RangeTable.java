@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine.table;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
@@ -39,8 +40,9 @@ public final class RangeTable extends Table {
      * @param value the name of the variable to look up, with or without a leading {@code $}; null or blank:
      *              {@link #DEFAULT_VARIABLE}
      */
-    public static RangeTable from(String name, String value, List<RangeTableEntry> entries,
-                                  Collection<Table> subTables, Set<Parameter> parameters, Attributes attributes) {
+    public static @NonNull RangeTable from(String name, String value, List<RangeTableEntry> entries,
+                                           Collection<Table> subTables, Set<Parameter> parameters,
+                                           Attributes attributes) {
         return new RangeTable(name, variableOf(value), entries, subTables, parameters, attributes);
     }
 

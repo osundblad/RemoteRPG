@@ -4,6 +4,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.jspecify.annotations.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -97,7 +98,7 @@ public class CampaignLoginFilter extends OncePerRequestFilter {
     }
 
     /** The sign-in with the roles its user has now ({@code role}), in place of those it was signed in with. */
-    private static Authentication withRoles(OAuth2AuthenticationToken token, Users.ServerRole role) {
+    private static @NonNull Authentication withRoles(OAuth2AuthenticationToken token, Users.ServerRole role) {
         List<GrantedAuthority> authorities = new ArrayList<>(token.getAuthorities().stream()
                 .filter(a -> !a.getAuthority().startsWith("ROLE_"))
                 .toList());

@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.jspecify.annotations.NonNull;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -53,7 +54,7 @@ public class LibraryController {
 
     /** What the caller may do with the library. */
     @GetMapping
-    public LibraryAccessDto access(Principal principal) {
+    public @NonNull LibraryAccessDto access(Principal principal) {
         return new LibraryAccessDto(authorization.libraryEditor(principal));
     }
 

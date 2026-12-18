@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.Combat;
@@ -81,18 +82,18 @@ public final class JsonColumn<T> {
     }
 
     /** A column of a list of {@code element}s, never written as null: null and blank text read as an empty list. */
-    public static <E> JsonColumn<List<E>> listOf(Class<E> element) {
+    public static <E> @NonNull JsonColumn<List<E>> listOf(Class<E> element) {
         return new JsonColumn<>(JSON.getTypeFactory().constructCollectionType(List.class, element), List.of(),
                 _ -> false);
     }
 
     /** A column where null stays null both ways. */
-    public static <T> JsonColumn<T> nullable(Class<T> type) {
+    public static <T> @NonNull JsonColumn<T> nullable(Class<T> type) {
         return new JsonColumn<>(type, null, value -> value == null);
     }
 
     /** A column that is never written as null: null and blank text read as {@code empty}, and null is written so. */
-    public static <T> JsonColumn<T> withDefault(Class<T> type, T empty) {
+    public static <T> @NonNull JsonColumn<T> withDefault(Class<T> type, T empty) {
         return new JsonColumn<>(type, empty, _ -> false);
     }
 

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -140,7 +141,7 @@ public class ArchiveService {
 
     // ---- export ----
 
-    private static HitPointsEntry hitPointsEntry(HitPointsDto hitPoints) {
+    private static @NonNull HitPointsEntry hitPointsEntry(HitPointsDto hitPoints) {
         return new HitPointsEntry(hitPoints.enabled(), hitPoints.totalHpUsed(), hitPoints.hitLocationsUsed(), null,
                 null, hitPoints.locationsReduceTotal(), null, hitPoints.armorEnabled(),
                 hitPoints.tables().stream()
@@ -152,7 +153,7 @@ public class ArchiveService {
     }
 
     /** The library's gear ({@code weapons} false) or weapons, as an archive writes them. */
-    private List<GearEntry> gearEntries(UUID sessionId, boolean weapons) {
+    private @NonNull List<GearEntry> gearEntries(UUID sessionId, boolean weapons) {
         Map<UUID, String> abbreviations = campaignStats.list(sessionId).stream()
                 .collect(Collectors.toMap(CampaignStatDto::id, CampaignStatDto::abbreviation));
         return campaignGears.list(sessionId).stream()
@@ -174,7 +175,7 @@ public class ArchiveService {
     }
 
     /** The archive's stat abbreviations (the defaults' when it has none). */
-    private static Set<String> abbreviations(CampaignArchive archive) {
+    private static @NonNull Set<String> abbreviations(CampaignArchive archive) {
         return (archive.stats() == null
                 ? CampaignStats.DEFAULTS.stream().map(CampaignStatDto::abbreviation)
                 : archive.stats().stream().filter(Objects::nonNull).map(StatEntry::abbreviation).filter(Objects::nonNull)
@@ -554,7 +555,7 @@ public class ArchiveService {
      * {@value HitPointsDto#DEFAULT_TABLE} when it was made before there could be several. A table (or location) of an
      * archive made before a table could be rolled on in several ways has one hit roll, its die (or its range).
      */
-    private static List<HitLocationTableDto> hitLocationTables(@Nullable HitPointsEntry hitPoints) {
+    private static @NonNull List<HitLocationTableDto> hitLocationTables(@Nullable HitPointsEntry hitPoints) {
         if (hitPoints == null) {
             return List.of(HitLocations.DEFAULT_TABLE);
         }
@@ -571,7 +572,7 @@ public class ArchiveService {
                 .toList();
     }
 
-    private static List<HitLocationDto> locationDtos(List<HitLocationEntry> entries) {
+    private static @NonNull List<HitLocationDto> locationDtos(List<HitLocationEntry> entries) {
         return ArchiveFile.listOf(entries).stream()
                 .map(l -> l == null ? null
                         : new HitLocationDto(null, l.name(), rangesOf(l), l.box(), l.number()))

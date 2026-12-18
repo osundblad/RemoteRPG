@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -699,7 +700,7 @@ public class CombatTracker {
      * The fight on the map, for a command of the GM ({@code gm}) or of anybody who may see the map. A campaign that
      * no longer uses initiative goes on with its fights by the default rules.
      */
-    private Fight fight(ParticipantPrincipal actor, UUID sessionId, UUID mapId, boolean gm) {
+    private @NonNull Fight fight(ParticipantPrincipal actor, UUID sessionId, UUID mapId, boolean gm) {
         GameMap map = gm ? access.gmMap(actor, sessionId, mapId) : access.mapFor(actor, sessionId, mapId);
         if (map.getCombat() == null) {
             throw Errors.badRequest("There is no fight on this map");
@@ -889,7 +890,7 @@ public class CombatTracker {
             return snaps;
         }
 
-        private static FightHistory.TokenSnap snap(Token token) {
+        private static FightHistory.@NonNull TokenSnap snap(Token token) {
             return new FightHistory.TokenSnap(token.getStates().stream().map(FightHistory.StateSnap::of).toList(),
                     token.isActed());
         }
@@ -941,7 +942,7 @@ public class CombatTracker {
             }
         }
 
-        CombatEntry entry(UUID id) {
+        @NonNull CombatEntry entry(UUID id) {
             if (id == null) {
                 throw Errors.badRequest("Entry id is required");
             }
@@ -1028,7 +1029,7 @@ public class CombatTracker {
          * extra turns made or taken away), and those the server rolls, or draws, that have no value yet get theirs.
          * Gives the entries and their extra turns, to be put in their places.
          */
-        List<CombatEntry> gather(Collection<CombatEntry> entries) {
+        @NonNull List<CombatEntry> gather(Collection<CombatEntry> entries) {
             Set<CombatEntry> gathered = new LinkedHashSet<>(entries);
             for (CombatEntry entry : List.copyOf(entries)) {
                 if (!entry.isFree() && !entry.isExtra()) {
@@ -1159,7 +1160,7 @@ public class CombatTracker {
         }
 
         /** The cards the entries hold. */
-        private List<Integer> heldCards() {
+        private @NonNull List<Integer> heldCards() {
             return combat.getEntries().stream().map(CombatEntry::getCard).filter(Objects::nonNull).toList();
         }
 
@@ -1357,7 +1358,7 @@ public class CombatTracker {
         }
 
         /** Saves the map with its fight and gives the events and rolls of the command. */
-        Change finish() {
+        @NonNull Change finish() {
             maps.save(map);
             List<BoardEvent> events = new ArrayList<>();
             if (mapChanged) {

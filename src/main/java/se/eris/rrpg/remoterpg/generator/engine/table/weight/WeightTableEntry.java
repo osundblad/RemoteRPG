@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.generator.engine.table.weight;
 
 import lombok.Getter;
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
@@ -23,15 +24,16 @@ public class WeightTableEntry extends TableEntryBase {
     private final boolean fallback;
 
     /** The table's fallback row: it has no weight, weight mods or limits, as it is never drawn. */
-    public static WeightTableEntry fallback(EvaluatableString result, Attributes attributes, Set<Parameter> parameters,
-                                            Expressions expressions, Map<String, String> forms) {
+    public static @NonNull WeightTableEntry fallback(EvaluatableString result, Attributes attributes,
+                                                     Set<Parameter> parameters, Expressions expressions,
+                                                     Map<String, String> forms) {
         return new WeightTableEntry(0, result, attributes, WeightMods.empty(), parameters, expressions,
                 Limits.empty(), forms, true);
     }
 
-    public static WeightTableEntry from(int weight, EvaluatableString result, Attributes attributes,
-                                        WeightMods weightMods, Set<Parameter> parameters, Expressions expressions,
-                                        Limits limits, Map<String, String> forms) {
+    public static @NonNull WeightTableEntry from(int weight, EvaluatableString result, Attributes attributes,
+                                                 WeightMods weightMods, Set<Parameter> parameters,
+                                                 Expressions expressions, Limits limits, Map<String, String> forms) {
         return new WeightTableEntry(weight, result, attributes, weightMods, parameters, expressions, limits, forms,
                 false);
     }

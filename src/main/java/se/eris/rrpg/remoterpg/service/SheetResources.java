@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
@@ -86,7 +87,7 @@ public final class SheetResources {
     }
 
     /** The resource's maximum for the sheet (null: none); a formula's {@code variables} are asked for when needed. */
-    static Max maxOf(Resource resource, CharacterSheet sheet, Supplier<VariableContext> variables) {
+    static @NonNull Max maxOf(Resource resource, CharacterSheet sheet, Supplier<VariableContext> variables) {
         if (resource.ownMax()) {
             return new Max(ownMax(resource, sheet), null);
         }
@@ -127,7 +128,7 @@ public final class SheetResources {
         return (int) Math.max(0, Math.min(Resource.MOST, Math.floor(value)));
     }
 
-    private static <T> Supplier<T> memoized(Supplier<T> supplier) {
+    private static <T> @NonNull Supplier<T> memoized(Supplier<T> supplier) {
         return new Supplier<>() {
             private T value;
 
@@ -179,7 +180,8 @@ public final class SheetResources {
      *
      * @throws IllegalArgumentException with what is wrong
      */
-    public static List<Resource> checked(@Nullable List<Resource> resources, List<Rest> rests, Set<String> readable) {
+    public static @NonNull List<Resource> checked(@Nullable List<Resource> resources, List<Rest> rests,
+                                                  Set<String> readable) {
         if (resources == null || resources.isEmpty()) {
             return List.of();
         }

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
@@ -158,7 +159,7 @@ public class UndoService {
      * What of the kept deletion comes back. A piece of a drawing or wall that was itself erased by the same deletion
      * stays gone: what it was cut from comes back.
      */
-    private Back whatComesBack(UndoStash.Deleted kept) {
+    private @NonNull Back whatComesBack(UndoStash.Deleted kept) {
         UUID mapId = kept.mapId();
         return new Back(
                 kept.tokens.stream().filter(t -> !tokens.existsById(t.getId())).toList(),

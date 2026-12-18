@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.ws;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.service.StoredPositions.Kind;
@@ -54,12 +55,12 @@ public class UnfinishedDrags {
     }
 
     /** The drags sent from the connection, e.g. as it closes. */
-    public List<Drag> from(String socketId) {
+    public @NonNull List<Drag> from(String socketId) {
         return drags.values().stream().filter(drag -> drag.socketId().equals(socketId)).toList();
     }
 
     /** The drags whose last position under way came longer than {@code idleMs} ago. */
-    public List<Drag> idleFor(long idleMs) {
+    public @NonNull List<Drag> idleFor(long idleMs) {
         long before = clock.getAsLong() - idleMs;
         return drags.values().stream().filter(drag -> drag.lastStepAt() < before).toList();
     }

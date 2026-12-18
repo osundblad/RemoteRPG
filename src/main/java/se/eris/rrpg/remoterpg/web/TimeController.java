@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.web;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -50,7 +51,8 @@ public class TimeController {
 
     /** GM: moves the in-game time on, back, or to a time; a line in the Dice log tells from when to when. */
     @PostMapping("/sessions/{sessionId}/time/move")
-    public TimeMovedDto move(@PathVariable UUID sessionId, @RequestBody TimeMove move, ParticipantPrincipal actor) {
+    public @NonNull TimeMovedDto move(@PathVariable UUID sessionId, @RequestBody TimeMove move,
+                                      ParticipantPrincipal actor) {
         TimeKeeper.Moved moved = time.move(actor, sessionId, move);
         moved.events().forEach(publisher.to(sessionId));
         publisher.publishRoll(sessionId, BoardEvent.rolled(dice.note(sessionId,

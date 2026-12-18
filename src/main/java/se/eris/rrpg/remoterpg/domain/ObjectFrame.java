@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.domain;
 
+import org.jspecify.annotations.NonNull;
+
 import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 
 /**
@@ -9,7 +11,7 @@ import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
  */
 public record ObjectFrame(double x, double y, double rotation, double width, double height) {
 
-    public static ObjectFrame of(MapObject object) {
+    public static @NonNull ObjectFrame of(MapObject object) {
         return new ObjectFrame(object.getX(), object.getY(), object.getRotation(), object.getWidth(),
                 object.getHeight());
     }
@@ -18,7 +20,7 @@ public record ObjectFrame(double x, double y, double rotation, double width, dou
      * The board point as fractions of the object's width and height from its centre, along its sides: (0.5, 0) is the
      * middle of its right side before turning, wherever it is turned.
      */
-    public double[] toObject(double boardX, double boardY) {
+    public double @NonNull [] toObject(double boardX, double boardY) {
         double radians = Math.toRadians(rotation);
         double cos = Math.cos(radians);
         double sin = Math.sin(radians);
@@ -33,7 +35,7 @@ public record ObjectFrame(double x, double y, double rotation, double width, dou
     }
 
     /** As {@link #toBoard(double, double)} with squares of {@code squareSize} board pixels. */
-    double[] toBoard(double alongWidth, double alongHeight, double squareSize) {
+    double @NonNull [] toBoard(double alongWidth, double alongHeight, double squareSize) {
         double radians = Math.toRadians(rotation);
         double cos = Math.cos(radians);
         double sin = Math.sin(radians);

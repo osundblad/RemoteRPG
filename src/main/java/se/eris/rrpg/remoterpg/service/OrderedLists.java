@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -41,8 +42,8 @@ final class OrderedLists {
      * The list merged into the stored entries; an id the campaign has no entry of, or that the list has twice, is
      * refused with {@code unknown} (e.g. "Unknown stat").
      */
-    static <D, E> Merged<E> merge(List<D> list, List<E> stored, Function<D, UUID> idIn, Function<E, UUID> idOf,
-                                  Create<D, E> create, Change<D, E> change, String unknown) {
+    static <D, E> @NonNull Merged<E> merge(List<D> list, List<E> stored, Function<D, UUID> idIn, Function<E, UUID> idOf,
+                                           Create<D, E> create, Change<D, E> change, String unknown) {
         Map<UUID, E> existing = stored.stream().collect(Collectors.toMap(idOf, Function.identity()));
         Set<UUID> kept = new HashSet<>();
         List<E> saved = new ArrayList<>();
@@ -71,8 +72,8 @@ final class OrderedLists {
      * names others, or leaves one out (made or deleted meanwhile), is refused with {@code outOfDate} (e.g. "The map
      * list is out of date").
      */
-    static <E> List<E> inListedOrder(@Nullable List<UUID> ids, List<E> stored, Function<E, UUID> idOf,
-                                     String outOfDate) {
+    static <E> @NonNull List<E> inListedOrder(@Nullable List<UUID> ids, List<E> stored, Function<E, UUID> idOf,
+                                              String outOfDate) {
         List<UUID> listed = ids == null ? List.of() : ids;
         Map<UUID, E> byId = stored.stream().collect(Collectors.toMap(idOf, Function.identity()));
         if (listed.size() != byId.size() || !byId.keySet().equals(new HashSet<>(listed))) {

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
@@ -428,7 +429,7 @@ public final class SheetImporter {
      * A sheet's copy of the gear, on unless it says otherwise. A weapon has the durability it gives, else what
      * {@code before} (the weapon it replaces, or null) had left, capped at the max, else all of it.
      */
-    static SheetGear sheetGear(GearDto g, String name, @Nullable SheetGear before) {
+    static @NonNull SheetGear sheetGear(GearDto g, String name, @Nullable SheetGear before) {
         WeaponStats weapon = g.weaponStats();
         if (weapon != null) {
             Integer max = weapon.durabilityMax();
@@ -448,7 +449,7 @@ public final class SheetImporter {
         return current;
     }
     /** A name as names are compared: trimmed and in lower case; empty for none. */
-    static String key(@Nullable String name) {
+    static @NonNull String key(@Nullable String name) {
         return name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
     }
 

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.config;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -26,7 +27,7 @@ public class TextWithoutNulConfiguration {
 
     /** The JSON text and keys of the app's mapper, refused with a NUL. */
     @Bean
-    JacksonModule textWithoutNul() {
+    @NonNull JacksonModule textWithoutNul() {
         return new SimpleModule("text-without-nul")
                 .addDeserializer(String.class, new Text())
                 .addKeyDeserializer(String.class, new Key());

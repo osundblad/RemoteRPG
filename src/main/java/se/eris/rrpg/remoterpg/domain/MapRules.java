@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import org.jspecify.annotations.NonNull;
 
 /**
  * The GM's options for a map, kept as JSON on it (as {@link CampaignRules} are on the campaign), so a new option needs
@@ -82,7 +83,7 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
     }
 
     /** The options of the map as it is now. */
-    public static MapRules of(GameMap m) {
+    public static @NonNull MapRules of(GameMap m) {
         return new MapRules(m.isShowGrid(), m.getImageScale(), m.getImageOffsetX(), m.getImageOffsetY(),
                 m.getGridOpacity(), m.getGridColor(), m.getBackgroundColor(), m.isFogEnabled(),
                 m.isAutoRecalculateFog(), m.getDefaultVisionRadius(), m.isTurnsEnabled(), m.isStatesEnabled(),

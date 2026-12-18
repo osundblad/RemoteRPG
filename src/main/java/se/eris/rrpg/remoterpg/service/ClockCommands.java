@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -112,7 +113,7 @@ public class ClockCommands {
      * player's one shown to the players that they may fill. For a shown clock the change goes in the Dice log (see
      * {@link Filled#line}).
      */
-    public Filled fill(ParticipantPrincipal actor, UUID sessionId, UUID clockId, FillClockRequest request) {
+    public @NonNull Filled fill(ParticipantPrincipal actor, UUID sessionId, UUID clockId, FillClockRequest request) {
         Authorization.requireMember(actor, sessionId);
         Clock clock = clock(sessionId, clockId);
         if (!actor.isGm() && !clock.isShown()) {
@@ -142,7 +143,7 @@ public class ClockCommands {
     public record Filled(BoardEvent event, ClockDto clock, Line line) {
 
         /** What a Dice log line about the clock says, from how many segments were filled before to how many now. */
-        public String text(int before, int after) {
+        public @NonNull String text(int before, int after) {
             return "%s %d/%d → %d/%d".formatted(clock.name(), before, clock.segments(), after, clock.segments());
         }
     }
@@ -156,7 +157,7 @@ public class ClockCommands {
      * {@code asPlayers}; otherwise the shown ones.
      */
     @Transactional(readOnly = true)
-    public List<ClockDto> visibleTo(ParticipantPrincipal actor, UUID sessionId, boolean asPlayers) {
+    public @NonNull List<ClockDto> visibleTo(ParticipantPrincipal actor, UUID sessionId, boolean asPlayers) {
         boolean all = actor.isGm() && !asPlayers;
         return clocks.findBySessionId(sessionId).stream()
                 .filter(c -> all || c.isShown())
@@ -171,7 +172,7 @@ public class ClockCommands {
     }
 
     /** The campaign's clock; 400 without an id, 404 when there is none. */
-    private Clock clock(UUID sessionId, UUID clockId) {
+    private @NonNull Clock clock(UUID sessionId, UUID clockId) {
         if (clockId == null) {
             throw Errors.badRequest("Clock id is required");
         }

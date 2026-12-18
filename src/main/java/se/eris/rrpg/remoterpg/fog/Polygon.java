@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.fog;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -10,7 +12,7 @@ final class Polygon {
     }
 
     /** The mean of the corners, {x, y}: the centre of a convex polygon, such as an object's outline. */
-    static double[] centre(double[] polygon) {
+    static double @NonNull [] centre(double[] polygon) {
         int corners = polygon.length / 2;
         double cx = 0;
         double cy = 0;
@@ -22,7 +24,7 @@ final class Polygon {
     }
 
     /** The side from the corner to the next one, the last corner's back to the first. */
-    static Segment edge(double[] polygon, int corner) {
+    static @NonNull Segment edge(double[] polygon, int corner) {
         int next = (corner + 1) % (polygon.length / 2);
         return new Segment(polygon[2 * corner], polygon[2 * corner + 1], polygon[2 * next], polygon[2 * next + 1]);
     }

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -131,7 +132,7 @@ public class DiscordClient {
         }
     }
 
-    private static URI uri(UriBuilder builder, DiscordWebhook webhook, boolean inThread) {
+    private static @NonNull URI uri(UriBuilder builder, DiscordWebhook webhook, boolean inThread) {
         builder.path("/webhooks/{id}/{token}");
         if (inThread && webhook.threadId() != null) {
             builder.queryParam("thread_id", webhook.threadId());
@@ -143,7 +144,7 @@ public class DiscordClient {
     record Error(Integer code, Double retryAfter) {
     }
 
-    private static Error errorOf(RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse response) {
+    private static @NonNull Error errorOf(RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse response) {
         try {
             Map<?, ?> body = response.bodyTo(Map.class);
             Integer code = body != null && body.get("code") instanceof Number number ? number.intValue() : null;
@@ -160,7 +161,7 @@ public class DiscordClient {
     }
 
     /** The answer for an error Discord gave. */
-    static Answer refusal(HttpStatusCode status, Error error) {
+    static @NonNull Answer refusal(HttpStatusCode status, Error error) {
         Integer code = error.code();
         if (status.value() == 429) {
             double seconds = error.retryAfter() == null ? 1 : Math.clamp(error.retryAfter(), 0, 3600);

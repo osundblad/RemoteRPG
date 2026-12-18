@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.security;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -225,7 +226,7 @@ public class Authorization {
                 .anyMatch(a -> a.getAuthority().equals("ROLE_" + role));
     }
 
-    private static ResponseStatusException forbidden(String message) {
+    private static @NonNull ResponseStatusException forbidden(String message) {
         return new ResponseStatusException(HttpStatus.FORBIDDEN, message);
     }
 }

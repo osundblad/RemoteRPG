@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import org.jspecify.annotations.NonNull;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -77,7 +78,7 @@ record VttFile(Resolution resolution,
     }
 
     /** The map {@code in} holds, as the file itself or as the only one in a ZIP archive. */
-    static Named read(JsonMapper json, String filename, InputStream in) {
+    static @NonNull Named read(JsonMapper json, String filename, InputStream in) {
         try {
             byte[] data = in.readAllBytes();
             return Zips.isZip(data) ? unpacked(json, data) : new Named(filename, parse(json, data));
@@ -90,7 +91,7 @@ record VttFile(Resolution resolution,
     private record Unread(String name, byte[] data) {
     }
 
-    private static Named unpacked(JsonMapper json, byte[] archive) throws IOException {
+    private static @NonNull Named unpacked(JsonMapper json, byte[] archive) throws IOException {
         List<Unread> found = new ArrayList<>();
         try (ZipInputStream zip = Zips.open(new ByteArrayInputStream(archive))) {
             Zips.forEachFile(zip, LIMITS, path -> !ImageService.isHidden(path) && isVtt(path), (path, data) -> {

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -191,8 +192,8 @@ public class GeneratorRolls {
      * table still to be fixed, which cannot be rolled.
      */
     @Transactional(readOnly = true)
-    public List<GeneratorVariableDto> tableVariables(ParticipantPrincipal actor, String owner, UUID projectId,
-                                                     String name) {
+    public @NonNull List<GeneratorVariableDto> tableVariables(ParticipantPrincipal actor, String owner, UUID projectId,
+                                                              String name) {
         GeneratorService.readable(projects, actor, owner, projectId);
         if (!tables.existsByProjectIdAndName(projectId, name)) {
             throw Errors.notFound("No table called " + name);
@@ -234,7 +235,7 @@ public class GeneratorRolls {
 
     /** The names of the project's tables (none when it is gone). */
     @Transactional(readOnly = true)
-    public Set<String> tableNamesOf(UUID projectId) {
+    public @NonNull Set<String> tableNamesOf(UUID projectId) {
         return new HashSet<>(tables.findNamesByProjectId(projectId));
     }
 
@@ -261,7 +262,7 @@ public class GeneratorRolls {
      * @throws IllegalArgumentException when a project is gone or a table cannot be read
      */
     @Transactional(readOnly = true, noRollbackFor = IllegalArgumentException.class)
-    public List<Table> tablesOf(List<UUID> projectIds) {
+    public @NonNull List<Table> tablesOf(List<UUID> projectIds) {
         Map<String, Table> byName = new LinkedHashMap<>();
         for (UUID projectId : projectIds) {
             for (Table table : tablesOf(projectId)) {

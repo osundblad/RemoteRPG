@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.security;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.stereotype.Component;
@@ -70,7 +71,7 @@ public class SessionLogin {
         private static final long serialVersionUID = 1L;
 
         /** What the login was kept with. */
-        UserAccess.KeptWith keptWith() {
+        UserAccess.@NonNull KeptWith keptWith() {
             return new UserAccess.KeptWith(userId, timesBlocked);
         }
     }
@@ -154,7 +155,7 @@ public class SessionLogin {
      * Every login of the browser that still works, the latest first: its participant still exists, is still the place
      * of the user it was, and is no user who is blocked or has been since (see {@link UserAccess#working}).
      */
-    public List<ParticipantPrincipal> all(HttpServletRequest request) {
+    public @NonNull List<ParticipantPrincipal> all(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
         List<Kept> logins = session == null ? List.of() : stored(session);
         if (logins.isEmpty()) {

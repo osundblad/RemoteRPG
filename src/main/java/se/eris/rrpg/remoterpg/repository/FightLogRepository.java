@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.repository;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -135,7 +136,7 @@ public class FightLogRepository {
                 time(startedBefore), time(deletedBefore)));
     }
 
-    private static CombatLogLine line(ResultSet rs) throws SQLException {
+    private static @NonNull CombatLogLine line(ResultSet rs) throws SQLException {
         return new CombatLogLine(instant(rs, 1), rs.getInt(2), rs.getString(3), rs.getBoolean(4));
     }
 

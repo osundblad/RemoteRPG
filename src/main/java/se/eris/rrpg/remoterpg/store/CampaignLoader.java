@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -58,7 +59,7 @@ public class CampaignLoader {
     }
 
     /** The condition on a kind's table (as {@code alias}) that picks the campaign's rows. */
-    private static String filter(Kind<?> kind, String alias) {
+    private static @NonNull String filter(Kind<?> kind, String alias) {
         if (kind.campaignColumn() != null) {
             return alias + "." + kind.campaignColumn() + " = ?";
         }

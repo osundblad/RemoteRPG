@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -71,7 +72,7 @@ class InitiativeRolls {
      * Rolls the value of a PC/NPC by its token, with the surprised formula when it is {@code surprised} in the first
      * round. The sheets of a command share the campaign's time limit for derived values ({@link SheetCampaign}).
      */
-    Rolled roll(SheetCampaign campaign, InitiativeRules rules, Token token, boolean surprised) {
+    @NonNull Rolled roll(SheetCampaign campaign, InitiativeRules rules, Token token, boolean surprised) {
         VariableContext variables = variables(campaign, token);
         String problem = null;
         if (variables != null) {
@@ -125,7 +126,7 @@ class InitiativeRolls {
         return InitiativeCards.draw(deck, held, count, order, random);
     }
 
-    private Rolled rolled(Attempt attempt, String problem, List<Double> ties, String formula) {
+    private @NonNull Rolled rolled(Attempt attempt, String problem, List<Double> ties, String formula) {
         return new Rolled(attempt.value(), problem, ties, tieRoll(), formula, attempt.dice());
     }
 
@@ -147,7 +148,7 @@ class InitiativeRolls {
     private record Attempt(Integer value, String problem, DiceNotation.RolledRoll dice) {
     }
 
-    private Attempt attempt(String formula, VariableContext variables) {
+    private @NonNull Attempt attempt(String formula, VariableContext variables) {
         SheetFormulas.Dice dice = new SheetFormulas.Dice(random);
         String result;
         try {

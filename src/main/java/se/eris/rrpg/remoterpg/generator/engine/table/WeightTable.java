@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine.table;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatedTableEntry;
 import se.eris.rrpg.remoterpg.generator.engine.RollContext;
@@ -16,16 +17,18 @@ public final class WeightTable extends Table {
 
     private final List<WeightTableEntry> entries;
 
-    public static WeightTable from(String name, Collection<WeightTableEntry> entries) {
+    public static @NonNull WeightTable from(String name, Collection<WeightTableEntry> entries) {
         return new WeightTable(name, entries, Set.of(), Set.of(), Attributes.empty());
     }
 
-    public static WeightTable from(String name, Collection<WeightTableEntry> entries, Collection<Table> subTables) {
+    public static @NonNull WeightTable from(String name, Collection<WeightTableEntry> entries,
+                                            Collection<Table> subTables) {
         return new WeightTable(name, entries, subTables, Set.of(), Attributes.empty());
     }
 
-    public static WeightTable from(String name, Collection<WeightTableEntry> entries, Collection<Table> subTables,
-                                   Set<Parameter> parameters, Attributes attributes) {
+    public static @NonNull WeightTable from(String name, Collection<WeightTableEntry> entries,
+                                            Collection<Table> subTables, Set<Parameter> parameters,
+                                            Attributes attributes) {
         return new WeightTable(name, entries, subTables, parameters, attributes);
     }
 

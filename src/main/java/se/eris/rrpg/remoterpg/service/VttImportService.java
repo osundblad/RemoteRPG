@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -101,8 +102,8 @@ public class VttImportService {
      * events start with the new map's.
      */
     @Transactional
-    public NewMap importNewMap(ParticipantPrincipal actor, UUID sessionId, String filename, InputStream in,
-                               Options options) {
+    public @NonNull NewMap importNewMap(ParticipantPrincipal actor, UUID sessionId, String filename, InputStream in,
+                                        Options options) {
         BoardEvent added = maps.addMap(actor, sessionId, new AddMapCommand(mapName(filename)));
         Result result = importMap(actor, sessionId, added.mapId(), filename, in,
                 new Options(options.obstacles(), false, options.color(), options.lights(), false, true, null));
@@ -142,8 +143,8 @@ public class VttImportService {
      * tokens, other objects, drawings and notes on the map stay as they are.
      */
     @Transactional
-    public Result importMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId, String filename, InputStream in,
-                            Options options) {
+    public @NonNull Result importMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId, String filename,
+                                     InputStream in, Options options) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
         if (options.color() != null) {
             BoardValidation.requireWallColor(options.color());
@@ -235,8 +236,8 @@ public class VttImportService {
      * The walls, obstacles, openings and lights of the file on the map: obstacles and lights stacked above the
      * objects there are, and the lights only as many as the map has room for.
      */
-    private static Added added(GameMap map, VttFile file, VttWalls.Segments segments, List<Wall> openings,
-                               List<MapObject> presentObjects, int objectRoom, Options options) {
+    private static @NonNull Added added(GameMap map, VttFile file, VttWalls.Segments segments, List<Wall> openings,
+                                        List<MapObject> presentObjects, int objectRoom, Options options) {
         List<MapObject> addedObjects = new ArrayList<>();
         List<Wall> added = new ArrayList<>();
         segments.walls().forEach(segment -> added.add(wall(map, segment, WallKind.WALL)));
@@ -260,7 +261,7 @@ public class VttImportService {
     }
 
     /** The objects the import takes the place of: those that are nothing but obstacles or lights, unless kept. */
-    private static List<MapObject> removedObjects(List<MapObject> objects, List<Wall> walls, Options options) {
+    private static @NonNull List<MapObject> removedObjects(List<MapObject> objects, List<Wall> walls, Options options) {
         Set<UUID> withWalls = walls.stream().map(Wall::getObjectId).filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         return objects.stream().filter(object ->
@@ -319,7 +320,7 @@ public class VttImportService {
         return (int) walls.stream().filter(wall -> wall.getKind() == kind).count();
     }
 
-    private static Wall wall(GameMap map, Segment segment, WallKind kind) {
+    private static @NonNull Wall wall(GameMap map, Segment segment, WallKind kind) {
         return new Wall(map.getSessionId(), map.getId(), segment.x1(), segment.y1(), segment.x2(), segment.y2(), kind);
     }
 }

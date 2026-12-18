@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 
@@ -14,7 +15,7 @@ import java.util.UUID;
 public record LightOutDto(UUID tokenId, UUID mapId, String label, UUID ownerParticipantId,
                           @JsonIgnore TokenType type) {
 
-    public static LightOutDto of(Token token) {
+    public static @NonNull LightOutDto of(Token token) {
         return new LightOutDto(token.getId(), token.getMapId(), token.getLabel(), token.getOwnerParticipantId(),
                 token.getType());
     }

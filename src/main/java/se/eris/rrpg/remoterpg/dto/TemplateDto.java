@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.UUID;
 
 /**
@@ -18,7 +20,7 @@ public record TemplateDto(UUID participantId, TemplateShape shape, Double origin
      * A participant's template taken away, by them or by a game master ({@code clearedBy}); the players hear of it when
      * they saw it.
      */
-    public static TemplateDto cleared(UUID participantId, boolean shown, UUID clearedBy) {
+    public static @NonNull TemplateDto cleared(UUID participantId, boolean shown, UUID clearedBy) {
         return new TemplateDto(participantId, null, null, null, null, null, null, null, null, true, shown, clearedBy,
                 0, 0);
     }

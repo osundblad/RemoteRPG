@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.Token;
@@ -33,7 +34,7 @@ public record TokenDto(UUID id, TokenType type, String label, String description
      * The token with its character's description (null: none) and the resources everybody sees, which tokens do not
      * keep (see TokenCache).
      */
-    public static TokenDto from(Token t, @Nullable String description, List<ResourceDto> resources) {
+    public static @NonNull TokenDto from(Token t, @Nullable String description, List<ResourceDto> resources) {
         description = description == null ? "" : description;
         return new TokenDto(t.getId(), t.getType(), t.getLabel(), description, t.getX(), t.getY(), t.getColor(),
                 t.getOwnerParticipantId(), t.getImageId(), t.getVisionRadius(), t.isRevealed(), t.getCharacterId(),
@@ -48,7 +49,7 @@ public record TokenDto(UUID id, TokenType type, String label, String description
      * other maps are the same character, the HP numbers of its wounds and the durability of its weapons, and, if
      * {@code hideStateTurns}, how many turns its states have left.
      */
-    public TokenDto redacted(boolean hideStateTurns) {
+    public @NonNull TokenDto redacted(boolean hideStateTurns) {
         List<TokenStateDto> shown = hideStateTurns
                 ? states.stream().map(s -> new TokenStateDto(s.stateId(), null, null)).toList()
                 : states;
@@ -58,7 +59,7 @@ public record TokenDto(UUID id, TokenType type, String label, String description
     }
 
     /** The token at another place and angle, as relayed during a drag or turn. */
-    public TokenDto placed(double x, double y, double rotation) {
+    public @NonNull TokenDto placed(double x, double y, double rotation) {
         return new TokenDto(id, type, label, description, x, y, color, ownerParticipantId, imageId, visionRadius,
                 revealed, characterId, rotation, acted, states, wounds, weapons, darkSight, light, size, resources,
                 elevation);

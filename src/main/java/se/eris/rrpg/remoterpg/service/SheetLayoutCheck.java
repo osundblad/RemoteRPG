@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
@@ -127,7 +128,8 @@ final class SheetLayoutCheck {
             };
         }
 
-        private SheetLayoutNode box(SheetLayoutNode node, SheetLayoutNode.SheetLayoutNodeBuilder b, int depth) {
+        private @NonNull SheetLayoutNode box(SheetLayoutNode node, SheetLayoutNode.SheetLayoutNodeBuilder b,
+                                             int depth) {
             if (depth > MAX_DEPTH) {
                 throw Errors.badRequest("Boxes can be at most " + MAX_DEPTH + " deep in a sheet layout");
             }
@@ -233,7 +235,7 @@ final class SheetLayoutCheck {
             return known.isEmpty() || campaigns.subList(0, known.size()).equals(known) ? null : known;
         }
 
-        private static String text(String text) {
+        private static @NonNull String text(String text) {
             if (text == null || text.isBlank()) {
                 throw Errors.badRequest("A text of a sheet layout needs something to say");
             }

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.config;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -128,7 +129,7 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     /** The executor of the commands clients send: a virtual thread for each (see above). */
     @Bean
-    VirtualThreadTaskExecutor inboundExecutor() {
+    @NonNull VirtualThreadTaskExecutor inboundExecutor() {
         return new VirtualThreadTaskExecutor("ws-inbound-");
     }
 
@@ -140,7 +141,7 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     /** Puts {@link StompLoginResolver} before Spring's own resolver of principals (see {@link ArgumentResolvers}). */
     @Bean
-    static BeanPostProcessor stompLoginResolverFirst() {
+    static @NonNull BeanPostProcessor stompLoginResolverFirst() {
         return new BeanPostProcessor() {
             @Override
             public Object postProcessAfterInitialization(Object bean, String name) {
@@ -162,7 +163,7 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
      * have ids in braces.
      */
     @Bean
-    static BeanPostProcessor brokerSubscriptions() {
+    static @NonNull BeanPostProcessor brokerSubscriptions() {
         return new BeanPostProcessor() {
             @Override
             public Object postProcessAfterInitialization(Object bean, String name) {

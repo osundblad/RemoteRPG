@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.generator.FormParser.Expr;
 import se.eris.rrpg.remoterpg.generator.FormParser.Parsed;
@@ -104,8 +105,8 @@ public final class FormFiller {
      * set, and a roll too large or too long, passed on as it is. Each pass calls them for every part still waiting, so
      * they are where a time limit is checked (see {@link RollBudget.Output#timed}).
      */
-    public static String fill(String form, BiFunction<Roll, VariableContext, RollResult> roller,
-                              BiFunction<String, VariableContext, String> expressions) {
+    public static @NonNull String fill(String form, BiFunction<Roll, VariableContext, RollResult> roller,
+                                       BiFunction<String, VariableContext, String> expressions) {
         VariableContext context = VariableContext.newInstance();
         List<Part> parts = FormParser.parse(form).parts();
         Map<String, List<String>> parameters = rollParameters(parts, null);
@@ -205,7 +206,7 @@ public final class FormFiller {
         }
 
         /** The same failure on the line {@code other}: the line it is on in the form as written. */
-        LineException atLine(int other) {
+        @NonNull LineException atLine(int other) {
             return other == line ? this : new LineException(other, (RuntimeException) getCause());
         }
     }
@@ -219,7 +220,7 @@ public final class FormFiller {
         return total;
     }
 
-    private static IllegalStateException tooLong() {
+    private static @NonNull IllegalStateException tooLong() {
         return new IllegalStateException("The filled-in form is longer than %d characters"
                 .formatted(MAX_OUTPUT_LENGTH));
     }
@@ -257,7 +258,7 @@ public final class FormFiller {
      *
      * @throws IllegalArgumentException when it is not a roll
      */
-    public static TagParts readTag(String inner) {
+    public static @NonNull TagParts readTag(String inner) {
         Tag tag = FormParser.tag(inner.strip(), "$[" + inner + "]", 0);
         if (tag == null) {
             throw new IllegalArgumentException("$[%s] is not a roll".formatted(inner));
@@ -284,13 +285,13 @@ public final class FormFiller {
     public record Assignment(String name, String expression) {
 
         /** As an expression that sets the variable: {@code name=expression}. */
-        public String written() {
+        public @NonNull String written() {
             return name + "=" + expression;
         }
     }
 
     /** The parameter as {@code name=expression}, when it is one (spaces around the = are fine). */
-    public static Optional<Assignment> assignment(String parameter) {
+    public static @NonNull Optional<Assignment> assignment(String parameter) {
         Matcher assignment = ASSIGNMENT.matcher(parameter.strip());
         return assignment.matches()
                 ? Optional.of(new Assignment(assignment.group(1), assignment.group(2)))

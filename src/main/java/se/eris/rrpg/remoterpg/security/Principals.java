@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.security;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -14,12 +15,12 @@ public final class Principals {
     }
 
     /** Extracts the participant from a servlet or STOMP {@link Principal}; 401 if there is none. */
-    public static ParticipantPrincipal from(Principal principal) {
+    public static @NonNull ParticipantPrincipal from(Principal principal) {
         return find(principal).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Not logged in"));
     }
 
     /** The participant of a servlet or STOMP {@link Principal}; empty without a campaign login. */
-    public static Optional<ParticipantPrincipal> find(Principal principal) {
+    public static @NonNull Optional<ParticipantPrincipal> find(Principal principal) {
         if (principal instanceof Authentication auth && auth.getPrincipal() instanceof ParticipantPrincipal pp) {
             return Optional.of(pp);
         }

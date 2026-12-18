@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.dto.MeasureDto;
 import se.eris.rrpg.remoterpg.dto.MeasureCommand;
@@ -291,7 +292,8 @@ public class DrawingCommands {
      * Anybody who may draw: removes the drawings they made themselves on the map, one erase event each, keeping them
      * under {@code undoId} (null: not).
      */
-    public List<BoardEvent> clearMyStrokes(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UUID undoId) {
+    public @NonNull List<BoardEvent> clearMyStrokes(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                                    UUID undoId) {
         access.requireMayDraw(actor, sessionId, mapId);
         List<Stroke> mine = strokes.findByMapIdAndAuthorParticipantId(mapId, actor.participantId());
         strokes.deleteAll(mine);

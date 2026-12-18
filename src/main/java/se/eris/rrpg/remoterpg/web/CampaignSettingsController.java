@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.jspecify.annotations.NonNull;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -107,14 +108,14 @@ public class CampaignSettingsController {
 
     /** GM: a new join code; the old one no longer lets anyone join. */
     @PostMapping("/sessions/{sessionId}/join-code")
-    public Map<String, String> newJoinCode(@PathVariable UUID sessionId, ParticipantPrincipal actor) {
+    public @NonNull Map<String, String> newJoinCode(@PathVariable UUID sessionId, ParticipantPrincipal actor) {
         return Map.of("joinCode", sessions.newJoinCode(actor, sessionId));
     }
 
     /** GM: renames the campaign for everybody in it and returns the name as stored. */
     @PutMapping("/sessions/{sessionId}/name")
-    public SessionNameDto rename(@PathVariable UUID sessionId, @RequestBody SessionNameDto request,
-                                 ParticipantPrincipal actor) {
+    public @NonNull SessionNameDto rename(@PathVariable UUID sessionId, @RequestBody SessionNameDto request,
+                                          ParticipantPrincipal actor) {
         BoardEvent event = sessions.rename(actor, sessionId, request.name());
         publisher.publish(sessionId, event);
         return new SessionNameDto(event.sessionName());
@@ -160,8 +161,9 @@ public class CampaignSettingsController {
      * gets the settings again.
      */
     @PutMapping("/sessions/{sessionId}/initiative")
-    public InitiativeRequest updateInitiative(@PathVariable UUID sessionId, @RequestBody InitiativeRequest request,
-                                              ParticipantPrincipal actor) {
+    public @NonNull InitiativeRequest updateInitiative(@PathVariable UUID sessionId,
+                                                       @RequestBody InitiativeRequest request,
+                                                       ParticipantPrincipal actor) {
         BoardEvent event = campaignInitiative.update(actor, sessionId, request == null ? null : request.initiative());
         publisher.publish(sessionId, event);
         return new InitiativeRequest(event.settings().initiative());
@@ -172,8 +174,9 @@ public class CampaignSettingsController {
      * everybody gets the settings again.
      */
     @PutMapping("/sessions/{sessionId}/distances")
-    public DistancesRequest updateDistances(@PathVariable UUID sessionId, @RequestBody DistancesRequest request,
-                                            ParticipantPrincipal actor) {
+    public @NonNull DistancesRequest updateDistances(@PathVariable UUID sessionId,
+                                                     @RequestBody DistancesRequest request,
+                                                     ParticipantPrincipal actor) {
         BoardEvent event = boardSettings.updateDistances(actor, sessionId,
                 request == null ? null : request.distances());
         publisher.publish(sessionId, event);
@@ -185,8 +188,8 @@ public class CampaignSettingsController {
      * stored; everybody gets the settings again.
      */
     @PutMapping("/sessions/{sessionId}/tests")
-    public TestsRequest updateTests(@PathVariable UUID sessionId, @RequestBody TestsRequest request,
-                                    ParticipantPrincipal actor) {
+    public @NonNull TestsRequest updateTests(@PathVariable UUID sessionId, @RequestBody TestsRequest request,
+                                             ParticipantPrincipal actor) {
         BoardEvent event = campaignTests.update(actor, sessionId, request == null ? null : request.tests());
         publisher.publish(sessionId, event);
         return new TestsRequest(event.settings().tests());
@@ -197,9 +200,9 @@ public class CampaignSettingsController {
      * {@code imageId}: none), and returns it as stored; everybody gets the settings again.
      */
     @PutMapping("/sessions/{sessionId}/picture")
-    public CampaignPictureRequest updatePicture(@PathVariable UUID sessionId,
-                                                @RequestBody CampaignPictureRequest request,
-                                                ParticipantPrincipal actor) {
+    public @NonNull CampaignPictureRequest updatePicture(@PathVariable UUID sessionId,
+                                                         @RequestBody CampaignPictureRequest request,
+                                                         ParticipantPrincipal actor) {
         BoardEvent event = campaignPicture.update(actor, sessionId, request == null ? null : request.imageId());
         publisher.publish(sessionId, event);
         return new CampaignPictureRequest(event.settings().campaignImageId());
@@ -249,8 +252,9 @@ public class CampaignSettingsController {
      * (null: as the full sheet), and returns them as stored.
      */
     @PutMapping("/sessions/{sessionId}/sheet-layout")
-    public SheetLayoutRequest updateSheetLayout(@PathVariable UUID sessionId, @RequestBody SheetLayoutRequest request,
-                                                ParticipantPrincipal actor) {
+    public @NonNull SheetLayoutRequest updateSheetLayout(@PathVariable UUID sessionId,
+                                                         @RequestBody SheetLayoutRequest request,
+                                                         ParticipantPrincipal actor) {
         BoardEvent event = sheetLayouts.update(actor, sessionId,
                 request.layout(), request.panelLayout());
         publisher.publish(sessionId, event);

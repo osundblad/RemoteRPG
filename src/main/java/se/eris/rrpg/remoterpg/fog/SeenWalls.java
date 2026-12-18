@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.fog;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.nio.ByteBuffer;
@@ -28,7 +29,7 @@ public final class SeenWalls {
         this.pieces = pieces;
     }
 
-    public static SeenWalls none() {
+    public static @NonNull SeenWalls none() {
         return new SeenWalls(new HashMap<>());
     }
 
@@ -62,7 +63,7 @@ public final class SeenWalls {
     }
 
     /** The same pieces under new wall ids; walls missing from {@code ids} are forgotten. */
-    public SeenWalls renamed(Map<UUID, UUID> ids) {
+    public @NonNull SeenWalls renamed(Map<UUID, UUID> ids) {
         Map<UUID, BitSet> renamed = new HashMap<>();
         pieces.forEach((wall, bits) -> {
             UUID id = ids.get(wall);
@@ -93,7 +94,7 @@ public final class SeenWalls {
         return buffer.array();
     }
 
-    public static SeenWalls fromBytes(byte[] data) {
+    public static @NonNull SeenWalls fromBytes(byte[] data) {
         Map<UUID, BitSet> pieces = new HashMap<>();
         ByteBuffer buffer = ByteBuffer.wrap(data);
         while (buffer.remaining() >= 18) {

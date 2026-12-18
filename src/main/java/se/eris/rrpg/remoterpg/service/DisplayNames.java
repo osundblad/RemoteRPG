@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.text.Normalizer;
@@ -72,7 +73,7 @@ public final class DisplayNames {
      * Lower case, accents taken off, and digits, signs and Cyrillic and Greek letters that stand in for Latin letters
      * turned into those letters.
      */
-    static String plain(@Nullable String name) {
+    static @NonNull String plain(@Nullable String name) {
         String decomposed = Normalizer.normalize(name == null ? "" : name, Normalizer.Form.NFKD);
         String unaccented = MARKS.matcher(decomposed).replaceAll("").toLowerCase(Locale.ROOT);
         StringBuilder plain = new StringBuilder(unaccented.length());

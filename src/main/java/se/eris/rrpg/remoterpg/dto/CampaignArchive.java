@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.ClockKind;
 import se.eris.rrpg.remoterpg.domain.SquareScale;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
@@ -310,7 +311,7 @@ public record CampaignArchive(
             GridShape gridShape) {
 
         /** The map with these tokens, hidden, and without what the PCs have seen and done on it, or a fight. */
-        public MapEntry fresh(List<TokenEntry> tokens) {
+        public @NonNull MapEntry fresh(List<TokenEntry> tokens) {
             return new MapEntry(id, name, mapImageId, worldWidth, worldHeight, originX, originY, showGrid, imageScale,
                     imageOffsetX, imageOffsetY, gridOpacity, gridColor, fogEnabled, autoRecalculateFog, false, sortOrder,
                     createdAt, tokens, walls, strokes, notes, null, objects, backgroundColor, defaultVisionRadius,
@@ -337,7 +338,7 @@ public record CampaignArchive(
                              Light light, UUID id, Double size, Integer elevation) {
 
         /** The token in these states, without its character's sheet; an NPC hidden. */
-        public TokenEntry fresh(List<TokenStateEntry> states, boolean acted) {
+        public @NonNull TokenEntry fresh(List<TokenStateEntry> states, boolean acted) {
             return new TokenEntry(type, label, description, x, y, color, imageId, visionRadius, createdAt, false, null,
                     rotation, acted, states, darkSight, light, id, size, elevation);
         }

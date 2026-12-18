@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 
 import java.util.Arrays;
@@ -15,14 +16,14 @@ import java.util.UUID;
 public record FloorDto(UUID id, String name, double[] points, UUID imageId, double tileSquares, double rotation,
                        double offsetX, double offsetY, double softEdge, double opacity, int stackOrder) {
 
-    public static FloorDto from(MapFloor f) {
+    public static @NonNull FloorDto from(MapFloor f) {
         return new FloorDto(f.getId(), f.getName(), Points.parse(f.getPoints()), f.getImageId(),
                 f.getTileSquares(), f.getRotation(), f.getOffsetX(), f.getOffsetY(), f.getSoftEdge(), f.getOpacity(),
                 f.getStackOrder());
     }
 
     /** The corners as boxed numbers, for an archive. */
-    public List<Double> pointList() {
+    public @NonNull List<Double> pointList() {
         return Points.boxed(points);
     }
 
@@ -43,7 +44,7 @@ public record FloorDto(UUID id, String name, double[] points, UUID imageId, doub
     }
 
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         return "FloorDto[id=%s, name=%s, corners=%d]".formatted(id, name, points.length / 2);
     }
 }

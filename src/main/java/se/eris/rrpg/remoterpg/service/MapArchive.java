@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
@@ -118,7 +119,7 @@ class MapArchive {
     }
 
     /** The picture as an archive lists it. */
-    static ImageEntry imageEntry(ImageDto image) {
+    static @NonNull ImageEntry imageEntry(ImageDto image) {
         boolean floor = image.type() == ImageType.FLOOR;
         return new ImageEntry(image.id(), image.name(), image.folder(), floor ? ImageType.BACKGROUND : image.type(),
                 image.contentType(), "images/" + image.id() + extensionOf(image.contentType()), image.createdAt(),
@@ -136,7 +137,7 @@ class MapArchive {
     }
 
     /** Everything about the map, for an archive. */
-    MapEntry entry(GameMap map, Map<UUID, String> stateNames) {
+    @NonNull MapEntry entry(GameMap map, Map<UUID, String> stateNames) {
         UUID mapId = map.getId();
         return new MapEntry(
                 mapId,

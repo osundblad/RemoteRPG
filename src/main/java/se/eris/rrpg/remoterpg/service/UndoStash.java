@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -140,25 +141,25 @@ public class UndoStash {
     record Picture(UUID imageId, double scale, int offsetX, int offsetY, Board board) {
 
         /** The map's picture as it is now, with the board as it is now when the change will resize it. */
-        static Picture of(GameMap map, Board board) {
+        static @NonNull Picture of(GameMap map, Board board) {
             return new Picture(map.getMapImageId(), map.getImageScale(), map.getImageOffsetX(), map.getImageOffsetY(),
                     board);
         }
 
         /** The same with another picture: none, for one the campaign deleted, or the one a duplicate was merged into. */
-        Picture showing(UUID otherImageId) {
+        @NonNull Picture showing(UUID otherImageId) {
             return new Picture(otherImageId, scale, offsetX, offsetY, board);
         }
 
         /** The same, now that duplicates were merged: each picture in it is the one it was merged into, if any. */
-        Picture replacing(Map<UUID, UUID> replaced) {
+        @NonNull Picture replacing(Map<UUID, UUID> replaced) {
             Board merged = board == null || board.left() == null ? board
                     : board.leaving(board.left().showing(ImageReferences.replacing(replaced, board.left().imageId())));
             return new Picture(ImageReferences.replacing(replaced, imageId), scale, offsetX, offsetY, merged);
         }
 
         /** The same without the fog state kept with the board, which putting it back then starts over. */
-        Picture withoutFog() {
+        @NonNull Picture withoutFog() {
             return board == null || board.fog() == null ? this : new Picture(imageId, scale, offsetX, offsetY,
                     new Board(board.originX(), board.originY(), board.width(), board.height(), null, board.left()));
         }
@@ -177,12 +178,12 @@ public class UndoStash {
      */
     record Board(int originX, int originY, int width, int height, FogService.Bitmaps fog, Left left) {
 
-        static Board of(GameMap map, FogService.Bitmaps fog, Left left) {
+        static @NonNull Board of(GameMap map, FogService.Bitmaps fog, Left left) {
             return new Board(map.getOriginX(), map.getOriginY(), map.getWorldWidth(), map.getWorldHeight(), fog,
                     left);
         }
 
-        Board leaving(Left other) {
+        @NonNull Board leaving(Left other) {
             return new Board(originX, originY, width, height, fog, other);
         }
     }
@@ -204,7 +205,7 @@ public class UndoStash {
                     && map.getWorldWidth() == width && map.getWorldHeight() == height && shown.equals(shownNow);
         }
 
-        Left showing(UUID otherImageId) {
+        @NonNull Left showing(UUID otherImageId) {
             return new Left(otherImageId, width, height, shown);
         }
     }

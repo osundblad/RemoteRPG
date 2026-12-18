@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -82,13 +83,13 @@ public class CampaignStats {
     }
 
     @Transactional(readOnly = true)
-    public List<CampaignStatDto> list(UUID sessionId) {
+    public @NonNull List<CampaignStatDto> list(UUID sessionId) {
         return stats.findBySessionIdOrderBySortOrder(sessionId).stream().map(CampaignStatDto::from).toList();
     }
 
     /** GM: the stats with how many sheets have a value for each. */
     @Transactional(readOnly = true)
-    public CampaignStatsDto withCounts(ParticipantPrincipal actor, UUID sessionId) {
+    public @NonNull CampaignStatsDto withCounts(ParticipantPrincipal actor, UUID sessionId) {
         Authorization.requireGm(actor, sessionId);
         return new CampaignStatsDto(list(sessionId), sheets.countStatValues(sessionId));
     }

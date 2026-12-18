@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
 import se.eris.rrpg.remoterpg.generator.engine.table.TableEntryBase;
@@ -15,11 +16,11 @@ public class Expressions {
 
     private final List<String> expressions;
 
-    public static Expressions empty() {
+    public static @NonNull Expressions empty() {
         return new Expressions(List.of());
     }
 
-    public static Expressions from(String... expressions) {
+    public static @NonNull Expressions from(String... expressions) {
         return new Expressions(List.of(expressions));
     }
 

@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
 import lombok.Getter;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -27,7 +28,7 @@ public class VariableNotInContextException extends IllegalArgumentException {
     }
 
     /** This, as missing in the table; when a table is named already (one the table rolls), that one stays. */
-    public VariableNotInContextException in(String table) {
+    public @NonNull VariableNotInContextException in(String table) {
         return this.table != null ? this : new VariableNotInContextException(variable, table, this);
     }
 }

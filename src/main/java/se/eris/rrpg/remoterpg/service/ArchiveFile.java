@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
@@ -105,7 +106,8 @@ final class ArchiveFile implements AutoCloseable {
         }
     }
 
-    private static ArchiveFile open(Path file, Zips.Limits limits, String what, String mainFile, String mainFile5) {
+    private static @NonNull ArchiveFile open(Path file, Zips.Limits limits, String what, String mainFile,
+                                             String mainFile5) {
         ZipFile zip;
         try {
             zip = new ZipFile(file.toFile(), StandardCharsets.UTF_8);

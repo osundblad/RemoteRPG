@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,12 +44,12 @@ public class AppBuild {
     }
 
     /** The build that runs; empty when the jar has no build info (started from an IDE that leaves Maven out). */
-    public Optional<AppVersion> version() {
+    public @NonNull Optional<AppVersion> version() {
         return Optional.ofNullable(version);
     }
 
     /** The build that runs, as the log tells it. */
-    String describe() {
+    @NonNull String describe() {
         if (version == null) {
             return "no build info";
         }

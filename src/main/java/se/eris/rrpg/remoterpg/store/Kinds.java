@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.CampaignCreature;
 import se.eris.rrpg.remoterpg.domain.CampaignGear;
@@ -611,11 +612,11 @@ public final class Kinds {
         return bytes == null ? null : bytes.clone();
     }
 
-    private static <T, R> List<R> map(@Nullable List<T> list, Function<T, R> mapping) {
+    private static <T, R> @NonNull List<R> map(@Nullable List<T> list, Function<T, R> mapping) {
         return list == null ? List.of() : list.stream().map(mapping).toList();
     }
 
-    private static <T> List<T> sorted(List<T> list, java.util.function.ToIntFunction<T> order) {
+    private static <T> @NonNull List<T> sorted(List<T> list, java.util.function.ToIntFunction<T> order) {
         return list.stream().sorted(java.util.Comparator.comparingInt(order)).toList();
     }
 
@@ -623,7 +624,7 @@ public final class Kinds {
         R apply(T item, int index);
     }
 
-    private static <T, R> List<R> indexed(@Nullable List<T> list, Indexed<T, R> mapping) {
+    private static <T, R> @NonNull List<R> indexed(@Nullable List<T> list, Indexed<T, R> mapping) {
         return list == null ? List.of()
                 : IntStream.range(0, list.size()).mapToObj(i -> mapping.apply(list.get(i), i)).toList();
     }

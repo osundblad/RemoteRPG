@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import se.eris.rrpg.remoterpg.domain.GameSession;
@@ -103,14 +104,14 @@ public class SessionSchedule {
     }
 
     /** The member's campaign's sessions, as they see them. */
-    public ScheduleDto of(Memberships.Member member) {
+    public @NonNull ScheduleDto of(Memberships.Member member) {
         Instant now = now();
         return scheduleOf(member, sessionsOf(List.of(member.sessionId()), now).getOrDefault(member.sessionId(),
                 List.of()), now);
     }
 
     /** The sessions of each of the members' campaigns, as each sees them: for the home page. */
-    public List<LoginScheduleDto> ofAll(List<Memberships.Member> members) {
+    public @NonNull List<LoginScheduleDto> ofAll(List<Memberships.Member> members) {
         Instant now = now();
         Map<UUID, List<PlannedSession>> byCampaign = sessionsOf(
                 members.stream().map(Memberships.Member::sessionId).distinct().toList(), now);
@@ -200,7 +201,7 @@ public class SessionSchedule {
     }
 
     /** One planned session as a calendar file, named by the campaign and its day in the campaign's clock. */
-    public Download download(Memberships.Member member, UUID plannedId) {
+    public @NonNull Download download(Memberships.Member member, UUID plannedId) {
         PlannedSession session = planned.findById(plannedId)
                 .filter(found -> found.getSessionId().equals(member.sessionId()))
                 .orElseThrow(() -> notFound(NOT_PLANNED));
@@ -217,7 +218,7 @@ public class SessionSchedule {
     private record Plan(Instant start, int minutes, String zone, String note) {
     }
 
-    private Plan checked(PlanSessionRequest request, Instant now) {
+    private @NonNull Plan checked(PlanSessionRequest request, Instant now) {
         if (request.minutes() < MIN_MINUTES || request.minutes() > MAX_MINUTES) {
             throw badRequest("A session lasts from half an hour to 12 hours");
         }
@@ -273,7 +274,7 @@ public class SessionSchedule {
                 .collect(Collectors.groupingBy(PlannedSession::getSessionId, LinkedHashMap::new, Collectors.toList()));
     }
 
-    private ScheduleDto scheduleOf(Memberships.Member member, List<PlannedSession> all, Instant now) {
+    private @NonNull ScheduleDto scheduleOf(Memberships.Member member, List<PlannedSession> all, Instant now) {
         List<PlannedSession> shown = all.stream()
                 .filter(session -> session.cancelled() ? session.getStartsAt().isAfter(now)
                         : session.endsAt().isAfter(now))
@@ -337,7 +338,7 @@ public class SessionSchedule {
         }
     }
 
-    private Instant now() {
+    private @NonNull Instant now() {
         return clock.instant().truncatedTo(ChronoUnit.MICROS);
     }
 }

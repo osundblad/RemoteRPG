@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.domain;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -23,7 +25,7 @@ public final class Hexes {
     /** From one row of pointy-top hexes to the next (between columns, for flat-top ones). */
     public static final double ROW = 1.5 * RADIUS;
 
-    /** How much shorter than its circle's radius a hex's middle must be from a token's centre to be under it. */
+    /** How much shorter than its circle's radius a hex's middle must be from a token's center to be under it. */
     private static final double FOOTPRINT_SLACK = 0.5;
 
     private Hexes() {
@@ -40,14 +42,14 @@ public final class Hexes {
         }
 
         /** The six hexes around it. */
-        public List<Hex> neighbours() {
+        public @NonNull List<Hex> neighbours() {
             return List.of(new Hex(q + 1, r), new Hex(q - 1, r), new Hex(q, r + 1), new Hex(q, r - 1),
                     new Hex(q + 1, r - 1), new Hex(q - 1, r + 1));
         }
     }
 
     /** The hex the point (x, y) lies in. */
-    public static Hex at(GridShape shape, double x, double y) {
+    public static @NonNull Hex at(GridShape shape, double x, double y) {
         boolean flat = shape == GridShape.HEX_FLAT;
         double px = flat ? y : x;
         double py = flat ? x : y;
@@ -57,7 +59,7 @@ public final class Hexes {
     }
 
     /** The middle of a hex. */
-    public static BoardPoint centre(GridShape shape, Hex hex) {
+    public static @NonNull BoardPoint centre(GridShape shape, Hex hex) {
         return pointy(shape, WIDTH / 2 + WIDTH * (hex.q() + hex.r() / 2.0), RADIUS + ROW * hex.r());
     }
 
@@ -72,7 +74,7 @@ public final class Hexes {
     }
 
     /**
-     * The middles of a hex's six sides, halfway to the hexes around it; like the corners, put on their lattice (whole
+     * The middles of a hex's six sides, halfway to the surrounding hexes; like the corners, put on their lattice (whole
      * quarters of a hex's width and of its radius), so the two hexes of a side give the same point.
      */
     public static List<BoardPoint> sideMiddles(GridShape shape, Hex hex) {
@@ -163,12 +165,13 @@ public final class Hexes {
     }
 
     /** A point worked out for pointy-top hexes, mirrored for flat-top ones. */
-    private static BoardPoint pointy(GridShape shape, double x, double y) {
+    private static @NonNull BoardPoint pointy(GridShape shape, double x, double y) {
+        //noinspection SuspiciousNameCombination
         return shape == GridShape.HEX_FLAT ? new BoardPoint(y, x) : new BoardPoint(x, y);
     }
 
     /** The hex fractional axial coordinates lie in, the one whose middle is nearest (rounded as cube coordinates). */
-    private static Hex round(double q, double r) {
+    private static @NonNull Hex round(double q, double r) {
         double s = -q - r;
         long rq = Math.round(q);
         long rr = Math.round(r);

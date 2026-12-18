@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Collection;
@@ -40,7 +41,7 @@ public final class CampaignRows {
     }
 
     /** A campaign with nothing in it yet: one being made. */
-    public static CampaignRows empty(UUID campaignId) {
+    public static @NonNull CampaignRows empty(UUID campaignId) {
         return new CampaignRows(campaignId, 0, Map.of(), Map.of());
     }
 
@@ -115,7 +116,7 @@ public final class CampaignRows {
      * This state with changes: by kind, the new rows of each thing by id, or null for a thing that goes. A thing that
      * moves to another group (a token to another map) goes from its old one.
      */
-    public CampaignRows with(Map<Kind<?>, Map<UUID, Stored>> changes) {
+    public @NonNull CampaignRows with(Map<Kind<?>, Map<UUID, Stored>> changes) {
         if (changes.values().stream().allMatch(Map::isEmpty)) {
             return this;
         }
@@ -174,7 +175,7 @@ public final class CampaignRows {
     }
 
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         return "CampaignRows[" + campaignId + " v" + version + "]";
     }
 }

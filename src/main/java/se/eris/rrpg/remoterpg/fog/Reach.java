@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.fog;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.Arrays;
 
 /**
@@ -22,7 +24,7 @@ public final class Reach {
      * direction {@value #BEYOND} cells beyond the last cell of {@code known} within {@code radius}; empty when none is known at all. Its
      * edges stay where they were, so it never reaches past them.
      */
-    public static double[] cut(double[] polygon, double ox, double oy, double radius, FogGrid known) {
+    public static double @NonNull [] cut(double[] polygon, double ox, double oy, double radius, FogGrid known) {
         int corners = polygon.length / 2;
         double[] points = new double[2 * corners + 2 * ((int) Math.ceil(2 * Math.PI / STEP) + corners)];
         int n = 0;

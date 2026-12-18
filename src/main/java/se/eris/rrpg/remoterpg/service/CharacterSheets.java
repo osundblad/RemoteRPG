@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -120,7 +121,7 @@ public class CharacterSheets {
 
     /** The sheets the viewer may see: the GM every sheet in the campaign, a player those of the PCs they control. */
     @Transactional(readOnly = true)
-    public List<CharacterSheetDto> visible(ParticipantPrincipal actor, UUID sessionId) {
+    public @NonNull List<CharacterSheetDto> visible(ParticipantPrincipal actor, UUID sessionId) {
         Authorization.requireMember(actor, sessionId);
         Map<UUID, List<UUID>> byCharacter = new HashMap<>();
         Set<UUID> allowed = new HashSet<>();
@@ -241,7 +242,7 @@ public class CharacterSheets {
                                String resource) {
 
         /** What the line says, from how much there was before to how much there is after. */
-        public String text(int before, int after) {
+        public @NonNull String text(int before, int after) {
             return "%s · %s %d → %d".formatted(token, resource, before, after);
         }
     }
@@ -252,8 +253,8 @@ public class CharacterSheets {
      * {@link Resource#MOST}, and so does the change that takes back the caller's earlier one. A PC without a sheet
      * gets one.
      */
-    public ResourceSet setResource(ParticipantPrincipal actor, UUID sessionId, UUID tokenId,
-                                   SetResourceRequest request) {
+    public @NonNull ResourceSet setResource(ParticipantPrincipal actor, UUID sessionId, UUID tokenId,
+                                            SetResourceRequest request) {
         Token token = accessible(actor, sessionId, tokenId);
         if (request == null || request.resourceId() == null) {
             throw Errors.badRequest("The resource is required");
@@ -492,7 +493,7 @@ public class CharacterSheets {
      * limit: the tokens of characters with a sheet get their wounds and weapons with their sheet's change, and only
      * the others have theirs put on again (none, as they have no sheet).
      */
-    public Refreshed refreshSheetsAndWounds(UUID sessionId) {
+    public @NonNull Refreshed refreshSheetsAndWounds(UUID sessionId) {
         SheetCampaign campaign = campaigns.load(sessionId);
         List<CharacterSheet> all = sheets.findBySessionId(sessionId);
         List<Change> changes = refreshSheets(campaign, all);
@@ -660,7 +661,7 @@ public class CharacterSheets {
     }
 
     /** The sheet of the token's character; 400 when it has none. */
-    private CharacterSheet sheetOf(UUID sessionId, Token token) {
+    private @NonNull CharacterSheet sheetOf(UUID sessionId, Token token) {
         return sheets.findIn(sessionId, token.getCharacterId())
                 .orElseThrow(() -> Errors.badRequest("The character has no sheet"));
     }

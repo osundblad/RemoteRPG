@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.jspecify.annotations.NonNull;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -107,8 +108,8 @@ public class ScheduleController {
 
     /** One planned session as a calendar file to download. */
     @GetMapping("/api/me/logins/{participantId}/schedule/sessions/{plannedId}/calendar")
-    public ResponseEntity<String> download(@PathVariable UUID participantId, @PathVariable UUID plannedId,
-                                           HttpServletRequest request) {
+    public @NonNull ResponseEntity<String> download(@PathVariable UUID participantId, @PathVariable UUID plannedId,
+                                                    HttpServletRequest request) {
         SessionSchedule.Download file = schedule.download(member(participantId, request), plannedId);
         return ResponseEntity.ok()
                 .contentType(CALENDAR)
@@ -149,9 +150,9 @@ public class ScheduleController {
 
     /** A calendar feed, for the calendars subscribed to it: no login, its secret in {@code key}. */
     @GetMapping(CalendarFeeds.PATH)
-    public ResponseEntity<String> calendar(@RequestParam(required = false) String key,
-                                           @RequestHeader(value = HttpHeaders.USER_AGENT, required = false)
-                                           String userAgent) {
+    public @NonNull ResponseEntity<String> calendar(@RequestParam(required = false) String key,
+                                                    @RequestHeader(value = HttpHeaders.USER_AGENT, required = false)
+                                                    String userAgent) {
         return ResponseEntity.ok()
                 .contentType(CALENDAR)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"remoterpg.ics\"")
@@ -164,7 +165,7 @@ public class ScheduleController {
     }
 
     /** The signed-in user, as they were when the request was let in. */
-    private AppUser signedIn(HttpServletRequest request) {
+    private @NonNull AppUser signedIn(HttpServletRequest request) {
         return users.currentUser(request)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in first"));
     }

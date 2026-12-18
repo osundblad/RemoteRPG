@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.fog.Segment;
 
@@ -122,7 +123,7 @@ final class StrokePieces {
     }
 
     /** The stretch of the segment beside the step, at most reach from it on either side, or null. */
-    private static double[] insideRectangle(Segment s, double[] band, double reach) {
+    private static double @NonNull [] insideRectangle(Segment s, double[] band, double reach) {
         double length = Math.hypot(band[2] - band[0], band[3] - band[1]);
         double ux = (band[2] - band[0]) / length;
         double uy = (band[3] - band[1]) / length;
@@ -177,7 +178,7 @@ final class StrokePieces {
     /** The box around some points. */
     private record Box(double minX, double minY, double maxX, double maxY) {
 
-        static Box of(double[] points, int from, int to) {
+        static @NonNull Box of(double[] points, int from, int to) {
             double minX = Double.POSITIVE_INFINITY;
             double minY = Double.POSITIVE_INFINITY;
             double maxX = Double.NEGATIVE_INFINITY;

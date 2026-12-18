@@ -1,10 +1,12 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.List;
 
 public record RollResult(String string, Attributes attributes) {
 
-    public static RollResult of(String string) {
+    public static @NonNull RollResult of(String string) {
         return new RollResult(string, Attributes.empty());
     }
 
@@ -12,7 +14,7 @@ public record RollResult(String string, Attributes attributes) {
         return attributes.get(attribute);
     }
 
-    public RollResult merge(Attributes attributes) {
+    public @NonNull RollResult merge(Attributes attributes) {
         return new RollResult(string, this.attributes.merge(attributes));
     }
 }

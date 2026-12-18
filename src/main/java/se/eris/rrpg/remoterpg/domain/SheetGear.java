@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import org.jspecify.annotations.NonNull;
 
 import java.util.UUID;
 
@@ -28,15 +29,15 @@ public record SheetGear(UUID id, String name, boolean active, GearEffects effect
         return weapon != null;
     }
 
-    public SheetGear withActive(boolean active) {
+    public @NonNull SheetGear withActive(boolean active) {
         return new SheetGear(id, name, active, effects, weapon);
     }
 
-    public SheetGear withEffects(GearEffects effects) {
+    public @NonNull SheetGear withEffects(GearEffects effects) {
         return new SheetGear(id, name, active, effects, weapon);
     }
 
-    public SheetGear withWeapon(WeaponStats weapon) {
+    public @NonNull SheetGear withWeapon(WeaponStats weapon) {
         return new SheetGear(id, name, active, effects, weapon);
     }
 }

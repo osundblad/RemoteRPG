@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.dice.DiceNotation;
 import se.eris.rrpg.remoterpg.domain.TestRules;
@@ -46,9 +47,9 @@ final class SheetTests {
      *
      * @throws IllegalArgumentException when a formula cannot be worked out, or does not give a number
      */
-    static DiceNotation.RolledRoll roll(TestRules rules, boolean stat, int value,
-                                        TestRules.@Nullable Difficulty difficulty, int mod, VariableContext variables,
-                                        IntUnaryOperator random) {
+    static DiceNotation.@NonNull RolledRoll roll(TestRules rules, boolean stat, int value,
+                                                 TestRules.@Nullable Difficulty difficulty, int mod,
+                                                 VariableContext variables, IntUnaryOperator random) {
         VariableContext withValue = variables.child();
         withValue.put("value", (double) value);
         withValue.put("mod", (double) mod);
@@ -113,8 +114,8 @@ final class SheetTests {
     }
 
     /** Rolls {@code check} against its target as the test is judged, shown in the dice log labelled {@code label}. */
-    private static Checked check(TestRules rules, String label, TestRules.Check check, VariableContext variables,
-                                 IntUnaryOperator random) {
+    private static @NonNull Checked check(TestRules rules, String label, TestRules.Check check,
+                                          VariableContext variables, IntUnaryOperator random) {
         SheetFormulas.Dice dice = new SheetFormulas.Dice(random);
         String what = label.isEmpty() ? "The confirmation" : label;
         int total = whole(what, DiceExpression.evaluate(check.roll(), dice, variables.child()));

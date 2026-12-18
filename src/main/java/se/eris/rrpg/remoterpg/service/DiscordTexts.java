@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.DiscordOptions;
 
@@ -30,7 +31,7 @@ final class DiscordTexts {
     }
 
     /** The text as it is, on one line, with Discord's Markdown characters escaped. */
-    static String plain(@Nullable String text) {
+    static @NonNull String plain(@Nullable String text) {
         String line = LINE_BREAKS.matcher(text == null ? "" : text).replaceAll(" ").strip();
         return MARKDOWN.matcher(line).replaceAll("\\\\$1");
     }
@@ -49,12 +50,12 @@ final class DiscordTexts {
     }
 
     /** A mention of a Discord user. */
-    static String mention(String discordId) {
+    static @NonNull String mention(String discordId) {
         return "<@" + discordId + ">";
     }
 
     /** The test message: what the campaign posts, as its options say. */
-    static String test(String campaign, DiscordOptions options) {
+    static @NonNull String test(String campaign, DiscordOptions options) {
         List<String> when = new ArrayList<>();
         when.add("when the GM announces a session");
         when.add("when the GM plans, moves or cancels a session");
@@ -76,7 +77,7 @@ final class DiscordTexts {
     }
 
     /** The session is starting, mentioning the players who are not on the board yet. */
-    static String sessionStarts(String campaign, @Nullable String gameUrl, List<String> mentionIds) {
+    static @NonNull String sessionStarts(String campaign, @Nullable String gameUrl, List<String> mentionIds) {
         StringBuilder text = new StringBuilder("🎲 **").append(plain(campaign)).append("** is starting.");
         if (gameUrl != null) {
             text.append(" Open the game: ").append(gameUrl);
@@ -86,7 +87,7 @@ final class DiscordTexts {
     }
 
     /** A handout the GM opened for all the players. */
-    static String handout(String title, @Nullable String gameUrl) {
+    static @NonNull String handout(String title, @Nullable String gameUrl) {
         return "📜 New handout: **" + plain(title) + "**."
                 + (gameUrl == null ? "" : " Read it in the game: " + gameUrl);
     }
@@ -116,7 +117,7 @@ final class DiscordTexts {
     }
 
     /** It is the PC's (or PCs') turn, in the round, and its players are away from the board. */
-    static String turn(List<String> pcs, int round, List<Player> players, @Nullable String gameUrl) {
+    static @NonNull String turn(List<String> pcs, int round, List<Player> players, @Nullable String gameUrl) {
         String names = listed(pcs.stream().map(pc -> "**" + plain(pc) + "**").toList());
         String who = String.join(", ", players.stream()
                 .map(p -> plain(p.name()) + (p.discordId() == null ? "" : " " + mention(p.discordId())))
@@ -126,35 +127,35 @@ final class DiscordTexts {
     }
 
     /** A session planned, with the GM's note. */
-    static String sessionPlanned(Instant start, String note, String gameUrl) {
+    static @NonNull String sessionPlanned(Instant start, String note, String gameUrl) {
         return "📅 Next session: **" + time(start, 'F') + "** (" + time(start, 'R') + ")." + note(note)
                 + open(gameUrl);
     }
 
     /** A session moved to another time. */
-    static String sessionMoved(Instant from, Instant to, String note, String gameUrl) {
+    static @NonNull String sessionMoved(Instant from, Instant to, String note, String gameUrl) {
         return "📅 Session moved: now **" + time(to, 'F') + "** (" + time(to, 'R') + "), not " + time(from, 'f') + "."
                 + note(note) + open(gameUrl);
     }
 
     /** A session cancelled, with the next one planned; null when there is none. */
-    static String sessionCancelled(Instant start, @Nullable Instant next) {
+    static @NonNull String sessionCancelled(Instant start, @Nullable Instant next) {
         return "📅 The session of " + time(start, 'F') + " is cancelled."
                 + (next == null ? " No new date yet." : " Next session: **" + time(next, 'F') + "**.");
     }
 
     /** A player can't make a session. */
-    static String cantMakeIt(String player, Instant start) {
+    static @NonNull String cantMakeIt(String player, Instant start) {
         return "📅 **" + plain(player) + "** can't make it on " + time(start, 'F') + ".";
     }
 
     /** A player who said they couldn't make a session can after all. */
-    static String canMakeIt(String player, Instant start) {
+    static @NonNull String canMakeIt(String player, Instant start) {
         return "📅 **" + plain(player) + "** can make it on " + time(start, 'F') + " after all.";
     }
 
     /** A session is coming: named by its campaign, as a channel may have more than one. */
-    static String reminder(String campaign, Instant start, String gameUrl) {
+    static @NonNull String reminder(String campaign, Instant start, String gameUrl) {
         return "⏰ **" + plain(campaign) + "** starts " + time(start, 'R') + ", at " + time(start, 't') + "."
                 + open(gameUrl);
     }
@@ -163,12 +164,12 @@ final class DiscordTexts {
      * A time as Discord shows it to each reader, in their own time zone: in a style, F the day and time in full, f
      * shorter, t the time alone, R how long until (or since).
      */
-    static String time(Instant at, char style) {
+    static @NonNull String time(Instant at, char style) {
         return "<t:" + at.getEpochSecond() + ":" + style + ">";
     }
 
     /** The GM's note as a sentence after the rest; nothing for none. */
-    private static String note(String note) {
+    private static @NonNull String note(String note) {
         String text = plain(note);
         if (text.isEmpty()) {
             return "";
@@ -177,12 +178,12 @@ final class DiscordTexts {
     }
 
     /** The link to the game after the rest; nothing when the server's address is not known. */
-    private static String open(@Nullable String gameUrl) {
+    private static @NonNull String open(@Nullable String gameUrl) {
         return gameUrl == null ? "" : " Open the game: " + gameUrl;
     }
 
     /** The parts as a sentence lists them: "a", "a and b", "a, b and c". */
-    static String listed(List<String> parts) {
+    static @NonNull String listed(List<String> parts) {
         if (parts.size() <= 1) {
             return String.join("", parts);
         }

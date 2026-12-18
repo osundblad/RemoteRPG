@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -276,7 +277,7 @@ public class WallCommands {
     }
 
     /** The walls listed, each once, at least one and at most {@code MAX_WALLS_PER_COMMAND}; all on the map. */
-    private List<Wall> listedWalls(UUID mapId, List<UUID> ids) {
+    private @NonNull List<Wall> listedWalls(UUID mapId, List<UUID> ids) {
         if (ids == null || ids.isEmpty()) {
             throw Errors.badRequest("Walls are required");
         }
@@ -387,7 +388,7 @@ public class WallCommands {
         }
     }
 
-    private static List<double[]> spansOf(EraseWallPartsCommand.Part part) {
+    private static @NonNull List<double[]> spansOf(EraseWallPartsCommand.Part part) {
         return part.spans().stream().map(span -> new double[]{span.from(), span.to()}).toList();
     }
 

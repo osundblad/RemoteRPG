@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallCap;
 import se.eris.rrpg.remoterpg.domain.WallKind;
@@ -38,7 +39,7 @@ public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallK
         this(id, x1, y1, x2, y2, kind, doorOpen, revealed, color, WallThickness.THIN, WallCap.ROUND);
     }
 
-    public static WallDto from(Wall w) {
+    public static @NonNull WallDto from(Wall w) {
         return new WallDto(w.getId(), w.getX1(), w.getY1(), w.getX2(), w.getY2(), w.getKind(), w.isDoorOpen(),
                 w.isRevealed(), w.getColor(), w.getThickness(), w.getCap());
     }
@@ -47,7 +48,7 @@ public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallK
      * The same segment as a closed plain wall, giving away nothing about what it really is. It keeps its color,
      * thickness and ends: the GM draws a secret door like the wall around it to hide it.
      */
-    public WallDto asPlainWall() {
+    public @NonNull WallDto asPlainWall() {
         return new WallDto(id, x1, y1, x2, y2, WallKind.WALL, false, false, color, thickness, cap);
     }
 
@@ -57,7 +58,7 @@ public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallK
      * the wall nor the hatching along it tells it from the rest of that wall, whatever it was drawn in. Its own look
      * when it lies in no wall.
      */
-    public WallDto asPlainWallAmong(Collection<WallDto> walls) {
+    public @NonNull WallDto asPlainWallAmong(Collection<WallDto> walls) {
         WallDto look = walls.stream()
                 .filter(w -> w.kind() == WallKind.WALL && !w.id().equals(id) && inLineWith(w))
                 .findFirst().orElse(this);
@@ -83,7 +84,7 @@ public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallK
     }
 
     /** The part of this wall from {@code from} to {@code to} along it (0 at its first end, 1 at its second). */
-    public WallDto between(double from, double to) {
+    public @NonNull WallDto between(double from, double to) {
         if (from <= 0 && to >= 1) {
             return this;
         }
@@ -104,7 +105,7 @@ public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallK
     }
 
     /** The wall as a line for the fog's calculation. */
-    public Segment segment() {
+    public @NonNull Segment segment() {
         return new Segment(x1, y1, x2, y2);
     }
 

@@ -128,7 +128,7 @@ public class UserAccess {
      * each request the tab's campaign login, so the sign-in is read from the session, not from the request's
      * authentication.
      */
-    public static Optional<OAuth2AuthenticationToken> signIn(HttpServletRequest request) {
+    public static @NonNull Optional<OAuth2AuthenticationToken> signIn(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
         if (session == null) {
             return Optional.empty();
@@ -292,7 +292,7 @@ public class UserAccess {
      * given as the participant's id and what the login was kept with; their participants as committed, which are not
      * read into memory for this.
      */
-    public Set<UUID> working(Map<UUID, KeptWith> logins) {
+    public @NonNull Set<UUID> working(Map<UUID, KeptWith> logins) {
         Map<UUID, Participant> found = participants.findCommitted(logins.keySet());
         Map<UUID, Integer> timesBlocked = users.timesBlocked(found.values().stream().map(Participant::getUserId)
                 .filter(Objects::nonNull).collect(Collectors.toSet()));

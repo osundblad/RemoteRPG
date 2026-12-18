@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -66,7 +67,7 @@ public class CampaignCreatures {
 
     /** The campaign's creatures, by name, for a campaign file. */
     @Transactional(readOnly = true)
-    public List<CreatureDto> list(UUID sessionId) {
+    public @NonNull List<CreatureDto> list(UUID sessionId) {
         return creatures.findBySessionId(sessionId).stream().map(CreatureDto::from).toList();
     }
 
@@ -78,7 +79,7 @@ public class CampaignCreatures {
      * {@link HitLocations#addTables}), in the same transaction: an invalid one refuses the whole save, as does an
      * invalid creature the tables.
      */
-    public Saved update(ParticipantPrincipal actor, UUID sessionId, UpdateCreaturesRequest request) {
+    public @NonNull Saved update(ParticipantPrincipal actor, UUID sessionId, UpdateCreaturesRequest request) {
         Authorization.requireGm(actor, sessionId);
         if (request == null) {
             throw Errors.badRequest("The changes are required");

@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.generator;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -44,7 +46,7 @@ public final class FormLabels {
      * The form without its labels: for a {@code yaml} form its first top-level {@code labels} entry, for another its
      * front matter when that holds only the entry (so a text that begins with a {@code ---} rule keeps it).
      */
-    public static Stripped strip(String form, boolean yaml) {
+    public static @NonNull Stripped strip(String form, boolean yaml) {
         List<Line> lines = lines(form);
         if (yaml) {
             for (int i = 0; i < lines.size(); i++) {
@@ -70,7 +72,7 @@ public final class FormLabels {
         return new Stripped(form.substring(0, bom) + stripped.text(), stripped.from(), stripped.removed());
     }
 
-    private static Stripped none(String form) {
+    private static @NonNull Stripped none(String form) {
         return new Stripped(form, Integer.MAX_VALUE, 0);
     }
 
@@ -104,7 +106,7 @@ public final class FormLabels {
     }
 
     /** The text without the lines {@code from} to {@code to} (not included), counted from 0. */
-    private static Stripped without(String form, List<Line> lines, int from, int to) {
+    private static @NonNull Stripped without(String form, List<Line> lines, int from, int to) {
         int start = lines.get(from).start();
         int end = to < lines.size() ? lines.get(to).start() : form.length();
         return new Stripped(form.substring(0, start) + form.substring(end), from + 1, to - from);

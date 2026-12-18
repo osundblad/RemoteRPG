@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.dto;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.Distances;
 import se.eris.rrpg.remoterpg.domain.GameTime;
@@ -73,7 +74,7 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
     }
 
     /** The settings as the players get them: the in-game time without what it is now while they may not see it. */
-    public SessionSettings forPlayers() {
+    public @NonNull SessionSettings forPlayers() {
         GameTime shown = time.forPlayers();
         return shown == time ? this : new SessionSettings(playersMoveAnyPc, playersAddTokens, playersDraw,
                 doorThickness, tokenSnap, initiative, mediumWallThickness, thickWallThickness, campaignImageId, tests,
@@ -86,20 +87,20 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
      * rejected for a missing value.
      */
     @JsonCreator
-    public static SessionSettings of(@JsonProperty("playersMoveAnyPc") boolean playersMoveAnyPc,
-                                     @JsonProperty("playersAddTokens") boolean playersAddTokens,
-                                     @JsonProperty("playersDraw") boolean playersDraw,
-                                     @JsonProperty("doorThickness") Integer doorThickness,
-                                     @JsonProperty("tokenSnap") TokenSnap tokenSnap,
-                                     @JsonProperty("initiative") InitiativeRules initiative,
-                                     @JsonProperty("mediumWallThickness") Integer mediumWallThickness,
-                                     @JsonProperty("thickWallThickness") Integer thickWallThickness,
-                                     @JsonProperty("campaignImageId") UUID campaignImageId,
-                                     @JsonProperty("tests") TestRules tests,
-                                     @JsonProperty("distances") Distances distances,
-                                     @JsonProperty("safetyCard") Boolean safetyCard,
-                                     @JsonProperty("time") GameTime time,
-                                     @JsonProperty("playersFrozen") Boolean playersFrozen) {
+    public static @NonNull SessionSettings of(@JsonProperty("playersMoveAnyPc") boolean playersMoveAnyPc,
+                                              @JsonProperty("playersAddTokens") boolean playersAddTokens,
+                                              @JsonProperty("playersDraw") boolean playersDraw,
+                                              @JsonProperty("doorThickness") Integer doorThickness,
+                                              @JsonProperty("tokenSnap") TokenSnap tokenSnap,
+                                              @JsonProperty("initiative") InitiativeRules initiative,
+                                              @JsonProperty("mediumWallThickness") Integer mediumWallThickness,
+                                              @JsonProperty("thickWallThickness") Integer thickWallThickness,
+                                              @JsonProperty("campaignImageId") UUID campaignImageId,
+                                              @JsonProperty("tests") TestRules tests,
+                                              @JsonProperty("distances") Distances distances,
+                                              @JsonProperty("safetyCard") Boolean safetyCard,
+                                              @JsonProperty("time") GameTime time,
+                                              @JsonProperty("playersFrozen") Boolean playersFrozen) {
         return new SessionSettings(playersMoveAnyPc, playersAddTokens, playersDraw,
                 doorThickness == null ? DEFAULT_DOOR_THICKNESS : doorThickness, tokenSnap, initiative,
                 mediumWallThickness == null ? 0 : mediumWallThickness,

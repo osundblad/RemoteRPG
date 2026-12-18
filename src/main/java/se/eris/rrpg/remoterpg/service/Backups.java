@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,11 +57,11 @@ public class Backups {
         return status(state());
     }
 
-    private BackupState state() {
+    private @NonNull BackupState state() {
         return states.findById(BackupState.ID).orElseThrow(() -> new IllegalStateException("No backup_state row"));
     }
 
-    private BackupStatus status(BackupState state) {
+    private @NonNull BackupStatus status(BackupState state) {
         Instant now = clock.instant();
         boolean running = state.getSeenAt() != null && state.getSeenAt().isAfter(now.minus(RUNNING_WITHIN));
         boolean requested = state.getRequestedAt() != null

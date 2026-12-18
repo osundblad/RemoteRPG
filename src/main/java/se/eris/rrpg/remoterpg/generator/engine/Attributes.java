@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -21,15 +22,15 @@ public record Attributes(Map<String, List<String>> attributes) {
         attributes = Collections.unmodifiableMap(copy);
     }
 
-    public static Attributes empty() {
+    public static @NonNull Attributes empty() {
         return EMPTY;
     }
 
-    public static Attributes from(String key, String... values) {
+    public static @NonNull Attributes from(String key, String... values) {
         return new Attributes(Map.of(key, List.of(values)));
     }
 
-    public static Attributes from(@Nullable Map<String, List<String>> attributes) {
+    public static @NonNull Attributes from(@Nullable Map<String, List<String>> attributes) {
         return attributes == null ? empty() : new Attributes(attributes);
     }
 
@@ -38,7 +39,7 @@ public record Attributes(Map<String, List<String>> attributes) {
      * each key's values in the order of the attributes they come from), copying each value once rather than at every
      * step: a result of thousands of rolls would otherwise copy what the earlier ones collected thousands of times.
      */
-    public static Attributes merged(List<Attributes> all) {
+    public static @NonNull Attributes merged(List<Attributes> all) {
         Map<String, List<String>> merged = new LinkedHashMap<>();
         for (Attributes attributes : all) {
             attributes.attributes.forEach((key, values) ->
@@ -69,7 +70,7 @@ public record Attributes(Map<String, List<String>> attributes) {
     }
 
     /** Every value replaced by {@code mapper(value)}. */
-    public Attributes mapValues(UnaryOperator<String> mapper) {
+    public @NonNull Attributes mapValues(UnaryOperator<String> mapper) {
         if (isEmpty()) {
             return this;
         }

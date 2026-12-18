@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.config;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.security.oauth2.client.autoconfigure.OAuth2ClientProperties;
@@ -78,8 +79,8 @@ class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, RrpgAuthProperties auth, SessionLogin logins,
-                                            UserAccess userAccess, SignIns signIns, SignInClients clients) {
+    @NonNull SecurityFilterChain securityFilterChain(HttpSecurity http, RrpgAuthProperties auth, SessionLogin logins,
+                                                     UserAccess userAccess, SignIns signIns, SignInClients clients) {
         boolean gateHosting = auth.requireSignIn();
         // Google's and Discord's clients; Telegram signs in without one (see AuthController)
         boolean oauth2Clients = clients.any();

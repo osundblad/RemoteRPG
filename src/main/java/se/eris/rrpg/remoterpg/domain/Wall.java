@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.domain;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.fog.Segment;
 
@@ -73,6 +74,7 @@ public class Wall {
     }
 
     /** Something that can be opened and closed: a door, a window, or a secret door that has been revealed. */
+    @SuppressWarnings("BooleanMethodIsAlwaysInverted")
     public boolean isOpenable() {
         return kind == WallKind.DOOR || kind == WallKind.WINDOW || (kind == WallKind.SECRET_DOOR && revealed);
     }
@@ -93,7 +95,7 @@ public class Wall {
         }
     }
 
-    public Segment segment() {
+    public @NonNull Segment segment() {
         return new Segment(x1, y1, x2, y2);
     }
 

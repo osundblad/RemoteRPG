@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -34,16 +35,16 @@ public class WeightMods {
     }
 
     /** The expression of a condition key {@code ${expression}}. */
-    public static String conditionExpression(String key) {
+    public static @NonNull String conditionExpression(String key) {
         String trimmed = key.strip();
         return trimmed.substring(2, trimmed.length() - 1).strip();
     }
 
-    public static WeightMods empty() {
+    public static @NonNull WeightMods empty() {
         return EMPTY_WEIGHT_MODS;
     }
 
-    public static WeightMods from(@Nullable Map<String, String> weightMods) {
+    public static @NonNull WeightMods from(@Nullable Map<String, String> weightMods) {
         if (weightMods == null) {
             return empty();
         }
@@ -178,7 +179,7 @@ public class WeightMods {
 
     public record Modifier(int sortOrder, IntUnaryOperator operator) implements IntUnaryOperator, Comparable<Modifier> {
 
-        public static Modifier from(String operatorString) {
+        public static @NonNull Modifier from(String operatorString) {
             if (operatorString == null || operatorString.isBlank()) {
                 throw new IllegalArgumentException("Empty weight modifier");
             }

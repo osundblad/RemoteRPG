@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.store;
 
 import jakarta.persistence.EntityManagerFactory;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.orm.jpa.EntityManagerHolder;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -49,7 +50,7 @@ public class PlayState {
     }
 
     /** The thing of a campaign with an id. */
-    public <E> Optional<E> find(Kind<E> kind, @Nullable UUID campaignId, @Nullable UUID id) {
+    public <E> @NonNull Optional<E> find(Kind<E> kind, @Nullable UUID campaignId, @Nullable UUID id) {
         UnitOfWork unit = unit();
         if (unit != null) {
             return Optional.ofNullable(unit.find(kind, campaignId, id));

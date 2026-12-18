@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.BoardGrid;
 import se.eris.rrpg.remoterpg.domain.GameMap;
@@ -152,7 +153,7 @@ final class VttObstacles {
     }
 
     /** The box round the segments, as far as an object can be so small or large. */
-    private static Shape box(List<Segment> segments) {
+    private static @NonNull Shape box(List<Segment> segments) {
         double left = Double.POSITIVE_INFINITY;
         double top = Double.POSITIVE_INFINITY;
         double right = Double.NEGATIVE_INFINITY;
@@ -170,7 +171,7 @@ final class VttObstacles {
         return Math.clamp(pixels / BoardGrid.SQUARE, BoardValidation.MIN_OBJECT_SIZE, BoardValidation.MAX_OBJECT_SIZE);
     }
 
-    private static double[] minus(double[] a, double[] b) {
+    private static double @NonNull [] minus(double[] a, double[] b) {
         return new double[]{a[0] - b[0], a[1] - b[1]};
     }
 

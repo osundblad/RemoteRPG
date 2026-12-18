@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.List;
 import java.util.UUID;
 
@@ -14,7 +16,7 @@ public record FogUpdate(FogDto fog, List<TokenDto> revealedTokens, List<UUID> hi
                         List<MapObjectDto> revealedObjects, List<UUID> hiddenObjectIds,
                         List<FloorDto> revealedFloors, List<UUID> hiddenFloorIds) {
 
-    public static FogUpdate stateOnly(FogDto fog) {
+    public static @NonNull FogUpdate stateOnly(FogDto fog) {
         return new FogUpdate(fog, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
                 List.of(), List.of(), List.of());
     }

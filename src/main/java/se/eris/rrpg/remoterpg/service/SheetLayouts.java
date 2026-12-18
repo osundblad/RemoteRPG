@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,7 +58,7 @@ public class SheetLayouts {
         }
 
         /** The layouts of the campaign. */
-        static Layouts of(GameSession campaign) {
+        static @NonNull Layouts of(GameSession campaign) {
             return new Layouts(campaign.getSheetLayout(), campaign.getSheetPanelLayout());
         }
     }

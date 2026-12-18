@@ -7,6 +7,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
@@ -65,7 +66,7 @@ public class DiscordLink {
     }
 
     /** The webhook it posts to. */
-    public DiscordWebhook webhook() {
+    public @NonNull DiscordWebhook webhook() {
         return new DiscordWebhook(webhookId, webhookToken, threadId);
     }
 }

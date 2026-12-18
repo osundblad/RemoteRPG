@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -142,7 +143,7 @@ public class JoinThrottle {
      * address, as {@link #attempt(String, String)} does, held up by and counted towards the server-wide limits of its
      * pool (see {@link Pool}).
      */
-    Attempt attempt(List<String> keys, @Nullable String address, Pool pool) {
+    @NonNull Attempt attempt(List<String> keys, @Nullable String address, Pool pool) {
         synchronized (total) {
             Instant now = clock.instant();
             forgetOld(total, now);
@@ -222,7 +223,7 @@ public class JoinThrottle {
         return cookie == null ? null : cookie.getValue();
     }
 
-    private static ResponseStatusException tooMany(String message) {
+    private static @NonNull ResponseStatusException tooMany(String message) {
         return new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, message);
     }
 

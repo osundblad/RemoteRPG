@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.security;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.List;
 
 /**
@@ -16,7 +18,7 @@ public final class SignInPaths {
     }
 
     /** The paths as Spring Security's request matchers write them, each with everything under it. */
-    public static String[] patterns() {
+    public static String @NonNull [] patterns() {
         return PREFIXES.stream().map(prefix -> prefix + "**").toArray(String[]::new);
     }
 

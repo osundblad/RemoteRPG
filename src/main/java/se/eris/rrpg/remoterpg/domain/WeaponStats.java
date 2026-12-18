@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -26,7 +27,7 @@ public record WeaponStats(String damage, String skill, Integer durabilityMax, In
         this(damage, skill, durabilityMax, durability, null);
     }
 
-    public WeaponStats withDurability(Integer durability) {
+    public @NonNull WeaponStats withDurability(Integer durability) {
         return new WeaponStats(damage, skill, durabilityMax, durability, type);
     }
 

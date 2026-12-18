@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.stereotype.Component;
@@ -22,7 +23,7 @@ class PlayStateHealthIndicator implements HealthIndicator {
     }
 
     @Override
-    public Health health() {
+    public @NonNull Health health() {
         int failing = delayed.failing(FAILING);
         return (failing == 0 ? Health.up() : Health.down())
                 .withDetail("unwritten", delayed.unwritten())

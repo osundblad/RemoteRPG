@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.fog;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.BitSet;
@@ -41,12 +43,12 @@ public final class FogGrid {
         return cell;
     }
 
-    public static FogGrid empty(int originX, int originY, int width, int height) {
+    public static @NonNull FogGrid empty(int originX, int originY, int width, int height) {
         int cell = cellSizeFor(width, height);
         return new FogGrid(originX, originY, cell, count(width, cell), count(height, cell), new BitSet());
     }
 
-    public static FogGrid fromBytes(int originX, int originY, int width, int height, byte[] data) {
+    public static @NonNull FogGrid fromBytes(int originX, int originY, int width, int height, byte[] data) {
         int cell = cellSizeFor(width, height);
         return new FogGrid(originX, originY, cell, count(width, cell), count(height, cell), BitSet.valueOf(data));
     }
@@ -55,7 +57,7 @@ public final class FogGrid {
         return (length + cell - 1) / cell;
     }
 
-    public FogGrid copy() {
+    public @NonNull FogGrid copy() {
         return new FogGrid(originX, originY, cell, cols, rows, (BitSet) bits.clone());
     }
 
@@ -77,7 +79,7 @@ public final class FogGrid {
     }
 
     /** A grid of the same cells with none set. */
-    public FogGrid emptied() {
+    public @NonNull FogGrid emptied() {
         return new FogGrid(originX, originY, cell, cols, rows, new BitSet());
     }
 

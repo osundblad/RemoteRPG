@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
 
 import java.util.ArrayList;
@@ -171,7 +172,7 @@ public final class DiceExpression {
      *
      * @throws IllegalArgumentException when no expression starts there, or it is wrong
      */
-    public static Extent checkPart(String text, int from) {
+    public static @NonNull Extent checkPart(String text, int from) {
         if (text.length() > MAX_LENGTH) {
             throw new IllegalArgumentException("Expression longer than %d characters".formatted(MAX_LENGTH));
         }
@@ -190,7 +191,7 @@ public final class DiceExpression {
      * @param random gives a number from 1 to its argument
      * @throws IllegalArgumentException when no expression starts there, or it cannot be evaluated
      */
-    public static Part evaluatePart(String text, int from, IntUnaryOperator random) {
+    public static @NonNull Part evaluatePart(String text, int from, IntUnaryOperator random) {
         if (text.length() > MAX_LENGTH) {
             throw new IllegalArgumentException("Expression longer than %d characters".formatted(MAX_LENGTH));
         }
@@ -317,7 +318,7 @@ public final class DiceExpression {
         return left + right;
     }
 
-    private static IllegalArgumentException tooLong() {
+    private static @NonNull IllegalArgumentException tooLong() {
         return new IllegalArgumentException("Text longer than %d characters".formatted(MAX_TEXT_LENGTH));
     }
 
@@ -517,7 +518,7 @@ public final class DiceExpression {
         }
     }
 
-    private String string(char quote) {
+    private @NonNull String string(char quote) {
         pos++;
         StringBuilder out = new StringBuilder();
         while (pos < text.length() && text.charAt(pos) != quote) {
@@ -601,7 +602,7 @@ public final class DiceExpression {
         return format(value);
     }
 
-    private String identifier() {
+    private @NonNull String identifier() {
         int start = pos;
         while (pos < text.length() && (Character.isLetterOrDigit(text.charAt(pos)) || text.charAt(pos) == '_'
                 || text.charAt(pos) == '.')) {
@@ -696,7 +697,7 @@ public final class DiceExpression {
     }
 
     /** An error of this expression, which names it. */
-    IllegalArgumentException error(String message) {
+    @NonNull IllegalArgumentException error(String message) {
         return new IllegalArgumentException("%s in expression [%s]".formatted(message, text));
     }
 }

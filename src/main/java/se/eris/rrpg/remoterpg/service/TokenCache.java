@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
@@ -64,7 +65,7 @@ public class TokenCache {
     }
 
     /** Every token of the campaign, map by map. */
-    public List<TokenDto> all(UUID sessionId) {
+    public @NonNull List<TokenDto> all(UUID sessionId) {
         return campaign(state.current(sessionId, READS)).byMap().values().stream().flatMap(List::stream).toList();
     }
 
@@ -152,7 +153,7 @@ public class TokenCache {
     private record Shared(Map<UUID, List<ResourceDto>> bySheet, List<ResourceDto> sheetless) {
     }
 
-    private static Shared sharedResources(CampaignRows rows) {
+    private static @NonNull Shared sharedResources(CampaignRows rows) {
         CampaignRules rules = rows.all(Kinds.GAME_SESSION).map(Kinds.GAME_SESSION.toEntity())
                 .map(GameSession::getRules).findFirst().orElse(CampaignRules.DEFAULT);
         if (rules.resources().stream().noneMatch(Resource::everyone)) {
@@ -168,7 +169,7 @@ public class TokenCache {
     }
 
     /** Lists by map, none of them to be changed. */
-    private static <T> Map<UUID, List<T>> frozen(Map<UUID, List<T>> byMap) {
+    private static <T> @NonNull Map<UUID, List<T>> frozen(Map<UUID, List<T>> byMap) {
         Map<UUID, List<T>> frozen = new LinkedHashMap<>();
         byMap.forEach((map, list) -> frozen.put(map, List.copyOf(list)));
         return Collections.unmodifiableMap(frozen);

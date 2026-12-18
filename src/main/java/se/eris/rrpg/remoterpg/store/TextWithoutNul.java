@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -26,7 +27,7 @@ public final class TextWithoutNul {
     /** The text components of each kind of row, read once. */
     private static final ClassValue<List<MethodHandle>> TEXTS = new ClassValue<>() {
         @Override
-        protected List<MethodHandle> computeValue(Class<?> type) {
+        protected @NonNull List<MethodHandle> computeValue(Class<?> type) {
             return Arrays.stream(type.getRecordComponents())
                     .filter(component -> component.getType() == String.class)
                     .map(TextWithoutNul::accessor)

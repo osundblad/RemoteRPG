@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -80,7 +81,7 @@ public class PastSessions {
      * time has come (with nothing rolled too), and the others by what the viewer may see happened in them.
      */
     @Transactional(readOnly = true)
-    public List<PastSessionDto> list(ParticipantPrincipal actor, UUID sessionId) {
+    public @NonNull List<PastSessionDto> list(ParticipantPrincipal actor, UUID sessionId) {
         Authorization.requireMember(actor, sessionId);
         Instant now = Instant.now();
         Instant since = now.minus(keep);
@@ -106,7 +107,7 @@ public class PastSessions {
                 .toList();
     }
 
-    private static PastSessionDto dto(Group group, List<Handout> recaps) {
+    private static @NonNull PastSessionDto dto(Group group, List<Handout> recaps) {
         UUID recap = recaps.stream()
                 .filter(h -> !h.getRecapOf().isBefore(group.from()) && h.getRecapOf().isBefore(group.to()))
                 .map(Handout::getId)
@@ -125,7 +126,7 @@ public class PastSessions {
      * only when they can see it now.
      */
     @Transactional(readOnly = true)
-    public PastSessionLogDto log(ParticipantPrincipal actor, UUID sessionId, Instant from, Instant to) {
+    public @NonNull PastSessionLogDto log(ParticipantPrincipal actor, UUID sessionId, Instant from, Instant to) {
         Authorization.requireMember(actor, sessionId);
         requireSpan(from, to);
         List<RollDto> seen = rolls.between(sessionId, from, to).stream()
@@ -161,7 +162,7 @@ public class PastSessions {
      * in it but the one going on. A recap stays. Undo ({@link #restore}) puts them back for a while.
      */
     @Transactional(readOnly = true)
-    public DeletedLogDto delete(ParticipantPrincipal actor, UUID sessionId, DeleteLogRequest request) {
+    public @NonNull DeletedLogDto delete(ParticipantPrincipal actor, UUID sessionId, DeleteLogRequest request) {
         Authorization.requireGm(actor, sessionId);
         requireSpan(request.from(), request.to());
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
@@ -213,7 +214,7 @@ public class PastSessions {
     }
 
     /** The campaign's fights that started from {@code from} up to {@code to}. */
-    private List<FightLogRepository.Fight> fightsIn(UUID sessionId, Instant from, Instant to) {
+    private @NonNull List<FightLogRepository.Fight> fightsIn(UUID sessionId, Instant from, Instant to) {
         return fights.fights(sessionId, from).stream().filter(f -> f.startedAt().isBefore(to)).toList();
     }
 

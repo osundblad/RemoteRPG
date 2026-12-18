@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
@@ -120,7 +121,7 @@ public class MapFileService {
     }
 
     /** The pictures of the map, its objects, its floors, its tokens, and the one made from its background design. */
-    private static Set<UUID> imagesOf(MapEntry map) {
+    private static @NonNull Set<UUID> imagesOf(MapEntry map) {
         return Stream.of(Stream.ofNullable(map.mapImageId()),
                         Stream.ofNullable(map.backgroundDesign()).map(BackgroundDesignDto::imageId),
                         map.tokens().stream().map(TokenEntry::imageId),

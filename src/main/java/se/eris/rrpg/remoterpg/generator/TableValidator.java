@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
@@ -43,7 +44,7 @@ public final class TableValidator {
      * @param projectTables the names of the project's tables, which {@code $[name]} may also refer to
      * @param projectForms  the names of the project's forms, which rows may have filled in
      */
-    public static Result validate(TableJson table, Set<String> projectTables, Set<String> projectForms) {
+    public static @NonNull Result validate(TableJson table, Set<String> projectTables, Set<String> projectForms) {
         TableValidator validator = new TableValidator(projectTables, projectForms);
         validator.check(table, table.name() == null ? "" : table.name());
         return new Result(List.copyOf(validator.errors), List.copyOf(validator.warnings));

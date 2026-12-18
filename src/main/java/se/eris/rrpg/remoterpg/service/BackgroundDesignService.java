@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -97,7 +98,7 @@ public class BackgroundDesignService {
         designs.save(row);
     }
 
-    private BackgroundDesignDto dto(BackgroundDesign row) {
+    private @NonNull BackgroundDesignDto dto(BackgroundDesign row) {
         return new BackgroundDesignDto(row.getImageId(), json.readTree(row.getDesign()));
     }
 }

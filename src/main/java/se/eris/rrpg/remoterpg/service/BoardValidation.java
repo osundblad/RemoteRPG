@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.Clock;
 import se.eris.rrpg.remoterpg.domain.GameTime;
@@ -222,7 +223,7 @@ public final class BoardValidation {
      * A colour without see-through ({@code #rrggbb}), in lower case. One that is not is refused with
      * "{@code what} must be a hex value like #aabbcc".
      */
-    static String solidColor(String color, String what) {
+    static @NonNull String solidColor(String color, String what) {
         if (color == null || !SOLID_COLOR.matcher(color).matches()) {
             throw Errors.badRequest(what + " must be a hex value like #aabbcc");
         }
@@ -445,7 +446,7 @@ public final class BoardValidation {
      * (00: not drawn at all, as the walls a building's picture already shows, though it still blocks the view). One
      * that is not is refused with "{@code what} must be a hex value like #aabbcc or #aabbcc80".
      */
-    static String wallColor(String color, String what) {
+    static @NonNull String wallColor(String color, String what) {
         if (color == null || !COLOR.matcher(color).matches()) {
             throw Errors.badRequest(what + " must be a hex value like #aabbcc or #aabbcc80");
         }

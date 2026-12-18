@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 
@@ -43,7 +44,7 @@ final class FormParser {
     record Expr(String expression, int line) implements Part {
 
         /** The expression as it is written in the form. */
-        public String original() {
+        public @NonNull String original() {
             return "${" + expression + '}';
         }
     }
@@ -56,7 +57,7 @@ final class FormParser {
     }
 
     /** The parts of a form; {@code $$[} and {@code $${} are a literal {@code $[} and <code>${</code>. */
-    static Parsed parse(String text) {
+    static @NonNull Parsed parse(String text) {
         List<Part> parts = new ArrayList<>();
         List<String> problems = new ArrayList<>();
         StringBuilder literal = new StringBuilder();

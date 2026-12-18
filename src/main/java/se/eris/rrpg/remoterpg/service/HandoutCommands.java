@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -173,7 +174,7 @@ public class HandoutCommands {
      * player).
      */
     @Transactional(readOnly = true)
-    public List<HandoutDto> visibleTo(ParticipantPrincipal actor, UUID sessionId, boolean asPlayers) {
+    public @NonNull List<HandoutDto> visibleTo(ParticipantPrincipal actor, UUID sessionId, boolean asPlayers) {
         List<Handout> all = handouts.findBySessionId(sessionId);
         if (actor.isGm() && !asPlayers) {
             return all.stream().map(HandoutDto::from).toList();
@@ -199,12 +200,12 @@ public class HandoutCommands {
     }
 
     /** The removal of a handout for each of the players who could read it. */
-    private static List<Private> removedFor(UUID handoutId, Set<UUID> readers) {
+    private static @NonNull List<Private> removedFor(UUID handoutId, Set<UUID> readers) {
         return readers.stream().map(p -> new Private(p, BoardEvent.handoutRemoved(handoutId, null))).toList();
     }
 
     /** The campaign's players who may read the handout now, in the order they joined. */
-    Set<UUID> readers(Handout handout) {
+    @NonNull Set<UUID> readers(Handout handout) {
         if (!handout.isRevealed()) {
             return Set.of();
         }
@@ -215,7 +216,7 @@ public class HandoutCommands {
     }
 
     /** The players a handout is to be for, once each: each must be one of the campaign's players. */
-    private List<UUID> players(UUID sessionId, @Nullable List<UUID> chosen) {
+    private @NonNull List<UUID> players(UUID sessionId, @Nullable List<UUID> chosen) {
         if (chosen == null || chosen.isEmpty()) {
             return new ArrayList<>();
         }
@@ -237,7 +238,7 @@ public class HandoutCommands {
     }
 
     /** The campaign's handout; 400 without an id, 404 when there is none. */
-    private Handout handout(UUID sessionId, UUID handoutId) {
+    private @NonNull Handout handout(UUID sessionId, UUID handoutId) {
         if (handoutId == null) {
             throw Errors.badRequest("Handout id is required");
         }

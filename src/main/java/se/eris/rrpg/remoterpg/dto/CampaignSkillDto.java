@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.CampaignSkill;
 
 import java.util.UUID;
@@ -10,7 +11,7 @@ import java.util.UUID;
  */
 public record CampaignSkillDto(UUID id, String name, boolean group) {
 
-    public static CampaignSkillDto from(CampaignSkill s) {
+    public static @NonNull CampaignSkillDto from(CampaignSkill s) {
         return new CampaignSkillDto(s.getId(), s.getName(), s.isGroup());
     }
 }

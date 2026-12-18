@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -41,9 +42,10 @@ public final class CoalescingRunner<K> {
      * read-only with {@code readOnly}), and what it throws is logged as a warning, {@code failed} with the key for its
      * {@code {}}, and ends that run only.
      */
-    public static <K> CoalescingRunner<K> inOwnTransaction(Executor executor, PlatformTransactionManager transactions,
-                                                          boolean readOnly, Consumer<K> task, Logger log,
-                                                          String failed) {
+    public static <K> @NonNull CoalescingRunner<K> inOwnTransaction(Executor executor,
+                                                                    PlatformTransactionManager transactions,
+                                                                    boolean readOnly, Consumer<K> task, Logger log,
+                                                                    String failed) {
         TransactionTemplate own = new TransactionTemplate(transactions);
         own.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         own.setReadOnly(readOnly);

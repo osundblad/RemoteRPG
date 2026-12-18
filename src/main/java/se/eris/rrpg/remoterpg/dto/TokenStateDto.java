@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.TokenState;
 
 import java.util.UUID;
@@ -14,7 +15,7 @@ public record TokenStateDto(UUID stateId, Integer turnsLeft, UUID turnOf) {
         this(stateId, turnsLeft, null);
     }
 
-    public static TokenStateDto from(TokenState s) {
+    public static @NonNull TokenStateDto from(TokenState s) {
         return new TokenStateDto(s.getStateId(), s.getTurnsLeft(), s.getTurnOf());
     }
 }

@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.List;
 
 /**
@@ -8,11 +10,11 @@ import java.util.List;
  */
 public record CreatureRollDto(List<String> rolls, String problem) {
 
-    public static CreatureRollDto rolled(List<String> rolls) {
+    public static @NonNull CreatureRollDto rolled(List<String> rolls) {
         return new CreatureRollDto(rolls, null);
     }
 
-    public static CreatureRollDto failed(String problem) {
+    public static @NonNull CreatureRollDto failed(String problem) {
         return new CreatureRollDto(null, problem);
     }
 }

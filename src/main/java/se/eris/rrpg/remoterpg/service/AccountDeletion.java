@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -65,7 +66,7 @@ public class AccountDeletion {
      * own, on the home page; else another's, on the Users page).
      */
     @Transactional(readOnly = true)
-    public AccountDeletionPreview preview(Users.Actor actor, UUID userId, boolean own) {
+    public @NonNull AccountDeletionPreview preview(Users.Actor actor, UUID userId, boolean own) {
         AppUser user = users.requireMayDelete(actor, userId, own);
         List<GameSession> owned = campaigns.findByOwnerUserId(userId);
         Set<UUID> ownedIds = owned.stream().map(GameSession::getId).collect(Collectors.toSet());

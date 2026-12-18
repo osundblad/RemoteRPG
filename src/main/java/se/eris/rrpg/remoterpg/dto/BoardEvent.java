@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Builder;
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.Resource;
 import se.eris.rrpg.remoterpg.domain.Rest;
@@ -73,11 +74,11 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
         return builder().type(type).mapId(mapId).settled(true);
     }
 
-    public static BoardEvent tokenAdded(UUID mapId, TokenDto token) {
+    public static @NonNull BoardEvent tokenAdded(UUID mapId, TokenDto token) {
         return of(EventType.TOKEN_ADDED, mapId).token(token).build();
     }
 
-    public static BoardEvent tokenMoved(UUID mapId, TokenDto token, boolean settled) {
+    public static @NonNull BoardEvent tokenMoved(UUID mapId, TokenDto token, boolean settled) {
         return of(EventType.TOKEN_MOVED, mapId).settled(settled).token(token).build();
     }
 
@@ -90,241 +91,241 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
      * The token changed; {@code playersKnew} whether the players could see it before, so of one they never knew that
      * they still cannot see they hear nothing, not even that it changed.
      */
-    public static BoardEvent tokenUpdated(UUID mapId, TokenDto token, boolean playersKnew) {
+    public static @NonNull BoardEvent tokenUpdated(UUID mapId, TokenDto token, boolean playersKnew) {
         return of(EventType.TOKEN_UPDATED, mapId).token(token).playersKnew(playersKnew).build();
     }
 
-    public static BoardEvent tokenRemoved(UUID mapId, UUID tokenId) {
+    public static @NonNull BoardEvent tokenRemoved(UUID mapId, UUID tokenId) {
         return of(EventType.TOKEN_REMOVED, mapId).tokenId(tokenId).build();
     }
 
-    public static BoardEvent strokeAdded(UUID mapId, StrokeDto stroke) {
+    public static @NonNull BoardEvent strokeAdded(UUID mapId, StrokeDto stroke) {
         return of(EventType.STROKE_ADDED, mapId).stroke(stroke).build();
     }
 
-    public static BoardEvent strokeUpdated(UUID mapId, StrokeDto stroke) {
+    public static @NonNull BoardEvent strokeUpdated(UUID mapId, StrokeDto stroke) {
         return of(EventType.STROKE_UPDATED, mapId).stroke(stroke).build();
     }
 
-    public static BoardEvent strokeErased(UUID mapId, UUID strokeId) {
+    public static @NonNull BoardEvent strokeErased(UUID mapId, UUID strokeId) {
         return of(EventType.STROKE_ERASED, mapId).strokeId(strokeId).build();
     }
 
     /** The drawing {@code strokeId} was erased in part: {@code left}, what is left of it (may be none), replaces it. */
-    public static BoardEvent strokeSplit(UUID mapId, UUID strokeId, List<StrokeDto> left) {
+    public static @NonNull BoardEvent strokeSplit(UUID mapId, UUID strokeId, List<StrokeDto> left) {
         return of(EventType.STROKE_SPLIT, mapId).strokeId(strokeId).strokes(left).build();
     }
 
-    public static BoardEvent strokesCleared(UUID mapId) {
+    public static @NonNull BoardEvent strokesCleared(UUID mapId) {
         return of(EventType.STROKES_CLEARED, mapId).build();
     }
 
-    public static BoardEvent playerStrokesCleared(UUID mapId) {
+    public static @NonNull BoardEvent playerStrokesCleared(UUID mapId) {
         return of(EventType.PLAYER_STROKES_CLEARED, mapId).build();
     }
 
-    public static BoardEvent wallAdded(UUID mapId, WallDto wall) {
+    public static @NonNull BoardEvent wallAdded(UUID mapId, WallDto wall) {
         return of(EventType.WALL_ADDED, mapId).wall(wall).build();
     }
 
-    public static BoardEvent wallUpdated(UUID mapId, WallDto wall) {
+    public static @NonNull BoardEvent wallUpdated(UUID mapId, WallDto wall) {
         return of(EventType.WALL_UPDATED, mapId).wall(wall).build();
     }
 
     /** The wall changed; {@code playersKnew} whether the players knew it before, so they lose it if they no longer do. */
-    public static BoardEvent wallUpdated(UUID mapId, WallDto wall, boolean playersKnew) {
+    public static @NonNull BoardEvent wallUpdated(UUID mapId, WallDto wall, boolean playersKnew) {
         return of(EventType.WALL_UPDATED, mapId).wall(wall).playersKnew(playersKnew).build();
     }
 
-    public static BoardEvent wallRemoved(UUID mapId, UUID wallId) {
+    public static @NonNull BoardEvent wallRemoved(UUID mapId, UUID wallId) {
         return of(EventType.WALL_REMOVED, mapId).wallId(wallId).build();
     }
 
-    public static BoardEvent noteAdded(UUID mapId, NoteDto note) {
+    public static @NonNull BoardEvent noteAdded(UUID mapId, NoteDto note) {
         return of(EventType.NOTE_ADDED, mapId).note(note).build();
     }
 
-    public static BoardEvent noteMoved(UUID mapId, NoteDto note, boolean settled) {
+    public static @NonNull BoardEvent noteMoved(UUID mapId, NoteDto note, boolean settled) {
         return of(EventType.NOTE_MOVED, mapId).settled(settled).note(note).build();
     }
 
-    public static BoardEvent noteUpdated(UUID mapId, NoteDto note) {
+    public static @NonNull BoardEvent noteUpdated(UUID mapId, NoteDto note) {
         return of(EventType.NOTE_UPDATED, mapId).note(note).build();
     }
 
-    public static BoardEvent noteRemoved(UUID mapId, UUID noteId) {
+    public static @NonNull BoardEvent noteRemoved(UUID mapId, UUID noteId) {
         return of(EventType.NOTE_REMOVED, mapId).noteId(noteId).build();
     }
 
     /** A handout made or changed; {@code privately} what each player it concerns gets instead. */
-    public static BoardEvent handoutUpdated(HandoutDto handout, List<Private> privately) {
+    public static @NonNull BoardEvent handoutUpdated(HandoutDto handout, List<Private> privately) {
         return of(EventType.HANDOUT_UPDATED, null).handout(handout).privately(privately).build();
     }
 
     /** A handout opened on the players' screens; {@code privately} what each player it concerns gets instead. */
-    public static BoardEvent handoutOpened(HandoutDto handout, List<Private> privately) {
+    public static @NonNull BoardEvent handoutOpened(HandoutDto handout, List<Private> privately) {
         return of(EventType.HANDOUT_OPENED, null).handout(handout).privately(privately).build();
     }
 
     /** GM: the campaign's Discord channel changed; the GM's client asks for it again. */
-    public static BoardEvent discordChanged() {
+    public static @NonNull BoardEvent discordChanged() {
         return of(EventType.DISCORD_CHANGED, null).build();
     }
 
     /** The campaign's planned sessions changed (or who can't make one); everybody's client asks for them again. */
-    public static BoardEvent scheduleChanged() {
+    public static @NonNull BoardEvent scheduleChanged() {
         return of(EventType.SCHEDULE_CHANGED, null).build();
     }
 
     /** Rolls or fights of the campaign's logs were deleted or put back; everybody's client asks for them again. */
-    public static BoardEvent logsChanged() {
+    public static @NonNull BoardEvent logsChanged() {
         return of(EventType.LOGS_CHANGED, null).build();
     }
 
     /** A clock made or changed; {@code playersKnew} whether it was shown before, so players lose one now hidden. */
-    public static BoardEvent clockUpdated(ClockDto clock, boolean playersKnew) {
+    public static @NonNull BoardEvent clockUpdated(ClockDto clock, boolean playersKnew) {
         return of(EventType.CLOCK_UPDATED, null).clock(clock).playersKnew(playersKnew).build();
     }
 
     /** A clock deleted; {@code playersKnew} whether it was shown, so the players lose it too. */
-    public static BoardEvent clockRemoved(UUID clockId, boolean playersKnew) {
+    public static @NonNull BoardEvent clockRemoved(UUID clockId, boolean playersKnew) {
         return of(EventType.CLOCK_REMOVED, null).clockId(clockId).playersKnew(playersKnew).build();
     }
 
     /** Lights tokens carried burnt out, on any of the campaign's maps, as the in-game time moved on. */
-    public static BoardEvent lightsOut(List<LightOutDto> out) {
+    public static @NonNull BoardEvent lightsOut(List<LightOutDto> out) {
         return of(EventType.LIGHTS_OUT, null).lightsOut(List.copyOf(out)).build();
     }
 
     /** A handout deleted, or no longer one the player may read; {@code privately} for the players who could. */
-    public static BoardEvent handoutRemoved(UUID handoutId, List<Private> privately) {
+    public static @NonNull BoardEvent handoutRemoved(UUID handoutId, List<Private> privately) {
         return of(EventType.HANDOUT_REMOVED, null).handoutId(handoutId).privately(privately).build();
     }
 
-    public static BoardEvent objectAdded(UUID mapId, MapObjectDto object) {
+    public static @NonNull BoardEvent objectAdded(UUID mapId, MapObjectDto object) {
         return of(EventType.OBJECT_ADDED, mapId).object(object).build();
     }
 
-    public static BoardEvent objectMoved(UUID mapId, MapObjectDto object, boolean settled) {
+    public static @NonNull BoardEvent objectMoved(UUID mapId, MapObjectDto object, boolean settled) {
         return of(EventType.OBJECT_MOVED, mapId).settled(settled).object(object).build();
     }
 
-    public static BoardEvent objectUpdated(UUID mapId, MapObjectDto object) {
+    public static @NonNull BoardEvent objectUpdated(UUID mapId, MapObjectDto object) {
         return of(EventType.OBJECT_UPDATED, mapId).object(object).build();
     }
 
-    public static BoardEvent objectRemoved(UUID mapId, UUID objectId) {
+    public static @NonNull BoardEvent objectRemoved(UUID mapId, UUID objectId) {
         return of(EventType.OBJECT_REMOVED, mapId).objectId(objectId).build();
     }
 
-    public static BoardEvent floorAdded(UUID mapId, FloorDto floor) {
+    public static @NonNull BoardEvent floorAdded(UUID mapId, FloorDto floor) {
         return of(EventType.FLOOR_ADDED, mapId).floor(floor).build();
     }
 
-    public static BoardEvent floorUpdated(UUID mapId, FloorDto floor) {
+    public static @NonNull BoardEvent floorUpdated(UUID mapId, FloorDto floor) {
         return of(EventType.FLOOR_UPDATED, mapId).floor(floor).build();
     }
 
-    public static BoardEvent floorRemoved(UUID mapId, UUID floorId) {
+    public static @NonNull BoardEvent floorRemoved(UUID mapId, UUID floorId) {
         return of(EventType.FLOOR_REMOVED, mapId).floorId(floorId).build();
     }
 
-    public static BoardEvent glowsUpdated(UUID mapId, List<GlowDto> glows) {
+    public static @NonNull BoardEvent glowsUpdated(UUID mapId, List<GlowDto> glows) {
         return of(EventType.GLOWS_UPDATED, mapId).glows(glows).build();
     }
 
-    public static BoardEvent fogUpdated(UUID mapId, FogUpdate update) {
+    public static @NonNull BoardEvent fogUpdated(UUID mapId, FogUpdate update) {
         return of(EventType.FOG_UPDATED, mapId).fogUpdate(update).build();
     }
 
     /** Its content does not come with the event: whoever gets it loads the board again. */
-    public static BoardEvent mapImported(MapDto map) {
+    public static @NonNull BoardEvent mapImported(MapDto map) {
         return of(EventType.MAP_IMPORTED, map.id()).map(map).build();
     }
 
-    public static BoardEvent mapAdded(MapDto map) {
+    public static @NonNull BoardEvent mapAdded(MapDto map) {
         return of(EventType.MAP_ADDED, map.id()).map(map).build();
     }
 
-    public static BoardEvent mapUpdated(MapDto map) {
+    public static @NonNull BoardEvent mapUpdated(MapDto map) {
         return of(EventType.MAP_UPDATED, map.id()).map(map).build();
     }
 
     /** A revealed map the GM hid: it disappears for the players (see {@code playersKnew}). */
-    public static BoardEvent mapHidden(MapDto map) {
+    public static @NonNull BoardEvent mapHidden(MapDto map) {
         return of(EventType.MAP_UPDATED, map.id()).map(map).playersKnew(true).build();
     }
 
     /** The map was deleted; {@code playersKnew} whether it was revealed, so the players lose it too. */
-    public static BoardEvent mapRemoved(UUID mapId, boolean playersKnew) {
+    public static @NonNull BoardEvent mapRemoved(UUID mapId, boolean playersKnew) {
         return of(EventType.MAP_REMOVED, mapId).playersKnew(playersKnew).build();
     }
 
     /** The campaign got a new name. */
-    public static BoardEvent sessionRenamed(String sessionName) {
+    public static @NonNull BoardEvent sessionRenamed(String sessionName) {
         return of(EventType.SESSION_RENAMED, null).sessionName(sessionName).build();
     }
 
-    public static BoardEvent settingsChanged(SessionSettings settings) {
+    public static @NonNull BoardEvent settingsChanged(SessionSettings settings) {
         return of(EventType.SETTINGS_CHANGED, null).settings(settings).build();
     }
 
-    public static BoardEvent participantJoined(ParticipantDto participant) {
+    public static @NonNull BoardEvent participantJoined(ParticipantDto participant) {
         return of(EventType.PARTICIPANT_JOINED, null).participant(participant).build();
     }
 
     /** A participant's browser started (or resumed) pinging; carries the participant (its id is what matters). */
-    public static BoardEvent participantConnected(ParticipantDto participant) {
+    public static @NonNull BoardEvent participantConnected(ParticipantDto participant) {
         return of(EventType.PARTICIPANT_CONNECTED, null).participant(participant).build();
     }
 
     /** A participant's browser stopped pinging long enough to be considered gone. */
-    public static BoardEvent participantDisconnected(ParticipantDto participant) {
+    public static @NonNull BoardEvent participantDisconnected(ParticipantDto participant) {
         return of(EventType.PARTICIPANT_DISCONNECTED, null).participant(participant).build();
     }
 
     /** A participant changed: their name, role, or the account they are linked to. */
-    public static BoardEvent participantUpdated(ParticipantDto participant) {
+    public static @NonNull BoardEvent participantUpdated(ParticipantDto participant) {
         return of(EventType.PARTICIPANT_UPDATED, null).participant(participant).build();
     }
 
     /** The game master removed a participant from the game for good. */
-    public static BoardEvent participantRemoved(ParticipantDto participant) {
+    public static @NonNull BoardEvent participantRemoved(ParticipantDto participant) {
         return of(EventType.PARTICIPANT_REMOVED, null).participant(participant).build();
     }
 
     /** Who said they are away, and whose hands are up, now. */
-    public static BoardEvent signalsChanged(TableSignalsDto signals) {
+    public static @NonNull BoardEvent signalsChanged(TableSignalsDto signals) {
         return of(EventType.SIGNALS_CHANGED, null).signals(signals).build();
     }
 
     /** Somebody played the safety card, or played the one shown again; it says what they ask for, never who. */
-    public static BoardEvent safetyCard(SafetyCardDto card) {
+    public static @NonNull BoardEvent safetyCard(SafetyCardDto card) {
         return of(EventType.SAFETY_CARD, null).safetyCard(card).build();
     }
 
     /** A GM got the safety card: it goes for every GM, and the players are told. */
-    public static BoardEvent safetyCardDone(SafetyCardDto card) {
+    public static @NonNull BoardEvent safetyCardDone(SafetyCardDto card) {
         return of(EventType.SAFETY_CARD_DONE, null).safetyCard(card).build();
     }
 
     /** Asks the game master to share where they are looking (sent only on the GM topic). */
-    public static BoardEvent gmViewRequest() {
+    public static @NonNull BoardEvent gmViewRequest() {
         return of(EventType.GM_VIEW_REQUEST, null).build();
     }
 
     /** The game master's current map and view, forwarded to the players who asked to follow. */
-    public static BoardEvent gmView(GmView view) {
+    public static @NonNull BoardEvent gmView(GmView view) {
         return of(EventType.GM_VIEW, view.mapId()).gmView(view).build();
     }
 
     /** Somebody points at a spot on a map; shown briefly and never stored. */
-    public static BoardEvent ping(UUID mapId, PingDto ping) {
+    public static @NonNull BoardEvent ping(UUID mapId, PingDto ping) {
         return of(EventType.PING, mapId).ping(ping).build();
     }
 
     /** Somebody measures with the ruler on a map, or takes a measure away; shown a while and never stored. */
-    public static BoardEvent measured(UUID mapId, MeasureDto measure) {
+    public static @NonNull BoardEvent measured(UUID mapId, MeasureDto measure) {
         return of(EventType.MEASURED, mapId).measure(measure).build();
     }
 
@@ -332,44 +333,44 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
      * Somebody places an area template on a map, or one is taken away; it stays while its placer is on the board, and
      * is never stored.
      */
-    public static BoardEvent templatePlaced(UUID mapId, TemplateDto template) {
+    public static @NonNull BoardEvent templatePlaced(UUID mapId, TemplateDto template) {
         return of(EventType.TEMPLATE_PLACED, mapId).template(template).build();
     }
 
     /** The fight on a map changed, started ({@code combat} is the fight) or is over (null). */
-    public static BoardEvent combatUpdated(UUID mapId, CombatDto combat) {
+    public static @NonNull BoardEvent combatUpdated(UUID mapId, CombatDto combat) {
         return of(EventType.COMBAT_UPDATED, mapId).combat(combat).build();
     }
 
     /** Lines added to the log of the fight on the map. */
-    public static BoardEvent combatLogged(UUID mapId, List<CombatLogLine> lines) {
+    public static @NonNull BoardEvent combatLogged(UUID mapId, List<CombatLogLine> lines) {
         return of(EventType.COMBAT_LOGGED, mapId).combatLog(List.copyOf(lines)).build();
     }
 
     /** States that ran out on tokens of the map. */
-    public static BoardEvent statesEnded(UUID mapId, List<StateEndedDto> ended) {
+    public static @NonNull BoardEvent statesEnded(UUID mapId, List<StateEndedDto> ended) {
         return of(EventType.STATES_ENDED, mapId).statesEnded(List.copyOf(ended)).build();
     }
 
     /** A roll of the dice, for the whole campaign. */
-    public static BoardEvent rolled(RollDto roll) {
+    public static @NonNull BoardEvent rolled(RollDto roll) {
         return of(EventType.ROLLED, null).roll(roll).build();
     }
 
     /** The campaign's hit point settings were saved. */
-    public static BoardEvent hitPointsChanged(HitPointsDto hitPoints) {
+    public static @NonNull BoardEvent hitPointsChanged(HitPointsDto hitPoints) {
         return of(EventType.HIT_POINTS_CHANGED, null).hitPoints(hitPoints).build();
     }
 
     /** The campaign's list of PC/NPC states was saved. */
-    public static BoardEvent statesChanged(List<CampaignStateDto> states) {
+    public static @NonNull BoardEvent statesChanged(List<CampaignStateDto> states) {
         return of(EventType.STATES_CHANGED, null).states(states).build();
     }
 
     /** The campaign's list of stats, and how modified stats are shown, was saved. */
-    public static BoardEvent statsChanged(List<CampaignStatDto> stats, StatModifierStyle statModifierStyle,
-                                          List<DerivedValue> derivedValues, List<UUID> tablesProjectIds,
-                                          List<SheetField> fields) {
+    public static @NonNull BoardEvent statsChanged(List<CampaignStatDto> stats, StatModifierStyle statModifierStyle,
+                                                   List<DerivedValue> derivedValues, List<UUID> tablesProjectIds,
+                                                   List<SheetField> fields) {
         return of(EventType.STATS_CHANGED, null)
                 .stats(stats)
                 .statModifierStyle(statModifierStyle)
@@ -380,17 +381,17 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
     }
 
     /** The campaign's resources and rests were saved. */
-    public static BoardEvent resourcesChanged(List<Resource> resources, List<Rest> rests) {
+    public static @NonNull BoardEvent resourcesChanged(List<Resource> resources, List<Rest> rests) {
         return of(EventType.RESOURCES_CHANGED, null).resources(resources).rests(rests).build();
     }
 
     /** The campaign's list of skills was saved. */
-    public static BoardEvent skillsChanged(List<CampaignSkillDto> skills, boolean trackExperience) {
+    public static @NonNull BoardEvent skillsChanged(List<CampaignSkillDto> skills, boolean trackExperience) {
         return of(EventType.SKILLS_CHANGED, null).skills(skills).trackExperience(trackExperience).build();
     }
 
     /** The campaign's library of gear was saved. */
-    public static BoardEvent gearChanged(List<GearDto> gear) {
+    public static @NonNull BoardEvent gearChanged(List<GearDto> gear) {
         return of(EventType.GEAR_CHANGED, null).gear(gear).build();
     }
 
@@ -398,12 +399,12 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
      * How the campaign's sheets are laid out was saved: the full sheet (null: the default layout) and the Sheet panel
      * (null: it shows the full sheet's).
      */
-    public static BoardEvent sheetLayoutChanged(SheetLayoutNode layout, SheetLayoutNode panelLayout) {
+    public static @NonNull BoardEvent sheetLayoutChanged(SheetLayoutNode layout, SheetLayoutNode panelLayout) {
         return of(EventType.SHEET_LAYOUT_CHANGED, null).sheetLayout(layout).sheetPanelLayout(panelLayout).build();
     }
 
     /** A character's sheet was uploaded or its current HP changed. */
-    public static BoardEvent sheetChanged(CharacterSheetDto sheet) {
+    public static @NonNull BoardEvent sheetChanged(CharacterSheetDto sheet) {
         return of(EventType.SHEET_CHANGED, null).sheet(sheet).build();
     }
 }

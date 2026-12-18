@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.With;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Locale;
@@ -73,7 +74,7 @@ public record GameTime(Boolean kept, Long now, Boolean playersSee, Integer round
     }
 
     /** A time as the board and the Dice log show it: "Day 3 · 14:20". */
-    public static String text(long seconds) {
+    public static @NonNull String text(long seconds) {
         long day = Math.floorDiv(seconds, DAY) + 1;
         long ofDay = Math.floorMod(seconds, DAY);
         return "Day %d · %02d:%02d".formatted(day, ofDay / HOUR, ofDay % HOUR / 60);

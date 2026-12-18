@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,7 +49,7 @@ public class SheetArchive {
 
     /** Every sheet of the campaign as an archive writes it, by character. */
     @Transactional(readOnly = true)
-    public List<SheetEntry> archived(UUID sessionId) {
+    public @NonNull List<SheetEntry> archived(UUID sessionId) {
         SheetCampaign campaign = campaigns.load(sessionId);
         Map<UUID, String> statNames = campaign.stats().stream()
                 .collect(Collectors.toMap(CampaignStat::getId, CampaignStat::getAbbreviation));
@@ -106,13 +107,14 @@ public class SheetArchive {
     }
 
     /** The sheet's gear ({@code weapons} false) or weapons, as an archive writes them. */
-    private static List<GearEntry> gearEntries(CharacterSheet sheet, boolean weapons, Map<UUID, String> statNames) {
+    private static @NonNull List<GearEntry> gearEntries(CharacterSheet sheet, boolean weapons,
+                                                        Map<UUID, String> statNames) {
         return sheet.getGear().stream().filter(g -> g.hasWeaponStats() == weapons)
                 .map(g -> gearEntry(CampaignGears.toFile(g.name(), g.active(), g.effects(), statNames, g.weapon())))
                 .toList();
     }
 
-    public static GearEntry gearEntry(SheetInput.Gear g) {
+    public static @NonNull GearEntry gearEntry(SheetInput.Gear g) {
         return new GearEntry(g.name(), g.on(), g.ap(), g.locationAp().isEmpty() ? null : g.locationAp(), null,
                 g.stats(), g.skills(), g.damage(), g.durability(), g.durabilityCurrent(), g.skill(), g.type());
     }

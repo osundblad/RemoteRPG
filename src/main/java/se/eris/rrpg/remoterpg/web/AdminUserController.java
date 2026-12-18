@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.jspecify.annotations.NonNull;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -107,7 +108,7 @@ public class AdminUserController {
     }
 
     /** The caller's role, from what the request was authenticated with this time, and their own user id. */
-    private Users.Actor actor(Authentication authentication, HttpServletRequest request) {
+    private Users.@NonNull Actor actor(Authentication authentication, HttpServletRequest request) {
         return new Users.Actor(authorization.administratorRole(authentication),
                 access.currentUserId(request).orElse(null));
     }

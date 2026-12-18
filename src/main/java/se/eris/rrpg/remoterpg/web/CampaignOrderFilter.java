@@ -7,6 +7,7 @@ import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -235,7 +236,7 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
         }
 
         @Override
-        public ServletInputStream getInputStream() {
+        public @NonNull ServletInputStream getInputStream() {
             ByteArrayInputStream in = new ByteArrayInputStream(body);
             return new ServletInputStream() {
                 @Override
@@ -275,7 +276,7 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
 
         /** Decoded as the request says, or as UTF-8 (JSON's encoding) when it does not. */
         @Override
-        public BufferedReader getReader() {
+        public @NonNull BufferedReader getReader() {
             return new BufferedReader(new InputStreamReader(getInputStream(), charsetOf(this)));
         }
 

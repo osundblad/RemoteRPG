@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.security;
 
 import jakarta.servlet.http.HttpSession;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -106,7 +107,7 @@ public class TelegramLogin {
      *
      * @throws IllegalArgumentException when Telegram did not sign them, or they are too old
      */
-    public OAuth2AuthenticationToken verify(TelegramSignIn.Result fields) {
+    public @NonNull OAuth2AuthenticationToken verify(TelegramSignIn.Result fields) {
         if (!enabled()) {
             throw new IllegalArgumentException("Telegram sign-in is not set up");
         }
@@ -168,7 +169,7 @@ public class TelegramLogin {
         return username.isEmpty() ? null : "@" + username;
     }
 
-    private static String text(Map<String, Object> attributes, String key) {
+    private static @NonNull String text(Map<String, Object> attributes, String key) {
         Object value = attributes.get(key);
         return value == null ? "" : value.toString().trim();
     }

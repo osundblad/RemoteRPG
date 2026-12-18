@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.config;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.util.PathMatcher;
 
 import java.util.Comparator;
@@ -34,24 +35,26 @@ final class ExactDestinationMatcher implements PathMatcher {
 
     /** Nothing of the path is left beyond what the destination names. */
     @Override
-    public String extractPathWithinPattern(String pattern, String path) {
+    public @NonNull String extractPathWithinPattern(String pattern, String path) {
         return "";
     }
 
     /** A destination has no variables. */
     @Override
-    public Map<String, String> extractUriTemplateVariables(String pattern, String path) {
+    public @NonNull Map<String, String> extractUriTemplateVariables(String pattern, String path) {
         return Map.of();
     }
 
     /** All destinations are as specific as each other: each names one. */
     @Override
+    @NonNull
     public Comparator<String> getPatternComparator(String path) {
         return (_, _) -> 0;
     }
 
     /** The broker combines no destinations, and two destinations make no third. */
     @Override
+    @NonNull
     public String combine(String pattern1, String pattern2) {
         throw new UnsupportedOperationException("Destinations are matched as they are, not combined");
     }

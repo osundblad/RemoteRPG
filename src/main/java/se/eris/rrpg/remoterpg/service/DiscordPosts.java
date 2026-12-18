@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -161,7 +162,7 @@ public class DiscordPosts {
         return true;
     }
 
-    private Outcome failed(UUID sessionId, DiscordWebhook webhook, String why) {
+    private @NonNull Outcome failed(UUID sessionId, DiscordWebhook webhook, String why) {
         links.failed(sessionId, webhook.id(), webhook.token(), now(), why);
         return new Outcome(false, why);
     }
@@ -174,7 +175,7 @@ public class DiscordPosts {
     }
 
     /** Now, as the database keeps it, so the GM's client sees the same time before and after a reload. */
-    private Instant now() {
+    private @NonNull Instant now() {
         return clock.instant().truncatedTo(ChronoUnit.MICROS);
     }
 }

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
@@ -81,7 +82,7 @@ public class GeneratorService {
     // ---- projects
 
     @Transactional(readOnly = true)
-    public GeneratorProjectsDto myProjects(ParticipantPrincipal actor, @Nullable String owner) {
+    public @NonNull GeneratorProjectsDto myProjects(ParticipantPrincipal actor, @Nullable String owner) {
         Authorization.requireGm(actor);
         if (owner == null) {
             return new GeneratorProjectsDto(false, List.of());
@@ -92,8 +93,8 @@ public class GeneratorService {
     }
 
     @Transactional(readOnly = true)
-    public List<GeneratorProjectDto> searchPublic(ParticipantPrincipal actor, @Nullable String owner,
-                                                  @Nullable String query) {
+    public @NonNull List<GeneratorProjectDto> searchPublic(ParticipantPrincipal actor, @Nullable String owner,
+                                                           @Nullable String query) {
         Authorization.requireGm(actor);
         String q = LikePatterns.escape(query == null ? "" : query.strip());
         return projects.searchPublic(owner == null ? "" : owner, q, Limit.of(SEARCH_LIMIT)).stream()
@@ -155,7 +156,7 @@ public class GeneratorService {
     // ---- tables
 
     @Transactional(readOnly = true)
-    public List<GeneratorTableSummaryDto> tables(ParticipantPrincipal actor, String owner, UUID projectId) {
+    public @NonNull List<GeneratorTableSummaryDto> tables(ParticipantPrincipal actor, String owner, UUID projectId) {
         readable(actor, owner, projectId);
         return tables.findByProjectIdOrderByNameAsc(projectId).stream()
                 .map(t -> new GeneratorTableSummaryDto(t.getName(), t.getUpdatedAt(), t.getProblem()))
@@ -163,7 +164,7 @@ public class GeneratorService {
     }
 
     @Transactional(readOnly = true)
-    public GeneratorTableDto table(ParticipantPrincipal actor, String owner, UUID projectId, String name) {
+    public @NonNull GeneratorTableDto table(ParticipantPrincipal actor, String owner, UUID projectId, String name) {
         readable(actor, owner, projectId);
         GeneratorTable table = findTable(projectId, name);
         if (table.getProblem() != null) {
@@ -179,7 +180,8 @@ public class GeneratorService {
      * A new table with one empty row.
      */
     @Transactional
-    public GeneratorTableDto createTable(ParticipantPrincipal actor, String owner, UUID projectId, String name) {
+    public @NonNull GeneratorTableDto createTable(ParticipantPrincipal actor, String owner, UUID projectId,
+                                                  String name) {
         GeneratorProject project = owned(actor, owner, projectId);
         String trimmed = TableJson.tableName(name);
         TableJson content = new TableJson(trimmed,
@@ -195,8 +197,8 @@ public class GeneratorService {
      * Saves the table under {@code name}; a different name in the content renames it.
      */
     @Transactional
-    public GeneratorTableDto saveTable(ParticipantPrincipal actor, String owner, UUID projectId, String name,
-                                       TableJson content) {
+    public @NonNull GeneratorTableDto saveTable(ParticipantPrincipal actor, String owner, UUID projectId, String name,
+                                                TableJson content) {
         GeneratorProject project = owned(actor, owner, projectId);
         GeneratorTable table = findTable(projectId, name);
         if (content == null) {
@@ -230,7 +232,7 @@ public class GeneratorService {
     // ---- forms
 
     @Transactional(readOnly = true)
-    public List<GeneratorFormSummaryDto> forms(ParticipantPrincipal actor, String owner, UUID projectId) {
+    public @NonNull List<GeneratorFormSummaryDto> forms(ParticipantPrincipal actor, String owner, UUID projectId) {
         readable(actor, owner, projectId);
         return forms.findByProjectIdOrderByNameAsc(projectId).stream()
                 .map(f -> new GeneratorFormSummaryDto(f.getName(), f.getUpdatedAt()))
@@ -243,7 +245,7 @@ public class GeneratorService {
      * and a form's own text.
      */
     @Transactional(readOnly = true)
-    public GeneratorSearchTextsDto texts(ParticipantPrincipal actor, String owner, UUID projectId) {
+    public @NonNull GeneratorSearchTextsDto texts(ParticipantPrincipal actor, String owner, UUID projectId) {
         readable(actor, owner, projectId);
         Map<String, String> tableTexts = new LinkedHashMap<>();
         Map<String, List<String>> tableLabels = new LinkedHashMap<>();
@@ -340,8 +342,9 @@ public class GeneratorService {
      * as uploaded and with why, to be fixed in the Raw tab.
      */
     @Transactional
-    public GeneratorUploadResult upload(ParticipantPrincipal actor, String owner, UUID projectId,
-                                        Map<String, byte[]> files, boolean replace, Map<String, FileKind> kinds) {
+    public @NonNull GeneratorUploadResult upload(ParticipantPrincipal actor, String owner, UUID projectId,
+                                                 Map<String, byte[]> files, boolean replace,
+                                                 Map<String, FileKind> kinds) {
         GeneratorProject project = owned(actor, owner, projectId);
         List<String> errors = new ArrayList<>();
         GeneratorUploads.Found found = uploads.read(files, kinds, errors);
@@ -549,20 +552,20 @@ public class GeneratorService {
         return participants.findById(actor.participantId()).map(Participant::getDisplayName).orElse("Game master");
     }
 
-    private GeneratorProjectDto toDto(GeneratorProject project, String owner) {
+    private @NonNull GeneratorProjectDto toDto(GeneratorProject project, String owner) {
         return new GeneratorProjectDto(project.getId(), project.getName(), project.getDescription(),
                 project.isPublicProject(), project.getOwnerName(), project.getOwner().equals(owner),
                 tables.countByProjectId(project.getId()), forms.countByProjectId(project.getId()),
                 project.getUpdatedAt());
     }
 
-    private GeneratorFormDto toDto(GeneratorForm form) {
+    private @NonNull GeneratorFormDto toDto(GeneratorForm form) {
         return new GeneratorFormDto(form.getName(), form.getContent(),
                 FormFiller.validate(form.getContent(), tableNames(form.getProjectId())), form.getUpdatedAt());
     }
 
     /** The project's table of the name; 404 when it has none. */
-    private GeneratorTable findTable(UUID projectId, String name) {
+    private @NonNull GeneratorTable findTable(UUID projectId, String name) {
         return tables.findByProjectIdAndName(projectId, name)
                 .orElseThrow(() -> Errors.notFound("No table called " + name));
     }
@@ -572,7 +575,7 @@ public class GeneratorService {
     }
 
     /** The project's form of the name; 404 when it has none. */
-    static GeneratorForm findForm(GeneratorFormRepository forms, UUID projectId, String name) {
+    static @NonNull GeneratorForm findForm(GeneratorFormRepository forms, UUID projectId, String name) {
         return forms.findByProjectIdAndName(projectId, name)
                 .orElseThrow(() -> Errors.notFound("No form called " + name));
     }
@@ -611,18 +614,18 @@ public class GeneratorService {
         return text;
     }
 
-    static String extension(String fileName) {
+    static @NonNull String extension(String fileName) {
         int dot = fileName.lastIndexOf('.');
         return dot > 0 && dot < fileName.length() - 1 ? fileName.substring(dot + 1).toLowerCase(Locale.ROOT) : "";
     }
 
     /** The names of the project's tables, to change as the caller likes. */
-    private Set<String> tableNames(UUID projectId) {
+    private @NonNull Set<String> tableNames(UUID projectId) {
         return new HashSet<>(tables.findNamesByProjectId(projectId));
     }
 
     /** The names of the project's forms, to change as the caller likes. */
-    private Set<String> formNames(UUID projectId) {
+    private @NonNull Set<String> formNames(UUID projectId) {
         return new HashSet<>(forms.findNamesByProjectId(projectId));
     }
 

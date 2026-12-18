@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.With;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -59,7 +60,7 @@ public record TestRules(String skillRoll, String skillTarget, String statRoll, S
         }
 
         /** How the dice log shows the comparison. */
-        public String operator() {
+        public @NonNull String operator() {
             return this == AT_MOST ? "<=" : ">=";
         }
     }

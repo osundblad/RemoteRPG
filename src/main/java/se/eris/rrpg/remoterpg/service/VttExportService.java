@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameMap;
@@ -48,7 +49,7 @@ public class VttExportService {
      * the format has none.
      */
     @Transactional(readOnly = true)
-    public VttDocument export(ParticipantPrincipal actor, UUID sessionId, UUID mapId, boolean hidden) {
+    public @NonNull VttDocument export(ParticipantPrincipal actor, UUID sessionId, UUID mapId, boolean hidden) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
         List<MapObject> all = objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId);
         List<MapObject> shown = all.stream()
@@ -78,21 +79,21 @@ public class VttExportService {
                         ? map.getAmbientLight().substring(1) : "ffffff")), "RemoteRPG");
     }
 
-    private static VttDocument.Lamp lamp(GameMap map, MapObject object) {
+    private static VttDocument.@NonNull Lamp lamp(GameMap map, MapObject object) {
         Light light = object.getLight();
         return new VttDocument.Lamp(point(map, object.getX(), object.getY()), light.range(), light.intensity(),
                 "ff" + light.color().substring(1), light.shadows());
     }
 
     /** A window can be looked through in the format whether it is open or not, a door never. */
-    private static Portal portal(GameMap map, Wall wall) {
+    private static @NonNull Portal portal(GameMap map, Wall wall) {
         return new Portal(point(map, (wall.getX1() + wall.getX2()) / 2, (wall.getY1() + wall.getY2()) / 2),
                 List.of(point(map, wall.getX1(), wall.getY1()), point(map, wall.getX2(), wall.getY2())),
                 Math.atan2(wall.getY2() - wall.getY1(), wall.getX2() - wall.getX1()),
                 wall.getKind() != WallKind.WINDOW, false);
     }
 
-    private static List<Point> points(GameMap map, double[] line) {
+    private static @NonNull List<Point> points(GameMap map, double[] line) {
         return IntStream.range(0, line.length / 2).mapToObj(i -> point(map, line[2 * i], line[2 * i + 1])).toList();
     }
 
@@ -103,7 +104,7 @@ public class VttExportService {
     }
 
     /** A place on the board in squares from its top left corner, to a hundredth of a pixel. */
-    private static Point point(GameMap map, double x, double y) {
+    private static @NonNull Point point(GameMap map, double x, double y) {
         return new Point(squares(x - map.getOriginX()), squares(y - map.getOriginY()));
     }
 

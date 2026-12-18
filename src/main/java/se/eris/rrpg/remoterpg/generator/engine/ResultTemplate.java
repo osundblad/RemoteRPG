@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
 
 import java.util.ArrayList;
@@ -43,7 +44,7 @@ public final class ResultTemplate {
     public record Roll(String table) implements Part {
 
         /** As it is written: {@code $[table]}. */
-        public String written() {
+        public @NonNull String written() {
             return "$[" + table + "]";
         }
     }
@@ -151,8 +152,8 @@ public final class ResultTemplate {
      * The text with its references and inline expressions filled in; a {@code $[table]} stays as it is written. Fails,
      * as {@link RollBudget#checkLength} does, before the text would grow too long.
      */
-    public static String apply(String text, List<String> values, Evaluator evaluator, VariableContext variables,
-                               RollBudget budget, String tableName) {
+    public static @NonNull String apply(String text, List<String> values, Evaluator evaluator,
+                                        VariableContext variables, RollBudget budget, String tableName) {
         StringBuilder out = new StringBuilder(text.length());
         for (Part part : fill(parse(text), values, evaluator, variables, budget, tableName)) {
             String piece = part instanceof Roll roll ? roll.written() : ((Text) part).text();
@@ -182,7 +183,7 @@ public final class ResultTemplate {
     }
 
     /** The expression numbers an expression refers to as {@code $n}. */
-    public static List<Integer> refsOf(String expression) {
+    public static @NonNull List<Integer> refsOf(String expression) {
         return REF.matcher(expression).results().map(m -> refNumber(m.group(1))).toList();
     }
 

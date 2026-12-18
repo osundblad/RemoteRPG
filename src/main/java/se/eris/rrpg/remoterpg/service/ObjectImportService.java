@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -126,7 +127,7 @@ public class ObjectImportService {
     }
 
     /** Reads the archive, refusing one without a list of objects in {@value #OBJECTS_FILE}, or with too many. */
-    private Archive readArchive(InputStream in) {
+    private @NonNull Archive readArchive(InputStream in) {
         Map<String, byte[]> files = read(in);
         byte[] description = files.get(OBJECTS_FILE);
         if (description == null) {

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.TokenWound;
 
@@ -17,11 +18,11 @@ public record WoundDto(String name, boolean down, Integer currentHp, Integer max
                 ? (down ? Level.DOWN : Level.LIGHT) : level(currentHp, maxHp));
     }
 
-    public static WoundDto from(TokenWound w) {
+    public static @NonNull WoundDto from(TokenWound w) {
         return new WoundDto(w.getName(), w.getCurrentHp() <= 0, w.getCurrentHp(), w.getMaxHp());
     }
 
-    public WoundDto redacted() {
+    public @NonNull WoundDto redacted() {
         return new WoundDto(name, down, null, null, level);
     }
 

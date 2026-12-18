@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import org.springframework.context.ApplicationEventPublisher;
@@ -69,7 +70,7 @@ public class Users {
     public record Account(SignInProvider provider, String subject, String email, boolean emailVerified, String name) {
 
         /** A Google sign-in. */
-        public static Account google(String sub, String email, boolean emailVerified, String name) {
+        public static @NonNull Account google(String sub, String email, boolean emailVerified, String name) {
             return new Account(SignInProvider.GOOGLE, sub, email, emailVerified, name);
         }
     }
@@ -134,7 +135,7 @@ public class Users {
      * status that decides whether the sign-in is refused: a sign-in keeps it (see UserAccess), and counts only while it
      * is still so.
      */
-    public Recorded record(Account account, UUID signedInUserId) {
+    public @NonNull Recorded record(Account account, UUID signedInUserId) {
         String email = normalized(account.email());
         boolean verified = account.emailVerified() && email != null;
         UserIdentity identity = identities.findByProviderAndSubject(account.provider(), account.subject())
@@ -269,7 +270,7 @@ public class Users {
     }
 
     /** Which of the users with these ids are admins now, read at once (a campaign's members, say). */
-    public Set<UUID> adminsAmong(Collection<UUID> userIds) {
+    public @NonNull Set<UUID> adminsAmong(Collection<UUID> userIds) {
         if (userIds.isEmpty()) {
             return Set.of();
         }
@@ -286,7 +287,7 @@ public class Users {
 
     /** Every user, those waiting for approval first, then by display name; for admins (see AccessControl.md). */
     @Transactional(readOnly = true)
-    public List<AdminUserDto> list(Actor actor) {
+    public @NonNull List<AdminUserDto> list(Actor actor) {
         requireAdmin(actor);
         List<AppUser> all = users.findAll();
         Map<UUID, List<UserIdentity>> theirs = identities.findByUserIdIn(all.stream().map(AppUser::getId).toList())
@@ -436,7 +437,7 @@ public class Users {
 
     /** The approved user with the email (as their sign-in last gave it); 404 when there is none. */
     @Transactional(readOnly = true)
-    public AppUser approvedUserWithEmail(String email) {
+    public @NonNull AppUser approvedUserWithEmail(String email) {
         String normalized = normalized(email);
         if (normalized == null) {
             throw Errors.notFound("No approved user with that email");
@@ -453,7 +454,7 @@ public class Users {
     }
 
     /** The user of the id; 404 when there is none. */
-    private AppUser user(UUID userId) {
+    private @NonNull AppUser user(UUID userId) {
         return users.findById(userId).orElseThrow(() -> Errors.notFound("No such user"));
     }
 
@@ -462,7 +463,7 @@ public class Users {
     }
 
     /** The user as the Users page shows them, with their ways to sign in ({@code theirs}). */
-    private AdminUserDto dto(AppUser user, List<UserIdentity> theirs) {
+    private @NonNull AdminUserDto dto(AppUser user, List<UserIdentity> theirs) {
         return new AdminUserDto(user.getId(), user.getDisplayName(), user.getEmail(), user.getName(), user.getStatus(),
                 user.isAdmin(), isSuperadmin(user, theirs), user.getCreatedAt(), user.getLastSignedInAt(),
                 theirs.stream().map(identity -> identity.getProvider().name()).toList());
@@ -516,7 +517,7 @@ public class Users {
 
     /** The user of the account, unless they have never signed in or are blocked. */
     @Transactional(readOnly = true)
-    public Optional<AppUser> userOf(Account account) {
+    public @NonNull Optional<AppUser> userOf(Account account) {
         return Optional.ofNullable(signInOf(account).user());
     }
 
@@ -525,7 +526,7 @@ public class Users {
      * a request that needs both.
      */
     @Transactional(readOnly = true)
-    public SignIn signInOf(Account account) {
+    public @NonNull SignIn signInOf(Account account) {
         AppUser user = identities.findByProviderAndSubject(account.provider(), account.subject())
                 .flatMap(identity -> users.findById(identity.getUserId()))
                 .orElse(null);

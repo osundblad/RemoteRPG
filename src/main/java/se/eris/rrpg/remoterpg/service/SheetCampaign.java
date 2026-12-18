@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
@@ -120,7 +121,7 @@ record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables table
             return table == null ? List.of() : locations.getOrDefault(table.getId(), List.of());
         }
 
-        LocationKeys keys(HitLocationTable table) {
+        @NonNull LocationKeys keys(HitLocationTable table) {
             List<HitLocation> all = locationsOf(table);
             return new LocationKeys(
                     all.stream().collect(Collectors.toMap(HitLocation::getNumber, Function.identity())),

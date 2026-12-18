@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.jspecify.annotations.NonNull;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -80,13 +81,13 @@ public class MapFileController {
      */
     @PostMapping(value = "/sessions/{sessionId}/maps/{mapId}/objects/import",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public Map<String, Integer> importObjects(@PathVariable UUID sessionId, @PathVariable UUID mapId,
-                                              @RequestParam("file") MultipartFile file,
-                                              @RequestParam(value = "x", defaultValue = "0") double x,
-                                              @RequestParam(value = "y", defaultValue = "0") double y,
-                                              @RequestParam(value = "fromCorner", defaultValue = "false")
-                                              boolean fromCorner,
-                                              ParticipantPrincipal actor) throws IOException {
+    public @NonNull Map<String, Integer> importObjects(@PathVariable UUID sessionId, @PathVariable UUID mapId,
+                                                       @RequestParam("file") MultipartFile file,
+                                                       @RequestParam(value = "x", defaultValue = "0") double x,
+                                                       @RequestParam(value = "y", defaultValue = "0") double y,
+                                                       @RequestParam(value = "fromCorner", defaultValue = "false")
+                                                       boolean fromCorner,
+                                                       ParticipantPrincipal actor) throws IOException {
         List<BoardEvent> events;
         try (InputStream in = file.getInputStream()) {
             events = objectImports.importObjects(actor, sessionId, mapId,
@@ -132,11 +133,13 @@ public class MapFileController {
      * they would changes made on the board.
      */
     @PostMapping(value = "/sessions/{sessionId}/maps/vtt/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public NewVttMap importVttAsNewMap(@PathVariable UUID sessionId, @RequestParam("file") MultipartFile file,
-                                       @RequestParam(value = "obstacles", defaultValue = "true") boolean obstacles,
-                                       @RequestParam(value = "color", required = false) String color,
-                                       @RequestParam(value = "lights", defaultValue = "true") boolean lights,
-                                       ParticipantPrincipal actor) throws IOException {
+    public @NonNull NewVttMap importVttAsNewMap(@PathVariable UUID sessionId,
+                                                @RequestParam("file") MultipartFile file,
+                                                @RequestParam(value = "obstacles", defaultValue = "true")
+                                                boolean obstacles,
+                                                @RequestParam(value = "color", required = false) String color,
+                                                @RequestParam(value = "lights", defaultValue = "true") boolean lights,
+                                                ParticipantPrincipal actor) throws IOException {
         VttImportService.NewMap made;
         try (InputStream in = file.getInputStream()) {
             made = vttImports.importNewMap(actor, sessionId, file.getOriginalFilename(), in,
@@ -176,8 +179,8 @@ public class MapFileController {
 
     /** GM only: adds the map of an exported file to the campaign, hidden from the players; returns its id. */
     @PostMapping(value = "/sessions/{sessionId}/maps/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public Map<String, UUID> importMap(@PathVariable UUID sessionId, @RequestParam("file") MultipartFile file,
-                                       ParticipantPrincipal actor) throws IOException {
+    public @NonNull Map<String, UUID> importMap(@PathVariable UUID sessionId, @RequestParam("file") MultipartFile file,
+                                                ParticipantPrincipal actor) throws IOException {
         BoardEvent event;
         try (InputStream in = file.getInputStream()) {
             event = mapFiles.importMap(actor, sessionId, in);

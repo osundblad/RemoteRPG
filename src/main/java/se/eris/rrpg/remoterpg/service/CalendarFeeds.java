@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -172,7 +173,7 @@ public class CalendarFeeds {
     }
 
     /** A planned session as a calendar's event, under its campaign's name. */
-    IcsCalendar.Event event(PlannedSession session, String campaign) {
+    IcsCalendar.@NonNull Event event(PlannedSession session, String campaign) {
         String url = discord.publicUrl();
         String note = session.getNote() == null ? "" : session.getNote();
         String description = url == null ? note : (note.isEmpty() ? "" : note + "\n\n") + "Open the game: " + url;
@@ -216,7 +217,7 @@ public class CalendarFeeds {
         return userId == null ? 0 : users.timesBlocked(Set.of(userId)).getOrDefault(userId, Users.NEVER_COUNTS);
     }
 
-    private List<UUID> campaignsOf(CalendarFeed feed) {
+    private @NonNull List<UUID> campaignsOf(CalendarFeed feed) {
         if (feed.getUserId() != null) {
             return participants.findByUserIdOrderByCreatedAtDesc(feed.getUserId()).stream()
                     .map(Participant::getSessionId)
@@ -383,12 +384,12 @@ public class CalendarFeeds {
         feeds.saveAndFlush(old);
     }
 
-    private CalendarFeedDto dto(CalendarFeed feed) {
+    private @NonNull CalendarFeedDto dto(CalendarFeed feed) {
         return new CalendarFeedDto(PATH + "?key=" + feed.getToken(), kind(feed), feed.getGoogleFetchedAt(),
                 feed.getOtherFetchedAt());
     }
 
-    private static String kind(CalendarFeed feed) {
+    private static @NonNull String kind(CalendarFeed feed) {
         return feed.getUserId() != null ? ACCOUNT : GAME;
     }
 
@@ -398,7 +399,7 @@ public class CalendarFeeds {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
-    private Instant now() {
+    private @NonNull Instant now() {
         return clock.instant().truncatedTo(ChronoUnit.MICROS);
     }
 }

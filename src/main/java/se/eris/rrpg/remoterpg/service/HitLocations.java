@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -129,7 +130,7 @@ public class HitLocations {
      * does): a sheet names its table by id, which no new table has, and the first table, that of the sheets without
      * one of their own, stays first.
      */
-    public Added addTables(ParticipantPrincipal actor, UUID sessionId, List<HitLocationTableDto> list) {
+    public @NonNull Added addTables(ParticipantPrincipal actor, UUID sessionId, List<HitLocationTableDto> list) {
         Authorization.requireGm(actor, sessionId);
         if (list == null) {
             throw Errors.badRequest("Hit location tables are required");
@@ -229,7 +230,7 @@ public class HitLocations {
      * Puts the list's tables and locations in place of the campaign's: the stored ones it names (see
      * {@link #matchTables}) are changed to it, the others deleted, and new ones made.
      */
-    private Saved replaceTables(UUID sessionId, List<HitLocationTableDto> list) {
+    private @NonNull Saved replaceTables(UUID sessionId, List<HitLocationTableDto> list) {
         List<HitLocationTable> existingTables = tables.findBySessionIdOrderBySortOrder(sessionId);
         List<HitLocationTable> matched = matchTables(list, existingTables);
         Map<UUID, List<HitLocation>> existingLocations = locations.findBySessionIdOrderBySortOrder(sessionId).stream()
@@ -301,7 +302,7 @@ public class HitLocations {
     }
 
     /** The location's range of each hit roll, as sent: null where a roll never hits it. */
-    private static List<RollRange> ranges(HitLocationDto location) {
+    private static @NonNull List<RollRange> ranges(HitLocationDto location) {
         return Collections.unmodifiableList(new ArrayList<>(location.rolls()));
     }
 
@@ -328,13 +329,13 @@ public class HitLocations {
         return matched;
     }
 
-    private static HitPointsDto dto(GameSession session, List<HitLocationTableDto> tables) {
+    private static @NonNull HitPointsDto dto(GameSession session, List<HitLocationTableDto> tables) {
         CampaignRules rules = session.getRules();
         return new HitPointsDto(rules.hitPointsEnabled(), rules.totalHpUsed(), rules.hitLocationsUsed(),
                 tables, rules.locationsReduceTotal(), rules.armorEnabled(), rules.hitRollsInLog());
     }
 
-    private static HitLocationTableDto dto(HitLocationTable table, List<HitLocation> rows) {
+    private static @NonNull HitLocationTableDto dto(HitLocationTable table, List<HitLocation> rows) {
         return new HitLocationTableDto(table.getId(), table.getName(), table.getRolls(),
                 rows.stream().sorted(Comparator.comparingInt(HitLocation::getSortOrder)).map(HitLocationDto::from)
                         .toList(),
@@ -446,7 +447,7 @@ public class HitLocations {
      * The table's hit rolls with their names trimmed: at least one and at most {@value #MAX_ROLLS}, named, the names
      * unique ignoring case, each with a die of {@value #MIN_DIE} to {@value #MAX_DIE} sides.
      */
-    private static List<HitRoll> checkedRolls(List<HitRoll> rolls) {
+    private static @NonNull List<HitRoll> checkedRolls(List<HitRoll> rolls) {
         if (rolls == null || rolls.isEmpty()) {
             throw Errors.badRequest("A hit location table needs a hit roll");
         }
@@ -511,7 +512,7 @@ public class HitLocations {
     }
 
     /** What a message about one of the table's hit rolls starts with: the roll's name, when the table has several. */
-    private static String of(List<HitRoll> rolls, int roll) {
+    private static @NonNull String of(List<HitRoll> rolls, int roll) {
         return rolls.size() > 1 ? rolls.get(roll).name() + ": " : "";
     }
 }

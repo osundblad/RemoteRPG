@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.jspecify.annotations.NonNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -101,8 +102,8 @@ public class AdminSessionController {
 
     /** The campaigns the caller manages, each saying whether they may switch to it and download it. */
     @GetMapping
-    public List<AdminSessionDto> list(Principal principal, Optional<ParticipantPrincipal> login,
-                                      HttpServletRequest request) {
+    public @NonNull List<AdminSessionDto> list(Principal principal, Optional<ParticipantPrincipal> login,
+                                               HttpServletRequest request) {
         Optional<UUID> user = users.currentUserId(request);
         Predicate<UUID> managed = authorization.managedBy(principal);
         // Whether each may be opened is told from its owner as listed: no campaign is read into memory for it.
@@ -275,8 +276,8 @@ public class AdminSessionController {
      * one each; whoever has a map open whose things showed one of the others loads it again.
      */
     @PostMapping("/{sessionId}/images/merge-duplicates")
-    public ImagesMerged mergeDuplicateImages(@PathVariable UUID sessionId, Principal principal,
-                                             Optional<ParticipantPrincipal> login) {
+    public @NonNull ImagesMerged mergeDuplicateImages(@PathVariable UUID sessionId, Principal principal,
+                                                      Optional<ParticipantPrincipal> login) {
         authorization.requireAdminOf(principal, login.orElse(null), sessionId);
         ImageService.MergedImages merged = images.mergeDuplicates(sessionId);
         merged.events().forEach(publisher.to(sessionId));

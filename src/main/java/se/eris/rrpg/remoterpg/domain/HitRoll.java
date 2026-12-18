@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.domain;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.List;
 
 /**
@@ -12,7 +14,7 @@ public record HitRoll(String name, int die) {
     public static final String DEFAULT_NAME = "Melee";
 
     /** The hit rolls of a table rolled for in one way, on a {@code die}: one, called {@value #DEFAULT_NAME}. */
-    public static List<HitRoll> only(int die) {
+    public static @NonNull List<HitRoll> only(int die) {
         return List.of(new HitRoll(DEFAULT_NAME, die));
     }
 }

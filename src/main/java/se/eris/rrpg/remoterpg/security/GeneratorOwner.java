@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.security;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
@@ -26,7 +27,7 @@ public class GeneratorOwner {
     }
 
     /** The owner of the user's table projects (see migration V86). */
-    public static String ofUser(UUID userId) {
+    public static @NonNull String ofUser(UUID userId) {
         return "user:" + userId;
     }
 

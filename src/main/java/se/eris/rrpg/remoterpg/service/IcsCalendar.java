@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -39,7 +41,7 @@ final class IcsCalendar {
     }
 
     /** A feed with the events, under the calendar's name. */
-    static String feed(String name, List<Event> events) {
+    static @NonNull String feed(String name, List<Event> events) {
         StringBuilder out = new StringBuilder();
         begin(out);
         line(out, "X-WR-CALNAME:" + text(name));
@@ -52,7 +54,7 @@ final class IcsCalendar {
     }
 
     /** A file with one event. */
-    static String single(Event event) {
+    static @NonNull String single(Event event) {
         StringBuilder out = new StringBuilder();
         begin(out);
         event(out, event);

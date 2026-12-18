@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 import se.eris.rrpg.remoterpg.generator.engine.ResultTemplate;
@@ -87,11 +88,11 @@ public final class TableVariables {
      *
      * @param projectTables the project's table of a name, or null when it has none (that can be rolled)
      */
-    public static List<Variable> of(String table, Function<String, TableJson> projectTables) {
+    public static @NonNull List<Variable> of(String table, Function<String, TableJson> projectTables) {
         return new TableVariables(projectTables).variables(table);
     }
 
-    private List<Variable> variables(String name) {
+    private @NonNull List<Variable> variables(String name) {
         TableJson table = projectTable(name);
         if (table == null) {
             return List.of();

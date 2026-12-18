@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -102,7 +103,7 @@ public class CampaignMembers {
      * is told before joining. 404 for a code no campaign has.
      */
     @Transactional(readOnly = true)
-    public InviteInfo invite(String joinCode) {
+    public @NonNull InviteInfo invite(String joinCode) {
         return byJoinCode(joinCode).map(session -> new InviteInfo(session.getName()))
                 .orElseThrow(() -> Errors.notFound("No campaign with that invitation code"));
     }
@@ -137,7 +138,7 @@ public class CampaignMembers {
     }
 
     /** The join of {@link #join(JoinSessionRequest, UUID, Consumer)}, in the turn of the campaign the code was for. */
-    private JoinResult joinNow(JoinSessionRequest request, @Nullable UUID userId, UUID campaign) {
+    private @NonNull JoinResult joinNow(JoinSessionRequest request, @Nullable UUID userId, UUID campaign) {
         // The code as it is now, in the turn: the game master may have made a new one meanwhile
         GameSession session = byJoinCode(request.joinCode()).filter(found -> found.getId().equals(campaign))
                 .orElseThrow(() -> Errors.notFound("No campaign with that invitation code"));
@@ -217,7 +218,7 @@ public class CampaignMembers {
      * The campaign's members as everybody in it sees them now, in the order they joined: for the board. Which of their
      * users are admins is read once for all of them.
      */
-    List<ParticipantDto> participantDtos(GameSession session) {
+    @NonNull List<ParticipantDto> participantDtos(GameSession session) {
         List<Participant> members = participants.findBySessionIdOrderByCreatedAt(session.getId());
         Set<UUID> admins = userService.adminsAmong(members.stream().map(Participant::getUserId)
                 .filter(Objects::nonNull).collect(Collectors.toSet()));
@@ -277,7 +278,7 @@ public class CampaignMembers {
     }
 
     /** {@link #campaignsOf}, without the game masters' names; adds the campaigns read to {@code campaigns}. */
-    private List<SessionInfo> memberships(UUID userId, Map<UUID, GameSession> campaigns) {
+    private @NonNull List<SessionInfo> memberships(UUID userId, Map<UUID, GameSession> campaigns) {
         List<Participant> memberships = participants.findByUserIdOrderByCreatedAtDesc(userId);
         Map<UUID, GameSession> found = sessions.findCommitted(memberships.stream()
                 .map(Participant::getSessionId).collect(Collectors.toSet()));
@@ -337,13 +338,13 @@ public class CampaignMembers {
 
     /** The participants the user is, in every campaign: e.g. to cut them off when the user is blocked. */
     @Transactional(readOnly = true)
-    public List<UUID> participantIdsOf(UUID userId) {
+    public @NonNull List<UUID> participantIdsOf(UUID userId) {
         return participants.findByUserIdOrderByCreatedAtDesc(userId).stream().map(Participant::getId).toList();
     }
 
     /** The user's own participant, to log in as from any device; 404 when it is not theirs. */
     @Transactional(readOnly = true)
-    public ParticipantPrincipal ownParticipant(@Nullable UUID userId, UUID participantId) {
+    public @NonNull ParticipantPrincipal ownParticipant(@Nullable UUID userId, UUID participantId) {
         return participants.findById(participantId)
                 .filter(participant -> userId != null && userId.equals(participant.getUserId()))
                 .map(participant -> new ParticipantPrincipal(participant.getId(), participant.getSessionId(),
@@ -370,7 +371,7 @@ public class CampaignMembers {
      * game master may ask for a guest's (someone without an account), to send it to them. Someone with an account comes
      * back by signing in, so nobody else gets their key: it would let a co-GM come back as the owner.
      */
-    public RejoinKeyResponse rejoinKeyOf(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
+    public @NonNull RejoinKeyResponse rejoinKeyOf(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
         Authorization.requireMember(actor, sessionId);
         Participant participant = member(sessionId, participantId);
         GameSession session = sessions.require(sessionId);
@@ -462,7 +463,7 @@ public class CampaignMembers {
      * Owner: gives the campaign to another GM who is signed in (see AccessControl.md). Returns the events to
      * broadcast: both participants, as they are now.
      */
-    public List<BoardEvent> transferOwnership(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
+    public @NonNull List<BoardEvent> transferOwnership(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
         GameSession session = sessions.require(sessionId);
         requireOwner(actor, session);
         Participant next = member(sessionId, participantId);
@@ -523,7 +524,7 @@ public class CampaignMembers {
     }
 
     /** The participant of the campaign; 404 when it has none of that id. */
-    private Participant member(UUID sessionId, UUID participantId) {
+    private @NonNull Participant member(UUID sessionId, UUID participantId) {
         return participants.findByIdAndSessionId(participantId, sessionId)
                 .orElseThrow(() -> Errors.notFound("Participant not found"));
     }

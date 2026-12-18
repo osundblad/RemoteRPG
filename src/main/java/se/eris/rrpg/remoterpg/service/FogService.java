@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -111,7 +112,7 @@ public class FogService {
         }
 
         /** A copy, so that what is kept stays as it is whatever happens to the fog state it came from. */
-        Bitmaps copy() {
+        @NonNull Bitmaps copy() {
             return new Bitmaps(clone(visible), clone(explored), clone(seenWalls), clone(sight), clone(litSight));
         }
 
@@ -512,7 +513,7 @@ public class FogService {
      * Where a PC looks from and how far it sees, all of it and in the dark: from its centre, as far beyond its edge as
      * a PC of one square sees beyond its own (see {@link TokenSize#extraReach}). Seeing nothing stays nothing.
      */
-    static FogCalculator.Eye eye(TokenDto token, GameMap map) {
+    static FogCalculator.@NonNull Eye eye(TokenDto token, GameMap map) {
         double extra = TokenSize.extraReach(token.size());
         int dark = Math.max(token.darkSight(), map.ambientVision(token.visionRadius()));
         int vision = token.visionRadius();
@@ -564,7 +565,7 @@ public class FogService {
     }
 
     /** The lights that are lit on a map: the objects that shine and the lights tokens carry. */
-    static List<Lamp> lamps(List<MapObjectDto> objects, List<TokenDto> tokens) {
+    static @NonNull List<Lamp> lamps(List<MapObjectDto> objects, List<TokenDto> tokens) {
         return LightService.lit(objects, tokens).stream().map(LightService.Shining::lamp).toList();
     }
 
@@ -583,7 +584,8 @@ public class FogService {
     }
 
     /** Which tokens, drawings, walls, objects and floors the players gain or lose when going from one state to the other. */
-    private FogUpdate diff(GameMap map, FogContext before, FogContext after, FogDto dto, @Nullable Board read) {
+    private @NonNull FogUpdate diff(GameMap map, FogContext before, FogContext after, FogDto dto,
+                                    @Nullable Board read) {
         boolean hideStateTurns = map.isStateTurnsGmOnly();
         // Without the recalculation's board, the change being sent may be in this transaction: read it as it sees it.
         UUID sessionId = map.getSessionId();
@@ -615,9 +617,9 @@ public class FogService {
      * The things the players come to know going from one fog to the other, as {@code sent} makes them, and the ids
      * of those they no longer know; {@code known} tells whether a fog lets the players know a thing.
      */
-    private static <T> Change<T> change(List<T> things, FogContext before, FogContext after,
-                                        BiPredicate<FogContext, T> known, UnaryOperator<T> sent,
-                                        Function<T, UUID> id) {
+    private static <T> @NonNull Change<T> change(List<T> things, FogContext before, FogContext after,
+                                                 BiPredicate<FogContext, T> known, UnaryOperator<T> sent,
+                                                 Function<T, UUID> id) {
         List<T> revealed = new ArrayList<>();
         List<UUID> hidden = new ArrayList<>();
         for (T thing : things) {
@@ -636,7 +638,7 @@ public class FogService {
      * As {@link #change} for walls, which can also change their look without appearing or disappearing: a found
      * secret door stops being shown as a plain wall once its centre is explored.
      */
-    private static Change<WallDto> wallChange(List<WallDto> walls, FogContext before, FogContext after) {
+    private static @NonNull Change<WallDto> wallChange(List<WallDto> walls, FogContext before, FogContext after) {
         List<WallDto> revealed = new ArrayList<>();
         List<UUID> hidden = new ArrayList<>();
         for (WallDto full : walls) {

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.web;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
@@ -20,8 +21,8 @@ final class ImageResponses {
      * Serves a picture known by its id (a campaign's image or a library image), or a small copy of it, loading the
      * picture with {@code original} only when it is needed: a small copy that is cached is served without it.
      */
-    static ResponseEntity<byte[]> of(UUID id, String contentType, Supplier<byte[]> original, @Nullable Integer size,
-                                     Thumbnails thumbnails) {
+    static @NonNull ResponseEntity<byte[]> of(UUID id, String contentType, Supplier<byte[]> original,
+                                              @Nullable Integer size, Thumbnails thumbnails) {
         byte[] data;
         if (size != null && size > 0) {
             Thumbnails.Thumbnail thumbnail = thumbnails.of(id, contentType, original, size);

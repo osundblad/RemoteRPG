@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.fog.Segment;
 
@@ -30,7 +31,7 @@ final class WallPieces {
      * The stretch of {@code wall} around the point on it nearest to (px, py), between the closest crossings on either
      * side, as fractions along the wall: {@code [from, to]} with 0 at its start and 1 at its end.
      */
-    static double[] pieceAt(Segment wall, List<Segment> others, double px, double py) {
+    static double @NonNull [] pieceAt(Segment wall, List<Segment> others, double px, double py) {
         double dx = wall.x2() - wall.x1();
         double dy = wall.y2() - wall.y1();
         double length = Math.hypot(dx, dy);
@@ -110,7 +111,7 @@ final class WallPieces {
     }
 
     /** Where along {@code wall} (0 at its start, 1 at its end) {@code other} crosses or touches it. */
-    private static List<Double> cutsBy(Segment wall, Segment other, double length) {
+    private static @NonNull List<Double> cutsBy(Segment wall, Segment other, double length) {
         double rx = wall.x2() - wall.x1();
         double ry = wall.y2() - wall.y1();
         double sx = other.x2() - other.x1();

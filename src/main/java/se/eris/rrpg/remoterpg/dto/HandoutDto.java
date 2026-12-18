@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.Handout;
 
 import java.time.Instant;
@@ -15,14 +16,14 @@ import java.util.UUID;
 public record HandoutDto(UUID id, String title, String playerText, String gmText, UUID imageId, boolean revealed,
                          boolean toAll, List<UUID> players, Instant shownAt, Instant recapOf, boolean discordPost) {
 
-    public static HandoutDto from(Handout h) {
+    public static @NonNull HandoutDto from(Handout h) {
         return new HandoutDto(h.getId(), h.getTitle(), h.getPlayerText(), h.getGmText(), h.getImageId(),
                 h.isRevealed(), h.isToAll(), List.copyOf(h.getPlayers()), h.getShownAt(), h.getRecapOf(),
                 h.isDiscordPost());
     }
 
     /** The same handout as a player gets it: without the GM text, whom it is for, and whether it is posted. */
-    public HandoutDto redacted() {
+    public @NonNull HandoutDto redacted() {
         return new HandoutDto(id, title, playerText, null, imageId, revealed, toAll, null, shownAt, recapOf, false);
     }
 }

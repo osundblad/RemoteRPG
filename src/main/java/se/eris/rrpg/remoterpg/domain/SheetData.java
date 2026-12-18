@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import org.jspecify.annotations.NonNull;
 
 import java.util.Collections;
 import java.util.List;
@@ -45,27 +46,27 @@ public record SheetData(Map<String, String> fields, List<SkillValue> skills, Lis
     }
 
     /** With these field values, the rest as it is. */
-    public SheetData withFields(Map<String, String> fields) {
+    public @NonNull SheetData withFields(Map<String, String> fields) {
         return new SheetData(fields, skills, gear, description, resources);
     }
 
     /** With these skills, the rest as it is. */
-    public SheetData withSkills(List<SkillValue> skills) {
+    public @NonNull SheetData withSkills(List<SkillValue> skills) {
         return new SheetData(fields, skills, gear, description, resources);
     }
 
     /** With this gear and these weapons, in order, the rest as it is. */
-    public SheetData withGear(List<SheetGear> gear) {
+    public @NonNull SheetData withGear(List<SheetGear> gear) {
         return new SheetData(fields, skills, gear, description, resources);
     }
 
     /** With this description, the rest as it is. */
-    public SheetData withDescription(String description) {
+    public @NonNull SheetData withDescription(String description) {
         return new SheetData(fields, skills, gear, description, resources);
     }
 
     /** With these resource values, the rest as it is. */
-    public SheetData withResources(Map<UUID, ResourceValue> resources) {
+    public @NonNull SheetData withResources(Map<UUID, ResourceValue> resources) {
         return new SheetData(fields, skills, gear, description, resources);
     }
 

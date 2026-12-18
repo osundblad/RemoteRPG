@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.ws;
 
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.messaging.simp.SimpAttributes;
 import org.springframework.stereotype.Component;
@@ -86,7 +87,7 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
     }
 
     @Override
-    public WebSocketHandler decorate(WebSocketHandler handler) {
+    public @NonNull WebSocketHandler decorate(WebSocketHandler handler) {
         return new WebSocketHandlerDecorator(handler) {
             @Override
             public void afterConnectionEstablished(WebSocketSession session) throws Exception {
@@ -258,7 +259,7 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
      * connections that is. The management endpoint {@link ConnectionsEndpoint} tells it to deploy.sh, which waits with
      * restarting the server while a game is under way.
      */
-    public Connected connected() {
+    public @NonNull Connected connected() {
         int participants = 0;
         int connections = 0;
         Set<UUID> campaigns = new HashSet<>();

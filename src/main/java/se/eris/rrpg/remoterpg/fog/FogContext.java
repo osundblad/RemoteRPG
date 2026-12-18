@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.fog;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.GridShape;
 import se.eris.rrpg.remoterpg.domain.TokenSize;
@@ -26,7 +27,7 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
     private static final FogContext DISABLED = new FogContext(false, null, null, SeenWalls.none(), "", null,
             GridShape.SQUARES);
 
-    public static FogContext disabled() {
+    public static @NonNull FogContext disabled() {
         return DISABLED;
     }
 

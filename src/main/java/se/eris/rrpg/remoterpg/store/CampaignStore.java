@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -111,7 +112,7 @@ public class CampaignStore {
     }
 
     /** The campaigns in memory now. */
-    public Collection<UUID> loaded() {
+    public @NonNull Collection<UUID> loaded() {
         return List.copyOf(campaigns.keySet());
     }
 

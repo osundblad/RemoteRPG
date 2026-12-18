@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.List;
 
 /**
@@ -13,7 +15,7 @@ public record Stored(Record row, List<List<? extends Record>> children) {
     }
 
     /** A thing without child rows. */
-    public static Stored of(Record row) {
+    public static @NonNull Stored of(Record row) {
         return new Stored(row, List.of());
     }
 

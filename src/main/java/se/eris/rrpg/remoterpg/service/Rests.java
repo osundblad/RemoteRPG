@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -114,7 +115,7 @@ public class Rests {
     /** What a rest changes on a sheet: how much it has of each resource, and its current HP. */
     private record Values(Map<UUID, ResourceValue> resources, Integer total, Map<UUID, Integer> locations) {
 
-        static Values of(CharacterSheet sheet) {
+        static @NonNull Values of(CharacterSheet sheet) {
             Map<UUID, Integer> locations = new LinkedHashMap<>();
             sheet.getLocations().forEach(l -> locations.put(l.getLocationId(), l.getCurrentHp()));
             return new Values(Map.copyOf(sheet.getResources()), sheet.getTotalHpCurrent(), locations);
@@ -131,7 +132,7 @@ public class Rests {
      *                                                                for a map not in the campaign; 409 during a fight
      *                                                                on it
      */
-    public Done rest(ParticipantPrincipal actor, UUID sessionId, RestRequest request) {
+    public @NonNull Done rest(ParticipantPrincipal actor, UUID sessionId, RestRequest request) {
         Authorization.requireGm(actor, sessionId);
         if (request == null || request.rest() == null || request.mapId() == null) {
             throw Errors.badRequest("Choose a rest and a map");
@@ -204,7 +205,7 @@ public class Rests {
      *
      * @throws org.springframework.web.server.ResponseStatusException 404 when the rest can no longer be taken back
      */
-    public Undone undo(ParticipantPrincipal actor, UUID sessionId, UUID id) {
+    public @NonNull Undone undo(ParticipantPrincipal actor, UUID sessionId, UUID id) {
         Authorization.requireGm(actor, sessionId);
         Given rest = take(sessionId, id);
         if (rest == null) {
@@ -223,7 +224,7 @@ public class Rests {
     }
 
     /** The PC tokens on the map, one per character, by name. */
-    private List<TokenDto> pcsOn(UUID sessionId, UUID mapId) {
+    private @NonNull List<TokenDto> pcsOn(UUID sessionId, UUID mapId) {
         Set<UUID> characters = new HashSet<>();
         return tokenCache.onMap(sessionId, mapId).stream()
                 .filter(t -> t.type() == TokenType.PC)

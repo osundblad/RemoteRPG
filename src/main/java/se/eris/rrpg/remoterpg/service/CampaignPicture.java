@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -65,7 +66,7 @@ public class CampaignPicture {
      * GM chose it to be seen.
      */
     @Transactional(readOnly = true)
-    public Picture of(List<ParticipantPrincipal> logins, @Nullable UUID userId, UUID participantId) {
+    public @NonNull Picture of(List<ParticipantPrincipal> logins, @Nullable UUID userId, UUID participantId) {
         Participant participant = participants.findCommitted(Set.of(participantId)).get(participantId);
         boolean mine = participant != null && (logins.stream().anyMatch(login ->
                 login.participantId().equals(participantId) && login.sessionId().equals(participant.getSessionId()))
@@ -86,7 +87,7 @@ public class CampaignPicture {
 
     /** The bytes of a picture {@link #of} found. */
     @Transactional(readOnly = true)
-    public byte[] data(Picture picture) {
+    public byte @NonNull [] data(Picture picture) {
         return imageData.bytesOf(picture.imageId(), picture.sessionId())
                 .orElseThrow(() -> Errors.notFound("The campaign has no picture"));
     }

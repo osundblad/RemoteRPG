@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.PlacementArea;
 
@@ -11,7 +12,7 @@ public record AreaDto(int x, int y, int width, int height) {
         return area == null ? null : new AreaDto(area.x(), area.y(), area.width(), area.height());
     }
 
-    public PlacementArea toArea() {
+    public @NonNull PlacementArea toArea() {
         return new PlacementArea(x, y, width, height);
     }
 }

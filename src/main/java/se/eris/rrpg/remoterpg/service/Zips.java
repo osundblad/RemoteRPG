@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
+
 import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -149,7 +151,7 @@ public final class Zips {
      * archive does. {@link ZipInputStream} itself reads anything else, such as a picture, as an archive without files,
      * so an upload that is no archive at all would be taken for an empty one.
      */
-    static ZipInputStream open(InputStream in) throws IOException {
+    static @NonNull ZipInputStream open(InputStream in) throws IOException {
         BufferedInputStream buffered = new BufferedInputStream(in);
         buffered.mark(4);
         byte[] head = buffered.readNBytes(4);

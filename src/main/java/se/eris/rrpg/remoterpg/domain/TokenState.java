@@ -4,6 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.NonNull;
 
 import java.util.UUID;
 
@@ -28,7 +29,7 @@ public class TokenState {
     }
 
     /** A copy that shares nothing with this one. */
-    public TokenState copy() {
+    public @NonNull TokenState copy() {
         return new TokenState(stateId, turnsLeft, turnOf);
     }
 }

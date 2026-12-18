@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,7 +60,7 @@ public class CampaignGears {
     }
 
     @Transactional(readOnly = true)
-    public List<GearDto> list(UUID sessionId) {
+    public @NonNull List<GearDto> list(UUID sessionId) {
         return gear.findBySessionIdOrderBySortOrder(sessionId).stream().map(GearDto::from).toList();
     }
 
@@ -106,12 +107,12 @@ public class CampaignGears {
 
     /** A copy of a piece of the campaign's gear, to put on a sheet. */
     @Transactional(readOnly = true)
-    public CampaignGear get(UUID sessionId, UUID gearId) {
+    public @NonNull CampaignGear get(UUID sessionId, UUID gearId) {
         return gear.findById(gearId).filter(g -> g.getSessionId().equals(sessionId))
                 .orElseThrow(() -> Errors.badRequest("Unknown gear"));
     }
 
-    private Set<UUID> statIds(UUID sessionId) {
+    private @NonNull Set<UUID> statIds(UUID sessionId) {
         return stats.findBySessionIdOrderBySortOrder(sessionId).stream().map(CampaignStat::getId)
                 .collect(Collectors.toSet());
     }
@@ -248,8 +249,8 @@ public class CampaignGears {
      * Gear as a file writes it, with stats by abbreviation (changes of stats the campaign no longer has are left out),
      * and for a weapon ({@code weapon} not null) its damage, skill, durability and type.
      */
-    public static SheetInput.Gear toFile(String name, Boolean active, GearEffects effects,
-                                         Map<UUID, String> abbreviationsById, @Nullable WeaponStats weapon) {
+    public static SheetInput.@NonNull Gear toFile(String name, Boolean active, GearEffects effects,
+                                                  Map<UUID, String> abbreviationsById, @Nullable WeaponStats weapon) {
         WeaponStats w = weapon == null ? WeaponStats.NONE : weapon;
         Map<String, Integer> statChanges = new LinkedHashMap<>();
         effects.stats().forEach(s -> {

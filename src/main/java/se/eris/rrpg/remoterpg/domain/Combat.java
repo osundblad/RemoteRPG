@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -64,12 +65,12 @@ public class Combat {
     }
 
     /** Every entry that has this token: its own and its extra turns. */
-    public List<CombatEntry> entriesOf(UUID tokenId) {
+    public @NonNull List<CombatEntry> entriesOf(UUID tokenId) {
         return entries.stream().filter(e -> e.getTokens().contains(tokenId)).toList();
     }
 
     /** The extra turns of the entry. */
-    public List<CombatEntry> extrasOf(CombatEntry entry) {
+    public @NonNull List<CombatEntry> extrasOf(CombatEntry entry) {
         return entries.stream().filter(e -> entry.getId().equals(e.getExtraOf())).toList();
     }
 

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
 import se.eris.rrpg.remoterpg.generator.engine.ResultTemplate.Part;
@@ -74,7 +75,7 @@ public class EvaluatableString {
     }
 
     /** The tables {@code $[name]} rolls on, in order. */
-    public List<String> getEvaluations() {
+    public @NonNull List<String> getEvaluations() {
         return parts.stream().filter(p -> p instanceof Roll).map(p -> ((Roll) p).table()).toList();
     }
 
@@ -82,8 +83,8 @@ public class EvaluatableString {
      * With the entry's expression values and inline expressions filled in; the table rolls are left. Fails before the
      * text would grow too long, see {@link ResultTemplate#fill}.
      */
-    public EvaluatableString fill(List<String> values, Evaluator evaluator, VariableContext variables,
-                                  RollBudget budget, String tableName) {
+    public @NonNull EvaluatableString fill(List<String> values, Evaluator evaluator, VariableContext variables,
+                                           RollBudget budget, String tableName) {
         List<Part> filled = ResultTemplate.fill(parts, values, evaluator, variables, budget, tableName);
         return new EvaluatableString(filled);
     }
@@ -92,7 +93,7 @@ public class EvaluatableString {
      * The text with each table roll replaced by its result, in order, and the rolls' attributes. Fails, as
      * {@link RollBudget#checkLength} does, before the text would grow too long, so a too long text is never built.
      */
-    public RollResult apply(List<RollResult> evaluationResults, RollBudget budget, String tableName) {
+    public @NonNull RollResult apply(List<RollResult> evaluationResults, RollBudget budget, String tableName) {
         StringBuilder out = new StringBuilder();
         int roll = 0;
         for (Part part : parts) {
