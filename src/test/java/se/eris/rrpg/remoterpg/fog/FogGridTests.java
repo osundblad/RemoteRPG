@@ -91,6 +91,77 @@ class FogGridTests {
     }
 
     @Test
+    void movingToABoardWithLargerCellsSetsOnlyWhatWasSetAllOver() {
+        FogGrid grid = FogGrid.empty(0, 0, 3500, 3500);
+        grid.addPolygon(Visibility.polygon(1015, 1015, 840, List.of()), 1015, 1015, 840);
+
+        FogGrid moved = grid.movedTo(0, 0, 14_000, 14_000);
+
+        assertThat(moved.cell()).isGreaterThan(grid.cell());
+        assertThat(moved.at(1015, 1015)).isTrue();
+        assertNothingNewIsSet(grid, moved, 3500);
+    }
+
+    @Test
+    void movingByPartOfACellSetsOnlyWhatWasSetAllOver() {
+        FogGrid grid = FogGrid.empty(0, 0, 2100, 1400);
+        grid.addPolygon(Visibility.polygon(700, 700, 300, List.of()), 700, 700, 300);
+
+        FogGrid moved = grid.movedTo(-5, -9, 2100 + 70, 1400 + 70);
+
+        assertThat(moved.cell()).isEqualTo(grid.cell());
+        assertThat(moved.at(700, 700)).isTrue();
+        assertThat(moved.cardinality()).isLessThan(grid.cardinality());
+        assertNothingNewIsSet(grid, moved, 2100);
+    }
+
+    @Test
+    void aCellPartlyPastTheOldBoardIsNotSet() {
+        FogGrid grid = FogGrid.empty(0, 0, 140, 140);
+        grid.addPolygon(Visibility.polygon(70, 70, 200, List.of()), 70, 70, 200);
+        assertThat(grid.cardinality()).isEqualTo(grid.cols() * grid.rows());
+
+        FogGrid moved = grid.movedTo(-7, 0, 147, 140);
+
+        assertThat(moved.at(-7, 70)).isFalse(); // half of it was off the board
+        assertThat(moved.at(30, 70)).isTrue();
+    }
+
+    /**
+     * A wall at x 120 cuts a cell of 47 px (94 to 140) whose centre, at 117.5, was seen; the small cell from 126 to
+     * 140 lies wholly beyond the wall, its centre well inside the room there, which stays unexplored.
+     */
+    @Test
+    void movingToABoardWithSmallerCellsTakesNoPartOfACellBeyondAWallForSeen() {
+        FogGrid grid = FogGrid.empty(0, 0, 14_000, 14_000);
+        grid.addPolygon(new double[]{0, 0, 120, 0, 120, 3500, 0, 3500}, 60, 1750, 5_000);
+        double[] beyond = {120, 1000, 1500, 1000, 1500, 2000, 120, 2000};
+        double[] across = {30, 1000, 1500, 1000, 1500, 2000, 30, 2000};
+        assertThat(grid.cell()).isEqualTo(47);
+        assertThat(grid.at(133, 1500)).isTrue(); // the cut cell
+        assertThat(grid.touches(beyond)).isFalse();
+
+        FogGrid moved = grid.movedTo(0, 0, 3500, 3500);
+
+        assertThat(moved.cell()).isEqualTo(FogGrid.BASE_CELL);
+        assertThat(moved.touches(beyond)).isFalse();
+        assertThat(moved.touches(across)).isTrue();
+        assertThat(moved.at(60, 1750)).isTrue();
+        assertNothingNewIsSet(grid, moved, 3500);
+    }
+
+    /** Every point set in {@code moved} was set in {@code grid}, sampled every 2 px over the old board. */
+    private static void assertNothingNewIsSet(FogGrid grid, FogGrid moved, int size) {
+        for (int y = 0; y < size; y += 2) {
+            for (int x = 0; x < size; x += 2) {
+                if (moved.at(x, y)) {
+                    assertThat(grid.at(x, y)).as("(%d, %d)", x, y).isTrue();
+                }
+            }
+        }
+    }
+
+    @Test
     void hugeMapsGetCoarserCellsInsteadOfHugeBitmaps() {
         FogGrid grid = FogGrid.empty(0, 0, 20_000, 20_000);
 

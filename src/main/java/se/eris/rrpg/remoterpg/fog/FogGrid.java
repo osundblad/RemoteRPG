@@ -62,20 +62,43 @@ public final class FogGrid {
     }
 
     /**
-     * This grid carried over to a board that covers another area: a cell is set when the old grid has the point at
-     * its centre set. With the same cell size and a shift of whole squares (a whole number of cells) that is exact.
+     * This grid carried over to a board that covers another area: a cell is set when every cell of the old grid that
+     * it overlaps is set, so what is set never grows, whatever the cells' sizes. With the same cell size and a shift
+     * of a whole number of cells each new cell is one old cell, so that is exact; when the cells grow (a board past
+     * {@value #MAX_CELLS} cells) or the shift is not whole cells, a cell only partly set is left out.
+     * <p>
+     * When the cells shrink, a set old cell says only that its centre was seen: a wall may run through it, with the
+     * part beyond the wall unseen. So a new cell is then set only when the old cells within half an old cell of it
+     * are set too, and the small cells of an old cell's far half are never taken for what lies behind a wall.
      */
     public FogGrid movedTo(int newOriginX, int newOriginY, int width, int height) {
         FogGrid moved = empty(newOriginX, newOriginY, width, height);
+        int margin = moved.cell < cell ? cell / 2 : 0;
         for (int row = 0; row < moved.rows; row++) {
-            double y = newOriginY + (row + 0.5) * moved.cell;
+            long top = (long) newOriginY + (long) row * moved.cell - originY;
+            int firstRow = (int) Math.floorDiv(top - margin, cell);
+            int lastRow = (int) Math.floorDiv(top + moved.cell - 1 + margin, cell);
             for (int col = 0; col < moved.cols; col++) {
-                if (at(newOriginX + (col + 0.5) * moved.cell, y)) {
+                long left = (long) newOriginX + (long) col * moved.cell - originX;
+                if (allSet((int) Math.floorDiv(left - margin, cell),
+                        (int) Math.floorDiv(left + moved.cell - 1 + margin, cell), firstRow, lastRow)) {
                     moved.set(col, row);
                 }
             }
         }
         return moved;
+    }
+
+    /** Whether every cell from {@code (firstCol, firstRow)} to {@code (lastCol, lastRow)} is set; false off the grid. */
+    private boolean allSet(int firstCol, int lastCol, int firstRow, int lastRow) {
+        for (int row = firstRow; row <= lastRow; row++) {
+            for (int col = firstCol; col <= lastCol; col++) {
+                if (!get(col, row)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /** A grid of the same cells with none set. */
