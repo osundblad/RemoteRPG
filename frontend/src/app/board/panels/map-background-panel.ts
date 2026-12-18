@@ -12,17 +12,20 @@ import {
 import { Router } from '@angular/router';
 import { THUMBNAIL_SIZE } from '../../core/api-urls';
 import { BackgroundDesigns } from '../../core/background-designs.service';
-import { gridPitch, isHexes } from '../../core/hexes';
+import { gridPitch, hexCount, isHexes } from '../../core/hexes';
 import { MapInfo } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
 import { BoardActions } from '../../pages/board/board-actions';
 import { numberOf } from '../../ui/dom-events';
 import { Icon } from '../../ui/icon';
 import { RetryingPicture } from '../../ui/retrying-picture';
+import { Bounds, SQUARE_PX } from '../board-growth';
 import { ColorPicker } from '../color-picker';
 import { ConfirmDialog } from '../confirm-dialog';
 import { ImageSelector } from '../image-selector';
 import { MAX_IMAGE_OFFSET, MAX_SCALE_PERCENT, MIN_SCALE_PERCENT } from '../line-up';
+import { fittedBoard, mismatchOf, mismatchWords, PictureOnBoard, shrinks } from '../picture-fit';
+import { leftOffWords } from '../pixi/off-board';
 import { MAX_SQUARES } from './map-panel';
 import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
 
@@ -232,6 +235,20 @@ import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
               (input)="onScale($event)"
               (change)="dragging = false; onScale($event)"
             />
+            <!-- The button that makes the board show all of the picture, and whether it does: by the scale, which changes it. -->
+            @if (boardFit(); as fit) {
+              <div class="board-fit" role="group" aria-label="Fit the board">
+                <button
+                  type="button"
+                  title="Fit the board to the picture: the whole squares around it, so all of it shows; the picture and the grid stay where they are"
+                  [disabled]="!fit.possible"
+                  (click)="fitBoard()"
+                >
+                  Fit the board
+                </button>
+                <p class="hint" aria-live="polite">{{ fit.words }}</p>
+              </div>
+            }
             <div class="field offset-group" role="group" aria-labelledby="map-image-offset">
               <span id="map-image-offset">Offset (px)</span>
               <div class="offset">
@@ -267,7 +284,7 @@ import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
                   type="button"
                   class="icon"
                   aria-label="Reset image position"
-                  title="Back to the board's original top-left corner (0, 0)"
+                  title="Back to the top-left corner where a new picture starts (0, 0)"
                   [disabled]="offsetX() === 0 && offsetY() === 0"
                   (click)="resetOffset()"
                 >
@@ -277,6 +294,14 @@ import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
             </div>
           </div>
         </details>
+        <app-confirm-dialog
+          [open]="!!pendingFit()"
+          heading="Fit the board to the picture?"
+          [message]="pendingFit() ?? ''"
+          confirmLabel="Fit the board"
+          (confirmed)="confirmFit()"
+          (cancelled)="pendingFit.set(null)"
+        />
       }
       <label class="field"
         >Board color
@@ -295,9 +320,17 @@ import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
       display: flex;
       flex-direction: column;
     }
+    /*
+     * Width in squares and Scale side by side, on one line: their fields end together, and Scale's label sits at the
+     * bottom of its row beside the reset icon, so the two labels share a baseline however each wraps.
+     */
     .size {
       display: flex;
+      align-items: flex-end;
       gap: var(--space-sm);
+    }
+    .size .field-head {
+      align-items: flex-end;
     }
     .size .field {
       flex: 1;
@@ -392,6 +425,15 @@ import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
       border-radius: var(--radius);
     }
     .line-up p {
+      margin: 0;
+    }
+    .board-fit {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--space-xs);
+    }
+    .board-fit p {
       margin: 0;
     }
     .line-up-actions {
@@ -499,6 +541,110 @@ export class MapBackgroundPanel {
 
   /** Whether the map's grid is hexes. */
   protected readonly hexes = computed(() => isHexes(this.actions.gridShape()));
+
+  /** The map's picture as the GM sees it lie on the board now; null until it has loaded. */
+  private readonly pictureOnBoard = computed<PictureOnBoard | null>(() => {
+    const size = this.actions.pictureSize();
+    return this.map()?.mapImageId && size && size.width > 0 && size.height > 0
+      ? {
+          width: size.width,
+          height: size.height,
+          scale: this.scalePercent() / 100,
+          offsetX: this.offsetX(),
+          offsetY: this.offsetY(),
+        }
+      : null;
+  });
+
+  /** The board as it is now, in board pixels. */
+  private readonly board = computed<Bounds | null>(() => {
+    const m = this.map();
+    return m
+      ? {
+          minX: m.originX,
+          minY: m.originY,
+          maxX: m.originX + m.worldWidth,
+          maxY: m.originY + m.worldHeight,
+        }
+      : null;
+  });
+
+  /**
+   * Whether the board shows all of the picture, in words, and whether Fit the board to the picture can change it: how
+   * they differ and the size the board becomes, that it fits, or that the picture needs a larger board than there can
+   * be. Null until the picture has loaded.
+   */
+  protected readonly boardFit = computed<{ words: string; possible: boolean } | null>(() => {
+    const picture = this.pictureOnBoard();
+    const board = this.board();
+    if (!picture || !board) {
+      return null;
+    }
+    const mismatch = mismatchOf(board, picture);
+    if (!mismatch) {
+      return { words: 'The board fits the picture.', possible: false };
+    }
+    const fitted = fittedBoard(picture);
+    const columns = Math.round((fitted.maxX - fitted.minX) / SQUARE_PX);
+    const rows = Math.round((fitted.maxY - fitted.minY) / SQUARE_PX);
+    const larger =
+      fitted.maxX - fitted.minX > board.maxX - board.minX ||
+      fitted.maxY - fitted.minY > board.maxY - board.minY;
+    if ((columns > MAX_SQUARES || rows > MAX_SQUARES) && larger) {
+      return {
+        words:
+          `${mismatchWords(mismatch)} The picture needs ${columns} by ${rows} squares; a board can be at most ` +
+          `${MAX_SQUARES} by ${MAX_SQUARES}. Scale it down first.`,
+        possible: false,
+      };
+    }
+    return {
+      words: `${mismatchWords(mismatch)} The board becomes ${this.sizeWords(fitted)}.`,
+      possible: true,
+    };
+  });
+
+  /** What fitting the board would leave off it, for the GM to confirm; null when nothing is asked. */
+  protected readonly pendingFit = linkedSignal<string | undefined, string | null>({
+    source: this.mapId,
+    computation: () => null,
+  });
+
+  /** A board's size as Map › Size counts it: "16 by 12 squares", or on a hex map "16 hexes across by 12 down". */
+  private sizeWords(board: Bounds): string {
+    const shape = this.actions.gridShape();
+    const width = board.maxX - board.minX;
+    const height = board.maxY - board.minY;
+    return isHexes(shape)
+      ? `${hexCount(shape, width, 'across')} hexes across by ${hexCount(shape, height, 'down')} down`
+      : `${Math.round(width / SQUARE_PX)} by ${Math.round(height / SQUARE_PX)} squares`;
+  }
+
+  /**
+   * Fits the board to the picture: at once, unless the board's edge moves in past something placed on it or explored,
+   * which the GM is told of first.
+   */
+  protected fitBoard(): void {
+    const picture = this.pictureOnBoard();
+    const board = this.board();
+    if (!picture || !board) {
+      return;
+    }
+    const fitted = fittedBoard(picture);
+    const left = shrinks(board, fitted) ? this.actions.leftOffBoard(fitted) : null;
+    const words = left ? leftOffWords(left) : null;
+    if (words) {
+      this.pendingFit.set(words);
+    } else {
+      this.actions.fitBoardToPicture();
+    }
+  }
+
+  /** The GM confirmed fitting the board, leaving what it named off it. */
+  protected confirmFit(): void {
+    this.pendingFit.set(null);
+    this.actions.fitBoardToPicture();
+  }
 
   constructor() {
     // Whether the shown map has a background design, for the button's name: asked once per map.

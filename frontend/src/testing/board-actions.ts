@@ -85,6 +85,8 @@ export function boardActionsDouble(): BoardActionsDouble {
     clearBackground: vi.fn(done),
     setBackgroundColor: vi.fn(),
     growMap: vi.fn(),
+    fitBoardToPicture: vi.fn(),
+    leftOffBoard: vi.fn(() => null),
     setGridVisible: vi.fn(),
     setHatching: vi.fn(),
     setHatchingColor: vi.fn(),

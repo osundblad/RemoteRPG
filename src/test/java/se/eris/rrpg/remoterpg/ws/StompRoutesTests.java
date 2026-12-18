@@ -280,6 +280,7 @@ class StompRoutesTests {
             new Command(MAP + "/image-offset", "{\"x\":10,\"y\":10}", event("MAP_UPDATED")),
             new Command(MAP + "/grid-opacity", "{\"opacity\":0.5}", event("MAP_UPDATED")),
             new Command(MAP + "/size", "{\"left\":0,\"top\":0,\"right\":1,\"bottom\":1}", event("MAP_UPDATED")),
+            new Command(MAP + "/fit-to-picture", null, error("The map has no picture")),
             new Command(MAP + "/fog-settings", "{\"fogEnabled\":false,\"autoRecalculateFog\":false}",
                     event("MAP_UPDATED")),
             new Command(MAP + "/remove", null, error("A campaign needs at least one map")),
@@ -351,7 +352,7 @@ class StompRoutesTests {
             "floor/remove", "wall/add", "wall/add-many", "wall/toggle", "wall/reveal", "wall/hide", "wall/erase-piece",
             "wall/erase-parts", "wall/style", "wall/move", "wall/place", "wall/remove", "stroke/clear", "maps/add", "maps/reorder", "rename", "reveal", "grid", "hatching", "hatching-color",
             "grid-color", "scale", "token-snap", "elevation-limits", "grid-shape", "background-color", "default-vision", "placement-areas", "turns", "turn/next", "turn/set",
-            "states", "image-scale", "image-offset", "grid-opacity", "size", "fog-settings", "remove",
+            "states", "image-scale", "image-offset", "grid-opacity", "size", "fit-to-picture", "fog-settings", "remove",
             "participant/{participantId}/remove", "participant/{participantId}/role",
             "participant/{participantId}/owner", "gm-view/publish", "reveal-roll", "combat/start", "combat/end", "combat/begin",
             "combat/previous", "combat/new-round", "combat/move", "combat/add", "combat/remove", "combat/group",
@@ -436,7 +437,7 @@ class StompRoutesTests {
     void everyDestinationIsKnown_noneLost() {
         assertThat(destinations()).containsExactlyInAnyOrderElementsOf(COMMANDS.stream()
                 .map(Command::destination).toList());
-        assertThat(COMMANDS).hasSize(119);
+        assertThat(COMMANDS).hasSize(120);
         assertThat(GM_ONLY).allSatisfy(command -> assertThat(COMMANDS).map(StompRoutesTests::shortName)
                 .contains(command));
     }

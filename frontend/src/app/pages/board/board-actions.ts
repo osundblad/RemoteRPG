@@ -1,5 +1,6 @@
 import { computed, inject, Injectable, Signal, signal } from '@angular/core';
 import { Bounds } from '../../board/board-growth';
+import { LeftOff, leftOff } from '../../board/pixi/off-board';
 import { StackPlace } from '../../board/object-menu';
 import { Adding, MadeText } from '../../board/add-to-map';
 import { NewObject, ObjectPictureFile } from '../../board/panels/object-panel';
@@ -180,6 +181,31 @@ export class BoardActions {
   /** Whole squares to add on each side of the board; negative numbers (from Fit to content) remove squares. */
   growMap(growth: BoardGrowth): void {
     this.mapCommands.growMap(growth);
+  }
+
+  /** Fits the shown map's board to its picture as it is scaled and placed, so all of it shows. */
+  fitBoardToPicture(): void {
+    this.mapCommands.fitBoardToPicture();
+  }
+
+  /**
+   * What the shown map's board would leave off it, of what is on it now, were it moved to {@code to}; null when no map
+   * is shown.
+   */
+  leftOffBoard(to: Bounds): LeftOff | null {
+    const map = this.store.activeMap();
+    return map
+      ? leftOff(
+          { ...map, floors: map.floors ?? [] },
+          {
+            minX: map.originX,
+            minY: map.originY,
+            maxX: map.originX + map.worldWidth,
+            maxY: map.originY + map.worldHeight,
+          },
+          to,
+        )
+      : null;
   }
 
   /** Draws the map with Dyson hatching outside its walls (true), or without. */

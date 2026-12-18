@@ -30,6 +30,7 @@ import se.eris.rrpg.remoterpg.dto.ResizeMapCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
+import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.store.PlayState;
@@ -57,6 +58,8 @@ public class MapService {
     static final int MAX_IMAGE_OFFSET = MAX_WORLD_SIZE;
     static final double MIN_IMAGE_SCALE = 0.1;
     static final double MAX_IMAGE_SCALE = 4.0;
+    /** How far past a square's edge a picture's edge may reach and still be taken as on it, in pixels. */
+    static final double FIT_TOLERANCE = 2;
 
     private final GameMapRepository maps;
     private final BoardAccess access;
@@ -67,10 +70,15 @@ public class MapService {
     private final PlayState state;
     /** The pictures replaced or removed lately, for the GM to put back. */
     private final UndoStash undo;
+    private final StoredImageRepository images;
+    private final ImageDimensions dimensions;
 
     public MapService(GameMapRepository maps, BoardAccess access, FogService fog, CharacterSheets sheets,
-                      LightChanges lights, LightService light, PlayState state, UndoStash undo) {
+                      LightChanges lights, LightService light, PlayState state, UndoStash undo,
+                      StoredImageRepository images, ImageDimensions dimensions) {
         this.undo = undo;
+        this.images = images;
+        this.dimensions = dimensions;
         this.lights = lights;
         this.light = light;
         this.state = state;
@@ -444,11 +452,61 @@ public class MapService {
         if (tooLarge(width, map.getWorldWidth()) || tooLarge(height, map.getWorldHeight())) {
             throw Errors.badRequest("The board can be at most " + MAX_SQUARES + " squares wide and high");
         }
+        long originX = map.getOriginX() - (long) cmd.left() * SQUARE;
+        long originY = map.getOriginY() - (long) cmd.top() * SQUARE;
+        return placeBoard(map, originX, originY, width, height);
+    }
+
+    /**
+     * Fits the board to the map's picture as it is scaled and placed now, so all of it shows: the board's edges go to
+     * the whole squares just outside the picture's, its corner too, so the picture and the grid it is lined up with
+     * stay where they are. A picture's edge at most {@link #FIT_TOLERANCE} pixels past a square's is taken as on it, so
+     * a lined-up picture gets no strip of board color. As for {@link #resizeMap}, nothing placed on the map moves, and
+     * what the PCs explored on the part of the board that is kept stays explored.
+     */
+    public BoardEvent fitBoardToPicture(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        GameMap map = access.gmMap(actor, sessionId, mapId);
+        UUID imageId = map.getMapImageId();
+        if (imageId == null) {
+            throw Errors.badRequest("The map has no picture");
+        }
+        ImageDimensions.Dimensions size = images.findByIdAndSessionId(imageId, sessionId)
+                .map(image -> dimensions.of(List.of(image.getDataId())).get(image.getDataId()))
+                .orElseThrow(() -> Errors.badRequest("The size of the map's picture cannot be read"));
+        Squares across = fitted(map.getImageOffsetX(), size.width() * map.getImageScale());
+        Squares down = fitted(map.getImageOffsetY(), size.height() * map.getImageScale());
+        long width = across.count() * SQUARE;
+        long height = down.count() * SQUARE;
+        if (tooLarge(width, map.getWorldWidth()) || tooLarge(height, map.getWorldHeight())) {
+            throw Errors.badRequest("The picture needs " + across.count() + " by " + down.count()
+                    + " squares; a board can be at most " + MAX_SQUARES + " by " + MAX_SQUARES
+                    + ". Scale it down first.");
+        }
+        return placeBoard(map, across.first() * SQUARE, down.first() * SQUARE, width, height);
+    }
+
+    /** The whole squares along one side, the first of them and how many, that a picture's side covers. */
+    record Squares(long first, long count) {
+    }
+
+    /**
+     * The whole squares that cover a picture's side from {@code start}, {@code length} pixels long, rounded outward
+     * except for at most {@link #FIT_TOLERANCE} pixels; at least one.
+     */
+    static Squares fitted(double start, double length) {
+        long first = (long) Math.floor((start + FIT_TOLERANCE) / SQUARE);
+        long end = (long) Math.ceil((start + length - FIT_TOLERANCE) / SQUARE);
+        return new Squares(first, Math.max(1, end - first));
+    }
+
+    /**
+     * Gives the board a new extent, {@code width} by {@code height} pixels from ({@code originX}, {@code originY}),
+     * once it is at least one square and within where anything can be placed; the fog is moved onto it.
+     */
+    private BoardEvent placeBoard(GameMap map, long originX, long originY, long width, long height) {
         if (width < SQUARE || height < SQUARE) {
             throw Errors.badRequest("The board must be at least one square wide and high");
         }
-        long originX = map.getOriginX() - (long) cmd.left() * SQUARE;
-        long originY = map.getOriginY() - (long) cmd.top() * SQUARE;
         if (movesOffTheBoard(originX, width, map.getOriginX(), map.getWorldWidth())
                 || movesOffTheBoard(originY, height, map.getOriginY(), map.getWorldHeight())) {
             throw Errors.badRequest("The board would reach past where anything can be placed");
@@ -458,7 +516,7 @@ public class MapService {
                 && originX == map.getOriginX() && originY == map.getOriginY()) {
             return BoardEvent.mapUpdated(MapDto.from(map));
         }
-        FogContext before = fog.lockedContext(mapId);
+        FogContext before = fog.lockedContext(map.getId());
         int oldOriginX = map.getOriginX();
         int oldOriginY = map.getOriginY();
         int oldWidth = map.getWorldWidth();

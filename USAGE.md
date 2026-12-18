@@ -2134,21 +2134,35 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   under one line that says how many squares wide the picture is and its scale (**Fit to the grid · 30 squares wide ·
   100%**). It opens by itself for a picture uploaded, taken from the library or found in the campaign, which most
   often needs lining up, and while the grid is being lined up; it is folded for each map shown. It holds **Line up the
-  grid...**, then the width and the scale, the scale's slider and the position, below.
+  grid...**, then the width and the scale, the scale's slider with **Fit the board** under it, and the position,
+  below.
 - **Image scale:** in **Fit to the grid**, **Width in squares** shows how many squares wide the picture is at the
   current scale; type the number of squares the picture should cover and the scale follows (70 × squares ÷ the
   picture's width in pixels). On a hex map it is **Hexes across**: how many hexes across, counted from middle to
   middle. **Scale (%)** beside it takes the scale in 0.01% steps, with a reset icon after its label for the natural
   size, and the slider under them scales the picture from 10% to 400% of its natural size, so the picture's own
   squares can be lined up with the grid (70 pixels per square at 100%). The picture grows or shrinks from its own top-left corner, everybody sees
-  the change live, and the board size, tokens and fog stay as they are. Uploading a new picture resets the scale to
-  100%.
+  the change live, and the board size, tokens and fog stay as they are (**Fit the board** makes the board
+  follow). Uploading a new picture resets the scale to 100%.
 - **Image position:** the **X** and **Y** fields under **Offset (px)** in **Fit to the grid** (GM only) move the picture on the board, in
   pixels from the board's original top-left corner (negative values move it up or left; 70 pixels is one square).
   The position does not change when the board grows up or left. The reset icon after the **X** and
   **Y** fields puts it back at the original corner. Together with the scale this lets you put the picture's own squares exactly on the grid.
-  Anything of the picture outside the board is cut off at its edge, so enlarge the board with **Set size** if you
-  need more room.
+  Anything of the picture outside the board is cut off at its edge: **Fit the board** moves the board's
+  edges around it, or enlarge the board with **Set size** if you need more room.
+- **Fit the board:** under the scale's slider in **Fit to the grid** (GM only, once the picture has loaded), above
+  it a line that says whether the board shows all of the picture: **The board fits the picture.**, or where it does not
+  (**The picture is cut off on the right and bottom.**, **Board color shows past the picture on the left.**) and how
+  large the board becomes (on a hex map in hexes across and down). The button makes the board the whole squares just
+  around the picture as it is scaled and placed now, so all of it shows: its edges and its corner move, the picture and
+  the grid it is lined up with stay where they are. A picture's edge a pixel or two past a square's counts as on it, so
+  a lined-up picture gets no strip of board color; one that is not whole squares leaves a part of a square of board
+  color at its edge. Growing happens at once; when the board's edge moves in past PCs/NPCs, objects, walls, floors,
+  drawings or notes, or past what the PCs explored, a dialog names them first (**2 PCs and 14 walls end up off the
+  board; what the PCs explored there is forgotten.**). Nothing placed moves or is deleted, and what was explored on the
+  board that is kept stays explored. A picture too large for a board of 200 by 200 squares says how many it needs, and
+  the button is greyed out: scale it down first. There is no Undo; **Set size** and **Fit to content...** change the
+  board again (Fit to content crops it to the rooms once more). Everybody's view fits the new board.
 - **Line up the grid...:** first in **Fit to the grid** (GM only, once the map has a picture) sets the scale and the position for
   you, for a picture with squares or hexes of its own. Click the middle of a square (or hex) of the picture near an
   edge, then the middle of one far away along a straight line of them (a row or a column of squares; for hexes, a line
@@ -2215,7 +2229,7 @@ so every length keeps its meaning. On a hex map, read hexes wherever this help s
 - **dd2vtt:** an import makes a map of squares, as the file's grid is; an export writes the map as squares, as the
   format has no hexes.
 - **Lining up a picture:** **Line up the grid...** in the picture's **Fit to the grid** fits the board's hexes to the
-  picture's; the guide [Use a hex map picture](#/guide/hex-map-picture) walks through it.
+  picture's, and **Fit the board** then makes the board just around it; the guide [Use a hex map picture](#/guide/hex-map-picture) walks through it.
 
 ## Rejoining
 

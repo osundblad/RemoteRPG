@@ -109,6 +109,26 @@ describe('MapCommands', () => {
     ]);
   });
 
+  it('fits the board to the picture after sending the scale and offset still waiting', async () => {
+    const { sent } = await boardSession();
+    const maps = TestBed.inject(MapCommands);
+
+    maps.setImageScale(1.1);
+    maps.setImageScale(1.5);
+    maps.setImageOffset(5, 5);
+    maps.setImageOffset(-35, 0);
+    maps.fitBoardToPicture();
+    vi.advanceTimersByTime(100);
+
+    expect(sent).toEqual([
+      { destination: 'map/m1/image-scale', body: { scale: 1.1 } },
+      { destination: 'map/m1/image-offset', body: { x: 5, y: 5 } },
+      { destination: 'map/m1/image-scale', body: { scale: 1.5 } },
+      { destination: 'map/m1/image-offset', body: { x: -35, y: 0 } },
+      { destination: 'map/m1/fit-to-picture', body: {} },
+    ]);
+  });
+
   it('uploads a picture as the background of the map shown, with its size', async () => {
     const api = {
       uploadImage: vi.fn(() => of({ imageId: 'img-1' })),

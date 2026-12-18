@@ -912,6 +912,12 @@ public class BoardMessageController {
         publisher.publish(sessionId, maps.resizeMap(actor, sessionId, mapId, cmd));
     }
 
+    @MessageMapping("/session/{sessionId}/map/{mapId}/fit-to-picture")
+    public void fitBoardToPicture(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                  ParticipantPrincipal actor) {
+        publisher.publish(sessionId, maps.fitBoardToPicture(actor, sessionId, mapId));
+    }
+
     @MessageMapping("/session/{sessionId}/map/{mapId}/fog-settings")
     public void updateFogSettings(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                   @Payload FogSettings cmd, ParticipantPrincipal actor) {

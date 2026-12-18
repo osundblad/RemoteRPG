@@ -174,6 +174,38 @@ describe('BoardActions', () => {
     expect(actions.contentBounds()).toEqual({ minX: 1, minY: 2, maxX: 3, maxY: 4 });
   });
 
+  it('counts what a smaller board would leave off the shown map, from where its board is now', () => {
+    const { actions, store } = setup();
+    expect(actions.leftOffBoard({ minX: 0, minY: 0, maxX: 70, maxY: 70 })).toBeNull();
+
+    store.activeMap.set({
+      originX: -140,
+      originY: 0,
+      worldWidth: 840,
+      worldHeight: 700,
+      tokens: [
+        { id: 'aria', type: 'PC', x: -100, y: 100 },
+        { id: 'orc', type: 'NPC', x: 300, y: 300 },
+      ],
+      notes: [],
+      objects: [],
+      walls: [],
+      strokes: [],
+      fog: null,
+    } as never);
+
+    expect(actions.leftOffBoard({ minX: 0, minY: 0, maxX: 700, maxY: 700 })).toEqual({
+      pcs: 1,
+      npcs: 0,
+      objects: 0,
+      walls: 0,
+      floors: 0,
+      drawings: 0,
+      notes: 0,
+      explored: false,
+    });
+  });
+
   it('keeps which sheets are open in windows, the one opened or used last at the end', () => {
     const { actions } = setup();
     actions.openSheetWindow('t1');
