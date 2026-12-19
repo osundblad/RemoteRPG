@@ -1,6 +1,11 @@
 # TODO
 
 ## Next
+* put the player-view token center of visible screen
+* tutorial
+  * Hide features: Dice, Objects, Clocks, Draw, Walls, Floors, Sheet, Tables
+  * same as map with checkbox in title
+* Draw text, arrows
 * image library
   * multi-select and assign token
   * select icon size: small, medium (current)
