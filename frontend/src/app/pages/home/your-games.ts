@@ -104,6 +104,11 @@ export interface EnterGame {
           </li>
         }
       </ul>
+    } @else if (failed()) {
+      <p class="empty failed" role="alert">
+        Your games could not be loaded.
+        <button type="button" class="link" (click)="retry.emit()">Try again</button>
+      </p>
     } @else {
       <p class="empty">
         You have not joined any games yet. Enter the invitation code your Game Master sent you
@@ -227,6 +232,10 @@ export interface EnterGame {
 })
 export class YourGames {
   readonly logins = input.required<readonly SessionInfo[]>();
+  /** Whether the games could not be read: the list says so, with a button to try again, rather than that there are none. */
+  readonly failed = input(false);
+  /** Try again was pressed, after the games could not be read. */
+  readonly retry = output<void>();
   /** The games' planned sessions, by login; a row without any shows none. */
   readonly schedules = input<ReadonlyMap<string, Schedule>>(new Map());
   readonly enter = output<EnterGame>();

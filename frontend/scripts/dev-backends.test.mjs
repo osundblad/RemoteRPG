@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  angularEnv,
   backendArgs,
   backendProcesses,
   devLocalOptions,
@@ -150,4 +151,11 @@ test('the backend gets the dev-sign-in profile only with --sign-in, on port 8082
     '-Dspring-boot.run.arguments=--server.port=8082',
     '-Dspring-boot.run.profiles=dev-sign-in',
   ]);
+});
+
+test('Angular runs with larger request headers, keeping the Node options it had', () => {
+  assert.equal(angularEnv({}).NODE_OPTIONS, '--max-http-header-size=65536');
+  const env = angularEnv({ PATH: '/bin', NODE_OPTIONS: '--enable-source-maps' });
+  assert.equal(env.NODE_OPTIONS, '--enable-source-maps --max-http-header-size=65536');
+  assert.equal(env.PATH, '/bin');
 });

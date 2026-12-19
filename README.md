@@ -111,6 +111,10 @@ that it writes what it holds, and then starts (not on Windows).
 
 Open <http://localhost:4200>.
 
+The browser sends `localhost` every cookie any local project set, on any port, so both servers take request headers
+of up to 64 KB here (Tomcat's own limit is 8 KB, Node's 16 KB). Past that the API answers 400 and the home page says
+it can't reach the server: delete the `localhost` cookies in the browser's developer tools.
+
 Campaigns and table projects whose names start with **stable** (any case, e.g. "Stable orcs") are kept between
 restarts; every other one is deleted when the backend starts, so each run begins clean apart from those. Another
 prefix: `./mvnw spring-boot:test-run -Dspring-boot.run.arguments=--rrpg.dev.keep-prefix=keep`. This needs

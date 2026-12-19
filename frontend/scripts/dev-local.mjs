@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import {
+  angularEnv,
   backendArgs,
   backendProcesses,
   devLocalOptions,
@@ -32,9 +33,10 @@ function stop(signal = 'SIGTERM') {
   }
 }
 
-function start(command, args, cwd, label) {
+function start(command, args, cwd, label, env = process.env) {
   const child = spawn(command, args, {
     cwd,
+    env,
     detached: !windows,
     // On Windows mvnw.cmd and npm are batch files, which only a shell runs.
     shell: windows,
@@ -107,6 +109,7 @@ start(
   ['run', 'start', '--', '--proxy-config', 'proxy.local.conf.json'],
   frontend,
   'Angular',
+  angularEnv(process.env),
 );
 if (options.as) {
   void openSignedIn(options.as);

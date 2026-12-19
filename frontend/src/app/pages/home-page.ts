@@ -4,6 +4,7 @@ import { ToolDefaults } from '../core/tool-defaults';
 import {
   Component,
   computed,
+  effect,
   ElementRef,
   inject,
   InjectionToken,
@@ -11,6 +12,7 @@ import {
   isDevMode,
   OnInit,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
@@ -215,6 +217,8 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         <section class="card games" aria-labelledby="your-games-heading">
           <app-your-games
             [logins]="logins()"
+            [failed]="loginsFailed()"
+            (retry)="tryAgain()"
             [schedules]="schedules()"
             (enter)="open($event.login, $event.asPlayer)"
             (scheduleChanged)="scheduleChanged($event.participantId, $event.schedule)"
@@ -249,7 +253,14 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
           <div class="tools-body">
             @if (!statusKnown()) {
               <!-- Nothing offered until the server says what this visitor may do; a slow answer gets a line. -->
-              <p class="hint checking" role="status">Checking whether you can run a game here…</p>
+              @if (auth.unreachable()) {
+                <p class="hint unreachable" role="alert">
+                  Can't reach the server right now. It keeps trying.
+                  <button type="button" class="link" (click)="tryAgain()">Try again</button>
+                </p>
+              } @else {
+                <p class="hint checking" role="status">Checking whether you can run a game here…</p>
+              }
             } @else if (awaitingApproval()) {
               <p class="hint">
                 Your account is waiting for an admin to approve it. Until then you can join games as
@@ -717,6 +728,8 @@ export class HomePage implements OnInit {
 
   /** The games this browser is logged in to, offered to a tab that is in none yet. */
   protected readonly logins = signal<SessionInfo[]>([]);
+  /** Whether the games could not be read the last time they were asked for. */
+  protected readonly loginsFailed = signal(false);
   /** The planned sessions of the games listed, by the login they are of; a game without its own is left out. */
   protected readonly schedules = signal<ReadonlyMap<string, Schedule>>(new Map());
   /** Whether the signed-in user's calendar address is shown. */
@@ -848,6 +861,39 @@ export class HomePage implements OnInit {
     }
   }
 
+  constructor() {
+    // Games that could not be read are asked for again once the server answers who the visitor is (it may not have
+    // been reachable at first): once for each answer, so a server that keeps refusing is not asked over and over.
+    effect(() => {
+      if (this.auth.status() !== null && this.loginsFailed()) {
+        untracked(() => void this.loadLogins());
+      }
+    });
+  }
+
+  /** Asks again what could not be read: who the visitor is, and their games. */
+  protected tryAgain(): void {
+    void this.auth.refresh();
+    if (this.loginsFailed()) {
+      void this.loadLogins();
+    }
+  }
+
+  /** Reads the games this browser is logged in to, and their planned sessions. */
+  private async loadLogins(): Promise<void> {
+    try {
+      this.logins.set(await firstValueFrom(this.authApi.logins()));
+      this.loginsFailed.set(false);
+    } catch {
+      this.logins.set([]);
+      this.loginsFailed.set(true);
+      return;
+    }
+    if (this.logins().length) {
+      await this.loadSchedules();
+    }
+  }
+
   async ngOnInit(): Promise<void> {
     if (readString(ACCOUNT_DELETED_KEY, 'session')) {
       remove(ACCOUNT_DELETED_KEY, 'session');
@@ -898,14 +944,7 @@ export class HomePage implements OnInit {
       this.focusJoin();
       void this.lookUpInvite();
     }
-    try {
-      this.logins.set(await firstValueFrom(this.authApi.logins()));
-    } catch {
-      this.logins.set([]);
-    }
-    if (this.logins().length) {
-      await this.loadSchedules();
-    }
+    await this.loadLogins();
   }
 
   /** The planned sessions of the games listed; without them, the rows just leave them out. */

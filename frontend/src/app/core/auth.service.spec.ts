@@ -1,9 +1,10 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 
-import { AuthService, FIRST_RETRY_MS, LONGEST_RETRY_MS } from './auth.service';
+import { AuthService, FIRST_RETRY_MS, LONGEST_RETRY_MS, UNREACHABLE_AFTER } from './auth.service';
 import { AuthStatus } from './models';
 
 const user: AuthStatus = {
@@ -182,6 +183,40 @@ describe('AuthService', () => {
       const guest = await loaded({ loginRequired: true, canHost: false, email: null });
       expect(guest.signedIn()).toBe(false);
       expect(guest.displayName()).toBeNull();
+    });
+  });
+
+  describe('whether the server can be reached', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('says it cannot after the first questions all fail, and can again once it answers', async () => {
+      vi.useFakeTimers();
+      let failing = true;
+      const { auth } = service(() =>
+        failing ? throwError(() => new HttpErrorResponse({ status: 400 })) : of(user),
+      );
+      await auth.load();
+      expect(auth.unreachable()).toBe(false); // one failure may be a moment's
+      await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
+      expect(auth.unreachable()).toBe(false);
+      await vi.advanceTimersByTimeAsync(2 * FIRST_RETRY_MS);
+      expect(auth.unreachable()).toBe(true); // UNREACHABLE_AFTER failures in a row
+
+      failing = false;
+      await auth.refresh();
+      expect(auth.unreachable()).toBe(false);
+      expect(auth.status()).toEqual(user);
+    });
+
+    it('does not say so once it has answered, whatever fails after', async () => {
+      let failing = false;
+      const { auth } = service(() => (failing ? throwError(() => new Error('offline')) : of(user)));
+      await auth.load();
+      failing = true;
+      for (let i = 0; i < UNREACHABLE_AFTER + 1; i++) {
+        await auth.refresh();
+      }
+      expect(auth.unreachable()).toBe(false);
     });
   });
 });

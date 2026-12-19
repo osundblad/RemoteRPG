@@ -163,3 +163,16 @@ export function backendArgs(signIn) {
     ...(signIn ? ['-Dspring-boot.run.profiles=dev-sign-in'] : []),
   ];
 }
+
+/**
+ * The request headers Angular's development server takes, in bytes: Node's own limit is 16 KB, and the browser sends
+ * every cookie of localhost, whatever other project on whatever port set it; past the limit no page loads at all.
+ * The backend's dev profile takes as much (server.max-http-request-header-size in application-dev.yaml).
+ */
+export const DEV_MAX_HEADER_BYTES = 65536;
+
+/** The environment Angular's development server runs in: the given one, with Node taking larger request headers. */
+export function angularEnv(env) {
+  const raised = `--max-http-header-size=${DEV_MAX_HEADER_BYTES}`;
+  return { ...env, NODE_OPTIONS: env.NODE_OPTIONS ? `${env.NODE_OPTIONS} ${raised}` : raised };
+}

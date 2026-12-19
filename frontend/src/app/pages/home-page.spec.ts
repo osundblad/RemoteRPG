@@ -1586,4 +1586,76 @@ describe('HomePage Game Master tools before the server has said who the visitor 
     expect(tools.querySelector('form.create')).not.toBeNull();
     expect(tools.querySelector('app-create-from-file')).not.toBeNull();
   });
+
+  describe('when the server cannot be reached', () => {
+    const game = {
+      sessionId: 's1',
+      sessionName: 'Kryptan',
+      participantId: 'p1',
+      displayName: 'Olle',
+      role: 'PLAYER',
+    } as SessionInfo;
+    const refused = () => throwError(() => new HttpErrorResponse({ status: 400 }));
+
+    it('says so after the first questions all fail, and Try again asks anew', async () => {
+      localStorage.setItem(GM_TOOLS_OPEN_KEY, '1');
+      let reachable = false;
+      const authStatus = vi.fn(() => (reachable ? of(anyone) : refused()));
+      const el = await render(anyone, [], undefined, undefined, { authStatus });
+      const auth = TestBed.inject(AuthService);
+      while (!auth.unreachable()) {
+        await auth.refresh();
+      }
+      TestBed.tick();
+      const tools = el.querySelector('details.gm-tools .tools-body') as HTMLElement;
+      const line = tools.querySelector('.unreachable')!;
+      expect(line.getAttribute('role')).toBe('alert');
+      expect(line.textContent).toContain("Can't reach the server right now. It keeps trying.");
+      expect(tools.querySelector('.checking')).toBeNull();
+      expect(tools.querySelector('form.create')).toBeNull();
+
+      reachable = true;
+      (line.querySelector('button') as HTMLButtonElement).click();
+      await auth.load();
+      TestBed.tick();
+      expect(tools.querySelector('.unreachable')).toBeNull();
+      expect(tools.querySelector('form.create')).not.toBeNull();
+    });
+
+    it('says the games could not be loaded rather than that there are none, and Try again reads them', async () => {
+      let reachable = false;
+      const logins = vi.fn(() => (reachable ? of([game]) : refused()));
+      const el = await render(anyone, [], undefined, undefined, { logins });
+      const games = el.querySelector('app-your-games') as HTMLElement;
+      expect(games.querySelector('.failed')?.textContent).toContain(
+        'Your games could not be loaded.',
+      );
+      expect(games.textContent).not.toContain('You have not joined any games yet');
+
+      reachable = true;
+      (games.querySelector('.failed button') as HTMLButtonElement).click();
+      await new Promise((resolve) => setTimeout(resolve));
+      TestBed.tick();
+      expect(games.querySelector('.failed')).toBeNull();
+      expect(games.textContent).toContain('Kryptan');
+    });
+
+    it('reads the games again once the server answers who the visitor is, and only then', async () => {
+      let reachable = false;
+      const authStatus = vi.fn(() => (reachable ? of(anyone) : refused()));
+      const logins = vi.fn(() => (reachable ? of([game]) : refused()));
+      const el = await render(anyone, [], undefined, undefined, { authStatus, logins });
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(logins).toHaveBeenCalledOnce(); // no answer yet: not asked over and over
+      expect(el.querySelector('app-your-games .failed')).not.toBeNull();
+
+      reachable = true;
+      await TestBed.inject(AuthService).refresh(); // as the asking again by itself does
+      TestBed.tick();
+      await new Promise((resolve) => setTimeout(resolve));
+      TestBed.tick();
+      expect(logins).toHaveBeenCalledTimes(2);
+      expect(el.querySelector('app-your-games')?.textContent).toContain('Kryptan');
+    });
+  });
 });
