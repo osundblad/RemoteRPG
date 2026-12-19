@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { backendProcesses, otherBackend, stopProcesses } from './dev-backends.mjs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
@@ -43,6 +44,42 @@ function start(command, args, cwd, label) {
     process.exitCode = code || 1;
     stop();
   });
+}
+
+// --replace stops another development backend of this user first, as Ctrl+C would; without it the script will not
+// start while one runs.
+const unknown = process.argv.slice(2).filter((arg) => arg !== '--replace');
+if (unknown.length > 0) {
+  console.error(`Unknown ${unknown.join(' ')}; the one option is --replace.`);
+  process.exit(1);
+}
+let other = await otherBackend();
+if (other && process.argv.includes('--replace')) {
+  if (windows) {
+    console.error(
+      `Not starting: ${other}, and --replace cannot stop it on Windows. Stop it first.`,
+    );
+    process.exit(1);
+  }
+  const running = backendProcesses();
+  console.log(
+    `Stopping ${other} (process ${running.join(', ') || 'of another user, left alone'})...`,
+  );
+  const left = await stopProcesses(running);
+  if (left.length > 0) {
+    console.error(`Not starting: process ${left.join(', ')} has not stopped within a minute.`);
+    process.exit(1);
+  }
+  other = await otherBackend();
+}
+if (other) {
+  console.error(
+    `Not starting: ${other}. Stop it first, or run npm run dev:local -- --replace to stop it; a second development`,
+  );
+  console.error(
+    'backend on the same database would delete what the first one is using (see README, "Development data").',
+  );
+  process.exit(1);
 }
 
 process.on('SIGINT', () => stop('SIGINT'));

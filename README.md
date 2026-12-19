@@ -103,9 +103,11 @@ npm run dev:local
 ```
 
 This starts Spring on `http://localhost:8082` and Angular on `http://localhost:4200`; Ctrl+C stops both. The local
-proxy config is `frontend/proxy.local.conf.json`. Only when port 8080 is taken by something else: if it is a
-development backend already running, this would be a second one on the same reused database, whose startup cleanup
-deletes what the first is using (see the **stable** names below).
+proxy config is `frontend/proxy.local.conf.json`. Only when port 8080 is taken by something else: a second
+development backend on the same reused database would delete what the first is using at startup (see the **stable**
+names below), so the script will not start while one answers on port 8082 or a `spring-boot:test-run` is running
+(that second check is skipped on Windows). `npm run dev:local -- --replace` stops your own first, as Ctrl+C would, so
+that it writes what it holds, and then starts (not on Windows).
 
 Open <http://localhost:4200>.
 
