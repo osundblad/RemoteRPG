@@ -4,6 +4,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Component;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -13,7 +16,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * holds a copy of its session read as it arrived, which still has the sign-in after another request has ended it; so
  * signing a browser out, or ending its session for a block or a deletion, marks that browser's requests under way, and
  * {@link LetIn} refuses one once its body has arrived. A request is here only while it is handled: bounded by the
- * requests in flight, and empty after a restart, as are the requests.
+ * requests in flight, and empty after a restart, as are the requests. A session that ended is remembered for
+ * {@link #REMEMBERED} too, so a request that read its copy of the session just before and comes here just after is
+ * marked as it comes.
  */
 @Component
 public class SignedInRequests {
@@ -26,12 +31,34 @@ public class SignedInRequests {
         private volatile boolean ended;
     }
 
+    /** How long an ended session is remembered: far longer than a request takes from reading its session to here. */
+    static final Duration REMEMBERED = Duration.ofMinutes(1);
+
     private final Map<String, Set<Mark>> underWay = new ConcurrentHashMap<>();
+    private final Map<String, Instant> endedAt = new ConcurrentHashMap<>();
+    private final Clock clock;
+
+    public SignedInRequests() {
+        this(Clock.systemUTC());
+    }
+
+    SignedInRequests(Clock clock) {
+        this.clock = clock;
+    }
 
     /** Adds the request, let in with the sign-in of the session {@code sessionId}; {@link #finished} takes it away. */
     public @NonNull Mark started(HttpServletRequest request, String sessionId) {
         Mark mark = new Mark();
-        underWay.computeIfAbsent(sessionId, _ -> ConcurrentHashMap.newKeySet()).add(mark);
+        underWay.compute(sessionId, (_, marks) -> {
+            Set<Mark> all = marks == null ? ConcurrentHashMap.newKeySet() : marks;
+            all.add(mark);
+            return all;
+        });
+        // After it is under way, so that an end at the same moment is seen here or marks it there
+        Instant ended = endedAt.get(sessionId);
+        if (ended != null && ended.isAfter(clock.instant().minus(REMEMBERED))) {
+            mark.ended = true;
+        }
         request.setAttribute(ATTRIBUTE, mark);
         return mark;
     }
@@ -46,10 +73,13 @@ public class SignedInRequests {
 
     /** Marks the requests under way of the session, whose sign-in has ended (signed out, or the session ended). */
     public void ended(String sessionId) {
-        Set<Mark> marks = underWay.get(sessionId);
-        if (marks != null) {
+        Instant now = clock.instant();
+        endedAt.values().removeIf(at -> !at.isAfter(now.minus(REMEMBERED)));
+        endedAt.put(sessionId, now);
+        underWay.computeIfPresent(sessionId, (_, marks) -> {
             marks.forEach(mark -> mark.ended = true);
-        }
+            return marks;
+        });
     }
 
     /** Whether the request's sign-in still stands: true for a request let in without one. */

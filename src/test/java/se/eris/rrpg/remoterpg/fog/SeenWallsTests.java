@@ -38,6 +38,22 @@ class SeenWallsTests {
         assertThat(seen.seenAt(wall, 0, 0.5)).isFalse();
     }
 
+    /** Walls that moved are forgotten, the others kept; whether any of them had been seen. */
+    @Test
+    void forgetsWallsThatMoved_andSaysWhetherAnyWasSeen() {
+        SeenWalls seen = SeenWalls.none();
+        UUID moved = UUID.randomUUID();
+        UUID kept = UUID.randomUUID();
+        seen.mark(moved, 350, 0, 1);
+        seen.mark(kept, 350, 0, 1);
+
+        assertThat(seen.forget(List.of(moved, UUID.randomUUID()))).isTrue();
+        assertThat(seen.forget(List.of(moved))).isFalse();
+
+        assertThat(seen.seenAt(moved, 350, 0.5)).isFalse();
+        assertThat(seen.seenAt(kept, 350, 0.5)).isTrue();
+    }
+
     @Test
     void theLastPieceOfAWallMayBeShorter() {
         SeenWalls seen = SeenWalls.none();

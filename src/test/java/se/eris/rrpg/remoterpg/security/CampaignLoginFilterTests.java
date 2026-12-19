@@ -122,6 +122,22 @@ class CampaignLoginFilterTests {
         assertThat(signedInRequests.sessionsUnderWay()).isZero();
     }
 
+    /** A request that read its session just before the browser signed out, and is let in just after, counts no more. */
+    @Test
+    void aRequestLetInJustAfterItsBrowserSignedOutCountsNoMore() throws Exception {
+        when(users.signInOf(any())).thenReturn(new Users.SignIn(null, Users.ServerRole.USER));
+        when(logins.selected(any())).thenReturn(Optional.empty());
+        SecurityContextHolder.setContext(new SecurityContextImpl(google()));
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/sessions");
+        signedInRequests.ended(request.getSession(true).getId());
+        boolean[] stillSignedIn = new boolean[1];
+
+        filter.doFilter(request, new MockHttpServletResponse(),
+                (_, _) -> stillSignedIn[0] = signedInRequests.stillSignedIn(request));
+
+        assertThat(stillSignedIn[0]).isFalse();
+    }
+
     /** A request without a sign-in is never under way, and counts as signed in as far as a sign-out goes. */
     @Test
     void aRequestWithoutASignInIsNotUnderWay() throws Exception {

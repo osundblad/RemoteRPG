@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.nio.ByteBuffer;
 import java.util.BitSet;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -61,6 +62,18 @@ public final class SeenWalls {
     public boolean seenAt(UUID wall, double length, double at) {
         BitSet bits = pieces.get(wall);
         return bits != null && bits.get(Math.clamp((int) Math.floor(at * length / PIECE), 0, count(length) - 1));
+    }
+
+    /**
+     * Forgets what was seen of these walls, which have moved: their pieces were seen where they lay, not where they
+     * lie now. Whether any of them had been seen.
+     */
+    public boolean forget(Collection<UUID> walls) {
+        boolean any = false;
+        for (UUID wall : walls) {
+            any |= pieces.remove(wall) != null;
+        }
+        return any;
     }
 
     /** Forgets walls that no longer exist. */

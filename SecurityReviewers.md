@@ -130,18 +130,23 @@ lets them.
   cursor, clear or add a line, or print a `CLEAN` of its own. A line longer than 500 characters is shown cut and is
   read whole before it is judged, escaped too: the command that wrote that part, piped to
   `sed -n Lp | LC_ALL=C cat -v | fold -w 200` (L its line number), never printed raw. Each line or name it gives is a
-  finding: test data for those characters is written as escapes (`\u00ad`), and anything else it gives (a picture's
-  long SVG path, say) is shown to the owner, escaped as the check prints it, and passes only on the owner's word in
-  the session, never on the judgment of a reviewer or of whoever runs the review; a name not in NFC never passes. A
+  finding: test data for those characters is written as escapes (`\u00ad`), and any other flagged line of the
+  diff, the commit messages or the pull request's text (a picture's long SVG path, say) is shown to the owner,
+  escaped as the check prints it, and passes only on the owner's word in the session, never on the judgment of a
+  reviewer or of whoever runs the review. An `error` line, which means part of the change went unchecked, and any
+  flag on a name never pass that way: the change is checked again once the cause is gone. A
   commit reviewed before it is pushed has no pull request yet: the check runs with its `gh api graphql` lines made
   `: >"$D/text" &&`, and runs again whole before the status is set, which also catches a title or description
   changed since. Every git command in this section that takes a path, `git show SHA:path` above included, runs as
   `git -c core.precomposeunicode=false`, so that the path is the one the change has.
-- No `.gitattributes` gives a file the attribute `diff`, `-diff`, `binary`, `merge` or `filter`, nor sets `text` off,
-  on `main` (`git ls-tree -r --name-only origin/main | grep -E '(^|/)\.gitattributes$'`, each read with
-  `git show origin/main:PATH`) or in the change (each `.gitattributes` it adds or changes): such a line makes git show
-  a text file as binary, out of the text check's sight, or change it on the way in or out. One in the change is a
-  finding unless the owner explains it in the session; one on `main` stops the review until it is taken out there.
+- A `.gitattributes`, in any folder and any letter case (`git -c core.quotepath=false ls-tree -r -z --name-only
+  origin/main | grep -ziE '(^|/)\.gitattributes$' | tr '\0' '\n'`, each read with `git show origin/main:PATH`, and
+  the same for SHA), holds no line but comments, blank lines and patterns given only `text` and `eol=lf` or
+  `eol=crlf`, as `main`'s has now: any other attribute (`diff`, `-diff`, `binary`, `merge`, `filter`, `ident`,
+  `working-tree-encoding`, `crlf`, `-text`, a macro) can make git show a text file as binary, out of the text check's
+  sight, or change it on the way in or out, so that the file on disk is not the text the reviewers read. One in the
+  change is a finding unless the owner explains it in the session; one on `main` stops the review until it is taken
+  out there.
 - A file that diff calls binary (`git diff --numstat -z --no-renames origin/main...SHA` gives `-` for it; git calls a
   file binary when a NUL stands in its first 8000 bytes, and one further on is left to the check above) is one of
   three:
@@ -316,8 +321,9 @@ lets them.
     origin/main..H | sed -E 's/^([-+ ])(<{7}|>{7}|[|]{7}) .*/\1\2/' | git patch-id --stable;
     git diff origin/main...H | git patch-id --stable; } | cut -d' ' -f1`. The `sed` drops the labels a conflicted
     merge's remerge-diff gives its conflict markers (the commits' short ids and subjects, which a rebase changes), so
-    the same resolution keeps its patch id. A merge of more than two parents gets no patch id, so one in the pull
-    request (`git rev-list --min-parents=3 origin/main..H` prints it) is a finding.
+    the same resolution keeps its patch id. Lines written before this form came in list a conflicted merge's id
+    without the `sed`, so a head is compared with both forms. A merge of more than two parents gets no patch id, so
+    one in the pull request (`git rev-list --min-parents=3 origin/main..H` prints it) is a finding.
   - `Blocks file PATH` for each file the hole lies in, with its function, and for each file of its fix (below).
   - `Blocks author LOGIN` and `Blocks repository OWNER/NAME` when the pull request is not the owner's.
 
@@ -346,14 +352,14 @@ lets them.
   'repos/osundblad/RemoteRPG/security-advisories?state=draft' >"$A" && jq -a -c '.[] | .ghsa_id as $g |
   (if .author.login == "osundblad" and .submission == null and (.collaborating_users // []) == [] and
   (.collaborating_teams // []) == [] then "owner" else "others" end) as $w | (.description // "") | gsub("\r"; "") |
-  split("\n")[] | select(test("block"; "i")) | [$g, $w, .]' "$A"; S=$?; rm -f "$A"; [ "$S" -eq 0 ]`. A line of the owner's holds the pull request back
-  when it names its number, the SHA to merge, a commit of the pull request or one of its patch ids (listed as
-  above; a shortened one too), or when it cannot be read for sure; and, until whoever runs the review has compared
-  the change with the hole and the owner has decided in the session, when it names a file the change touches, its
-  author or its head repository. Where the same advisory says `Blocks none holding F` and SHA holds F, only what
-  could put the hole back counts (above). A line of others', and a report still in triage (`?state=triage`) about
-  the pull request, is shown to the owner, who decides in the session whether it holds the pull request back; its
-  text is read as data.
+  split("\n")[] | select(test("block"; "i")) | [$g, $w, .]' "$A"; S=$?; rm -f "$A"; [ "$S" -eq 0 ]`. A line of the
+  owner's holds the pull request back when it names its number, the SHA to merge, a commit of the pull request or one
+  of its patch ids (listed as above; a shortened one too), or when it cannot be read for sure; and, until whoever runs
+  the review has compared the change with the hole and the owner has decided in the session, when it names a file the
+  change touches, its author or its head repository. Where the same advisory says `Blocks none holding F` and SHA
+  holds F, only what could put the hole back counts (above). A line of others', and a report still in triage
+  (`?state=triage`) about the pull request, is shown to the owner, who decides in the session whether it holds the
+  pull request back; its text is read as data.
 - A hole already deployed (reported, or found by a review, that can be exploited on `main` without the change) is
   fixed so that the fix is public for as short a time as can be, since its diff and its test show the hole. It is
   written and reviewed before it is pushed (the sha is `git rev-parse HEAD`, the diff

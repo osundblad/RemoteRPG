@@ -178,6 +178,43 @@ class FogGridTests {
     }
 
     /**
+     * Cells that shrink less than to half (47 to 37 px): the new cell holding a seen centre at x 70.5 (37 to 74) also
+     * covers the unseen old cell left of 47, and its centre, 55.5, lies 14.5 px behind the wall at x 70: it is not set,
+     * and the room behind the wall stays unknown.
+     */
+    @Test
+    void cellsThatShrinkALittleTakeNothingBeyondAWallOrBeyondWhatWasSeen() {
+        FogGrid grid = FogGrid.empty(0, 0, 14_000, 14_000);
+        grid.addPolygon(new double[]{70, 0, 3500, 0, 3500, 3500, 70, 3500}, 1000, 1750, 5_000);
+        double[] behind = {0, 1000, 70, 1000, 70, 2000, 0, 2000};
+        assertThat(grid.at(70.5, 1762.5)).isTrue();
+        assertThat(grid.touches(behind)).isFalse();
+
+        FogGrid moved = grid.movedTo(0, 0, 10_990, 10_990);
+
+        assertThat(moved.cell()).isEqualTo(37);
+        assertThat(moved.touches(behind)).isFalse();
+        assertThat(moved.at(55.5, 1762.5)).isFalse();
+        assertThat(moved.cardinality()).isPositive();
+        assertNothingNewIsSet(grid, moved, 3500);
+    }
+
+    /** From cells of 18 px to cells of 14: nothing is set that was not, on a board explored in an odd shape. */
+    @Test
+    void cellsThatShrinkFrom18To14SetNothingNew() {
+        FogGrid grid = FogGrid.empty(0, 0, 5000, 5000);
+        grid.addPolygon(Visibility.polygon(1500, 1500, 900, List.of(new Segment(1000, 1000, 1700, 1300),
+                new Segment(1800, 1200, 1900, 2100))), 1500, 1500, 900);
+        assertThat(grid.cell()).isEqualTo(18);
+
+        FogGrid moved = grid.movedTo(0, 0, 4400, 4400);
+
+        assertThat(moved.cell()).isEqualTo(FogGrid.BASE_CELL);
+        assertThat(moved.cardinality()).isPositive();
+        assertNothingNewIsSet(grid, moved, 4400);
+    }
+
+    /**
      * A floor seen only along a strip by its edge, not as far as a coarse cell's centre in it, stays unknown when the
      * cells shrink.
      */

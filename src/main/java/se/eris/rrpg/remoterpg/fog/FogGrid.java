@@ -75,7 +75,9 @@ public final class FogGrid {
      * <p>
      * When the cells shrink, a set old cell says only that its centre was seen: a wall may run through it, with the
      * part beyond the wall unseen, and a passage narrower than a cell may run between two set cells without any of it
-     * seen. So a new cell is then set only when it holds the centre of a set old cell.
+     * seen. So a new cell is then set only when it holds the centre of a set old cell, its own centre is as close to
+     * that one as a point of a base cell is to the base cell's centre (so it lies no further behind a wall than a set
+     * base cell's centre can), and every old cell it overlaps is set too (so it reaches into no cell nobody saw).
      */
     public FogGrid movedTo(int newOriginX, int newOriginY, int width, int height) {
         FogGrid moved = empty(newOriginX, newOriginY, width, height);
@@ -83,7 +85,16 @@ public final class FogGrid {
             for (int i = bits.nextSetBit(0); i >= 0 && i < cols * rows; i = bits.nextSetBit(i + 1)) {
                 double x = originX + (i % cols + 0.5) * cell;
                 double y = originY + (i / cols + 0.5) * cell;
-                moved.set((int) Math.floor((x - newOriginX) / moved.cell), (int) Math.floor((y - newOriginY) / moved.cell));
+                int col = (int) Math.floor((x - newOriginX) / moved.cell);
+                int row = (int) Math.floor((y - newOriginY) / moved.cell);
+                long left = (long) newOriginX + (long) col * moved.cell - originX;
+                long top = (long) newOriginY + (long) row * moved.cell - originY;
+                if (Math.hypot(newOriginX + (col + 0.5) * moved.cell - x, newOriginY + (row + 0.5) * moved.cell - y)
+                        <= OWN_CELL
+                        && allSet((int) Math.floorDiv(left, cell), (int) Math.floorDiv(left + moved.cell - 1, cell),
+                        (int) Math.floorDiv(top, cell), (int) Math.floorDiv(top + moved.cell - 1, cell))) {
+                    moved.set(col, row);
+                }
             }
             return moved;
         }

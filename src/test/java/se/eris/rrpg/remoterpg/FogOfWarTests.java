@@ -11,6 +11,7 @@ import se.eris.rrpg.remoterpg.domain.WallThickness;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.MoveWallsCommand;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.FogUpdate;
@@ -380,6 +381,29 @@ class FogOfWarTests {
         WallDto full = new WallDto(wall, 400, 100, 1600, 100, WallKind.WALL, false, false, null);
         assertThat(lastPlayerFogUpdate().revealedWalls()).containsExactly(full);
         assertThat(mapOf(player).walls()).containsExactly(full);
+    }
+
+    /**
+     * What the PCs saw of a wall or door was seen where it lay: moved by the GM into unexplored land, it is gone for the
+     * players (who knew it) until a PC looks at it where it is now.
+     */
+    @Test
+    void aSeenWallOrDoorMovedIntoUnexploredLandIsGoneForThePlayers() {
+        settings(true, false);
+        UUID wall = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(400, 100, 500, 100, WallKind.WALL)).getFirst()
+                .wall().id();
+        UUID door = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(300, 400, 370, 400, WallKind.DOOR)).getFirst()
+                .wall().id();
+        wallCommands.recalculateFog(gm, sessionId, mapId);
+        assertThat(wallIdsSeenBy(player)).contains(wall, door);
+
+        List<BoardEvent> events = wallCommands.moveWalls(gm, sessionId, mapId,
+                new MoveWallsCommand(List.of(wall, door), 1300, 800));
+
+        assertThat(wallIdsSeenBy(player)).doesNotContain(wall, door);
+        assertThat(events).map(filter::forPlayers).extracting(BoardEvent::type)
+                .containsOnly(EventType.WALL_REMOVED).hasSize(2);
+        assertThat(wallIdsSeenBy(gm)).contains(wall, door);
     }
 
     @Test
