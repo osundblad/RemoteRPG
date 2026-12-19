@@ -10,14 +10,20 @@ import java.util.List;
 /**
  * A coarse bitmap over the board in world pixels, starting at the board's top left corner {@code (originX,
  * originY)}. Cells are about 14 px (a fifth of a board square); on very large maps the cells grow so a bitmap never
- * exceeds {@value #MAX_CELLS} bits.
+ * exceeds {@value #MAX_CELLS} bits. What players may know is measured in world pixels ({@link #BASE_CELL} and its
+ * fractions), never in cells, so a large board's coarser cells widen no allowance.
  */
 public final class FogGrid {
 
     public static final int BASE_CELL = 14;
     static final int MAX_CELLS = 100_000;
-    /** How far from a polygon's edges a cell's centre must be to count as inside it alone, in cells. */
+    /**
+     * How far from a polygon's edges a cell's centre must be to count as inside it alone, in {@link #BASE_CELL base
+     * cells} (world pixels), whatever the size of this grid's cells.
+     */
     static final double WELL_INSIDE = 0.75;
+    /** How far a point of a base cell can be from its centre, as a token's own base cell's centre can be from it. */
+    private static final double OWN_CELL = BASE_CELL / Math.sqrt(2);
 
     private final int originX;
     private final int originY;
@@ -62,26 +68,47 @@ public final class FogGrid {
     }
 
     /**
-     * This grid carried over to a board that covers another area: a cell is set when every cell of the old grid that
-     * it overlaps is set, so what is set never grows, whatever the cells' sizes. With the same cell size and a shift
-     * of a whole number of cells each new cell is one old cell, so that is exact; when the cells grow (a board past
-     * {@value #MAX_CELLS} cells) or the shift is not whole cells, a cell only partly set is left out.
+     * This grid carried over to a board that covers another area, so that what is set never grows, whatever the cells'
+     * sizes. When the cells keep their size or grow (a board past {@value #MAX_CELLS} cells), a cell is set when every
+     * cell of the old grid that it overlaps is set: with the same size and a shift of a whole number of cells each new
+     * cell is one old cell, so that is exact, and otherwise a cell only partly set is left out.
      * <p>
      * When the cells shrink, a set old cell says only that its centre was seen: a wall may run through it, with the
-     * part beyond the wall unseen. So a new cell is then set only when the old cells within half an old cell of it
-     * are set too, and the small cells of an old cell's far half are never taken for what lies behind a wall.
+     * part beyond the wall unseen, and a passage narrower than a cell may run between two set cells without any of it
+     * seen. So a new cell is then set only when it holds the centre of a set old cell, its own centre is as close to
+     * that one as a point of a base cell is to the base cell's centre, and every old cell it overlaps is set too (so it
+     * reaches into no cell nobody saw). A cell set on a grid of larger cells by {@link #addPolygon} has its centre in
+     * view, so from such a grid the new centre lies no further behind a wall than a token's own base cell's centre
+     * can. A grid that grew from base cells holds centres less than 5 px behind a wall; one made smaller time after
+     * time may hold some a little further behind, each time adding at most half of what its cells lost.
      */
     public FogGrid movedTo(int newOriginX, int newOriginY, int width, int height) {
         FogGrid moved = empty(newOriginX, newOriginY, width, height);
-        int margin = moved.cell < cell ? cell / 2 : 0;
+        if (moved.cell < cell) {
+            for (int i = bits.nextSetBit(0); i >= 0 && i < cols * rows; i = bits.nextSetBit(i + 1)) {
+                double x = originX + (i % cols + 0.5) * cell;
+                double y = originY + (i / cols + 0.5) * cell;
+                int col = (int) Math.floor((x - newOriginX) / moved.cell);
+                int row = (int) Math.floor((y - newOriginY) / moved.cell);
+                long left = (long) newOriginX + (long) col * moved.cell - originX;
+                long top = (long) newOriginY + (long) row * moved.cell - originY;
+                if (Math.hypot(newOriginX + (col + 0.5) * moved.cell - x, newOriginY + (row + 0.5) * moved.cell - y)
+                        <= OWN_CELL
+                        && allSet((int) Math.floorDiv(left, cell), (int) Math.floorDiv(left + moved.cell - 1, cell),
+                        (int) Math.floorDiv(top, cell), (int) Math.floorDiv(top + moved.cell - 1, cell))) {
+                    moved.set(col, row);
+                }
+            }
+            return moved;
+        }
         for (int row = 0; row < moved.rows; row++) {
             long top = (long) newOriginY + (long) row * moved.cell - originY;
-            int firstRow = (int) Math.floorDiv(top - margin, cell);
-            int lastRow = (int) Math.floorDiv(top + moved.cell - 1 + margin, cell);
+            int firstRow = (int) Math.floorDiv(top, cell);
+            int lastRow = (int) Math.floorDiv(top + moved.cell - 1, cell);
             for (int col = 0; col < moved.cols; col++) {
                 long left = (long) newOriginX + (long) col * moved.cell - originX;
-                if (allSet((int) Math.floorDiv(left - margin, cell),
-                        (int) Math.floorDiv(left + moved.cell - 1 + margin, cell), firstRow, lastRow)) {
+                if (allSet((int) Math.floorDiv(left, cell), (int) Math.floorDiv(left + moved.cell - 1, cell),
+                        firstRow, lastRow)) {
                     moved.set(col, row);
                 }
             }
@@ -138,6 +165,11 @@ public final class FogGrid {
      * means what {@link Visibility#contains} says, worked out a row at a time: where the row's centre line crosses the
      * polygon's edges, sorted, and a cell is inside when an odd number of crossings lie beyond its centre. That is the
      * same test, but for a whole row at once instead of every edge for every cell.
+     * <p>
+     * On a grid of base cells the cell the eye stands in is set too, for a token sees the square it stands on even when
+     * it is pressed against a wall (its centre is then never further behind the wall than a point of a base cell is
+     * from its centre). On a grid of larger cells it is not: there every set cell's centre is in view, so that cells
+     * made smaller ({@link #movedTo}) start from seen points.
      */
     public void addPolygon(double[] polygon, double ox, double oy, double radius) {
         int minCol = Math.max(0, (int) Math.floor((ox - radius - originX) / cell));
@@ -161,13 +193,14 @@ public final class FogGrid {
                 }
             }
         }
-        // A token always sees the square it stands on, even when it is pressed against a wall.
-        set((int) Math.floor((ox - originX) / cell), (int) Math.floor((oy - originY) / cell));
+        if (cell == BASE_CELL) {
+            set((int) Math.floor((ox - originX) / cell), (int) Math.floor((oy - originY) / cell));
+        }
     }
 
     /**
-     * Whether a cell well inside the polygon is set: one whose centre is at least {@value #WELL_INSIDE} cells from every
-     * edge. A cell closer to it may be set for what is beyond the edge, as walls run through the middle of cells and a
+     * Whether a cell well inside the polygon is set: one whose centre is at least {@value #WELL_INSIDE} base cells (world
+     * pixels, whatever the size of the cells) from every edge. A cell closer to it may be set for what is beyond the edge, as walls run through the middle of cells and a
      * token sees the cell it stands in. A polygon too thin to have such a cell is asked by the cells whose centres are in
      * it, and one too small for that by those its corners are in.
      */
@@ -228,7 +261,7 @@ public final class FogGrid {
     }
 
     private boolean wellInside(List<Segment> edges, double x, double y) {
-        double least = WELL_INSIDE * cell * WELL_INSIDE * cell;
+        double least = WELL_INSIDE * BASE_CELL * WELL_INSIDE * BASE_CELL;
         for (Segment edge : edges) {
             if (edge.distanceSquaredTo(x, y) < least) {
                 return false;

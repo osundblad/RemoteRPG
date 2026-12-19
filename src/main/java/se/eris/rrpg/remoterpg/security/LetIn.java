@@ -28,9 +28,11 @@ public class LetIn {
     }
 
     private final UserAccess users;
+    private final SignedInRequests signedInRequests;
 
-    public LetIn(UserAccess users) {
+    public LetIn(UserAccess users, SignedInRequests signedInRequests) {
         this.users = users;
+        this.signedInRequests = signedInRequests;
     }
 
     /**
@@ -42,15 +44,17 @@ public class LetIn {
     }
 
     /**
-     * Whether the request still counts as it was let in: its sign-in as the same user with at least the same role, its
-     * campaign login as the same place, a game master's still one. True for a request {@link CampaignLoginFilter} did
+     * Whether the request still counts as it was let in: its sign-in as the same user with at least the same role, and
+     * not ended meanwhile on its browser ({@link SignedInRequests}), its campaign login as the same place, a game
+     * master's still one. True for a request {@link CampaignLoginFilter} did
      * not let in (a sign-in's own paths), as nothing was kept to check.
      */
     public boolean stillHolds(HttpServletRequest request) {
         if (!(request.getAttribute(ATTRIBUTE) instanceof Optional<?> login)) {
             return true;
         }
-        return users.signInStillAsLetIn(request) && login.map(Login.class::cast)
+        return users.signInStillAsLetIn(request) && signedInRequests.stillSignedIn(request)
+                && login.map(Login.class::cast)
                 .map(then -> CampaignLoginFilter.current(users, then.kept())
                         .filter(now -> then.as().role() != Role.GM || now.role() == Role.GM)
                         .isPresent())

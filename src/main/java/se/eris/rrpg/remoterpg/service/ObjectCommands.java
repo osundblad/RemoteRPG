@@ -226,7 +226,8 @@ public class ObjectCommands {
 
     /**
      * Puts the object's walls where they lie on it now that it is no longer where {@code before} says (moved, turned or
-     * resized); the events of the walls that moved.
+     * resized), and forgets what the PCs saw of them ({@link FogService#forgetSeenWalls}); the events of the walls that
+     * moved.
      */
     private List<BoardEvent> carryWalls(MapObject object, ObjectFrame before) {
         ObjectFrame after = ObjectFrame.of(object);
@@ -234,14 +235,18 @@ public class ObjectCommands {
             return List.of();
         }
         List<BoardEvent> events = new ArrayList<>();
+        List<UUID> moved = new ArrayList<>();
         for (Wall wall : walls.findByObjectIdOrderByCreatedAt(object.getId())) {
+            boolean playersKnew = fog.playerView(object.getMapId(), WallDto.from(wall)) != null;
             double[] ends = followed(wall, before, after);
             wall.setX1(ends[0]);
             wall.setY1(ends[1]);
             wall.setX2(ends[2]);
             wall.setY2(ends[3]);
-            events.add(BoardEvent.wallUpdated(object.getMapId(), WallDto.from(walls.save(wall))));
+            events.add(BoardEvent.wallUpdated(object.getMapId(), WallDto.from(walls.save(wall)), playersKnew));
+            moved.add(wall.getId());
         }
+        fog.forgetSeenWalls(object.getMapId(), moved);
         return events;
     }
 

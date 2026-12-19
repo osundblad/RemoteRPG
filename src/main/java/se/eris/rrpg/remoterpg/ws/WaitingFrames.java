@@ -12,7 +12,6 @@ import org.springframework.messaging.support.MessageHeaderInitializer;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
-import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -128,7 +127,7 @@ public class WaitingFrames implements ExecutorChannelInterceptor, MessageHeaderI
          * The commands read from the message, until it has been settled; only the receiving thread reads and changes
          * it.
          */
-        private final List<Command> read = new ArrayList<>();
+        private final ArrayList<Command> read = new ArrayList<>();
 
         Batch(Connection connection, long bytes) {
             this.connection = connection;
@@ -149,19 +148,23 @@ public class WaitingFrames implements ExecutorChannelInterceptor, MessageHeaderI
          * header on each command as the last thing before queueing it, so a command without one never reached the
          * queue (and none of the channel's interceptors will see it). A command that has reached the channel already
          * (the DISCONNECT the handler sends at once for a connection ended meanwhile, or one sent on from the queue at
-         * once) is not looked at: other threads may be changing its headers. Then the commands are let go of, so that
-         * none of them keeps the others' headers while it waits.
+         * once) is not looked at: other threads may be changing its headers. Nor is one queued behind others whose
+         * headers the queue's thread writes to as it sends it on, before it has reached the channel: when its
+         * heart-beat header is not found, whether it has reached the channel is asked again. Then the commands are let
+         * go of, with the list's room for them, so that none of them keeps the others' headers while it waits.
          */
         void settle() {
             for (Command command : read) {
                 MessageHeaderAccessor accessor = command.accessor;
                 command.accessor = null;
                 if (!command.reached && accessor != null
-                        && accessor.getHeader(SimpMessageHeaderAccessor.HEART_BEAT_HEADER) == null) {
+                        && accessor.getHeader(SimpMessageHeaderAccessor.HEART_BEAT_HEADER) == null
+                        && !command.reached) {
                     command.done();
                 }
             }
             read.clear();
+            read.trimToSize();
         }
 
         void release() {

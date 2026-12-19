@@ -15,6 +15,9 @@ import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.WebSocketHandler;
+import org.springframework.web.socket.WebSocketSession;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
@@ -87,6 +90,53 @@ class InboundGuardTests {
         when(check.forCommand(any())).thenReturn(ConnectionCheck.Verdict.GONE);
         assertThat(guard.preSend(roll, null)).as("dropped").isNull();
         verify(sockets).close(player.participantId());
+    }
+
+    /**
+     * A command of a game master whose role changed: from a connection still open, all of the participant's
+     * connections close, to connect again with their new role; from one the change closed already (a command that was
+     * still waiting on it), that connection alone, so that their new connections stay.
+     */
+    @Test
+    void aCommandFromADemotedLoginClosesAllTheirConnections_butOnlyItsOwnWhenThatHasEnded() throws Exception {
+        when(check.forCommand(any())).thenReturn(ConnectionCheck.Verdict.DEMOTED);
+        ParticipantPrincipal gm = new ParticipantPrincipal(UUID.randomUUID(), campaign, Role.GM);
+
+        assertThat(guard.preSend(commandOn("open-1", gm, attributesOf(gm, false)), null)).as("dropped").isNull();
+        verify(sockets).close(gm.participantId(), ParticipantSockets.ROLE_CHANGED);
+        verify(sockets, never()).closeConnection(any(), any());
+
+        assertThat(guard.preSend(commandOn("ended-1", gm, attributesOf(gm, true)), null)).as("dropped").isNull();
+        verify(sockets).closeConnection(gm.participantId(), "ended-1");
+        verify(sockets).close(any(), any()); // still only the first time
+    }
+
+    private static Message<byte[]> commandOn(String connectionId, ParticipantPrincipal sender,
+                                             Map<String, Object> attributes) {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SEND);
+        accessor.setDestination("/app/session/" + sender.sessionId() + "/roll");
+        accessor.setUser(login(sender));
+        accessor.setSessionId(connectionId);
+        accessor.setSessionAttributes(attributes);
+        return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+    }
+
+    /** The attributes of a connection of the participant that {@link ParticipantSockets} let in, ended if asked to. */
+    private static Map<String, Object> attributesOf(ParticipantPrincipal participant, boolean ended) throws Exception {
+        ConnectionCheck opens = mock(ConnectionCheck.class);
+        when(opens.opening(any())).thenReturn(ConnectionCheck.Verdict.HOLDS);
+        WebSocketHandler handler = new ParticipantSockets(opens, new WaitingFrames())
+                .decorate(mock(WebSocketHandler.class));
+        Map<String, Object> attributes = new ConcurrentHashMap<>();
+        WebSocketSession session = mock(WebSocketSession.class);
+        when(session.getPrincipal()).thenReturn(participant);
+        when(session.getAttributes()).thenReturn(attributes);
+        when(session.getId()).thenReturn("s-" + ended);
+        handler.afterConnectionEstablished(session);
+        if (ended) {
+            handler.afterConnectionClosed(session, CloseStatus.NORMAL);
+        }
+        return attributes;
     }
 
     @Test
@@ -332,10 +382,7 @@ class InboundGuardTests {
             assertThat(subscribes("tab-2", "sub-1", "/user/queue/errors")).as("another connection").isTrue();
         }
 
-        /**
-         * A connection that has ended does not connect again: a session the broker made for it then would be kept as
-         * connected for good.
-         */
+        /** A connection that has ended does not connect again: the broker keeps no session of it. */
         @ParameterizedTest
         @EnumSource(value = StompCommand.class, names = {"CONNECT", "STOMP"})
         void aConnectionThatHasEndedDoesNotConnectAgain(StompCommand connecting) {

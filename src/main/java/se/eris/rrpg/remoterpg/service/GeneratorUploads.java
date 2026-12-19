@@ -263,10 +263,13 @@ public final class GeneratorUploads {
     private void unzip(String fileName, byte[] bytes, Found found, List<String> errors) {
         // A ZIP of a few MB may unpack to far more: what is read of it is bounded in count and size.
         try (ZipInputStream zip = Zips.open(new ByteArrayInputStream(bytes))) {
-            Zips.forEachFile(zip, ZIP_LIMITS, GeneratorUploads::isTableOrForm, new Zips.FileUse() {
+            // Without NUL, which the database cannot store, as an uploaded file's name (see nameOf), before it is
+            // looked at
+            Zips.forEachFile(zip, ZIP_LIMITS, path -> isTableOrForm(path.replace("\0", "")), new Zips.FileUse() {
                 @Override
                 public void use(String path, byte[] content) {
-                    readFile(fileOf(path), content, inForms(path), found, errors);
+                    String named = path.replace("\0", "");
+                    readFile(fileOf(named), content, inForms(named), found, errors);
                 }
 
                 @Override
@@ -276,7 +279,7 @@ public final class GeneratorUploads {
 
                 @Override
                 public void tooLarge(String path) {
-                    errors.add(path + ": larger than 5 MB");
+                    errors.add(path.replace("\0", "") + ": larger than 5 MB");
                 }
 
                 @Override

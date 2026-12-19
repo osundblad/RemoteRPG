@@ -40,6 +40,12 @@ describe('PictureDetails', () => {
     expect(root.querySelector('.hint')).toBeNull();
   });
 
+  it('shows the folder isolated, so that a character turning text around in it turns nothing else', () => {
+    const { root } = render(picture('p', 'Orc', { folder: 'Monsters' }));
+
+    expect(root.querySelector('dd bdi')?.textContent).toBe('Monsters');
+  });
+
   it('marks a map the players have not been shown, and names the campaign picture', () => {
     const { root, text } = render(
       picture('p', 'Orc', {

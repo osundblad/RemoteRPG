@@ -34,6 +34,7 @@ import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.SignInClients;
 import se.eris.rrpg.remoterpg.security.SignInPaths;
 import se.eris.rrpg.remoterpg.security.SignIns;
+import se.eris.rrpg.remoterpg.security.SignedInRequests;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 
 import java.nio.charset.StandardCharsets;
@@ -80,7 +81,8 @@ class SecurityConfig {
 
     @Bean
     @NonNull SecurityFilterChain securityFilterChain(HttpSecurity http, RrpgAuthProperties auth, SessionLogin logins,
-                                                     UserAccess userAccess, SignIns signIns, SignInClients clients) {
+                                                     UserAccess userAccess, SignIns signIns, SignInClients clients,
+                                                     SignedInRequests signedInRequests) {
         boolean gateHosting = auth.requireSignIn();
         // Google's and Discord's clients; Telegram signs in without one (see AuthController)
         boolean oauth2Clients = clients.any();
@@ -125,7 +127,8 @@ class SecurityConfig {
                         .csrfTokenRequestHandler(new HeaderOnlyCsrfTokens()))
                 .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
                 // Each request is the campaign login its tab names; see SessionLogin.
-                .addFilterAfter(new CampaignLoginFilter(logins, userAccess), BasicAuthenticationFilter.class)
+                .addFilterAfter(new CampaignLoginFilter(logins, userAccess, signedInRequests),
+                        BasicAuthenticationFilter.class)
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
                         .accessDeniedHandler(FORBIDDEN))

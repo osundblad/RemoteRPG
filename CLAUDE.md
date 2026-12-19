@@ -78,10 +78,12 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
   diff, the names it changes, the commit messages and the pull request's title and description hold no control
   character but tab and line feed, no invisible, direction-changing or look-alike character, no odd space and no
   overlong line, judged by Unicode properties, and the names are in composed Unicode; that check prints all it flags
-  escaped and passes only on the output `CLEAN` with the exit status 0. A file git calls binary is a finding unless
-  the diff's own status says the change deletes it, it is a picture by name and content that is looked at, ends
-  where its format ends and is the owner's, or the owner explains it. A finding left open, and a hole that can be
-  exploited on `main` without the change, goes into a draft security advisory, which only the owner sees, and for a
+  escaped and passes only on the output `CLEAN` with the exit status 0, or, for a line of the diff, the messages or
+  the text it flags, on the owner's word in the session (an error or a flagged name never). A file git calls binary is
+  a finding unless the diff's own status says the change deletes it, it is a picture by name and content, of the
+  owner's making, that is looked at and ends where its format ends, or it is another file the owner explains; a
+  picture from anyone else is not decoded here. A finding left open, and a hole that can be exploited on `main`
+  without the change, goes into a draft security advisory, which only the owner sees, and for a
   report its reporter, where private vulnerability reports (`SECURITY.md`) arrive too. A hole already deployed (on
   stage too, which, while it holds a copy of production's data, runs only a clean checkout of `main` or of a commit
   with the owner's `success` that nothing holds back, and is moved off it first) is fixed so that its fix is public
@@ -99,6 +101,9 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
   `ProjectOwnerMigrationTests`).
 - A migration that rewrites stored JSON (tables, forms, sheets) walks its structure, knowing which fields are which,
   rather than matching field names in the text: V71 rewrote attributes named `value`, `name` or `result` wrongly.
+  It does so in Java, never by casting the text with `::jsonb`: text stored before JSON coming in was refused NUL may
+  hold its escape, which JSONB refuses, and the migration would stop the startup (the app reads it without the NUL,
+  `store/StoredJson`).
 - The play state's rows are records of their tables (`store/Rows`, mapped in `store/Kinds`), and the foreign keys'
   cascades are done in memory too (`store/Cascades`): a migration that changes those tables changes them in the same
   change. `StoreSchemaTests` fails until they match.

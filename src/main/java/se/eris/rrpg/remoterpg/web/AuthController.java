@@ -27,6 +27,7 @@ import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.SignInClients;
 import se.eris.rrpg.remoterpg.security.SignInLinking;
 import se.eris.rrpg.remoterpg.security.SignIns;
+import se.eris.rrpg.remoterpg.security.SignedInRequests;
 import se.eris.rrpg.remoterpg.security.TelegramLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.AppBuild;
@@ -56,11 +57,13 @@ public class AuthController {
     private final SignInClients clients;
     private final Users users;
     private final AppBuild build;
+    private final SignedInRequests signedInRequests;
     private final SecurityContextRepository contexts = new HttpSessionSecurityContextRepository();
 
     public AuthController(RrpgAuthProperties auth, UserAccess access, SignIns signIns, TelegramLogin telegram,
                           SignInLinking linking, SessionLogin logins, ParticipantSockets sockets, SiteNotice notice,
-                          SignInClients clients, Users users, AppBuild build) {
+                          SignInClients clients, Users users, AppBuild build, SignedInRequests signedInRequests) {
+        this.signedInRequests = signedInRequests;
         this.auth = auth;
         this.access = access;
         this.signIns = signIns;
@@ -167,6 +170,8 @@ public class AuthController {
         logins.all(request).forEach(login -> sockets.close(login.participantId(), ParticipantSockets.ROLE_CHANGED));
         HttpSession session = request.getSession(false);
         if (session != null) {
+            // Its requests under way hold a copy of the session with the sign-in still in it
+            signedInRequests.ended(session.getId());
             session.invalidate();
         }
         SecurityContextHolder.clearContext();

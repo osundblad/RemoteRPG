@@ -21,9 +21,12 @@ import java.util.List;
 public class SignInSessions {
 
     private final FindByIndexNameSessionRepository<? extends Session> sessions;
+    private final SignedInRequests signedInRequests;
 
-    public SignInSessions(FindByIndexNameSessionRepository<? extends Session> sessions) {
+    public SignInSessions(FindByIndexNameSessionRepository<? extends Session> sessions,
+                          SignedInRequests signedInRequests) {
         this.sessions = sessions;
+        this.signedInRequests = signedInRequests;
     }
 
     /**
@@ -37,6 +40,7 @@ public class SignInSessions {
                         .filter(session -> isOf(session.getValue(), identity))
                         .map(session -> {
                             sessions.deleteById(session.getKey());
+                            signedInRequests.ended(session.getKey());
                             return session.getKey();
                         }))
                 .toList();

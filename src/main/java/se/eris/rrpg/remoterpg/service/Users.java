@@ -25,6 +25,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -138,6 +139,7 @@ public class Users {
     public @NonNull Recorded record(Account account, UUID signedInUserId) {
         String email = normalized(account.email());
         boolean verified = account.emailVerified() && email != null;
+        lockInOrder(account, verified ? email : null, signedInUserId);
         UserIdentity identity = identities.findByProviderAndSubject(account.provider(), account.subject())
                 .flatMap(this::stillTheirsOnceLocked)
                 .orElseGet(() -> new UserIdentity(userFor(account.provider(), email, verified, account.name(),
@@ -167,6 +169,28 @@ public class Users {
         }
         // The user as read above, once: the status the role comes from and the times blocked are of one read
         return new Recorded(roleOf(account), user.getTimesBlocked());
+    }
+
+    /**
+     * Locks, in the order of their ids, the users this sign-in may lock below when there is more than one: the user of
+     * the way to sign in, the user with its verified email and the user signed in on the browser. Two sign-ins that
+     * lock two of the same users then lock them in the same order, so neither waits for the other for good; the locks
+     * below find them locked already. A user that changes meanwhile (a block taking an email away) is locked below
+     * where it is found, as before.
+     */
+    private void lockInOrder(Account account, @Nullable String verifiedEmail, @Nullable UUID signedInUserId) {
+        Set<UUID> ids = new TreeSet<>();
+        identities.findByProviderAndSubject(account.provider(), account.subject())
+                .map(UserIdentity::getUserId).ifPresent(ids::add);
+        if (verifiedEmail != null) {
+            withVerifiedEmail(verifiedEmail).ifPresent(ids::add);
+        }
+        if (signedInUserId != null) {
+            ids.add(signedInUserId);
+        }
+        if (ids.size() > 1) {
+            ids.forEach(users::findLockedById);
+        }
     }
 
     /**
@@ -213,11 +237,12 @@ public class Users {
     }
 
     /**
-     * The id of the user with the verified email: of a way to sign in that a provider verified it for, else their own.
-     * Their id only, the user not read: see {@link #userFor}.
+     * The id of the user with the verified email: of the first way to sign in that a provider verified it for (the
+     * oldest, then by id, so the same one every time), else their own. Their id only, the user not read: see
+     * {@link #userFor}.
      */
     private Optional<UUID> withVerifiedEmail(String email) {
-        return identities.findByEmailAndEmailVerifiedTrue(email).stream()
+        return identities.findByEmailAndEmailVerifiedTrueOrderByCreatedAtAscIdAsc(email).stream()
                 .map(UserIdentity::getUserId)
                 .filter(users::existsById)
                 .findFirst()
@@ -230,18 +255,27 @@ public class Users {
      * with " 2", " 3"... after it.
      */
     private String freeDisplayName(@Nullable String base, boolean superadmin) {
-        String name = base == null ? "" : base.strip();
-        if (name.isEmpty() || (!superadmin && DisplayNames.looksLikeAdmin(name))) {
-            name = "Player";
-        }
-        name = name.substring(0, Math.min(name.length(), DisplayNames.MAX_LENGTH)).strip();
+        String name = usableName(base, DisplayNames.MAX_LENGTH, superadmin);
         String candidate = name;
         for (int n = 2; users.findByDisplayNameIgnoreCase(candidate).isPresent(); n++) {
             String suffix = " " + n;
-            candidate = name.substring(0, Math.min(name.length(), DisplayNames.MAX_LENGTH - suffix.length())).strip()
-                    + suffix;
+            candidate = usableName(name, DisplayNames.MAX_LENGTH - suffix.length(), superadmin) + suffix;
         }
         return candidate;
+    }
+
+    /**
+     * The name cleaned as one a user gives themselves (see {@link DisplayNames#clean}) and cut to at most
+     * {@code length} characters, then judged as it is kept: "Player" when nothing is left of it or it looks like an
+     * admin's (for all but a superadmin).
+     */
+    private static String usableName(@Nullable String name, int length, boolean superadmin) {
+        String cleaned = VisibleText.cleaned(name);
+        if (cleaned.length() > length) {
+            // Cleaned again: the cut may leave half a character, or blanks, at the end
+            cleaned = VisibleText.cleaned(cleaned.substring(0, length));
+        }
+        return cleaned.isEmpty() || (!superadmin && DisplayNames.looksLikeAdmin(cleaned)) ? "Player" : cleaned;
     }
 
     /**

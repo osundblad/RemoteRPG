@@ -27,6 +27,34 @@ class SeenWallsTests {
     }
 
     @Test
+    void aPointAlongAWallIsSeenWhenItsPieceIs() {
+        SeenWalls seen = SeenWalls.none();
+        seen.mark(wall, 70, 0.5, 0.6); // the second of two pieces
+
+        assertThat(seen.seenAt(wall, 70, 0.5)).isTrue();
+        assertThat(seen.seenAt(wall, 70, 1)).isTrue();
+        assertThat(seen.seenAt(wall, 70, 0.4)).isFalse();
+        assertThat(seen.seenAt(UUID.randomUUID(), 70, 0.5)).isFalse();
+        assertThat(seen.seenAt(wall, 0, 0.5)).isFalse();
+    }
+
+    /** Walls that moved are forgotten, the others kept; whether any of them had been seen. */
+    @Test
+    void forgetsWallsThatMoved_andSaysWhetherAnyWasSeen() {
+        SeenWalls seen = SeenWalls.none();
+        UUID moved = UUID.randomUUID();
+        UUID kept = UUID.randomUUID();
+        seen.mark(moved, 350, 0, 1);
+        seen.mark(kept, 350, 0, 1);
+
+        assertThat(seen.forget(List.of(moved, UUID.randomUUID()))).isTrue();
+        assertThat(seen.forget(List.of(moved))).isFalse();
+
+        assertThat(seen.seenAt(moved, 350, 0.5)).isFalse();
+        assertThat(seen.seenAt(kept, 350, 0.5)).isTrue();
+    }
+
+    @Test
     void theLastPieceOfAWallMayBeShorter() {
         SeenWalls seen = SeenWalls.none();
         seen.mark(wall, 100, 0.95, 1);

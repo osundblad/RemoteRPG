@@ -149,10 +149,12 @@ public class InboundGuard implements ExecutorChannelInterceptor {
     }
 
     /**
-     * Ends again in the broker a connection that disconnected while its CONNECT was on its way there: the broker may
-     * handle the two in either order, and the session it makes for a CONNECT after the end would be kept as connected
-     * for good. The connection is marked before its DISCONNECT goes on, so either the mark is seen here, or the
-     * DISCONNECT reaches the broker after this CONNECT was handled.
+     * A connection that has disconnected is never left connected in the broker, which may handle its CONNECT and its
+     * DISCONNECT in either order: once the broker has handled a CONNECT of a connection marked as disconnected, it is
+     * ended there again. The connection is marked before its DISCONNECT goes on, so either the mark is seen here, or
+     * the DISCONNECT reaches the broker after this CONNECT. A client's own DISCONNECT right behind its CONNECT is seen
+     * here too, and the broker then ends the connection twice: the client, which was leaving, may get an ERROR for the
+     * second, once.
      */
     @Override
     public void afterMessageHandled(Message<?> message, MessageChannel channel, MessageHandler handler,
@@ -289,7 +291,13 @@ public class InboundGuard implements ExecutorChannelInterceptor {
         return switch (verdict) {
             case HOLDS -> true;
             case DEMOTED -> {
-                sockets.close(login.participantId(), ParticipantSockets.ROLE_CHANGED);
+                if (ParticipantSockets.hasEnded(accessor.getSessionAttributes())) {
+                    // A command still waiting on a connection the change of role closed: the participant's newer
+                    // connections, with their new role, stay
+                    sockets.closeConnection(login.participantId(), accessor.getSessionId());
+                } else {
+                    sockets.close(login.participantId(), ParticipantSockets.ROLE_CHANGED);
+                }
                 yield false;
             }
             case GONE -> {

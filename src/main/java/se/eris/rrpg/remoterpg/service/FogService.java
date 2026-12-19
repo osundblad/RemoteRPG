@@ -45,6 +45,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
@@ -242,6 +243,25 @@ public class FogService {
             return;
         }
         state.afterCommit(() -> recalculations.request(mapId));
+    }
+
+    /**
+     * Forgets what the PCs have seen of these walls of the map: walls the GM has moved (or that moved with their
+     * object), for what was seen of a wall was seen where it lay, so it is not known where it lies now until a PC looks
+     * at it there; and walls just added with an id of the client's, which a deleted wall may have had. In the caller's
+     * transaction, before the players are told of the change.
+     */
+    public void forgetSeenWalls(UUID mapId, Collection<UUID> wallIds) {
+        if (wallIds.isEmpty()) {
+            return;
+        }
+        states.findById(mapId).ifPresent(fog -> {
+            SeenWalls seen = SeenWalls.fromBytes(fog.getSeenWalls());
+            if (seen.forget(wallIds)) {
+                fog.setSeenWalls(seen.toBytes());
+                fog.setUpdatedAt(Instant.now());
+            }
+        });
     }
 
     /** Whether no automatic recalculation is waiting or under way: everything asked for so far is done. */

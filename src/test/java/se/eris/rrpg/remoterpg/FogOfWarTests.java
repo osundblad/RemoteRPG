@@ -9,8 +9,15 @@ import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.domain.WallCap;
 import se.eris.rrpg.remoterpg.domain.WallThickness;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
+import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
+import se.eris.rrpg.remoterpg.service.ObjectImportService;
+import se.eris.rrpg.remoterpg.service.ObjectCommands;
+import se.eris.rrpg.remoterpg.dto.MoveObjectCommand;
+import se.eris.rrpg.remoterpg.dto.PlaceWallsCommand;
+import se.eris.rrpg.remoterpg.dto.MoveWallsCommand;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.FogUpdate;
@@ -39,6 +46,7 @@ import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
+import java.io.ByteArrayInputStream;
 import java.util.List;
 import java.util.UUID;
 
@@ -79,6 +87,12 @@ class FogOfWarTests {
     MapService maps;
     @Autowired
     PlayerFilter filter;
+    @Autowired
+    ObjectImportService objectImports;
+    @Autowired
+    ObjectCommands objectCommands;
+    @Autowired
+    MapObjectRepository objectRepository;
     @Autowired
     WallRepository walls;
 
@@ -380,6 +394,103 @@ class FogOfWarTests {
         WallDto full = new WallDto(wall, 400, 100, 1600, 100, WallKind.WALL, false, false, null);
         assertThat(lastPlayerFogUpdate().revealedWalls()).containsExactly(full);
         assertThat(mapOf(player).walls()).containsExactly(full);
+    }
+
+    /**
+     * What the PCs saw of a wall or door was seen where it lay: moved by the GM into unexplored land, it is gone for the
+     * players (who knew it) until a PC looks at it where it is now.
+     */
+    @Test
+    void aSeenWallOrDoorMovedIntoUnexploredLandIsGoneForThePlayers() {
+        settings(true, false);
+        UUID wall = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(400, 100, 500, 100, WallKind.WALL)).getFirst()
+                .wall().id();
+        UUID door = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(300, 400, 370, 400, WallKind.DOOR)).getFirst()
+                .wall().id();
+        wallCommands.recalculateFog(gm, sessionId, mapId);
+        assertThat(wallIdsSeenBy(player)).contains(wall, door);
+
+        List<BoardEvent> events = wallCommands.moveWalls(gm, sessionId, mapId,
+                new MoveWallsCommand(List.of(wall, door), 1300, 800));
+
+        assertThat(wallIdsSeenBy(player)).doesNotContain(wall, door);
+        assertThat(events).map(filter::forPlayers).extracting(BoardEvent::type)
+                .containsOnly(EventType.WALL_REMOVED).hasSize(2);
+        assertThat(wallIdsSeenBy(gm)).contains(wall, door);
+    }
+
+    /**
+     * A wall added with the id of a seen wall deleted before the next recalculation (the client chooses new walls' ids)
+     * is not known for what was seen of the old one: in unexplored land it is unknown to the players.
+     */
+    @Test
+    void aWallAddedWithTheIdOfASeenWallDeletedSinceIsNotKnownForIt() {
+        settings(true, false);
+        UUID id = UUID.randomUUID();
+        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(400, 100, 500, 100, WallKind.WALL, null, id));
+        wallCommands.recalculateFog(gm, sessionId, mapId);
+        assertThat(wallIdsSeenBy(player)).contains(id);
+        wallCommands.removeWall(gm, sessionId, mapId, new WallIdCommand(id));
+
+        BoardEvent added = wallCommands.addWall(gm, sessionId, mapId,
+                new AddWallCommand(1700, 900, 1800, 900, WallKind.WALL, null, id)).getFirst();
+
+        assertThat(filter.forPlayers(added)).isNull();
+        assertThat(wallIdsSeenBy(player)).doesNotContain(id);
+    }
+
+    /** As above, for walls added several at once. */
+    @Test
+    void wallsAddedTogetherWithTheIdOfASeenWallDeletedSinceAreNotKnownForIt() {
+        settings(true, false);
+        UUID id = UUID.randomUUID();
+        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(400, 100, 500, 100, WallKind.WALL, null, id));
+        wallCommands.recalculateFog(gm, sessionId, mapId);
+        wallCommands.removeWall(gm, sessionId, mapId, new WallIdCommand(id));
+
+        List<BoardEvent> added = wallCommands.addWalls(gm, sessionId, mapId, new AddWallsCommand(List.of(
+                new AddWallsCommand.WallSegment(1700, 900, 1800, 900, id),
+                new AddWallsCommand.WallSegment(1800, 900, 1800, 1000, null)), WallKind.WALL, null));
+
+        assertThat(added).map(filter::forPlayers).containsOnlyNulls();
+        assertThat(wallIdsSeenBy(player)).doesNotContain(id);
+    }
+
+    /** Walls put somewhere else by the GM (turned, or put back) are seen again only where they are now. */
+    @Test
+    void aSeenWallPutInUnexploredLandIsGoneForThePlayers() {
+        settings(true, false);
+        UUID wall = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(400, 100, 500, 100, WallKind.WALL)).getFirst()
+                .wall().id();
+        wallCommands.recalculateFog(gm, sessionId, mapId);
+        assertThat(wallIdsSeenBy(player)).contains(wall);
+
+        List<BoardEvent> events = wallCommands.placeWalls(gm, sessionId, mapId,
+                new PlaceWallsCommand(List.of(new PlaceWallsCommand.Place(wall, 1700, 900, 1800, 900))));
+
+        assertThat(wallIdsSeenBy(player)).doesNotContain(wall);
+        assertThat(events).map(filter::forPlayers).extracting(BoardEvent::type).containsExactly(EventType.WALL_REMOVED);
+    }
+
+    /** The walls of an object moved into unexplored land go with it, and are seen again only where they are now. */
+    @Test
+    void theSeenWallsOfAnObjectMovedIntoUnexploredLandAreGoneForThePlayers() {
+        settings(true, false);
+        objectImports.importObjects(gm, sessionId, mapId, "Shed.objects.zip", new ByteArrayInputStream(ObjectsArchives.of(
+                """
+                [{"name":"Shed","width":4,"height":3,"walls":[{"x1":-2,"y1":-1.5,"x2":2,"y2":-1.5,"kind":"WALL"}]}]""")),
+                210, 420, false);
+        UUID shed = objectRepository.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId).getFirst().getId();
+        UUID wall = walls.findByObjectIdOrderByCreatedAt(shed).getFirst().getId();
+        wallCommands.recalculateFog(gm, sessionId, mapId);
+        assertThat(wallIdsSeenBy(player)).contains(wall);
+
+        List<BoardEvent> events = objectCommands.moveObject(gm, sessionId, mapId,
+                new MoveObjectCommand(shed, 1700, 1100, 0, true));
+
+        assertThat(wallIdsSeenBy(player)).doesNotContain(wall);
+        assertThat(events).filteredOn(e -> e.type() == EventType.WALL_UPDATED).map(filter::forPlayers)
+                .extracting(BoardEvent::type).containsExactly(EventType.WALL_REMOVED);
     }
 
     @Test

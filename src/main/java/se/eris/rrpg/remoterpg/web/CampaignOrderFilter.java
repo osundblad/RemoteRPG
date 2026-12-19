@@ -35,7 +35,6 @@ import java.util.Collections;
 import java.util.Enumeration;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
@@ -169,9 +168,21 @@ public class CampaignOrderFilter extends OncePerRequestFilter {
             held.bytes += read;
             body.write(chunk, 0, read);
         }
-        String type = request.getContentType();
-        boolean form = type != null && type.toLowerCase(Locale.ROOT).startsWith("application/x-www-form-urlencoded");
+        boolean form = isForm(request.getContentType());
         return new Buffered(request, body.toByteArray(), form ? new FormLimits(maxForm, maxFields) : null);
+    }
+
+    /**
+     * Whether the content type is a form's ({@code application/x-www-form-urlencoded}), its parameters aside: the
+     * media type as a whole, in any case, as Tomcat takes it when it reads a form's fields.
+     */
+    static boolean isForm(@Nullable String contentType) {
+        if (contentType == null) {
+            return false;
+        }
+        int parameters = contentType.indexOf(';');
+        String mediaType = parameters < 0 ? contentType : contentType.substring(0, parameters);
+        return mediaType.trim().equalsIgnoreCase(MediaType.APPLICATION_FORM_URLENCODED_VALUE);
     }
 
     /** The largest body whose fields are read, and the most fields, query and body together. */

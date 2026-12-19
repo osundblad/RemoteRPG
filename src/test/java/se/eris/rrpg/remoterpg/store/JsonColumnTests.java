@@ -34,6 +34,31 @@ class JsonColumnTests {
         static final Size NONE = new Size(0, 0);
     }
 
+    /**
+     * Text stored before JSON coming in was refused NUL may hold its escape: it is read without NUL, in texts and in
+     * names, so that it can be copied into a plain column, exported and imported again.
+     */
+    @Nested
+    class StoredNul {
+
+        @Test
+        void aStoredNulIsLeftOutOfTextsAndNames() {
+            SheetData read = JsonColumn.SHEET_DATA.read(
+                    "{\"fields\":{\"na\\u0000me\":\"Gro\\u0000k\"},\"description\":\"Big\\u0000\"}");
+
+            assertThat(read.fields()).containsExactly(Map.entry("name", "Grok"));
+            assertThat(read.description()).isEqualTo("Big");
+        }
+
+        /** An escaped backslash before "u0000" is no NUL: the text keeps it. */
+        @Test
+        void anEscapedBackslashBeforeU0000IsKept() {
+            SheetData read = JsonColumn.SHEET_DATA.read("{\"description\":\"a\\\\u0000b\"}");
+
+            assertThat(read.description()).isEqualTo("a\\u0000b");
+        }
+    }
+
     @Nested
     class Rules {
 

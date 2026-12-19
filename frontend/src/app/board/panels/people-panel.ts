@@ -107,8 +107,11 @@ import { ConfirmDialog } from '../confirm-dialog';
               {{ away().has(p.id) ? 'Back' : 'Away' }}
             </button>
           } @else {
-            <!-- Only a guest's link: someone with an account comes back by signing in. -->
-            @if (isGm() && p.role === 'PLAYER' && !p.account && linkMakers().get(p.id); as make) {
+            <!-- Only a guest's link, for the owner: someone with an account comes back by signing in. -->
+            @if (
+              ownerManages() && p.role === 'PLAYER' && !p.account && linkMakers().get(p.id);
+              as make
+            ) {
               <app-copy-button
                 class="rejoin"
                 [text]="make"

@@ -23,6 +23,7 @@ import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.UndoService;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -96,6 +97,18 @@ class HandoutsTests {
                     "Handout already exists");
             refused(() -> handouts.add(gm, sessionId, new AddHandoutCommand(null, "Map")), HttpStatus.BAD_REQUEST,
                     "Handout id is required");
+        }
+
+        /**
+         * A recap of a session at a time the database cannot hold is refused when it is made, so it never waits to be
+         * written; the campaign's handouts go on as before.
+         */
+        @Test
+        void aRecapOfATimeTheDatabaseCannotHoldIsRefused() {
+            refused(() -> handouts.add(gm, sessionId, new AddHandoutCommand(UUID.randomUUID(), "Recap",
+                    Instant.parse("+300000-01-01T00:00:00Z"), false)), HttpStatus.BAD_REQUEST, "years 1 to 9999");
+
+            assertThat(add("Letter").title()).isEqualTo("Letter");
         }
 
         @Test

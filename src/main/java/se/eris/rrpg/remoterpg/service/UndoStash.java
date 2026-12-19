@@ -20,7 +20,9 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -254,10 +256,14 @@ public class UndoStash {
     /**
      * Keeps a map's picture as it was before the actor replaced or removed it with {@code undoId}, for them to put back.
      * Unlike the deletions that {@link #keep} fills after the trim, it is all there at once, so it is measured with the
-     * rest straight away. Nothing is kept without an undo id.
+     * rest straight away. Nothing is kept without an undo id. An undo id already in use is refused: a picture change
+     * is undone on its own, as its fog is worked out again from the board as it is stored.
      */
     synchronized void keepPicture(UUID undoId, ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                   Picture picture) {
+        if (undoId != null && byUndoId.containsKey(undoId)) {
+            throw Errors.badRequest("That undo id is in use");
+        }
         Deleted kept = entry(undoId, sessionId, mapId, actor.participantId());
         if (kept != null) {
             kept.picture = picture;
@@ -282,7 +288,7 @@ public class UndoStash {
     /**
      * Where to keep what a deletion with {@code undoId} deletes: the entry already kept under it (a further deletion
      * of the same undo, by the same participant on the same map), or a new one; null without an undo id, when nothing
-     * is kept. An undo id already used for something else is refused.
+     * is kept. An undo id already used for something else, or for a map picture's change, is refused.
      */
     synchronized @Nullable Deleted entry(@Nullable UUID undoId, UUID sessionId, UUID mapId, UUID actorId) {
         if (undoId == null) {
@@ -290,8 +296,9 @@ public class UndoStash {
         }
         Deleted existing = byUndoId.get(undoId);
         if (existing != null) {
+            // A map picture's change is undone on its own (see keepPicture)
             if (!existing.sessionId.equals(sessionId) || !Objects.equals(existing.mapId, mapId)
-                    || !existing.actorId.equals(actorId)) {
+                    || !existing.actorId.equals(actorId) || existing.picture != null) {
                 throw Errors.badRequest("That undo id is in use");
             }
             existing.at = clock.instant();
@@ -415,35 +422,62 @@ public class UndoStash {
     }
 
     /**
-     * Forgets the oldest deletions until each campaign keeps at most {@link #maxSessionSize} and all of them at most
-     * {@link #maxTotalSize}; never {@code current}, the one being added to now, which is the newest. Deletions grow
-     * after they are handed out, so this runs before each new deletion is kept, and in the sweep.
+     * Forgets deletions until each campaign keeps at most {@link #maxSessionSize}, its oldest first, and all of them at
+     * most {@link #maxTotalSize}, the oldest of the campaign keeping the most first; never {@code current}, the one
+     * being added to now, which is the newest. Deletions grow after they are handed out, so this runs before each new
+     * deletion is kept, and in the sweep.
      */
     private void trim(Deleted current) {
         List<Map.Entry<UUID, Deleted>> oldestFirst = byUndoId.entrySet().stream()
                 .sorted(Comparator.comparing((Map.Entry<UUID, Deleted> e) -> e.getValue().at))
                 .toList();
+        // Each campaign's kept deletions that may go (all but the current one), oldest first, and what each keeps
+        Map<UUID, Deque<Map.Entry<UUID, Deleted>>> mayGo = new HashMap<>();
+        Map<UUID, Long> sizes = new HashMap<>();
         Map<UUID, Long> perSession = new HashMap<>();
         long total = 0;
-        Map<UUID, Long> sizes = new HashMap<>();
-        for (Map.Entry<UUID, Deleted> e : oldestFirst) {
-            long size = e.getValue().size();
-            sizes.put(e.getKey(), size);
-            perSession.merge(e.getValue().sessionId, size, Long::sum);
-            total += size;
-        }
         for (Map.Entry<UUID, Deleted> e : oldestFirst) {
             Deleted deleted = e.getValue();
-            if (deleted == current) {
-                continue;
-            }
-            long size = sizes.get(e.getKey());
-            if (perSession.get(deleted.sessionId) > maxSessionSize || total > maxTotalSize) {
-                byUndoId.remove(e.getKey());
-                perSession.merge(deleted.sessionId, -size, Long::sum);
-                total -= size;
+            long size = deleted.size();
+            sizes.put(e.getKey(), size);
+            perSession.merge(deleted.sessionId, size, Long::sum);
+            total += size;
+            if (deleted != current) {
+                mayGo.computeIfAbsent(deleted.sessionId, _ -> new ArrayDeque<>()).add(e);
             }
         }
+        // A campaign over its own limit loses its oldest first
+        for (Map.Entry<UUID, Deque<Map.Entry<UUID, Deleted>>> campaign : mayGo.entrySet()) {
+            Deque<Map.Entry<UUID, Deleted>> kept = campaign.getValue();
+            while (perSession.get(campaign.getKey()) > maxSessionSize && !kept.isEmpty()) {
+                total -= drop(kept.removeFirst(), sizes, perSession);
+            }
+        }
+        // Over the limit of all campaigns together, the campaign keeping the most loses its oldest first, so that a
+        // few campaigns that keep much do not push out what the others keep
+        while (total > maxTotalSize) {
+            Deque<Map.Entry<UUID, Deleted>> most = mayGo.entrySet().stream()
+                    .filter(campaign -> !campaign.getValue().isEmpty())
+                    .max(Comparator.comparing((Map.Entry<UUID, Deque<Map.Entry<UUID, Deleted>>> campaign) ->
+                                    perSession.get(campaign.getKey()))
+                            // Of two keeping as much, the one with the older deletion
+                            .thenComparing(campaign -> campaign.getValue().getFirst().getValue().at,
+                                    Comparator.reverseOrder()))
+                    .map(Map.Entry::getValue)
+                    .orElse(null);
+            if (most == null) {
+                return;
+            }
+            total -= drop(most.removeFirst(), sizes, perSession);
+        }
+    }
+
+    /** Forgets a kept deletion, counting it out of its campaign: how much it kept. */
+    private long drop(Map.Entry<UUID, Deleted> e, Map<UUID, Long> sizes, Map<UUID, Long> perSession) {
+        byUndoId.remove(e.getKey());
+        long size = sizes.get(e.getKey());
+        perSession.merge(e.getValue().sessionId, -size, Long::sum);
+        return size;
     }
 
     /** Keeps the campaign's newest {@link #maxPerSession}. */

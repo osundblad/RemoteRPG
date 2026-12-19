@@ -21,6 +21,7 @@ import se.eris.rrpg.remoterpg.dto.Presence;
 import se.eris.rrpg.remoterpg.dto.RejoinKeyResponse;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.CalendarFeedRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
@@ -75,10 +76,11 @@ public class CampaignMembers {
     private final TokenCache tokenCache;
     /** For changes to several campaigns, one transaction each, in its turn (see {@link #renameMember}). */
     private final PlayState state;
+    private final CalendarFeedRepository calendarFeeds;
 
     public CampaignMembers(GameSessionRepository sessions, ParticipantRepository participants, TokenRepository tokens,
                            PresenceTracker presence, AppUserRepository users, Users userService,
-                           TokenCache tokenCache, PlayState state) {
+                           TokenCache tokenCache, PlayState state, CalendarFeedRepository calendarFeeds) {
         this.sessions = sessions;
         this.participants = participants;
         this.tokens = tokens;
@@ -87,6 +89,7 @@ public class CampaignMembers {
         this.userService = userService;
         this.tokenCache = tokenCache;
         this.state = state;
+        this.calendarFeeds = calendarFeeds;
     }
 
     /**
@@ -368,8 +371,9 @@ public class CampaignMembers {
      * A new secret that lets a participant come back as themselves, with the session's join code so a full rejoin link
      * can be built. Only a hash of each key is kept, so the key is made anew: the participant's earlier key, and any
      * link with it, stops working (they stay in the game where they are logged in). Anyone may ask for their own; the
-     * game master may ask for a guest's (someone without an account), to send it to them. Someone with an account comes
-     * back by signing in, so nobody else gets their key: it would let a co-GM come back as the owner.
+     * owner (in a campaign nobody owns, any game master) may ask for a guest's (someone without an account), to send it
+     * to them. A co-GM may not: the key lets whoever holds it in as the guest until the guest signs in. Someone with an
+     * account comes back by signing in, so nobody else gets their key: it would let a co-GM come back as the owner.
      */
     public @NonNull RejoinKeyResponse rejoinKeyOf(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
         Authorization.requireMember(actor, sessionId);
@@ -380,11 +384,7 @@ public class CampaignMembers {
             if (participant.getUserId() != null) {
                 throw Errors.forbidden("They have an account, and come back by signing in");
             }
-            if (participant.getRole() == Role.GM) {
-                // Whoever comes in with it can make the place theirs, ending its other logins: only the owner removes
-                // a game master
-                requireOwner(actor, session);
-            }
+            requireOwner(actor, session);
         }
         return new RejoinKeyResponse(participant.newRejoinKey(), session.getJoinCode());
     }
@@ -420,7 +420,10 @@ public class CampaignMembers {
                 .orElse(List.of());
     }
 
-    /** Removes the member: their tokens become the GMs'. Returns the events to broadcast, the removal last. */
+    /**
+     * Removes the member: their tokens become the GMs', and their calendar addresses go. Returns the events to
+     * broadcast, the removal last.
+     */
     private List<BoardEvent> remove(GameSession session, Participant member) {
         UUID sessionId = session.getId();
         UUID participantId = member.getId();
@@ -431,6 +434,7 @@ public class CampaignMembers {
         }
         ParticipantDto removed = participantDto(member, Presence.DISCONNECTED, session);
         participants.delete(member);
+        calendarFeeds.deleteByParticipantIds(List.of(participantId));
         // Their presence is forgotten once they are gone for good: when the removal fails, they are still there.
         state.afterCommit(() -> presence.remove(sessionId, participantId));
         events.add(BoardEvent.participantRemoved(removed));

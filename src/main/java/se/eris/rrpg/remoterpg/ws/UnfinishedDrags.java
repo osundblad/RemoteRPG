@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.ws;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.service.StoredPositions.Kind;
@@ -71,6 +72,14 @@ public class UnfinishedDrags {
      */
     public boolean end(Drag drag) {
         return drags.remove(new Key(drag.participantId(), drag.itemId()), drag);
+    }
+
+    /**
+     * Ends the participant's drag of the item, if one is under way (its move was refused, say): the drag that was
+     * ended, to be put right, or null.
+     */
+    public @Nullable Drag stop(UUID participantId, UUID itemId) {
+        return drags.remove(new Key(participantId, itemId));
     }
 
     /** How many drags are under way. */

@@ -29,6 +29,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -42,7 +43,8 @@ class CampaignLoginFilterTests {
     private final ParticipantRepository participants = mock(ParticipantRepository.class);
     private final Users users = mock(Users.class);
     private final UserAccess access = new UserAccess(users, participants);
-    private final CampaignLoginFilter filter = new CampaignLoginFilter(logins, access);
+    private final SignedInRequests signedInRequests = new SignedInRequests();
+    private final CampaignLoginFilter filter = new CampaignLoginFilter(logins, access, signedInRequests);
 
     @AfterEach
     void clear() {
@@ -87,6 +89,93 @@ class CampaignLoginFilterTests {
     private static List<String> roles(Authentication authentication) {
         return authentication.getAuthorities().stream().map(GrantedAuthority::getAuthority)
                 .filter(a -> a.startsWith("ROLE_")).toList();
+    }
+
+    /**
+     * A request let in with the browser's sign-in is under way while it is handled: the browser signed out meanwhile,
+     * it no longer counts as signed in; once handled, or failed, nothing of it stays.
+     */
+    @Test
+    void aSignedInRequestIsUnderWayWhileHandled_andASignOutMeanwhileReachesIt() throws Exception {
+        when(users.signInOf(any())).thenReturn(new Users.SignIn(null, Users.ServerRole.USER));
+        when(logins.selected(any())).thenReturn(Optional.empty());
+        SecurityContextHolder.setContext(new SecurityContextImpl(google()));
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/me");
+        String sessionId = request.getSession(true).getId();
+        boolean[] seen = new boolean[2];
+
+        filter.doFilter(request, new MockHttpServletResponse(), (_, _) -> {
+            seen[0] = signedInRequests.stillSignedIn(request);
+            signedInRequests.ended(sessionId);
+            seen[1] = signedInRequests.stillSignedIn(request);
+        });
+
+        assertThat(seen).containsExactly(true, false);
+        assertThat(signedInRequests.sessionsUnderWay()).isZero();
+
+        SecurityContextHolder.setContext(new SecurityContextImpl(google()));
+        MockHttpServletRequest failing = new MockHttpServletRequest("GET", "/api/me");
+        failing.getSession(true);
+        assertThatThrownBy(() -> filter.doFilter(failing, new MockHttpServletResponse(), (_, _) -> {
+            throw new IllegalStateException("The handler fails");
+        })).hasMessage("The handler fails");
+        assertThat(signedInRequests.sessionsUnderWay()).isZero();
+    }
+
+    /** A request that read its session just before the browser signed out, and is let in just after, counts no more. */
+    @Test
+    void aRequestLetInJustAfterItsBrowserSignedOutCountsNoMore() throws Exception {
+        when(users.signInOf(any())).thenReturn(new Users.SignIn(null, Users.ServerRole.USER));
+        when(logins.selected(any())).thenReturn(Optional.empty());
+        SecurityContextHolder.setContext(new SecurityContextImpl(google()));
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/sessions");
+        signedInRequests.ended(request.getSession(true).getId());
+        boolean[] stillSignedIn = new boolean[1];
+
+        filter.doFilter(request, new MockHttpServletResponse(),
+                (_, _) -> stillSignedIn[0] = signedInRequests.stillSignedIn(request));
+
+        assertThat(stillSignedIn[0]).isFalse();
+    }
+
+    /** A guest's request, let in with a campaign login alone, is under way too: signing that browser out reaches it. */
+    @Test
+    void aGuestsRequestIsUnderWay_andASignOutMeanwhileReachesIt() throws Exception {
+        ParticipantPrincipal login = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.PLAYER);
+        Participant guest = new Participant(login.sessionId(), "Guest", Role.PLAYER);
+        guest.setId(login.participantId());
+        when(logins.selected(any())).thenReturn(Optional.of(kept(login)));
+        when(participants.findById(login.participantId())).thenReturn(Optional.of(guest));
+        SecurityContextHolder.clearContext();
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/sessions/x/notes");
+        String sessionId = request.getSession(true).getId();
+        boolean[] seen = new boolean[2];
+
+        filter.doFilter(request, new MockHttpServletResponse(), (_, _) -> {
+            seen[0] = signedInRequests.stillSignedIn(request);
+            signedInRequests.ended(sessionId);
+            seen[1] = signedInRequests.stillSignedIn(request);
+        });
+
+        assertThat(seen).containsExactly(true, false);
+        assertThat(signedInRequests.sessionsUnderWay()).isZero();
+    }
+
+    /**
+     * A request with neither a sign-in nor a campaign login is never under way, and counts as signed in as far as a
+     * sign-out goes.
+     */
+    @Test
+    void aRequestWithoutASignInIsNotUnderWay() throws Exception {
+        when(logins.selected(any())).thenReturn(Optional.empty());
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/me");
+        request.getSession(true);
+        int[] underWay = new int[1];
+
+        filter.doFilter(request, new MockHttpServletResponse(), (_, _) -> underWay[0] = signedInRequests.sessionsUnderWay());
+
+        assertThat(underWay[0]).isZero();
+        assertThat(signedInRequests.stillSignedIn(request)).isTrue();
     }
 
     @Test

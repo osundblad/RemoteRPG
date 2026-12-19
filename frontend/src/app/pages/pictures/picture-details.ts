@@ -36,7 +36,9 @@ import { fileType, isUnused, PICTURE_TYPES, useGroups, whyKept } from './picture
     <dl class="facts">
       @if (p.folder) {
         <dt>Folder</dt>
-        <dd>{{ p.folder }}</dd>
+        <dd>
+          <bdi>{{ p.folder }}</bdi>
+        </dd>
       }
       <dt>Kind</dt>
       <dd>{{ kind() }}</dd>

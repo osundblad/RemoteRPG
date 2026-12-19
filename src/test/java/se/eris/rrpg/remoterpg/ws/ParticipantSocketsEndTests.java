@@ -12,6 +12,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -71,8 +72,8 @@ class ParticipantSocketsEndTests {
     }
 
     /**
-     * The socket may deliver messages until the client answers its close, however long that takes: none is handed
-     * on, and the end runs no more, whether the connection is still reported as open or not.
+     * The socket may deliver messages until the client answers its close: none is handed on, and the end runs no more,
+     * whether the connection is still reported as open or not.
      */
     @Test
     void noMessageIsHandedOnOnceTheEndHasBegun_andTheEndRunsNoMore() throws Exception {
@@ -88,6 +89,39 @@ class ParticipantSocketsEndTests {
 
         verify(inner, never()).handleMessage(any(), any());
         verify(inner, times(1)).afterConnectionClosed(any(), any());
+    }
+
+    /** The end begun while a message is handled runs again even when handing the message on fails. */
+    @Test
+    void anEndBegunWhileAMessageIsHandledRunsAgain_evenWhenHandlingItFails() throws Exception {
+        doAnswer(_ -> {
+            handler.afterConnectionClosed(session, CloseStatus.PROTOCOL_ERROR);
+            throw new IllegalStateException("failed");
+        }).when(inner).handleMessage(session, FRAME);
+
+        assertThatThrownBy(() -> handler.handleMessage(session, FRAME)).isInstanceOf(IllegalStateException.class);
+
+        verify(inner).afterConnectionClosed(session, ParticipantSockets.CLOSED_WHILE_HANDLED);
+    }
+
+    /** An end begun while the connection is handed on (a sign-out at that moment, say) runs again once that is done. */
+    @Test
+    void anEndBegunWhileTheConnectionIsHandedOnRunsAgainOnceThatIsDone() throws Exception {
+        WebSocketSession opening = mock(WebSocketSession.class);
+        when(opening.getPrincipal()).thenReturn(new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(),
+                Role.PLAYER, false));
+        when(opening.getAttributes()).thenReturn(new ConcurrentHashMap<>());
+        when(opening.getId()).thenReturn("tab-2");
+        when(opening.isOpen()).thenReturn(true);
+        doAnswer(_ -> {
+            handler.afterConnectionClosed(opening, CloseStatus.NORMAL);
+            return null;
+        }).when(inner).afterConnectionEstablished(opening);
+
+        handler.afterConnectionEstablished(opening);
+
+        verify(inner).afterConnectionClosed(opening, CloseStatus.NORMAL);
+        verify(inner).afterConnectionClosed(opening, ParticipantSockets.CLOSED_WHILE_HANDLED);
     }
 
     /** Messages after one during which the end began are not handed on, and the end runs again only that once. */

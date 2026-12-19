@@ -2240,8 +2240,10 @@ Players have no accounts, but each player gets a secret **rejoin key** that prov
   player back the same identity, including all their PC tokens. This also works for the Game Master (the button says
   "Rejoin as Game Master" when you enter the code of a game you ran). **Leave** (in the menu under your name) forgets it, so on a shared computer
   the next person who types the code joins as somebody new.
-- **New device, cleared browser data or after Leave:** the GM opens **People** in the top bar and clicks **Rejoin
-  link** next to the player and sends it to them privately (a player can make their own the same way). Opening the
+- **New device, cleared browser data or after Leave:** the campaign's owner opens **People** in the top bar and
+  clicks **Rejoin link** next to the player and sends it to them privately (a player can make their own the same way).
+  Co-GMs don't get the link: it lets whoever opens it in as that player. In a campaign made without signing in, any GM
+  can make it. Opening the
   link (`.../#/join/CODE?key=...`) and pressing **Join game** restores the player's identity on that device; the key leaves
   the address bar at once. Each link has a new key: the player's earlier links and the key kept by their other
   browsers stop working, though wherever they are playing they stay in the game.

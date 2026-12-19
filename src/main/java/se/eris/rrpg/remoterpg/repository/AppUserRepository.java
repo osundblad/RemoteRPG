@@ -24,8 +24,11 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
     @Query("select u from AppUser u where u.id = :id")
     Optional<AppUser> findLockedById(@Param("id") UUID id);
 
-    /** The ids of the users with the email, as {@link #findByEmailOrderByLastSignedInAtDesc}, the users not read. */
-    @Query("select u.id from AppUser u where u.email = :email order by u.lastSignedInAt desc")
+    /**
+     * The ids of the users with the email, as {@link #findByEmailOrderByLastSignedInAtDesc} (then by id, so in the same
+     * order every time), the users not read.
+     */
+    @Query("select u.id from AppUser u where u.email = :email order by u.lastSignedInAt desc, u.id")
     List<UUID> idsByEmail(@Param("email") String email);
 
     /** The user with the display name, ignoring case. */

@@ -19,6 +19,22 @@ class FogGridTouchesTests {
         return grid;
     }
 
+    /**
+     * On a board of 47 px cells a cell counts alone when its centre is {@value FogGrid#WELL_INSIDE} base cells (10.5 px)
+     * inside the floor, as on a board of base cells: a floor 60 px wide has such a cell, unseen, so the seen cell whose
+     * centre lies 1.5 px inside its edge does not make it known.
+     */
+    @Test
+    void howFarInsideIsMeasuredInWorldPixels_onACoarseGridToo() {
+        FogGrid grid = FogGrid.empty(0, 0, 14_000, 14_000);
+        grid.addPolygon(new double[]{0, 0, 1060, 0, 1060, 2000, 0, 2000}, 500, 1000, 5_000);
+        assertThat(grid.cell()).isEqualTo(47);
+        assertThat(grid.at(1057.5, 1200)).isTrue();
+
+        assertThat(grid.touches(new double[]{1056, 1000, 1116, 1000, 1116, 1400, 1056, 1400})).isFalse();
+        assertThat(grid.touches(new double[]{1040, 1000, 1116, 1000, 1116, 1400, 1040, 1400})).isTrue();
+    }
+
     @Test
     void aSetCellInThePolygonIsEnough_whereverItIs() {
         assertThat(seen(500, 500, 530, 530).touches(ROOM)).isTrue();

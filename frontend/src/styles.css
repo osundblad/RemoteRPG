@@ -538,8 +538,12 @@ table.data-table th {
   padding: 0;
 }
 
-/* A name that may be long, cut short with an ellipsis on one line; give the full name in a title. */
+/*
+ * A name that may be long, cut short with an ellipsis on one line; give the full name in a title. Isolated, so that a
+ * character in it that changes the direction of text never turns the text around it.
+ */
 .ellipsis {
+  unicode-bidi: isolate;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -107,6 +107,10 @@ public final class JsonColumn<T> {
 
     /** The value kept as this text. */
     public T read(@Nullable String text) {
-        return text == null || text.isBlank() ? empty : JSON.readValue(text, type);
+        if (text == null || text.isBlank()) {
+            return empty;
+        }
+        return JSON.readValue(StoredJson.withoutNul(text), type);
     }
+
 }

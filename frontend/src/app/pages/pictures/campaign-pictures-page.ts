@@ -171,7 +171,9 @@ function isImageType(value: string | null): value is ImageType {
                     (toggle)="toggleFolder(folder.name, $event)"
                   >
                     <summary>
-                      {{ folder.name }} <span class="count">({{ folder.count }})</span>
+                      <bdi>{{ folder.name }}</bdi>&ngsp;<span class="count"
+                        >({{ folder.count }})</span
+                      >
                     </summary>
                     <ng-container *ngTemplateOutlet="grid; context: { $implicit: folder.images }" />
                   </details>

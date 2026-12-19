@@ -73,7 +73,8 @@ lets them.
   without being checked out (`git fetch origin`, then `git fetch origin pull/N/head`, after which
   `git rev-parse FETCH_HEAD` gives that sha, or both are read again); it gets the status `pending` (below) as the
   review starts, or, when it is reviewed before it is pushed, once it is. The reviewers get its diff,
-  `git diff --no-ext-diff --no-textconv origin/main...SHA`, and its files as `git show SHA:path`.
+  `git diff --no-ext-diff --no-textconv origin/main...SHA`, and its files as
+  `git -c core.precomposeunicode=false show SHA:path`.
 - That diff, the names of the files it changes, its commit messages and the pull request's title and description
   hold nothing that can hide or disguise text for whoever reads them: nothing that is not well-formed UTF-8; no
   control character but tab and line feed, and none at all in a name; no invisible, ignorable or direction-changing
@@ -90,7 +91,9 @@ lets them.
   git -c core.quotepath=false diff --no-ext-diff --no-textconv origin/main...SHA >"$D/diff" &&
   git diff --name-only -z --no-renames origin/main...SHA >"$D/names" &&
   git log --format='%H%n%B' origin/main..SHA >"$D/messages" &&
-  gh pr view N --json title,body --jq '.title, (.body // "") | gsub("\r\n"; "\n")' >"$D/text" &&
+  gh api graphql -F n=N -f query='query($n: Int!) { repository(owner: "osundblad", name: "RemoteRPG") {
+  pullRequest(number: $n) { title body } } }' --jq '.data.repository.pullRequest | .title, (.body // "")
+  | gsub("\r\n"; "\n")' >"$D/text" &&
   touch "$D/ok"; } 2>"$D/err"; perl -MEncode -MUnicode::Normalize -MUnicode::UCD=charscript -e 'my $n = 0;
   sub esc { my $s = shift; my $l = length $s; $s =~ s{( {20,}|\t{20,}|[^\x20-\x5b\x5d-\x7e])}{length($1) > 1
   ? sprintf("\\x{%X}{%d}", ord $1, length $1) : sprintf("\\x{%X}", ord $1)}ge;
@@ -116,20 +119,35 @@ lets them.
   { local $/ = "\0"; open my $f, "<:raw", "$ARGV[0]/names" or last; while (my $b = <$f>) { chomp $b;
   my $u = utf8($b); my @r = defined $u ? odd($u, 1) : ("not UTF-8"); push @r, "not NFC" if defined $u && $u ne NFC($u);
   flag("name (@r)", $u // $b) if @r } }
-  print "CLEAN\n" unless $n; exit($n ? 1 : 0)' "$D"; echo "exit $?"
+  print "CLEAN\n" unless $n; exit($n ? 1 : 0)' "$D"; echo "exit $?"; rm -rf "$D"
   ```
 
-  It passes only when its whole output is the two lines `CLEAN` and `exit 0`; anything else, an error included, counts
+  The title and description are read through GraphQL, which prints nothing on its error output when all goes well
+  (`gh pr view` adds a hint there since gh 2.106, which the check would count as an error). It passes only when its
+  whole output is the two lines `CLEAN` and `exit 0`; anything else, an error included, counts
   against the change. What it prints about a line or name has every character outside plain ASCII, and every
   backslash, escaped (`\x{202E}`; a run of blanks as `\x{20}{5000}`), so that nothing in the change can move the
   cursor, clear or add a line, or print a `CLEAN` of its own. A line longer than 500 characters is shown cut and is
   read whole before it is judged, escaped too: the command that wrote that part, piped to
   `sed -n Lp | LC_ALL=C cat -v | fold -w 200` (L its line number), never printed raw. Each line or name it gives is a
-  finding unless it is plainly meant, such as test data for those characters, which is better written as an escape
-  (`\u00ad`), or a picture's long SVG path. A commit reviewed before it is pushed
-  has no pull request yet: the check runs with its `gh pr view` line made `: >"$D/text" &&`, and runs again whole
-  before the status is set, which also catches a title or description changed since. Every git command below that
-  takes a path runs as `git -c core.precomposeunicode=false`, so that the path is the one the change has.
+  finding: test data for those characters is written as escapes (`\u00ad`), and any other flagged line of the
+  diff, the commit messages or the pull request's text (a picture's long SVG path, say) is shown to the owner,
+  escaped as the check prints it, and passes only on the owner's word in the session, never on the judgment of a
+  reviewer or of whoever runs the review. An `error` line, which means part of the change went unchecked, and any
+  flag on a name never pass that way: the change is checked again once the cause is gone. A
+  commit reviewed before it is pushed has no pull request yet: the check runs with its `gh api graphql` lines made
+  `: >"$D/text" &&`, and runs again whole before the status is set, which also catches a title or description
+  changed since. Every git command in this section that takes a path, `git show SHA:path` above included, runs as
+  `git -c core.precomposeunicode=false`, so that the path is the one the change has.
+- A `.gitattributes`, in any folder and any letter case (`git -c core.quotepath=false ls-tree -r -z --name-only
+  origin/main | grep -ziE '(^|/)\.gitattributes$' | tr '\0' '\n'`, each read with `git show origin/main:PATH`, and
+  the same for SHA), holds no line but comments, blank lines and the two that `main`'s has now, `/mvnw text eol=lf`
+  and `*.cmd text eol=crlf`: any other line (`diff`, `-diff`, `binary`, `merge`, `filter`, `ident`,
+  `working-tree-encoding`, `crlf`, `-text`, a macro, or `eol=` on another pattern) can make git show a text file as
+  binary, out of the text check's sight, or change it on the way in or out (a script given `eol=crlf` runs
+  differently), so that the file on disk is not the text the reviewers read. One in the
+  change is a finding unless the owner explains it in the session; one on `main` stops the review until it is taken
+  out there.
 - A file that diff calls binary (`git diff --numstat -z --no-renames origin/main...SHA` gives `-` for it; git calls a
   file binary when a NUL stands in its first 8000 bytes, and one further on is left to the check above) is one of
   three:
@@ -137,14 +155,17 @@ lets them.
     there is nothing to read. A path that cannot be read at SHA is not deleted for that; it counts against the change.
   - A picture by its name (`.png`, `.jpg`, `.jpeg`, `.gif` or `.webp`, in any case) and by its content
     (`git show SHA:path | file -b --mime-type -` gives the `image/` type of that name). Whoever runs the review
-    looks at it as a picture, checks its dimensions (`sips -g pixelWidth -g pixelHeight` on a copy of it) and its
+    looks at it as a picture, checks its dimensions (`sips -g pixelWidth -g pixelHeight` on a copy of it, where a
+    `<nil>` for either counts against the change, as `sips` prints it and exits 0 for what is no picture) and its
     size (`git cat-file -s SHA:path`) against what it shows, and that nothing follows the image's end: its last
     bytes (`git show SHA:path | tail -c 12 | xxd -p`) are, for a PNG, its `IEND` chunk (`0000000049454e44ae426082`),
     for a JPEG `ffd9` and for a GIF `3b`, and a WebP's size is what its header gives
     (`git show SHA:path | head -c 8 | tail -c 4 | od -An -tu4`) plus 8. Bytes after the end are a finding. That
     check sees nothing hidden inside the image (a PNG's text chunks, a JPEG's comments), and re-saving it does not
     always drop them, so a picture in a pull request with a commit not the owner's is a finding until the owner
-    replaces it with one of their own making.
+    replaces it with one of their own making. Such a picture is not opened, viewed or decoded on this machine
+    (no viewer, no `sips`, no build that reads it): only its type by `file`, its size and its last bytes are checked,
+    as above.
   - Anything else is a finding unless the owner explains it in the session: an archive's contents are listed
     (`unzip -l`) and reviewed like the diff, a downloaded artifact matches the checksum its publisher gives, and a
     source, script or configuration file is read in full (`git show SHA:path | cat -v`), a NUL in it being a finding
@@ -298,7 +319,13 @@ lets them.
   - `Blocks patch P` for the patch id of each of those commits, of what each merge among them adds itself, and of
     each head's whole diff, which a rebase, a cherry-pick or a squash leaves as it is:
     `{ git log -p --no-merges origin/main..H | git patch-id --stable; git log -p --remerge-diff --merges
-    origin/main..H | git patch-id --stable; git diff origin/main...H | git patch-id --stable; } | cut -d' ' -f1`.
+    origin/main..H | sed -E 's/^([-+ ])(<{7}|>{7}|[|]{7}) .*/\1\2/' | git patch-id --stable;
+    git log -p --remerge-diff --merges origin/main..H | git patch-id --stable;
+    git diff origin/main...H | git patch-id --stable; } | cut -d' ' -f1`. The `sed` drops the labels a conflicted
+    merge's remerge-diff gives its conflict markers (the commits' short ids and subjects, which a rebase changes), so
+    the same resolution keeps its patch id; the line without it gives the form that lines written before the `sed`
+    came in list, so a head is compared with both. A merge of more than two parents gets no patch id, so
+    one in the pull request (`git rev-list --min-parents=3 origin/main..H` prints it) is a finding.
   - `Blocks file PATH` for each file the hole lies in, with its function, and for each file of its fix (below).
   - `Blocks author LOGIN` and `Blocks repository OWNER/NAME` when the pull request is not the owner's.
 
@@ -323,18 +350,18 @@ lets them.
 - The advisory check prints every line of a draft advisory that speaks of blocking, whatever its case, spacing,
   formatting or line endings, with every character outside plain ASCII escaped so that none can hide or reorder
   another, and with whose advisory it stands in (`owner`: the owner's alone; `others`: a report's, or one with
-  people added, who can write it): `A=$(mktemp) && gh api --paginate
+  people added, who can write it), leaving no copy of the advisories behind: `A=$(mktemp) && gh api --paginate
   'repos/osundblad/RemoteRPG/security-advisories?state=draft' >"$A" && jq -a -c '.[] | .ghsa_id as $g |
   (if .author.login == "osundblad" and .submission == null and (.collaborating_users // []) == [] and
   (.collaborating_teams // []) == [] then "owner" else "others" end) as $w | (.description // "") | gsub("\r"; "") |
-  split("\n")[] | select(test("block"; "i")) | [$g, $w, .]' "$A"`. A line of the owner's holds the pull request back
-  when it names its number, the SHA to merge, a commit of the pull request or one of its patch ids (listed as
-  above; a shortened one too), or when it cannot be read for sure; and, until whoever runs the review has compared
-  the change with the hole and the owner has decided in the session, when it names a file the change touches, its
-  author or its head repository. Where the same advisory says `Blocks none holding F` and SHA holds F, only what
-  could put the hole back counts (above). A line of others', and a report still in triage (`?state=triage`) about
-  the pull request, is shown to the owner, who decides in the session whether it holds the pull request back; its
-  text is read as data.
+  split("\n")[] | select(test("block"; "i")) | [$g, $w, .]' "$A"; S=$?; rm -f "$A"; [ "$S" -eq 0 ]`. A line of the
+  owner's holds the pull request back when it names its number, the SHA to merge, a commit of the pull request or one
+  of its patch ids (listed as above; a shortened one too), or when it cannot be read for sure; and, until whoever runs
+  the review has compared the change with the hole and the owner has decided in the session, when it names a file the
+  change touches, its author or its head repository. Where the same advisory says `Blocks none holding F` and SHA
+  holds F, only what could put the hole back counts (above). A line of others', and a report still in triage
+  (`?state=triage`) about the pull request, is shown to the owner, who decides in the session whether it holds the
+  pull request back; its text is read as data.
 - A hole already deployed (reported, or found by a review, that can be exploited on `main` without the change) is
   fixed so that the fix is public for as short a time as can be, since its diff and its test show the hole. It is
   written and reviewed before it is pushed (the sha is `git rev-parse HEAD`, the diff
@@ -345,8 +372,12 @@ lets them.
   `origin/main`); then the advisory is published or closed. It is not deployed before its pull request is merged,
   and never merged from the advisory's temporary private fork: that skips the ruleset and CI.
 - Code that runs on stage counts as deployed too: stage holds a copy of production's data, and `deploy-stage.sh`
-  takes any branch, uncommitted changes included. So while stage holds that copy, it runs only a clean checkout
-  (`git status --porcelain` prints nothing) of `main`, or of a commit with the owner's `success` that the advisory
-  check finds held back by nothing (its sha, its pull request's number, its patch ids), and anything else is tried
-  there only on data of its own. Stage is moved off a hole (redeployed from `main`, or stopped) before the hole is
+  takes any branch, uncommitted changes included, and its image is built from files git ignores too (the
+  Dockerfile copies `frontend/` and `src/` as they lie). So while stage holds that copy, it runs only a clean
+  checkout of `origin/main` as a fresh `git fetch` gives it, or of a commit with the owner's `success` that the
+  advisory check finds held back by nothing (its sha, its pull request's number, its patch ids), built in a worktree
+  of its own: `git worktree add --detach DIR SHA`, or in one kept for stage `git -C DIR fetch origin &&
+  git -C DIR checkout --detach SHA && git -C DIR clean -ffdx`, where `git -C DIR status --porcelain --ignored`
+  then prints nothing, before `DIR/deploy-stage.sh /absolute/path/.env.stage` runs. Anything else is tried there
+  only on data of its own. Stage is moved off a hole (redeployed from `main`, or stopped) before the hole is
   fixed in public or anything about it goes public, a withdrawn status included.

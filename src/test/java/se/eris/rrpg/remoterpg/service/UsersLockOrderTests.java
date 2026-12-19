@@ -1,0 +1,80 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
+import org.springframework.context.ApplicationEventPublisher;
+import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
+import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.SignInProvider;
+import se.eris.rrpg.remoterpg.domain.UserIdentity;
+import se.eris.rrpg.remoterpg.domain.UserStatus;
+import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * A sign-in that may lock more than one user locks them in the order of their ids before anything else, so two
+ * sign-ins that lock the same two users never wait for each other for good.
+ */
+class UsersLockOrderTests {
+
+    private final AppUserRepository userRows = mock(AppUserRepository.class);
+    private final UserIdentityRepository identities = mock(UserIdentityRepository.class);
+    private final Users users = new Users(userRows, identities, mock(GameSessionRepository.class),
+            new RrpgAuthProperties(true, List.of()), mock(ApplicationEventPublisher.class));
+    private final UUID low = new UUID(0, 1);
+    private final UUID high = new UUID(0, 2);
+
+    private AppUser user(UUID id) {
+        AppUser user = mock(AppUser.class);
+        when(user.getId()).thenReturn(id);
+        when(user.getStatus()).thenReturn(UserStatus.APPROVED);
+        when(userRows.findById(id)).thenReturn(Optional.of(user));
+        when(userRows.findLockedById(id)).thenReturn(Optional.of(user));
+        when(userRows.existsById(id)).thenReturn(true);
+        return user;
+    }
+
+    /** Its way to sign in is the higher id's, and the browser is signed in as the lower: the lower is locked first. */
+    @Test
+    void theUsersASignInMayLockAreLockedInTheOrderOfTheirIds() {
+        user(low);
+        user(high);
+        UserIdentity identity = new UserIdentity(high, SignInProvider.TELEGRAM, "42");
+        when(identities.findByProviderAndSubject(SignInProvider.TELEGRAM, "42")).thenReturn(Optional.of(identity));
+        when(identities.save(any())).thenAnswer(call -> call.getArgument(0));
+
+        users.record(new Users.Account(SignInProvider.TELEGRAM, "42", null, false, "Ulla"), low);
+
+        InOrder order = inOrder(userRows);
+        order.verify(userRows).findLockedById(low);
+        // and again below, where its way to sign in is found, then locked already
+        order.verify(userRows, atLeastOnce()).findLockedById(high);
+    }
+
+    /** One user alone is locked where it is found, as before. */
+    @Test
+    void aSignInOfOneUserLocksNothingFirst() {
+        user(high);
+        UserIdentity identity = new UserIdentity(high, SignInProvider.TELEGRAM, "42");
+        when(identities.findByProviderAndSubject(SignInProvider.TELEGRAM, "42")).thenReturn(Optional.of(identity));
+        when(identities.save(any())).thenAnswer(call -> call.getArgument(0));
+
+        users.record(new Users.Account(SignInProvider.TELEGRAM, "42", null, false, "Ulla"), high);
+
+        verify(userRows, never()).findLockedById(low);
+        verify(userRows).findLockedById(high);
+    }
+}
