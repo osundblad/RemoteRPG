@@ -821,15 +821,40 @@ class SessionScheduleTests {
             assertThatThrownBy(() -> feeds.render(null, null)).isInstanceOf(ResponseStatusException.class);
         }
 
+        /** A removed guest's address is gone, as any unknown address. */
         @Test
-        void aRemovedGuestsFeedIsEmpty() {
+        void aRemovedGuestsFeedIsNotFound() {
             plan(friday);
             CalendarFeedDto address = feedAddress(alice);
 
             members.removeParticipant(campaign.gm(), campaign.sessionId(), alice.participantId());
 
-            assertThat(feeds.render(key(address), "Outlook")).doesNotContain("BEGIN:VEVENT")
-                    .contains("X-WR-CALNAME:RemoteRPG");
+            assertThatThrownBy(() -> feeds.render(key(address), "Outlook"))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        }
+
+        /** A removed guest's addresses, the one in use and those it replaced, go with the place. */
+        @Test
+        void aRemovedGuestsAddressesAreDeleted() {
+            CalendarFeedDto replaced = feedAddress(alice);
+            CalendarFeedDto inUse = feedRenew(alice);
+            CalendarFeedDto others = feedAddress(gm);
+
+            members.removeParticipant(campaign.gm(), campaign.sessionId(), alice.participantId());
+
+            assertThat(feedRows.findByToken(key(replaced))).isEmpty();
+            assertThat(feedRows.findByToken(key(inUse))).isEmpty();
+            assertThat(feedRows.findByToken(key(others))).isPresent();
+        }
+
+        /** A deleted campaign's guests' addresses go with it. */
+        @Test
+        void aDeletedCampaignsGuestAddressesAreDeleted() {
+            CalendarFeedDto address = feedAddress(alice);
+
+            sessions.deleteCampaign(campaign.sessionId());
+
+            assertThat(feedRows.findByToken(key(address))).isEmpty();
         }
 
         private static String key(CalendarFeedDto address) {

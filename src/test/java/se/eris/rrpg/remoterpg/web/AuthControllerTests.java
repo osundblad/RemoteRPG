@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.SignInClients;
 import se.eris.rrpg.remoterpg.security.SignInLinking;
 import se.eris.rrpg.remoterpg.security.SignIns;
+import se.eris.rrpg.remoterpg.security.SignedInRequests;
 import se.eris.rrpg.remoterpg.security.TelegramLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.AppBuild;
@@ -63,7 +64,7 @@ class AuthControllerTests {
         return new AuthController(new RrpgAuthProperties(gate, List.of()), access, new SignIns(users, linking),
                 new TelegramLogin(telegramToken), linking, new SessionLogin(access),
                 new ParticipantSockets(mock(ConnectionCheck.class), new WaitingFrames()), notice, clients, users,
-                build(BUILD));
+                build(BUILD), new SignedInRequests());
     }
 
     /** Which build runs, as the jar's build info names it. */

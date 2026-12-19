@@ -260,7 +260,7 @@ export class CampaignCommands {
 
   /**
    * A link that brings a participant back as themselves (same PCs), on any device. It carries their secret, so it
-   * should only be shared with that person. Anyone may make their own; the GM may make one for any guest. Each link
+   * should only be shared with that person. Anyone may make their own; the owner may make one for any guest. Each link
    * has a new secret: the participant's earlier links no longer work.
    */
   async rejoinLink(participant: Participant): Promise<string> {

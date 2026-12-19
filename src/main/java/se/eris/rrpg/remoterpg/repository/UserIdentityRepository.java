@@ -13,8 +13,8 @@ public interface UserIdentityRepository extends JpaRepository<UserIdentity, UUID
 
     Optional<UserIdentity> findByProviderAndSubject(SignInProvider provider, String subject);
 
-    /** The sign-ins whose provider has verified this email (stored in lower case). */
-    List<UserIdentity> findByEmailAndEmailVerifiedTrue(String email);
+    /** The sign-ins whose provider has verified this email (stored in lower case), the oldest first, then by id. */
+    List<UserIdentity> findByEmailAndEmailVerifiedTrueOrderByCreatedAtAscIdAsc(String email);
 
     List<UserIdentity> findByUserIdIn(Collection<UUID> userIds);
 

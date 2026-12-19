@@ -75,8 +75,9 @@ All five phases below are built.
   the server's access log leaves it out. Wrong codes are limited per browser, per address and for the whole server
   (`JoinThrottle`); a signed-in user meets only their own limit, so nobody can stop their joins by filling the
   server's.
-- **Rejoin keys:** everyone may get their own; a GM may get a guest player's, to send them a rejoin link, and only the
-  owner a guest game master's (as only the owner removes a game master). Nobody gets the key
+- **Rejoin keys:** everyone may get their own; only the owner (in a campaign nobody owns, any GM) may get a guest's,
+  player or game master, to send them a rejoin link: a co-GM may not, as the key lets whoever holds it in as the
+  guest until the guest signs in. Nobody gets the key
   of someone with an account (they come back by signing in), and such a key only ever lets that account back in: a
   co-GM cannot become the owner, or anyone else, with it. Once a guest's place is an account's (the guest joined
   again while signed in), the logins of it made before, on other browsers, and their connections, work no more.
@@ -135,7 +136,7 @@ All five phases below are built.
   only to its owner (`…/calendar-feed`, or `/api/me/calendar-feed` for a signed-in user), who may get a new one at
   any time, up to five a day (the first one counts too; 429 after that): the old one then shows an empty calendar,
   after 30 days answers 410 Gone, and is forgotten (404) 90 days after it was replaced. A guest removed from the
-  campaign gets an empty calendar too. A feed has no names of players in it, only each campaign's name, the session's
+  campaign, or whose campaign is deleted, loses their addresses with the place (404, as an address never made). A feed has no names of players in it, only each campaign's name, the session's
   time and the GM's note.
 
 ## Enforcement

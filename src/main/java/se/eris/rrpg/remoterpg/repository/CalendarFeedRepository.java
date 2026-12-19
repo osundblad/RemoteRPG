@@ -7,6 +7,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CalendarFeed;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -29,6 +30,15 @@ public interface CalendarFeedRepository extends JpaRepository<CalendarFeed, UUID
     @Modifying
     @Query("delete from CalendarFeed f where f.replacedAt < :before")
     int deleteReplacedBefore(@Param("before") Instant before);
+
+    /**
+     * Removes every feed, in use or replaced, of these places (participants), which are leaving their campaign:
+     * the play state's rows are not the database's own, so no foreign key takes the feeds with them. Returns how many.
+     */
+    @Transactional
+    @Modifying
+    @Query("delete from CalendarFeed f where f.participantId in :participantIds")
+    int deleteByParticipantIds(@Param("participantIds") Collection<UUID> participantIds);
 
     /** Google's calendar fetched the feed at the time (kept when it did so within the minute before). */
     @Transactional
