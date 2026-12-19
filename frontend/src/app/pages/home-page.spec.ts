@@ -3,7 +3,7 @@ import { provideBoardStore } from '../../testing/board-store';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, UrlTree, withHashLocation } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 import { plannedSession, schedule } from '../../testing/schedule';
@@ -1533,5 +1533,57 @@ describe('HomePage invitation', () => {
     expect(card.classList).not.toContain('invited');
     expect(card.querySelector('h2')?.textContent?.trim()).toBe('Join a game');
     expect(card.textContent).not.toContain('invited');
+  });
+});
+
+describe('HomePage Game Master tools before the server has said who the visitor is', () => {
+  /** What the page is first rendered with; the server's own answer is held back. */
+  const anyone: AuthStatus = { loginRequired: false, canHost: true, email: null };
+
+  /** The page over a server that has not answered yet; {@code answer} answers. */
+  async function unanswered() {
+    localStorage.setItem(GM_TOOLS_OPEN_KEY, '1');
+    const status = new Subject<AuthStatus>();
+    const el = await render(anyone, [], undefined, undefined, { authStatus: () => status });
+    const tools = el.querySelector('details.gm-tools .tools-body') as HTMLElement;
+    const answer = async (s: AuthStatus) => {
+      status.next(s);
+      status.complete();
+      await TestBed.inject(AuthService).load();
+      TestBed.tick();
+    };
+    return { tools, answer };
+  }
+
+  afterEach(() => localStorage.removeItem(GM_TOOLS_OPEN_KEY));
+
+  it('offers neither the create form nor the sign-in, only a line saying it is checking', async () => {
+    const { tools } = await unanswered();
+
+    expect(tools.querySelector('form.create')).toBeNull();
+    expect(tools.querySelector('app-create-from-file')).toBeNull();
+    expect(tools.querySelector('.sign-in')).toBeNull();
+    const checking = tools.querySelector('.checking');
+    expect(checking?.getAttribute('role')).toBe('status');
+    expect(checking?.textContent).toContain('Checking whether you can run a game here');
+    expect(tools.querySelector('.guides')).not.toBeNull(); // the guides are for anyone
+  });
+
+  it('shows a guest the sign-in once the server asks for it, never the create form', async () => {
+    const { tools, answer } = await unanswered();
+    await answer({ loginRequired: true, canHost: false, email: null });
+
+    expect(tools.querySelector('.checking')).toBeNull();
+    expect(tools.querySelector('form.create')).toBeNull();
+    expect(tools.textContent).toContain('Running a game is restricted.');
+  });
+
+  it('shows the create form once the server says the visitor may host', async () => {
+    const { tools, answer } = await unanswered();
+    await answer({ loginRequired: false, canHost: true, email: null });
+
+    expect(tools.querySelector('.checking')).toBeNull();
+    expect(tools.querySelector('form.create')).not.toBeNull();
+    expect(tools.querySelector('app-create-from-file')).not.toBeNull();
   });
 });

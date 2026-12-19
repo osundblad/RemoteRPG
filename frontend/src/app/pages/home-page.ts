@@ -247,7 +247,10 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
             </span>
           </summary>
           <div class="tools-body">
-            @if (awaitingApproval()) {
+            @if (!statusKnown()) {
+              <!-- Nothing offered until the server says what this visitor may do; a slow answer gets a line. -->
+              <p class="hint checking" role="status">Checking whether you can run a game here…</p>
+            } @else if (awaitingApproval()) {
               <p class="hint">
                 Your account is waiting for an admin to approve it. Until then you can join games as
                 a player.
@@ -617,6 +620,15 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     }
     .tools-body > p {
       margin: 0;
+    }
+    /* Shown only when the answer is slow: a fast one replaces it before it appears, so nothing flashes. */
+    .checking {
+      animation: appear 0s 1s both;
+    }
+    @keyframes appear {
+      from {
+        visibility: hidden;
+      }
     }
     .create {
       display: flex;
@@ -1007,6 +1019,12 @@ export class HomePage implements OnInit {
   protected readonly offerDevSignIn = computed(
     () => this.devBuild && !!this.auth.status()?.loginRequired,
   );
+
+  /**
+   * Whether the server has said who this visitor is. Until then the Game Master tools offer nothing: neither the create
+   * form, which a guest the server asks to sign in could not use, nor the sign-in, which a signed-in user does not need.
+   */
+  protected readonly statusKnown = computed(() => this.auth.status() !== null);
 
   /** Hosting is blocked until the visitor signs in with an approved account. */
   protected needsSignIn(): boolean {
