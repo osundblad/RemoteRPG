@@ -68,6 +68,21 @@ class SignedInRequestsTests {
         assertThat(requests.sessionsRemembered()).isEqualTo(2);
     }
 
+    /** A session ended twice is remembered from the second time: forgetting the first leaves it. */
+    @Test
+    void aSessionEndedTwiceIsRememberedFromTheSecondTime() {
+        requests.ended("s1");
+        now += Duration.ofSeconds(90).toNanos();
+        requests.ended("s1");
+        now += Duration.ofSeconds(60).toNanos();
+        requests.ended("s2"); // forgets the first end of s1
+        MockHttpServletRequest late = new MockHttpServletRequest();
+
+        requests.started(late, "s1");
+
+        assertThat(requests.stillSignedIn(late)).isFalse();
+    }
+
     @Test
     void aRequestHandledLeavesNothingUnderWay() {
         MockHttpServletRequest request = new MockHttpServletRequest();

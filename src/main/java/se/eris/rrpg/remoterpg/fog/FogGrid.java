@@ -77,8 +77,10 @@ public final class FogGrid {
      * part beyond the wall unseen, and a passage narrower than a cell may run between two set cells without any of it
      * seen. So a new cell is then set only when it holds the centre of a set old cell, its own centre is as close to
      * that one as a point of a base cell is to the base cell's centre, and every old cell it overlaps is set too (so it
-     * reaches into no cell nobody saw). A set cell's centre on a grid of larger cells is a point seen
-     * ({@link #addPolygon}), so the new centre lies no further behind a wall than a token's own base cell's centre can.
+     * reaches into no cell nobody saw). A cell set on a grid of larger cells by {@link #addPolygon} has its centre in
+     * view, so from such a grid the new centre lies no further behind a wall than a token's own base cell's centre
+     * can. A grid that grew from base cells holds centres less than 5 px behind a wall; one made smaller time after
+     * time may hold some a little further behind, each time adding at most half of what its cells lost.
      */
     public FogGrid movedTo(int newOriginX, int newOriginY, int width, int height) {
         FogGrid moved = empty(newOriginX, newOriginY, width, height);

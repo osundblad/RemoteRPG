@@ -88,9 +88,10 @@ public class SignedInRequests {
         long now = nanoTime.getAsLong();
         for (Ended oldest = endedInOrder.peek(); oldest != null && !remembered(oldest.at(), now);
              oldest = endedInOrder.peek()) {
-            if (endedInOrder.remove(oldest)) {
-                endedAt.remove(oldest.sessionId(), oldest.at());
+            if (!endedInOrder.remove(oldest)) {
+                break; // another sign-out is forgetting the old ones: leave it to that one rather than search the queue
             }
+            endedAt.remove(oldest.sessionId(), oldest.at());
         }
         endedAt.put(sessionId, now);
         endedInOrder.add(new Ended(sessionId, now));
