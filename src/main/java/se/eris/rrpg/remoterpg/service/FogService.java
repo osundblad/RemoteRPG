@@ -246,11 +246,12 @@ public class FogService {
     }
 
     /**
-     * Forgets what the PCs have seen of these walls of the map, which the GM has moved (or which moved with their
-     * object): what was seen of a wall was seen where it lay, so it is not known where it lies now until a PC looks
-     * at it there. In the caller's transaction, before the players are told of the move.
+     * Forgets what the PCs have seen of these walls of the map: walls the GM has moved (or that moved with their
+     * object), for what was seen of a wall was seen where it lay, so it is not known where it lies now until a PC looks
+     * at it there; and walls just added with an id of the client's, which a deleted wall may have had. In the caller's
+     * transaction, before the players are told of the change.
      */
-    public void wallsMoved(UUID mapId, Collection<UUID> wallIds) {
+    public void forgetSeenWalls(UUID mapId, Collection<UUID> wallIds) {
         if (wallIds.isEmpty()) {
             return;
         }

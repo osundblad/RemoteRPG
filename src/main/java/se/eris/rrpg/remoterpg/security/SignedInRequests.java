@@ -13,8 +13,9 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.LongSupplier;
 
 /**
- * The requests under way that were let in with a browser's sign-in, by the id of the browser's HTTP session. A request
- * holds a copy of its session read as it arrived, which still has the sign-in after another request has ended it; so
+ * The requests under way that were let in with a browser's sign-in or with one of its campaign logins (a guest's, say),
+ * by the id of the browser's HTTP session. A request holds a copy of its session read as it arrived, which still has
+ * the sign-in and the logins after another request has ended it; so
  * signing a browser out, or ending its session for a block or a deletion, marks that browser's requests under way, and
  * {@link LetIn} refuses one once its body has arrived. A request is here only while it is handled: bounded by the
  * requests in flight, and empty after a restart, as are the requests. A session that ended is remembered for

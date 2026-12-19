@@ -255,18 +255,27 @@ public class Users {
      * with " 2", " 3"... after it.
      */
     private String freeDisplayName(@Nullable String base, boolean superadmin) {
-        String name = base == null ? "" : base.strip();
-        if (name.isEmpty() || (!superadmin && DisplayNames.looksLikeAdmin(name))) {
-            name = "Player";
-        }
-        name = name.substring(0, Math.min(name.length(), DisplayNames.MAX_LENGTH)).strip();
+        String name = usableName(base, DisplayNames.MAX_LENGTH, superadmin);
         String candidate = name;
         for (int n = 2; users.findByDisplayNameIgnoreCase(candidate).isPresent(); n++) {
             String suffix = " " + n;
-            candidate = name.substring(0, Math.min(name.length(), DisplayNames.MAX_LENGTH - suffix.length())).strip()
-                    + suffix;
+            candidate = usableName(name, DisplayNames.MAX_LENGTH - suffix.length(), superadmin) + suffix;
         }
         return candidate;
+    }
+
+    /**
+     * The name cleaned as one a user gives themselves (see {@link DisplayNames#clean}) and cut to at most
+     * {@code length} characters, then judged as it is kept: "Player" when nothing is left of it or it looks like an
+     * admin's (for all but a superadmin).
+     */
+    private static String usableName(@Nullable String name, int length, boolean superadmin) {
+        String cleaned = VisibleText.cleaned(name);
+        if (cleaned.length() > length) {
+            // Cleaned again: the cut may leave half a character, or blanks, at the end
+            cleaned = VisibleText.cleaned(cleaned.substring(0, length));
+        }
+        return cleaned.isEmpty() || (!superadmin && DisplayNames.looksLikeAdmin(cleaned)) ? "Player" : cleaned;
     }
 
     /**

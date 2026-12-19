@@ -52,7 +52,8 @@ class ImageNamesTests {
         assertThat(ImageService.pictureName(" \u0001Goblin\u2003 ")).isEqualTo("Goblin");
         assertThat(ImageService.pictureName("\u2003\u0001Goblin\u0001\u2003")).isEqualTo("Goblin");
         assertThat(ImageService.pictureName("\u0085\u00A0Goblin\u007F\u202F")).isEqualTo("Goblin");
-        assertThat(ImageService.pictureName("a".repeat(99) + "\u0001bbb")).isEqualTo("a".repeat(99));
+        // A control character inside goes before the cut, so what follows it fills the name
+        assertThat(ImageService.pictureName("a".repeat(99) + "\u0001bbb")).isEqualTo("a".repeat(99) + "b");
         assertThat(ImageService.pictureName("Big orc")).isEqualTo("Big orc");
         assertThat(ImageService.pictureName(null)).isEmpty();
     }
@@ -145,7 +146,27 @@ class ImageNamesTests {
     void aFolderPartHasNoBlanksOrControlCharactersAtItsEnds() {
         assertThat(ImageService.folder("\u0001Monsters\u007F/\u00A0Orcs\u0085")).isEqualTo("Monsters/Orcs");
         assertThat(ImageService.folder("\u0001/\u202F/Orcs")).isEqualTo("Orcs");
-        assertThat(ImageService.folder("a".repeat(254) + "\u0001bbb")).isEqualTo("a".repeat(254));
+        // A control character inside goes before the cut, so what follows it fills the folder
+        assertThat(ImageService.folder("a".repeat(254) + "\u0001bbb")).isEqualTo("a".repeat(254) + "b");
+    }
+
+    /**
+     * What shows as nothing names nothing, and what turns text around is left out: a part of format characters or
+     * fillers alone is no part, and one that looks like ".." with them is "..", which is left out too.
+     */
+    @Test
+    void aFolderPartOfWhatShowsAsNothingIsNoPart_andDirectionControlsGo() {
+        assertThat(ImageService.folder("Monsters/\u200B/\u3164\u2800/Orcs")).isEqualTo("Monsters/Orcs");
+        assertThat(ImageService.folder("Monsters/..\u200B/Orcs")).isEqualTo("Monsters/Orcs");
+        assertThat(ImageService.folder("\u202EsrcO\u202C/Orcs")).isEqualTo("srcO/Orcs");
+    }
+
+    /** A picture's name loses direction controls, and one of nothing that shows is empty (a file's becomes "image"). */
+    @Test
+    void aPictureNameOfWhatShowsAsNothingIsEmpty_andDirectionControlsGo() {
+        assertThat(ImageService.pictureName("\u200B\uFEFF\u2060")).isEmpty();
+        assertThat(ImageService.pictureName("Orc \u202Egnp.exe")).isEqualTo("Orc gnp.exe");
+        assertThat(ImageService.nameFromFilename("\u3164\u200B.png")).isEqualTo("image");
     }
 
     @Test

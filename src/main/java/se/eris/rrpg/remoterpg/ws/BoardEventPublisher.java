@@ -3,7 +3,12 @@ package se.eris.rrpg.remoterpg.ws;
 import org.jspecify.annotations.NonNull;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
+import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.messaging.simp.user.SimpSession;
+import org.springframework.messaging.simp.user.SimpUser;
+import org.springframework.messaging.simp.user.SimpUserRegistry;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -36,10 +41,12 @@ public class BoardEventPublisher {
     private final FogService fog;
     private final DragSnapshots drags;
     private final DiscordEvents discord;
+    private final SimpUserRegistry users;
 
     public BoardEventPublisher(SimpMessagingTemplate template, PlayerFilter filter, FogService fog,
-                               DragSnapshots drags, DiscordEvents discord) {
+                               DragSnapshots drags, DiscordEvents discord, SimpUserRegistry users) {
         this.template = template;
+        this.users = users;
         this.filter = filter;
         this.fog = fog;
         this.drags = drags;
@@ -63,8 +70,7 @@ public class BoardEventPublisher {
             template.convertAndSend(playersTopic(sessionId), forPlayers);
         }
         if (event.privately() != null) {
-            event.privately().forEach(to -> template.convertAndSendToUser(to.participantId().toString(),
-                    HANDOUT_QUEUE, to.event()));
+            event.privately().forEach(to -> toParticipant(to.participantId(), HANDOUT_QUEUE, to.event()));
         }
     }
 
@@ -91,7 +97,7 @@ public class BoardEventPublisher {
      * (not everyone). The client subscribes to {@code /user/queue/gm-view}.
      */
     public void gmViewTo(UUID participantId, BoardEvent event) {
-        template.convertAndSendToUser(participantId.toString(), "/queue/gm-view", event);
+        toParticipant(participantId, "/queue/gm-view", event);
     }
 
     /**
@@ -102,7 +108,7 @@ public class BoardEventPublisher {
     public void publishSheet(CharacterSheets.Change change) {
         toGm(change.sessionId(), change.sheet());
         change.owners().forEach(owner ->
-                template.convertAndSendToUser(owner.toString(), "/queue/sheet", change.playerSheet()));
+                toParticipant(owner, "/queue/sheet", change.playerSheet()));
         change.tokens().forEach(event -> publish(change.sessionId(), event));
     }
 
@@ -130,7 +136,26 @@ public class BoardEventPublisher {
             return;
         }
         toGm(sessionId, event);
-        template.convertAndSendToUser(event.roll().participantId().toString(), "/queue/roll", event);
+        toParticipant(event.roll().participantId(), "/queue/roll", event);
+    }
+
+    /**
+     * Sends to the participant's own queue on each of their connections (each tab they have open), one connection at a
+     * time: Spring's sending to all of a user's connections at once, with the order of what each is sent kept, reaches
+     * only the first of them.
+     */
+    private void toParticipant(UUID participantId, String queue, Object payload) {
+        SimpUser user = users.getUser(participantId.toString());
+        if (user == null) {
+            return;
+        }
+        for (SimpSession connection : user.getSessions()) {
+            SimpMessageHeaderAccessor headers = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
+            // With the connection's id, the user's queue is that connection's alone
+            headers.setSessionId(connection.getId());
+            headers.setLeaveMutable(true);
+            template.convertAndSendToUser(participantId.toString(), queue, payload, headers.getMessageHeaders());
+        }
     }
 
     /** The campaign's Discord channel changed (connected, or stopped taking messages): its GMs ask for it again. */

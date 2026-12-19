@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { otherBackend } from './dev-backends.mjs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
@@ -43,6 +44,15 @@ function start(command, args, cwd, label) {
     process.exitCode = code || 1;
     stop();
   });
+}
+
+const other = await otherBackend();
+if (other) {
+  console.error(
+    `Not starting: ${other}. Stop it first; a second development backend on the same database would delete`,
+  );
+  console.error('what the first one is using (see README, "Development data").');
+  process.exit(1);
 }
 
 process.on('SIGINT', () => stop('SIGINT'));

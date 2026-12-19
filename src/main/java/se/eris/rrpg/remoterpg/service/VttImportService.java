@@ -121,17 +121,14 @@ public class VttImportService {
      * (the next "Map n") for a name with nothing left.
      */
     static @Nullable String mapName(@Nullable String filename) {
-        if (filename == null || filename.isBlank()) {
-            return null;
-        }
-        String name = ImageService.nameFromFilename(filename).strip();
+        String name = ImageService.baseName(filename);
         if (name.length() > MapService.MAX_NAME_LENGTH) {
             // Never half a character: a pair of chars that makes one (an emoji) goes whole or not at all.
             int end = MapService.MAX_NAME_LENGTH;
             if (Character.isHighSurrogate(name.charAt(end - 1))) {
                 end--;
             }
-            name = name.substring(0, end).strip();
+            name = VisibleText.cleaned(name.substring(0, end));
         }
         return name.isEmpty() ? null : name;
     }

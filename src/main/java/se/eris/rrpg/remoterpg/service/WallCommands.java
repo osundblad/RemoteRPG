@@ -91,6 +91,8 @@ public class WallCommands {
         room.requireWallRoom(mapId, 1 + cut.values().stream().mapToLong(pieces -> pieces.size() - 1).sum());
         List<BoardEvent> events = new ArrayList<>();
         events.add(BoardEvent.wallAdded(mapId, WallDto.from(walls.save(wall))));
+        // A wall deleted since the last recalculation may have had the client's id; what was seen of it is not this
+        fog.forgetSeenWalls(mapId, cmd.id() == null ? List.of() : List.of(cmd.id()));
         if (cmd.kind() != WallKind.WALL) {
             // kept even when nothing was cut, so that the client's Undo of the door always finds it
             UndoStash.Deleted undoable = undo.entry(cmd.undoId(), sessionId, mapId, actor.participantId());
@@ -124,6 +126,9 @@ public class WallCommands {
                     cmd.color(), cmd.thickness(), cmd.cap()), s.id()));
             events.add(BoardEvent.wallAdded(mapId, WallDto.from(wall)));
         }
+        // As in addWall: what was seen of a deleted wall with one of the client's ids is not of these
+        fog.forgetSeenWalls(mapId, segments.stream().map(AddWallsCommand.WallSegment::id).filter(Objects::nonNull)
+                .toList());
         fog.autoRecalculate(mapId);
         return events;
     }
@@ -225,7 +230,7 @@ public class WallCommands {
     /**
      * Moves walls already drawn together, by the same distance, all of them or none (a wall moved off the board is
      * refused); the fog follows, and what the PCs saw of the walls is forgotten until they look at them where they are
-     * now ({@link FogService#wallsMoved}). One event per wall.
+     * now ({@link FogService#forgetSeenWalls}). One event per wall.
      */
     public List<BoardEvent> moveWalls(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                       MoveWallsCommand cmd) {
@@ -285,7 +290,7 @@ public class WallCommands {
         for (int i = 0; i < moved.size(); i++) {
             events.add(BoardEvent.wallUpdated(mapId, WallDto.from(walls.save(moved.get(i))), playersKnew.get(i)));
         }
-        fog.wallsMoved(mapId, moved.stream().map(Wall::getId).toList());
+        fog.forgetSeenWalls(mapId, moved.stream().map(Wall::getId).toList());
         fog.autoRecalculate(mapId);
         return events;
     }

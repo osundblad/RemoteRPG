@@ -101,9 +101,12 @@ All five phases below are built.
 - **Tokens:** owned by one player of the campaign, or by the GMs when it has no owner. One owner keeps the interface
   simple; several owners per token (e.g. a shared companion) may come later. The owner moves and edits their tokens,
   and sees and edits their characters' sheets; the GMs can do anything with any token. Players never remove other
-  players' tokens, and remove their own only while the campaign lets players add tokens.
+  players' tokens, and remove their own only while the campaign lets players add tokens. While the GM has paused the
+  players (the rule **No PCs**), players cannot move, turn, resize, light or raise a PC, add or remove one, or move an
+  object, nor put tokens back with Undo; their sheets still work. The server refuses it
+  (`BoardAccess.requireNotFrozen`), whatever the client shows.
 - **Objects, walls, fog, notes, maps:** the GMs'. Players see what is revealed to them; objects marked as movable by
-  players can be moved by them.
+  players can be moved by them, except while they are paused.
 - **Campaign images:** per campaign. GMs manage them; players can upload a picture for their own token, within limits.
   A GM makes one of them the campaign's picture. The home page lists the campaigns with their pictures, which it is
   in none of, so each comes from `GET /api/me/logins/{participantId}/picture`: only for one of the browser's own

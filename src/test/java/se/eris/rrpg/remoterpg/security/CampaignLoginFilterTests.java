@@ -138,7 +138,33 @@ class CampaignLoginFilterTests {
         assertThat(stillSignedIn[0]).isFalse();
     }
 
-    /** A request without a sign-in is never under way, and counts as signed in as far as a sign-out goes. */
+    /** A guest's request, let in with a campaign login alone, is under way too: signing that browser out reaches it. */
+    @Test
+    void aGuestsRequestIsUnderWay_andASignOutMeanwhileReachesIt() throws Exception {
+        ParticipantPrincipal login = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.PLAYER);
+        Participant guest = new Participant(login.sessionId(), "Guest", Role.PLAYER);
+        guest.setId(login.participantId());
+        when(logins.selected(any())).thenReturn(Optional.of(kept(login)));
+        when(participants.findById(login.participantId())).thenReturn(Optional.of(guest));
+        SecurityContextHolder.clearContext();
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/sessions/x/notes");
+        String sessionId = request.getSession(true).getId();
+        boolean[] seen = new boolean[2];
+
+        filter.doFilter(request, new MockHttpServletResponse(), (_, _) -> {
+            seen[0] = signedInRequests.stillSignedIn(request);
+            signedInRequests.ended(sessionId);
+            seen[1] = signedInRequests.stillSignedIn(request);
+        });
+
+        assertThat(seen).containsExactly(true, false);
+        assertThat(signedInRequests.sessionsUnderWay()).isZero();
+    }
+
+    /**
+     * A request with neither a sign-in nor a campaign login is never under way, and counts as signed in as far as a
+     * sign-out goes.
+     */
     @Test
     void aRequestWithoutASignInIsNotUnderWay() throws Exception {
         when(logins.selected(any())).thenReturn(Optional.empty());

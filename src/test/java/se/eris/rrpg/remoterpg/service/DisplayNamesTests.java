@@ -22,6 +22,13 @@ class DisplayNamesTests {
         refused(() -> DisplayNames.clean(name), HttpStatus.BAD_REQUEST, "A name has 1-50 characters");
     }
 
+    /** A name loses what turns text around, and one of nothing that shows is refused as empty. */
+    @Test
+    void leavesOutDirectionControls_andRefusesANameOfNothingThatShows() {
+        assertThat(DisplayNames.clean("\u202Enimda\u202C Olle")).isEqualTo("nimda Olle");
+        refused(() -> DisplayNames.clean("\u200B\u3164"), HttpStatus.BAD_REQUEST, "A name has 1-50 characters");
+    }
+
     @Test
     void refusesALongName() {
         assertThat(DisplayNames.clean("x".repeat(DisplayNames.MAX_LENGTH))).hasSize(DisplayNames.MAX_LENGTH);

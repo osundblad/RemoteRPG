@@ -9,6 +9,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import org.yaml.snakeyaml.Yaml;
 import se.eris.rrpg.remoterpg.domain.Role;
@@ -83,6 +86,10 @@ class GeneratorTests {
 
     @Autowired
     GeneratorService generator;
+    @Autowired
+    JdbcTemplate jdbc;
+    @Autowired
+    PlatformTransactionManager transactions;
     @Autowired
     GeneratorRolls rolls;
     @Autowired
@@ -909,6 +916,112 @@ class GeneratorTests {
 
         assertThat(generator.table(aliceGm, alice, copy.id(), "treasure").table().labels())
                 .containsExactly("Skatter", "Fällor");
+    }
+
+    /**
+     * A table stored before JSON coming in was refused NUL may hold its escape: it rolls without the NUL, and its
+     * project's download leaves it out, so that it uploads again.
+     */
+    @Test
+    void aTableStoredWithTheEscapeOfNulRollsAndDownloadsWithoutIt() throws Exception {
+        GeneratorProjectDto p = project("Stored nul", false);
+        generator.upload(aliceGm, alice, p.id(), files("gems.json",
+                "{\"table\": {\"name\": \"gems\", \"entries\": [{\"result\": \"ruby\"}]}}"), false);
+        // As main could store it: the escape of NUL in a text of the table, written (and committed) as it is
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> jdbc.update(
+                "UPDATE generator_table SET content = replace(content, 'ruby', ?) WHERE project_id = ?",
+                "ru" + (char) 92 + "u0000by", p.id()));
+        assertThat(jdbc.queryForObject("SELECT content FROM generator_table WHERE project_id = ?", String.class,
+                p.id())).contains("ru" + (char) 92 + "u0000by");
+
+        assertThat(rolls.roll(aliceGm, alice, p.id(), Dtos.generatorRoll("gems", 1, List.of())))
+                .singleElement().satisfies(roll -> assertThat(roll.result()).isEqualTo("ruby"));
+        ByteArrayOutputStream zip = new ByteArrayOutputStream();
+        generator.download(aliceGm, alice, p.id(), zip);
+        GeneratorProjectDto copy = project("Stored nul copy", false);
+        assertThat(generator.upload(aliceGm, alice, copy.id(), Map.of("p.zip", zip.toByteArray()), false).added())
+                .containsExactly("gems");
+    }
+
+    /** NUL, which the database cannot store, is left out of the names of a ZIP's files, as of an upload's files. */
+    @Test
+    void aZipsFilesNamedWithNulAreReadWithoutIt() throws Exception {
+        ByteArrayOutputStream zip = new ByteArrayOutputStream();
+        try (ZipOutputStream out = new ZipOutputStream(zip)) {
+            out.putNextEntry(new ZipEntry("forms/no\u0000te.md"));
+            out.write("# A note".getBytes(StandardCharsets.UTF_8));
+            out.closeEntry();
+            out.putNextEntry(new ZipEntry("ge\u0000ms.json"));
+            out.write("not json".getBytes(StandardCharsets.UTF_8));
+            out.closeEntry();
+        }
+        GeneratorProjectDto p = project("Nul names", false);
+
+        GeneratorUploadResult result = generator.upload(aliceGm, alice, p.id(), Map.of("nul.zip", zip.toByteArray()),
+                false);
+
+        assertThat(result.added()).contains("note.md");
+        assertThat(generator.form(aliceGm, alice, p.id(), "note.md").content()).isEqualTo("# A note");
+        assertThat(String.join("", result.errors()) + String.join("", result.toFix())).doesNotContain("\u0000");
+    }
+
+    /** A ZIP's file too large to read is named without NUL. */
+    @Test
+    void aZipsFileTooLargeIsNamedWithoutNul() throws Exception {
+        ByteArrayOutputStream zip = new ByteArrayOutputStream();
+        try (ZipOutputStream out = new ZipOutputStream(zip)) {
+            out.putNextEntry(new ZipEntry("big\u0000.json"));
+            out.write(new byte[5 * 1024 * 1024 + 1]);
+            out.closeEntry();
+        }
+        GeneratorProjectDto p = project("Nul too large", false);
+
+        GeneratorUploadResult result = generator.upload(aliceGm, alice, p.id(), Map.of("big.zip", zip.toByteArray()),
+                false);
+
+        assertThat(result.errors()).singleElement().satisfies(error -> assertThat(error).startsWith("big.json"));
+    }
+
+    /** A ZIP's files are passed over as their names without NUL say: a Mac's extra files and hidden files. */
+    @Test
+    void aZipsFilesNamedWithNulArePassedOverAsTheirNamesWithoutItSay() throws Exception {
+        ByteArrayOutputStream zip = new ByteArrayOutputStream();
+        try (ZipOutputStream out = new ZipOutputStream(zip)) {
+            for (String name : List.of("__MACOSX\u0000/gems.json", "\u0000.hidden.json", "gems.json")) {
+                out.putNextEntry(new ZipEntry(name));
+                out.write("{\"table\": {\"name\": \"gems\", \"entries\": [{\"result\": \"ruby\"}]}}"
+                        .getBytes(StandardCharsets.UTF_8));
+                out.closeEntry();
+            }
+        }
+        GeneratorProjectDto p = project("Nul passed over", false);
+
+        GeneratorUploadResult result = generator.upload(aliceGm, alice, p.id(), Map.of("nul.zip", zip.toByteArray()),
+                false);
+
+        assertThat(result.added()).containsExactly("gems");
+        assertThat(result.errors()).isEmpty();
+        assertThat(result.toFix()).isEmpty();
+    }
+
+    /**
+     * A table kept to be fixed, as it was uploaded, downloads as it is when it is no JSON, though it holds the text of
+     * the escape of NUL.
+     */
+    @Test
+    void aTableToFixHoldingTheTextOfTheEscapeOfNulDownloadsAsItIs() throws Exception {
+        GeneratorProjectDto p = project("To fix with nul", false);
+        String broken = "{ // ru" + (char) 92 + "u0000by\n table: {name: 'gems', entries: [{result: 'ruby'}, }";
+        generator.upload(aliceGm, alice, p.id(), files("gems.json5", broken), false);
+
+        ByteArrayOutputStream zip = new ByteArrayOutputStream();
+        generator.download(aliceGm, alice, p.id(), zip);
+
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip.toByteArray()))) {
+            ZipEntry entry = in.getNextEntry();
+            assertThat(entry).isNotNull();
+            assertThat(new String(in.readAllBytes(), StandardCharsets.UTF_8)).isEqualTo(broken);
+        }
     }
 
     @Test

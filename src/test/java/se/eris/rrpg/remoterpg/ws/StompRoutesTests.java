@@ -32,6 +32,7 @@ import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.simp.user.SimpSession;
 import org.springframework.messaging.simp.user.SimpUserRegistry;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.messaging.support.ExecutorChannelInterceptor;
 import org.springframework.messaging.support.ExecutorSubscribableChannel;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.messaging.support.MessageHeaderAccessor;
@@ -400,6 +401,10 @@ class StompRoutesTests {
     @Autowired
     InboundGuard guard;
     @Autowired
+    WaitingFrames waitingFrames;
+    @Autowired
+    CampaignOrderInterceptor campaignOrder;
+    @Autowired
     CampaignInitiative initiative;
     @Autowired
     @Qualifier("userDestinationMessageHandler")
@@ -431,6 +436,19 @@ class StompRoutesTests {
                 .map(pattern -> "/app" + pattern)
                 .sorted()
                 .toList();
+    }
+
+    /**
+     * The guard looks at each command on the thread that hands it to the broker and the handler methods, before and
+     * after they handle it: only there does it see a connection that disconnected while its CONNECT was on its way, and
+     * end it again in the broker. So it is among the channel's executor interceptors, after the count of what waits and
+     * before the wait for the campaign's turn.
+     */
+    @Test
+    void theGuardSeesEveryCommandWhereItIsHandled() {
+        // The channel runs each ExecutorChannelInterceptor among its interceptors on the handling thread
+        assertThat(inbound.getInterceptors()).containsSubsequence(waitingFrames, guard, campaignOrder);
+        assertThat(guard).isInstanceOf(ExecutorChannelInterceptor.class);
     }
 
     @Test

@@ -101,6 +101,9 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
   `ProjectOwnerMigrationTests`).
 - A migration that rewrites stored JSON (tables, forms, sheets) walks its structure, knowing which fields are which,
   rather than matching field names in the text: V71 rewrote attributes named `value`, `name` or `result` wrongly.
+  It does so in Java, never by casting the text with `::jsonb`: text stored before JSON coming in was refused NUL may
+  hold its escape, which JSONB refuses, and the migration would stop the startup (the app reads it without the NUL,
+  `store/StoredJson`).
 - The play state's rows are records of their tables (`store/Rows`, mapped in `store/Kinds`), and the foreign keys'
   cascades are done in memory too (`store/Cascades`): a migration that changes those tables changes them in the same
   change. `StoreSchemaTests` fails until they match.
