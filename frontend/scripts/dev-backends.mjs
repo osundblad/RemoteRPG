@@ -90,3 +90,30 @@ export async function stopProcesses(
     await sleep(500);
   }
 }
+
+/** The options of npm run dev:local, as typed after its --, or without it: npm keeps those in npm_config_* then. */
+const OPTIONS = ['--replace', '--sign-in'];
+
+/**
+ * What npm run dev:local is asked for: --replace (stop another development backend first) and --sign-in (the
+ * made-up users of the dev-sign-in profile, see README), from the arguments after -- or, typed without the --, from
+ * the npm_config_* variables npm turns them into. An error names arguments it does not know.
+ */
+export function devLocalOptions(args, env = {}) {
+  const unknown = args.filter((arg) => !OPTIONS.includes(arg));
+  if (unknown.length > 0) {
+    return { error: `Unknown ${unknown.join(' ')}; the options are ${OPTIONS.join(' and ')}.` };
+  }
+  const given = (option) =>
+    args.includes(option) || env[`npm_config_${option.slice(2).replace('-', '_')}`] === 'true';
+  return { replace: given('--replace'), signIn: given('--sign-in') };
+}
+
+/** Maven's arguments for the development backend on port 8082, with the made-up users' sign-in when asked for. */
+export function backendArgs(signIn) {
+  return [
+    'spring-boot:test-run',
+    '-Dspring-boot.run.arguments=--server.port=8082',
+    ...(signIn ? ['-Dspring-boot.run.profiles=dev-sign-in'] : []),
+  ];
+}

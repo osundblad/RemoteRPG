@@ -1,7 +1,7 @@
 // The dev scripts' own tests, with Node's test runner (they are no part of the app): npm run test:scripts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { backendProcesses, stopProcesses } from './dev-backends.mjs';
+import { backendArgs, backendProcesses, devLocalOptions, stopProcesses } from './dev-backends.mjs';
 
 /** A spawnSync that answers pgrep and lsof as given, and records what it was asked. */
 function commands(answers, asked = []) {
@@ -78,4 +78,36 @@ test('one that does not stop in time is given back, never killed outright', asyn
 
   assert.deepEqual(left, [101]);
   assert.deepEqual(signals, [[101, 'SIGTERM']]);
+});
+
+test('dev:local takes --replace and --sign-in after its --, and refuses anything else', () => {
+  assert.deepEqual(devLocalOptions([]), { replace: false, signIn: false });
+  assert.deepEqual(devLocalOptions(['--sign-in']), { replace: false, signIn: true });
+  assert.deepEqual(devLocalOptions(['--replace', '--sign-in']), { replace: true, signIn: true });
+  assert.deepEqual(devLocalOptions(['--gm', '--sign-in']), {
+    error: 'Unknown --gm; the options are --replace and --sign-in.',
+  });
+});
+
+test('dev:local takes them typed without the -- too, which npm keeps in npm_config_* variables', () => {
+  assert.deepEqual(devLocalOptions([], { npm_config_sign_in: 'true' }), {
+    replace: false,
+    signIn: true,
+  });
+  assert.deepEqual(devLocalOptions([], { npm_config_replace: 'true', npm_config_sign_in: '' }), {
+    replace: true,
+    signIn: false,
+  });
+});
+
+test('the backend gets the dev-sign-in profile only with --sign-in, on port 8082 either way', () => {
+  assert.deepEqual(backendArgs(false), [
+    'spring-boot:test-run',
+    '-Dspring-boot.run.arguments=--server.port=8082',
+  ]);
+  assert.deepEqual(backendArgs(true), [
+    'spring-boot:test-run',
+    '-Dspring-boot.run.arguments=--server.port=8082',
+    '-Dspring-boot.run.profiles=dev-sign-in',
+  ]);
 });

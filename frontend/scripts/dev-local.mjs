@@ -1,5 +1,11 @@
 import { spawn } from 'node:child_process';
-import { backendProcesses, otherBackend, stopProcesses } from './dev-backends.mjs';
+import {
+  backendArgs,
+  backendProcesses,
+  devLocalOptions,
+  otherBackend,
+  stopProcesses,
+} from './dev-backends.mjs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
@@ -47,14 +53,15 @@ function start(command, args, cwd, label) {
 }
 
 // --replace stops another development backend of this user first, as Ctrl+C would; without it the script will not
-// start while one runs.
-const unknown = process.argv.slice(2).filter((arg) => arg !== '--replace');
-if (unknown.length > 0) {
-  console.error(`Unknown ${unknown.join(' ')}; the one option is --replace.`);
+// start while one runs. --sign-in starts the backend with the made-up users' sign-in (README, "Signing in during
+// development").
+const options = devLocalOptions(process.argv.slice(2), process.env);
+if (options.error) {
+  console.error(options.error);
   process.exit(1);
 }
 let other = await otherBackend();
-if (other && process.argv.includes('--replace')) {
+if (other && options.replace) {
   if (windows) {
     console.error(
       `Not starting: ${other}, and --replace cannot stop it on Windows. Stop it first.`,
@@ -87,12 +94,12 @@ process.on('SIGTERM', () => stop('SIGTERM'));
 process.on('exit', () => stop());
 
 console.log('Starting backend on http://localhost:8082 and Angular on http://localhost:4200');
-start(
-  resolve(root, windows ? 'mvnw.cmd' : 'mvnw'),
-  ['spring-boot:test-run', '-Dspring-boot.run.arguments=--server.port=8082'],
-  root,
-  'Backend',
-);
+if (options.signIn) {
+  console.log(
+    'With the made-up users: sign in as one at http://localhost:4200/api/auth/dev (or Development sign-in on the home page).',
+  );
+}
+start(resolve(root, windows ? 'mvnw.cmd' : 'mvnw'), backendArgs(options.signIn), root, 'Backend');
 start(
   'npm',
   ['run', 'start', '--', '--proxy-config', 'proxy.local.conf.json'],

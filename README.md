@@ -134,12 +134,17 @@ page, display names, approval), start the backend with the `dev-sign-in` profile
 ./mvnw spring-boot:test-run -Dspring-boot.run.profiles=dev-sign-in
 ```
 
+or, with `npm run dev:local` (above), `npm run dev:local -- --sign-in` (`npm run dev:local --sign-in` works too, and
+`-- --replace --sign-in` restarts a running one with it).
+
 Hosting then needs a sign-in, as in production, and the home page links to **Development sign-in**
 (<http://localhost:4200/api/auth/dev>), where you sign in as one of a few made-up users: Sigrid (superadmin), Ada
-(admin), Ulla (approved user) or Pelle (waiting for approval), or sign out to be a guest. Each starts with that role
-the first time; changes made on the Users page are kept. Signing in starts a new browser session, so the browser's
-campaign logins end. Use a private window for a second person. This sign-in is in the test sources only
-(`DevSignInConfiguration`), so it never reaches the production jar.
+(admin), Ulla (approved user) or Pelle (waiting for approval), or sign out to be a guest. You switch between them
+there at any time, without a restart: who is signed in belongs to the browser, not to the server. Being a campaign's
+GM is no account role: whoever creates a campaign is its GM. Each starts with that role the first time; changes made
+on the Users page are kept. Signing in starts a new browser session, so the browser's campaign logins end. Use a
+private window for a second person. This sign-in is in the test sources only (`DevSignInConfiguration`), so it never
+reaches the production jar.
 
 ## Host a game for friends over the internet
 
