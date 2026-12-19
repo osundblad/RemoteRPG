@@ -3,32 +3,16 @@ package se.eris.rrpg.remoterpg.security;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
+import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Which requests under way a sign-out reaches. */
 class SignedInRequestsTests {
 
-    private Instant now = Instant.parse("2026-12-19T18:00:00Z");
-    private final SignedInRequests requests = new SignedInRequests(new Clock() {
-        @Override
-        public ZoneOffset getZone() {
-            return ZoneOffset.UTC;
-        }
-
-        @Override
-        public Clock withZone(java.time.ZoneId zone) {
-            return this;
-        }
-
-        @Override
-        public Instant instant() {
-            return now;
-        }
-    });
+    /** The time in nanoseconds, as {@code System.nanoTime} gives it: any start, even a negative one. */
+    private long now = -5_000_000_000L;
+    private final SignedInRequests requests = new SignedInRequests(() -> now);
 
     @Test
     void aSignOutReachesTheRequestsUnderWay_notThoseOfOtherSessions() {
@@ -47,7 +31,7 @@ class SignedInRequestsTests {
     @Test
     void aRequestThatComesJustAfterItsSessionEndedIsMarked() {
         requests.ended("s1");
-        now = now.plusSeconds(30);
+        now += Duration.ofSeconds(30).toNanos();
         MockHttpServletRequest late = new MockHttpServletRequest();
 
         requests.started(late, "s1");
@@ -59,13 +43,29 @@ class SignedInRequestsTests {
     @Test
     void anEndedSessionIsForgottenAfterAWhile() {
         requests.ended("s1");
-        now = now.plus(SignedInRequests.REMEMBERED).plusSeconds(1);
+        now += SignedInRequests.REMEMBERED.plusSeconds(1).toNanos();
         requests.ended("s2"); // forgets what is older
         MockHttpServletRequest later = new MockHttpServletRequest();
 
         requests.started(later, "s1");
 
         assertThat(requests.stillSignedIn(later)).isTrue();
+    }
+
+    /** However many sign-outs there are, only those of the last {@code REMEMBERED} are kept. */
+    @Test
+    void onlyTheSessionsEndedLatelyAreKept() {
+        for (int i = 0; i < 1000; i++) {
+            requests.ended("old" + i);
+        }
+        now += Duration.ofSeconds(20).toNanos();
+        requests.ended("newer");
+        assertThat(requests.sessionsRemembered()).isEqualTo(1001);
+
+        now += SignedInRequests.REMEMBERED.minusSeconds(10).toNanos();
+        requests.ended("newest");
+
+        assertThat(requests.sessionsRemembered()).isEqualTo(2);
     }
 
     @Test

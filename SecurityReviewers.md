@@ -141,10 +141,11 @@ lets them.
   `git -c core.precomposeunicode=false`, so that the path is the one the change has.
 - A `.gitattributes`, in any folder and any letter case (`git -c core.quotepath=false ls-tree -r -z --name-only
   origin/main | grep -ziE '(^|/)\.gitattributes$' | tr '\0' '\n'`, each read with `git show origin/main:PATH`, and
-  the same for SHA), holds no line but comments, blank lines and patterns given only `text` and `eol=lf` or
-  `eol=crlf`, as `main`'s has now: any other attribute (`diff`, `-diff`, `binary`, `merge`, `filter`, `ident`,
-  `working-tree-encoding`, `crlf`, `-text`, a macro) can make git show a text file as binary, out of the text check's
-  sight, or change it on the way in or out, so that the file on disk is not the text the reviewers read. One in the
+  the same for SHA), holds no line but comments, blank lines and the two that `main`'s has now, `/mvnw text eol=lf`
+  and `*.cmd text eol=crlf`: any other line (`diff`, `-diff`, `binary`, `merge`, `filter`, `ident`,
+  `working-tree-encoding`, `crlf`, `-text`, a macro, or `eol=` on another pattern) can make git show a text file as
+  binary, out of the text check's sight, or change it on the way in or out (a script given `eol=crlf` runs
+  differently), so that the file on disk is not the text the reviewers read. One in the
   change is a finding unless the owner explains it in the session; one on `main` stops the review until it is taken
   out there.
 - A file that diff calls binary (`git diff --numstat -z --no-renames origin/main...SHA` gives `-` for it; git calls a
@@ -319,10 +320,11 @@ lets them.
     each head's whole diff, which a rebase, a cherry-pick or a squash leaves as it is:
     `{ git log -p --no-merges origin/main..H | git patch-id --stable; git log -p --remerge-diff --merges
     origin/main..H | sed -E 's/^([-+ ])(<{7}|>{7}|[|]{7}) .*/\1\2/' | git patch-id --stable;
+    git log -p --remerge-diff --merges origin/main..H | git patch-id --stable;
     git diff origin/main...H | git patch-id --stable; } | cut -d' ' -f1`. The `sed` drops the labels a conflicted
     merge's remerge-diff gives its conflict markers (the commits' short ids and subjects, which a rebase changes), so
-    the same resolution keeps its patch id. Lines written before this form came in list a conflicted merge's id
-    without the `sed`, so a head is compared with both forms. A merge of more than two parents gets no patch id, so
+    the same resolution keeps its patch id; the line without it gives the form that lines written before the `sed`
+    came in list, so a head is compared with both. A merge of more than two parents gets no patch id, so
     one in the pull request (`git rev-list --min-parents=3 origin/main..H` prints it) is a finding.
   - `Blocks file PATH` for each file the hole lies in, with its function, and for each file of its fix (below).
   - `Blocks author LOGIN` and `Blocks repository OWNER/NAME` when the pull request is not the owner's.

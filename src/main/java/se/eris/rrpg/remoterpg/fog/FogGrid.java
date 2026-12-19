@@ -22,7 +22,7 @@ public final class FogGrid {
      * cells} (world pixels), whatever the size of this grid's cells.
      */
     static final double WELL_INSIDE = 0.75;
-    /** How far a point of a base cell can be from its centre: a token's own cell is set when its centre is this close. */
+    /** How far a point of a base cell can be from its centre, as a token's own base cell's centre can be from it. */
     private static final double OWN_CELL = BASE_CELL / Math.sqrt(2);
 
     private final int originX;
@@ -76,8 +76,9 @@ public final class FogGrid {
      * When the cells shrink, a set old cell says only that its centre was seen: a wall may run through it, with the
      * part beyond the wall unseen, and a passage narrower than a cell may run between two set cells without any of it
      * seen. So a new cell is then set only when it holds the centre of a set old cell, its own centre is as close to
-     * that one as a point of a base cell is to the base cell's centre (so it lies no further behind a wall than a set
-     * base cell's centre can), and every old cell it overlaps is set too (so it reaches into no cell nobody saw).
+     * that one as a point of a base cell is to the base cell's centre, and every old cell it overlaps is set too (so it
+     * reaches into no cell nobody saw). A set cell's centre on a grid of larger cells is a point seen
+     * ({@link #addPolygon}), so the new centre lies no further behind a wall than a token's own base cell's centre can.
      */
     public FogGrid movedTo(int newOriginX, int newOriginY, int width, int height) {
         FogGrid moved = empty(newOriginX, newOriginY, width, height);
@@ -163,9 +164,10 @@ public final class FogGrid {
      * polygon's edges, sorted, and a cell is inside when an odd number of crossings lie beyond its centre. That is the
      * same test, but for a whole row at once instead of every edge for every cell.
      * <p>
-     * The cell the eye stands in is set too, for a token sees the square it stands on even when it is pressed against
-     * a wall; on a grid of larger cells only when the cell's centre is as close to the eye as in a base cell, so a set
-     * cell's centre is never further behind a wall than there.
+     * On a grid of base cells the cell the eye stands in is set too, for a token sees the square it stands on even when
+     * it is pressed against a wall (its centre is then never further behind the wall than a point of a base cell is
+     * from its centre). On a grid of larger cells it is not: there every set cell's centre is in view, so that cells
+     * made smaller ({@link #movedTo}) start from seen points.
      */
     public void addPolygon(double[] polygon, double ox, double oy, double radius) {
         int minCol = Math.max(0, (int) Math.floor((ox - radius - originX) / cell));
@@ -189,11 +191,8 @@ public final class FogGrid {
                 }
             }
         }
-        int ownCol = (int) Math.floor((ox - originX) / cell);
-        int ownRow = (int) Math.floor((oy - originY) / cell);
-        if (cell == BASE_CELL || Math.hypot(originX + (ownCol + 0.5) * cell - ox,
-                originY + (ownRow + 0.5) * cell - oy) <= OWN_CELL) {
-            set(ownCol, ownRow);
+        if (cell == BASE_CELL) {
+            set((int) Math.floor((ox - originX) / cell), (int) Math.floor((oy - originY) / cell));
         }
     }
 

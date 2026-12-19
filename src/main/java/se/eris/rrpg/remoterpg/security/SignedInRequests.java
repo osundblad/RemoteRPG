@@ -4,12 +4,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Component;
 
-import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Map;
+import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.LongSupplier;
 
 /**
  * The requests under way that were let in with a browser's sign-in, by the id of the browser's HTTP session. A request
@@ -31,19 +32,30 @@ public class SignedInRequests {
         private volatile boolean ended;
     }
 
-    /** How long an ended session is remembered: far longer than a request takes from reading its session to here. */
-    static final Duration REMEMBERED = Duration.ofMinutes(1);
+    /**
+     * How long an ended session is remembered: far longer than a request takes from reading its session to here, even
+     * when it waits for database connections on the way (each wait is cut off after 30 seconds).
+     */
+    static final Duration REMEMBERED = Duration.ofMinutes(2);
 
     private final Map<String, Set<Mark>> underWay = new ConcurrentHashMap<>();
-    private final Map<String, Instant> endedAt = new ConcurrentHashMap<>();
-    private final Clock clock;
+    /** When each session ended, in {@code nanoTime}: a clock that only goes forwards, whatever the wall clock does. */
+    private final Map<String, Long> endedAt = new ConcurrentHashMap<>();
+    /** The sessions in {@link #endedAt}, in the order they ended, so that the oldest are forgotten first. */
+    private final Queue<Ended> endedInOrder = new ConcurrentLinkedQueue<>();
+    private final LongSupplier nanoTime;
 
     public SignedInRequests() {
-        this(Clock.systemUTC());
+        this(System::nanoTime);
     }
 
-    SignedInRequests(Clock clock) {
-        this.clock = clock;
+    SignedInRequests(LongSupplier nanoTime) {
+        this.nanoTime = nanoTime;
+    }
+
+    /** Whether a session that ended at {@code at} is still remembered at {@code now}. */
+    private static boolean remembered(long at, long now) {
+        return now - at < REMEMBERED.toNanos();
     }
 
     /** Adds the request, let in with the sign-in of the session {@code sessionId}; {@link #finished} takes it away. */
@@ -55,8 +67,8 @@ public class SignedInRequests {
             return all;
         });
         // After it is under way, so that an end at the same moment is seen here or marks it there
-        Instant ended = endedAt.get(sessionId);
-        if (ended != null && ended.isAfter(clock.instant().minus(REMEMBERED))) {
+        Long ended = endedAt.get(sessionId);
+        if (ended != null && remembered(ended, nanoTime.getAsLong())) {
             mark.ended = true;
         }
         request.setAttribute(ATTRIBUTE, mark);
@@ -73,9 +85,15 @@ public class SignedInRequests {
 
     /** Marks the requests under way of the session, whose sign-in has ended (signed out, or the session ended). */
     public void ended(String sessionId) {
-        Instant now = clock.instant();
-        endedAt.values().removeIf(at -> !at.isAfter(now.minus(REMEMBERED)));
+        long now = nanoTime.getAsLong();
+        for (Ended oldest = endedInOrder.peek(); oldest != null && !remembered(oldest.at(), now);
+             oldest = endedInOrder.peek()) {
+            if (endedInOrder.remove(oldest)) {
+                endedAt.remove(oldest.sessionId(), oldest.at());
+            }
+        }
         endedAt.put(sessionId, now);
+        endedInOrder.add(new Ended(sessionId, now));
         underWay.computeIfPresent(sessionId, (_, marks) -> {
             marks.forEach(mark -> mark.ended = true);
             return marks;
@@ -90,5 +108,14 @@ public class SignedInRequests {
     /** How many sessions have requests under way: for the tests, that nothing stays once they are handled. */
     int sessionsUnderWay() {
         return underWay.size();
+    }
+
+    /** How many ended sessions are remembered: for the tests, that the old ones are forgotten. */
+    int sessionsRemembered() {
+        return endedAt.size();
+    }
+
+    /** A session that ended, and when. */
+    private record Ended(String sessionId, long at) {
     }
 }

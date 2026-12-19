@@ -229,23 +229,44 @@ class FogGridTests {
     }
 
     /**
-     * On a grid of 47 px cells the cell the eye stands in is set without its centre in view only when that centre is
-     * as close to the eye as a point of a base cell can be to its centre, so the cell's centre never lies far behind
-     * the wall the eye is pressed against; on base cells it always is.
+     * On a grid of 47 px cells the cell the eye stands in is set only when its centre is in view, so a set cell's
+     * centre is always a point seen; on base cells it always is (a token sees the square it stands on).
      */
     @Test
-    void theEyesOwnCellIsSetOnACoarseGridOnlyWhenItsCentreIsNearTheEye() {
+    void theEyesOwnCellIsSetOnlyOnBaseCells_onACoarseGridOnlyWhenItsCentreIsInView() {
         FogGrid far = FogGrid.empty(0, 0, 14_000, 14_000);
         far.addPolygon(new double[]{0, 0, 5, 0, 5, 5, 0, 5}, 2, 2, 100);
         FogGrid near = FogGrid.empty(0, 0, 14_000, 14_000);
         near.addPolygon(new double[]{18, 18, 22, 18, 22, 22, 18, 22}, 20, 20, 100);
+        FogGrid inView = FogGrid.empty(0, 0, 14_000, 14_000);
+        inView.addPolygon(new double[]{18, 18, 30, 18, 30, 30, 18, 30}, 20, 20, 100);
         FogGrid base = FogGrid.empty(0, 0, 3500, 3500);
         base.addPolygon(new double[]{0, 0, 1, 0, 1, 1, 0, 1}, 0.5, 0.5, 100);
 
         assertThat(far.cell()).isEqualTo(47);
         assertThat(far.cardinality()).isZero();
-        assertThat(near.at(20, 20)).isTrue();
+        assertThat(near.cardinality()).isZero();
+        assertThat(inView.at(20, 20)).isTrue();
         assertThat(base.at(0.5, 0.5)).isTrue();
+    }
+
+    /**
+     * A PC pressed against a wall on a board of 47 px cells, then the board made smaller (14 px cells): its own cell,
+     * whose centre lies behind the wall, was never set, so nothing behind the wall becomes known.
+     */
+    @Test
+    void aPcPressedAgainstAWallOnACoarseGridRevealsNothingBehindItWhenTheCellsShrink() {
+        FogGrid grid = FogGrid.empty(0, 0, 14_000, 14_000);
+        grid.addPolygon(new double[]{597, 87.5, 1097, 87.5, 1097, 1087.5, 597, 1087.5}, 597.3, 587.5, 500);
+        double[] room = {300, 300, 597, 300, 597, 900, 300, 900};
+        assertThat(grid.at(587.5, 587.5)).isFalse();
+
+        FogGrid moved = grid.movedTo(0, 0, 4400, 4400);
+
+        assertThat(moved.cell()).isEqualTo(FogGrid.BASE_CELL);
+        assertThat(moved.at(581, 581)).isFalse();
+        assertThat(moved.touches(room)).isFalse();
+        assertThat(moved.cardinality()).isPositive();
     }
 
     /** Every point set in {@code moved} was set in {@code grid}, sampled every 2 px over the old board. */
