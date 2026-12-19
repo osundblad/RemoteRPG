@@ -255,7 +255,8 @@ public class Users {
      * with " 2", " 3"... after it.
      */
     private String freeDisplayName(@Nullable String base, boolean superadmin) {
-        String name = base == null ? "" : base.strip();
+        // Cleaned as a name the user gives themselves is (see DisplayNames.clean)
+        String name = VisibleText.cleaned(base);
         if (name.isEmpty() || (!superadmin && DisplayNames.looksLikeAdmin(name))) {
             name = "Player";
         }

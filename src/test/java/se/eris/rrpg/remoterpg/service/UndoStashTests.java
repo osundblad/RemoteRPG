@@ -246,6 +246,8 @@ class UndoStashTests {
                 .hasMessageContaining("undo id is in use");
         assertThatThrownBy(() -> stash.keep(pictureChange, actor, session, map, kept -> kept.strokes.add(strokeOf(10))))
                 .hasMessageContaining("undo id is in use");
+        assertThatThrownBy(() -> stash.entry(pictureChange, session, map, gm))
+                .hasMessageContaining("undo id is in use");
         assertThat(stash.peek(deletion, session, gm).picture).isNull();
         assertThat(stash.peek(pictureChange, session, gm).strokes).isEmpty();
     }

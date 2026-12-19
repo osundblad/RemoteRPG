@@ -77,6 +77,17 @@ class DisplayNameTests {
     }
 
     @Test
+    void aNewUsersNameFromTheProviderIsCleanedAsAnyName() {
+        String name = "Gandalf " + tag();
+
+        assertThat(signIn(name).getDisplayName()).isEqualTo(name);
+        // An invisible mark after it is no other name, and turned text no way past the rule on admins' names
+        assertThat(signIn(name + "\u200E").getDisplayName()).isEqualTo(name + " 2");
+        assertThat(signIn("\u202Enimda " + tag()).getDisplayName()).doesNotContain("\u202E").startsWith("nimda ");
+        assertThat(signIn("\u200B").getDisplayName()).startsWith("Player");
+    }
+
+    @Test
     void aNewUserIsNotCalledLikeAnAdmin_unlessTheyAreASuperadmin() {
         assertThat(signIn("Admin " + tag()).getDisplayName()).startsWith("Player");
 

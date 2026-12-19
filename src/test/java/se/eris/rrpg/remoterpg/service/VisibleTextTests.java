@@ -13,7 +13,8 @@ class VisibleTextTests {
     /** A name of nothing but what shows as nothing is empty. */
     @ParameterizedTest
     @ValueSource(strings = {"\u00A0", "\u2007", "\u202F", "\u200B", "\u2060", "\uFEFF", "\u3164", "\u115F", "\uFFA0",
-            "\u2800", "\u0085", "\u202E", "\u2066\u2069", "\uFE0F", "\uDB40\uDC67", " \u200B \u00A0 ", "\u0001\u007F"})
+            "\u2800", "\u0085", "\u202E", "\u2066\u2069", "\uFE0F", "\uDB40\uDC67", " \u200B \u00A0 ", "\u0001\u007F", "\u034F", "\u17B4\u17B5",
+            "\u180B", "\u2065", "\uFFF0", "\uDB40\uDC80", "\uDB40\uDC41", "\u00AD"})
     void nothingButWhatShowsAsNothingIsEmpty(String name) {
         assertThat(VisibleText.cleaned(name)).isEmpty();
     }
@@ -40,7 +41,16 @@ class VisibleTextTests {
             "a\u000Bb|a b",
             "a\u2028b|a b",
             "\u200B\u00A0 Map \u3164|Map",
-            "..\u200B|.."})
+            "..\u200B|..",
+            "a\u200Bb|ab",
+            "Ol\u00ADle|Olle",
+            "Ol\u2060le|Olle",
+            "Ol\u034Fle|Olle",
+            "Olle\u200D|Olle",
+            "Olle\uFE0F|Olle",
+            "Olle\uDB40\uDC41|Olle",
+            "Olle\uDB40\uDC67\uDB40\uDC7F|Olle",
+            "\u200DOlle|Olle"})
     void whatShowsAsNothingOrTurnsTextAroundGoes(String name, String seen) {
         assertThat(VisibleText.cleaned(name)).isEqualTo(seen);
     }
@@ -53,7 +63,7 @@ class VisibleTextTests {
             "Coder \uD83D\uDC69\u200D\uD83D\uDCBB",
             "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645",
             "Cafe\u0301",
-            "a\u200Bb"})
+            "a\uFE0Eb"})
     void emojiFlagsAndJoinedWordsStayWhole(String name) {
         assertThat(VisibleText.cleaned(name)).isEqualTo(name);
     }

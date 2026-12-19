@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.store;
 
 import org.jspecify.annotations.NonNull;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -22,13 +23,18 @@ public final class StoredJson {
 
     /**
      * The JSON text with NUL left out of every text and every name in it: the text itself when it holds no escape of
-     * NUL (the database keeps no NUL as it is), else the same JSON written again.
+     * NUL (the database keeps no NUL as it is), or when it is no JSON (a table kept as it was uploaded because it
+     * could not be read, which is never read as JSON either), else the same JSON written again.
      */
     public static @NonNull String withoutNul(@NonNull String json) {
         if (!json.contains(NUL_ESCAPE)) {
             return json;
         }
-        return JSON.writeValueAsString(withoutNul(JSON.readTree(json)));
+        try {
+            return JSON.writeValueAsString(withoutNul(JSON.readTree(json)));
+        } catch (JacksonException e) {
+            return json;
+        }
     }
 
     private static JsonNode withoutNul(JsonNode node) {

@@ -244,15 +244,11 @@ public class UndoStash {
 
     /**
      * Keeps what a deletion with {@code undoId} by the actor deleted, for them to put back: {@code add} puts it in the
-     * entry (see {@link #entry}). Nothing is kept without an undo id. A map picture's undo id is refused: a picture
-     * change is undone on its own (see {@link #keepPicture}).
+     * entry (see {@link #entry}). Nothing is kept without an undo id.
      */
     void keep(UUID undoId, ParticipantPrincipal actor, UUID sessionId, UUID mapId, Consumer<Deleted> add) {
         Deleted kept = entry(undoId, sessionId, mapId, actor.participantId());
         if (kept != null) {
-            if (kept.picture != null) {
-                throw Errors.badRequest("That undo id is in use");
-            }
             add.accept(kept);
         }
     }
@@ -292,7 +288,7 @@ public class UndoStash {
     /**
      * Where to keep what a deletion with {@code undoId} deletes: the entry already kept under it (a further deletion
      * of the same undo, by the same participant on the same map), or a new one; null without an undo id, when nothing
-     * is kept. An undo id already used for something else is refused.
+     * is kept. An undo id already used for something else, or for a map picture's change, is refused.
      */
     synchronized @Nullable Deleted entry(@Nullable UUID undoId, UUID sessionId, UUID mapId, UUID actorId) {
         if (undoId == null) {
@@ -300,8 +296,9 @@ public class UndoStash {
         }
         Deleted existing = byUndoId.get(undoId);
         if (existing != null) {
+            // A map picture's change is undone on its own (see keepPicture)
             if (!existing.sessionId.equals(sessionId) || !Objects.equals(existing.mapId, mapId)
-                    || !existing.actorId.equals(actorId)) {
+                    || !existing.actorId.equals(actorId) || existing.picture != null) {
                 throw Errors.badRequest("That undo id is in use");
             }
             existing.at = clock.instant();

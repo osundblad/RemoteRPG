@@ -965,6 +965,48 @@ class GeneratorTests {
         assertThat(String.join("", result.errors()) + String.join("", result.toFix())).doesNotContain("\u0000");
     }
 
+    /** A ZIP's files are passed over as their names without NUL say: a Mac's extra files and hidden files. */
+    @Test
+    void aZipsFilesNamedWithNulArePassedOverAsTheirNamesWithoutItSay() throws Exception {
+        ByteArrayOutputStream zip = new ByteArrayOutputStream();
+        try (ZipOutputStream out = new ZipOutputStream(zip)) {
+            for (String name : List.of("__MACOSX\u0000/gems.json", "\u0000.hidden.json", "gems.json")) {
+                out.putNextEntry(new ZipEntry(name));
+                out.write("{\"table\": {\"name\": \"gems\", \"entries\": [{\"result\": \"ruby\"}]}}"
+                        .getBytes(StandardCharsets.UTF_8));
+                out.closeEntry();
+            }
+        }
+        GeneratorProjectDto p = project("Nul passed over", false);
+
+        GeneratorUploadResult result = generator.upload(aliceGm, alice, p.id(), Map.of("nul.zip", zip.toByteArray()),
+                false);
+
+        assertThat(result.added()).containsExactly("gems");
+        assertThat(result.errors()).isEmpty();
+        assertThat(result.toFix()).isEmpty();
+    }
+
+    /**
+     * A table kept to be fixed, as it was uploaded, downloads as it is when it is no JSON, though it holds the text of
+     * the escape of NUL.
+     */
+    @Test
+    void aTableToFixHoldingTheTextOfTheEscapeOfNulDownloadsAsItIs() throws Exception {
+        GeneratorProjectDto p = project("To fix with nul", false);
+        String broken = "{ // ru" + (char) 92 + "u0000by\n table: {name: 'gems', entries: [{result: 'ruby'}, }";
+        generator.upload(aliceGm, alice, p.id(), files("gems.json5", broken), false);
+
+        ByteArrayOutputStream zip = new ByteArrayOutputStream();
+        generator.download(aliceGm, alice, p.id(), zip);
+
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip.toByteArray()))) {
+            ZipEntry entry = in.getNextEntry();
+            assertThat(entry).isNotNull();
+            assertThat(new String(in.readAllBytes(), StandardCharsets.UTF_8)).isEqualTo(broken);
+        }
+    }
+
     @Test
     void aZipIsReadUpToTwoThousandFiles() throws Exception {
         ByteArrayOutputStream zip = new ByteArrayOutputStream();
