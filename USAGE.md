@@ -1246,8 +1246,9 @@ color the GM picked for it:
 doors) are drawn: **thin** (5 pixels, for dungeons with solid rock behind the walls), **medium** and **thick**.
 Picking one picks the wall tool too, as a color does. A wall is drawn centred on its line, whatever its thickness, and only the line
 counts for what the PCs see: a thick wall looks heavier, it does not block more. Medium walls are 18 pixels and thick
-ones 30 until the GM sets them under **Medium wall thickness** and **Thick wall thickness** on the **Draw** tab of the
-settings page (6 to 80 pixels each), for the whole campaign; walls already drawn follow. Walls drawn before walls had a
+ones 30 until the GM sets them under **Medium wall thickness** and **Thick wall thickness** in **Walls and doors** on
+the **Campaign** page (6 to 80 pixels each), for the whole campaign; walls already drawn follow. **Door thickness**
+there sets how thick doors are drawn. Walls drawn before walls had a
 thickness, and walls from map files and dd2vtt imports, are thin, as walls always were. The campaign archive keeps both.
 
 **Select walls**: the first tool in **Walls** selects walls already drawn, to change them: click a wall, door or window
@@ -1355,7 +1356,8 @@ objects; Draw while they may draw and the campaign has it, and Sheet while the c
 
 **The tools a new campaign starts with** are those of the GM who creates it: the first time, Draw only. Choose yours
 under **Tools on the board** in the create form on the front page, or on the **New campaigns** tab of the Settings
-page (with **All tools** to tick every one). A signed-in user's are saved with their account, so they follow them to
+page, which opens from the home page too (with **All tools** to tick every one). Changing them leaves the campaigns
+made already as they are. A signed-in user's are saved with their account, so they follow them to
 every device; a guest's are saved in the browser. A guest who signs in to an account that has none of its own brings
 the browser's along, once. Each campaign keeps its own set after it is made: changing your own changes no campaign,
 and a co-GM ticking **Also in my new campaigns** changes only their own. Campaigns made before tools on the board
@@ -1404,7 +1406,14 @@ player's rights, and **Back to GM** in the top bar returns.
 
 To sign in, press **Sign in** beside **Help** at the top right of the home page and pick Google, Discord or Telegram
 (whichever the server offers). Players sign in too, to find their games under **Your games** on every device;
-running games of your own waits for an admin's approval. Once signed in, that button shows your name.
+running games of your own waits for an admin's approval. Once signed in, that button shows your name and opens a menu
+(arrow keys move in it, Escape closes it): **Settings**, **Change your name...**, **Your calendar address...**,
+**Also sign in with** another way the server offers, **Sign out** and **Delete account...**.
+
+**Settings from the home page:** **Settings** in that menu, or beside **Help** when you are not signed in, opens your own
+preferences before you are in any game, back to the home page. There it shows every tab to whoever may run games
+of their own, opening on **New campaigns** (the [tools on the board](#tools-on-the-board-gm) your new campaigns start
+with), and the players' tabs to everyone else; nothing of a campaign shows there, whatever game the tab was in last.
 
 **Which version runs:** once an admin has approved your account, the menu with your name at the top right of the home
 page ends with the server's version, e.g. *Version 2026-12-15 · c570d8df*: the day it was built (UTC) and the commit it
@@ -1413,7 +1422,7 @@ files and its source are public, so anyone can work out roughly which version a 
 safe is keeping it up to date. Whoever runs the server finds it in the server's log, at startup.
 
 **Deleting your account:** **Delete account...** in the menu with your name at the top right of the home page,
-beside **Sign out**, first says what goes with it:
+under **Sign out**, first says what goes with it:
 the campaigns you own (deleted with everything in them, so give a campaign to another GM with **Make owner** first if
 the group should play on), your place in the other campaigns (your characters stay, with their GMs), and your random
 table projects. Type your display name to confirm. Every browser signed in to the account is signed out. Signing in
@@ -1473,8 +1482,8 @@ Google Calendar may still show the old time. In Apple Calendar, set the calendar
 The address is personal. It shows your games' names, times and the GMs' notes (no players' names), and anyone with it
 can read them, so don't post it: the other players get their own. **Make a new address...**, in the address dialog,
 stops the old one at once in every calendar using it; add the new one afterwards. You can make five addresses a day,
-the first one included. Signed in, you also find it under **Your calendar address** in the menu with your name at the
-top right of the home page.
+the first one included. Signed in, you also find it under **Your calendar address...** in the menu with your name at
+the top right of the home page.
 
 ### Player view (GM)
 
@@ -1926,7 +1935,8 @@ the GM knew of a fight; the GM sees all of it, the hidden rolls in grey.
 ## Campaign settings (GM)
 
 The **Campaign** page (**Campaign** in the top bar) has what is set up for the whole campaign: its name and picture, its
-Discord channel, its [tools on the board](#tools-on-the-board-gm), the safety card, its files, its **Game System** (under **Character** the attributes, derived values, skills and stats,
+Discord channel, its [tools on the board](#tools-on-the-board-gm), how thick walls and doors are drawn (**Walls and
+doors**, while the campaign has Walls), the safety card, its files, its **Game System** (under **Character** the attributes, derived values, skills and stats,
 then distances, gear, hit points, initiative, the sheet layout, PC/NPC states and tests: what the Game System file
 carries), and its creatures and table projects. Each user's own preferences are on the Settings page.
 

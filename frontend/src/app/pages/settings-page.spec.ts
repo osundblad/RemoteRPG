@@ -7,6 +7,7 @@ import { BoardStore } from '../core/board.store';
 import { SessionInfo, SessionSettings } from '../core/models';
 import { DEFAULT_PALETTES, SettingsService } from '../core/settings.service';
 import { pickColor } from '../../testing/dom-helpers';
+import { AuthService } from '../core/auth.service';
 import { SettingsPage } from './settings-page';
 
 const rules: SessionSettings = {
@@ -23,20 +24,48 @@ describe('SettingsPage', () => {
     sessionStorage.clear();
   });
 
-  function create(isGm: boolean) {
+  /**
+   * Sets up the page's world: in a campaign (as its GM or a player) or in none, and whether the user may run games of
+   * their own (outside a campaign that decides the GM's tabs).
+   */
+  function configure(isGm: boolean, inCampaign = true, canHost = true) {
     const updateSettings = vi.fn();
-    const navigate = vi.fn(async () => true);
     TestBed.configureTestingModule({
       providers: [
         ...provideBoardStore({
           isGm: signal(isGm),
           board: signal({ settings: rules, sessionName: 'Dragons' }),
-          me: signal(null),
+          me: signal(inCampaign ? ({ sessionId: 's' } as SessionInfo) : null),
           updateSettings,
         }),
         provideRouter([], withHashLocation()),
+        ...(canHost ? [] : [{ provide: AuthService, useValue: { canHost: signal(false) } }]),
       ],
     });
+    return updateSettings;
+  }
+
+  function create(isGm: boolean, inCampaign = true) {
+    return mount(configure(isGm, inCampaign));
+  }
+
+  /** Settings as the home page's account menu opens it, with the tab's store in a campaign or not. */
+  async function createFromHome(options: {
+    inCampaign?: boolean;
+    isGm?: boolean;
+    canHost?: boolean;
+  }) {
+    const updateSettings = configure(
+      options.isGm ?? false,
+      options.inCampaign ?? false,
+      options.canHost ?? true,
+    );
+    await TestBed.inject(Router).navigateByUrl('/?from=home');
+    return mount(updateSettings);
+  }
+
+  function mount(updateSettings: ReturnType<typeof vi.fn>) {
+    const navigate = vi.fn(async () => true);
     vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(navigate);
     const fixture = TestBed.createComponent(SettingsPage);
     fixture.detectChanges();
@@ -66,10 +95,7 @@ describe('SettingsPage', () => {
     );
   const headings = (root: HTMLElement) =>
     [...root.querySelectorAll('h2')].map((h) => h.textContent?.trim());
-  const doorInput = (root: HTMLElement) =>
-    [...root.querySelectorAll('label')]
-      .find((l) => l.textContent?.includes('Door thickness'))
-      ?.querySelector('input[type=range]') as HTMLInputElement | undefined;
+  const backLink = (root: HTMLElement) => root.querySelector('a.back');
 
   const tabLabels = (root: HTMLElement) =>
     [...root.querySelectorAll('[role=tab]')].map((t) => t.textContent?.trim());
@@ -345,14 +371,14 @@ describe('SettingsPage', () => {
     expect(key.textContent?.trim()).toBe('Page Down');
   });
 
-  it('puts the draw palette, pencil width, eraser colors, wall palette and door thickness on the draw tab', () => {
+  it('puts the draw palette, pencil width, eraser colors and wall palette on the draw tab, no campaign settings', () => {
     const { root, open } = create(true);
     open('Draw');
     expect(headings(root)).toEqual(['Draw palette', 'Eraser colors', 'Wall palette']);
     expect(root.querySelector('input[type=number]')?.closest('label')?.textContent).toContain(
       'Maximum pencil width',
     );
-    expect(doorInput(root)).toBeDefined();
+    expect(root.querySelector('input[type=range]')).toBeNull(); // door and wall thickness: the Campaign page's
     expect(rows(root)).toEqual([]);
   });
 
@@ -363,7 +389,6 @@ describe('SettingsPage', () => {
     expect(root.querySelector('[aria-label="What would be erased"]')).not.toBeNull();
     expect(root.querySelector('[aria-label="Wall parts a drag would erase"]')).toBeNull();
     expect(root.querySelector('input[type=number]')).not.toBeNull();
-    expect(doorInput(root)).toBeUndefined();
   });
 
   it('saves palette colors and the maximum pencil width', () => {
@@ -435,39 +460,8 @@ describe('SettingsPage', () => {
     expect(settings.gridPaletteColors()[0]).toBe('#654321');
   });
 
-  it('lets the GM set the door thickness for the campaign, sending only it', () => {
-    const { root, open, updateSettings } = create(true);
-    open('Draw');
-    const thickness = doorInput(root)!;
-    expect(thickness.value).toBe('16');
-    thickness.value = '28';
-    thickness.dispatchEvent(new Event('input'));
-    expect(updateSettings).toHaveBeenCalledWith({ doorThickness: 28 });
-  });
-
-  it('lets the GM set how thick medium and thick walls are, 18 and 30 at first, sending only that', () => {
-    const { root, open, updateSettings } = create(true);
-    open('Draw');
-    const slider = (label: string) =>
-      [...root.querySelectorAll('label')]
-        .find((l) => l.textContent?.includes(label))!
-        .querySelector('input[type=range]') as HTMLInputElement;
-    expect(slider('Medium wall thickness').value).toBe('18');
-    expect(slider('Thick wall thickness').value).toBe('30');
-    expect(slider('Thick wall thickness').min).toBe('6');
-    expect(slider('Thick wall thickness').max).toBe('80');
-
-    slider('Medium wall thickness').value = '24';
-    slider('Medium wall thickness').dispatchEvent(new Event('input'));
-    slider('Thick wall thickness').value = '44';
-    slider('Thick wall thickness').dispatchEvent(new Event('input'));
-
-    expect(updateSettings).toHaveBeenCalledWith({ mediumWallThickness: 24 });
-    expect(updateSettings).toHaveBeenCalledWith({ thickWallThickness: 44 });
-  });
-
   it('links back to the board of the campaign the tab is in', () => {
-    const { fixture, root } = create(false);
+    const { fixture, root } = create(false, false);
     (TestBed.inject(BoardStore).me as WritableSignal<SessionInfo | null>).set({
       sessionId: 's',
     } as SessionInfo);
@@ -475,5 +469,69 @@ describe('SettingsPage', () => {
     expect(root.querySelector('a[aria-label="Back to board"]')?.getAttribute('href')).toBe(
       '#/board',
     );
+  });
+
+  describe('opened from the home page', () => {
+    it('is for no campaign: back home, nothing of the campaign the tab was last in', async () => {
+      const { root, tabs } = await fromHomeView({ inCampaign: true, isGm: true });
+      expect(backLink(root)?.getAttribute('href')).toBe('#/');
+      expect(backLink(root)?.getAttribute('aria-label')).toBe('Back to the home page');
+      expect(root.querySelector('.campaign-link')).toBeNull();
+      expect(tabs).toContain('New campaigns');
+    });
+
+    it('opens on New campaigns, with every tab, for someone who may run a game, a player in the last campaign too', async () => {
+      const { root, tab, open, tabs } = await fromHomeView({ inCampaign: true, isGm: false });
+      expect(tabs).toEqual([
+        'Keyboard shortcuts',
+        'Draw',
+        'Maps',
+        'Tokens',
+        'New campaigns',
+        'Misc',
+      ]);
+      expect(tab('New campaigns').getAttribute('aria-selected')).toBe('true');
+      expect(root.querySelector('app-new-campaign-tools')).not.toBeNull();
+      open('Keyboard shortcuts');
+      expect(rows(root)).toContain('Wall tools (the one used last)');
+      expect(rows(root)).toContain('Show GM view');
+      open('Draw');
+      expect(headings(root)).toEqual(['Draw palette', 'Eraser colors', 'Wall palette']);
+    });
+
+    it("shows someone who may not run games only a player's tabs, opening on the shortcuts", async () => {
+      const { root, tab, open, tabs } = await fromHomeView({ canHost: false });
+      expect(tabs).toEqual(['Keyboard shortcuts', 'Draw', 'Tokens', 'Misc']);
+      expect(tab('Keyboard shortcuts').getAttribute('aria-selected')).toBe('true');
+      expect(rows(root)).not.toContain('Wall tools (the one used last)');
+      expect(rows(root)).toContain('Show GM view');
+      open('Draw');
+      expect(headings(root)).toEqual(['Draw palette', 'Eraser colors']);
+    });
+
+    it('follows the address when only its query changes, the page staying', async () => {
+      const { fixture, root } = create(true);
+      expect(root.querySelector('.campaign-link')).not.toBeNull();
+      await TestBed.inject(Router).navigateByUrl('/?from=home');
+      fixture.detectChanges();
+      expect(root.querySelector('.campaign-link')).toBeNull();
+      expect(backLink(root)?.getAttribute('href')).toBe('#/');
+    });
+
+    async function fromHomeView(options: {
+      inCampaign?: boolean;
+      isGm?: boolean;
+      canHost?: boolean;
+    }) {
+      const view = await createFromHome(options);
+      return { ...view, tabs: tabLabels(view.root) };
+    }
+  });
+
+  it('opens with no campaign too (a reload whose campaign is gone), going back home', () => {
+    const { root } = create(true, false);
+    expect(backLink(root)?.getAttribute('href')).toBe('#/');
+    expect(root.querySelector('.campaign-link')).toBeNull();
+    expect(tabLabels(root)).toContain('Maps'); // may run games of their own
   });
 });

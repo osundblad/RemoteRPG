@@ -33,10 +33,10 @@ import { readString, remove, write } from '../core/storage';
 import { setTabParticipant, tabParticipant } from '../core/tab-login';
 import { LEAVE_FOR, TELEGRAM_NONCE_KEY } from '../core/telegram-sign-in';
 import { DeleteAccountDialog } from '../ui/delete-account-dialog';
-import { InlineEdit } from '../ui/inline-edit';
 import { valueOf } from '../ui/dom-events';
 import { Icon } from '../ui/icon';
 import { AccountMenu } from './home/account-menu';
+import { ChangeNameDialog } from './home/change-name-dialog';
 import { CreateFromFile } from './home/create-from-file';
 import { HomeFooter } from './home/home-footer';
 import { TeaLink } from './home/tea-link';
@@ -68,7 +68,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     NewCampaignTools,
     NgTemplateOutlet,
     RouterLink,
-    InlineEdit,
+    ChangeNameDialog,
     DeleteAccountDialog,
     Icon,
     AccountMenu,
@@ -88,12 +88,17 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         <nav class="corner" aria-label="Help, account and support">
           <app-tea-link />
           <a class="help-link" routerLink="/help"><app-icon name="help" [size]="20" />Help</a>
+          @if (!signedInName()) {
+            <!-- Signed in, Settings is in the account menu; without an account it is beside Help. -->
+            <a class="help-link" routerLink="/settings" [queryParams]="settingsParams"
+              ><app-icon name="settings" [size]="20" />Settings</a
+            >
+          }
           @if (signedInName(); as name) {
-            <app-account-menu [label]="name">
-              <ng-container *ngTemplateOutlet="signedIn" />
-              <ng-container *ngTemplateOutlet="addSignIn" />
+            <app-account-menu [label]="name" [menu]="true">
+              <ng-container *ngTemplateOutlet="accountItems" />
               @if (versionLine(); as version) {
-                <p class="version" [title]="version.title">{{ version.text }}</p>
+                <p class="version" role="none" [title]="version.title">{{ version.text }}</p>
               }
             </app-account-menu>
           } @else if (auth.status()?.loginRequired) {
@@ -319,6 +324,16 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       <app-home-footer />
     </main>
 
+    @if (editingName()) {
+      <app-change-name-dialog
+        [value]="signedInName() ?? ''"
+        [busy]="busy()"
+        [error]="nameError()"
+        (save)="saveName($event)"
+        (cancelled)="editName(false)"
+      />
+    }
+
     @if (calendarOpen()) {
       <app-calendar-address-dialog (closed)="calendarOpen.set(false)" />
     }
@@ -334,57 +349,64 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     }
 
     <!-- Who is signed in, by the name they are shown by, which they can change. Its form is never inside another. -->
-    <ng-template #signedIn>
-      <app-inline-edit
-        class="signed-in"
-        name="displayName"
-        [maxLength]="50"
-        label="Your name"
-        triggerLabel="Change your name"
-        [value]="signedInName() ?? ''"
-        [busy]="busy()"
-        [error]="nameError()"
-        [editing]="editingName()"
-        (editingChange)="editName($event)"
-        (save)="saveName($event)"
-        >Signed in as <strong>{{ signedInName() }}</strong></app-inline-edit
+    <!-- The signed-in account's menu: its items, then the version under them (see AccountMenu). -->
+    <ng-template #accountItems>
+      <button
+        type="button"
+        role="menuitem"
+        title="Settings: your own preferences (shortcuts, palettes, the tools your new campaigns start with)"
+        (click)="openSettings()"
       >
-      <p class="hint calendar-address">
-        <button type="button" class="link" (click)="calendarOpen.set(true)">
-          Your calendar address
-        </button>
-        puts all your games' sessions in your calendar, kept up to date.
-      </p>
-      <p class="hint sign-out">
-        <button type="button" class="link" [disabled]="busy()" (click)="signOut()">Sign out</button>
-        on this browser, and of its campaigns.
-        <button
-          type="button"
-          class="link delete-account"
-          [disabled]="busy()"
-          (click)="openAccountDeletion()"
+        <app-icon name="settings" [size]="16" /> Settings
+      </button>
+      <button type="button" role="menuitem" (click)="editName(true)">
+        <app-icon name="edit" [size]="16" /> Change your name...
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        class="calendar-address"
+        title="Puts all your games' sessions in your calendar, kept up to date"
+        (click)="calendarOpen.set(true)"
+      >
+        <app-icon name="clock" [size]="16" /> Your calendar address...
+      </button>
+      <!-- Signed in already: signing in another way from here makes it another way in to the same account. -->
+      @for (option of otherSignInOptions(); track option.provider) {
+        <a
+          role="menuitem"
+          [href]="option.href"
+          [title]="'Sign in with ' + option.label + ' too, to use it next time'"
+          (click)="signIn($event, option, true)"
+          ><app-icon name="plus" [size]="16" /> Also sign in with {{ option.label }}</a
         >
-          Delete account...
-        </button>
-      </p>
-    </ng-template>
-
-    <!-- Signed in already: signing in another way from here makes it another way in to the same account. -->
-    <ng-template #addSignIn>
-      @if (otherSignInOptions().length) {
-        <p class="hint">
-          Also sign in with
-          @for (option of otherSignInOptions(); track option.provider; let last = $last) {
-            <a [href]="option.href" (click)="signIn($event, option, true)">{{ option.label }}</a>{{
-              last ? '' : ' or '
-            }}
-          }
-          to use it next time.
-        </p>
       }
-      <ng-container *ngTemplateOutlet="devSignIn" />
+      @if (offerDevSignIn()) {
+        <a role="menuitem" [href]="devSignInUrl" title="Switch made-up user"
+          ><app-icon name="guest" [size]="16" /> Development sign-in</a
+        >
+      }
+      <div role="separator"></div>
+      <button
+        type="button"
+        role="menuitem"
+        class="sign-out"
+        title="Sign out on this browser, and of its campaigns"
+        [disabled]="busy()"
+        (click)="signOut()"
+      >
+        <app-icon name="leave" [size]="16" /> Sign out
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        class="delete-account"
+        [disabled]="busy()"
+        (click)="openAccountDeletion()"
+      >
+        <app-icon name="trash" [size]="16" /> Delete account...
+      </button>
     </ng-template>
-
     <!-- Development builds only: the made-up users of the dev-sign-in profile (see README). -->
     <ng-template #devSignIn>
       @if (offerDevSignIn()) {
@@ -448,21 +470,10 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     .site-notice {
       white-space: pre-line;
     }
-    /* As wide as the menu, its field taking the room; a hint while it only shows the name. */
-    .signed-in {
-      display: block;
-    }
-    .signed-in:not(.editing) {
-      color: var(--muted);
-      font-size: var(--text-sm);
-    }
-    .sign-out {
-      margin: 0;
-    }
     /* Last in the menu, under a rule: looked for when reporting a problem, so out of the way the rest of the time. */
     .version {
-      margin: 0;
-      padding-top: var(--space-md);
+      margin: var(--space-xs) 0 0;
+      padding: var(--space-sm) var(--space-md) var(--space-xs);
       border-top: 1px solid var(--border);
       color: var(--muted);
       font-size: var(--text-xs);
@@ -940,7 +951,15 @@ export class HomePage implements OnInit {
 
   /** The name the signed-in user is shown by; they are not asked for a name. Null for a guest. */
   protected readonly signedInName = this.auth.displayName;
-  /** Whether the signed-in user is changing their name. */
+  /** Settings opened from here: as for no campaign, whatever this tab was last in (see the settings route). */
+  protected readonly settingsParams = { from: 'home' };
+
+  /** Opens Settings, from the account menu. */
+  protected openSettings(): void {
+    void this.router.navigate(['/settings'], { queryParams: this.settingsParams });
+  }
+
+  /** Whether the signed-in user is changing their name, in its dialog. */
   protected readonly editingName = signal(false);
   /** Why the last new name was refused, shown under the name being typed. */
   protected readonly nameError = signal<string | null>(null);

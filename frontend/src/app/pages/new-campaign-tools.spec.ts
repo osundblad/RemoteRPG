@@ -36,6 +36,8 @@ describe('NewCampaignTools', () => {
   }
 
   it('reads the defaults, ticks them, and says where they are saved', () => {
+    expect(setup([]).root.querySelector('.keeps')).toBeNull(); // the heading's words say it on Settings
+    TestBed.resetTestingModule();
     const { root, box, defaults } = setup(['DRAW', 'SHEET']);
     expect(defaults.load).toHaveBeenCalled();
     expect(root.querySelector('h2')?.textContent).toBe('Tools on the board in new campaigns');
@@ -82,6 +84,10 @@ describe('NewCampaignTools', () => {
     expect(root.querySelector('h2')).toBeNull();
     expect(root.querySelector('label .hint')).toBeNull();
     expect(root.querySelector('details .saved')).not.toBeNull();
+    // Changing them leaves the games made already as they are.
+    expect(root.querySelector('details .keeps')?.textContent).toBe(
+      'Each game keeps its own; change it on its Campaign page.',
+    );
     click(box('All tools'));
     click(box('All tools'));
     fixture.detectChanges();

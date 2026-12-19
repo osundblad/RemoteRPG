@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { Icon } from '../ui/icon';
 import { CampaignToolsEditor } from './campaign-tools-editor';
+import { CampaignWallsEditor } from './campaign-walls-editor';
 import { ToolSwitch } from '../core/tool-switch';
 import { isArray, readJson, writeJson } from '../core/storage';
 import { InfoTip } from '../ui/info-tip';
@@ -128,6 +129,7 @@ function storeOpen(open: readonly Fold[]): void {
     CampaignResourcesEditor,
     CampaignSafetyEditor,
     CampaignToolsEditor,
+    CampaignWallsEditor,
     Icon,
   ],
   template: `
@@ -170,6 +172,12 @@ function storeOpen(open: readonly Fold[]): void {
           <h2 id="tools-heading">Tools on the board</h2>
           <app-campaign-tools-editor />
         </section>
+        @if (toolSwitch.has('WALLS')) {
+          <section class="walls" aria-labelledby="walls-heading">
+            <h2 id="walls-heading">Walls and doors</h2>
+            <app-campaign-walls-editor />
+          </section>
+        }
         <section class="at-table" aria-labelledby="at-table-heading">
           <h2 id="at-table-heading">At the table</h2>
           <app-campaign-safety-editor />

@@ -256,11 +256,24 @@ test('a new campaign starts with Draw alone, and the GM turns on more tools with
   await page.keyboard.press('Escape');
   await expect(left.getByRole('button', { name: 'Walls section' })).toBeVisible();
 
-  // The browser keeps Walls for this guest's next campaign.
-  await page.goto('/');
+  // The browser keeps Walls for this guest's next campaign. (Left first: the home page takes a tab in a game back.)
+  await page.locator('app-board-header button.who').click();
+  await page.getByRole('menuitem', { name: 'Leave' }).click();
+  await expect(page.getByRole('heading', { name: 'Join a game' })).toBeVisible();
   await expect(page.locator('form.create app-new-campaign-tools summary')).toContainText(
     'Tools on the board: Draw and Walls',
   );
+
+  // Settings, beside Help without an account, opens on them, for no campaign.
+  await page.locator('nav.corner').getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('tab', { name: 'New campaigns' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByRole('checkbox', { name: /^Walls/ })).toBeChecked();
+  await expect(page.getByText('What is set up for the whole campaign')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Back to the home page' }).click();
+  await expect(page.getByRole('heading', { name: 'Join a game' })).toBeVisible();
 });
 
 test('GM and player share a board and the player moves their own token', async ({ browser }) => {

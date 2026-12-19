@@ -3,12 +3,20 @@ import { provideBoardStore } from '../testing/board-store';
 import {
   ActivatedRouteSnapshot,
   CanActivateFn,
+  convertToParamMap,
   Router,
   RouterStateSnapshot,
 } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { requireAdmin, requireGm, requireGmOrAdmin, requireSignedIn, routes } from './app.routes';
+import {
+  requireAdmin,
+  requireGm,
+  requireGmOrAdmin,
+  requireSignedIn,
+  routes,
+  settingsGuard,
+} from './app.routes';
 import { unsavedChangesGuard } from './ui/unsaved-drafts';
 import { provideApi } from '../testing/api';
 
@@ -165,6 +173,36 @@ describe('route guards together', () => {
     expect(await run(requireSignedIn)).toBe(true);
 
     expect(authStatus).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('settings route guard', () => {
+  async function open(query: Record<string, string>, restored: boolean) {
+    const restore = vi.fn(async () => restored);
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [...provideBoardStore({ restore })] });
+    const route = { queryParamMap: convertToParamMap(query) } as ActivatedRouteSnapshot;
+    const allowed = await TestBed.runInInjectionContext(() =>
+      settingsGuard(route, {} as RouterStateSnapshot),
+    );
+    return { allowed, restore };
+  }
+
+  it('guards the settings page', () => {
+    expect(routes.find((r) => r.path === 'settings')?.canActivate).toEqual([settingsGuard]);
+  });
+
+  it("restores the tab's campaign, and opens without one too", async () => {
+    expect(await open({}, true)).toEqual({ allowed: true, restore: expect.any(Function) });
+    const none = await open({}, false);
+    expect(none.allowed).toBe(true);
+    expect(none.restore).toHaveBeenCalledOnce();
+  });
+
+  it('opened from the home page, leaves the campaign the tab was in alone', async () => {
+    const fromHome = await open({ from: 'home' }, true);
+    expect(fromHome.allowed).toBe(true);
+    expect(fromHome.restore).not.toHaveBeenCalled();
   });
 });
 
