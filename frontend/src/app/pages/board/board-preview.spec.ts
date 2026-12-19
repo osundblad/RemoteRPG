@@ -7,7 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../../testing/api';
 
 import { Fog, Glow, MapState, Token } from '../../core/models';
-import { BoardPreview, PREVIEW_PC_ID } from './board-preview';
+import { hexAt, hexCentre } from '../../core/hexes';
+import { Rect } from '../../board/placement-areas';
+import { BoardPreview, PREVIEW_PC_ID, previewStart } from './board-preview';
+import { BoardView } from './board-view';
 
 const S = 70;
 
@@ -41,6 +44,8 @@ describe('BoardPreview', () => {
       activeMap: signal<MapState | null>(map()),
       me: signal({ sessionId: 's1', participantId: 'gm' }),
     };
+    // The GM sees the whole board unless a test says otherwise.
+    const viewRect = signal<Rect | null>({ x: 0, y: 0, width: 30 * S, height: 20 * S });
     const previewMap = vi.fn((): Observable<MapState> =>
       of({
         ...map([token('pip', 35, 35), token('dragon', 1800, 1200)]),
@@ -49,14 +54,19 @@ describe('BoardPreview', () => {
       }),
     );
     TestBed.configureTestingModule({
-      providers: [BoardPreview, ...provideBoardStore(store), ...provideApi({ previewMap })],
+      providers: [
+        BoardPreview,
+        ...provideBoardStore(store),
+        ...provideApi({ previewMap }),
+        { provide: BoardView, useValue: { viewRect: () => viewRect() } },
+      ],
     });
     const preview = TestBed.inject(BoardPreview);
     const settle = async () => {
       TestBed.tick();
       await vi.advanceTimersByTimeAsync(200);
     };
-    return { preview, store, previewMap, settle };
+    return { preview, store, previewMap, settle, viewRect };
   }
 
   it('does nothing outside the player view', async () => {
@@ -142,5 +152,105 @@ describe('BoardPreview', () => {
     store.viewAsPlayers.set(true);
     await settle();
     expect(preview.shownMap()?.floors?.map((f) => f.id)).toEqual(['low', 'middle', 'high']);
+  });
+
+  it('starts on the square in the middle of the view when the PC area is out of view', async () => {
+    const { preview, store, settle, viewRect } = setup();
+    viewRect.set({ x: 15 * S, y: 10 * S, width: 11 * S, height: 7 * S });
+    store.viewAsPlayers.set(true);
+    await settle();
+    expect(preview.token()).toMatchObject({ x: 20.5 * S, y: 13.5 * S });
+  });
+
+  it('starts on each map shown where the GM looks at that moment', async () => {
+    const { preview, store, settle, viewRect } = setup();
+    store.viewAsPlayers.set(true);
+    await settle();
+    expect(preview.token()).toMatchObject({ x: 105, y: 35 });
+
+    viewRect.set({ x: 20 * S, y: 0, width: 9 * S, height: 9 * S });
+    store.activeMap.set({ ...map(), id: 'm2' });
+    await settle();
+    expect(preview.token()).toMatchObject({ x: 24.5 * S, y: 4.5 * S });
+  });
+});
+
+describe('previewStart', () => {
+  const board = (extra: Partial<MapState> = {}, tokens: Token[] = []): MapState =>
+    ({ ...map(tokens), ...extra }) as MapState;
+  const rect = (x: number, y: number, width: number, height: number): Rect => ({
+    x,
+    y,
+    width,
+    height,
+  });
+
+  it('keeps the free square of the PC area where a new PC would go while it is wholly in view', () => {
+    expect(previewStart(board({}, [token('pip', 35, 35)]), rect(0, 0, 10 * S, 5 * S))).toEqual({
+      x: 105,
+      y: 35,
+    });
+  });
+
+  it('keeps the PC area before the board is drawn', () => {
+    expect(previewStart(board(), null)).toEqual({ x: 35, y: 35 });
+  });
+
+  it('goes to the middle of the view when the PC area square is only partly in view', () => {
+    expect(previewStart(board(), rect(S / 2, 0, 8 * S, 5 * S))).toEqual({ x: 4.5 * S, y: 2.5 * S });
+  });
+
+  it('takes the free square nearest the middle of the view when a token stands there', () => {
+    const view = rect(10 * S, 10 * S, 7 * S, 7 * S);
+    expect(previewStart(board({}, [token('ogre', 13.5 * S, 13.5 * S)]), view)).toEqual({
+      x: 13.5 * S,
+      y: 12.5 * S,
+    });
+  });
+
+  it('keeps clear of the squares a large token covers', () => {
+    const ogre = { ...token('ogre', 13 * S, 13 * S), size: 2 } as Token;
+    // The ogre covers the four squares from (12, 12) to (14, 14), the view's middle among them.
+    const spot = previewStart(board({}, [ogre]), rect(10 * S, 10 * S, 7 * S, 7 * S));
+    const onOgre = spot.x > 12 * S && spot.x < 14 * S && spot.y > 12 * S && spot.y < 14 * S;
+    expect(onOgre).toBe(false);
+    expect(spot).toEqual({ x: 14.5 * S, y: 13.5 * S });
+  });
+
+  it('stays on the board when the view reaches past its edge', () => {
+    expect(previewStart(board(), rect(25 * S, 15 * S, 20 * S, 20 * S))).toEqual({
+      x: 29.5 * S,
+      y: 19.5 * S,
+    });
+  });
+
+  it('honours a board that does not start at the origin', () => {
+    const shifted = board({ originX: -10 * S, originY: -5 * S });
+    expect(previewStart(shifted, rect(0, 0, 5 * S, 5 * S))).toEqual({ x: 2.5 * S, y: 2.5 * S });
+  });
+
+  it.each(['HEX_POINTY', 'HEX_FLAT'] as const)(
+    'starts on the middle of a hex on %s maps, in the PC area or the view',
+    (gridShape) => {
+      const hexes = board({ gridShape });
+      const inArea = previewStart(hexes, null);
+      expect(inArea).toEqual(hexCentre(gridShape, hexAt(gridShape, inArea.x, inArea.y)));
+
+      const inView = previewStart(hexes, rect(15 * S, 10 * S, 10 * S, 6 * S));
+      const middle = hexCentre(gridShape, hexAt(gridShape, 20 * S, 13 * S));
+      expect(inView.x).toBeCloseTo(middle.x);
+      expect(inView.y).toBeCloseTo(middle.y);
+    },
+  );
+
+  it('skips a hex a token stands on', () => {
+    const gridShape = 'HEX_POINTY';
+    const middle = hexCentre(gridShape, hexAt(gridShape, 20 * S, 13 * S));
+    const spot = previewStart(
+      board({ gridShape }, [token('ogre', middle.x, middle.y)]),
+      rect(15 * S, 10 * S, 10 * S, 6 * S),
+    );
+    expect(spot).not.toEqual(middle);
+    expect(Math.hypot(spot.x - middle.x, spot.y - middle.y)).toBeLessThan(S * 1.1);
   });
 });

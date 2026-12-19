@@ -292,7 +292,7 @@ export function blockSpot(
 }
 
 /** Whether two rectangles share more than an edge. */
-function overlaps(a: Rect, b: Rect): boolean {
+export function overlaps(a: Rect, b: Rect): boolean {
   const e = 0.5;
   return (
     a.x < b.x + b.width - e &&

@@ -1455,10 +1455,10 @@ by the fog and **Clear player drawings** removes it. The view is remembered in t
 
 ![The amber Preview PC in the player view, and what the players would see from where it stands](help/preview-pc.jpg "mock small")
 The player view also gives you a **Preview PC**, an amber PC only you see, on a free square of the map's PCs
-placement area. It sees as far as the map's **Default vision**: drag it, and the board shows what the players would
+placement area when that is in view, else on the free square nearest the middle of your view. It sees as far as the map's **Default vision**: drag it, and the board shows what the players would
 see if a PC stood there, on top of what they already see and have explored (the NPCs, objects and walls it brings into
 view included). Nothing of it is saved or sent to the players: their fog and what they have explored stay as they
-were. Each map shown starts it in its own PCs area again, and it goes when you go back to the GM view.
+were. Each map shown starts it again in the same way, and it goes when you go back to the GM view.
 
 Dice rolled in the player view are seen only by game masters, marked **Player view** in the dice log, so you can try
 the players' dice without the players seeing the rolls.
