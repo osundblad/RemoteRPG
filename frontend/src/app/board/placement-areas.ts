@@ -1,4 +1,5 @@
 import { MapInfo, MapObject, PlacementArea, Token, TokenType } from '../core/models';
+import { clamp } from '../core/clamp';
 import { Hex, hexCentre, hexCorners, hexesIn, hexFootprint, hexSpot } from '../core/hexes';
 import { footprintSquares, sizeOf } from '../core/token-size';
 import { SQUARE_PX } from './board-growth';
@@ -282,8 +283,4 @@ export function blockSpot(
     x: middle.x - (block.width * SQUARE_PX) / 2,
     y: middle.y - (block.height * SQUARE_PX) / 2,
   };
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
 }

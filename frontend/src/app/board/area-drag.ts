@@ -1,5 +1,6 @@
 import { PlacementArea } from '../core/models';
 import { SQUARE_PX } from './board-growth';
+import { clamp } from '../core/clamp';
 
 /** What part of a placement area is dragged: the whole of it, or one of its corners to resize it. */
 export type AreaGrip = 'move' | 'nw' | 'ne' | 'sw' | 'se';
@@ -55,8 +56,4 @@ export function draggedArea(
     bottom = clamp(snapY(bottom + dy), top + SQUARE_PX, maxY);
   }
   return { x: left, y: top, width: right - left, height: bottom - top };
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
 }

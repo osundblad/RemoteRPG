@@ -1,3 +1,4 @@
+import { clamp } from '../core/clamp';
 import { Carpet, CarpetPattern, drawCarpet } from './carpets';
 import { Carving, CARVINGS, drawCarving } from './carvings';
 import { between, pickOne, random } from './noise';
@@ -340,7 +341,6 @@ function drawHairs(ctx: CanvasRenderingContext2D, hairs: readonly Strand[], colo
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  const clamp = (t: number) => Math.max(-1, Math.min(1, t));
   for (const s of hairs) {
     const own = s.color ?? color;
     const middle = s.bend ?? { x: (s.from.x + s.to.x) / 2, y: (s.from.y + s.to.y) / 2 };
@@ -356,13 +356,13 @@ function drawHairs(ctx: CanvasRenderingContext2D, hairs: readonly Strand[], colo
     ctx.beginPath();
     ctx.moveTo(s.from.x, s.from.y);
     ctx.lineTo(middle.x, middle.y);
-    ctx.strokeStyle = shade(own, clamp(tone));
+    ctx.strokeStyle = shade(own, clamp(tone, -1, 1));
     ctx.lineWidth = s.width;
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(middle.x, middle.y);
     ctx.lineTo(s.to.x, s.to.y);
-    ctx.strokeStyle = shade(own, clamp(tone + 0.1));
+    ctx.strokeStyle = shade(own, clamp(tone + 0.1, -1, 1));
     ctx.lineWidth = s.width * 0.6;
     ctx.stroke();
   }

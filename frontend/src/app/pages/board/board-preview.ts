@@ -6,6 +6,7 @@ import { areaHexSpots, areaSpots, placementAreas, tokenRect } from '../../board/
 import { contains, overlaps, Rect } from '../../board/rect';
 import { CampaignApiService } from '../../core/campaign-api.service';
 import { BoardStore } from '../../core/board.store';
+import { clamp } from '../../core/clamp';
 import { hexAt, hexCentre, hexesWithin, hexFootprint, isHexes } from '../../core/hexes';
 import { Floor, MapState, Token } from '../../core/models';
 import { sizeOf } from '../../core/token-size';
@@ -248,10 +249,6 @@ function candidates(map: MapState, middle: Spot): Spot[] {
     }
   }
   return spots;
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
 }
 
 /** Floors bottom first, as the board draws them. */
