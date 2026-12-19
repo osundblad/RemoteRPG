@@ -1,4 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { NewCampaignTools } from './new-campaign-tools';
+import { ToolDefaults } from '../core/tool-defaults';
 import {
   Component,
   computed,
@@ -63,6 +65,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
 @Component({
   selector: 'app-home-page',
   imports: [
+    NewCampaignTools,
     NgTemplateOutlet,
     RouterLink,
     InlineEdit,
@@ -290,6 +293,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
                 >
                   Create game as Game Master
                 </button>
+                <app-new-campaign-tools [compact]="true" />
               </form>
               <app-create-from-file [disabled]="busy()" />
               <p class="hint">
@@ -676,6 +680,8 @@ export class HomePage implements OnInit {
   protected readonly returning = signal<RememberedParticipant | null>(null);
   /** Whether hosting needs a sign-in, whether this visitor may, and who is signed in. */
   protected readonly auth = inject(AuthService);
+  /** The tools a campaign created here starts with (the user's own; Draw until they choose), a guest's sent with it. */
+  private readonly toolDefaults = inject(ToolDefaults);
   /** Whether the Game Master tools are open: as they were left in this browser, closed at first. */
   protected readonly toolsOpen = signal(readString(GM_TOOLS_OPEN_KEY) === '1');
 
@@ -1009,6 +1015,7 @@ export class HomePage implements OnInit {
         this.authApi.createSession(
           this.sessionName().trim(),
           this.signedInName() ? null : this.gmName().trim(),
+          this.signedInName() ? undefined : this.toolDefaults.forNewGuestCampaign(),
         ),
       (info) => info.joinCode,
     );

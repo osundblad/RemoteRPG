@@ -3,7 +3,9 @@ package se.eris.rrpg.remoterpg.domain;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.With;
 
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -55,6 +57,9 @@ import java.util.UUID;
  *                             move, turn, resize, light or raise a PC, add or remove one, or move an object; their
  *                             sheets still work. For the GM's break and between sessions, when moving PCs would
  *                             reveal the map (default false)
+ * @param tools                the sections of the board the campaign has besides those it always has ("Tools on the
+ *                             board", see {@link BoardTool}); a new campaign gets its creator's defaults (default
+ *                             {@link BoardTool#ALL}: a campaign from before it could go without them has every one)
  */
 @With
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -67,14 +72,15 @@ public record CampaignRules(Boolean playersMoveAnyPc, Boolean playersAddTokens, 
                             InitiativeRules initiative, Integer mediumWallThickness, Integer thickWallThickness,
                             UUID campaignImageId, TestRules tests, Distances distances, DiscordOptions discord,
                             List<Resource> resources, List<Rest> rests, Boolean safetyCard,
-                            Boolean playersFrozen) {
+                            Boolean playersFrozen, Set<BoardTool> tools) {
 
     public static final int DEFAULT_DOOR_THICKNESS = 16;
     public static final int DEFAULT_MEDIUM_WALL_THICKNESS = 18;
     public static final int DEFAULT_THICK_WALL_THICKNESS = 30;
 
     public static final CampaignRules DEFAULT = new CampaignRules(null, null, null, null, null, null, null, null, null,
-            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+            null);
 
     public CampaignRules {
         playersMoveAnyPc = playersMoveAnyPc == null || playersMoveAnyPc;
@@ -104,5 +110,22 @@ public record CampaignRules(Boolean playersMoveAnyPc, Boolean playersAddTokens, 
         rests = rests == null || rests.isEmpty() ? Rest.DEFAULT : List.copyOf(rests);
         safetyCard = safetyCard == null || safetyCard;
         playersFrozen = Boolean.TRUE.equals(playersFrozen);
+        tools = BoardTool.setOf(tools, BoardTool.ALL);
+    }
+
+    /** Whether the campaign has the tool. */
+    public boolean has(BoardTool tool) {
+        return tools.contains(tool);
+    }
+
+    /** The rules with the tools added; these same rules when it has them all already. */
+    public CampaignRules withToolsOn(Set<BoardTool> on) {
+        if (tools.containsAll(on)) {
+            return this;
+        }
+        EnumSet<BoardTool> more = EnumSet.noneOf(BoardTool.class);
+        more.addAll(tools);
+        more.addAll(on);
+        return withTools(more);
     }
 }

@@ -74,6 +74,9 @@ describe('GettingStarted', () => {
     const text = setup().root.querySelector('.more')?.textContent?.replace(/\s+/g, ' ');
     expect(text).toContain('Scroll to zoom, drag the background to pan, and Ctrl+Z');
     expect(text).toContain(
+      'More tools (walls, notes, handouts, sheets ...) turn on with the + below the icons on either side.',
+    );
+    expect(text).toContain(
       'Double-click a PC/NPC or object in its list, or select it and press C, to centre the map on it.',
     );
   });

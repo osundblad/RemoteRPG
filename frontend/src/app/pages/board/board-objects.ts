@@ -1,4 +1,5 @@
 import { inject, Injectable, signal } from '@angular/core';
+import { ToolSwitch } from '../../core/tool-switch';
 import { offsetTo } from '../../board/geometry';
 import { GRID_SIZE } from '../../board/pixi/board-context';
 import { ObjectMove } from '../../board/board-canvas';
@@ -29,6 +30,7 @@ import { lazyBoardView } from './board-view';
 @Injectable()
 export class BoardObjects {
   private readonly store = inject(BoardStore);
+  private readonly toolSwitch = inject(ToolSwitch);
   private readonly campaignImages = inject(CampaignImages);
   private readonly objectCommands = inject(ObjectCommands);
   private readonly placing = inject(BoardPlacing);
@@ -215,6 +217,7 @@ export class BoardObjects {
     });
     this.undo.rememberAdded('remove-objects', copies);
     this.selection.selectObjects(copies);
+    this.toolSwitch.needed(['OBJECTS'], 'the pasted objects');
     return true;
   }
 

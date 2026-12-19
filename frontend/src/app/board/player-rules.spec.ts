@@ -55,6 +55,15 @@ describe('PlayerRules', () => {
     expect(view.offGlyphs()).toEqual([true, true, false]);
   });
 
+  it('leaves drawing out of the rules in a campaign without the Draw tool', () => {
+    const view = setup('GM', settings({ tools: ['SHEET'] }));
+    expect(view.offGlyphs()).toEqual([false, false]);
+    expect(view.pill.title).not.toContain('draw');
+    view.open();
+    expect(view.root.querySelector('[aria-label="Drawing"]')).toBeNull();
+    expect(view.sentences()).toHaveLength(2);
+  });
+
   it('draws all PCs apart from own PCs', () => {
     const view = setup('PLAYER');
     const own = view.pill.querySelector('.glyph app-icon')!.innerHTML;

@@ -4,6 +4,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.BoardTool;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.Distances;
 import se.eris.rrpg.remoterpg.domain.GameSession;
@@ -14,13 +15,15 @@ import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
+import java.util.EnumSet;
+import java.util.Set;
 import java.util.UUID;
 
 import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
 
 /**
  * The campaign's board rules the GM sets: who may move PCs, add tokens and draw, how thick doors are, where tokens
- * may be put down, and how distances are counted.
+ * may be put down, how distances are counted, and which tools the board has.
  */
 @Service
 @Transactional
@@ -74,6 +77,18 @@ public class BoardSettings {
         if (change.playersFrozen() != null) {
             rules = rules.withPlayersFrozen(change.playersFrozen());
         }
+        if (change.tools() != null && !change.tools().isEmpty()) {
+            EnumSet<BoardTool> tools = EnumSet.noneOf(BoardTool.class);
+            tools.addAll(rules.tools());
+            change.tools().forEach((tool, on) -> {
+                if (Boolean.TRUE.equals(on)) {
+                    tools.add(tool);
+                } else if (Boolean.FALSE.equals(on)) {
+                    tools.remove(tool);
+                }
+            });
+            rules = rules.withTools(tools);
+        }
         session.setRules(rules);
         return BoardEvent.settingsChanged(settingsOf(session));
     }
@@ -91,11 +106,20 @@ public class BoardSettings {
         return BoardEvent.settingsChanged(settingsOf(session));
     }
 
+    /**
+     * Turns the tools on that what a campaign was made with needs (a file's walls), for a campaign nobody is in yet, so
+     * nobody needs to hear of it.
+     */
+    public void turnOnForNewCampaign(UUID sessionId, Set<BoardTool> tools) {
+        GameSession session = sessions.require(sessionId);
+        session.setRules(session.getRules().withToolsOn(tools));
+    }
+
     public static @NonNull SessionSettings settingsOf(GameSession session) {
         CampaignRules rules = session.getRules();
         return new SessionSettings(rules.playersMoveAnyPc(), rules.playersAddTokens(), rules.playersDraw(),
                 rules.doorThickness(), rules.tokenSnap(), rules.initiative(), rules.mediumWallThickness(),
                 rules.thickWallThickness(), rules.campaignImageId(), rules.tests(), rules.distances(),
-                rules.safetyCard(), session.getTime(), rules.playersFrozen());
+                rules.safetyCard(), session.getTime(), rules.playersFrozen(), rules.tools());
     }
 }

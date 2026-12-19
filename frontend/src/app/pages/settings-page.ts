@@ -1,4 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { NewCampaignTools } from './new-campaign-tools';
+import { AuthService } from '../core/auth.service';
 import { TabPanel, Tabs } from '../ui/tabs';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -30,14 +32,18 @@ import { InfoTip } from '../ui/info-tip';
 import { DEFAULT_WALL_WIDTHS } from '../board/pixi/wall-shapes';
 import { SECTION_HEADING_STYLES } from './page-styles';
 
-export type SettingsTab = 'shortcuts' | 'draw' | 'maps' | 'tokens' | 'misc';
+export type SettingsTab = 'shortcuts' | 'draw' | 'maps' | 'tokens' | 'campaigns' | 'misc';
 
-/** The tabs, in order; the GM-only ones are left out for players. */
-const TABS: readonly { id: SettingsTab; label: string; gmOnly: boolean }[] = [
+/**
+ * The tabs, in order; the GM-only ones are left out for players, the host-only ones for those who may not create a
+ * campaign.
+ */
+const TABS: readonly { id: SettingsTab; label: string; gmOnly: boolean; hostOnly?: boolean }[] = [
   { id: 'shortcuts', label: 'Keyboard shortcuts', gmOnly: false },
   { id: 'draw', label: 'Draw', gmOnly: false },
   { id: 'maps', label: 'Maps', gmOnly: true },
   { id: 'tokens', label: 'Tokens', gmOnly: false },
+  { id: 'campaigns', label: 'New campaigns', gmOnly: false, hostOnly: true },
   { id: 'misc', label: 'Misc', gmOnly: false },
 ];
 
@@ -138,11 +144,15 @@ const ERASE_COLORS: readonly {
     NgTemplateOutlet,
     PaletteEditor,
     RouterLink,
+    NewCampaignTools,
   ],
   host: { '(document:keydown.escape)': 'cancelRebind()' },
   template: `
     <main class="page">
-      <app-page-header heading="Settings" subtitle="Your own preferences, kept in this browser." />
+      <app-page-header
+        heading="Settings"
+        subtitle="Your own preferences, kept in this browser; New campaigns with your account when you are signed in."
+      />
       @if (store.isGm()) {
         <p class="campaign-link">
           What is set up for the whole campaign (its name, Discord channel and Game System: stats,
@@ -373,6 +383,10 @@ const ERASE_COLORS: readonly {
           @if (store.isGm()) {
             <ng-container *ngTemplateOutlet="palette; context: { $implicit: 'object' }" />
           }
+        } @else if (tab() === 'campaigns') {
+          <section>
+            <app-new-campaign-tools />
+          </section>
         } @else if (tab() === 'misc') {
           <section>
             <fieldset class="choices">
@@ -513,7 +527,10 @@ export class SettingsPage {
   /** The widest the pencil can be set to. */
   protected readonly maxPenWidthLimit = MAX_PEN_WIDTH;
 
-  protected readonly tabs = computed(() => TABS.filter((t) => !t.gmOnly || this.store.isGm()));
+  private readonly auth = inject(AuthService);
+  protected readonly tabs = computed(() =>
+    TABS.filter((t) => (!t.gmOnly || this.store.isGm()) && (!t.hostOnly || this.auth.canHost())),
+  );
   private readonly stored = storedView();
   protected readonly tab = signal<SettingsTab>(
     this.tabs().some((t) => t.id === this.stored.tab) ? this.stored.tab! : 'shortcuts',

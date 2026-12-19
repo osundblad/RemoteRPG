@@ -15,6 +15,7 @@ import { setTabParticipant, tabParticipant } from '../core/tab-login';
 import { LEAVE_FOR, TELEGRAM_NONCE_KEY } from '../core/telegram-sign-in';
 import { ACCOUNT_DELETED_KEY, GM_TOOLS_OPEN_KEY, DEV_BUILD, HomePage } from './home-page';
 import { NoticeService } from '../ui/notices';
+import { BROWSER_TOOLS_KEY } from '../core/tool-defaults';
 
 /** The browser's remembered rejoin keys, as the page uses them. */
 const rejoinKeys = { get: vi.fn((_: string) => null), remember: vi.fn(), forgetSession: vi.fn() };
@@ -74,6 +75,72 @@ function told(): string[] {
     .notices()
     .map((n) => `${n.kind}: ${n.text}`);
 }
+
+describe('HomePage tools for new campaigns', () => {
+  afterEach(() => localStorage.clear());
+
+  it("says in the create form what a guest's campaign starts with, changes it in place, and sends it", async () => {
+    localStorage.setItem(BROWSER_TOOLS_KEY, JSON.stringify(['SHEET', 'DRAW']));
+    const createSession = vi.fn(() => of({ sessionId: 's', participantId: 'p' } as SessionInfo));
+    const el = await render(
+      { loginRequired: false, canHost: true, email: null },
+      [],
+      { restore: async () => false, enter: vi.fn() },
+      undefined,
+      { createSession },
+    );
+    const summary = () =>
+      el
+        .querySelector('form.create app-new-campaign-tools summary')
+        ?.textContent?.replace(/\s+/g, ' ');
+    expect(summary()).toContain('Tools on the board: Draw and Sheet');
+
+    const clocks = [...el.querySelectorAll('form.create app-new-campaign-tools label')]
+      .find((l) => l.querySelector('.name')?.textContent?.trim() === 'Clocks')!
+      .querySelector('input') as HTMLInputElement;
+    clocks.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    TestBed.tick();
+    expect(summary()).toContain('Tools on the board: Draw, Clocks and Sheet');
+
+    const set = (name: string, value: string) => {
+      const input = el.querySelector(`input[name="${name}"]`) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+    set('sessionName', 'Lost Mine');
+    set('gmName', 'Morgan');
+    TestBed.tick();
+    (el.querySelector('form.create') as HTMLFormElement).requestSubmit();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(createSession).toHaveBeenCalledExactlyOnceWith('Lost Mine', 'Morgan', [
+      'DRAW',
+      'CLOCKS',
+      'SHEET',
+    ]);
+  });
+
+  it('starts with Draw while nothing is chosen, and sends no tools for a signed-in user', async () => {
+    const createSession = vi.fn(() => of({ sessionId: 's', participantId: 'p' } as SessionInfo));
+    const el = await render(
+      { loginRequired: true, canHost: true, email: 'a@example.com', displayName: 'Ada' },
+      [],
+      { restore: async () => false, enter: vi.fn() },
+      undefined,
+      { createSession, userSettings: () => of({ newCampaignTools: null }) },
+    );
+    expect(
+      el.querySelector('app-new-campaign-tools summary')?.textContent?.replace(/\s+/g, ' '),
+    ).toContain('Tools on the board: Draw');
+    const name = el.querySelector('input[name="sessionName"]') as HTMLInputElement;
+    name.value = 'Lost Mine';
+    name.dispatchEvent(new Event('input'));
+    TestBed.tick();
+    (el.querySelector('form.create') as HTMLFormElement).requestSubmit();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(createSession).toHaveBeenCalledExactlyOnceWith('Lost Mine', null, undefined);
+  });
+});
 
 describe('HomePage links', () => {
   it('links at the bottom to the help, the guides, the generators and the image library, then the about page and the terms', async () => {

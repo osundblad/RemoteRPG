@@ -9,6 +9,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { hasTool } from '../core/board-tools';
 import { SessionSettings } from '../core/models';
 import {
   addSentence,
@@ -69,9 +70,11 @@ const MOVE_CHOICES: readonly SegmentOption<PcMoves>[] = [
       <span class="glyph" [class.off]="!mayAdd()">
         <app-icon name="pc-add" [size]="16" />
       </span>
-      <span class="glyph" [class.off]="!rules().playersDraw">
-        <app-icon name="draw" [size]="16" />
-      </span>
+      @if (hasDraw()) {
+        <span class="glyph" [class.off]="!rules().playersDraw">
+          <app-icon name="draw" [size]="16" />
+        </span>
+      }
     </button>
     @if (open()) {
       <div class="rules-box floating" role="dialog" aria-label="What players may do">
@@ -114,24 +117,26 @@ const MOVE_CHOICES: readonly SegmentOption<PcMoves>[] = [
             </label>
           }
         </section>
-        <section class="rule" aria-label="Drawing">
-          <p class="sentence">
-            <span class="glyph" [class.off]="!rules().playersDraw"
-              ><app-icon name="draw" [size]="16"
-            /></span>
-            {{ drawText() }}
-          </p>
-          @if (canChange()) {
-            <label class="field check">
-              <input
-                type="checkbox"
-                [checked]="rules().playersDraw"
-                (change)="change({ playersDraw: checked($event) })"
-              />
-              Players can draw
-            </label>
-          }
-        </section>
+        @if (hasDraw()) {
+          <section class="rule" aria-label="Drawing">
+            <p class="sentence">
+              <span class="glyph" [class.off]="!rules().playersDraw"
+                ><app-icon name="draw" [size]="16"
+              /></span>
+              {{ drawText() }}
+            </p>
+            @if (canChange()) {
+              <label class="field check">
+                <input
+                  type="checkbox"
+                  [checked]="rules().playersDraw"
+                  (change)="change({ playersDraw: checked($event) })"
+                />
+                Players can draw
+              </label>
+            }
+          </section>
+        }
       </div>
     }
   `,
@@ -230,9 +235,12 @@ export class PlayerRules {
   protected readonly movesText = computed(() => movesSentence(this.moves()));
   protected readonly addText = computed(() => addSentence(this.rules()));
   protected readonly drawText = computed(() => drawSentence(this.rules()));
+  /** Whether the campaign has drawing (the Draw tool); without it, drawing is not among the rules shown. */
+  protected readonly hasDraw = computed(() => hasTool(this.settings(), 'DRAW'));
   protected readonly summary = computed(
     () =>
-      `What players may do: ${this.movesText()}. ${this.addText()}. ${this.drawText()}.` +
+      `What players may do: ${this.movesText()}. ${this.addText()}.` +
+      (this.hasDraw() ? ` ${this.drawText()}.` : '') +
       (this.canChange() ? ' Click to change.' : ''),
   );
 

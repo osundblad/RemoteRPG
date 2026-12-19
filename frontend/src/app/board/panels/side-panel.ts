@@ -1,4 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { ToolsMenu } from './tools-menu';
+import { hasTool } from '../../core/board-tools';
 import {
   Component,
   computed,
@@ -53,6 +55,7 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
 @Component({
   selector: 'app-side-panel',
   imports: [
+    ToolsMenu,
     MapRulesPanel,
     MapTurnsPanel,
     PlacementAreasPanel,
@@ -144,7 +147,7 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
                       [statesEnabled]="map()?.statesEnabled ?? false"
                       [campaignStates]="b.states"
                       [campaignStats]="b.stats"
-                      [sheets]="sheets()"
+                      [sheets]="hasSheet() ? sheets() : []"
                       [trackExperience]="b.trackExperience ?? false"
                       [resources]="b.resources ?? []"
                       [rests]="b.rests ?? []"
@@ -179,7 +182,7 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
                         [defaultVision]="map()?.defaultVisionRadius ?? defaultVision"
                         [time]="b.settings.time ?? null"
                       />
-                      @if (canSeeSheet()) {
+                      @if (canSeeSheet() && hasSheet()) {
                         <button
                           type="button"
                           class="small sheet-button"
@@ -241,7 +244,9 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
         [reorderable]="true"
         (picked)="pick($event)"
         (moved)="dock.move($event.id, $event.target, $event.after)"
-      />
+      >
+        <app-tools-menu side="right" />
+      </app-section-strip>
     }
 
     <ng-template #dice let-compact="compact" let-folded="folded">
@@ -319,11 +324,12 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
 export class SidePanel {
   /**
    * The campaign's people, settings, states and rules: the board without its maps, so moves on maps not shown do not
-   * draw the panel again. The shown map comes as {@link map}.
+   * draw the panel again. The shown map comes as {@link map}. Not required: the page reads the dock (which depends on
+   * it) before the inputs are set.
    */
-  readonly board = input.required<Campaign | null>();
-  /** The map being shown; per map options (fog, background) apply to it. */
-  readonly map = input.required<MapState | null>();
+  readonly board = input<Campaign | null>(null);
+  /** The map being shown; per map options (fog, background) apply to it. Not required, as {@link board}. */
+  readonly map = input<MapState | null>(null);
   /** Not required: the page reads the dock (which depends on it) before the inputs are set. */
   readonly me = input<SessionInfo | null>(null);
   readonly selectedToken = input.required<Token | null>();
@@ -367,7 +373,11 @@ export class SidePanel {
   readonly dock = new SectionDock<SideSection>({
     names: SECTION_NAMES,
     available: () =>
-      this.isGm() ? ['Map', 'Tokens', 'Objects', 'Dice'] : ['Tokens', 'Objects', 'Dice'],
+      sideSectionsFor(
+        this.isGm(),
+        hasTool(this.board()?.settings, 'OBJECTS'),
+        this.map()?.objects?.length ?? 0,
+      ),
     fallback: 'Tokens',
     pinnable: 'Dice',
     keys: {
@@ -567,6 +577,8 @@ export class SidePanel {
   );
 
   /** The GM sees every sheet; a player those of the PCs they control. */
+  /** Whether the campaign has sheets (the Sheet tool): without, no Sheet button and no rolls from the list. */
+  protected readonly hasSheet = computed(() => hasTool(this.board()?.settings, 'SHEET'));
   protected readonly canSeeSheet = computed(() => {
     const token = this.selectedToken();
     return !!token && canSeeSheet(token, this.isGm(), this.me()?.participantId);
@@ -593,6 +605,24 @@ export class SidePanel {
  * PlayerRules), so a remembered 'People' or 'Rules' is no longer read back.
  */
 export type SideSection = 'Map' | 'Tokens' | 'Objects' | 'Dice';
+
+/**
+ * The side panel's sections a viewer has: Map for the GM only; Objects for the GM while the campaign has the tool, for
+ * a player while the map shown has objects (whether the GM has the tool on or not); PCs/NPCs and Dice always.
+ */
+export function sideSectionsFor(
+  isGm: boolean,
+  hasObjects: boolean,
+  objectsOnMap: number,
+): SideSection[] {
+  const objects = isGm ? hasObjects : objectsOnMap > 0;
+  return [
+    ...(isGm ? (['Map'] as const) : []),
+    'Tokens',
+    ...(objects ? (['Objects'] as const) : []),
+    'Dice',
+  ];
+}
 const SECTION_NAMES: readonly SideSection[] = ['Map', 'Tokens', 'Objects', 'Dice'];
 
 /** The right strip's sections, with the icons that stand for them. */

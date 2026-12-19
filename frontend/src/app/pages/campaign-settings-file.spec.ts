@@ -15,7 +15,8 @@ import {
   HitPoints,
 } from '../core/models';
 import { UnsavedDrafts } from '../ui/unsaved-drafts';
-import { CampaignSettingsFile } from './campaign-settings-file';
+import { CampaignSettingsFile, hasCharacters } from './campaign-settings-file';
+import { ToolSwitch } from '../core/tool-switch';
 import { NoticeService } from '../ui/notices';
 
 const stunned: CampaignState = {
@@ -182,6 +183,24 @@ describe('CampaignSettingsFile', () => {
 
     expect(told()).toEqual(['error: Could not save Sasserine settings.yaml.']);
     expect(root.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('turns Sheet on once a file with character sheets has replaced the settings', async () => {
+    const needed = vi.fn();
+    TestBed.overrideProvider(ToolSwitch, { useValue: { needed } });
+    const { upload, button, settle } = create();
+    await upload('stats:\n  str: Styrka\n');
+    button('Replace').click();
+    await settle();
+    expect(needed).toHaveBeenCalledExactlyOnceWith(['SHEET'], 'the character sheets of rules.yaml');
+  });
+
+  it('counts stats, skills, attributes and derived values as character sheets', () => {
+    const none = { stats: [], skills: [], fields: [], derivedValues: [] };
+    expect(hasCharacters(none)).toBe(false);
+    for (const key of Object.keys(none) as (keyof typeof none)[]) {
+      expect(hasCharacters({ ...none, [key]: [{}] } as unknown as typeof none)).toBe(true);
+    }
   });
 
   it('asks first, then replaces the stats, skills, states and hit points, emptying what the file leaves out', async () => {

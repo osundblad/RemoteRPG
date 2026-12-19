@@ -14,6 +14,9 @@ In a few minutes you have a game of your own, and your players are on its board.
 3. **Look at the Getting started card.** It sits on the new, empty board and walks you through what comes next: a
    map, the players and their PCs.
 
+   The board starts with few tools: Play, Map, PCs/NPCs, Dice and Draw. Turn on more (walls, notes, handouts, sheets
+   ...) as your game needs them, with the **+** below the icons on either side.
+
    ![The Getting started card in the corner of an empty board](help/getting-started.jpg "slim")
 
 4. **Invite the players.** Press **People** in the top bar, then **Copy invite link**, and send the link to them. Or
@@ -37,6 +40,7 @@ Open the invite link in a private window, join your own game as a player called 
 ## More in the help
 
 - [Playing](../USAGE.md#playing)
+- [Tools on the board](../USAGE.md#tools-on-the-board-gm)
 - [Owner, GMs and players](../USAGE.md#owner-gms-and-players)
 - [Safety tools](../USAGE.md#safety-tools)
 - [Rejoining](../USAGE.md#rejoining)

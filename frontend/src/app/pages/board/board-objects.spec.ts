@@ -116,6 +116,16 @@ describe('BoardObjects', () => {
       expect(undo.rememberAdded).toHaveBeenCalledExactlyOnceWith('remove-objects', copies);
     });
 
+    it('turn Objects on when pasted in a campaign that has it off', () => {
+      const { objects, store, tools } = withObjects();
+      objects.copyObjects([chest]);
+      objects.pasteObjects({ x: 0, y: 0 });
+      expect(store['setTools']).not.toHaveBeenCalled(); // every tool from a server that sends none
+      tools.set(['DRAW']);
+      objects.pasteObjects({ x: 0, y: 0 });
+      expect(store['setTools']).toHaveBeenCalledExactlyOnceWith({ OBJECTS: true });
+    });
+
     it('are pasted on another map from the one they were copied on', () => {
       const { objects, store, shownMap } = withObjects();
       objects.copyObjects([chest]);

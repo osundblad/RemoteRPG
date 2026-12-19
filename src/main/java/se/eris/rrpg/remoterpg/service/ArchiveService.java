@@ -4,6 +4,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.BoardTool;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.GameTime;
 import se.eris.rrpg.remoterpg.domain.Clock;
@@ -64,6 +65,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -326,7 +328,8 @@ public class ArchiveService {
                         .map(c -> new ClockEntry(c.getName(), c.getSegments(), c.getFilled(), c.getKind(),
                                 c.isShown(), c.isPinned(), c.isPlayersFill(), c.getCreatedAt()))
                         .toList(),
-                session.getTime());
+                session.getTime(),
+                rules.tools().stream().map(Enum::name).toList());
 
         ZipOutputStream zip = new ZipOutputStream(out);
         zip.putNextEntry(new ZipEntry(CAMPAIGN_FILE));
@@ -474,7 +477,8 @@ public class ArchiveService {
                 archive.mediumWallThickness(), archive.thickWallThickness(), null, tests(archive),
                 distances(archive), null, resources(archive), rests(archive), archive.safetyCard(),
                 // Not in the file: a campaign made from it starts with the players free to move.
-                null));
+                null, BoardTool.setOf(BoardTool.named(archive.tools()), BoardTool.ALL))
+                .withToolsOn(contentTools(archive)));
         session.setTime(archive.time() == null ? GameTime.DEFAULT : TimeKeeper.checked(archive.time()));
         List<HitLocationTableDto> tableList = hitLocationTables(hitPoints);
         session.setOwnerUserId(userId);
@@ -533,6 +537,33 @@ public class ArchiveService {
         mapEntries.sort(Comparator.comparingInt(MapEntry::sortOrder));
         for (int i = 0; i < mapEntries.size(); i++) {
             mapArchive.importMap(sessionId, i, mapEntries.get(i), imageIds, characterIds, descriptions, states);
+        }
+    }
+
+    /**
+     * The tools the campaign file's content needs, which a campaign made from it has whatever the file says: Walls for
+     * walls, Floors, Notes and Objects for those on its maps, Handouts, Clocks, and Sheet for sheets.
+     */
+    static Set<BoardTool> contentTools(CampaignArchive archive) {
+        EnumSet<BoardTool> tools = EnumSet.noneOf(BoardTool.class);
+        for (MapEntry map : ArchiveFile.listOf(archive.maps())) {
+            if (map == null) {
+                continue;
+            }
+            addIf(tools, BoardTool.WALLS, map.walls());
+            addIf(tools, BoardTool.FLOORS, map.floors());
+            addIf(tools, BoardTool.NOTES, map.notes());
+            addIf(tools, BoardTool.OBJECTS, map.objects());
+        }
+        addIf(tools, BoardTool.HANDOUTS, archive.handouts());
+        addIf(tools, BoardTool.CLOCKS, archive.clocks());
+        addIf(tools, BoardTool.SHEET, archive.sheets());
+        return tools;
+    }
+
+    private static void addIf(Set<BoardTool> tools, BoardTool tool, @Nullable List<?> content) {
+        if (content != null && !content.isEmpty()) {
+            tools.add(tool);
         }
     }
 

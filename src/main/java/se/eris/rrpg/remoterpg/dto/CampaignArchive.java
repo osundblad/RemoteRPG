@@ -63,7 +63,9 @@ import java.util.UUID;
  * {@code rests} the rests that bring them back, both missing (none, and the one rest "Rest") from archives made before
  * resources. {@code safetyCard} is whether everybody has the safety card, missing (on) from archives made before it.
  * {@code clocks} are the campaign's clocks, missing (none) from archives made before clocks. {@code time} is its
- * in-game time, missing (not kept) from archives made before it.
+ * in-game time, missing (not kept) from archives made before it. {@code tools} names the tools of the board the
+ * campaign has (see {@code BoardTool}), missing (every one) from archives made before a campaign could go without them;
+ * a name of no known tool is left out.
  */
 public record CampaignArchive(
         int formatVersion,
@@ -101,7 +103,8 @@ public record CampaignArchive(
         List<Rest> rests,
         Boolean safetyCard,
         List<ClockEntry> clocks,
-        GameTime time) {
+        GameTime time,
+        List<String> tools) {
 
     public static final int FORMAT_VERSION = 1;
 

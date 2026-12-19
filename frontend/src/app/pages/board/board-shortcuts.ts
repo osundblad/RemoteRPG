@@ -29,6 +29,7 @@ import { BoardFloors } from './board-floors';
 import { BoardSelection } from './board-selection';
 import { mayHold } from './board-tools';
 import { BoardUndo } from './board-undo';
+import { ToolSwitch } from '../../core/tool-switch';
 
 /** The character of a punctuation key without Shift, by its position (US layout), for shortcuts pressed with Shift. */
 const UNSHIFTED_PUNCTUATION: Readonly<Record<string, string>> = {
@@ -89,6 +90,7 @@ export interface ShortcutTarget {
  */
 export class BoardShortcuts {
   private readonly store = inject(BoardStore);
+  private readonly tools = inject(ToolSwitch);
   private readonly tableCommands = inject(TableCommands);
   private readonly turnCommands = inject(TurnCommands);
   private readonly combatCommands = inject(CombatCommands);
@@ -517,18 +519,27 @@ export class BoardShortcuts {
         return true;
       // The section, with the tool used last there.
       case 'draw':
+        if (!this.tools.has('DRAW')) {
+          return this.tools.tellOff('DRAW');
+        }
         if (this.board.canDraw()) {
           this.showSection('Draw', 'pen');
           return true;
         }
         return false;
       case 'walls':
+        if (!this.tools.has('WALLS')) {
+          return this.store.seesAsGm() && this.tools.tellOff('WALLS');
+        }
         if (this.store.seesAsGm()) {
           this.showSection('Walls', 'wall');
           return true;
         }
         return false;
       case 'floors':
+        if (!this.tools.has('FLOORS')) {
+          return this.store.seesAsGm() && this.tools.tellOff('FLOORS');
+        }
         if (this.store.seesAsGm()) {
           this.board.toolbar()?.showFloors();
           return true;

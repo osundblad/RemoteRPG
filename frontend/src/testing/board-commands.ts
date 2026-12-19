@@ -1,4 +1,5 @@
 import { computed, signal } from '@angular/core';
+import type { BoardTool } from '../app/core/board-tools';
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { MapState, NewToken, Token } from '../app/core/models';
@@ -51,11 +52,15 @@ export function setupBoardCommands() {
     { id: 'm2', ...size, tokens: [], objects: [] },
   ] as unknown as MapState[]);
   const shownMap = signal('m1');
+  /** The campaign's tools of the board; none from the server (every one) unless a test sets them. */
+  const tools = signal<BoardTool[] | undefined>(undefined);
   let uploaded!: (imageId: string) => void;
   const store = {
-    board: computed(() => ({ maps: maps(), settings: {} })),
+    board: computed(() => ({ maps: maps(), settings: { tools: tools() } })),
+    setTools: vi.fn(),
     activeMap: computed(() => maps().find((m) => m.id === shownMap()) ?? null),
     activeMapId: computed(() => shownMap()),
+    isGm: signal(true),
     seesAsGm: signal(true),
     viewAsPlayers: signal(false),
     viewer: signal<{ role: 'GM' | 'PLAYER'; participantId: string }>({
@@ -157,6 +162,7 @@ export function setupBoardCommands() {
     viewRect,
     maps,
     shownMap,
+    tools,
     upload,
   };
 }

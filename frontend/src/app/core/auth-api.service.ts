@@ -1,7 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { AccountDeletionPreview, AuthStatus, SessionInfo } from './models';
+import type { BoardTool } from './board-tools';
+import { AccountDeletionPreview, AuthStatus, SessionInfo, UserSettings } from './models';
 
 /** Where the browser is sent to start the Google sign-in (a server redirect, not an XHR). */
 export const GOOGLE_LOGIN_URL = '/oauth2/authorization/google';
@@ -75,14 +76,35 @@ export class AuthApiService {
     return this.http.delete<void>('/api/me/account');
   }
 
+  /** The signed-in user's own settings that follow them to every device (newCampaignTools null while none chosen). */
+  userSettings(): Observable<UserSettings> {
+    return this.http.get<UserSettings>('/api/me/settings');
+  }
+
+  /** Saves the signed-in user's own settings; the server gives them back as stored. */
+  saveUserSettings(settings: UserSettings): Observable<UserSettings> {
+    return this.http.put<UserSettings>('/api/me/settings', settings);
+  }
+
   /** Changes the signed-in user's own display name; trimmed and checked by the server. */
   setDisplayName(displayName: string): Observable<{ displayName: string }> {
     return this.http.put<{ displayName: string }>('/api/me/display-name', { displayName });
   }
 
-  /** A guest gives their name; a signed-in user's display name is used ({@code displayName} null). */
-  createSession(sessionName: string, displayName: string | null): Observable<SessionInfo> {
-    return this.http.post<SessionInfo>('/api/sessions', { sessionName, displayName });
+  /**
+   * A guest gives their name and the tools their browser keeps for new campaigns (none: the first defaults); a
+   * signed-in user's display name and the tools kept with their account are used ({@code displayName} null).
+   */
+  createSession(
+    sessionName: string,
+    displayName: string | null,
+    tools?: readonly BoardTool[],
+  ): Observable<SessionInfo> {
+    return this.http.post<SessionInfo>('/api/sessions', {
+      sessionName,
+      displayName,
+      ...(tools ? { tools } : {}),
+    });
   }
 
   /**

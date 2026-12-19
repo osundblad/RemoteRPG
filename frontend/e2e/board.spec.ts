@@ -194,13 +194,20 @@ async function dismissGettingStarted(gm: Page) {
   await gm.getByRole('button', { name: "Got it, don't show this again" }).click();
 }
 
-/** Creates a game on the home page, its GM named Gwen: from the Game Master tools, opened first. */
+/**
+ * Creates a game on the home page, its GM named Gwen: from the Game Master tools, opened first. It starts with every
+ * tool on the board, ticked under Tools on the board in the create form (kept in this guest's browser).
+ */
 async function createGame(page: Page, name: string) {
   const tools = page.locator('details.gm-tools');
   if (!(await tools.evaluate((d) => (d as HTMLDetailsElement).open))) {
-    await tools.locator('summary').click();
+    await tools.locator(':scope > summary').click();
   }
   const form = page.locator('form.create');
+  const startTools = form.locator('app-new-campaign-tools');
+  await startTools.locator('summary').click(); // the fold opens: its checkboxes are hidden while it is folded
+  await startTools.getByRole('checkbox', { name: 'All tools' }).check();
+  await expect(startTools.locator('summary')).toContainText('Draw, Walls, Floors');
   await form.getByLabel('Campaign name').fill(name);
   await form.getByLabel('Your name').fill('Gwen');
   await form.getByRole('button', { name: /Create game/ }).click();
@@ -222,6 +229,39 @@ async function joinCodeOf(gm: Page): Promise<string> {
   await gm.getByRole('button', { name: 'People' }).click();
   return code;
 }
+
+test('a new campaign starts with Draw alone, and the GM turns on more tools with the +', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.locator('details.gm-tools > summary').click();
+  const form = page.locator('form.create');
+  await expect(form.locator('app-new-campaign-tools summary')).toContainText(
+    'Tools on the board: Draw',
+  );
+  await form.getByLabel('Campaign name').fill('Few tools');
+  await form.getByLabel('Your name').fill('Gwen');
+  await form.getByRole('button', { name: /Create game/ }).click();
+  await expectConnected(page);
+
+  const left = page.getByRole('toolbar', { name: 'Tool sections' });
+  await expect(left.getByRole('button', { name: /section$/ })).toHaveCount(2); // Play and Draw
+  await expect(left.getByRole('button', { name: 'Draw section' })).toBeVisible();
+  await expect(left.getByRole('button', { name: 'Walls section' })).toHaveCount(0);
+
+  await left.getByRole('button', { name: 'Turn on a tool' }).click();
+  const menu = page.getByRole('dialog', { name: 'Turn on a tool' });
+  await expect(menu.getByLabel('Also in my new campaigns')).toBeChecked();
+  await menu.getByRole('button', { name: /^Walls/ }).click();
+  await page.keyboard.press('Escape');
+  await expect(left.getByRole('button', { name: 'Walls section' })).toBeVisible();
+
+  // The browser keeps Walls for this guest's next campaign.
+  await page.goto('/');
+  await expect(page.locator('form.create app-new-campaign-tools summary')).toContainText(
+    'Tools on the board: Draw and Walls',
+  );
+});
 
 test('GM and player share a board and the player moves their own token', async ({ browser }) => {
   const gmContext = await browser.newContext();

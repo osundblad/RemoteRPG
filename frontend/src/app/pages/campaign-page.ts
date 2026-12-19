@@ -7,6 +7,9 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { Icon } from '../ui/icon';
+import { CampaignToolsEditor } from './campaign-tools-editor';
+import { ToolSwitch } from '../core/tool-switch';
 import { isArray, readJson, writeJson } from '../core/storage';
 import { InfoTip } from '../ui/info-tip';
 import { PageHeader } from '../ui/page-header';
@@ -89,7 +92,7 @@ function storeOpen(open: readonly Fold[]): void {
 
 /**
  * GM: what is set up for the whole campaign, apart from the preferences each user keeps in their own browser (the
- * Settings page): its name and picture, its Discord channel, the safety card at the table, its files, its Game System (what the Game System file
+ * Settings page): its name and picture, its Discord channel, the tools of the board it has, the safety card at the table, its files, its Game System (what the Game System file
  * carries: under Character the attributes, derived values, skills and stats, then distances, gear, hit points,
  * initiative, the sheet layout, PC/NPC states and tests), and its creatures and table projects. Each section is saved
  * on its own; leaving the page or closing the tab with one unsaved asks first ({@link UnsavedDrafts}, and
@@ -124,6 +127,8 @@ function storeOpen(open: readonly Fold[]): void {
     CampaignDiscordEditor,
     CampaignResourcesEditor,
     CampaignSafetyEditor,
+    CampaignToolsEditor,
+    Icon,
   ],
   template: `
     <main class="page">
@@ -161,6 +166,10 @@ function storeOpen(open: readonly Fold[]): void {
             <app-campaign-discord-editor />
           </details>
         }
+        <section class="tools" aria-labelledby="tools-heading">
+          <h2 id="tools-heading">Tools on the board</h2>
+          <app-campaign-tools-editor />
+        </section>
         <section class="at-table" aria-labelledby="at-table-heading">
           <h2 id="at-table-heading">At the table</h2>
           <app-campaign-safety-editor />
@@ -191,6 +200,15 @@ function storeOpen(open: readonly Fold[]): void {
         </section>
         <section class="game-system" aria-labelledby="game-system-heading">
           <h2 id="game-system-heading">Game System</h2>
+          @if (!toolSwitch.has('SHEET')) {
+            <p class="banner warning sheet-off" role="note">
+              <app-icon name="warning" [size]="16" />
+              Sheet is off on the board, so the character sheets set up here are not shown there.
+              <button type="button" class="small" (click)="toolSwitch.turnOn('SHEET', false)">
+                Turn on Sheet
+              </button>
+            </p>
+          }
           <div class="group">
             <section class="character" aria-labelledby="character-heading">
               <h3 id="character-heading">Character</h3>
@@ -536,11 +554,19 @@ function storeOpen(open: readonly Fold[]): void {
       .campaign-picture {
         margin-bottom: var(--space-xl);
       }
+      .tools,
       .at-table,
       .files {
         margin-bottom: var(--space-xl);
         padding-bottom: 1.25rem;
         border-bottom: 1px solid var(--border);
+      }
+      .sheet-off {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-sm);
+        margin: 0 0 var(--space-md);
       }
       .file-row + .file-row {
         margin-top: var(--space-lg);
@@ -557,6 +583,7 @@ function storeOpen(open: readonly Fold[]): void {
 })
 export class CampaignPage implements HasUnsavedChanges {
   protected readonly discord = inject(DiscordChannel);
+  protected readonly toolSwitch = inject(ToolSwitch);
   /** The Discord channel in a word, for its heading; null until it is loaded. */
   protected readonly discordStatus = computed(() => {
     const settings = this.discord.settings();

@@ -1,4 +1,4 @@
-import { inject, Injectable, signal } from '@angular/core';
+import { effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { loadPicture, mapPicture, vttFile } from '../../board/map-picture';
 import { BoardStore } from '../../core/board.store';
 import { MapCommands } from '../../core/commands/map-commands';
@@ -7,6 +7,8 @@ import { MapExportOptions, MapInfo, VttImported, VttImportOptions } from '../../
 import { failure, uploadFailure } from '../../core/upload-failure';
 import { BoardUndo } from './board-undo';
 import { NoticeService } from '../../ui/notices';
+import { BoardTool, mapContentTools } from '../../core/board-tools';
+import { ToolSwitch } from '../../core/tool-switch';
 
 /**
  * What the board page does with whole maps and their files: uploads a map's picture or picks a stored one as its
@@ -19,8 +21,24 @@ export class BoardMapFiles {
   private readonly mapCommands = inject(MapCommands);
   private readonly undo = inject(BoardUndo);
   private readonly notices = inject(NoticeService);
+  private readonly toolSwitch = inject(ToolSwitch);
   /** A map file is being imported as a new map. */
   readonly importing = signal(false);
+  /** The map just imported, until it has come in: what it holds turns on the tools it needs. */
+  private readonly awaited = signal<string | null>(null);
+
+  constructor() {
+    effect(() => {
+      const id = this.awaited();
+      const map = id ? this.store.board()?.maps.find((m) => m.id === id) : undefined;
+      if (map) {
+        untracked(() => {
+          this.awaited.set(null);
+          this.toolSwitch.needed(mapContentTools(map), 'the imported map');
+        });
+      }
+    });
+  }
 
   /** Uploads a picture as the shown map's background, with Undo. */
   async uploadMap(file: File): Promise<void> {
@@ -73,7 +91,7 @@ export class BoardMapFiles {
     }
     this.importing.set(true);
     try {
-      await this.mapCommands.importMap(file);
+      this.awaited.set(await this.mapCommands.importMap(file));
       return true;
     } catch (e) {
       this.store.showError(failure('import the map', e));
@@ -94,7 +112,9 @@ export class BoardMapFiles {
     }
     this.importing.set(true);
     try {
-      this.notices.success(importedText(await this.mapCommands.importVttAsNewMap(file, options)));
+      const done = await this.mapCommands.importVttAsNewMap(file, options);
+      this.notices.success(importedText(done));
+      this.toolSwitch.needed(vttTools(done), 'the imported map');
     } catch (e) {
       this.store.showError(uploadFailure('map', e));
     } finally {
@@ -129,10 +149,18 @@ export class BoardMapFiles {
   }
 }
 
-/** What was imported, in words: "Imported 70 walls, 35 obstacles, 8 doors and 17 lights." */
 /** Said when a second map file is chosen while one is being imported. */
 const STILL_IMPORTING = 'A map is still being imported: wait for it before importing another.';
 
+/** The tools a Universal VTT map needs: Walls for its walls, doors and windows, Objects for its obstacles. */
+export function vttTools(done: VttImported): BoardTool[] {
+  return [
+    ...(done.walls + done.doors + done.windows > 0 ? (['WALLS'] as const) : []),
+    ...(done.obstacles ? (['OBJECTS'] as const) : []),
+  ];
+}
+
+/** What was imported, in words: "Imported 70 walls, 35 obstacles, 8 doors and 17 lights." */
 function importedText(done: VttImported): string {
   const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
   const parts = [

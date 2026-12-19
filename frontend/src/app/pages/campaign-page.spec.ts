@@ -57,6 +57,22 @@ describe('CampaignPage', () => {
     return { fixture, root, folds, navigate };
   }
 
+  it('warns over the Game System while the campaign has Sheet off, with a button that turns it on', () => {
+    const { root, fixture } = create();
+    expect(root.querySelector('.sheet-off')).toBeNull(); // no tools from the server: every one
+    const store = TestBed.inject(BoardStore) as unknown as {
+      board: WritableSignal<{ settings: SessionSettings }>;
+      setTools?: ReturnType<typeof vi.fn>;
+    };
+    store.setTools = vi.fn();
+    store.board.update((b) => ({ ...b, settings: { ...b.settings, tools: ['DRAW'] } }));
+    fixture.detectChanges();
+    const warning = root.querySelector('.game-system .sheet-off');
+    expect(warning?.textContent).toContain('Sheet is off on the board');
+    (warning?.querySelector('button') as HTMLButtonElement).click();
+    expect(store.setTools).toHaveBeenCalledExactlyOnceWith({ SHEET: true });
+  });
+
   it("opens the creatures for + NPC's Edit on Campaign page link", async () => {
     TestBed.configureTestingModule({
       providers: [
@@ -240,12 +256,16 @@ describe('CampaignPage', () => {
     expect(folds().map((d) => d.open)).toEqual(Array.from({ length: 15 }, (_, i) => i === 8));
   });
 
-  it("has the campaign's Discord channel, then the safety card, before its files, saying in its heading how it is", () => {
+  it("has the campaign's Discord channel, then its tools on the board and the safety card, before its files, saying in its heading how it is", () => {
     const { fixture, root } = create();
     const fold = () => root.querySelector<HTMLDetailsElement>('details.fold.discord');
     const status = () => fold()?.querySelector('.fold-status')?.textContent?.trim();
     expect(fold()?.previousElementSibling?.tagName).toBe('APP-CAMPAIGN-PICTURE-EDITOR');
-    const atTable = fold()?.nextElementSibling;
+    const tools = fold()?.nextElementSibling;
+    expect(tools?.classList).toContain('tools');
+    expect(tools?.querySelector('h2')?.textContent).toBe('Tools on the board');
+    expect(tools?.querySelector('app-campaign-tools-editor')).not.toBeNull();
+    const atTable = tools?.nextElementSibling;
     expect(atTable?.classList).toContain('at-table');
     expect(atTable?.querySelector('h2')?.textContent).toBe('At the table');
     expect(atTable?.querySelector('app-campaign-safety-editor')).not.toBeNull();

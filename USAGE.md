@@ -58,8 +58,10 @@ New here? Pick your path. Each step links to the part of the reference below tha
 5. **Play.** Move the NPCs, show the players new maps and lift the fog as they explore, and roll in **Dice**.
    ([Maps](#maps), [Fog of war](#fog-of-war), [Rolling dice](#rolling-dice))
 
-The **Getting started** card on a new, empty board walks you through steps 2 to 4. To learn the rest one topic at a
-time, with pictures, follow the [step-by-step guides](#/guide).
+The **Getting started** card on a new, empty board walks you through steps 2 to 4. A new campaign starts with few
+tools on the board (Draw only, until you choose your own): turn on the rest as you need them with the **+** below the
+icons on either side ([Tools on the board](#tools-on-the-board-gm)). To learn the rest one topic at a time, with
+pictures, follow the [step-by-step guides](#/guide).
 
 ## Playing
 
@@ -98,7 +100,9 @@ puts it away for good in this browser. The card goes away as soon as the map has
 the player view.
 
 The left and right panels each show one section at a time, picked with the icons along the edge of the window: on the
-left Play, Draw, Walls (GM), Notes, Handouts and Sheet, on the right Map (GM), PCs/NPCs, Objects and Dice.
+left Play, Draw, Walls (GM), Floors (GM), Notes, Handouts, Clocks and Sheet, on the right Map (GM), PCs/NPCs, Objects
+and Dice. Play, Map, PCs/NPCs and Dice are always there; the others are the campaign's
+[tools on the board](#tools-on-the-board-gm), there while the GM has them on.
 Who is in the game is behind **People** in the top bar: the button says how many are connected (2/3: two of three),
 with a gold hand while hands are up, and opens a box with everybody in the game, each with a dot for their connection
 (green while connected, grey once gone), a moon by those who said they are away and each raised hand with its place
@@ -1324,6 +1328,39 @@ light are only drawn.
 As with everything else, the fog follows right away with **Auto update**, and otherwise when the GM presses **Update FoW**;
 the light itself is always drawn as it is. The GM's player view sees what is lit, but the preview PC carries no light.
 
+### Tools on the board (GM)
+
+Each campaign has its own set of tools on the board: **Draw**, **Walls**, **Floors**, **Notes**, **Handouts**,
+**Clocks**, **Sheet** and **Objects**, each a section among the icons. Play, Map, PCs/NPCs and Dice are always there.
+A tool that is off keeps what was made with it (walls still block sight, objects stay on the map): only its section,
+and what it adds to the board's panels, is hidden, until a GM turns it on again.
+
+- **On the board**: the **+** at the end of the icons on either side, there while that side has a tool off, lists those
+  tools with what each is for. Click one to turn it on for everybody in the campaign. **Also in my new campaigns**,
+  ticked to start with (and as you leave it, in your browser), adds a tool you turn on there to the tools your new
+  campaigns start with.
+- **On the Campaign page**: every tool under **Tools on the board**, ticked while the campaign has it: untick one to
+  turn it off. Changes there are for the campaign only; turning a tool off never takes it from your new campaigns.
+- **A key for a tool that is off** (D for Draw, say) says so in a notice, with **Turn on**.
+- **What needs a tool turns it on**, with a notice that says so: walls and obstacles of an imported map (Walls,
+  Objects), a map file of ours with walls, floors, notes or objects, pasted objects, and a Game System file with stats,
+  skills, attributes or derived values (Sheet). A campaign made from a campaign file or a dd2vtt map gets every tool its
+  content needs. While Sheet is off, the Campaign page says so above the Game System, with **Turn on Sheet**.
+- **Sheet** off also hides the PC/NPC panel's **Sheet** button and the rolls from the PCs/NPCs list; **Draw** off takes
+  drawing out of [What players may do](#what-players-may-do).
+
+Players see a section once it has something for them, whether the GM has its tool on or not: Notes once a note of the
+map shown is revealed, Handouts once one is revealed to them, Clocks once one is shown, Objects while the map has
+objects; Draw while they may draw and the campaign has it, and Sheet while the campaign has it.
+
+**The tools a new campaign starts with** are those of the GM who creates it: the first time, Draw only. Choose yours
+under **Tools on the board** in the create form on the front page, or on the **New campaigns** tab of the Settings
+page (with **All tools** to tick every one). A signed-in user's are saved with their account, so they follow them to
+every device; a guest's are saved in the browser. A guest who signs in to an account that has none of its own brings
+the browser's along, once. Each campaign keeps its own set after it is made: changing your own changes no campaign,
+and a co-GM ticking **Also in my new campaigns** changes only their own. Campaigns made before tools on the board
+have every tool.
+
 ### What players may do
 
 The three small pictures after **People** in the top bar show everybody what the players may do in the campaign, on
@@ -1889,7 +1926,7 @@ the GM knew of a fight; the GM sees all of it, the hidden rolls in grey.
 ## Campaign settings (GM)
 
 The **Campaign** page (**Campaign** in the top bar) has what is set up for the whole campaign: its name and picture, its
-Discord channel, its files, its **Game System** (under **Character** the attributes, derived values, skills and stats,
+Discord channel, its [tools on the board](#tools-on-the-board-gm), the safety card, its files, its **Game System** (under **Character** the attributes, derived values, skills and stats,
 then distances, gear, hit points, initiative, the sheet layout, PC/NPC states and tests: what the Game System file
 carries), and its creatures and table projects. Each user's own preferences are on the Settings page.
 

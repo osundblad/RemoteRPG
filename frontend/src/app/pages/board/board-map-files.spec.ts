@@ -1,14 +1,15 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { MapExportOptions } from '../../core/models';
+import { MapExportOptions, MapState } from '../../core/models';
+import { vttTools } from './board-map-files';
 import { setupBoardCommands as setup } from '../../../testing/board-commands';
 import { NoticeService } from '../../ui/notices';
 
 describe('BoardMapFiles', () => {
-  describe('importing a map file as a new map', () => {
-    const done = { walls: 3, obstacles: 1, doors: 1, windows: 0, lights: 0, lightsLeftOut: 0 };
-    const options = { obstacles: true, color: '#000000', lights: true };
+  const done = { walls: 3, obstacles: 1, doors: 1, windows: 0, lights: 0, lightsLeftOut: 0 };
+  const options = { obstacles: true, color: '#000000', lights: true };
 
+  describe('importing a map file as a new map', () => {
     it('says what a Universal VTT file held, and why when it could not be used', async () => {
       const { mapFiles, store } = setup();
       const importVttAsNewMap = vi.fn();
@@ -48,6 +49,52 @@ describe('BoardMapFiles', () => {
       await first;
       expect(mapFiles.importing()).toBe(false);
       expect(await mapFiles.importMap(new File(['x'], 'Cellar.rrpgmap.zip'))).toBe(true);
+    });
+  });
+
+  describe('tools the imported map needs', () => {
+    it('turns on Walls and Objects for a Universal VTT map with walls and obstacles', async () => {
+      const { mapFiles, store, tools } = setup();
+      tools.set(['DRAW']);
+      Object.assign(store, { importVttAsNewMap: vi.fn(async () => done) });
+      await mapFiles.importVttAsNewMap(new File(['{}'], 'cave.dd2vtt'), options);
+      expect(store.setTools).toHaveBeenCalledExactlyOnceWith({ WALLS: true, OBJECTS: true });
+      expect(TestBed.inject(NoticeService).notices().at(-1)?.text).toBe(
+        'Walls and Objects turned on for the imported map.',
+      );
+    });
+
+    it('names the tools a Universal VTT map needs', () => {
+      const none = { ...done, walls: 0, doors: 0, obstacles: 0 };
+      expect(vttTools(none)).toEqual([]);
+      expect(vttTools({ ...none, windows: 2 })).toEqual(['WALLS']);
+      expect(vttTools({ ...none, obstacles: 1 })).toEqual(['OBJECTS']);
+    });
+
+    it('turns on what a map file of our own holds, once the map has come in', async () => {
+      const { mapFiles, store, tools, maps } = setup();
+      tools.set([]);
+      Object.assign(store, { importMap: vi.fn(async () => 'm3') });
+      expect(await mapFiles.importMap(new File(['x'], 'Cellar.rrpgmap.zip'))).toBe(true);
+      TestBed.tick();
+      expect(store.setTools).not.toHaveBeenCalled();
+
+      maps.update((all) => [
+        ...all,
+        {
+          id: 'm3',
+          tokens: [],
+          walls: [{}],
+          notes: [],
+          objects: [],
+          floors: [{}],
+        } as unknown as MapState,
+      ]);
+      TestBed.tick();
+      expect(store.setTools).toHaveBeenCalledExactlyOnceWith({ WALLS: true, FLOORS: true });
+      maps.update((all) => [...all]);
+      TestBed.tick();
+      expect(store.setTools).toHaveBeenCalledTimes(1);
     });
   });
 

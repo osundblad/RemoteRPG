@@ -74,9 +74,16 @@ describe('SettingsPage', () => {
   const tabLabels = (root: HTMLElement) =>
     [...root.querySelectorAll('[role=tab]')].map((t) => t.textContent?.trim());
 
-  it('has a keyboard shortcuts tab, shown first, then draw and build, maps, tokens and misc', () => {
+  it('has a keyboard shortcuts tab, shown first, then draw and build, maps, tokens, new campaigns and misc', () => {
     const { root, tab } = create(true);
-    expect(tabLabels(root)).toEqual(['Keyboard shortcuts', 'Draw', 'Maps', 'Tokens', 'Misc']);
+    expect(tabLabels(root)).toEqual([
+      'Keyboard shortcuts',
+      'Draw',
+      'Maps',
+      'Tokens',
+      'New campaigns',
+      'Misc',
+    ]);
     expect(tab('Keyboard shortcuts').getAttribute('aria-selected')).toBe('true');
     expect(tab('Draw').getAttribute('aria-selected')).toBe('false');
     expect(root.querySelector('[role=tabpanel]')?.getAttribute('aria-labelledby')).toBe(
@@ -123,7 +130,13 @@ describe('SettingsPage', () => {
 
   it('hides the maps tab from players and skips it with the arrow keys', () => {
     const { fixture, root, tab } = create(false);
-    expect(tabLabels(root)).toEqual(['Keyboard shortcuts', 'Draw', 'Tokens', 'Misc']);
+    expect(tabLabels(root)).toEqual([
+      'Keyboard shortcuts',
+      'Draw',
+      'Tokens',
+      'New campaigns',
+      'Misc',
+    ]);
     tab('Keyboard shortcuts').dispatchEvent(
       new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }),
     );

@@ -55,6 +55,7 @@ let nextStripId = 0;
         }
       </button>
     }
+    <ng-content />
   `,
   styles: `
     :host {

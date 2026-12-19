@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import se.eris.rrpg.remoterpg.domain.BoardTool;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -225,7 +226,8 @@ class BoardAuthorizationTests {
         boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, false, null, null));
         BoardEvent last = boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, 30));
 
-        assertThat(last.settings()).isEqualTo(new SessionSettings(false, false, true, 30, TokenSnap.FREE, null));
+        assertThat(last.settings()).isEqualTo(new SessionSettings(false, false, true, 30, TokenSnap.FREE, null, 0, 0,
+                null, null, null, true, null, false, BoardTool.FIRST_DEFAULTS));
         refused(() -> boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, 2)),
                 HttpStatus.BAD_REQUEST, "door thickness");
     }

@@ -17,6 +17,33 @@ describe('AuthApiService', () => {
     expect(http.expectOne('/api/me/account').request.method).toBe('DELETE');
   });
 
+  it("reads and saves the user's own settings", () => {
+    const { api, http } = setup();
+
+    api.userSettings().subscribe();
+    expect(http.expectOne('/api/me/settings').request.method).toBe('GET');
+    api.saveUserSettings({ newCampaignTools: ['DRAW'] }).subscribe();
+    const save = http.expectOne('/api/me/settings').request;
+    expect(save.method).toBe('PUT');
+    expect(save.body).toEqual({ newCampaignTools: ['DRAW'] });
+  });
+
+  it("creates a campaign with a guest's tools, and without any for a signed-in user", () => {
+    const { api, http } = setup();
+
+    api.createSession('Lost Mine', 'Morgan', ['DRAW', 'SHEET']).subscribe();
+    expect(http.expectOne('/api/sessions').request.body).toEqual({
+      sessionName: 'Lost Mine',
+      displayName: 'Morgan',
+      tools: ['DRAW', 'SHEET'],
+    });
+    api.createSession('Lost Mine', null).subscribe();
+    expect(http.expectOne('/api/sessions').request.body).toEqual({
+      sessionName: 'Lost Mine',
+      displayName: null,
+    });
+  });
+
   it('enters one of the account’s logins, as a player when asked', () => {
     const { api, http } = setup();
 

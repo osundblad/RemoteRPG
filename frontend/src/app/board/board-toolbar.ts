@@ -1,4 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { ToolsMenu } from './panels/tools-menu';
 import {
   Component,
   computed,
@@ -64,6 +65,7 @@ import {
   WALL_TOOLS,
 } from './tool-buttons';
 import { FLYOUT_PANEL_STYLES } from './panels/flyout-panel-styles';
+import { BoardTool, campaignTools } from '../core/board-tools';
 
 export type ToolSection =
   'Play' | 'Draw' | 'Walls' | 'Floors' | 'Notes' | 'Handouts' | 'Clocks' | 'Sheet';
@@ -107,6 +109,53 @@ const SECTION_NAMES: readonly ToolSection[] = [
   'Sheet',
 ];
 
+/** What decides which of the left strip's sections a viewer has. */
+export interface SectionViewer {
+  isGm: boolean;
+  /** Whether they may draw: the GM always, a player while the players may. */
+  canDraw: boolean;
+  /** The tools the campaign has. */
+  tools: readonly BoardTool[];
+  /** How many published notes of the map shown, handouts and clocks the viewer has (for a player: those shown to them). */
+  notes: number;
+  handouts: number;
+  clocks: number;
+}
+
+/**
+ * The left strip's sections a viewer has. The GM has each tool the campaign has, Walls and Floors being theirs alone.
+ * A player has a section once it has something for them, whether the GM has the tool on or not: Notes once a note of
+ * the map is published, Handouts once one is revealed to them, Clocks once one is shown; Draw while they may draw and
+ * the campaign has it, and Sheet while the campaign has sheets.
+ */
+export function sectionsFor(viewer: SectionViewer): ToolSection[] {
+  const has = (tool: BoardTool) => viewer.tools.includes(tool);
+  const shown = (tool: BoardTool, content: number) => (viewer.isGm ? has(tool) : content > 0);
+  const sections: ToolSection[] = ['Play'];
+  if (viewer.canDraw && has('DRAW')) {
+    sections.push('Draw');
+  }
+  if (viewer.isGm && has('WALLS')) {
+    sections.push('Walls');
+  }
+  if (viewer.isGm && has('FLOORS')) {
+    sections.push('Floors');
+  }
+  if (shown('NOTES', viewer.notes)) {
+    sections.push('Notes');
+  }
+  if (shown('HANDOUTS', viewer.handouts)) {
+    sections.push('Handouts');
+  }
+  if (shown('CLOCKS', viewer.clocks)) {
+    sections.push('Clocks');
+  }
+  if (has('SHEET')) {
+    sections.push('Sheet');
+  }
+  return sections;
+}
+
 /** The left strip's sections, with the icons that stand for them. */
 export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
   Play: { id: 'Play', label: 'Play', icon: 'pointer' },
@@ -132,6 +181,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
 @Component({
   selector: 'app-board-toolbar',
   imports: [
+    ToolsMenu,
     CharacterSheetPanel,
     ClockList,
     ColorPalette,
@@ -157,7 +207,9 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       [reorderable]="true"
       (picked)="pickSection($event)"
       (moved)="dock.move($event.id, $event.target, $event.after)"
-    />
+    >
+      <app-tools-menu side="left" />
+    </app-section-strip>
 
     @if (dock.open()) {
       <div class="column" [class.sheet]="dock.shown() === 'Sheet'">
@@ -678,20 +730,20 @@ export class BoardToolbar {
   });
   /**
    * Which section is shown, Play pinned at the top or not, the order of the icons, and whether the panel is put away.
-   * The sections are those the viewer has: Draw only while they may draw, Walls for the GM. The page reads it to know
-   * how much of the board the column covers and to keep one panel open on a narrow screen, and hides and unhides it.
+   * The sections are those the viewer has (see {@link sectionsFor}). The page reads it to know how much of the board
+   * the column covers and to keep one panel open on a narrow screen, and hides and unhides it.
    */
   readonly dock = new SectionDock<ToolSection>({
     names: SECTION_NAMES,
-    available: () => [
-      'Play',
-      ...(this.canDraw() ? (['Draw'] as const) : []),
-      ...(this.isGm() ? (['Walls', 'Floors'] as const) : []),
-      'Notes',
-      'Handouts',
-      ...(this.isGm() || this.board()?.clocks?.length ? (['Clocks'] as const) : []),
-      'Sheet',
-    ],
+    available: () =>
+      sectionsFor({
+        isGm: this.isGm(),
+        canDraw: this.canDraw(),
+        tools: campaignTools(this.board()?.settings),
+        notes: this.notes().filter((n) => n.revealed).length,
+        handouts: this.handouts().length,
+        clocks: this.board()?.clocks?.length ?? 0,
+      }),
     fallback: 'Play',
     pinnable: 'Play',
     keys: { section: 'rrpg.toolbarSection', order: 'rrpg.toolbarOrder', pinned: 'rrpg.playPinned' },
@@ -764,8 +816,14 @@ export class BoardToolbar {
     this.showSection('Floors');
   }
 
-  /** Shows the Sheet section, the one home of the character sheets (the side panel's Sheet button asks for it). */
+  /**
+   * Shows the Sheet section, the one home of the character sheets (the side panel's Sheet button asks for it); nothing
+   * while the campaign has no sheets.
+   */
   showSheet(): void {
+    if (!this.dock.sections().includes('Sheet')) {
+      return;
+    }
     this.dock.show('Sheet');
   }
 
