@@ -965,6 +965,23 @@ class GeneratorTests {
         assertThat(String.join("", result.errors()) + String.join("", result.toFix())).doesNotContain("\u0000");
     }
 
+    /** A ZIP's file too large to read is named without NUL. */
+    @Test
+    void aZipsFileTooLargeIsNamedWithoutNul() throws Exception {
+        ByteArrayOutputStream zip = new ByteArrayOutputStream();
+        try (ZipOutputStream out = new ZipOutputStream(zip)) {
+            out.putNextEntry(new ZipEntry("big\u0000.json"));
+            out.write(new byte[5 * 1024 * 1024 + 1]);
+            out.closeEntry();
+        }
+        GeneratorProjectDto p = project("Nul too large", false);
+
+        GeneratorUploadResult result = generator.upload(aliceGm, alice, p.id(), Map.of("big.zip", zip.toByteArray()),
+                false);
+
+        assertThat(result.errors()).singleElement().satisfies(error -> assertThat(error).startsWith("big.json"));
+    }
+
     /** A ZIP's files are passed over as their names without NUL say: a Mac's extra files and hidden files. */
     @Test
     void aZipsFilesNamedWithNulArePassedOverAsTheirNamesWithoutItSay() throws Exception {

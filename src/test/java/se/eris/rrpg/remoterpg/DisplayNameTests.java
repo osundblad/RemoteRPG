@@ -87,6 +87,14 @@ class DisplayNameTests {
         assertThat(signIn("\u200B").getDisplayName()).startsWith("Player");
     }
 
+    /** The name is judged as it is kept, cut to the longest a name may be, and never cut inside a character. */
+    @Test
+    void aNewUsersLongNameIsJudgedAsItIsKept() {
+        assertThat(signIn("x".repeat(44) + " staffan").getDisplayName()).startsWith("Player");
+        String name = tag() + "x".repeat(41);
+        assertThat(signIn(name + "\uD83D\uDE00").getDisplayName()).isEqualTo(name);
+    }
+
     @Test
     void aNewUserIsNotCalledLikeAnAdmin_unlessTheyAreASuperadmin() {
         assertThat(signIn("Admin " + tag()).getDisplayName()).startsWith("Player");

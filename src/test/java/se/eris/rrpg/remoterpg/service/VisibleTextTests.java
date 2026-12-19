@@ -13,7 +13,8 @@ class VisibleTextTests {
     /** A name of nothing but what shows as nothing is empty. */
     @ParameterizedTest
     @ValueSource(strings = {"\u00A0", "\u2007", "\u202F", "\u200B", "\u2060", "\uFEFF", "\u3164", "\u115F", "\uFFA0",
-            "\u2800", "\u0085", "\u202E", "\u2066\u2069", "\uFE0F", "\uDB40\uDC67", " \u200B \u00A0 ", "\u0001\u007F", "\u034F", "\u17B4\u17B5",
+            "\u2800", "\u0085", "\u202E", "\u2066\u2069", "\uFE0F", "\uDB40\uDC67", " \u200B \u00A0 ", "\u0001\u007F",
+            "\u034F", "\u17B4\u17B5",
             "\u180B", "\u2065", "\uFFF0", "\uDB40\uDC80", "\uDB40\uDC41", "\u00AD"})
     void nothingButWhatShowsAsNothingIsEmpty(String name) {
         assertThat(VisibleText.cleaned(name)).isEmpty();
@@ -50,7 +51,10 @@ class VisibleTextTests {
             "Olle\uFE0F|Olle",
             "Olle\uDB40\uDC41|Olle",
             "Olle\uDB40\uDC67\uDB40\uDC7F|Olle",
-            "\u200DOlle|Olle"})
+            "\u200DOlle|Olle",
+            "st\uDB40\u200B\uDC01aff|staff",
+            "a\uD83D|a",
+            "\uDC01a|a"})
     void whatShowsAsNothingOrTurnsTextAroundGoes(String name, String seen) {
         assertThat(VisibleText.cleaned(name)).isEqualTo(seen);
     }
@@ -66,5 +70,14 @@ class VisibleTextTests {
             "a\uFE0Eb"})
     void emojiFlagsAndJoinedWordsStayWhole(String name) {
         assertThat(VisibleText.cleaned(name)).isEqualTo(name);
+    }
+
+    /** A name cleaned again stays as it is. */
+    @ParameterizedTest
+    @ValueSource(strings = {"st\uDB40\u200B\uDC01aff", " Olle\uDB40\uDC41 ",
+            "\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC7F\u200B", "a\u202Eb\u0009c",
+            "\uD83D\uDC4B\uFE0F x", "x\uFE0F", "\u3164\u115F\u1160"})
+    void aNameCleanedAgainStaysAsItIs(String name) {
+        assertThat(VisibleText.cleaned(VisibleText.cleaned(name))).isEqualTo(VisibleText.cleaned(name));
     }
 }

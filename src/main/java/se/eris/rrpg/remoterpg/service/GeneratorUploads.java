@@ -279,7 +279,7 @@ public final class GeneratorUploads {
 
                 @Override
                 public void tooLarge(String path) {
-                    errors.add(path + ": larger than 5 MB");
+                    errors.add(path.replace("\0", "") + ": larger than 5 MB");
                 }
 
                 @Override

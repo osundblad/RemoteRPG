@@ -9,8 +9,11 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.RecordComponent;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Refuses a change to the play state that brings a time outside the years 1 to 9999: Postgres refuses times far
@@ -42,18 +45,39 @@ public final class StorableTimes {
     private StorableTimes() {
     }
 
-    /** Refuses, as a bad request, a thing whose row or a row of its children has a time outside the years kept. */
-    static void check(Stored stored) {
-        check(stored.row());
-        stored.children().forEach(rows -> rows.forEach(StorableTimes::check));
-    }
-
-    private static void check(Record row) {
-        for (MethodHandle time : TIMES.get(row.getClass())) {
-            if (!isStorable(read(time, row))) {
+    /**
+     * Refuses, as a bad request, a thing whose row or a row of its children brings a time outside the years kept: one
+     * it held already ({@code before}, as last written) stays, as the database took it then.
+     */
+    static void check(Stored stored, @Nullable Stored before) {
+        Set<Instant> held = new HashSet<>();
+        if (before != null) {
+            rows(before).forEach(row -> held.addAll(times(row)));
+        }
+        rows(stored).forEach(row -> times(row).forEach(time -> {
+            if (!isStorable(time) && !held.contains(time)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, REFUSED);
             }
+        }));
+    }
+
+    /** The thing's row and the rows of its children. */
+    private static List<Record> rows(Stored stored) {
+        List<Record> rows = new ArrayList<>();
+        rows.add(stored.row());
+        stored.children().forEach(rows::addAll);
+        return rows;
+    }
+
+    private static List<Instant> times(Record row) {
+        List<Instant> times = new ArrayList<>();
+        for (MethodHandle time : TIMES.get(row.getClass())) {
+            Instant value = read(time, row);
+            if (value != null) {
+                times.add(value);
+            }
         }
+        return times;
     }
 
     /** Whether the time is none, or in the years 1 to 9999. */

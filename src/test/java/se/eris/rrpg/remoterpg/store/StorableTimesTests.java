@@ -37,11 +37,26 @@ class StorableTimesTests {
         Rows.ClockRow now = clock(Instant.parse("2026-12-19T18:00:00Z"));
         Rows.ClockRow far = clock(Instant.parse("+300000-01-01T00:00:00Z"));
 
-        assertThatCode(() -> StorableTimes.check(Stored.of(now))).doesNotThrowAnyException();
-        assertThatThrownBy(() -> StorableTimes.check(Stored.of(far)))
+        assertThatCode(() -> StorableTimes.check(Stored.of(now), null)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> StorableTimes.check(Stored.of(far), null))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("years 1 to 9999");
-        assertThatThrownBy(() -> StorableTimes.check(new Stored(now, List.of(List.of(now, far)))))
+        assertThatThrownBy(() -> StorableTimes.check(new Stored(now, List.of(List.of(now, far))), null))
                 .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> StorableTimes.check(Stored.of(far), Stored.of(now)))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+
+    /** A time the row held already, which the database took then, stays when the rest of the row changes. */
+    @Test
+    void aTimeTheRowHeldAlreadyStays() {
+        Instant far = Instant.parse("+20000-01-01T00:00:00Z");
+        Rows.ClockRow before = clock(far);
+        Rows.ClockRow renamed = new Rows.ClockRow(before.id(), before.sessionId(), "Doom soon", before.segments(),
+                before.filled(), before.kind(), before.shown(), before.pinned(), before.playersFill(), far);
+
+        assertThatCode(() -> StorableTimes.check(Stored.of(renamed), Stored.of(before))).doesNotThrowAnyException();
+        assertThatCode(() -> StorableTimes.check(new Stored(renamed, List.of(List.of(before))), Stored.of(before)))
+                .doesNotThrowAnyException();
     }
 
     private static Rows.ClockRow clock(Instant createdAt) {

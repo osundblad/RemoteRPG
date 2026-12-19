@@ -20,7 +20,7 @@ import org.jspecify.annotations.Nullable;
  *     U+FFA0, U+2800), format characters, and the characters kept inside a name when they take part in nothing there:
  *     tag characters at the end that do not end a flag, and a variation selector that follows no emoji.</li>
  * </ul>
- * So a name of nothing that shows is empty.
+ * So a name of nothing that shows is empty, and a name cleaned again stays as it is.
  */
 public final class VisibleText {
 
@@ -79,13 +79,14 @@ public final class VisibleText {
     }
 
     /**
-     * Never kept: control characters, line and paragraph separators, direction controls, and what Unicode says to show
-     * as nothing but for what is kept inside a name (see the class comment).
+     * Never kept: control characters, line and paragraph separators, direction controls, half of a pair of UTF-16
+     * surrogates without the other (which could make a character with the half on the other side of one left out), and
+     * what Unicode says to show as nothing but for what is kept inside a name (see the class comment).
      */
     static boolean isLeftOut(int cp) {
         int type = Character.getType(cp);
         return type == Character.CONTROL || type == Character.LINE_SEPARATOR || type == Character.PARAGRAPH_SEPARATOR
-                || isDirectionControl(cp)
+                || type == Character.SURROGATE || isDirectionControl(cp)
                 || isDefaultIgnorable(cp) && !isJoiner(cp) && !isVariationSelector(cp) && !isTag(cp) && !isFiller(cp);
     }
 
