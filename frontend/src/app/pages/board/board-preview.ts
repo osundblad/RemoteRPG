@@ -2,14 +2,8 @@ import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } f
 import { firstValueFrom } from 'rxjs';
 import { SQUARE_PX } from '../../board/board-growth';
 import { Spot } from '../../board/free-spots';
-import {
-  areaHexSpots,
-  areaSpots,
-  overlaps,
-  placementAreas,
-  Rect,
-  tokenRect,
-} from '../../board/placement-areas';
+import { areaHexSpots, areaSpots, placementAreas, tokenRect } from '../../board/placement-areas';
+import { contains, overlaps, Rect } from '../../board/rect';
 import { CampaignApiService } from '../../core/campaign-api.service';
 import { BoardStore } from '../../core/board.store';
 import { hexAt, hexCentre, hexesWithin, hexFootprint, isHexes } from '../../core/hexes';
@@ -200,7 +194,7 @@ export function previewStart(map: MapState, view: Rect | null): Spot {
   const [inArea] = isHexes(shape)
     ? areaHexSpots(area, map, [1], map.tokens, shape)
     : areaSpots(area, map, [{ width: 1, height: 1 }], map.tokens.map(tokenRect));
-  if (!view || inside(squareAt(inArea), view)) {
+  if (!view || contains(view, tokenRect(inArea))) {
     return inArea;
   }
   const middle = {
@@ -254,18 +248,6 @@ function candidates(map: MapState, middle: Spot): Spot[] {
     }
   }
   return spots;
-}
-
-/** The square a token of one square standing at a point covers. */
-function squareAt(p: Spot): Rect {
-  return { x: p.x - SQUARE_PX / 2, y: p.y - SQUARE_PX / 2, width: SQUARE_PX, height: SQUARE_PX };
-}
-
-/** Whether a rectangle lies wholly inside another. */
-function inside(a: Rect, b: Rect): boolean {
-  return (
-    a.x >= b.x && a.y >= b.y && a.x + a.width <= b.x + b.width && a.y + a.height <= b.y + b.height
-  );
 }
 
 function clamp(value: number, min: number, max: number): number {

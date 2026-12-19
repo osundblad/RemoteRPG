@@ -85,6 +85,7 @@ import { BoardTools } from './board/board-tools';
 import { BoardUndo } from './board/board-undo';
 import { ClockStrip } from '../board/clock-strip';
 import { BoardView } from './board/board-view';
+import type { Rect } from '../board/rect';
 import { PanelLayout } from './board/panel-layout';
 
 /**
@@ -921,7 +922,7 @@ export class BoardPage implements BoardView {
     return this.canvas().viewCenter();
   }
 
-  viewRect(): { x: number; y: number; width: number; height: number } | null {
+  viewRect(): Rect | null {
     return this.canvas().viewRect();
   }
 

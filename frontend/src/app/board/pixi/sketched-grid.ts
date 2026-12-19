@@ -5,9 +5,7 @@ import { isHexes } from '../../core/hexes';
 import type { GridShape } from '../../core/models';
 import { hexGridEdges } from '../hex-grid';
 import { GRID_SIZE } from './board-context';
-import type { MapRect } from './pencil';
-
-export type { MapRect };
+import type { Rect } from '../rect';
 
 /**
  * How Rough.js sketches a stroke (see https://shihn.ca/posts/2020/roughjs-algorithms/): its ends stray up to
@@ -34,7 +32,7 @@ const generator = rough.generator();
  * the other as [x1, y1, x2, y2] in map pixels: the vertical ones left to right, then the horizontal ones top to bottom.
  * Whole lines, so a line is drawn alike whatever part of it is in sight.
  */
-export function gridLines(board: MapRect, area: MapRect): number[][] {
+export function gridLines(board: Rect, area: Rect): number[][] {
   const columns = Math.round(board.width / GRID_SIZE);
   const rows = Math.round(board.height / GRID_SIZE);
   const right = board.x + board.width;
@@ -93,7 +91,7 @@ export function strokesAlong(line: readonly number[], seed: number): number[][] 
 }
 
 /** Whether the stroke [x1, y1, x2, y2] (along an axis) comes within a square of {@code area}. */
-function near(stroke: readonly number[], area: MapRect): boolean {
+function near(stroke: readonly number[], area: Rect): boolean {
   const [x1, y1, x2, y2] = stroke;
   return (
     Math.max(x1, x2) >= area.x - GRID_SIZE &&
@@ -109,7 +107,7 @@ function near(stroke: readonly number[], area: MapRect): boolean {
  * the crossings. Only the strokes in or near the area. A hex grid's sides are drawn one stroke each, as a hand draws
  * hexes.
  */
-export function sketchedGrid(board: MapRect, area: MapRect, shape: GridShape = 'SQUARES'): Op[] {
+export function sketchedGrid(board: Rect, area: Rect, shape: GridShape = 'SQUARES'): Op[] {
   if (isHexes(shape)) {
     return hexGridEdges(shape, board, area).flatMap((side) => {
       const [x1, y1, x2, y2] = side;

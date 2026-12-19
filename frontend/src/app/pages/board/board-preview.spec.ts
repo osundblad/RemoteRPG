@@ -8,7 +8,7 @@ import { provideApi } from '../../../testing/api';
 
 import { Fog, Glow, MapState, Token } from '../../core/models';
 import { hexAt, hexCentre } from '../../core/hexes';
-import { Rect } from '../../board/placement-areas';
+import { Rect } from '../../board/rect';
 import { BoardPreview, PREVIEW_PC_ID, previewStart } from './board-preview';
 import { BoardView } from './board-view';
 
