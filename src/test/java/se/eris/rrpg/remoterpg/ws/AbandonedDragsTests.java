@@ -70,6 +70,42 @@ class AbandonedDragsTests {
         assertThat(order.remembered()).isZero(); // the campaign's turn was taken and ended
     }
 
+    /** A refused move ends the drag under way at once, in the caller's turn, and everybody sees where it is stored. */
+    @Test
+    void aDragWhoseMoveWasRefusedIsPutRightAtOnce() {
+        step(pc, "s1");
+        when(positions.settled(sessionId, mapId, Kind.TOKEN, pc)).thenReturn(stored);
+
+        abandoned.refused(alice, pc);
+
+        verify(publisher).publish(sessionId, stored);
+        assertThat(drags.from("s1")).isEmpty();
+        assertThat(order.remembered()).isZero(); // no turn taken: the command that was refused holds it
+    }
+
+    /** No drag under way (a made-up id, another player's drag, one ended already): nothing is sent. */
+    @Test
+    void aRefusedMoveWithoutADragOfTheirsUnderWaySendsNothing() {
+        step(pc, "s1");
+
+        abandoned.refused(UUID.randomUUID(), pc);
+        abandoned.refused(alice, UUID.randomUUID());
+
+        verifyNoInteractions(positions, publisher);
+        assertThat(drags.from("s1")).hasSize(1);
+    }
+
+    /** The item is gone meanwhile (its removal went out already): the drag ends, and nothing more is sent. */
+    @Test
+    void aRefusedDragOfSomethingGoneEndsWithoutAMove() {
+        step(pc, "s1");
+
+        abandoned.refused(alice, pc);
+
+        verifyNoInteractions(publisher);
+        assertThat(drags.from("s1")).isEmpty();
+    }
+
     @Test
     void aDragThatEndedWithItsFinalMoveIsLeftAlone() {
         step(pc, "s1");

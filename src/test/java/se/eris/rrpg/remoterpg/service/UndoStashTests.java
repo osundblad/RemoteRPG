@@ -228,6 +228,28 @@ class UndoStashTests {
         stash.keepPicture(null, actor, session, map, picture); // without an undo id nothing is kept
     }
 
+    /**
+     * A map picture's change is undone on its own: its undo id is refused for a deletion, and one in use for a deletion
+     * is refused for a picture change.
+     */
+    @Test
+    void aPictureChangeKeepsAnUndoIdOfItsOwn() {
+        UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, new TestClock());
+        ParticipantPrincipal actor = new ParticipantPrincipal(gm, session, Role.GM);
+        UndoStash.Picture picture = new UndoStash.Picture(null, 1, 0, 0, null);
+        UUID deletion = UUID.randomUUID();
+        stash.keep(deletion, actor, session, map, kept -> kept.strokes.add(strokeOf(10)));
+        UUID pictureChange = UUID.randomUUID();
+        stash.keepPicture(pictureChange, actor, session, map, picture);
+
+        assertThatThrownBy(() -> stash.keepPicture(deletion, actor, session, map, picture))
+                .hasMessageContaining("undo id is in use");
+        assertThatThrownBy(() -> stash.keep(pictureChange, actor, session, map, kept -> kept.strokes.add(strokeOf(10))))
+                .hasMessageContaining("undo id is in use");
+        assertThat(stash.peek(deletion, session, gm).picture).isNull();
+        assertThat(stash.peek(pictureChange, session, gm).strokes).isEmpty();
+    }
+
     @Test
     void aMapsPictureKept_isSomethingToPutBack_measuredWithTheFogItKeeps() {
         UndoStash.Deleted deleted = new UndoStash(Duration.ofMinutes(30), 50, new TestClock())
@@ -389,6 +411,31 @@ class UndoStashTests {
 
         assertThatThrownBy(() -> stash.peek(old, oldSession, gm)).hasMessageContaining("Too late");
         assertThat(stash.peek(recent, session, gm)).isNotNull();
+    }
+
+    /**
+     * Over the total, the campaign keeping the most loses its oldest first: a few campaigns that keep much (one GM's,
+     * say) do not push out an older deletion of a campaign that keeps little.
+     */
+    @Test
+    void overTheTotalSize_theCampaignKeepingTheMostLosesItsOldestFirst() {
+        TestClock clock = new TestClock();
+        UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, 1_000_000, 1_000, clock);
+        UUID small = UUID.randomUUID();
+        UUID smallSession = UUID.randomUUID();
+        stash.entry(small, smallSession, map, gm).strokes.add(strokeOf(300));
+        clock.now = clock.now.plusSeconds(1);
+        UUID bigFirst = UUID.randomUUID();
+        stash.entry(bigFirst, session, map, gm).strokes.add(strokeOf(400));
+        clock.now = clock.now.plusSeconds(1);
+        UUID bigSecond = UUID.randomUUID();
+        stash.entry(bigSecond, session, map, gm).strokes.add(strokeOf(400));
+
+        stash.sweep();
+
+        assertThat(stash.peek(small, smallSession, gm)).isNotNull();
+        assertThatThrownBy(() -> stash.peek(bigFirst, session, gm)).hasMessageContaining("Too late");
+        assertThat(stash.peek(bigSecond, session, gm)).isNotNull();
     }
 
     /**

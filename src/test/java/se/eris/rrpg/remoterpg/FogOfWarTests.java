@@ -9,6 +9,7 @@ import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.domain.WallCap;
 import se.eris.rrpg.remoterpg.domain.WallThickness;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
+import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
@@ -416,6 +417,43 @@ class FogOfWarTests {
         assertThat(events).map(filter::forPlayers).extracting(BoardEvent::type)
                 .containsOnly(EventType.WALL_REMOVED).hasSize(2);
         assertThat(wallIdsSeenBy(gm)).contains(wall, door);
+    }
+
+    /**
+     * A wall added with the id of a seen wall deleted before the next recalculation (the client chooses new walls' ids)
+     * is not known for what was seen of the old one: in unexplored land it is unknown to the players.
+     */
+    @Test
+    void aWallAddedWithTheIdOfASeenWallDeletedSinceIsNotKnownForIt() {
+        settings(true, false);
+        UUID id = UUID.randomUUID();
+        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(400, 100, 500, 100, WallKind.WALL, null, id));
+        wallCommands.recalculateFog(gm, sessionId, mapId);
+        assertThat(wallIdsSeenBy(player)).contains(id);
+        wallCommands.removeWall(gm, sessionId, mapId, new WallIdCommand(id));
+
+        BoardEvent added = wallCommands.addWall(gm, sessionId, mapId,
+                new AddWallCommand(1700, 900, 1800, 900, WallKind.WALL, null, id)).getFirst();
+
+        assertThat(filter.forPlayers(added)).isNull();
+        assertThat(wallIdsSeenBy(player)).doesNotContain(id);
+    }
+
+    /** As above, for walls added several at once. */
+    @Test
+    void wallsAddedTogetherWithTheIdOfASeenWallDeletedSinceAreNotKnownForIt() {
+        settings(true, false);
+        UUID id = UUID.randomUUID();
+        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(400, 100, 500, 100, WallKind.WALL, null, id));
+        wallCommands.recalculateFog(gm, sessionId, mapId);
+        wallCommands.removeWall(gm, sessionId, mapId, new WallIdCommand(id));
+
+        List<BoardEvent> added = wallCommands.addWalls(gm, sessionId, mapId, new AddWallsCommand(List.of(
+                new AddWallsCommand.WallSegment(1700, 900, 1800, 900, id),
+                new AddWallsCommand.WallSegment(1800, 900, 1800, 1000, null)), WallKind.WALL, null));
+
+        assertThat(added).map(filter::forPlayers).containsOnlyNulls();
+        assertThat(wallIdsSeenBy(player)).doesNotContain(id);
     }
 
     /** Walls put somewhere else by the GM (turned, or put back) are seen again only where they are now. */

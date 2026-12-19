@@ -184,6 +184,8 @@ public class BoardMessageController {
     private final TableSignals signals;
     /** The safety cards played, which never say who played them. */
     private final SafetyCards safetyCards;
+    /** Puts right a drag whose move was refused. */
+    private final AbandonedDrags abandoned;
 
     public BoardMessageController(TokenCommands tokenCommands, BoardSettings boardSettings, TurnTracker turnTracker,
                                   NoteCommands noteCommands, ObjectCommands objectCommands,
@@ -194,7 +196,8 @@ public class BoardMessageController {
                                   DragSnapshots dragSnapshots, UnfinishedDrags unfinished, GmViewRequests gmView,
                                   CommandThrottles throttles, CombatTracker combats, SheetRolls sheetRolls,
                                   HandoutCommands handoutCommands, TableSignals signals, SafetyCards safetyCards,
-                                  ClockCommands clockCommands) {
+                                  ClockCommands clockCommands, AbandonedDrags abandoned) {
+        this.abandoned = abandoned;
         this.clockCommands = clockCommands;
         this.combats = combats;
         this.signals = signals;
@@ -273,6 +276,13 @@ public class BoardMessageController {
         } catch (RuntimeException refused) {
             // Nothing of it went out (it may not even exist): its pace is not kept, as a made-up id would pile up
             drags.forget(actor.participantId(), move.id());
+            // A drag under way that cannot go on (or end where it was dropped) ends where the item is stored, so the
+            // others stop showing it where the last position under way took it
+            try {
+                abandoned.refused(actor.participantId(), move.id());
+            } catch (RuntimeException e) {
+                refused.addSuppressed(e);
+            }
             throw refused;
         }
         unfinished.moved(actor.participantId(), move.id(), move.kind(), move.sessionId(), move.mapId(),

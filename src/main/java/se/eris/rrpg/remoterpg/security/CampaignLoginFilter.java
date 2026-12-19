@@ -85,11 +85,12 @@ public class CampaignLoginFilter extends OncePerRequestFilter {
         }
         strategy.setContext(context);
         HttpSession session = request.getSession(false);
-        if (signedIn.isEmpty() || session == null) {
+        if (signedIn.isEmpty() && principal == null || session == null) {
             chain.doFilter(request, response);
             return;
         }
-        // Under way until handled, so that signing this browser out meanwhile reaches it (see SignedInRequests)
+        // Under way until handled, so that signing this browser out meanwhile reaches it, whether it was let in with
+        // the sign-in or with a campaign login of the session (see SignedInRequests)
         String sessionId = session.getId();
         SignedInRequests.Mark mark = signedInRequests.started(request, sessionId);
         try {

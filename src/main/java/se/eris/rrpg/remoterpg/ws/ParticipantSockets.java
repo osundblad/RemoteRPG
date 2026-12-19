@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.security.Principals;
 
 import java.io.IOException;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -103,7 +104,13 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
                     session.close(refusal);
                     return;
                 }
-                super.afterConnectionEstablished(session);
+                try {
+                    super.afterConnectionEstablished(session);
+                } finally {
+                    // A closing of the participant's connections may end it while it is handed on: what was kept of
+                    // it then is not kept
+                    endAgainIfEnded(session);
+                }
             }
 
             @Override
@@ -111,14 +118,24 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
                 if (refused(session) || ended(session)) {
                     return;
                 }
-                if (!waiting.receive(waitingOf(session), message.getPayloadLength(),
-                        () -> super.handleMessage(session, message))) {
-                    session.close(TOO_MUCH_WAITING);
+                try {
+                    if (!waiting.receive(waitingOf(session), message.getPayloadLength(),
+                            () -> super.handleMessage(session, message))) {
+                        session.close(TOO_MUCH_WAITING);
+                    }
+                } finally {
+                    // Ended while its message was handled, whose rest may have been handled after the end
+                    endAgainIfEnded(session);
                 }
+            }
+
+            /**
+             * Runs the end again, once, when the connection ended while it was handed on or one of its messages was
+             * handled, so that nothing kept of it after the end stays. Ending again does nothing more to what was ended
+             * already.
+             */
+            private void endAgainIfEnded(WebSocketSession session) throws Exception {
                 if (ended(session) && session.getAttributes().putIfAbsent(ENDED_AGAIN_ATTRIBUTE, Boolean.TRUE) == null) {
-                    // Ended while its message was handled, whose rest may have been handled after the end: the end
-                    // runs again, once, so that nothing the rest made is kept. Ending again does nothing more to what
-                    // was ended already.
                     super.afterConnectionClosed(session, CLOSED_WHILE_HANDLED);
                 }
             }
@@ -193,6 +210,11 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
     /** Whether the end has begun of the connection whose attributes these are, as Spring hands them to its events. */
     public static boolean hasEnded(SimpAttributes attributes) {
         return attributes.getAttribute(ENDED_ATTRIBUTE) != null;
+    }
+
+    /** Whether the end has begun of the connection whose attributes these are, as a message's headers hold them. */
+    public static boolean hasEnded(@Nullable Map<String, Object> attributes) {
+        return attributes != null && attributes.containsKey(ENDED_ATTRIBUTE);
     }
 
     private static boolean refused(WebSocketSession session) {

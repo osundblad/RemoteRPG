@@ -144,11 +144,12 @@ public final class BoardValidation {
     }
 
     /**
-     * A name (of a campaign, a map, a token in an archive) stripped of leading and trailing white space, Unicode's
-     * too: 1 to {@code max} characters, else refused with "{@code what} must be 1-{@code max} characters".
+     * A name (of a campaign, a map, a token in an archive) as people see it ({@link VisibleText}: no control or
+     * direction characters, nothing that shows as nothing at its ends): 1 to {@code max} characters, else refused with
+     * "{@code what} must be 1-{@code max} characters".
      */
     static String name(@Nullable String value, int max, String what) {
-        String stripped = value == null ? "" : value.strip();
+        String stripped = VisibleText.cleaned(value);
         if (stripped.isEmpty() || stripped.length() > max) {
             throw Errors.badRequest(what + " must be 1-" + max + " characters");
         }

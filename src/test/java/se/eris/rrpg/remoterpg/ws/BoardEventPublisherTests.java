@@ -6,6 +6,7 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.dto.HandoutDto;
+import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.service.CampaignMembers.CampaignEvent;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
@@ -16,11 +17,21 @@ import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.RulesUpdate;
 
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashSet;
+import org.springframework.messaging.simp.user.SimpUserRegistry;
+import org.springframework.messaging.simp.user.SimpUser;
+import org.springframework.messaging.simp.user.SimpSession;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import java.util.Set;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -36,8 +47,54 @@ class BoardEventPublisherTests {
     private final SimpMessagingTemplate template = mock(SimpMessagingTemplate.class);
     private final PlayerFilter filter = mock(PlayerFilter.class);
     private final DiscordEvents discord = mock(DiscordEvents.class);
+    private final SimpUserRegistry users = mock(SimpUserRegistry.class);
     private final BoardEventPublisher publisher = new BoardEventPublisher(template, filter, mock(FogService.class),
-            mock(DragSnapshots.class), discord);
+            mock(DragSnapshots.class), discord, users);
+
+    /** The participant has these connections open (tabs), as Spring's registry of users knows them. */
+    private void connected(UUID participantId, String... connectionIds) {
+        SimpUser user = mock(SimpUser.class);
+        Set<SimpSession> sessions = new LinkedHashSet<>();
+        for (String id : connectionIds) {
+            SimpSession session = mock(SimpSession.class);
+            when(session.getId()).thenReturn(id);
+            sessions.add(session);
+        }
+        when(user.getSessions()).thenReturn(sessions);
+        when(users.getUser(participantId.toString())).thenReturn(user);
+    }
+
+    /** That the payload was sent to the participant's queue on that connection of theirs alone. */
+    private void sentOn(String connectionId, UUID participantId, String queue, Object payload) {
+        verify(template).convertAndSendToUser(eq(participantId.toString()), eq(queue), eq(payload),
+                argThat((Map<String, Object> headers) -> connectionId.equals(headers.get(
+                        SimpMessageHeaderAccessor.SESSION_ID_HEADER))));
+    }
+
+    private static RollDto hiddenRollOf(UUID participantId) {
+        RollDto roll = mock(RollDto.class);
+        when(roll.participantId()).thenReturn(participantId);
+        when(roll.hidden()).thenReturn(true);
+        return roll;
+    }
+
+    /** What goes to a player privately goes to each of their connections on its own; nowhere when they have none. */
+    @Test
+    void aPrivateMessageGoesToEachConnectionOfThePlayer_oneAtATime() {
+        UUID campaign = UUID.randomUUID();
+        UUID alice = UUID.randomUUID();
+        UUID bob = UUID.randomUUID();
+        connected(alice, "tab-1", "tab-2");
+        BoardEvent roll = BoardEvent.rolled(hiddenRollOf(alice));
+        BoardEvent bobsRoll = BoardEvent.rolled(hiddenRollOf(bob));
+
+        publisher.publishRoll(campaign, roll);
+        publisher.publishRoll(campaign, bobsRoll);
+
+        sentOn("tab-1", alice, "/queue/roll", roll);
+        sentOn("tab-2", alice, "/queue/roll", roll);
+        verify(template, never()).convertAndSendToUser(eq(bob.toString()), any(), any(), anyMap());
+    }
 
     @Test
     void eachEventIsSeenByTheDiscordChannels() {
@@ -92,12 +149,14 @@ class BoardEventPublisherTests {
         BoardEvent handout = BoardEvent.handoutUpdated(mock(HandoutDto.class),
                 List.of(new BoardEvent.Private(alice, forAlice), new BoardEvent.Private(bob, goneForBob)));
         when(filter.forPlayers(handout)).thenReturn(null);
+        connected(alice, "a-1");
+        connected(bob, "b-1");
 
         publisher.publish(campaign, handout);
 
         verify(template).convertAndSend(BoardEventPublisher.gmTopic(campaign), handout);
-        verify(template).convertAndSendToUser(alice.toString(), "/queue/handout", forAlice);
-        verify(template).convertAndSendToUser(bob.toString(), "/queue/handout", goneForBob);
+        sentOn("a-1", alice, "/queue/handout", forAlice);
+        sentOn("b-1", bob, "/queue/handout", goneForBob);
         verifyNoMoreInteractions(template);
     }
 
@@ -115,13 +174,15 @@ class BoardEventPublisherTests {
         BoardEvent playerSheet = BoardEvent.sheetChanged(mock(CharacterSheetDto.class));
         BoardEvent wounds = BoardEvent.tokenUpdated(UUID.randomUUID(), mock(TokenDto.class));
         when(filter.forPlayers(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        connected(alice, "a-1");
+        connected(bob, "b-1");
 
         publisher.publishSheet(new CharacterSheets.Change(campaign, sheet, playerSheet, Set.of(alice, bob),
                 List.of(wounds)));
 
         verify(template).convertAndSend(BoardEventPublisher.gmTopic(campaign), sheet);
-        verify(template).convertAndSendToUser(alice.toString(), "/queue/sheet", playerSheet);
-        verify(template).convertAndSendToUser(bob.toString(), "/queue/sheet", playerSheet);
+        sentOn("a-1", alice, "/queue/sheet", playerSheet);
+        sentOn("b-1", bob, "/queue/sheet", playerSheet);
         verify(template).convertAndSend(BoardEventPublisher.gmTopic(campaign), wounds);
         verify(template).convertAndSend(BoardEventPublisher.playersTopic(campaign), wounds);
         verifyNoMoreInteractions(template);

@@ -527,8 +527,17 @@ public class ImageService {
 
     /** The filename without its extension, trimmed to the stored length; a blank or missing name becomes "image". */
     static String nameFromFilename(@Nullable String filename) {
-        if (filename == null || filename.isBlank()) {
-            return "image";
+        String name = baseName(filename);
+        return name.isEmpty() ? "image" : name;
+    }
+
+    /**
+     * The filename without its folders and its extension, as a picture's name ({@link #pictureName}); empty when
+     * nothing is left of it.
+     */
+    static @NonNull String baseName(@Nullable String filename) {
+        if (filename == null) {
+            return "";
         }
         String base = filename.substring(filename.lastIndexOf('/') + 1);
         base = base.substring(base.lastIndexOf('\\') + 1);
@@ -536,13 +545,13 @@ public class ImageService {
         if (dot > 0) {
             base = base.substring(0, dot);
         }
-        String name = pictureName(base);
-        return name.isEmpty() ? "image" : name;
+        return pictureName(base);
     }
 
     /**
-     * A picture's name as the database can keep it: without NUL, without blanks or control characters at its ends, and
-     * at most the stored length, cut between characters as they are seen; empty when nothing is left.
+     * A picture's name as the database can keep it and people see it ({@link VisibleText}: no control or direction
+     * characters, nothing that shows as nothing at its ends), at most the stored length, cut between characters as they
+     * are seen; empty when nothing is left.
      */
     static String pictureName(@Nullable String name) {
         String named = name == null ? "" : trimmed(name);
@@ -550,25 +559,11 @@ public class ImageService {
     }
 
     /**
-     * The text without NUL, which the database cannot store, and without blanks or control characters at its ends: the
-     * blanks {@link String#strip} takes, the other space separators (such as the no-break space) and the C0 and C1
-     * control characters with DEL.
+     * The text without NUL, which the database cannot store, nor anything else {@link VisibleText} leaves out, and
+     * without what shows as nothing at its ends.
      */
     private static @NonNull String trimmed(String text) {
-        String kept = text.replace("\0", "");
-        int start = 0;
-        int end = kept.length();
-        while (start < end && isBlankOrControl(kept.charAt(start))) {
-            start++;
-        }
-        while (end > start && isBlankOrControl(kept.charAt(end - 1))) {
-            end--;
-        }
-        return kept.substring(start, end);
-    }
-
-    private static boolean isBlankOrControl(char c) {
-        return Character.isWhitespace(c) || Character.isSpaceChar(c) || Character.isISOControl(c);
+        return VisibleText.cleaned(text);
     }
 
     /** The bytes of an image the actor may see. */

@@ -266,7 +266,9 @@ public final class GeneratorUploads {
             Zips.forEachFile(zip, ZIP_LIMITS, GeneratorUploads::isTableOrForm, new Zips.FileUse() {
                 @Override
                 public void use(String path, byte[] content) {
-                    readFile(fileOf(path), content, inForms(path), found, errors);
+                    // Without NUL, which the database cannot store, as an uploaded file's name (see nameOf)
+                    String named = path.replace("\0", "");
+                    readFile(fileOf(named), content, inForms(named), found, errors);
                 }
 
                 @Override

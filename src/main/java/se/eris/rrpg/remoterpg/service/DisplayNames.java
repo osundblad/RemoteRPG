@@ -30,12 +30,13 @@ public final class DisplayNames {
     }
 
     /**
-     * The name trimmed of leading and trailing whitespace.
+     * The name as people see it ({@link VisibleText}: no control or direction characters, nothing that shows as nothing
+     * at its ends).
      *
      * @throws org.springframework.web.server.ResponseStatusException 400 when it is empty or too long
      */
     public static String clean(@Nullable String name) {
-        String trimmed = name == null ? "" : name.strip();
+        String trimmed = VisibleText.cleaned(name);
         if (trimmed.isEmpty() || trimmed.length() > MAX_LENGTH) {
             throw Errors.badRequest("A name has 1-" + MAX_LENGTH + " characters");
         }

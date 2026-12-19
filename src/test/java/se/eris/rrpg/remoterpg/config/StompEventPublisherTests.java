@@ -4,13 +4,18 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.context.ApplicationEvent;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.simp.SimpAttributes;
 import org.springframework.messaging.simp.SimpAttributesContextHolder;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
+import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.messaging.DefaultSimpUserRegistry;
 import org.springframework.web.socket.messaging.SessionConnectEvent;
 import org.springframework.web.socket.messaging.SessionConnectedEvent;
 import org.springframework.web.socket.messaging.SessionDisconnectEvent;
@@ -22,6 +27,7 @@ import se.eris.rrpg.remoterpg.ws.ConnectionCheck;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 import se.eris.rrpg.remoterpg.ws.WaitingFrames;
 
+import java.security.Principal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -84,6 +90,28 @@ class StompEventPublisherTests {
         assertThat(published).hasSize(2).first().isSameAs(connected);
         assertThat(published.get(1)).isInstanceOfSatisfying(SessionDisconnectEvent.class,
                 end -> assertThat(end.getSessionId()).isEqualTo("s-1"));
+    }
+
+    /**
+     * With Spring's own registry of users, which reads the connection from the connected event's message (the broker's
+     * answer to CONNECT carries its session id): a connection ended before it was told it is connected leaves no
+     * session there, and one still open stays.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void theRegistryOfUsersKeepsNoSessionOfAConnectionEndedBeforeItWasConnected(boolean ended) throws Exception {
+        DefaultSimpUserRegistry registry = new DefaultSimpUserRegistry();
+        StompEventPublisher toRegistry = new StompEventPublisher(event -> registry.onApplicationEvent(
+                (ApplicationEvent) event));
+        SimpAttributesContextHolder.setAttributes(new SimpAttributes("s-1", attributesOfAConnection(ended)));
+        SimpMessageHeaderAccessor ack = SimpMessageHeaderAccessor.create(SimpMessageType.CONNECT_ACK);
+        ack.setSessionId("s-1");
+        Principal alice = () -> "alice";
+
+        toRegistry.publishEvent(new SessionConnectedEvent("handler",
+                MessageBuilder.createMessage(new byte[0], ack.getMessageHeaders()), alice));
+
+        assertThat(registry.getUserCount()).isEqualTo(ended ? 0 : 1);
     }
 
     /** The attributes of a connection that {@link ParticipantSockets} let in, and ended if asked to. */

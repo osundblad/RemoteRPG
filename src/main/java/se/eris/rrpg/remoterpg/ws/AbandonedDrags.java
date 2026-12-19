@@ -9,6 +9,8 @@ import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.service.StoredPositions;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
 
+import java.util.UUID;
+
 /**
  * Puts right the drags that ended without their final move: the others were shown the item where the drag took it, but
  * only the final move stores a position, so they would keep showing it where the server never put it (until they
@@ -55,6 +57,22 @@ public class AbandonedDrags {
                 putRightInTurn(drag);
             }
         });
+    }
+
+    /**
+     * A move of the participant's drag of the item was refused (the GM paused the players, say): the drag, if one is
+     * under way, ends now where the item is stored, rather than after {@link #IDLE_MS}. In the campaign's turn, which
+     * the caller holds, as a command does.
+     */
+    public void refused(UUID participantId, UUID itemId) {
+        UnfinishedDrags.Drag drag = drags.stop(participantId, itemId);
+        if (drag == null) {
+            return;
+        }
+        BoardEvent stored = positions.settled(drag.sessionId(), drag.mapId(), drag.kind(), drag.itemId());
+        if (stored != null) {
+            publisher.publish(drag.sessionId(), stored);
+        }
     }
 
     /** Puts the drag right, in the campaign's turn, which the caller took and this ends. */

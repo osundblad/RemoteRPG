@@ -7,7 +7,6 @@ import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -20,7 +19,6 @@ import org.springframework.web.util.WebUtils;
 import se.eris.rrpg.remoterpg.security.LetIn;
 
 import java.lang.reflect.Type;
-import java.util.Locale;
 
 /**
  * Checks a request again once its body has arrived, that it still counts as it was let in ({@link LetIn}): the filters
@@ -73,13 +71,7 @@ public class BodyArrivedCheck extends RequestBodyAdviceAdapter implements Handle
      * the app. One with neither has no body (HTTP/1), and nothing to refuse.
      */
     private static boolean formPosted(HttpServletRequest request) {
-        String type = request.getContentType();
-        if (!"POST".equals(request.getMethod()) || type == null) {
-            return false;
-        }
-        int parameters = type.indexOf(';');
-        String mediaType = (parameters < 0 ? type : type.substring(0, parameters)).trim().toLowerCase(Locale.ENGLISH);
-        if (!mediaType.equals(MediaType.APPLICATION_FORM_URLENCODED_VALUE)) {
+        if (!"POST".equals(request.getMethod()) || !CampaignOrderFilter.isForm(request.getContentType())) {
             return false;
         }
         if (request.getContentLengthLong() < 0 && (request.getHeader(HttpHeaders.TRANSFER_ENCODING) != null

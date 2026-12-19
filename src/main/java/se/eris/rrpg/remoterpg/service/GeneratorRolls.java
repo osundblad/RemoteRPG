@@ -33,6 +33,7 @@ import se.eris.rrpg.remoterpg.repository.GeneratorFormRepository;
 import se.eris.rrpg.remoterpg.repository.GeneratorProjectRepository;
 import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.store.StoredJson;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
@@ -274,7 +275,7 @@ public class GeneratorRolls {
 
     /** A stored table's content, named as the table is. */
     static TableJson parse(JsonMapper json, GeneratorTable table) {
-        return json.readValue(table.getContent(), TableJson.class).withName(table.getName());
+        return json.readValue(StoredJson.withoutNul(table.getContent()), TableJson.class).withName(table.getName());
     }
 
     /** The table's content, or null when it cannot be read: to be fixed, or saved before it was checked. */

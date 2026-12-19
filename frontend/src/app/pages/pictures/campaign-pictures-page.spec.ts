@@ -214,6 +214,8 @@ describe('CampaignPicturesPage', () => {
     await chooseTab('Tokens');
 
     expect(text(root.querySelector('details.folder summary'))).toBe('Monsters (2 · 1 unused)');
+    // Isolated, so that a character turning text around in a folder's name turns nothing else
+    expect(root.querySelector('details.folder summary bdi')?.textContent).toBe('Monsters');
     expect((root.querySelector('details.folder') as HTMLDetailsElement).open).toBe(false);
     expect(cards()).toEqual(['Bat', 'Goblin', 'Orc']); // in the DOM, if folded
 

@@ -30,6 +30,7 @@ import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.store.StoredJson;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -437,7 +438,7 @@ public class GeneratorService {
             if (table.getProblem() != null) {
                 // as it was uploaded, to be fixed; JSON5 reads any of it that is JSON as well
                 zip.putNextEntry(new ZipEntry(table.getName() + ".json5"));
-                zip.write(table.getContent().getBytes(StandardCharsets.UTF_8));
+                zip.write(StoredJson.withoutNul(table.getContent()).getBytes(StandardCharsets.UTF_8));
             } else {
                 zip.putNextEntry(new ZipEntry(table.getName() + ".json"));
                 zip.write(json.writerWithDefaultPrettyPrinter().writeValueAsBytes(new TableJson.File(parse(table))));

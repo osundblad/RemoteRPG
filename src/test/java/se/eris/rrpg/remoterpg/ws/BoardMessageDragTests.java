@@ -37,6 +37,7 @@ import java.util.function.Consumer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -57,6 +58,7 @@ class BoardMessageDragTests {
     private final BoardEventPublisher publisher = mock(BoardEventPublisher.class);
     private final DragSnapshots snapshots = mock(DragSnapshots.class);
     private final UnfinishedDrags unfinished = mock(UnfinishedDrags.class);
+    private final AbandonedDrags abandoned = mock(AbandonedDrags.class);
     /** A clock the test moves by hand, for the pace of a drag's moves. */
     private long now = 1_000_000;
     private final DragRelays drags = new DragRelays(() -> now);
@@ -66,7 +68,8 @@ class BoardMessageDragTests {
             mock(PresenceService.class), publisher, mock(DiceRolls.class), mock(ParticipantSockets.class),
             drags, snapshots, unfinished, mock(GmViewRequests.class),
             mock(CommandThrottles.class), mock(CombatTracker.class), mock(SheetRolls.class),
-            mock(HandoutCommands.class), new TableSignals(), mock(SafetyCards.class), mock(ClockCommands.class));
+            mock(HandoutCommands.class), new TableSignals(), mock(SafetyCards.class), mock(ClockCommands.class),
+            abandoned);
 
     private final UUID sessionId = UUID.randomUUID();
     private final UUID mapId = UUID.randomUUID();
@@ -172,6 +175,35 @@ class BoardMessageDragTests {
 
         assertThat(drags.tracked()).isZero();
         verifyNoInteractions(unfinished);
+    }
+
+    /**
+     * A final move refused (the GM paused the players while a player dragged, say): the drag, if one is under way, is
+     * put right at once, so the others stop showing the PC where its last position under way took it.
+     */
+    @Test
+    void aRefusedDropPutsTheDragRightAtOnce() {
+        UUID pc = UUID.randomUUID();
+        MoveTokenCommand drop = new MoveTokenCommand(pc, 1, 1, null, true);
+        when(tokens.moveToken(gm, sessionId, mapId, drop)).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "The game master has paused the players' moves"));
+
+        refused(() -> controller.moveToken(sessionId, mapId, drop, "tab-1", gm),
+                HttpStatus.FORBIDDEN, "paused the players' moves");
+
+        verify(abandoned).refused(gm.participantId(), pc);
+    }
+
+    /** What the refusal says reaches the client even when putting the drag right fails. */
+    @Test
+    void aRefusedMoveStillSaysWhy_whenPuttingTheDragRightFails() {
+        MoveNoteCommand move = new MoveNoteCommand(UUID.randomUUID(), 10, 20, true);
+        when(notes.moveNote(gm, sessionId, mapId, move)).thenThrow(new ResponseStatusException(
+                HttpStatus.FORBIDDEN, "Only the game master can do that"));
+        doThrow(new IllegalStateException("gone")).when(abandoned).refused(any(), any());
+
+        refused(() -> controller.moveNote(sessionId, mapId, move, "tab-1", gm),
+                HttpStatus.FORBIDDEN, "Only the game master");
     }
 
     /** As one the relay refuses, for a note. */

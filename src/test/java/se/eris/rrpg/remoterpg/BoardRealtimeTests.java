@@ -509,6 +509,28 @@ class BoardRealtimeTests {
         aliceWs.disconnect();
     }
 
+    /** What goes to a player privately (here a hidden roll) reaches every tab they have open, not one of them. */
+    @Test
+    void aPrivateMessageReachesEveryTabOfThePlayer() throws Exception {
+        Client gm = new Client();
+        JsonNode created = gm.post("/api/sessions", "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");
+        UUID sessionId = UUID.fromString(created.get("sessionId").asString());
+        Client alice = new Client();
+        alice.post("/api/sessions/join",
+                "{\"joinCode\":\"" + created.get("joinCode").asString() + "\",\"displayName\":\"Alice\"}");
+        StompSession firstTab = alice.connect();
+        StompSession secondTab = alice.connect();
+        BlockingQueue<JsonNode> firstRolls = subscribe(firstTab, "/user/queue/roll");
+        BlockingQueue<JsonNode> secondRolls = subscribe(secondTab, "/user/queue/roll");
+
+        firstTab.send("/app/session/" + sessionId + "/roll", json.readTree("{\"notation\":\"d20\",\"hidden\":true}"));
+
+        assertThat(next(firstRolls).get("roll").get("notation").asString()).isEqualTo("d20");
+        assertThat(next(secondRolls).get("roll").get("notation").asString()).isEqualTo("d20");
+        firstTab.disconnect();
+        secondTab.disconnect();
+    }
+
     @Test
     void aRollReachesEverybodyAHiddenOneOnlyTheGmAndTheRollerAndRapidRepeatsAreRefused() throws Exception {
         Client gm = new Client();
