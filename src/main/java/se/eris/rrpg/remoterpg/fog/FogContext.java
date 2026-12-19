@@ -60,13 +60,13 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
 
     /**
      * Whether explored territory lies just outside the polygon: points along each edge, about a fog cell apart and
-     * pushed a cell outwards, so that the cell they fall in lies outside the polygon.
+     * pushed a {@link FogGrid#BASE_CELL base cell} (in world pixels, whatever the size of the cells) outwards.
      */
     private boolean edgeExplored(double[] outline) {
         double[] centre = Polygon.centre(outline);
         double cx = centre[0];
         double cy = centre[1];
-        double step = explored.cell();
+        double step = FogGrid.BASE_CELL;
         for (Segment edge : Polygon.edges(outline)) {
             double x1 = edge.x1();
             double y1 = edge.y1();
@@ -116,7 +116,8 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
 
     /**
      * What the players know about a wall, or null when they know nothing. Without fog they know everything. With
-     * fog, a door or window (including a revealed secret door) is known once its centre has been explored, and a plain
+     * fog, a door or window (including a revealed secret door) is known once its centre has been explored or a PC has
+     * looked at the {@link SeenWalls#PIECE piece} of it at its centre, and a plain
      * wall once a PC has looked at it: a wall that only touches the explored area, like the side of a passage behind a
      * closed secret door, stays unknown. Only the seen part of a wall is sent, from the first to the last seen
      * {@link SeenWalls#PIECE piece}, so a long wall does not give away how far it runs. A still hidden secret door,
@@ -140,14 +141,16 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
     }
 
     private boolean centreExplored(WallDto wall) {
-        // A closed door blocks the view, so the cell it runs through is often in its own shadow: also look at the
-        // cells right next to the centre on either side of the door.
+        // A closed door blocks the view, so the cell it runs through is often in its own shadow: also look a base cell
+        // (in world pixels, whatever the size of the cells) to either side of its centre, and at whether a PC has
+        // looked at the door there, which tells it on a large board's coarser cells too.
         double cx = (wall.x1() + wall.x2()) / 2;
         double cy = (wall.y1() + wall.y2()) / 2;
-        double[] normal = wall.segment().normal(explored.cell());
+        double[] normal = wall.segment().normal(FogGrid.BASE_CELL);
         double nx = normal[0];
         double ny = normal[1];
-        return explored.at(cx, cy) || explored.at(cx + nx, cy + ny) || explored.at(cx - nx, cy - ny);
+        return explored.at(cx, cy) || explored.at(cx + nx, cy + ny) || explored.at(cx - nx, cy - ny)
+                || seenWalls.seenAt(wall.id(), wall.length(), 0.5);
     }
 
     public @Nullable FogDto toDto() {

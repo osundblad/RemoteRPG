@@ -127,6 +127,34 @@ describe('PeoplePanel', () => {
     });
   });
 
+  it("offers a guest's rejoin link to the owner only, not to a co-GM, in an owned campaign", () => {
+    const owned: Participant[] = [
+      {
+        id: 'o',
+        displayName: 'Olga',
+        role: 'GM',
+        presence: 'CONNECTED',
+        owner: true,
+        account: true,
+      },
+      { id: 'g', displayName: 'Gwen', role: 'GM', presence: 'CONNECTED', account: true },
+      { id: 'a', displayName: 'Alice', role: 'PLAYER', presence: 'CONNECTED' },
+    ];
+    const guestLinks = (selfId: string) => {
+      const fixture = TestBed.createComponent(PeoplePanel);
+      fixture.componentRef.setInput('participants', owned);
+      fixture.componentRef.setInput('selfId', selfId);
+      fixture.componentRef.setInput('isGm', true);
+      fixture.detectChanges();
+      return linkButtons(fixture.nativeElement as HTMLElement)
+        .map((b) => b.getAttribute('aria-label'))
+        .filter((label) => label === 'Rejoin link for Alice');
+    };
+
+    expect(guestLinks('o')).toEqual(['Rejoin link for Alice']);
+    expect(guestLinks('g')).toEqual([]);
+  });
+
   it('offers a self rejoin link to a player, and no controls for others', async () => {
     const written: string[] = [];
     vi.stubGlobal('navigator', { clipboard: { writeText: async (t: string) => written.push(t) } });

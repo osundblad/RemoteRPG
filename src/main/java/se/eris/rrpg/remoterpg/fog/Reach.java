@@ -13,7 +13,10 @@ public final class Reach {
 
     /** Angle between the directions looked in: between two corners of the view its edge is followed this closely. */
     private static final double STEP = Math.toRadians(0.5);
-    /** How many cells beyond the last known one the view goes on, for what is drawn in it to fade out before it ends. */
+    /**
+     * How far beyond the last known spot the view goes on, in {@link FogGrid#BASE_CELL base cells} (world pixels,
+     * whatever the size of the cells), for what is drawn in it to fade out before it ends.
+     */
     static final double BEYOND = 2.5;
 
     private Reach() {
@@ -21,7 +24,7 @@ public final class Reach {
 
     /**
      * The polygon (corners in angle order round ({@code ox}, {@code oy}), as {@link Visibility#sight} gives it) cut in every
-     * direction {@value #BEYOND} cells beyond the last cell of {@code known} within {@code radius}; empty when none is known at all. Its
+     * direction {@value #BEYOND} base cells beyond the last cell of {@code known} within {@code radius}; empty when none is known at all. Its
      * edges stay where they were, so it never reaches past them.
      */
     public static double @NonNull [] cut(double[] polygon, double ox, double oy, double radius, FogGrid known) {
@@ -62,7 +65,7 @@ public final class Reach {
         for (double at = most - step / 2; at > -step; at -= step) {
             double t = Math.max(at, 0);
             if (known.at(ox + dx * t, oy + dy * t)) {
-                return Math.min(most, t + BEYOND * known.cell());
+                return Math.min(most, t + BEYOND * FogGrid.BASE_CELL);
             }
         }
         return 0;

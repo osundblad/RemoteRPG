@@ -276,6 +276,23 @@ class BodyArrivedCheckHttpTests {
         assertThat(campaignsNamed(name)).isZero();
     }
 
+    /** A request held open is not made once its browser has signed out meanwhile, though it holds a copy of the sign-in. */
+    @Test
+    void aRequestOfASignInIsNotMadeOnceItsBrowserHasSignedOut() throws Exception {
+        long ullaId = uniqueId();
+        HttpTestClient browser = new HttpTestClient(port);
+        signIn(browser, ullaId, "Ulla");
+        approve(ullaId, false);
+        String name = "Made late " + uniqueId();
+        String body = "{\"sessionName\":\"" + name + "\"}";
+        Socket request = held(browser, null, "POST", "/api/sessions", body);
+
+        assertThat(browser.post("/api/auth/sign-out", "").statusCode()).isEqualTo(200);
+
+        assertThat(finish(request, body)).isEqualTo(401);
+        assertThat(campaignsNamed(name)).isZero();
+    }
+
     /** A user who is no longer approved meanwhile does nothing they were let in to do as one. */
     @Test
     void aRequestOfASignInIsNotMadeOnceItsUserIsNoLongerWhatTheyWere() throws Exception {
@@ -512,6 +529,27 @@ class BodyArrivedCheckHttpTests {
         setRole(game.campaign(), carls, Role.GM);
 
         assertThat(finish(request, "{}")).isEqualTo(200);
+    }
+
+    /** A multipart type folded onto a second line (an obsolete header form) is a bad request, not a server error. */
+    @ParameterizedTest
+    @ValueSource(strings = {"multipart/form-data;\r\n boundary=", "multipart/form-data;\r\n\tboundary=",
+            "multipart/form-data\r\n ; boundary=", "\r\n multipart/form-data; boundary=",
+            "multipart/form-data; boundary=\r\n "})
+    void anUploadWhoseTypeIsFoldedOntoASecondLineIsABadRequest(String folded) throws Exception {
+        Game game = game();
+        String boundary = "b" + uniqueId();
+        byte[] body = ("--" + boundary + "\r\n"
+                + "Content-Disposition: form-data; name=\"file\"; filename=\"folded.png\"\r\n"
+                + "Content-Type: image/png\r\n\r\n"
+                + "not really a picture\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8);
+        Socket request = open(game.browser(), game.browser().xsrf(), game.gm(), "POST",
+                "/api/sessions/" + game.campaign() + "/images", folded + boundary,
+                body, 0);
+
+        try (request) {
+            assertThat(status(request)).isEqualTo(400);
+        }
     }
 
     /**

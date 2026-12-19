@@ -4,6 +4,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import org.jspecify.annotations.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -39,11 +40,13 @@ public class CampaignLoginFilter extends OncePerRequestFilter {
 
     private final SessionLogin logins;
     private final UserAccess users;
+    private final SignedInRequests signedInRequests;
     private final SecurityContextHolderStrategy strategy = SecurityContextHolder.getContextHolderStrategy();
 
-    public CampaignLoginFilter(SessionLogin logins, UserAccess users) {
+    public CampaignLoginFilter(SessionLogin logins, UserAccess users, SignedInRequests signedInRequests) {
         this.logins = logins;
         this.users = users;
+        this.signedInRequests = signedInRequests;
     }
 
     @Override
@@ -81,7 +84,19 @@ public class CampaignLoginFilter extends OncePerRequestFilter {
             context.setAuthentication(signIn);
         }
         strategy.setContext(context);
-        chain.doFilter(request, response);
+        HttpSession session = request.getSession(false);
+        if (signedIn.isEmpty() || session == null) {
+            chain.doFilter(request, response);
+            return;
+        }
+        // Under way until handled, so that signing this browser out meanwhile reaches it (see SignedInRequests)
+        String sessionId = session.getId();
+        SignedInRequests.Mark mark = signedInRequests.started(request, sessionId);
+        try {
+            chain.doFilter(request, response);
+        } finally {
+            signedInRequests.finished(sessionId, mark);
+        }
     }
 
     /**

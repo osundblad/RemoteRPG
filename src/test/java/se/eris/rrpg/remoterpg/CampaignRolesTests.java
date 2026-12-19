@@ -275,6 +275,29 @@ class CampaignRolesTests {
     }
 
     @Test
+    void aCoGmDoesNotGetAGuestsKey_onlyTheOwnerDoes() {
+        members.setRole(owner, campaign.sessionId(), alice.participantId(), Role.GM);
+        ParticipantPrincipal coGm = asGm(alice);
+
+        assertThatThrownBy(() -> members.rejoinKeyOf(coGm, campaign.sessionId(), guest.participantId()))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThat(members.rejoinKeyOf(owner, campaign.sessionId(), guest.participantId()).rejoinKey()).isNotBlank();
+        assertThat(members.rejoinKeyOf(coGm, campaign.sessionId(), alice.participantId()).rejoinKey()).isNotBlank();
+    }
+
+    @Test
+    void inACampaignNobodyOwns_everyGmGetsAGuestsKey() {
+        SessionInfo open = sessions.create(new CreateSessionRequest("Nobody's", "GM"), null);
+        ParticipantPrincipal gm = principal(open);
+        ParticipantPrincipal other = principal(members.join(new JoinSessionRequest(open.joinCode(), "O", null), null).info());
+        ParticipantPrincipal player = principal(members.join(new JoinSessionRequest(open.joinCode(), "P", null), null).info());
+        members.setRole(gm, open.sessionId(), other.participantId(), Role.GM);
+        ParticipantPrincipal coGm = asGm(other);
+
+        assertThat(members.rejoinKeyOf(coGm, open.sessionId(), player.participantId()).rejoinKey()).isNotBlank();
+    }
+
+    @Test
     void theOwnerComesBackWithTheirOwnKey_andAGuestWithTheirs() {
         SessionInfo back = members.join(new JoinSessionRequest(campaign.joinCode(), "Owner", campaign.rejoinKey()),
                 ownerUser).info();

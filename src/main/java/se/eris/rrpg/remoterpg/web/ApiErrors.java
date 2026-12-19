@@ -4,6 +4,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.dto.ApiErrorDto;
 import se.eris.rrpg.remoterpg.service.RollVariablesException;
@@ -12,7 +14,7 @@ import se.eris.rrpg.remoterpg.service.RollVariablesException;
  * Sends why a request to any of the API's controllers was refused, so the page can tell it: which row of a table is
  * wrong, why a texture cannot be deleted, and so on; and for a roll, that its Variables field is at fault. Only a
  * refusal made on purpose ({@link ResponseStatusException}, whose reason is written for the user) is answered so, and
- * a body past the size limit ({@link RequestBodyLimit}); any other failure still gets Spring's answer, which says
+ * a body past the size limit ({@link RequestBodyLimit}), and an upload that is no multipart body; any other failure still gets Spring's answer, which says
  * nothing of its cause.
  */
 @RestControllerAdvice(basePackageClasses = ApiErrors.class)
@@ -34,5 +36,18 @@ class ApiErrors {
     ResponseEntity<ApiErrorDto> tooLarge(RequestBodyLimit.TooLarge e) {
         return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
                 .body(new ApiErrorDto(HttpStatus.CONTENT_TOO_LARGE.value(), e.getMessage(), null));
+    }
+
+    /**
+     * An upload whose body cannot be read as parts, such as one whose type was folded onto a second line, which the
+     * servlet container reads with a leading blank that Spring does not take for a multipart type: 400 Bad Request,
+     * not a server error with its stack trace in the log. One past the upload limit stays 413 Content Too Large.
+     */
+    @ExceptionHandler(MultipartException.class)
+    ResponseEntity<ApiErrorDto> notParts(MultipartException e) {
+        HttpStatus status = e instanceof MaxUploadSizeExceededException ? HttpStatus.CONTENT_TOO_LARGE
+                : HttpStatus.BAD_REQUEST;
+        return ResponseEntity.status(status).body(new ApiErrorDto(status.value(),
+                status == HttpStatus.BAD_REQUEST ? "The upload could not be read" : "The upload is too large", null));
     }
 }

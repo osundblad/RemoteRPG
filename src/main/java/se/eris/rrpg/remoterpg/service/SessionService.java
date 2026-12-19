@@ -14,6 +14,7 @@ import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.Presence;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.CalendarFeedRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
@@ -67,6 +68,7 @@ public class SessionService {
     private final UndoStash undo;
     private final LightService lights;
     private final PlayState state;
+    private final CalendarFeedRepository calendarFeeds;
     private final AppUserRepository users;
     /** The campaign's game master is one of its members, named and shown as they are. */
     private final CampaignMembers members;
@@ -76,7 +78,9 @@ public class SessionService {
                           CampaignStates campaignStates,
                           HitLocations hitLocations, CampaignStats campaignStats, DiceRolls diceRolls,
                           AppUserRepository users, CampaignMembers members, UndoStash undo, LightService lights,
-                          PlayState state, Rests rests, SafetyCards safetyCards, TimeKeeper time) {
+                          PlayState state, Rests rests, SafetyCards safetyCards, TimeKeeper time,
+                          CalendarFeedRepository calendarFeeds) {
+        this.calendarFeeds = calendarFeeds;
         this.members = members;
         this.time = time;
         this.rests = rests;
@@ -209,6 +213,7 @@ public class SessionService {
         images.deleteBySessionId(sessionId); // images predate the foreign-key cascades and have no session FK
         imageData.deleteBySessionId(sessionId); // after the pictures that show them
         sessions.delete(session); // with everything of it (its sheet layouts are columns of its row)
+        calendarFeeds.deleteByParticipantIds(inIt); // the guests' calendar addresses, which no foreign key takes
         // What the server keeps of it in memory goes once it is gone for good: when the deletion fails, it is kept.
         state.afterCommit(() -> {
             presence.removeSession(sessionId);

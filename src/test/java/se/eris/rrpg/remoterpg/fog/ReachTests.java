@@ -26,6 +26,26 @@ class ReachTests {
         assertThat(left).isCloseTo(0, within(1e-9));
     }
 
+    /**
+     * On a board of 47 px cells the view goes on {@value Reach#BEYOND} base cells (35 px) beyond the last known cell,
+     * as on a board of base cells, not {@value Reach#BEYOND} of its own cells.
+     */
+    @Test
+    void howFarBeyondIsMeasuredInWorldPixels_onACoarseGridToo() {
+        FogGrid known = FogGrid.empty(0, 0, 14_000, 14_000);
+        known.addPolygon(new double[]{0, 0, 300, 0, 300, 400, 0, 400}, 200, 200, 1_000);
+        assertThat(known.cell()).isEqualTo(47);
+        assertThat(known.at(290, 200)).isFalse(); // the cell from 282 to 329 has its centre beyond 300
+
+        double[] cut = Reach.cut(SQUARE, 200, 200, 1_000, known);
+
+        double right = 0;
+        for (int i = 0; i + 1 < cut.length; i += 2) {
+            right = Math.max(right, cut[i]);
+        }
+        assertThat(right).isBetween(282.0, 282 + Reach.BEYOND * FogGrid.BASE_CELL);
+    }
+
     @Test
     void theRadiusCutsItToo() {
         FogGrid known = FogGrid.empty(0, 0, 400, 400);
