@@ -27,6 +27,18 @@ class SeenWallsTests {
     }
 
     @Test
+    void aPointAlongAWallIsSeenWhenItsPieceIs() {
+        SeenWalls seen = SeenWalls.none();
+        seen.mark(wall, 70, 0.5, 0.6); // the second of two pieces
+
+        assertThat(seen.seenAt(wall, 70, 0.5)).isTrue();
+        assertThat(seen.seenAt(wall, 70, 1)).isTrue();
+        assertThat(seen.seenAt(wall, 70, 0.4)).isFalse();
+        assertThat(seen.seenAt(UUID.randomUUID(), 70, 0.5)).isFalse();
+        assertThat(seen.seenAt(wall, 0, 0.5)).isFalse();
+    }
+
+    @Test
     void theLastPieceOfAWallMayBeShorter() {
         SeenWalls seen = SeenWalls.none();
         seen.mark(wall, 100, 0.95, 1);

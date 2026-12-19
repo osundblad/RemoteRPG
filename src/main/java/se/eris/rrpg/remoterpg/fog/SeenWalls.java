@@ -57,6 +57,12 @@ public final class SeenWalls {
                 : new double[]{first * PIECE / length, Math.min(1, (last + 1) * PIECE / length)};
     }
 
+    /** Whether the piece of the wall at {@code at} along it (0 at its first end, 1 at its second) has been seen. */
+    public boolean seenAt(UUID wall, double length, double at) {
+        BitSet bits = pieces.get(wall);
+        return bits != null && bits.get(Math.clamp((int) Math.floor(at * length / PIECE), 0, count(length) - 1));
+    }
+
     /** Forgets walls that no longer exist. */
     public void retain(Set<UUID> walls) {
         pieces.keySet().retainAll(walls);
