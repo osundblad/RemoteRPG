@@ -1,4 +1,4 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { NoticeService } from '../ui/notices';
 import { AuthApiService } from './auth-api.service';
@@ -36,6 +36,16 @@ export class ToolDefaults {
   private readonly browser = signal<BoardTool[] | null>(browserTools());
   /** The reading of the account's under way, once. */
   private loading: Promise<void> | null = null;
+
+  constructor() {
+    // Signed in, as the server says once it has answered (later than asked, when it could not be asked at first):
+    // the account's are read then, so that they become known without waiting for another page.
+    effect(() => {
+      if (this.auth.signedIn() && this.account() === undefined) {
+        untracked(() => void this.load());
+      }
+    });
+  }
 
   /** Whether they are kept with the account (the user is signed in) rather than in this browser. */
   readonly savedWithAccount = computed(() => this.auth.signedIn());
@@ -93,7 +103,11 @@ export class ToolDefaults {
   }
 
   private async read(): Promise<void> {
-    await this.auth.load();
+    const status = await this.auth.load();
+    if (status === null && this.auth.status() === null) {
+      this.loading = null; // who the user is is not known yet: read again once it is
+      return;
+    }
     if (!this.savedWithAccount()) {
       return;
     }

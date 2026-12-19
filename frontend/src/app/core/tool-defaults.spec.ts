@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 import { NoticeService } from '../ui/notices';
 import { BoardTool } from './board-tools';
+import { FIRST_RETRY_MS } from './auth.service';
 import { AuthStatus, UserSettings } from './models';
 import { BROWSER_TOOLS_KEY, MOVED_TO_ACCOUNT, ToolDefaults } from './tool-defaults';
 
@@ -113,5 +114,25 @@ describe('ToolDefaults', () => {
     await defaults.load();
     expect(defaults.tools()).toEqual(['NOTES']);
     expect(api.userSettings).toHaveBeenCalledTimes(2);
+  });
+
+  it('becomes known once the server says who the user is, after it could not be asked at first', async () => {
+    vi.useFakeTimers();
+    try {
+      const { defaults, api } = setup(user, ['WALLS']);
+      api.authStatus.mockReturnValueOnce(throwError(() => new Error('restarting')));
+      await defaults.load();
+      expect(defaults.known()).toBe(false);
+      expect(api.userSettings).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS); // the server is asked again, and answers
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(defaults.known()).toBe(true);
+      expect(defaults.tools()).toEqual(['WALLS']);
+      expect(api.userSettings).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
