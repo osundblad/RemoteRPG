@@ -1,7 +1,14 @@
 // The dev scripts' own tests, with Node's test runner (they are no part of the app): npm run test:scripts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { backendArgs, backendProcesses, devLocalOptions, stopProcesses } from './dev-backends.mjs';
+import {
+  backendArgs,
+  backendProcesses,
+  devLocalOptions,
+  openCommand,
+  signInUrl,
+  stopProcesses,
+} from './dev-backends.mjs';
 
 /** A spawnSync that answers pgrep and lsof as given, and records what it was asked. */
 function commands(answers, asked = []) {
@@ -81,23 +88,56 @@ test('one that does not stop in time is given back, never killed outright', asyn
 });
 
 test('dev:local takes --replace and --sign-in after its --, and refuses anything else', () => {
-  assert.deepEqual(devLocalOptions([]), { replace: false, signIn: false });
-  assert.deepEqual(devLocalOptions(['--sign-in']), { replace: false, signIn: true });
-  assert.deepEqual(devLocalOptions(['--replace', '--sign-in']), { replace: true, signIn: true });
-  assert.deepEqual(devLocalOptions(['--gm', '--sign-in']), {
-    error: 'Unknown --gm; the options are --replace and --sign-in.',
+  assert.deepEqual(devLocalOptions([]), { replace: false, signIn: false, as: null });
+  assert.deepEqual(devLocalOptions(['--sign-in']), { replace: false, signIn: true, as: null });
+  assert.deepEqual(devLocalOptions(['--replace', '--sign-in']), {
+    replace: true,
+    signIn: true,
+    as: null,
   });
+  assert.match(devLocalOptions(['--gm', '--sign-in']).error, /^Unknown --gm; the options are/);
+});
+
+test('--sign-in=<who> signs the browser in as a made-up user, by the words one would use', () => {
+  const as = (who) => devLocalOptions([`--sign-in=${who}`]).as;
+  assert.equal(as('gm'), 'user');
+  assert.equal(as('user'), 'user');
+  assert.equal(as('super'), 'superadmin');
+  assert.equal(as('superadmin'), 'superadmin');
+  assert.equal(as('admin'), 'admin');
+  assert.equal(as('pending'), 'pending');
+  assert.equal(as('guest'), 'guest');
+  assert.equal(devLocalOptions(['--sign-in=gm']).signIn, true);
+  assert.equal(
+    devLocalOptions(['--sign-in=king']).error,
+    'Unknown --sign-in=king; the options are --replace and --sign-in[=super|superadmin|admin|user|gm|pending|guest].',
+  );
 });
 
 test('dev:local takes them typed without the -- too, which npm keeps in npm_config_* variables', () => {
   assert.deepEqual(devLocalOptions([], { npm_config_sign_in: 'true' }), {
     replace: false,
     signIn: true,
+    as: null,
+  });
+  assert.deepEqual(devLocalOptions([], { npm_config_sign_in: 'gm', npm_config_replace: 'true' }), {
+    replace: true,
+    signIn: true,
+    as: 'user',
   });
   assert.deepEqual(devLocalOptions([], { npm_config_replace: 'true', npm_config_sign_in: '' }), {
     replace: true,
     signIn: false,
+    as: null,
   });
+});
+
+test('the browser opens on the sign-in page that sends the chosen form, on every platform', () => {
+  const url = signInUrl('user');
+  assert.equal(url, 'http://localhost:4200/api/auth/dev?as=user');
+  assert.deepEqual(openCommand('darwin', url), ['open', [url]]);
+  assert.deepEqual(openCommand('linux', url), ['xdg-open', [url]]);
+  assert.deepEqual(openCommand('win32', url), ['cmd', ['/c', 'start', '""', url]]);
 });
 
 test('the backend gets the dev-sign-in profile only with --sign-in, on port 8082 either way', () => {

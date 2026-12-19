@@ -52,6 +52,10 @@ class DevSignInConfiguration {
 
     /** Under {@code /api/auth}, which is open to everyone (see SecurityConfig) and proxied by {@code ng serve}. */
     static final String PATH = "/api/auth/dev";
+    /** The page's {@code ?as=} for signing out, to be a guest. */
+    static final String GUEST = "guest";
+    /** Marks the form the page sends itself, the one {@code ?as=} asked for. */
+    private static final String CHOSEN = " id=\"chosen\"";
 
     /**
      * The made-up users. A new one starts as the persona says (the superadmin by its email in the profile, the admin
@@ -124,7 +128,12 @@ class DevSignInConfiguration {
             this.appUsers = appUsers;
         }
 
-        /** A form per persona, and one to sign out; each posts with the CSRF token the server checks. */
+        /**
+         * A form per persona, and one to sign out; each posts with the CSRF token the server checks. With
+         * {@code ?as=} a persona's key (or {@code guest}, to sign out), as {@code npm run dev:local -- --sign-in=user}
+         * opens it, the page sends that form itself once it has loaded: still a post with the token, so a link
+         * cannot sign anyone in without the page.
+         */
         ServerResponse page(ServerRequest request) {
             HttpServletRequest servlet = request.servletRequest();
             CsrfToken csrf = (CsrfToken) servlet.getAttribute(CsrfToken.class.getName());
@@ -134,22 +143,35 @@ class DevSignInConfiguration {
                     .map(account -> "Signed in as <strong>" + htmlEscape(String.valueOf(account.email()))
                             + "</strong>.")
                     .orElse("Not signed in: you are a guest.");
+            Optional<String> asked = request.param("as");
+            Optional<Persona> chosen = asked.flatMap(Persona::of);
+            boolean guest = asked.filter(GUEST::equals).isPresent();
             String personas = Arrays.stream(Persona.values())
-                    .map(p -> ("<form method=\"post\" action=\"%s\">%s<input type=\"hidden\" name=\"as\" value=\"%s\">"
-                            + "<button type=\"submit\">%s</button> %s, %s</form>")
-                            .formatted(PATH, hidden, p.key(), p.firstName, p.description, p.email()))
+                    .map(p -> ("<form method=\"post\" action=\"%s\"%s>%s<input type=\"hidden\" name=\"as\""
+                            + " value=\"%s\"><button type=\"submit\">%s</button> %s, %s</form>")
+                            .formatted(PATH, chosen.filter(p::equals).isPresent() ? CHOSEN : "", hidden, p.key(),
+                                    p.firstName, p.description, p.email()))
                     .collect(Collectors.joining("\n"));
+            String going = chosen.map(p -> "<p><strong>Signing in as " + p.firstName + "...</strong></p>")
+                    .or(() -> guest ? Optional.of("<p><strong>Signing out...</strong></p>") : Optional.empty())
+                    .or(() -> asked.map(key -> "<p><strong>No development user called "
+                            + htmlEscape(key) + "</strong>: pick one below.</p>"))
+                    .orElse("");
+            // Sends the chosen form; this page's own filter chain sets no content security policy.
+            String send = chosen.isPresent() || guest
+                    ? "<script>document.getElementById('chosen').submit()</script>"
+                    : "";
             String html = """
                     <!doctype html>
                     <html lang="en"><head><meta charset="utf-8"><title>Development sign-in</title>
                     <style>body{font-family:system-ui;background:#16171c;color:#e8e9ee;padding:1rem 2rem}
                     form{margin:.5rem 0}button{min-width:6rem}a{color:#8ea4ff}</style></head>
                     <body><h1>Development sign-in</h1>
-                    <p>%s Signing in starts a new browser session: campaign logins of this browser end.</p>
+                    %s<p>%s Signing in starts a new browser session: campaign logins of this browser end.</p>
                     %s
-                    <form method="post" action="%s/sign-out">%s<button type="submit">Sign out</button></form>
-                    <p><a href="/">Back to RemoteRPG</a></p></body></html>
-                    """.formatted(current, personas, PATH, hidden);
+                    <form method="post" action="%s/sign-out"%s>%s<button type="submit">Sign out</button></form>
+                    <p><a href="/">Back to RemoteRPG</a></p>%s</body></html>
+                    """.formatted(going, current, personas, PATH, guest ? CHOSEN : "", hidden, send);
             return ServerResponse.ok().contentType(MediaType.TEXT_HTML).body(html);
         }
 

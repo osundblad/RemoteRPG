@@ -91,22 +91,68 @@ export async function stopProcesses(
   }
 }
 
-/** The options of npm run dev:local, as typed after its --, or without it: npm keeps those in npm_config_* then. */
-const OPTIONS = ['--replace', '--sign-in'];
+/**
+ * Who --sign-in=<who> signs the browser in as: the made-up users' keys on the development sign-in page
+ * (DevSignInConfiguration in the backend's test sources), by the words one would use; a GM is an approved user who
+ * creates a campaign.
+ */
+const PEOPLE = {
+  super: 'superadmin',
+  superadmin: 'superadmin',
+  admin: 'admin',
+  user: 'user',
+  gm: 'user',
+  pending: 'pending',
+  guest: 'guest',
+};
+
+const USAGE = `the options are --replace and --sign-in[=${Object.keys(PEOPLE).join('|')}]`;
 
 /**
  * What npm run dev:local is asked for: --replace (stop another development backend first) and --sign-in (the
- * made-up users of the dev-sign-in profile, see README), from the arguments after -- or, typed without the --, from
- * the npm_config_* variables npm turns them into. An error names arguments it does not know.
+ * made-up users of the dev-sign-in profile, see README), with =<who> to sign the browser in as one of them
+ * ({@code as}, the page's key; null for none), from the arguments after -- or, typed without the --, from the
+ * npm_config_* variables npm turns them into ("true", or the value after =). An error names what it does not know.
  */
 export function devLocalOptions(args, env = {}) {
-  const unknown = args.filter((arg) => !OPTIONS.includes(arg));
-  if (unknown.length > 0) {
-    return { error: `Unknown ${unknown.join(' ')}; the options are ${OPTIONS.join(' and ')}.` };
+  let replace = args.includes('--replace') || env.npm_config_replace === 'true';
+  let signIn = false;
+  let who = null;
+  const unknown = [];
+  for (const arg of args) {
+    if (arg === '--replace') continue;
+    const signInArg = /^--sign-in(?:=(.*))?$/.exec(arg);
+    if (signInArg) {
+      signIn = true;
+      who = signInArg[1] ?? who;
+    } else {
+      unknown.push(arg);
+    }
   }
-  const given = (option) =>
-    args.includes(option) || env[`npm_config_${option.slice(2).replace('-', '_')}`] === 'true';
-  return { replace: given('--replace'), signIn: given('--sign-in') };
+  const fromNpm = env.npm_config_sign_in;
+  if (fromNpm && fromNpm !== 'false' && fromNpm !== '') {
+    signIn = true;
+    who = fromNpm === 'true' ? who : (who ?? fromNpm);
+  }
+  if (unknown.length > 0) {
+    return { error: `Unknown ${unknown.join(' ')}; ${USAGE}.` };
+  }
+  if (who !== null && !(who in PEOPLE)) {
+    return { error: `Unknown --sign-in=${who}; ${USAGE}.` };
+  }
+  return { replace, signIn, as: who === null ? null : PEOPLE[who] };
+}
+
+/** The development sign-in page, through Angular's proxy, sending the form of {@code as} itself. */
+export function signInUrl(as) {
+  return `http://localhost:4200/api/auth/dev?as=${as}`;
+}
+
+/** How to open the URL in the default browser on the platform. */
+export function openCommand(platform, url) {
+  if (platform === 'darwin') return ['open', [url]];
+  if (platform === 'win32') return ['cmd', ['/c', 'start', '""', url]];
+  return ['xdg-open', [url]];
 }
 
 /** Maven's arguments for the development backend on port 8082, with the made-up users' sign-in when asked for. */

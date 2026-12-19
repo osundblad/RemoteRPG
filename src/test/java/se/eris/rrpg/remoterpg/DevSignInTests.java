@@ -220,6 +220,31 @@ class DevSignInTests {
         assertThat(response.statusCode()).isEqualTo(403);
     }
 
+    @Test
+    void aLinkWithAsOpensThePageSendingThatUsersFormItself_stillWithTheToken() throws Exception {
+        HttpResponse<String> ulla = browser.get("/api/auth/dev?as=user");
+        assertThat(ulla.statusCode()).isEqualTo(200);
+        assertThat(ulla.headers().firstValue("Content-Security-Policy")).as("the script may run").isEmpty();
+        assertThat(ulla.body()).contains("Signing in as Ulla...")
+                .contains("<script>document.getElementById('chosen').submit()</script>");
+        Matcher chosen = Pattern.compile("<form method=\"post\" action=\"/api/auth/dev\" id=\"chosen\">"
+                + "<input type=\"hidden\" name=\"_csrf\" value=\"[^\"]+\"><input type=\"hidden\" name=\"as\""
+                + " value=\"([a-z]+)\">").matcher(ulla.body());
+        assertThat(chosen.find()).isTrue();
+        assertThat(chosen.group(1)).isEqualTo("user");
+        assertThat(chosen.find()).as("only one form is sent").isFalse();
+        assertThat(status().get("role").isNull()).as("a link alone signs nobody in").isTrue();
+
+        String guest = browser.get("/api/auth/dev?as=guest").body();
+        assertThat(guest).contains("Signing out...")
+                .contains("<form method=\"post\" action=\"/api/auth/dev/sign-out\" id=\"chosen\">");
+
+        String nobody = browser.get("/api/auth/dev?as=%3Cb%3E").body();
+        assertThat(nobody).contains("No development user called &lt;b&gt;").doesNotContain("id=\"chosen\"")
+                .doesNotContain("<script>");
+        assertThat(page()).doesNotContain("id=\"chosen\"").doesNotContain("<script>");
+    }
+
     private HttpResponse<String> signIn(String persona) throws Exception {
         return signIn(browser, persona);
     }

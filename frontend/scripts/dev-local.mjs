@@ -3,7 +3,9 @@ import {
   backendArgs,
   backendProcesses,
   devLocalOptions,
+  openCommand,
   otherBackend,
+  signInUrl,
   stopProcesses,
 } from './dev-backends.mjs';
 import { fileURLToPath } from 'node:url';
@@ -54,7 +56,7 @@ function start(command, args, cwd, label) {
 
 // --replace stops another development backend of this user first, as Ctrl+C would; without it the script will not
 // start while one runs. --sign-in starts the backend with the made-up users' sign-in (README, "Signing in during
-// development").
+// development"); --sign-in=<who> also opens the browser signed in as one of them, once both answer.
 const options = devLocalOptions(process.argv.slice(2), process.env);
 if (options.error) {
   console.error(options.error);
@@ -106,3 +108,28 @@ start(
   frontend,
   'Angular',
 );
+if (options.as) {
+  void openSignedIn(options.as);
+}
+
+/** Waits until the backend answers through Angular's proxy, then opens the browser signed in as {@code as}. */
+async function openSignedIn(as) {
+  const url = signInUrl(as);
+  for (let tries = 0; tries < 300 && !stopping; tries++) {
+    try {
+      const answer = await fetch('http://localhost:4200/api/auth/status', {
+        signal: AbortSignal.timeout(1500),
+      });
+      if (answer.ok) {
+        const [command, args] = openCommand(process.platform, url);
+        console.log(`Opening ${url}`);
+        spawn(command, args, { stdio: 'ignore', detached: true, shell: windows }).unref();
+        return;
+      }
+    } catch {
+      // Not up yet.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  if (!stopping) console.error(`Not up after five minutes: open ${url} yourself.`);
+}

@@ -135,7 +135,10 @@ page, display names, approval), start the backend with the `dev-sign-in` profile
 ```
 
 or, with `npm run dev:local` (above), `npm run dev:local -- --sign-in` (`npm run dev:local --sign-in` works too, and
-`-- --replace --sign-in` restarts a running one with it).
+`-- --replace --sign-in` restarts a running one with it). `--sign-in=<who>` also opens your browser signed in as one
+of the made-up users below, once both are up: `super`, `admin`, `user` (or `gm`: an approved user, who becomes the GM
+of the campaigns they create), `pending` or `guest`. It opens <http://localhost:4200/api/auth/dev?as=user> (say),
+which sends that user's form itself; open it in a private window for a second person.
 
 Hosting then needs a sign-in, as in production, and the home page links to **Development sign-in**
 (<http://localhost:4200/api/auth/dev>), where you sign in as one of a few made-up users: Sigrid (superadmin), Ada
