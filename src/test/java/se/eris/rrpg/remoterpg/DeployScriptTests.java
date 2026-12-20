@@ -303,10 +303,12 @@ class DeployScriptTests {
 
         /** It runs the copy it is started from, so only from main as GitHub has it, and nothing is deployed else. */
         @ParameterizedTest
-        @CsvSource({"a commit not pushed", "a change not committed"})
+        @CsvSource({"a commit not pushed", "a file not tracked", "a change not committed"})
         void refusesACheckoutThatIsNotMainAsOnGitHub(String what) throws Exception {
             if (what.startsWith("a commit")) {
                 git("commit", "-q", "--allow-empty", "-m", "Not pushed");
+            } else if (what.startsWith("a file")) {
+                Files.createDirectories(work.resolve("new")).resolve("file").toFile().createNewFile();
             } else {
                 Files.writeString(work.resolve("deploy-production.sh"), "\n# changed", java.nio.file.StandardOpenOption.APPEND);
             }
@@ -323,7 +325,10 @@ class DeployScriptTests {
         @Test
         void readsMainItselfAmongRefsEndingLikeIt() throws Exception {
             String main = main();
-            git("push", "-q", "origin", "HEAD:refs/heads/x/refs/heads/main");
+            // Another commit under that name, HEAD staying on main
+            String other = run("git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit-tree",
+                    "HEAD^{tree}", "-p", "HEAD", "-m", "Elsewhere").out().strip();
+            git("push", "-q", "origin", other + ":refs/heads/x/refs/heads/main");
 
             Run run = run("./deploy-production.sh", "myserver", "/srv/app");
 
@@ -332,14 +337,16 @@ class DeployScriptTests {
         }
 
         /**
-         * What the server prints reaches this terminal as plain text in rows of at most 70 characters, each marked as
-         * the server's: no escape sequence (7-bit, 8-bit or UTF-8 encoded), no NUL, DEL or CR, and no row that passes
-         * for this script's own, also where a terminal would wrap a padded line; the end marker ends its last line.
+         * What the server prints reaches this terminal as plain text in rows of at most 32 characters, each marked as
+         * the server's (40 columns): no escape sequence (7-bit, 8-bit or UTF-8 encoded), no NUL, DEL or CR, and no row
+         * that passes for this script's own, also where a terminal 40 columns wide would wrap a padded line; the end
+         * marker ends its last line.
          */
         @Test
         void showsWhatTheServerSaysAsPlainTextMarkedAsItsOwn() throws Exception {
             Files.write(fake.resolve("ssh-says"), ("Deployed\u001b]1337;SetMark\u0007 a\u009bb \u202ec\u0000d\u007fe\r\n"
-                    + "Tagged x as deployed-y\n" + " ".repeat(72) + "Tagged fake\n" + "a\tb\n").getBytes(StandardCharsets.UTF_8));
+                    + "Tagged x as deployed-y\n" + " ".repeat(40) + "Tagged fake\n" + "a\tb\n" + "x".repeat(64) + "\n"
+                    + "y".repeat(100) + "\n").getBytes(StandardCharsets.UTF_8));
             // The C1 control as a raw byte too, not only UTF-8 encoded, and a last line without a line feed
             Files.write(fake.resolve("ssh-says"), new byte[] {'f', (byte) 0x9b, 'g', '\n', 'l', 'a', 's', 't'},
                     java.nio.file.StandardOpenOption.APPEND);
@@ -349,9 +356,11 @@ class DeployScriptTests {
             assertThat(run.exit()).as(run.err()).isZero();
             assertThat(run.out()).startsWith("server: Deployed]1337;SetMark ab cde\n"
                     + "server: Tagged x as deployed-y\n"
-                    + "server: " + " ".repeat(70) + "\n"
-                    + "server:   Tagged fake\n"
+                    + "server: " + " ".repeat(32) + "\n"
+                    + "server:         Tagged fake\n"
                     + "server: a b\n"
+                    + ("server: " + "x".repeat(32) + "\n").repeat(2)
+                    + ("server: " + "y".repeat(32) + "\n").repeat(3) + "server: yyyy\n"
                     + "server: fg\n"
                     + "server: last (end of the server's output: never run what a server: line says)\n"
                     + "Tagged ");

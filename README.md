@@ -218,8 +218,8 @@ matches `origin/main` and records the commit in the image (see it with `docker i
 commit `deployed-<UTC time>` on GitHub, a record anyone can look up of which commit was deployed. The tag is pushed from
 your machine, on `main` as GitHub gave it before the deploy, and only when `main` has not moved meanwhile: the server's
 deploy key is read-only, so that whoever takes the server over cannot write to the repository, and nothing the server
-prints is run or tagged (it is shown as plain text in rows of 70 characters, each marked `server: `, and the SSH session
-forwards nothing and signs in with a key only; a ruleset lets only `deployed-*` tags in).
+prints is run or tagged (it is shown as plain text in rows of at most 32 characters, each marked `server: `, and the SSH
+session forwards nothing and signs in with a key only; a ruleset lets only `deployed-*` tags in).
 
 A deploy restarts the server, which cuts off everybody who has a board open for some seconds and loses what it keeps
 only in memory (Undo, dice logs). So `deploy.sh` first asks the running server who is connected, and again after the

@@ -4,9 +4,10 @@
 # deploy key is read-only, so that a taken-over server cannot write to the repository, and nothing the server says is
 # run or tagged here: the tag goes on main as GitHub gave it before the deploy (which deploys only that), and only when
 # main has not moved meanwhile. What the server prints is shown as plain text only (no control characters), cut into
-# rows of 70 characters each marked "server: ", so that no row a terminal shows can pass for this script's own; the SSH
-# session forwards nothing, shares no connection, and signs in with a key only (no prompt the server could word). It
-# runs only from a clean checkout of main as GitHub has it, since it runs the copy it is started from.
+# rows of at most 32 characters each marked "server: " (40 columns in all), so that no row a terminal at least 40
+# columns wide shows can pass for this script's own, wrapped or not; the SSH session forwards nothing, shares no
+# connection, and signs in with a key only (no prompt the server could word). It runs only from a clean checkout of main
+# as GitHub has it, since it runs the copy it is started from.
 # Usage: ./deploy-production.sh HOST DIR [--force]
 set -eu
 # Byte by byte: the name patterns and the output filter below take no letters but ASCII ones
@@ -32,7 +33,8 @@ github_main() {
 
 SHA="$(github_main)" || { echo "Could not read main from GitHub" >&2; exit 1; }
 git fetch -q origin main
-if [ -n "$(git status --porcelain)" ] || [ "$(git rev-parse HEAD)" != "$SHA" ]; then
+CHANGES="$(git status --porcelain --untracked-files=all)"
+if [ -n "$CHANGES" ] || [ "$(git rev-parse HEAD)" != "$SHA" ]; then
   echo "Run this from a clean checkout of main as GitHub has it ($SHA)" >&2; exit 1
 fi
 STATUS="$(mktemp)"
@@ -46,7 +48,7 @@ TAB="$(printf '\t')"
   else
     echo $? > "$STATUS"
   fi
-} 2>&1 | sed "s/$TAB/ /g; s/[^ -~]//g; s/.\{70\}/&\\
+} 2>&1 | sed "s/$TAB/ /g; s/[^ -~]//g; s/.\{32\}/&\\
 server: /g; s/^/server: /; s/\nserver: \$//"
 # Ends the server's last line too, so that what follows starts a line of its own
 echo " (end of the server's output: never run what a server: line says)"
