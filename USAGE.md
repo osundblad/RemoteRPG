@@ -39,27 +39,36 @@ New here? Pick your path. Each step links to the part of the reference below tha
 
    ![Game Master tools open on the front page, with a campaign name typed under Create a new game](help/gm-tools.jpg)
 
-2. **Put a map on the board.** Press **Upload a picture...** for a picture of it, **Import DD2VTT as a new map...**
-   to get its walls and doors too, or **Library or generate...** for the [image library](#image-library) and the
+2. **Put a map on the board.** Under **Background** in the **Map** section (the card's **Open the Map section** takes
+   you there), **Upload...** takes a picture, or a DD2VTT or RemoteRPG map file to get its walls and doors too;
+   **Library...** opens the [image library](#image-library) and **Generate...** the
    [background generator](#background-generator). ([Maps](#maps))
 
-   ![The Getting started card in the corner of an empty board: put a map on the board, invite the players, add their PCs](help/getting-started.jpg "slim")
+   ![The Getting started card in the corner of an empty board: put a map on the board, add the PCs, invite the players, give each PC to its player](help/getting-started.jpg "slim")
 
-3. **Invite the players.** Press **People** in the top bar, then **Copy invite link**, and send it to them: they join
-   with just a name. ([Playing](#playing), [Owner, GMs and players](#owner-gms-and-players))
+3. **Add the PCs.** Press **+ PC** in **PCs/NPCs**, one for each player; you can make them before anyone has joined.
+   ([The PC/NPC panel](#the-pcnpc-panel))
+
+4. **Invite the players.** Press **People** in the top bar (or the card's **Open People**), then **Copy invite
+   link**, and send it to them: they join with just a name. ([Playing](#playing),
+   [Owner, GMs and players](#owner-gms-and-players))
 
    ![The People box opened from the top bar, with the invite link, Copy invite link and the invitation code](help/invite.jpg "slim")
 
-4. **Add their PCs.** Press **+ PC** in **PCs/NPCs** and pick the player under **Controlled by**, so they can move it.
-   ([The PC/NPC panel](#the-pcnpc-panel))
+5. **Give each PC to its player.** Select a PC and pick its player under **Controlled by**, so they can move it; the
+   notice when a player joins offers this too. ([The PC/NPC panel](#the-pcnpc-panel))
 
    ![The form for a new PC in the PCs/NPCs panel, with a player picked under Controlled by](help/pc-controlled-by.jpg "slim")
 
-5. **Play.** Move the NPCs, show the players new maps and lift the fog as they explore, and roll in **Dice**.
+6. **Play.** Move the NPCs, show the players new maps and lift the fog as they explore, and roll in **Dice**.
    ([Maps](#maps), [Fog of war](#fog-of-war), [Rolling dice](#rolling-dice))
 
-The **Getting started** card on a new, empty board walks you through steps 2 to 4. To learn the rest one topic at a
-time, with pictures, follow the [step-by-step guides](#/guide).
+The **Getting started** card walks you through steps 2 to 5, ticking each as it is done. It opens each time you open
+your campaign as its GM; its X closes it until the next time, and **Got it, don't show this again** puts it away for
+good in this browser. A new campaign starts with few
+tools on the board (Draw only, until you choose your own): turn on the rest as you need them with the **+** below the
+icons on either side ([Tools on the board](#tools-on-the-board-gm)). To learn the rest one topic at a time, with
+pictures, follow the [step-by-step guides](#/guide).
 
 ## Playing
 
@@ -89,16 +98,20 @@ time, with pictures, follow the [step-by-step guides](#/guide).
    on, players get the add form in the PCs/NPCs panel; their tokens are PC tokens that are automatically assigned to
    them (at most 10 per player), and they may delete their own PCs.
 
-On a map with nothing drawn on it yet (no picture, walls, floors, drawings, objects or notes), the GM gets a **Getting
-started** card in the corner of the board with these steps: upload a map picture (or import a dd2vtt map with its walls
-and doors, as a new map hidden from the players, or open the Map panel for the library and the background generator), copy the invite link, and add the PCs. A
-step gets a tick once it is done (players have joined, the campaign has PCs). Drag the card by its title bar to move it,
-over the side panels too; its **X** closes it until the board is opened again, and **Got it, don't show this again**
-puts it away for good in this browser. The card goes away as soon as the map has something on it, and is not shown in
-the player view.
+Each time the GM opens the campaign, a **Getting started** card in the corner of the board shows these steps, each
+saying where it is done with a button that opens that place: put a map on the board (**Open the Map section** opens
+that section with **Background** unfolded), add the PCs (**+ PC**), invite the players (**Open People** opens and
+closes the top bar's People box, the **People** button marked meanwhile), and give each PC to its player (**Open
+PCs/NPCs**; the step names the players still without a PC, and waits until players have joined). A step gets a tick
+once it is done (the map has something on it, the campaign has PCs, players have joined, every player who has joined
+controls a PC), and then keeps only its title. Drag the card by its title bar to move it, over the side panels too (it
+goes back to its corner when it opens the Map section); its **X** closes it until the board is opened again, and
+**Got it, don't show this again** puts it away for good in this browser. It is not shown in the player view.
 
 The left and right panels each show one section at a time, picked with the icons along the edge of the window: on the
-left Play, Draw, Walls (GM), Notes, Handouts and Sheet, on the right Map (GM), PCs/NPCs, Objects and Dice.
+left Play, Draw, Walls (GM), Floors (GM), Notes, Handouts, Clocks and Sheet, on the right Map (GM), PCs/NPCs, Objects
+and Dice. Play, Map, PCs/NPCs and Dice are always there; the others are the campaign's
+[tools on the board](#tools-on-the-board-gm), there while the GM has them on.
 Who is in the game is behind **People** in the top bar: the button says how many are connected (2/3: two of three),
 with a gold hand while hands are up, and opens a box with everybody in the game, each with a dot for their connection
 (green while connected, grey once gone), a moon by those who said they are away and each raised hand with its place
@@ -146,7 +159,7 @@ tooltip says how to zoom, pan and undo.
 width the GM's **Tables** and **Campaign** and everybody's **Help** show only their icons (hover one for its name).
 Your name at the right end of the top bar opens a menu with what is seldom needed during play: **Game sessions** (GM),
 **Settings**, **About** (who made RemoteRPG and what it is made with, in a dialog over the board) and, apart from them,
-**Leave**. The menu also works from the keyboard: Down opens it, the arrow keys move, Escape closes it. While the
+**Leave campaign**. The menu also works from the keyboard: Down opens it, the arrow keys move, Escape closes it. While the
 board is connected nothing says so; when the connection is lost, **Reconnecting...** shows in the top bar until it
 is back.
 
@@ -1017,9 +1030,9 @@ A sheet file gives the look of new tokens and creatures made from it after its n
 ```yaml
 type: NPC
 name: Orc
-size: 2           # squares across: 0.5, 1 (when left out), 2, 3 or 4
-color: "#556b2f"  # #rrggbb or #rrggbbaa
-picture: Orc.png  # a picture beside the file in a ZIP archive
+size: 2 # squares across: 0.5, 1 (when left out), 2, 3 or 4
+color: "#556b2f" # #rrggbb or #rrggbbaa
+picture: Orc.png # a picture beside the file in a ZIP archive
 ```
 
 ### The Objects panel
@@ -1191,7 +1204,7 @@ have not seen).
 | Erase                                   | Select **Erase**, then click or drag over a line, wall or door. To erase only parts of drawings, select **Erase parts** and drag over them: what you touch goes when you let go, across the line's whole width, and the rest stays. **Shift** as you press swaps an eraser for the other one, whole or parts; the top bar shows which one it is. Players (when they may draw) can only erase drawings made by players, not the GM's drawings, walls or doors. While drawing or building, holding the end-line key (Space by default) erases until you let go. GM: with **Erase wall parts** (or Shift with **Erase walls**), click a wall to erase only the stretch between the walls, doors or windows crossing it (red beforehand), or drag over the parts to erase (hold **Alt** to erase whole half squares; what a drag takes is cyan); they go when you let go, and doors and windows are left alone. The colors can be changed under **Eraser colors** on the **Draw** tab of the settings page.                                                                                                                                                                                                                                                                                                                      |
 | Clear drawings                          | **Clear player drawings** (GM, and players when they may draw) removes everything the players drew. **Clear all drawings** (GM only) removes every drawing. Both ask for confirmation and are greyed out when there is nothing to clear.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Edit a token                            | Press the pencil on its row in the **Tokens** list, or on the selected token's card (or double-click its name there); the panel edits its name, description, color and picture (the GM also gets owner and vision). Players can edit the PCs they control. Selecting a token only shows its description.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Raise or lower a token (flying)         | With a PC/NPC selected, **Page Up** / **Page Down** raise and lower it a square, **Shift** 5 squares (Fn+↑/↓ on a Mac), as far as the map's limits under **Map › Scale** let it (a new map keeps everybody on the ground); held, a key goes on and stops at the ground once. Or type how far it is **Above the ground** in its editor. See [The PC/NPC panel](#the-pcnpc-panel).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Raise or lower a token (flying)         | With a PC/NPC selected, **Page Up** / **Page Down** raise and lower it a square, **Shift** 5 squares (Fn+↑/↓ on a Mac), as far as the map's limits under **Map › Scale** let it (a new map keeps everybody on the ground); held, a key goes on and stops at the ground once. Or type how far it is **Above the ground** in its editor. See [The PC/NPC panel](#the-pcnpc-panel).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | End the turn (fight)                    | **N**, or **A** on your own turn: ends the turn of the PC/NPC whose turn it is, when it is yours (the GM: any). **Shift+N** (GM) goes back one turn. **H** holds the turn. The keys can be changed on the **Keyboard shortcuts** tab of the settings page.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Remove a token                          | Click the trash button on its row in the **Tokens** list, or select it and press **Ctrl+Delete** (**Cmd+Delete** on a Mac); **Undo** brings it back.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Delete a note                           | GM: click the trashcan on its row in the **Notes** list, or in its window. It goes at once, unasked, as tokens and objects do; the **Undo** notice, or Ctrl+Z, brings it back with its title, both texts and its place.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -1242,8 +1255,9 @@ color the GM picked for it:
 doors) are drawn: **thin** (5 pixels, for dungeons with solid rock behind the walls), **medium** and **thick**.
 Picking one picks the wall tool too, as a color does. A wall is drawn centred on its line, whatever its thickness, and only the line
 counts for what the PCs see: a thick wall looks heavier, it does not block more. Medium walls are 18 pixels and thick
-ones 30 until the GM sets them under **Medium wall thickness** and **Thick wall thickness** on the **Draw** tab of the
-settings page (6 to 80 pixels each), for the whole campaign; walls already drawn follow. Walls drawn before walls had a
+ones 30 until the GM sets them under **Medium wall thickness** and **Thick wall thickness** in **Walls and doors** on
+the **Campaign** page (6 to 80 pixels each), for the whole campaign; walls already drawn follow. **Door thickness**
+there sets how thick doors are drawn. Walls drawn before walls had a
 thickness, and walls from map files and dd2vtt imports, are thin, as walls always were. The campaign archive keeps both.
 
 **Select walls**: the first tool in **Walls** selects walls already drawn, to change them: click a wall, door or window
@@ -1324,6 +1338,40 @@ light are only drawn.
 As with everything else, the fog follows right away with **Auto update**, and otherwise when the GM presses **Update FoW**;
 the light itself is always drawn as it is. The GM's player view sees what is lit, but the preview PC carries no light.
 
+### Tools on the board (GM)
+
+Each campaign has its own set of tools on the board: **Draw**, **Walls**, **Floors**, **Notes**, **Handouts**,
+**Clocks**, **Sheet** and **Objects**, each a section among the icons. Play, Map, PCs/NPCs and Dice are always there.
+A tool that is off keeps what was made with it (walls still block sight, objects stay on the map): only its section,
+and what it adds to the board's panels, is hidden, until a GM turns it on again.
+
+- **On the board**: the **+** at the end of the icons on either side, there while that side has a tool off, lists those
+  tools with what each is for. Click one to turn it on for everybody in the campaign. **Also in my new campaigns**,
+  ticked to start with (and as you leave it, in your browser), adds a tool you turn on there to the tools your new
+  campaigns start with.
+- **On the Campaign page**: every tool under **Tools on the board**, ticked while the campaign has it: untick one to
+  turn it off. Changes there are for the campaign only; turning a tool off never takes it from your new campaigns.
+- **A key for a tool that is off** (D for Draw, say) says so in a notice, with **Turn on**.
+- **What needs a tool turns it on**, with a notice that says so: walls and obstacles of an imported map (Walls,
+  Objects), a map file of ours with walls, floors, notes or objects, pasted objects, and a Game System file with stats,
+  skills, attributes or derived values (Sheet). A campaign made from a campaign file or a dd2vtt map gets every tool its
+  content needs. While Sheet is off, the Campaign page says so above the Game System, with **Turn on Sheet**.
+- **Sheet** off also hides the PC/NPC panel's **Sheet** button and the rolls from the PCs/NPCs list; **Draw** off takes
+  drawing out of [What players may do](#what-players-may-do).
+
+Players see a section once it has something for them, whether the GM has its tool on or not: Notes once a note of the
+map shown is revealed, Handouts once one is revealed to them, Clocks once one is shown, Objects while the map has
+objects; Draw while they may draw and the campaign has it, and Sheet while the campaign has it.
+
+**The tools a new campaign starts with** are those of the GM who creates it: the first time, Draw only. Choose yours
+under **Tools on the board** in the create form on the front page, or on the **New campaigns** tab of the Settings
+page, which opens from the home page too (with **All tools** to tick every one). Changing them leaves the campaigns
+made already as they are. A signed-in user's are saved with their account, so they follow them to
+every device; a guest's are saved in the browser. A guest who signs in to an account that has none of its own brings
+the browser's along, once. Each campaign keeps its own set after it is made: changing your own changes no campaign,
+and a co-GM ticking **Also in my new campaigns** changes only their own. Campaigns made before tools on the board
+have every tool.
+
 ### What players may do
 
 The three small pictures after **People** in the top bar show everybody what the players may do in the campaign, on
@@ -1367,16 +1415,23 @@ player's rights, and **Back to GM** in the top bar returns.
 
 To sign in, press **Sign in** beside **Help** at the top right of the home page and pick Google, Discord or Telegram
 (whichever the server offers). Players sign in too, to find their games under **Your games** on every device;
-running games of your own waits for an admin's approval. Once signed in, that button shows your name.
+running games of your own waits for an admin's approval. Once signed in, that button shows your name and opens a menu
+(arrow keys move in it, Escape closes it): **Settings**, **Change your name...**, **Your calendar address...**,
+**Also sign in with** another way the server offers, **Sign out** and **Delete account...**.
+
+**Settings from the home page:** **Settings** in that menu, or beside **Help** when you are not signed in, opens your own
+preferences before you are in any game, back to the home page. There it shows every tab to whoever may run games
+of their own, opening on **New campaigns** (the [tools on the board](#tools-on-the-board-gm) your new campaigns start
+with), and the players' tabs to everyone else; nothing of a campaign shows there, whatever game the tab was in last.
 
 **Which version runs:** once an admin has approved your account, the menu with your name at the top right of the home
-page ends with the server's version, e.g. *Version 2026-12-15 · c570d8df*: the day it was built (UTC) and the commit it
+page ends with the server's version, e.g. _Version 2026-12-15 · c570d8df_: the day it was built (UTC) and the commit it
 was built from; pointing at it gives the time too. Mention it when you report a problem. It is no secret: the app's
 files and its source are public, so anyone can work out roughly which version a server runs, and what keeps a server
 safe is keeping it up to date. Whoever runs the server finds it in the server's log, at startup.
 
 **Deleting your account:** **Delete account...** in the menu with your name at the top right of the home page,
-beside **Sign out**, first says what goes with it:
+under **Sign out**, first says what goes with it:
 the campaigns you own (deleted with everything in them, so give a campaign to another GM with **Make owner** first if
 the group should play on), your place in the other campaigns (your characters stay, with their GMs), and your random
 table projects. Type your display name to confirm. Every browser signed in to the account is signed out. Signing in
@@ -1436,8 +1491,8 @@ Google Calendar may still show the old time. In Apple Calendar, set the calendar
 The address is personal. It shows your games' names, times and the GMs' notes (no players' names), and anyone with it
 can read them, so don't post it: the other players get their own. **Make a new address...**, in the address dialog,
 stops the old one at once in every calendar using it; add the new one afterwards. You can make five addresses a day,
-the first one included. Signed in, you also find it under **Your calendar address** in the menu with your name at the
-top right of the home page.
+the first one included. Signed in, you also find it under **Your calendar address...** in the menu with your name at
+the top right of the home page.
 
 ### Player view (GM)
 
@@ -1455,10 +1510,10 @@ by the fog and **Clear player drawings** removes it. The view is remembered in t
 
 ![The amber Preview PC in the player view, and what the players would see from where it stands](help/preview-pc.jpg "mock small")
 The player view also gives you a **Preview PC**, an amber PC only you see, on a free square of the map's PCs
-placement area. It sees as far as the map's **Default vision**: drag it, and the board shows what the players would
+placement area when that is in view, else on the free square nearest the middle of your view. It sees as far as the map's **Default vision**: drag it, and the board shows what the players would
 see if a PC stood there, on top of what they already see and have explored (the NPCs, objects and walls it brings into
 view included). Nothing of it is saved or sent to the players: their fog and what they have explored stay as they
-were. Each map shown starts it in its own PCs area again, and it goes when you go back to the GM view.
+were. Each map shown starts it again in the same way, and it goes when you go back to the GM view.
 
 Dice rolled in the player view are seen only by game masters, marked **Player view** in the dice log, so you can try
 the players' dice without the players seeing the rolls.
@@ -1551,8 +1606,8 @@ latest recap they may read, beside the game's planned sessions, until the sessio
 
 ### Clocks
 
-A clock is a circle cut into segments that you fill one at a time: a danger coming closer (**Danger**, red: *Guards
-alerted*, *The ritual completes*) or a goal getting nearer (**Progress**, blue: *Win the duke's trust*). When the last
+A clock is a circle cut into segments that you fill one at a time: a danger coming closer (**Danger**, red: _Guards
+alerted_, _The ritual completes_) or a goal getting nearer (**Progress**, blue: _Win the duke's trust_). When the last
 segment is filled, it happens. Clocks belong to the campaign, not to a map, and are in **Clocks** in the left panel,
 after Handouts.
 
@@ -1571,7 +1626,7 @@ and whether to **Show to players** (a new clock remembers what you chose last, i
 board if pinned. They fill only those the GM lets them (**Players can fill it**), the same way as the GM.
 
 On the board, pointing at a clock gives − and + to whoever may fill it, and a click opens it in Clocks. Filling a shown
-clock goes in the Dice log for all to see (*Guards alerted 3/6 → 4/6*), a hidden one's nowhere. When a clock is
+clock goes in the Dice log for all to see (_Guards alerted 3/6 → 4/6_), a hidden one's nowhere. When a clock is
 full, everyone who sees it gets a notice (**Clock full: Guards alerted**) and the clock pulses once on the board.
 
 Clocks go into the campaign archive.
@@ -1889,7 +1944,8 @@ the GM knew of a fight; the GM sees all of it, the hidden rolls in grey.
 ## Campaign settings (GM)
 
 The **Campaign** page (**Campaign** in the top bar) has what is set up for the whole campaign: its name and picture, its
-Discord channel, its files, its **Game System** (under **Character** the attributes, derived values, skills and stats,
+Discord channel, its [tools on the board](#tools-on-the-board-gm), how thick walls and doors are drawn (**Walls and
+doors**, while the campaign has Walls), the safety card, its files, its **Game System** (under **Character** the attributes, derived values, skills and stats,
 then distances, gear, hit points, initiative, the sheet layout, PC/NPC states and tests: what the Game System file
 carries), and its creatures and table projects. Each user's own preferences are on the Settings page.
 
@@ -2044,11 +2100,15 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   line, folded or not.
 - **Background:** the **Background** group under **Map** (GM only) starts with the map's picture as it is now: a small
   copy of it with its name, or **No picture** (the board then shows its color). Under it are the ways to get one,
-  each making the picture the map's in place of the one before: **Upload...** takes a file from your computer,
+  each making the picture the map's in place of the one before: **Upload...** takes a file from your computer (or
+  a map file: see below),
   **Library...** opens the [image library](#image-library), **Generate...** the
   [background generator](#background-generator), and **Search this campaign** finds the pictures the campaign
-  already has. A new picture starts at its natural size at the top-left corner, and the board takes its size. While
-  the map has no picture, a hint points to **+** beside the map tabs to import a DD2VTT map as a new map.
+  already has. A new picture starts at its natural size at the top-left corner, and the board takes its size.
+- **A map file with Upload...:** **Upload...** under **Background** also takes a DD2VTT (Universal VTT) file or a
+  RemoteRPG map (`.rrpgmap.zip`). Either becomes a new map, as with **+** beside the map tabs (a DD2VTT file asks
+  first what to take from it); while the map shown has nothing on it (no picture, walls, drawings, objects, floors,
+  notes, PCs or NPCs), the new map takes its place and the empty one is removed. A map with anything on it is kept.
 - **Undo of a picture:** a new picture, and the trashcan after the picture's name (which asks first; the board keeps
   its size), each give a notice with **Undo**, as Ctrl+Z (Cmd+Z on a Mac) does: it puts back the picture before, lined
   up as it was, and the board's size and corner, with what the PCs had explored on it (a new picture starts the fog
@@ -2068,8 +2128,7 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
 - **Adding maps:** press **+** after the map tabs (GM only). Choose **Blank map**, **Import RemoteRPG map...** or
   **Import DD2VTT map...**. Each adds a new map, hidden from the players and last among the tabs, opens it, and leaves
   the other maps untouched; show it with the eye on its tab. An imported map is named after its file. One file is
-  imported at a time: the import items wait while one uploads. The getting-started card's **Import DD2VTT as a new
-  map...** does the same as the menu's.
+  imported at a time: the import items wait while one uploads.
 - **Exporting a map:** the **Map file** group at the bottom of the Map section (GM only).
   **Export map...** asks for a format. **RemoteRPG** (`.rrpgmap.zip`) holds everything on the map and its settings, with the
   pictures it uses: also what is hidden, secret doors and the notes' GM text, so mind whom you give it to. NPC tokens and
@@ -2238,9 +2297,9 @@ Players have no accounts, but each player gets a secret **rejoin key** that prov
 - **Same browser:** the key is remembered in the browser (local storage, per invitation code). Closing the tab or the
   browser does not lose it. Entering the same invitation code again shows "Welcome back", fills in the name and gives the
   player back the same identity, including all their PC tokens. This also works for the Game Master (the button says
-  "Rejoin as Game Master" when you enter the code of a game you ran). **Leave** (in the menu under your name) forgets it, so on a shared computer
+  "Rejoin as Game Master" when you enter the code of a game you ran). **Leave campaign** (in the menu under your name) forgets it, so on a shared computer
   the next person who types the code joins as somebody new.
-- **New device, cleared browser data or after Leave:** the campaign's owner opens **People** in the top bar and
+- **New device, cleared browser data or after Leave campaign:** the campaign's owner opens **People** in the top bar and
   clicks **Rejoin link** next to the player and sends it to them privately (a player can make their own the same way).
   Co-GMs don't get the link: it lets whoever opens it in as that player. In a campaign made without signing in, any GM
   can make it. Opening the
@@ -2277,7 +2336,7 @@ campaign. The players never see them.
   (Halvalv is both Människor and Älvfolk), and a label is the same whatever its case. When some carry labels, the
   **Labels** list above the tables shows them with how many carry each. A word in the search finds a label as it finds
   a name, by its beginning too (`människa` finds Människor: the 14 human races and cultures, each with `Label:
-  Människor` under it, then dvärg and rese, whose text has the word), and the list keeps only the labels it finds.
+Människor` under it, then dvärg and rese, whose text has the word), and the list keeps only the labels it finds.
   Click a label to show only what carries it: the search gets `label:Människor` and the label is marked; click it again
   to take it out. `label:` can be typed too (`label:"two words"` for a label with a space); with several, all must be
   carried, and the other words search among what they leave (`label:människa halv` finds Halvalv, Halvlängdsman and

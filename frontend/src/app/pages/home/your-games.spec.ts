@@ -152,4 +152,21 @@ describe('YourGames', () => {
       'You have not joined any games yet. Enter the invitation code your Game Master sent you above.',
     );
   });
+
+  it('says when the games could not be read, rather than that there are none, and offers to try again', () => {
+    const fixture = TestBed.createComponent(YourGames);
+    fixture.componentRef.setInput('logins', []);
+    fixture.componentRef.setInput('failed', true);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const retried = vi.fn();
+    fixture.componentInstance.retry.subscribe(retried);
+
+    const failed = root.querySelector('.failed')!;
+    expect(failed.getAttribute('role')).toBe('alert');
+    expect(failed.textContent).toContain('Your games could not be loaded.');
+    expect(root.textContent).not.toContain('You have not joined any games yet');
+    (failed.querySelector('button') as HTMLButtonElement).click();
+    expect(retried).toHaveBeenCalledOnce();
+  });
 });

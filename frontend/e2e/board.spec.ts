@@ -66,6 +66,17 @@ async function pcMoves(gm: Page, moves: 'No PCs' | 'Own PCs' | 'All PCs') {
 }
 
 /**
+ * The person's entry in the People box: only there, as the Getting started card names players without a PC in a list
+ * item of its own.
+ */
+function personListed(page: Page, name: string) {
+  return page
+    .getByRole('dialog', { name: 'People' })
+    .getByRole('listitem')
+    .filter({ hasText: name });
+}
+
+/**
  * Shows a section of the tools on the left or the side panel on the right, unless it is shown already. "People" is
  * the box the People button in the header opens; it is closed again before any other section is shown.
  */
@@ -194,13 +205,20 @@ async function dismissGettingStarted(gm: Page) {
   await gm.getByRole('button', { name: "Got it, don't show this again" }).click();
 }
 
-/** Creates a game on the home page, its GM named Gwen: from the Game Master tools, opened first. */
+/**
+ * Creates a game on the home page, its GM named Gwen: from the Game Master tools, opened first. It starts with every
+ * tool on the board, ticked under Tools on the board in the create form (kept in this guest's browser).
+ */
 async function createGame(page: Page, name: string) {
   const tools = page.locator('details.gm-tools');
   if (!(await tools.evaluate((d) => (d as HTMLDetailsElement).open))) {
-    await tools.locator('summary').click();
+    await tools.locator(':scope > summary').click();
   }
   const form = page.locator('form.create');
+  const startTools = form.locator('app-new-campaign-tools');
+  await startTools.locator('summary').click(); // the fold opens: its checkboxes are hidden while it is folded
+  await startTools.getByRole('checkbox', { name: 'All tools' }).check();
+  await expect(startTools.locator('summary')).toContainText('Draw, Walls, Floors');
   await form.getByLabel('Campaign name').fill(name);
   await form.getByLabel('Your name').fill('Gwen');
   await form.getByRole('button', { name: /Create game/ }).click();
@@ -215,13 +233,59 @@ async function joinAs(page: Page, name: string) {
 
 /** The campaign's join code, from the invite in the GM's People box (opened and closed again). */
 async function joinCodeOf(gm: Page): Promise<string> {
-  await gm.getByRole('button', { name: 'People' }).click();
+  await gm.getByRole('button', { name: 'People', exact: true }).click();
   const code = (
     await gm.getByRole('region', { name: 'Invite players' }).locator('code').innerText()
   ).trim();
-  await gm.getByRole('button', { name: 'People' }).click();
+  await gm.getByRole('button', { name: 'People', exact: true }).click();
   return code;
 }
+
+test('a new campaign starts with Draw alone, and the GM turns on more tools with the +', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.locator('details.gm-tools > summary').click();
+  const form = page.locator('form.create');
+  await expect(form.locator('app-new-campaign-tools summary')).toContainText(
+    'Tools on the board: Draw',
+  );
+  await form.getByLabel('Campaign name').fill('Few tools');
+  await form.getByLabel('Your name').fill('Gwen');
+  await form.getByRole('button', { name: /Create game/ }).click();
+  await expectConnected(page);
+
+  const left = page.getByRole('toolbar', { name: 'Tool sections' });
+  await expect(left.getByRole('button', { name: /section$/ })).toHaveCount(2); // Play and Draw
+  await expect(left.getByRole('button', { name: 'Draw section' })).toBeVisible();
+  await expect(left.getByRole('button', { name: 'Walls section' })).toHaveCount(0);
+
+  await left.getByRole('button', { name: 'Turn on a tool' }).click();
+  const menu = page.getByRole('dialog', { name: 'Turn on a tool' });
+  await expect(menu.getByLabel('Also in my new campaigns')).toBeChecked();
+  await menu.getByRole('button', { name: /^Walls/ }).click();
+  await page.keyboard.press('Escape');
+  await expect(left.getByRole('button', { name: 'Walls section' })).toBeVisible();
+
+  // The browser keeps Walls for this guest's next campaign. (Left first: the home page takes a tab in a game back.)
+  await page.locator('app-board-header button.who').click();
+  await page.getByRole('menuitem', { name: 'Leave campaign' }).click();
+  await expect(page.getByRole('heading', { name: 'Join a game' })).toBeVisible();
+  await expect(page.locator('form.create app-new-campaign-tools summary')).toContainText(
+    'Tools on the board: Draw and Walls',
+  );
+
+  // Settings, beside Help without an account, opens on them, for no campaign.
+  await page.locator('nav.corner').getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('tab', { name: 'New campaigns' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByRole('checkbox', { name: /^Walls/ })).toBeChecked();
+  await expect(page.getByText('What is set up for the whole campaign')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Back to the home page' }).click();
+  await expect(page.getByRole('heading', { name: 'Join a game' })).toBeVisible();
+});
 
 test('GM and player share a board and the player moves their own token', async ({ browser }) => {
   const gmContext = await browser.newContext();
@@ -240,7 +304,7 @@ test('GM and player share a board and the player moves their own token', async (
   await joinAs(player, 'Alice');
   await expectConnected(player);
   await show(gm, 'People');
-  await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
+  await expect(personListed(gm, 'Alice')).toBeVisible();
 
   // New campaigns let players move all PCs, add PCs and draw; the GM takes that away to show each rule, in the top bar.
   await pcMoves(gm, 'Own PCs');
@@ -278,7 +342,7 @@ test('GM and player share a board and the player moves their own token', async (
   await expect(gm.getByRole('button', { name: 'Add to board' })).toBeVisible();
 
   // The icons can be put in another order by dragging them, and the order is remembered.
-  const mapIcon = gm.getByRole('button', { name: 'Map section' });
+  const mapIcon = gm.getByRole('button', { name: 'Map section', exact: true });
   const top = async (icon: typeof mapIcon) => (await icon.boundingBox())!.y;
   expect(await top(tokensIcon)).toBeGreaterThan(await top(mapIcon));
   await tokensIcon.dragTo(mapIcon, { targetPosition: { x: 10, y: 2 } });
@@ -541,7 +605,7 @@ test('players cannot uncover the map by walking around; the GM decides when fog 
   await joinAs(player, 'Alice');
   await expectConnected(player);
   await show(gm, 'People');
-  await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
+  await expect(personListed(gm, 'Alice')).toBeVisible();
 
   // Alice's PC starts in the PC area at the top left of the board, the goblin in the NPC area below it.
   await show(gm, 'PCs/NPCs');
@@ -742,7 +806,7 @@ test('a player gets their own characters back after leaving, and on a new device
   await joinAs(player, 'Alice');
   await expectConnected(player);
   await show(gm, 'People');
-  await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
+  await expect(personListed(gm, 'Alice')).toBeVisible();
   const alice = await meOf(player);
 
   // The GM gives Alice a PC ("Controlled by" defaults to the first player).
@@ -769,7 +833,7 @@ test('a player gets their own characters back after leaving, and on a new device
   // Leaving forgets her in this browser, so the next person at a shared computer cannot come back as her; and a
   // different code is a different game anyway: nothing is offered.
   await again.locator('app-board-header button.who').click();
-  await again.getByRole('menuitem', { name: 'Leave' }).click();
+  await again.getByRole('menuitem', { name: 'Leave campaign' }).click();
   await expect(again.getByRole('heading', { name: 'Join a game' })).toBeVisible();
   await again.getByLabel('Invitation code').fill('NOSUCHGM');
   await expect(again.getByText('Welcome back!')).toHaveCount(0);
@@ -1130,7 +1194,7 @@ test('a player edits the name, description and color of the token they control',
   await joinAs(player, 'Alice');
   await expectConnected(player);
   await show(gm, 'People');
-  await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
+  await expect(personListed(gm, 'Alice')).toBeVisible();
 
   // The GM gives Alice a PC token, which is controlled by her by default.
   await show(gm, 'PCs/NPCs');
@@ -1851,7 +1915,7 @@ test("a click on a sheet's skill rolls the campaign's test, named for the PC, fo
   await joinAs(player, 'Alice');
   await expectConnected(player);
   await show(gm, 'People');
-  await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
+  await expect(personListed(gm, 'Alice')).toBeVisible();
   await show(gm, 'PCs/NPCs');
   await gm.getByRole('button', { name: 'New PC' }).click();
   await gm.getByLabel('Name', { exact: true }).fill('Hero');
@@ -1917,7 +1981,7 @@ test('the GM gives the players a handout: revealed it waits in their Handouts, o
   await joinAs(player, 'Alice');
   await expectConnected(player);
   await show(gm, 'People');
-  await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
+  await expect(personListed(gm, 'Alice')).toBeVisible();
 
   // The GM writes a letter with a picture, and reveals it quietly.
   await show(gm, 'Handouts');

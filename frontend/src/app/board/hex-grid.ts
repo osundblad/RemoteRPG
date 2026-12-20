@@ -1,6 +1,6 @@
 import { HEX_RADIUS, HEX_ROW, HEX_WIDTH, hexCorners } from '../core/hexes';
 import type { GridShape } from '../core/models';
-import type { MapRect } from './pixi/pencil';
+import type { Rect } from './rect';
 
 /**
  * The sides of the hexes of a hex grid in or a hex from {@code area}, cut off at the edge of {@code board}, as
@@ -8,7 +8,7 @@ import type { MapRect } from './pixi/pencil';
  * the right for pointy-top hexes, mirrored for flat-top ones), and its neighbours the other three. The sides come row
  * by row, so the same view always gives the same list.
  */
-export function hexGridEdges(shape: GridShape, board: MapRect, area: MapRect = board): number[][] {
+export function hexGridEdges(shape: GridShape, board: Rect, area: Rect = board): number[][] {
   // Worked out for pointy-top hexes; flat-top ones are the same mirrored along the diagonal.
   const flat = shape === 'HEX_FLAT';
   const left = (flat ? area.y : area.x) - HEX_WIDTH;
@@ -45,7 +45,7 @@ const OWN_SIDES = [
 ] as const;
 
 /** The part of the line [x1, y1, x2, y2] inside {@code rect} (its edges counting as inside), or null for none. */
-function clipped(line: readonly number[], rect: MapRect): number[] | null {
+function clipped(line: readonly number[], rect: Rect): number[] | null {
   const [x1, y1, x2, y2] = line;
   const dx = x2 - x1;
   const dy = y2 - y1;

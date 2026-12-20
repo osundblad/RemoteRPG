@@ -20,7 +20,7 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import { BoardCanvas, NoteHover } from '../board/board-canvas';
 import { Icon } from '../ui/icon';
-import { placeNoticesOverBoard } from './board/board-notice-area';
+import { keepCardBelowTopRow, placeNoticesOverBoard } from './board/board-notice-area';
 import { Bounds } from '../board/board-growth';
 import { BoardHeader } from '../board/board-header';
 import { BoardToolbar } from '../board/board-toolbar';
@@ -85,6 +85,7 @@ import { BoardTools } from './board/board-tools';
 import { BoardUndo } from './board/board-undo';
 import { ClockStrip } from '../board/clock-strip';
 import { BoardView } from './board/board-view';
+import type { Rect } from '../board/rect';
 import { PanelLayout } from './board/panel-layout';
 
 /**
@@ -450,13 +451,16 @@ interface SheetSource {
         />
         @if (showGettingStarted()) {
           <app-getting-started
-            [joinCode]="store.board()?.joinCode ?? null"
+            [clearTop]="gettingStartedTop()"
+            [mapReady]="activeMapReady()"
             [invited]="playersJoined()"
             [hasPcs]="campaignHasPcs()"
-            (pictureChosen)="mapFiles.uploadMap($event)"
-            (vttChosen)="mapTabs()?.chooseVtt($event)"
-            (mapPanel)="sidePanel()?.showSection('Map')"
+            [waitingForPc]="playersWithoutPc()"
+            [peopleOpen]="header()?.peopleShown() ?? false"
+            (mapSection)="sidePanel()?.showBackground()"
             (addPc)="sidePanel()?.newPc()"
+            (people)="header()?.togglePeopleFromCard()"
+            (pcsSection)="sidePanel()?.showSection('Tokens')"
             (closed)="gettingStartedClosed.set(true)"
             (dismissed)="dismissGettingStarted()"
           />
@@ -757,6 +761,7 @@ export class BoardPage implements BoardView {
   /** Save to library (GM): its dialog and its notice. */
   protected readonly creatureSaving = inject(CreatureSaving);
   protected readonly sidePanel = viewChild(SidePanel);
+  protected readonly header = viewChild(BoardHeader);
 
   protected readonly selection = inject(BoardSelection);
   protected readonly undo = inject(BoardUndo);
@@ -779,6 +784,12 @@ export class BoardPage implements BoardView {
   protected readonly layout = new PanelLayout(this.toolbar, this.sidePanel);
   private readonly boardBody = viewChild<ElementRef<HTMLElement>>('boardBody');
   private readonly boardTop = viewChild<ElementRef<HTMLElement>>('boardTop');
+  private readonly gettingStartedCard = viewChild(GettingStarted, { read: ElementRef });
+  /** The getting-started card's top while the notices at the top of the board would cover it (see the card). */
+  protected readonly gettingStartedTop = keepCardBelowTopRow(
+    this.gettingStartedCard,
+    this.boardTop,
+  );
   protected readonly tools = new BoardTools();
   protected readonly menus = new BoardMenus();
   /** Pings and the GM's view, as the others send them. */
@@ -825,16 +836,21 @@ export class BoardPage implements BoardView {
   private readonly gettingStartedDismissed = signal(gettingStartedDismissed());
   /** Whether the GM has closed the getting-started card, until the board is opened again. */
   protected readonly gettingStartedClosed = signal(false);
-  /** The getting-started card: for the GM (not in the player view) on a map with nothing drawn on it yet. */
-  protected readonly showGettingStarted = computed(() => {
-    const map = this.store.activeMap();
-    return (
+  /**
+   * The getting-started card: for the GM (not in the player view), each time the campaign's board is opened, whatever
+   * is on its maps, until closed for this visit or put away for good in this browser.
+   */
+  protected readonly showGettingStarted = computed(
+    () =>
       this.store.seesAsGm() &&
       !this.gettingStartedClosed() &&
       !this.gettingStartedDismissed() &&
-      !!map &&
-      mapIsEmpty(map)
-    );
+      !!this.store.activeMap(),
+  );
+  /** Whether the map shown has something on it: the card's first step is done. */
+  protected readonly activeMapReady = computed(() => {
+    const map = this.store.activeMap();
+    return !!map && !mapIsEmpty(map);
   });
   protected readonly playersJoined = computed(() =>
     (this.store.board()?.participants ?? []).some((p) => p.role === 'PLAYER'),
@@ -842,6 +858,18 @@ export class BoardPage implements BoardView {
   protected readonly campaignHasPcs = computed(() =>
     (this.store.board()?.maps ?? []).some((m) => m.tokens.some((t) => t.type === 'PC')),
   );
+  /** The names of the players who have joined and control no PC on any map, as Controlled by lists the players. */
+  protected readonly playersWithoutPc = computed(() => {
+    const board = this.store.board();
+    const owners = new Set(
+      (board?.maps ?? []).flatMap((m) =>
+        m.tokens.filter((t) => t.type === 'PC').map((t) => t.ownerParticipantId),
+      ),
+    );
+    return (board?.participants ?? [])
+      .filter((p) => p.role === 'PLAYER' && !owners.has(p.id))
+      .map((p) => p.displayName);
+  });
 
   protected dismissGettingStarted(): void {
     dismissGettingStarted();
@@ -921,7 +949,7 @@ export class BoardPage implements BoardView {
     return this.canvas().viewCenter();
   }
 
-  viewRect(): { x: number; y: number; width: number; height: number } | null {
+  viewRect(): Rect | null {
     return this.canvas().viewRect();
   }
 

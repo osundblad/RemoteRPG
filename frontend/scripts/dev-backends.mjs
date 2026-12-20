@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 
 const windows = process.platform === 'win32';
 
@@ -20,10 +20,228 @@ async function answers(port) {
 export async function otherBackend() {
   if (await answers(8082)) return 'a backend answers on http://localhost:8082';
   if (!windows) {
-    const found = spawnSync('pgrep', ['-f', 'spring-boot:test-run'], { encoding: 'utf8' });
-    if (found.status === 0) {
-      return `spring-boot:test-run is running (process ${found.stdout.trim().split('\n').join(', ')})`;
+    const found = testRuns(spawnSync);
+    if (found.length) {
+      return `spring-boot:test-run is running (process ${found.join(', ')})`;
     }
   }
   return null;
+}
+
+/**
+ * The process ids of the spring-boot:test-run Maven runs (of the user, when given): the processes whose program is
+ * java and whose command line names it, not a shell or a grep that only mentions the words.
+ */
+export function testRuns(run = spawnSync, user = undefined) {
+  const owner = user === undefined ? [] : ['-u', String(user)];
+  const named = run('pgrep', [...owner, '-f', 'spring-boot:test-run'], { encoding: 'utf8' });
+  if (named.status !== 0) return [];
+  const candidates = ids(named.stdout).filter((id) => id !== process.pid);
+  if (!candidates.length) return [];
+  const programs = run('ps', ['-o', 'pid=,comm=', '-p', candidates.join(',')], {
+    encoding: 'utf8',
+  });
+  if (programs.status !== 0) return [];
+  return programs.stdout
+    .split('\n')
+    .map((line) => line.trim().match(/^(\d+)\s+(.+)$/))
+    .filter((match) => match && /(^|\/)java$/.test(match[2]))
+    .map((match) => Number(match[1]));
+}
+
+/** The numbers in a command's output, one a line: the process ids pgrep and lsof print. */
+function ids(output) {
+  return output
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => /^\d+$/.test(line))
+    .map(Number);
+}
+
+/**
+ * The process ids of this user's development backends, for --replace: each spring-boot:test-run (Maven, which stops
+ * the backend it started when it stops; all of them, as they share the reused database container) and what listens on
+ * port 8082. Not on Windows.
+ */
+export function backendProcesses(run = spawnSync, user = process.getuid?.()) {
+  const found = new Set(testRuns(run, user));
+  const listening = run('lsof', ['-t', '-a', '-u', String(user), '-iTCP:8082', '-sTCP:LISTEN'], {
+    encoding: 'utf8',
+  });
+  if (listening.status === 0) ids(listening.stdout).forEach((id) => found.add(id));
+  found.delete(process.pid);
+  return [...found];
+}
+
+/** Whether the process is still there. */
+function alive(id, kill) {
+  try {
+    kill(id, 0);
+    return true;
+  } catch (error) {
+    return error.code === 'EPERM';
+  }
+}
+
+/**
+ * Asks the processes to stop, as Ctrl+C would (never killed outright: a backend stopped as planned writes the play
+ * state it has not written yet), and waits until they have, up to waitMs. Gives the ids still running then.
+ */
+export async function stopProcesses(
+  processes,
+  {
+    kill = process.kill,
+    sleep = (ms) => new Promise((done) => setTimeout(done, ms)),
+    waitMs = 60_000,
+  } = {},
+) {
+  for (const id of processes) {
+    try {
+      kill(id, 'SIGTERM');
+    } catch (error) {
+      if (error.code !== 'ESRCH') throw error;
+    }
+  }
+  for (let waited = 0; ; waited += 500) {
+    const left = processes.filter((id) => alive(id, kill));
+    if (left.length === 0 || waited >= waitMs) return left;
+    await sleep(500);
+  }
+}
+
+/**
+ * Who --sign-in=<who> signs the browser in as: the made-up users' keys on the development sign-in page
+ * (DevSignInConfiguration in the backend's test sources), by the words one would use; a GM is an approved user who
+ * creates a campaign.
+ */
+const PEOPLE = {
+  super: 'superadmin',
+  superadmin: 'superadmin',
+  admin: 'admin',
+  user: 'user',
+  gm: 'user',
+  pending: 'pending',
+  guest: 'guest',
+  // The page itself, to choose there: what the browser opens without --sign-in=<who>.
+  picker: null,
+};
+
+const USAGE = `the options are --replace, --open and --sign-in=<${Object.keys(PEOPLE).join('|')}>`;
+
+/**
+ * What npm run dev:local is asked for: --replace (stop another development backend first); the made-up users of the
+ * dev-sign-in profile (see README), unless --open asks for the server where anybody may host and nobody signs in;
+ * and --sign-in=<who> to sign the browser in as one of them ({@code as}, the page's key; null for none). --sign-in
+ * alone, which once turned the made-up users on, is still taken. They come from the arguments after -- or, typed
+ * without the --, from the npm_config_* variables npm turns them into ("true", or the value after =). An error names
+ * what it does not know, or what does not go together.
+ */
+export function devLocalOptions(args, env = {}) {
+  const replace = args.includes('--replace') || env.npm_config_replace === 'true';
+  let open = args.includes('--open') || env.npm_config_open === 'true';
+  let askedSignIn = false;
+  let who = null;
+  const unknown = [];
+  for (const arg of args) {
+    if (arg === '--replace' || arg === '--open') continue;
+    const signInArg = /^--sign-in(?:=(.*))?$/.exec(arg);
+    if (signInArg) {
+      askedSignIn = true;
+      who = signInArg[1] ?? who;
+    } else {
+      unknown.push(arg);
+    }
+  }
+  const fromNpm = env.npm_config_sign_in;
+  if (fromNpm && fromNpm !== 'false') {
+    askedSignIn = true;
+    who = fromNpm === 'true' ? who : (who ?? fromNpm);
+  }
+  if (unknown.length > 0) {
+    return { error: `Unknown ${unknown.join(' ')}; ${USAGE}.` };
+  }
+  if (who !== null && !Object.hasOwn(PEOPLE, who)) {
+    return { error: `Unknown --sign-in=${who}; ${USAGE}.` };
+  }
+  if (open && askedSignIn) {
+    return {
+      error: '--open and --sign-in do not go together: on the open server nobody signs in.',
+    };
+  }
+  return { replace, signIn: !open, as: who === null ? null : PEOPLE[who] };
+}
+
+/** Where the browser opens once both servers answer: the made-up user's form, or the page to choose one; null for the open server. */
+export function browserUrl(options, key = null) {
+  if (!options.signIn) return null;
+  return options.as === null ? 'http://localhost:4200/api/auth/dev' : signInUrl(options.as, key);
+}
+
+/**
+ * The development sign-in page, through Angular's proxy, sending the form of {@code as} itself: the key of the run
+ * shows the page that this script opened it, not a link made elsewhere.
+ */
+export function signInUrl(as, key = null) {
+  return `http://localhost:4200/api/auth/dev?as=${as}${key ? `&key=${key}` : ''}`;
+}
+
+/** The environment variable that hands the backend the run's key (Spring reads it as rrpg.dev.sign-in-key). */
+export const SIGN_IN_KEY_VARIABLE = 'RRPG_DEV_SIGNINKEY';
+
+/** The backend's environment: this one, with the run's key when it has the made-up users. */
+export function backendEnv(signIn, key, env = process.env) {
+  return signIn ? { ...env, [SIGN_IN_KEY_VARIABLE]: key } : env;
+}
+
+/**
+ * How to open the URL in the default browser on the platform, run without a shell: on Windows not through cmd's start,
+ * which would end the command at the & before the key.
+ */
+export function openCommand(platform, url) {
+  if (platform === 'darwin') return ['open', [url]];
+  if (platform === 'win32') return ['rundll32', ['url.dll,FileProtocolHandler', url]];
+  return ['xdg-open', [url]];
+}
+
+/** The URL as printed: without the run's key, which a log or a transcript of the terminal need not keep. */
+export function withoutKey(url) {
+  return url.replace(/&key=[^&]*/, '');
+}
+
+/**
+ * Opens the URL in the default browser, saying so without the run's key. A browser opener that cannot be run (no
+ * xdg-open, say) is told by its error code alone: Node's own report of the error would name its arguments, the key too.
+ */
+export function openBrowser(url, platform = process.platform, run = spawn, log = console) {
+  const [command, args] = openCommand(platform, url);
+  log.log(`Opening ${withoutKey(url)}`);
+  const child = run(command, args, { stdio: 'ignore', detached: true });
+  child.on('error', (error) =>
+    log.error(
+      `Could not open the browser (${command}: ${error.code ?? 'failed'}): ${openYourself(url)}`,
+    ),
+  );
+  child.unref();
+}
+
+/** What dev:local says when the servers did not answer in time: where to go, without the run's key. */
+export function notUpText(url) {
+  return `Not up after five minutes: ${openYourself(url)}`;
+}
+
+/** Where to go by hand, without the run's key: then the user's button is pressed by hand too. */
+function openYourself(url) {
+  const shown = withoutKey(url);
+  return shown === url
+    ? `open ${url} yourself.`
+    : `open ${shown} yourself and press the user's button.`;
+}
+
+/** Maven's arguments for the development backend on port 8082, with the made-up users' sign-in when asked for. */
+export function backendArgs(signIn) {
+  return [
+    'spring-boot:test-run',
+    '-Dspring-boot.run.arguments=--server.port=8082',
+    ...(signIn ? ['-Dspring-boot.run.profiles=dev-sign-in'] : []),
+  ];
 }

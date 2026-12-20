@@ -13,7 +13,7 @@ import { Router } from '@angular/router';
 import { THUMBNAIL_SIZE } from '../../core/api-urls';
 import { BackgroundDesigns } from '../../core/background-designs.service';
 import { gridPitch, hexCount, isHexes } from '../../core/hexes';
-import { MapInfo } from '../../core/models';
+import { MapInfo, VttImportOptions } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
 import { BoardActions } from '../../pages/board/board-actions';
 import { numberOf } from '../../ui/dom-events';
@@ -23,6 +23,8 @@ import { Bounds, SQUARE_PX } from '../board-growth';
 import { ColorPicker } from '../color-picker';
 import { ConfirmDialog } from '../confirm-dialog';
 import { ImageSelector } from '../image-selector';
+import { mapFileKind } from '../map-file-kind';
+import { VttImportDialog } from '../vtt-import-dialog';
 import { MAX_IMAGE_OFFSET, MAX_SCALE_PERCENT, MIN_SCALE_PERCENT } from '../line-up';
 import { fittedBoard, mismatchOf, mismatchWords, PictureOnBoard, shrinks } from '../picture-fit';
 import { leftOffWords } from '../pixi/off-board';
@@ -35,7 +37,15 @@ import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
  */
 @Component({
   selector: 'app-map-background-panel',
-  imports: [ColorPicker, ConfirmDialog, Icon, ImageSelector, RetryingPicture, SheetSection],
+  imports: [
+    ColorPicker,
+    ConfirmDialog,
+    Icon,
+    ImageSelector,
+    RetryingPicture,
+    SheetSection,
+    VttImportDialog,
+  ],
   template: `
     <app-sheet-section
       role="group"
@@ -97,7 +107,9 @@ import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
         [imageUrl]="actions.imageUrl"
         [currentImageId]="map()?.mapImageId ?? null"
         [resetKey]="map()?.id ?? null"
+        [acceptMapFiles]="true"
         (fileChosen)="uploadPicture($event)"
+        (mapFileChosen)="importMapFile($event)"
         (imageChosen)="choosePicture($event.id)"
       >
         <button
@@ -112,8 +124,17 @@ import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
       </app-image-selector>
       @if (!map()?.mapImageId) {
         <p class="hint">
-          Import a Dungeondraft or Universal VTT map as a new map with + beside the map tabs.
+          Upload... takes a DD2VTT or RemoteRPG map too: it becomes a new map, in place of this one
+          while it is empty.
         </p>
+      }
+      @if (vttFile(); as file) {
+        <app-vtt-import-dialog
+          [fileName]="file.name"
+          [replacesBlank]="vttReplacesBlank()"
+          (confirmed)="importVtt(file, $event)"
+          (cancelled)="vttFile.set(null)"
+        />
       }
       <!-- Lining the picture up with the grid: only there once the map has a picture. -->
       @if (map()?.mapImageId) {
@@ -679,6 +700,33 @@ export class MapBackgroundPanel {
   }
 
   /** Makes an uploaded picture the map's, and opens Fit to the grid to line it up. */
+  private readonly section = viewChild.required(SheetSection);
+
+  /** Unfolds the Background group, scrolls to it and focuses it (Getting started's Open the Map section). */
+  reveal(): void {
+    this.section().reveal();
+  }
+
+  /** The Universal VTT file chosen with Upload..., while its import dialog is open. */
+  protected readonly vttFile = signal<File | null>(null);
+  /** Whether the map shown was blank when the file was chosen, so the new map takes its place. */
+  protected readonly vttReplacesBlank = signal(false);
+
+  /** A map file chosen with Upload...: a new map, in place of the shown one while that is blank (see BoardMapFiles). */
+  protected importMapFile(file: File): void {
+    if (mapFileKind(file) === 'rrpg') {
+      void this.actions.importMapInPlace(file);
+      return;
+    }
+    this.vttReplacesBlank.set(this.actions.shownMapIsBlank());
+    this.vttFile.set(file);
+  }
+
+  protected importVtt(file: File, options: VttImportOptions): void {
+    this.vttFile.set(null);
+    void this.actions.importVttInPlace(file, options);
+  }
+
   protected uploadPicture(file: File): void {
     this.fitOpen.set(true);
     void this.actions.uploadMap(file);

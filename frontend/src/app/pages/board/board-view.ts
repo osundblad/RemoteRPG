@@ -1,5 +1,6 @@
 import { inject, Injector } from '@angular/core';
 import { Bounds } from '../../board/board-growth';
+import type { Rect } from '../../board/rect';
 import { Participant } from '../../core/models';
 
 /**
@@ -10,7 +11,7 @@ export abstract class BoardView {
   /** The middle of the board's view, where new things are put. */
   abstract viewCenter(): { x: number; y: number };
   /** The part of the map in the window, in map coordinates; null before the board is drawn. */
-  abstract viewRect(): { x: number; y: number; width: number; height: number } | null;
+  abstract viewRect(): Rect | null;
   /** Centres the board's view on a point, keeping the zoom. */
   abstract centerOn(x: number, y: number): void;
   /** The area covered by everything on the shown map, for Fit to content. */

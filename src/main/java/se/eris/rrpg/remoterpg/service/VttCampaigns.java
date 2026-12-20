@@ -5,12 +5,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.BoardTool;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.VttImported;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.io.InputStream;
+import java.util.EnumSet;
 import java.util.Set;
 import java.util.UUID;
 
@@ -39,11 +42,14 @@ public class VttCampaigns {
     private final SessionService sessions;
     private final GameMapRepository maps;
     private final VttImportService imports;
+    private final BoardSettings settings;
 
-    public VttCampaigns(SessionService sessions, GameMapRepository maps, VttImportService imports) {
+    public VttCampaigns(SessionService sessions, GameMapRepository maps, VttImportService imports,
+                        BoardSettings settings) {
         this.sessions = sessions;
         this.maps = maps;
         this.imports = imports;
+        this.settings = settings;
     }
 
     /** The new campaign, made from the file {@code filename} that {@code in} holds; its game master is the caller. */
@@ -54,11 +60,24 @@ public class VttCampaigns {
         ParticipantPrincipal gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
         // Nobody is in the campaign yet, so nobody needs to hear of what the import changed.
         try {
-            imports.importMap(gm, sessionId, mapId, filename, in, EVERYTHING);
+            VttImported imported = imports.importMap(gm, sessionId, mapId, filename, in, EVERYTHING).imported();
+            settings.turnOnForNewCampaign(sessionId, toolsFor(imported));
         } catch (ResponseStatusException e) {
             throw e.getReason() != null && NOT_A_MAP.contains(e.getReason()) ? Errors.badRequest(NEITHER) : e;
         }
         return info;
+    }
+
+    /** The tools what a file put on a map needs: Walls for its walls, doors and windows, Objects for its obstacles. */
+    static Set<BoardTool> toolsFor(VttImported imported) {
+        EnumSet<BoardTool> tools = EnumSet.noneOf(BoardTool.class);
+        if (imported.walls() + imported.doors() + imported.windows() > 0) {
+            tools.add(BoardTool.WALLS);
+        }
+        if (imported.obstacles() > 0) {
+            tools.add(BoardTool.OBJECTS);
+        }
+        return tools;
     }
 
     /** The file's name without its folders and extension, cut to the length a campaign name may have. */

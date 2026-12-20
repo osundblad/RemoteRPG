@@ -1,8 +1,10 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.BoardTool;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
@@ -31,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -268,6 +271,7 @@ public class SessionService {
         String gmName = members.nameFor(userId, request.displayName());
         GameSession newSession = new GameSession(validName(request.sessionName()), newJoinCode());
         newSession.setOwnerUserId(userId);
+        newSession.setRules(newSession.getRules().withTools(toolsForNew(request, userId)));
         GameSession session = sessions.save(newSession);
         maps.save(new GameMap(session.getId(), "Map 1", 0, true));
         campaignStates.addDefaults(session.getId());
@@ -277,6 +281,19 @@ public class SessionService {
         newGm.setUserId(userId);
         Participant gm = participants.save(newGm);
         return info(session, gm);
+    }
+
+    /**
+     * The tools a new campaign starts with: a signed-in creator's from their account (so a tab left open with older
+     * ones cannot start it with those), a guest's those they sent from their browser, else the first defaults.
+     */
+    private Set<BoardTool> toolsForNew(CreateSessionRequest request, @Nullable UUID userId) {
+        if (userId == null) {
+            return BoardTool.setOf(BoardTool.named(request.tools()), BoardTool.FIRST_DEFAULTS);
+        }
+        return users.findById(userId)
+                .map(user -> user.getSettings().toolsForNewCampaigns())
+                .orElse(BoardTool.FIRST_DEFAULTS);
     }
 
     /** GM: gives the campaign a new name (stripped), for everybody in it. */

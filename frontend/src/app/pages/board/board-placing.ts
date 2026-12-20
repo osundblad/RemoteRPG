@@ -2,6 +2,7 @@ import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { Adding, AddedToMap, AddToMap, MadeText } from '../../board/add-to-map';
 import { Spot } from '../../board/free-spots';
 import { PlacementKind } from '../../board/placement-areas';
+import { containsPoint } from '../../board/rect';
 import { BoardStore } from '../../core/board.store';
 import { MapCommands } from '../../core/commands/map-commands';
 import { MapState, PlacementArea } from '../../core/models';
@@ -114,9 +115,7 @@ export class BoardPlacing {
     if (!rect || !spots.length || !names.length) {
       return;
     }
-    const inView = (p: Spot) =>
-      p.x >= rect.x && p.x <= rect.x + rect.width && p.y >= rect.y && p.y <= rect.y + rect.height;
-    if (spots.some(inView)) {
+    if (spots.some((p) => containsPoint(rect, p))) {
       return;
     }
     const shown = this.notices.notices().some((n) => n.id === this.placed?.id);

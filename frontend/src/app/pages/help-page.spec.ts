@@ -252,24 +252,32 @@ describe('the user guide', () => {
     expect(parts.some((e) => e.querySelector('a[href^="#/help#"]'))).toBe(true);
   });
 
-  it("takes a game master through five steps, as the board's Getting started card does, each with its details", () => {
+  it("takes a game master through six steps, as the board's Getting started card does, each with its details", () => {
     const parts = section('im-a-game-master');
     const steps = [...parts.find((e) => e.tagName === 'OL')!.querySelectorAll(':scope > li')];
     expect(steps.map((step) => step.querySelector('strong')?.textContent)).toEqual([
       'Create a game.',
       'Put a map on the board.',
+      'Add the PCs.',
       'Invite the players.',
-      'Add their PCs.',
+      'Give each PC to its player.',
       'Play.',
     ]);
     for (const step of steps) {
       const details = step.querySelectorAll('a[href^="#/help#"]');
       expect(details.length, step.textContent ?? '').toBeGreaterThan(0);
     }
-    // The ways of putting up a map that the card offers.
-    expect(steps[1].textContent).toContain('Upload a picture...');
-    expect(steps[1].textContent).toContain('Import DD2VTT as a new map...');
-    expect(steps[1].textContent).toContain('Library or generate...');
+    // Where the card sends the GM for a map, and what is there.
+    for (const words of [
+      'Open the Map section',
+      'Background',
+      'Upload...',
+      'DD2VTT',
+      'Library...',
+      'Generate...',
+    ]) {
+      expect(steps[1].textContent, words).toContain(words);
+    }
   });
 
   it('shows the pictures of Start here, none still to come there', () => {
@@ -307,6 +315,7 @@ describe('the user guide', () => {
     expect(shown('im-a-game-master')).toEqual([
       'gm-tools',
       'getting-started beside',
+      '-',
       'invite beside',
       'pc-controlled-by beside',
       '-',

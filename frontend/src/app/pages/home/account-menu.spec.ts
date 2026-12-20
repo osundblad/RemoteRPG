@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { AccountMenu } from './account-menu';
 
 @Component({
@@ -15,6 +15,23 @@ import { AccountMenu } from './account-menu';
 })
 class Host {
   readonly label = signal('Sign in');
+}
+
+@Component({
+  imports: [AccountMenu],
+  template: `
+    <app-account-menu label="Olle" [menu]="true">
+      <button type="button" role="menuitem" (click)="chose.set('settings')">Settings</button>
+      <button type="button" role="menuitem" disabled>Busy</button>
+      <a role="menuitem" href="#/x" (click)="$event.preventDefault()">Also sign in</a>
+      <div role="separator"></div>
+      <button type="button" role="menuitem" (click)="chose.set('sign out')">Sign out</button>
+      <p class="version" role="none">v1</p>
+    </app-account-menu>
+  `,
+})
+class MenuHost {
+  readonly chose = signal<string | null>(null);
 }
 
 describe('AccountMenu', () => {
@@ -86,5 +103,81 @@ describe('AccountMenu', () => {
     fixture.detectChanges();
     expect(panel.hidden).toBe(true);
     expect(document.activeElement).toBe(trigger);
+  });
+});
+
+describe('AccountMenu as a menu', () => {
+  async function opened() {
+    const fixture = TestBed.createComponent(MenuHost);
+    fixture.detectChanges();
+    document.body.appendChild(fixture.nativeElement);
+    const root = fixture.nativeElement as HTMLElement;
+    const trigger = root.querySelector<HTMLButtonElement>('button.trigger')!;
+    const panel = root.querySelector<HTMLElement>('#account-menu-panel')!;
+    const items = [...root.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])')];
+    trigger.click();
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    const key = (name: string) => {
+      const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true });
+      (document.activeElement ?? panel).dispatchEvent(event);
+      fixture.detectChanges();
+      return event;
+    };
+    return { fixture, root, trigger, panel, items, key };
+  }
+
+  afterEach(() => document.body.replaceChildren());
+
+  it('is a menu named by its button, its first item in focus when it opens', async () => {
+    const { trigger, panel, items } = await opened();
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+    expect(panel.getAttribute('role')).toBe('menu');
+    expect(panel.getAttribute('aria-label')).toBe('Olle');
+    expect(panel.hidden).toBe(false);
+    expect(document.activeElement).toBe(items[0]);
+  });
+
+  it('goes round its items with Up and Down, to the ends with Home and End, past one that is disabled', async () => {
+    const { items, key } = await opened();
+    expect(key('ArrowDown').defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(items[1]); // the link: Busy is disabled
+    key('ArrowDown');
+    expect(document.activeElement?.textContent).toBe('Sign out');
+    key('ArrowDown');
+    expect(document.activeElement).toBe(items[0]);
+    key('ArrowUp');
+    expect(document.activeElement?.textContent).toBe('Sign out');
+    key('Home');
+    expect(document.activeElement).toBe(items[0]);
+    key('End');
+    expect(document.activeElement?.textContent).toBe('Sign out');
+    expect(key('x').defaultPrevented).toBe(false);
+  });
+
+  it('closes when an item is chosen, the focus back on its button; not on a click beside the items', async () => {
+    const { fixture, root, trigger, panel, items } = await opened();
+    root.querySelector<HTMLElement>('.version')!.click();
+    fixture.detectChanges();
+    expect(panel.hidden).toBe(false);
+
+    items[0].click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.chose()).toBe('settings');
+    expect(panel.hidden).toBe(true);
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('closes when Tab leaves it, and on Escape with the focus back on its button', async () => {
+    const first = await opened();
+    first.key('Tab');
+    expect(first.panel.hidden).toBe(true);
+    document.body.replaceChildren();
+
+    const second = await opened();
+    second.key('ArrowDown');
+    second.key('Escape');
+    expect(second.panel.hidden).toBe(true);
+    expect(document.activeElement).toBe(second.trigger);
   });
 });

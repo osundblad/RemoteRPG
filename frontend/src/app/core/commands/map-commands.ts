@@ -212,12 +212,13 @@ export class MapCommands {
     return firstValueFrom(this.campaignApi.exportVtt(this.store.requireSessionId(), mapId, hidden));
   }
 
-  /** Adds the map of a file of our own to the campaign, and shows it. */
-  async importMap(file: File): Promise<void> {
+  /** Adds the map of a file of our own to the campaign, and shows it; the new map's id. */
+  async importMap(file: File): Promise<string> {
     const { mapId } = await firstValueFrom(
       this.campaignApi.importMap(this.store.requireSessionId(), file),
     );
     this.store.openMap(mapId);
+    return mapId;
   }
 
   /** Removes the shown map's background picture; the board keeps its size. With an undo id, the GM can put it back. */

@@ -4,15 +4,15 @@ import { GRID_SIZE } from './board-context';
 import {
   edgeSeed,
   gridLines,
-  MapRect,
   MAX_OVERLAP,
   sketchedGrid,
   STROKE_SQUARES,
   strokesAlong,
 } from './sketched-grid';
+import { Rect } from '../rect';
 
 /** A board of 30 by 20 squares whose top left corner is off 0, as a grown board's is. */
-const BOARD: MapRect = { x: -140, y: 70, width: 30 * GRID_SIZE, height: 20 * GRID_SIZE };
+const BOARD: Rect = { x: -140, y: 70, width: 30 * GRID_SIZE, height: 20 * GRID_SIZE };
 const RIGHT = BOARD.x + BOARD.width;
 const BOTTOM = BOARD.y + BOARD.height;
 

@@ -2,7 +2,8 @@ import { Container, Graphics } from 'pixi.js';
 import type { Floor, Wall } from '../../core/models';
 import type { RenderState } from './board-api';
 import { SELECTION_COLOR, Viewer } from './board-context';
-import { DrawnWith, MapRect, pencilSprite } from './pencil';
+import { DrawnWith, pencilSprite } from './pencil';
+import type { Rect } from '../rect';
 import { sketchedWalls, wallOpenings } from './sketched-walls';
 import {
   dashedLine,
@@ -214,7 +215,7 @@ export class WallLayer {
    * children and their textures.
    */
   sketch(
-    area: MapRect,
+    area: Rect,
     pixels: number,
     floors: readonly Floor[] = [],
     drawnWith: DrawnWith = 'pencil',

@@ -47,6 +47,7 @@ import { EraserTool } from './pixi/tools';
 import { Covered, UNCOVERED } from './pixi/view-maths';
 import { unexploredFog } from './fog-mask';
 import { PlacementAreas, PlacementKind } from './placement-areas';
+import type { Rect } from './rect';
 
 export interface TokenMove {
   tokenId: string;
@@ -584,7 +585,7 @@ export class BoardCanvas implements OnDestroy {
   }
 
   /** The part of the map in sight between the panels, in map coordinates; null before the board is drawn. */
-  viewRect(): { x: number; y: number; width: number; height: number } | null {
+  viewRect(): Rect | null {
     return this.pixi?.viewRect() ?? null;
   }
 

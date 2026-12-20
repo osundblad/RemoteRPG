@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.domain;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -65,6 +66,15 @@ public class AppUser extends NewEntity {
      */
     @Column(nullable = false)
     private int timesBlocked;
+
+    /** The user's own settings that follow them to every device; {@link UserSettings#NONE} while they chose none. */
+    @Convert(converter = UserSettingsColumn.class)
+    private UserSettings settings = UserSettings.NONE;
+
+    /** The user's own settings: {@link UserSettings#NONE} too for a column read as null. */
+    public UserSettings getSettings() {
+        return settings == null ? UserSettings.NONE : settings;
+    }
 
     public AppUser(String email, String name, String displayName) {
         this.id = UUID.randomUUID();

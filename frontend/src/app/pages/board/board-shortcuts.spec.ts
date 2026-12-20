@@ -16,14 +16,19 @@ import { BoardActions } from './board-actions';
 import { GridLineUp, LineUpState } from './grid-line-up';
 import { BoardShortcuts } from './board-shortcuts';
 import { BoardUndo } from './board-undo';
+import { BoardTool } from '../../core/board-tools';
+import { NoticeService } from '../../ui/notices';
 
 describe('BoardShortcuts', () => {
   function setup({
     seesAsGm = true,
     canDraw = true,
     map = { turnsEnabled: true } as Partial<MapState>,
+    tools = undefined as BoardTool[] | undefined,
   } = {}) {
     const store = {
+      board: signal({ settings: { tools } }),
+      setTools: vi.fn(),
       seesAsGm: signal(seesAsGm),
       isGm: signal(seesAsGm),
       activeMap: signal(map),
@@ -659,6 +664,33 @@ describe('BoardShortcuts', () => {
     expect(gm.toolbar.showSection.mock.calls).toEqual([['Walls'], ['Draw']]);
     gm.shortcuts.onKeydown(key('keydown', { key: 'm' }));
     expect(gm.tool()).toBe('select');
+  });
+
+  it("tells the GM when a key's tool is off in the campaign, with a button that turns it on", () => {
+    const gm = setup({ tools: [] });
+    const draw = key('keydown', { key: 'd' });
+    gm.shortcuts.onKeydown(draw);
+    gm.shortcuts.onKeydown(key('keydown', { key: 'w' }));
+    gm.shortcuts.onKeydown(key('keydown', { key: 'o' }));
+    expect(draw.defaultPrevented).toBe(true);
+    expect(gm.toolbar.showSection).not.toHaveBeenCalled();
+    expect(gm.toolbar.showFloors).not.toHaveBeenCalled();
+    const notices = TestBed.inject(NoticeService);
+    expect(notices.notices().map((n) => n.text)).toEqual([
+      'Draw is off in this campaign.',
+      'Walls is off in this campaign.',
+      'Floors is off in this campaign.',
+    ]);
+    notices.act(notices.notices()[0].id);
+    expect(gm.store.setTools).toHaveBeenCalledExactlyOnceWith({ DRAW: true });
+  });
+
+  it("leaves a player's key for a tool that is off to the browser, without a word", () => {
+    const player = setup({ seesAsGm: false, tools: [] });
+    const draw = key('keydown', { key: 'd' });
+    player.shortcuts.onKeydown(draw);
+    expect(draw.defaultPrevented).toBe(false);
+    expect(TestBed.inject(NoticeService).notices()).toEqual([]);
   });
 
   it('centres the map on the selected PC/NPC, or else object, with C, as a double-click on its row does', () => {

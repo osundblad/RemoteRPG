@@ -1,4 +1,5 @@
 import { FileButton } from '../ui/file-button';
+import { ToolSwitch } from '../core/tool-switch';
 import { Component, computed, inject, signal } from '@angular/core';
 import { saveYaml, sheetFileName } from '../core/download';
 import { ConfirmDialog } from '../board/confirm-dialog';
@@ -107,6 +108,7 @@ export class CampaignSettingsFile {
   protected readonly saving = signal(false);
   /** What a replacement did, or why a file could not be read, written or taken, told in a notice. */
   private readonly notices = inject(NoticeService);
+  private readonly toolSwitch = inject(ToolSwitch);
   /** The campaign's creatures, whose forms may name hit location tables the file leaves out. */
   private readonly library = inject(CreatureLibrary);
 
@@ -291,6 +293,9 @@ export class CampaignSettingsFile {
       } else {
         this.notices.success(`Replaced the campaign settings with ${p.fileName}${kept}.`);
       }
+      if (hasCharacters(p)) {
+        this.toolSwitch.needed(['SHEET'], 'the character sheets of ' + p.fileName);
+      }
     } catch (e) {
       const why = errorText(e, 'Could not replace the settings.');
       this.notices.error(
@@ -302,4 +307,19 @@ export class CampaignSettingsFile {
       this.saving.set(false);
     }
   }
+}
+
+/**
+ * Whether a Game System file sets up character sheets (stats, skills, attributes or derived values), which turns the
+ * campaign's Sheet tool on.
+ */
+export function hasCharacters(
+  settings: Pick<CampaignSettings, 'stats' | 'skills' | 'fields' | 'derivedValues'>,
+): boolean {
+  return (
+    settings.stats.length > 0 ||
+    settings.skills.length > 0 ||
+    settings.fields.length > 0 ||
+    settings.derivedValues.length > 0
+  );
 }

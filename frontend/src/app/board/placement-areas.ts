@@ -1,8 +1,10 @@
 import { MapInfo, MapObject, PlacementArea, Token, TokenType } from '../core/models';
+import { clamp } from '../core/clamp';
 import { Hex, hexCentre, hexCorners, hexesIn, hexFootprint, hexSpot } from '../core/hexes';
 import { footprintSquares, sizeOf } from '../core/token-size';
 import { SQUARE_PX } from './board-growth';
 import { Spot } from './free-spots';
+import { overlaps, Rect } from './rect';
 
 /** What a placement area is for: new PCs, new NPCs or new objects. */
 export type PlacementKind = 'pc' | 'npc' | 'object';
@@ -96,14 +98,6 @@ export function onBoard(area: PlacementArea, board: Board): PlacementArea {
 /** The area for a new PC or NPC. */
 export function tokenKind(type: TokenType): PlacementKind {
   return type === 'PC' ? 'pc' : 'npc';
-}
-
-/** A rectangle in board pixels. */
-export interface Rect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
 }
 
 /** The squares a token stands on (its footprint), around its centre. */
@@ -289,19 +283,4 @@ export function blockSpot(
     x: middle.x - (block.width * SQUARE_PX) / 2,
     y: middle.y - (block.height * SQUARE_PX) / 2,
   };
-}
-
-/** Whether two rectangles share more than an edge. */
-function overlaps(a: Rect, b: Rect): boolean {
-  const e = 0.5;
-  return (
-    a.x < b.x + b.width - e &&
-    b.x < a.x + a.width - e &&
-    a.y < b.y + b.height - e &&
-    b.y < a.y + a.height - e
-  );
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
 }

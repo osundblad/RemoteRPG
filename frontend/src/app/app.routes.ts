@@ -12,6 +12,18 @@ const requireLogin: CanActivateFn = async () => {
   return (await store.restore()) || router.parseUrl('/');
 };
 
+/**
+ * Settings, the user's own preferences, opens with or without a campaign: in one it shows what is the campaign's too,
+ * so the tab's campaign login is restored after a reload. Opened from the home page ({@code ?from=home}) it is not:
+ * there it is for no campaign, whatever this tab was in last (the page itself ignores a campaign then).
+ */
+export const settingsGuard: CanActivateFn = async (route) => {
+  if (route.queryParamMap.get('from') !== 'home') {
+    await inject(BoardStore).restore();
+  }
+  return true;
+};
+
 export const requireGm: CanActivateFn = async () => {
   const store = inject(BoardStore);
   const router = inject(Router);
@@ -103,7 +115,7 @@ export const routes: Routes = [
   {
     path: 'settings',
     loadComponent: () => import('./pages/settings-page').then((m) => m.SettingsPage),
-    canActivate: [requireLogin],
+    canActivate: [settingsGuard],
   },
   {
     path: 'campaign',

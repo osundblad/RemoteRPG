@@ -391,6 +391,31 @@ describe('BoardHeader people', () => {
     expect(box()!.querySelector('app-people-panel')?.textContent).toContain('Bob');
   });
 
+  it('opens from the getting-started card with the People button marked, and closes from it again', () => {
+    const { fixture, button, box, open } = withCode();
+    const header = fixture.componentInstance;
+
+    header.togglePeopleFromCard();
+    fixture.detectChanges();
+    expect(box()).not.toBeNull();
+    expect(header.peopleShown()).toBe(true);
+    expect(button().classList).toContain('pointed');
+
+    header.togglePeopleFromCard();
+    fixture.detectChanges();
+    expect(box()).toBeNull();
+    expect(header.peopleShown()).toBe(false);
+    expect(button().classList).not.toContain('pointed');
+
+    // Opened with the People button itself, it is not marked.
+    header.togglePeopleFromCard();
+    fixture.detectChanges();
+    open(); // closes
+    open();
+    expect(box()).not.toBeNull();
+    expect(button().classList).not.toContain('pointed');
+  });
+
   it('gives players who is in the game, and no invite', () => {
     const { button, box, open } = withCode(false);
     expect(button().title).toBe('People: 2 of 3 connected');
@@ -518,8 +543,8 @@ describe('BoardHeader page buttons', () => {
 
 describe('BoardHeader menu', () => {
   it.each([
-    [true, ['Away for a moment', 'Game sessions', 'Settings', 'About', 'Leave']],
-    [false, ['Away for a moment', 'Settings', 'About', 'Leave']],
+    [true, ['Away for a moment', 'Game sessions', 'Settings', 'About', 'Leave campaign']],
+    [false, ['Away for a moment', 'Settings', 'About', 'Leave campaign']],
   ])(
     'puts who you are last on the bar, with a menu of what play seldom needs (GM: %s)',
     (isGm, words) => {
@@ -533,7 +558,7 @@ describe('BoardHeader menu', () => {
       const { items } = openMenu(fixture, root);
       expect(who.getAttribute('aria-expanded')).toBe('true');
       expect(items.map((i) => i.textContent?.trim())).toEqual(words);
-      // Leave, which ends the session in this tab, is apart from the rest.
+      // Leave campaign, which ends the session in this tab, is apart from the rest.
       expect(items.at(-1)!.previousElementSibling?.getAttribute('role')).toBe('separator');
     },
   );
@@ -542,7 +567,7 @@ describe('BoardHeader menu', () => {
     const { fixture, root } = render(false);
     let left = 0;
     fixture.componentInstance.leave.subscribe(() => left++);
-    openMenu(fixture, root).item('Leave')!.click();
+    openMenu(fixture, root).item('Leave campaign')!.click();
     expect(left).toBe(1);
   });
 
@@ -784,7 +809,7 @@ describe('BoardHeader at the table', () => {
   it('says the viewer is away, and back, from the menu under their name', () => {
     const { fixture, root, actions } = atTable(false);
     expect(root.querySelector<HTMLButtonElement>('button.who')!.title).toBe(
-      'Alice, Player: Away, Settings, About and Leave',
+      'Alice, Player: Away, Settings, About and Leave campaign',
     );
     openMenu(fixture, root).item('Away for a moment')!.click();
     expect(actions.setAway).toHaveBeenCalledWith(true);

@@ -3,7 +3,7 @@ import { provideBoardStore } from '../../testing/board-store';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, UrlTree, withHashLocation } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 import { plannedSession, schedule } from '../../testing/schedule';
@@ -15,6 +15,7 @@ import { setTabParticipant, tabParticipant } from '../core/tab-login';
 import { LEAVE_FOR, TELEGRAM_NONCE_KEY } from '../core/telegram-sign-in';
 import { ACCOUNT_DELETED_KEY, GM_TOOLS_OPEN_KEY, DEV_BUILD, HomePage } from './home-page';
 import { NoticeService } from '../ui/notices';
+import { BROWSER_TOOLS_KEY } from '../core/tool-defaults';
 
 /** The browser's remembered rejoin keys, as the page uses them. */
 const rejoinKeys = { get: vi.fn((_: string) => null), remember: vi.fn(), forgetSession: vi.fn() };
@@ -74,6 +75,87 @@ function told(): string[] {
     .notices()
     .map((n) => `${n.kind}: ${n.text}`);
 }
+
+/** The signed-in account menu's items, by what they say. */
+function menuItems(el: HTMLElement): HTMLElement[] {
+  return [...el.querySelectorAll<HTMLElement>('app-account-menu [role="menuitem"]')];
+}
+
+/** The account menu's item that says {@code label}. */
+function menuItem(el: HTMLElement, label: string): HTMLElement {
+  return menuItems(el).find((i) => i.textContent?.trim() === label)!;
+}
+
+/** The name on the account menu's button. */
+function menuName(el: HTMLElement): string | undefined {
+  return el.querySelector('app-account-menu button.trigger')?.textContent?.trim();
+}
+
+describe('HomePage tools for new campaigns', () => {
+  afterEach(() => localStorage.clear());
+
+  it("says in the create form what a guest's campaign starts with, changes it in place, and sends it", async () => {
+    localStorage.setItem(BROWSER_TOOLS_KEY, JSON.stringify(['SHEET', 'DRAW']));
+    const createSession = vi.fn(() => of({ sessionId: 's', participantId: 'p' } as SessionInfo));
+    const el = await render(
+      { loginRequired: false, canHost: true, email: null },
+      [],
+      { restore: async () => false, enter: vi.fn() },
+      undefined,
+      { createSession },
+    );
+    const summary = () =>
+      el
+        .querySelector('form.create app-new-campaign-tools summary')
+        ?.textContent?.replace(/\s+/g, ' ');
+    expect(summary()).toContain('Tools on the board: Draw and Sheet');
+
+    const clocks = [...el.querySelectorAll('form.create app-new-campaign-tools label')]
+      .find((l) => l.querySelector('.name')?.textContent?.trim() === 'Clocks')!
+      .querySelector('input') as HTMLInputElement;
+    clocks.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    TestBed.tick();
+    expect(summary()).toContain('Tools on the board: Draw, Clocks and Sheet');
+
+    const set = (name: string, value: string) => {
+      const input = el.querySelector(`input[name="${name}"]`) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+    set('sessionName', 'Lost Mine');
+    set('gmName', 'Morgan');
+    TestBed.tick();
+    (el.querySelector('form.create') as HTMLFormElement).requestSubmit();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(createSession).toHaveBeenCalledExactlyOnceWith('Lost Mine', 'Morgan', [
+      'DRAW',
+      'CLOCKS',
+      'SHEET',
+    ]);
+  });
+
+  it('starts with Draw while nothing is chosen, and sends no tools for a signed-in user', async () => {
+    const createSession = vi.fn(() => of({ sessionId: 's', participantId: 'p' } as SessionInfo));
+    const el = await render(
+      { loginRequired: true, canHost: true, email: 'a@example.com', displayName: 'Ada' },
+      [],
+      { restore: async () => false, enter: vi.fn() },
+      undefined,
+      { createSession, userSettings: () => of({ newCampaignTools: null }) },
+    );
+    expect(
+      el.querySelector('app-new-campaign-tools summary')?.textContent?.replace(/\s+/g, ' '),
+    ).toContain('Tools on the board: Draw');
+    const name = el.querySelector('input[name="sessionName"]') as HTMLInputElement;
+    name.value = 'Lost Mine';
+    name.dispatchEvent(new Event('input'));
+    TestBed.tick();
+    (el.querySelector('form.create') as HTMLFormElement).requestSubmit();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(createSession).toHaveBeenCalledExactlyOnceWith('Lost Mine', null, undefined);
+  });
+});
 
 describe('HomePage links', () => {
   it('links at the bottom to the help, the guides, the generators and the image library, then the about page and the terms', async () => {
@@ -159,12 +241,20 @@ describe('HomePage links', () => {
     });
 
     const menu = el.querySelector('app-account-menu')!;
-    expect(menu.querySelector('button.trigger')?.textContent?.trim()).toBe('Olle');
-    expect(menu.querySelector('app-inline-edit')?.textContent).toContain('Signed in as Olle');
-    expect(menu.querySelector('.sign-out button')?.textContent?.trim()).toBe('Sign out');
-    expect(menu.querySelector('button.delete-account')).not.toBeNull();
-    // Not in the Game Master tools any more.
-    expect(el.querySelector('.gm-tools app-inline-edit')).toBeNull();
+    expect(menuName(el)).toBe('Olle');
+    expect(menu.querySelector('button.trigger')?.getAttribute('aria-haspopup')).toBe('menu');
+    expect(menu.querySelector('#account-menu-panel')?.getAttribute('role')).toBe('menu');
+    expect(menuItems(el).map((i) => i.textContent?.trim())).toEqual([
+      'Settings',
+      'Change your name...',
+      'Your calendar address...',
+      'Sign out',
+      'Delete account...',
+    ]);
+    expect(menuItem(el, 'Sign out').title).toBe('Sign out on this browser, and of its campaigns');
+    expect(menu.querySelector('[role="separator"]')).not.toBeNull();
+    // Signed in, Settings is in the menu rather than beside Help.
+    expect(el.querySelector('.corner a[href="#/settings?from=home"]')).toBeNull();
   });
 
   it('ends the menu of an approved user with the version the server runs, and leaves the heading alone', async () => {
@@ -210,6 +300,57 @@ describe('HomePage links', () => {
     }
   });
 
+  it('opens Settings for no campaign from the menu', async () => {
+    const navigate = vi.fn(async (..._: unknown[]) => true);
+    const el = await render(
+      {
+        loginRequired: true,
+        canHost: true,
+        email: 'o@example.com',
+        role: 'USER',
+        displayName: 'Olle',
+      },
+      [],
+      undefined,
+      navigate,
+    );
+    const settings = menuItem(el, 'Settings');
+    expect(settings.title).toContain('the tools your new campaigns start with');
+    settings.click();
+    expect(navigate).toHaveBeenCalledWith(['/settings'], { queryParams: { from: 'home' } });
+  });
+
+  it('has Settings beside Help without an account, guest or not yet signed in', async () => {
+    for (const status of [
+      { loginRequired: false, canHost: true, email: null },
+      { loginRequired: true, canHost: false, email: null },
+    ] as AuthStatus[]) {
+      const el = await render(status);
+      const link = el.querySelector<HTMLAnchorElement>('.corner a[href="#/settings?from=home"]');
+      expect(link?.textContent?.trim()).toBe('Settings');
+      expect(menuItems(el)).toEqual([]);
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('offers the made-up users in a development build, in the menu', async () => {
+    const el = await render(
+      {
+        loginRequired: true,
+        canHost: true,
+        email: 'o@example.com',
+        role: 'USER',
+        displayName: 'Olle',
+      },
+      [],
+      undefined,
+      undefined,
+      {},
+      true,
+    );
+    expect(menuItem(el, 'Development sign-in').getAttribute('href')).toBe('/api/auth/dev');
+  });
+
   it("offers the signed-in user their calendar address, with all their games' sessions", async () => {
     const el = await render(
       {
@@ -224,8 +365,8 @@ describe('HomePage links', () => {
       undefined,
       { myFeed: () => of({ path: '/api/calendar.ics?key=k1', kind: 'ACCOUNT' }) },
     );
-    const item = el.querySelector<HTMLButtonElement>('app-account-menu .calendar-address button')!;
-    expect(item.textContent?.trim()).toBe('Your calendar address');
+    const item = menuItem(el, 'Your calendar address...');
+    expect(item.title).toBe("Puts all your games' sessions in your calendar, kept up to date");
 
     item.click();
     await new Promise((resolve) => setTimeout(resolve));
@@ -489,10 +630,9 @@ describe('HomePage hosting gate', () => {
       displayName: 'Olle',
     });
 
-    expect(el.textContent?.replace(/\s+/g, ' ')).toContain(
-      'Also sign in with Discord to use it next time.',
-    );
-    expect(el.querySelector('a[href="/oauth2/authorization/discord"]')).not.toBeNull();
+    const add = menuItem(el, 'Also sign in with Discord');
+    expect(add.getAttribute('href')).toBe('/oauth2/authorization/discord');
+    expect(add.title).toBe('Sign in with Discord too, to use it next time');
   });
 
   it('offers someone who signs in with Discord to add Google, and none who has both', async () => {
@@ -506,9 +646,7 @@ describe('HomePage hosting gate', () => {
     };
     const discordUser = await render({ ...signedIn, signInMethods: ['DISCORD'] });
 
-    expect(discordUser.textContent?.replace(/\s+/g, ' ')).toContain(
-      'Also sign in with Google to use it next time.',
-    );
+    expect(menuItem(discordUser, 'Also sign in with Google')).toBeDefined();
     expect(discordUser.querySelector('a[href="/oauth2/authorization/discord"]')).toBeNull();
 
     TestBed.resetTestingModule();
@@ -714,7 +852,7 @@ describe('HomePage hosting gate', () => {
 
     expect(el.querySelector('input[name="sessionName"]')).not.toBeNull();
     expect(el.querySelector('a.button')).toBeNull();
-    expect(el.textContent?.replace(/\s+/g, ' ')).toContain('Signed in as Olle');
+    expect(menuName(el)).toBe('Olle');
     // Signed in, they are not asked for a name: their display name is used.
     expect(el.querySelector('input[name="gmName"]')).toBeNull();
     expect(el.querySelector('input[name="playerName"]')).toBeNull();
@@ -769,7 +907,7 @@ describe('HomePage hosting gate', () => {
       displayName: 'Newbie',
     });
 
-    expect(el.textContent?.replace(/\s+/g, ' ')).toContain('Signed in as Newbie');
+    expect(menuName(el)).toBe('Newbie');
     expect(el.textContent).toContain('waiting for an admin to approve it');
     expect(el.querySelector('input[name="sessionName"]')).toBeNull();
     expect(el.querySelector('app-create-from-file')).toBeNull();
@@ -893,8 +1031,7 @@ describe('HomePage display name', () => {
         return of({ displayName: 'Olle the Bold' });
       });
     const el = await render(signedIn, [], undefined, undefined, { setDisplayName, authStatus });
-    const change = () =>
-      [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Change')!;
+    const change = () => menuItem(el, 'Change your name...');
     const save = async (name: string) => {
       const field = el.querySelector('input[name="displayName"]') as HTMLInputElement;
       field.value = name;
@@ -907,7 +1044,7 @@ describe('HomePage display name', () => {
     TestBed.tick();
     await save('Admin');
     // Under the name being typed, not in the banner at the top.
-    expect(el.querySelector('app-inline-edit [role="alert"]')?.textContent).toBe(
+    expect(el.querySelector('app-change-name-dialog [role="alert"]')?.textContent).toBe(
       "Names that look like an admin's are only for admins",
     );
     expect(el.querySelector('.banner.error')).toBeNull();
@@ -918,25 +1055,26 @@ describe('HomePage display name', () => {
     expect(setDisplayName).toHaveBeenLastCalledWith('  Olle the Bold ');
     expect(authStatus).toHaveBeenCalledTimes(2);
     expect(TestBed.inject(AuthService).displayName()).toBe('Olle the Bold');
-    expect(el.textContent?.replace(/\s+/g, ' ')).toContain('Signed in as Olle the Bold');
-    expect(el.querySelector('input[name="displayName"]')).toBeNull();
+    expect(menuName(el)).toBe('Olle the Bold');
+    expect(el.querySelector('app-change-name-dialog')).toBeNull();
   });
 
-  it('puts the cursor in the name, and Escape leaves it as it was with the focus back on Change', async () => {
+  it('opens the name selected in a dialog from the menu, and Escape leaves it as it was with the focus back on the menu', async () => {
     const setDisplayName = vi.fn(() => of({ displayName: 'Olle the Bold' }));
     const el = await render(signedIn, [], undefined, undefined, { setDisplayName });
     document.body.appendChild(el);
     try {
-      const change = () => el.querySelector<HTMLButtonElement>('[aria-label="Change your name"]');
+      const trigger = el.querySelector<HTMLButtonElement>('app-account-menu button.trigger')!;
       const field = () => el.querySelector<HTMLInputElement>('input[name="displayName"]');
-      // In the menu with the name, which is opened first: nothing in its closed (hidden) panel takes the focus.
-      el.querySelector<HTMLButtonElement>('app-account-menu button.trigger')!.click();
+      trigger.click();
       TestBed.tick();
-      expect(change()?.textContent?.trim()).toBe('Change');
-      change()!.click();
+      menuItem(el, 'Change your name...').click();
       TestBed.tick();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(el.querySelector<HTMLElement>('#account-menu-panel')!.hidden).toBe(true);
       expect(document.activeElement).toBe(field());
       expect(field()!.value).toBe('Olle');
+      expect([field()!.selectionStart, field()!.selectionEnd]).toEqual([0, 4]);
 
       field()!.value = 'Olle the Bold';
       field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -944,8 +1082,8 @@ describe('HomePage display name', () => {
 
       expect(field()).toBeNull();
       expect(setDisplayName).not.toHaveBeenCalled();
-      expect(el.textContent?.replace(/\s+/g, ' ')).toContain('Signed in as Olle Change');
-      expect(document.activeElement).toBe(change());
+      expect(menuName(el)).toBe('Olle');
+      expect(document.activeElement).toBe(trigger);
     } finally {
       el.remove();
     }
@@ -961,7 +1099,7 @@ describe('HomePage display name', () => {
     const campaign = el.querySelector('input[name="sessionName"]') as HTMLInputElement;
     campaign.value = 'Dragon Hunt';
     campaign.dispatchEvent(new Event('input'));
-    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Change')!.click();
+    menuItem(el, 'Change your name...').click();
     TestBed.tick();
 
     const field = el.querySelector('input[name="displayName"]') as HTMLInputElement;
@@ -1395,5 +1533,129 @@ describe('HomePage invitation', () => {
     expect(card.classList).not.toContain('invited');
     expect(card.querySelector('h2')?.textContent?.trim()).toBe('Join a game');
     expect(card.textContent).not.toContain('invited');
+  });
+});
+
+describe('HomePage Game Master tools before the server has said who the visitor is', () => {
+  /** What the page is first rendered with; the server's own answer is held back. */
+  const anyone: AuthStatus = { loginRequired: false, canHost: true, email: null };
+
+  /** The page over a server that has not answered yet; {@code answer} answers. */
+  async function unanswered() {
+    localStorage.setItem(GM_TOOLS_OPEN_KEY, '1');
+    const status = new Subject<AuthStatus>();
+    const el = await render(anyone, [], undefined, undefined, { authStatus: () => status });
+    const tools = el.querySelector('details.gm-tools .tools-body') as HTMLElement;
+    const answer = async (s: AuthStatus) => {
+      status.next(s);
+      status.complete();
+      await TestBed.inject(AuthService).load();
+      TestBed.tick();
+    };
+    return { tools, answer };
+  }
+
+  afterEach(() => localStorage.removeItem(GM_TOOLS_OPEN_KEY));
+
+  it('offers neither the create form nor the sign-in, only a line saying it is checking', async () => {
+    const { tools } = await unanswered();
+
+    expect(tools.querySelector('form.create')).toBeNull();
+    expect(tools.querySelector('app-create-from-file')).toBeNull();
+    expect(tools.querySelector('.sign-in')).toBeNull();
+    const checking = tools.querySelector('.checking');
+    expect(checking?.getAttribute('role')).toBe('status');
+    expect(checking?.textContent).toContain('Checking whether you can run a game here');
+    expect(tools.querySelector('.guides')).not.toBeNull(); // the guides are for anyone
+  });
+
+  it('shows a guest the sign-in once the server asks for it, never the create form', async () => {
+    const { tools, answer } = await unanswered();
+    await answer({ loginRequired: true, canHost: false, email: null });
+
+    expect(tools.querySelector('.checking')).toBeNull();
+    expect(tools.querySelector('form.create')).toBeNull();
+    expect(tools.textContent).toContain('Running a game is restricted.');
+  });
+
+  it('shows the create form once the server says the visitor may host', async () => {
+    const { tools, answer } = await unanswered();
+    await answer({ loginRequired: false, canHost: true, email: null });
+
+    expect(tools.querySelector('.checking')).toBeNull();
+    expect(tools.querySelector('form.create')).not.toBeNull();
+    expect(tools.querySelector('app-create-from-file')).not.toBeNull();
+  });
+
+  describe('when the server cannot be reached', () => {
+    const game = {
+      sessionId: 's1',
+      sessionName: 'Kryptan',
+      participantId: 'p1',
+      displayName: 'Olle',
+      role: 'PLAYER',
+    } as SessionInfo;
+    const refused = () => throwError(() => new HttpErrorResponse({ status: 400 }));
+
+    it('says so after the first questions all fail, and Try again asks anew', async () => {
+      localStorage.setItem(GM_TOOLS_OPEN_KEY, '1');
+      let reachable = false;
+      const authStatus = vi.fn(() => (reachable ? of(anyone) : refused()));
+      const el = await render(anyone, [], undefined, undefined, { authStatus });
+      const auth = TestBed.inject(AuthService);
+      while (!auth.unreachable()) {
+        await auth.refresh();
+      }
+      TestBed.tick();
+      const tools = el.querySelector('details.gm-tools .tools-body') as HTMLElement;
+      const line = tools.querySelector('.unreachable')!;
+      expect(line.getAttribute('role')).toBe('alert');
+      expect(line.textContent).toContain("Can't reach the server right now. It keeps trying.");
+      expect(tools.querySelector('.checking')).toBeNull();
+      expect(tools.querySelector('form.create')).toBeNull();
+
+      reachable = true;
+      (line.querySelector('button') as HTMLButtonElement).click();
+      await auth.load();
+      TestBed.tick();
+      expect(tools.querySelector('.unreachable')).toBeNull();
+      expect(tools.querySelector('form.create')).not.toBeNull();
+    });
+
+    it('says the games could not be loaded rather than that there are none, and Try again reads them', async () => {
+      let reachable = false;
+      const logins = vi.fn(() => (reachable ? of([game]) : refused()));
+      const el = await render(anyone, [], undefined, undefined, { logins });
+      const games = el.querySelector('app-your-games') as HTMLElement;
+      expect(games.querySelector('.failed')?.textContent).toContain(
+        'Your games could not be loaded.',
+      );
+      expect(games.textContent).not.toContain('You have not joined any games yet');
+
+      reachable = true;
+      (games.querySelector('.failed button') as HTMLButtonElement).click();
+      await new Promise((resolve) => setTimeout(resolve));
+      TestBed.tick();
+      expect(games.querySelector('.failed')).toBeNull();
+      expect(games.textContent).toContain('Kryptan');
+    });
+
+    it('reads the games again once the server answers who the visitor is, and only then', async () => {
+      let reachable = false;
+      const authStatus = vi.fn(() => (reachable ? of(anyone) : refused()));
+      const logins = vi.fn(() => (reachable ? of([game]) : refused()));
+      const el = await render(anyone, [], undefined, undefined, { authStatus, logins });
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(logins).toHaveBeenCalledOnce(); // no answer yet: not asked over and over
+      expect(el.querySelector('app-your-games .failed')).not.toBeNull();
+
+      reachable = true;
+      await TestBed.inject(AuthService).refresh(); // as the asking again by itself does
+      TestBed.tick();
+      await new Promise((resolve) => setTimeout(resolve));
+      TestBed.tick();
+      expect(logins).toHaveBeenCalledTimes(2);
+      expect(el.querySelector('app-your-games')?.textContent).toContain('Kryptan');
+    });
   });
 });

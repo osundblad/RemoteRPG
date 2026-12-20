@@ -2,7 +2,8 @@ import rough from 'roughjs';
 import type { Op } from 'roughjs/bin/core';
 import type { Floor, Wall, WallCap } from '../../core/models';
 import { HATCH_WIDTH, hatching } from './hatching';
-import { LineCap, LineEnds, MapRect, PencilLine, polylines } from './pencil';
+import { LineCap, LineEnds, PencilLine, polylines } from './pencil';
+import type { Rect } from '../rect';
 import { edgeSeed, SKETCH } from './sketched-grid';
 import {
   colorNumber,
@@ -102,7 +103,7 @@ function dashes(x1: number, y1: number, x2: number, y2: number): number[][] {
 }
 
 /** Whether the line's points come within {@code margin} of the area. */
-function near(points: readonly number[], area: MapRect, margin: number): boolean {
+function near(points: readonly number[], area: Rect, margin: number): boolean {
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
   for (let k = 0; k < points.length; k += 2) {
     left = Math.min(left, points[k]);
@@ -156,7 +157,7 @@ export function sketchedWalls(
   walls: readonly Wall[],
   doorThickness: number,
   isGm: boolean,
-  area: MapRect,
+  area: Rect,
   widths: WallWidths = DEFAULT_WALL_WIDTHS,
   floors: readonly Floor[] = [],
   hatchingColor: string | null = null,

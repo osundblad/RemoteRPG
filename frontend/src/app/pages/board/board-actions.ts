@@ -37,6 +37,7 @@ import {
   Light,
   MapExportOptions,
   MapLight,
+  VttImportOptions,
 } from '../../core/models';
 import { BoardPlacing } from './board-placing';
 import { BoardObjects } from './board-objects';
@@ -156,6 +157,21 @@ export class BoardActions {
   /** A picture file for the shown map's background. */
   uploadMap(file: File): Promise<void> {
     return this.mapFiles.uploadMap(file);
+  }
+
+  /** Imports a RemoteRPG map file uploaded for the shown map: a new map, in place of the shown one while it is blank. */
+  importMapInPlace(file: File): Promise<boolean> {
+    return this.mapFiles.importMap(file, true);
+  }
+
+  /** Imports a Universal VTT file uploaded for the shown map: a new map, in place of the shown one while it is blank. */
+  importVttInPlace(file: File, options: VttImportOptions): Promise<void> {
+    return this.mapFiles.importVttAsNewMap(file, options, true);
+  }
+
+  /** Whether the shown map has nothing on it, so a map file uploaded for it takes its place. */
+  shownMapIsBlank(): boolean {
+    return this.mapFiles.blankShown() !== null;
   }
 
   /** Offers a map as a file for download; whether that worked, which the board says when not. */

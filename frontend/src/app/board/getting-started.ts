@@ -1,4 +1,4 @@
-import { FileButton } from '../ui/file-button';
+import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   computed,
@@ -6,17 +6,14 @@ import {
   inject,
   input,
   output,
-  OutputEmitterRef,
   signal,
   viewChild,
 } from '@angular/core';
 import { MapState } from '../core/models';
 import { keyLabel, SettingsService } from '../core/settings.service';
 import { readString, write } from '../core/storage';
-import { CopyButton } from '../ui/copy-button';
 import { Icon } from '../ui/icon';
 import { VIEWPORT_MARGIN } from '../ui/viewport';
-import { inviteLink } from './invite-link';
 
 /** Remembers in this browser that the GM has put the getting-started card away for good. */
 const DISMISSED_KEY = 'rrpg.gettingStartedDismissed';
@@ -25,14 +22,14 @@ export function gettingStartedDismissed(): boolean {
   return readString(DISMISSED_KEY) === 'true';
 }
 
-/** Without storage the card just comes back on the next empty map. */
+/** Without storage the card just comes back the next time the board is opened. */
 export function dismissGettingStarted(): void {
   write(DISMISSED_KEY, 'true');
 }
 
 /**
- * Whether a map has nothing drawn on it yet: no picture, walls, drawings, objects or notes. PCs and NPCs do not count,
- * so placing the party first does not take the getting-started card away before the map itself is there.
+ * Whether a map has nothing drawn on it yet: no picture, walls, drawings, objects or notes, so the getting-started
+ * card's first step is still to do. PCs and NPCs do not count: placing the party first does not make the map.
  */
 export function mapIsEmpty(map: MapState): boolean {
   return (
@@ -46,9 +43,18 @@ export function mapIsEmpty(map: MapState): boolean {
 }
 
 /**
- * A card in the corner of an empty map for the GM: the three steps to a game (a map picture, the players invited,
- * their PCs), each with a button that does it or opens the panel where it is done, ticked once done. It is moved by
- * its title bar, the X closes it until the board is opened again, and "Got it" puts it away for good in this browser.
+ * Whether a map holds nothing at all: empty as {@link mapIsEmpty} says, and no PCs or NPCs either. A map file chosen
+ * for such a map takes its place (the map is removed once the import has worked), as nothing on it is lost.
+ */
+export function mapIsBlank(map: MapState): boolean {
+  return mapIsEmpty(map) && map.tokens.length === 0;
+}
+
+/**
+ * A card in the corner of the board for the GM, each time the campaign is opened: the four steps to a game (a map, the
+ * PCs, the players invited, each player given a PC), each saying where it is done with a button that opens that place,
+ * ticked once done (a done step keeps only its title). It is moved by its title bar, the X closes it until the board
+ * is opened again, and "Got it" puts it away for good in this browser.
  *
  * The host covers the board, or once the card is dragged the whole browser window, side panels and all (without taking
  * their clicks), and lays the card out where it was dragged: the space above and to the left of the card gives way
@@ -56,8 +62,12 @@ export function mapIsEmpty(map: MapState): boolean {
  */
 @Component({
   selector: 'app-getting-started',
-  imports: [FileButton, CopyButton, Icon],
-  host: { '[class.moved]': 'moved()', '[style.inset.px]': 'moved() ? margin : null' },
+  imports: [Icon, NgTemplateOutlet],
+  host: {
+    '[class.moved]': 'moved()',
+    '[style.inset.px]': 'moved() ? margin : null',
+    '[style.top.px]': 'moved() ? null : clearTop()',
+  },
   template: `
     <div class="above" [style.flex-basis.px]="y()"></div>
     <section
@@ -89,90 +99,93 @@ export function mapIsEmpty(map: MapState): boolean {
       </div>
       <div class="content">
         <ol class="plain-list">
-          <li>
-            <span class="step" aria-hidden="true">1</span>
+          <li [class.done]="mapReady()">
+            <ng-container *ngTemplateOutlet="number; context: { n: 1, done: mapReady() }" />
             <div>
               <strong>Put a map on the board</strong>
-              <p>
-                Add a new map with + beside the map tabs, or put a picture on this map from an
-                upload, the library or the background generator.
-              </p>
-              <div class="actions">
-                <button
-                  type="button"
-                  class="small primary"
-                  appFileButton
-                  accept="image/png,image/jpeg,image/gif,image/webp"
-                  fileInputName="mapPicture"
-                  (picked)="onFile($event, pictureChosen)"
-                >
-                  Upload a picture...
-                </button>
-                <button
-                  type="button"
-                  class="small"
-                  appFileButton
-                  accept=".dd2vtt,.df2vtt,.uvtt,.zip,application/zip"
-                  fileInputName="vttFile"
-                  title="A map in the Universal VTT format: .dd2vtt, .df2vtt, .uvtt, or a zip with one"
-                  (picked)="onFile($event, vttChosen)"
-                >
-                  Import DD2VTT as a new map...
-                </button>
-                <button type="button" class="small" (click)="mapPanel.emit()">
-                  Library or generate...
-                </button>
-              </div>
-            </div>
-          </li>
-          <li [class.done]="invited()">
-            <span class="step" aria-hidden="true">
-              @if (invited()) {
-                <app-icon name="check" [size]="14" />
-              } @else {
-                2
-              }
-            </span>
-            <div>
-              <strong>Invite the players</strong>
-              <p>
-                @if (invited()) {
-                  Players have joined; send the link to anyone still missing.
-                } @else {
-                  Send them the link: they join with just a name, no account.
-                }
-              </p>
-              @if (joinCode(); as code) {
+              @if (!mapReady()) {
+                <p>
+                  Map pictures go under <strong>Background</strong> in the Map section:
+                  <strong>Upload...</strong> (a picture, or a DD2VTT or RemoteRPG map file),
+                  <strong>Library...</strong> or <strong>Generate...</strong>.
+                </p>
                 <div class="actions">
-                  <app-copy-button
-                    [text]="inviteLink(code)"
-                    label="Copy invite link"
-                    fieldLabel="Invite link"
-                  />
+                  <button type="button" class="small primary" (click)="openMapSection()">
+                    Open the Map section
+                  </button>
                 </div>
               }
             </div>
           </li>
           <li [class.done]="hasPcs()">
-            <span class="step" aria-hidden="true">
-              @if (hasPcs()) {
-                <app-icon name="check" [size]="14" />
-              } @else {
-                3
-              }
-            </span>
+            <ng-container *ngTemplateOutlet="number; context: { n: 2, done: hasPcs() }" />
             <div>
-              <strong>Add their PCs</strong>
-              <p>Give each PC to its player under Controlled by, so they can move it.</p>
-              <div class="actions">
-                <button type="button" class="small" (click)="addPc.emit()">+ PC</button>
-              </div>
+              <strong>Add the PCs</strong>
+              @if (!hasPcs()) {
+                <p>One for each player; you can make them before anyone has joined.</p>
+                <div class="actions">
+                  <button type="button" class="small" (click)="addPc.emit()">+ PC</button>
+                </div>
+              }
+            </div>
+          </li>
+          <li [class.done]="invited()">
+            <ng-container *ngTemplateOutlet="number; context: { n: 3, done: invited() }" />
+            <div>
+              <strong>Invite the players</strong>
+              @if (!invited()) {
+                <p>
+                  The invite link and the invitation code are under <strong>People</strong> in the
+                  top bar. Players join with just a name, no account.
+                </p>
+                <div class="actions">
+                  <button
+                    type="button"
+                    class="small"
+                    [attr.aria-expanded]="peopleOpen()"
+                    (click)="people.emit()"
+                  >
+                    Open People
+                  </button>
+                </div>
+              }
+            </div>
+          </li>
+          <li [class.done]="allHavePcs()">
+            <ng-container *ngTemplateOutlet="number; context: { n: 4, done: allHavePcs() }" />
+            <div>
+              <strong>Give each PC to its player</strong>
+              @if (!invited()) {
+                <p>When players have joined, give each one a PC.</p>
+              } @else if (!allHavePcs()) {
+                <p>
+                  Select a PC, then pick its player under <strong>Controlled by</strong>. The notice
+                  when a player joins offers this too.
+                </p>
+                <p class="waiting">Still without a PC: {{ waitingForPc().join(', ') }}.</p>
+                <div class="actions">
+                  <button type="button" class="small" (click)="pcsSection.emit()">
+                    Open PCs/NPCs
+                  </button>
+                </div>
+              }
             </div>
           </li>
         </ol>
+        <ng-template #number let-n="n" let-done="done">
+          <span class="step" aria-hidden="true">
+            @if (done) {
+              <app-icon name="check" [size]="14" />
+            } @else {
+              {{ n }}
+            }
+          </span>
+        </ng-template>
         <p class="more">
           Scroll to zoom, drag the background to pan, and Ctrl+Z (Cmd+Z on a Mac) undoes.
-          {{ centering() }} <strong>Help</strong> at the top right explains everything else, and the
+          {{ centering() }} More tools (walls, notes, handouts, sheets ...) turn on with the
+          <strong>+</strong> below the icons on either side. <strong>Help</strong> at the top right
+          explains everything else, and the
           <a href="#/guide" target="_blank" rel="noopener">step-by-step guides</a> take it one topic
           at a time.
         </p>
@@ -275,6 +288,9 @@ export function mapIsEmpty(map: MapState): boolean {
       color: var(--muted);
       font-size: var(--text-sm);
     }
+    p.waiting {
+      color: var(--text);
+    }
     .actions {
       display: flex;
       flex-wrap: wrap;
@@ -298,27 +314,38 @@ export class GettingStarted {
     const press = key ? `, or select it and press ${keyLabel(key)},` : '';
     return `Double-click a PC/NPC or object in its list${press} to centre the map on it.`;
   });
-  /** The campaign's join code, for the invite link; null hides the copy button. */
-  readonly joinCode = input<string | null>(null);
+  /** Whether the map shown has something on it (a picture, walls, drawings ...): the first step is done. */
+  readonly mapReady = input(false);
   /** Whether players have joined the campaign. */
   readonly invited = input(false);
   /** Whether the campaign has PCs, on any map. */
   readonly hasPcs = input(false);
+  /** The names of the players who have joined and control no PC yet, as the Controlled by list names them. */
+  readonly waitingForPc = input<readonly string[]>([]);
+  /**
+   * Where the card starts in its corner, in pixels from the top of the board, below the row of notices at the top of
+   * the board while that would cover it; null for its own place.
+   */
+  readonly clearTop = input<number | null>(null);
+  /** Whether the top bar's People box is open, for the Open People button's state. */
+  readonly peopleOpen = input(false);
+  /** Whether every player who has joined has a PC (and some have joined): the last step is done. */
+  protected readonly allHavePcs = computed(
+    () => this.invited() && this.waitingForPc().length === 0,
+  );
 
-  /** A picture file chosen for the map. */
-  readonly pictureChosen = output<File>();
-  /** A Universal VTT file (or a zip with one) chosen to import as the map. */
-  readonly vttChosen = output<File>();
-  /** Asks for the Map panel, with the library and the background generator. */
-  readonly mapPanel = output<void>();
+  /** Asks for the Map section, its Background group unfolded and focused, where a map's picture is put on. */
+  readonly mapSection = output<void>();
   /** Asks for the new PC form. */
   readonly addPc = output<void>();
+  /** Asks for the top bar's People box, with the invite link, to open, or to close when it is open. */
+  readonly people = output<void>();
+  /** Asks for the PCs/NPCs section, where a selected PC gets its player under Controlled by. */
+  readonly pcsSection = output<void>();
   /** The X: the card goes away for now. */
   readonly closed = output<void>();
   /** Got it: the card goes away for good. */
   readonly dismissed = output<void>();
-
-  protected readonly inviteLink = inviteLink;
 
   protected readonly margin = VIEWPORT_MARGIN;
   /** Whether the card has been dragged from its corner of the board. */
@@ -366,10 +393,11 @@ export class GettingStarted {
     return { x: left - VIEWPORT_MARGIN, y: top - VIEWPORT_MARGIN };
   }
 
-  protected onFile(files: File[], chosen: OutputEmitterRef<File>): void {
-    const [file] = files;
-    if (file) {
-      chosen.emit(file);
-    }
+  /** Sends the GM to Map › Background; a card dragged over the side panels goes back to its corner, out of the way. */
+  protected openMapSection(): void {
+    this.moved.set(false);
+    this.x.set(0);
+    this.y.set(0);
+    this.mapSection.emit();
   }
 }

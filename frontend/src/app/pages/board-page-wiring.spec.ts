@@ -652,17 +652,44 @@ describe('BoardPage wiring', () => {
     expect(gettingStartedDismissed()).toBe(false);
   });
 
-  it('asks how to import a dd2vtt chosen on the getting-started card', async () => {
-    const { fixture, child, dialogs } = await setup();
+  it("sends the GM from the getting-started card to the side panel's Map › Background", async () => {
+    const { child } = await setup();
+    const shown = vi.spyOn(child(SidePanel), 'showBackground').mockImplementation(() => undefined);
 
-    child(GettingStarted).vttChosen.emit(new File(['{}'], 'cave.dd2vtt'));
-    fixture.detectChanges();
-    fixture.detectChanges();
+    child(GettingStarted).mapSection.emit();
 
-    expect(dialogs()).toContain('cave.dd2vtt');
+    expect(shown).toHaveBeenCalledOnce();
   });
 
-  it('offers no getting-started card on a map with something drawn on it', async () => {
+  it("opens and closes the top bar's People box from the getting-started card", async () => {
+    const { fixture, root, child } = await setup();
+
+    child(GettingStarted).people.emit();
+    fixture.detectChanges();
+    expect(root.querySelector('.people-box')).not.toBeNull();
+    expect(child(GettingStarted).peopleOpen()).toBe(true);
+
+    child(GettingStarted).people.emit();
+    fixture.detectChanges();
+    expect(root.querySelector('.people-box')).toBeNull();
+    expect(child(GettingStarted).peopleOpen()).toBe(false);
+  });
+
+  it('sends the GM from the getting-started card to PCs/NPCs, naming the players without a PC', async () => {
+    const { child } = await setup();
+    expect(child(GettingStarted).waitingForPc()).toEqual(['Cara']); // the one PC has no player
+    const shown = vi.spyOn(child(SidePanel), 'showSection').mockImplementation(() => undefined);
+
+    child(GettingStarted).pcsSection.emit();
+
+    expect(shown).toHaveBeenCalledExactlyOnceWith('Tokens');
+    TestBed.resetTestingModule();
+    const pc = { ...snapshot.maps[0].tokens[0], ownerParticipantId: 'p-cara' };
+    const given = await setup({}, { tokens: [pc] });
+    expect(given.child(GettingStarted).waitingForPc()).toEqual([]);
+  });
+
+  it('offers the getting-started card on a map with something on it too, its first step ticked', async () => {
     const wall = {
       id: 'w1',
       x1: 0,
@@ -673,9 +700,13 @@ describe('BoardPage wiring', () => {
       open: false,
       color: '#000000',
     };
-    const { root } = await setup({}, { walls: [wall] });
+    const { root, child } = await setup({}, { walls: [wall] });
 
-    expect(root.querySelector('app-getting-started')).toBeNull();
+    expect(root.querySelector('app-getting-started')).not.toBeNull();
+    expect(child(GettingStarted).mapReady()).toBe(true);
+    TestBed.resetTestingModule();
+    const empty = await setup();
+    expect(empty.child(GettingStarted).mapReady()).toBe(false);
   });
 
   it('shows the board as the players see it in the player view, letting the GM still draw and move every PC', async () => {
@@ -874,6 +905,41 @@ describe('BoardPage wiring', () => {
 
       fixture.destroy();
       expect(notices.area()).toBeNull();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('moves the getting-started card below the notices at the top of the board while they would cover it', async () => {
+    // The card in the board's top left corner, 352 pixels wide; the top row 50 pixels high, 52 down the board.
+    const placed = async (rowLeft: number) => {
+      TestBed.resetTestingModule();
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        if (this.classList.contains('card') && this.closest('app-getting-started')) {
+          return new DOMRect(200, 16, 352, 600);
+        }
+        return this.classList.contains('board-top')
+          ? new DOMRect(rowLeft, 52, 300, 50)
+          : new DOMRect();
+      });
+      const made = await setup();
+      const card = () => made.root.querySelector<HTMLElement>('app-getting-started')!;
+      expect(card().style.top).toBe(''); // no notices yet: its own place
+      made.event({
+        type: 'PARTICIPANT_JOINED',
+        participant: { id: 'p-new', displayName: 'Nova', role: 'PLAYER', presence: 'CONNECTED' },
+      });
+      made.fixture.detectChanges();
+      await made.fixture.whenStable();
+      made.fixture.detectChanges();
+      expect(made.root.querySelector('.board-top app-join-notices')).not.toBeNull();
+      return card().style.top;
+    };
+    try {
+      expect(await placed(400)).toBe(`${102 + NOTICE_GAP}px`); // over the card's side: below the row
+      expect(await placed(600)).toBe(''); // beside the card: it stays
     } finally {
       vi.restoreAllMocks();
     }

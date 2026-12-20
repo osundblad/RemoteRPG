@@ -15,6 +15,7 @@ import { ImageInfo, ImageType, ImageUrlBuilder, LibraryImage } from '../core/mod
 import { LibraryPicker } from '../library/library-picker';
 import { Icon } from '../ui/icon';
 import { ConfirmDialog } from './confirm-dialog';
+import { MAP_UPLOAD_ACCEPT, mapFileKind, PICTURE_ACCEPT } from './map-file-kind';
 import { valueOf } from '../ui/dom-events';
 import { RetryingPicture } from '../ui/retrying-picture';
 
@@ -34,11 +35,11 @@ import { RetryingPicture } from '../ui/retrying-picture';
       <p class="hint">{{ h }}</p>
     }
     <div class="file-row">
-      <label class="file" title="Upload a picture from your computer">
+      <label class="file" [title]="uploadTitle()">
         <span class="file-button"><app-icon name="image" [size]="16" /> Upload...</span>
         <input
           type="file"
-          accept="image/png,image/jpeg,image/gif,image/webp"
+          [accept]="accept()"
           class="sr-only"
           [attr.aria-label]="fileLabel()"
           (change)="onFile($event)"
@@ -213,8 +214,16 @@ export class ImageSelector {
   /** A picked name is forgotten when this changes to a different value (e.g. a new map, or a reset form). */
   readonly resetKey = input<string | number | null>(null);
 
+  /**
+   * Whether Upload... takes a map file too (a RemoteRPG or Universal VTT map), handed on as {@link mapFileChosen}
+   * rather than uploaded as the picture: a map's background, where such a file becomes a map of its own.
+   */
+  readonly acceptMapFiles = input(false, { transform: booleanAttribute });
+
   /** A file to upload for this image. */
   readonly fileChosen = output<File>();
+  /** A map file chosen with Upload..., with {@link acceptMapFiles}. */
+  readonly mapFileChosen = output<File>();
   /** An existing image chosen from the search. */
   readonly imageChosen = output<ImageInfo>();
   /** Shows the trashcan, for removing the image currently in use. */
@@ -291,6 +300,15 @@ export class ImageSelector {
         return this.qualified('Search campaign token pictures');
     }
   });
+  protected readonly accept = computed(() =>
+    this.acceptMapFiles() ? MAP_UPLOAD_ACCEPT : PICTURE_ACCEPT,
+  );
+  protected readonly uploadTitle = computed(() =>
+    this.acceptMapFiles()
+      ? 'Upload a picture, or a DD2VTT or RemoteRPG map, from your computer'
+      : 'Upload a picture from your computer',
+  );
+
   protected readonly fileLabel = computed(() => {
     switch (this.imageType()) {
       case 'BACKGROUND':
@@ -443,7 +461,9 @@ export class ImageSelector {
   protected onFile(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
-    if (file) {
+    if (file && this.acceptMapFiles() && mapFileKind(file) !== 'picture') {
+      this.mapFileChosen.emit(file);
+    } else if (file) {
       // Show the name the server will store (the filename without its path or extension), not the raw filename.
       this.chosenName.set(imageNameFromFilename(file.name));
       this.fileChosen.emit(file);

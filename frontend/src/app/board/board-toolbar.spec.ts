@@ -2,12 +2,13 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BoardToolbar, TOOL_SECTIONS } from './board-toolbar';
+import { BoardToolbar, sectionsFor, TOOL_SECTIONS } from './board-toolbar';
+import { ALL_TOOLS } from '../core/board-tools';
 import { heldEraserFor, modifierHint, toolDisplay } from './tool-buttons';
 import type { Tool } from './pixi/tools';
 import { SIDE_SECTIONS } from './panels/side-panel';
 import { ColorPalette } from './color-palette';
-import { BoardState } from '../core/board-state';
+import { BoardState, Campaign } from '../core/board-state';
 import { Handout, Note, Token, Wall } from '../core/models';
 import { BoardFloors } from '../pages/board/board-floors';
 import { SettingsService } from '../core/settings.service';
@@ -181,6 +182,79 @@ describe('BoardToolbar', () => {
     const fixture = TestBed.createComponent(BoardToolbar);
     expect(() => fixture.componentInstance.dock.open()).not.toThrow();
     expect(fixture.componentInstance.dock.sections()).not.toContain('Walls');
+  });
+
+  describe('tools on the board', () => {
+    const viewer = { canDraw: true, notes: 0, handouts: 0, clocks: 0 };
+
+    it('gives the GM a section for each tool the campaign has, and Play always', () => {
+      expect(sectionsFor({ ...viewer, isGm: true, tools: ALL_TOOLS })).toEqual([
+        'Play',
+        'Draw',
+        'Walls',
+        'Floors',
+        'Notes',
+        'Handouts',
+        'Clocks',
+        'Sheet',
+      ]);
+      expect(sectionsFor({ ...viewer, isGm: true, tools: ['DRAW'] })).toEqual(['Play', 'Draw']);
+      expect(sectionsFor({ ...viewer, isGm: true, tools: [] })).toEqual(['Play']);
+      expect(
+        sectionsFor({ ...viewer, isGm: true, canDraw: true, tools: ['WALLS', 'SHEET'] }),
+      ).toEqual(['Play', 'Walls', 'Sheet']);
+    });
+
+    it('gives a player Notes, Handouts and Clocks once they hold something for them, tool on or off', () => {
+      const player = { ...viewer, isGm: false };
+      expect(sectionsFor({ ...player, tools: ALL_TOOLS })).toEqual(['Play', 'Draw', 'Sheet']);
+      expect(sectionsFor({ ...player, tools: [], notes: 1, handouts: 2, clocks: 1 })).toEqual([
+        'Play',
+        'Notes',
+        'Handouts',
+        'Clocks',
+      ]);
+    });
+
+    it('gives a player Draw only while they may draw and the campaign has it, and never Walls or Floors', () => {
+      const player = { ...viewer, isGm: false };
+      expect(sectionsFor({ ...player, tools: ['DRAW', 'WALLS', 'FLOORS'] })).toEqual([
+        'Play',
+        'Draw',
+      ]);
+      expect(sectionsFor({ ...player, canDraw: false, tools: ['DRAW'] })).toEqual(['Play']);
+      expect(sectionsFor({ ...player, tools: ['WALLS'] })).toEqual(['Play']);
+    });
+
+    it("follows the campaign's tools in the strip, and counts only a map's published notes for a player", () => {
+      const gm = create(true, false);
+      gm.fixture.componentRef.setInput('board', {
+        settings: { tools: ['DRAW', 'NOTES'] },
+      } as unknown as Campaign);
+      gm.fixture.detectChanges();
+      expect(stripLabels(gm.fixture.nativeElement)).toEqual([
+        'Play section',
+        'Draw section',
+        'Notes section',
+      ]);
+
+      const player = create(false, false);
+      const hidden: Note = {
+        id: 'n',
+        title: 'Secret',
+        playerText: '',
+        gmText: null,
+        x: 0,
+        y: 0,
+        revealed: false,
+      };
+      player.fixture.componentRef.setInput('notes', [hidden]);
+      player.fixture.detectChanges();
+      expect(stripLabels(player.fixture.nativeElement)).not.toContain('Notes section');
+      player.fixture.componentRef.setInput('notes', [{ ...hidden, revealed: true }]);
+      player.fixture.detectChanges();
+      expect(stripLabels(player.fixture.nativeElement)).toContain('Notes section');
+    });
   });
 
   /** The swatches of the section shown. */
@@ -984,6 +1058,7 @@ describe('BoardToolbar', () => {
     function withNotes(isGm: boolean) {
       const created = create(isGm, false);
       created.fixture.componentRef.setInput('notes', notes);
+      created.fixture.detectChanges();
       const buttons = open(created.fixture, 'Notes');
       const root = created.fixture.nativeElement as HTMLElement;
       const rows = () => [...root.querySelectorAll<HTMLElement>('.note-list li')];
@@ -1055,8 +1130,8 @@ describe('BoardToolbar', () => {
       expect(opened).toEqual([]);
     });
 
-    it('says when the map has no notes', () => {
-      const { fixture } = create(false, false);
+    it('says to the GM when the map has no notes', () => {
+      const { fixture } = create(true, false);
       open(fixture, 'Notes');
       expect(
         (fixture.nativeElement as HTMLElement)
@@ -1215,13 +1290,8 @@ describe('BoardToolbar', () => {
     const { fixture, buttons: play } = create(false, false);
     const root = fixture.nativeElement as HTMLElement;
 
-    expect(stripLabels(root)).toEqual([
-      'Play section',
-      'Draw section',
-      'Notes section',
-      'Handouts section',
-      'Sheet section',
-    ]);
+    // Notes and Handouts come once there is something in them for the player.
+    expect(stripLabels(root)).toEqual(['Play section', 'Draw section', 'Sheet section']);
     const buttons = [...play, ...open(fixture, 'Draw')];
     const labels = buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim());
     expect(labels).toContain('Move');
@@ -1709,12 +1779,7 @@ describe('BoardToolbar', () => {
   it('hides the drawing tools from players until the GM allows drawing', () => {
     localStorage.setItem('rrpg.toolbarSection', 'Draw');
     const noDrawing = create(false, false, { all: false, players: false }, false);
-    expect(stripLabels(noDrawing.fixture.nativeElement)).toEqual([
-      'Play section',
-      'Notes section',
-      'Handouts section',
-      'Sheet section',
-    ]);
+    expect(stripLabels(noDrawing.fixture.nativeElement)).toEqual(['Play section', 'Sheet section']);
     expect(
       noDrawing.buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim()),
     ).toEqual(['Move', 'Ruler', 'Fit view', ...TEMPLATE_LABELS]);

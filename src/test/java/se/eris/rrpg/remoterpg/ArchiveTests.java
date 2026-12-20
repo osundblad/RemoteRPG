@@ -6,6 +6,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import se.eris.rrpg.remoterpg.domain.BoardTool;
 import se.eris.rrpg.remoterpg.domain.ClockKind;
 import se.eris.rrpg.remoterpg.domain.GridShape;
 import se.eris.rrpg.remoterpg.domain.HitRoll;
@@ -349,7 +350,12 @@ class ArchiveTests {
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         var original = board(snapshots, gm, sessionId);
         var copy = board(snapshots, newGm, imported.sessionId());
-        assertThat(copy.settings()).isEqualTo(original.settings());
+        assertThat(copy.settings()).usingRecursiveComparison().ignoringFields("tools")
+                .isEqualTo(original.settings());
+        // The campaign started with Draw alone; what it holds turns on the tools for it.
+        assertThat(original.settings().tools()).containsExactly(BoardTool.DRAW);
+        assertThat(copy.settings().tools()).containsExactly(BoardTool.DRAW, BoardTool.WALLS, BoardTool.NOTES,
+                BoardTool.SHEET, BoardTool.OBJECTS);
         assertThat(copy.maps()).hasSize(2);
         Map<UUID, String> originalImages = imageNames(gm, sessionId);
         Map<UUID, String> copiedImages = imageNames(gm, imported.sessionId());

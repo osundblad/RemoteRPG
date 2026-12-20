@@ -5,7 +5,8 @@ import type { Floor, GridShape } from '../../core/models';
 import { hexGridEdges } from '../hex-grid';
 import type { RenderState } from './board-api';
 import { BoardContext, GRID_SIZE } from './board-context';
-import { DrawnWith, MapRect, pencilSprite, polylines } from './pencil';
+import { DrawnWith, pencilSprite, polylines } from './pencil';
+import type { Rect } from '../rect';
 import { sketchedGrid } from './sketched-grid';
 
 /** The width of the pencil grid's lines where the pencil presses hardest, in screen pixels. */
@@ -113,7 +114,7 @@ export class MapLayer {
    * just over the grid, under everything else. Whoever asked for it destroys it, with its texture.
    */
   sketchGrid(
-    area: MapRect,
+    area: Rect,
     pixels: number,
     rubbedOut: readonly (readonly number[])[] = [],
     keptIn: readonly Floor[] | null = null,

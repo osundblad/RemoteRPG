@@ -1,3 +1,4 @@
+import type { BoardTool } from '../board-tools';
 import { InitiativeRules } from './combat';
 import { Distances } from './distances';
 import { TestRules } from './rolls';
@@ -48,6 +49,15 @@ export interface Participant {
   owner?: boolean;
   /** An admin or superadmin of the server. */
   admin?: boolean;
+}
+
+/**
+ * A signed-in user's own settings that follow them to every device, kept with their account (a guest keeps theirs in
+ * the browser, see ToolDefaults).
+ */
+export interface UserSettings {
+  /** The tools a campaign they create starts with; null while they have chosen none (the first defaults). */
+  newCampaignTools: BoardTool[] | null;
 }
 
 /** Whether running a game needs a sign-in, and whether this visitor may. */
@@ -160,6 +170,11 @@ export interface SessionSettings {
    * them move again. Their sheets still work. Missing from an older server: not paused.
    */
   playersFrozen?: boolean;
+  /**
+   * The sections of the board the campaign has besides those it always has ("Tools on the board", see BoardTool);
+   * missing from an older server: every one.
+   */
+  tools?: BoardTool[];
 }
 
 /**

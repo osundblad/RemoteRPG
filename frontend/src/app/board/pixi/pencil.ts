@@ -1,14 +1,7 @@
 import { BufferImageSource, Sprite, Texture } from 'pixi.js';
 import type { Op } from 'roughjs/bin/core';
 import { perlin, random } from '../../objects/noise';
-
-/** A rectangle in map pixels. */
-export interface MapRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+import type { Rect } from '../rect';
 
 /** A pencil line on the map: its points (x0, y0, x1, y1, ...) and its width at full pressure, in map pixels. */
 export interface PencilLine {
@@ -575,7 +568,7 @@ export class PencilSheet {
  */
 export function pencilSprite(
   lines: readonly PencilLine[],
-  area: MapRect,
+  area: Rect,
   pixels: number,
   color: number,
   rubbedOut: readonly (readonly number[])[] = [],

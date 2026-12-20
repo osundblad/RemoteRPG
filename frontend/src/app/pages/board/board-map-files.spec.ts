@@ -1,14 +1,15 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { MapExportOptions } from '../../core/models';
+import { MapExportOptions, MapState } from '../../core/models';
+import { REPLACED_BLANK, vttTools } from './board-map-files';
 import { setupBoardCommands as setup } from '../../../testing/board-commands';
 import { NoticeService } from '../../ui/notices';
 
 describe('BoardMapFiles', () => {
-  describe('importing a map file as a new map', () => {
-    const done = { walls: 3, obstacles: 1, doors: 1, windows: 0, lights: 0, lightsLeftOut: 0 };
-    const options = { obstacles: true, color: '#000000', lights: true };
+  const done = { walls: 3, obstacles: 1, doors: 1, windows: 0, lights: 0, lightsLeftOut: 0 };
+  const options = { obstacles: true, color: '#000000', lights: true };
 
+  describe('importing a map file as a new map', () => {
     it('says what a Universal VTT file held, and why when it could not be used', async () => {
       const { mapFiles, store } = setup();
       const importVttAsNewMap = vi.fn();
@@ -48,6 +49,149 @@ describe('BoardMapFiles', () => {
       await first;
       expect(mapFiles.importing()).toBe(false);
       expect(await mapFiles.importMap(new File(['x'], 'Cellar.rrpgmap.zip'))).toBe(true);
+    });
+  });
+
+  describe('a map file uploaded for the shown map', () => {
+    /** A map with nothing on it, as a new campaign's first. */
+    const blank = (id: string, more: Partial<MapState> = {}) =>
+      ({
+        id,
+        mapImageId: null,
+        walls: [],
+        strokes: [],
+        objects: [],
+        floors: [],
+        notes: [],
+        tokens: [],
+        ...more,
+      }) as unknown as MapState;
+
+    /** Map files over a campaign whose shown map is {@code shown}; the imports open the new map, as the server's do. */
+    function over(shown: MapState) {
+      const made = setup();
+      made.maps.set([shown]);
+      made.shownMap.set(shown.id);
+      const removeMap = vi.fn();
+      const importMap = vi.fn(async () => {
+        made.shownMap.set('new');
+        return 'new';
+      });
+      const importVttAsNewMap = vi.fn(async () => {
+        made.shownMap.set('new');
+        return done;
+      });
+      Object.assign(made.store, { removeMap, importMap, importVttAsNewMap });
+      return { ...made, removeMap, importMap, importVttAsNewMap };
+    }
+
+    it('takes the place of a blank shown map, which goes once the new map is there', async () => {
+      const rrpg = over(blank('m1'));
+      expect(await rrpg.mapFiles.importMap(new File(['x'], 'Cellar.rrpgmap.zip'), true)).toBe(true);
+      expect(rrpg.removeMap).toHaveBeenCalledExactlyOnceWith('m1');
+      expect(
+        TestBed.inject(NoticeService)
+          .notices()
+          .map((n) => n.text),
+      ).toContain(REPLACED_BLANK);
+
+      TestBed.resetTestingModule();
+      const vtt = over(blank('m1'));
+      await vtt.mapFiles.importVttAsNewMap(new File(['{}'], 'cave.dd2vtt'), options, true);
+      expect(vtt.removeMap).toHaveBeenCalledExactlyOnceWith('m1');
+    });
+
+    it('keeps a shown map with anything on it: a PC, a wall, a picture, a note', async () => {
+      const kinds: Partial<MapState>[] = [
+        { tokens: [{ id: 't' }] as never },
+        { walls: [{ id: 'w' }] as never },
+        { mapImageId: 'img' },
+        { notes: [{ id: 'n' }] as never },
+      ];
+      for (const more of kinds) {
+        TestBed.resetTestingModule();
+        const made = over(blank('m1', more));
+        await made.mapFiles.importMap(new File(['x'], 'Cellar.rrpgmap.zip'), true);
+        expect(made.removeMap, JSON.stringify(more)).not.toHaveBeenCalled();
+      }
+    });
+
+    it('keeps it when something was put on it while the file was uploading', async () => {
+      const made = over(blank('m1'));
+      made.importMap.mockImplementationOnce(async () => {
+        // A player's PC lands on the blank map during the upload; then the new map opens.
+        made.maps.set([blank('m1', { tokens: [{ id: 't' }] as never })]);
+        made.shownMap.set('new');
+        return 'new';
+      });
+      expect(await made.mapFiles.importMap(new File(['x'], 'Cellar.rrpgmap.zip'), true)).toBe(true);
+      expect(made.removeMap).not.toHaveBeenCalled();
+      expect(
+        TestBed.inject(NoticeService)
+          .notices()
+          .map((n) => n.text),
+      ).not.toContain(REPLACED_BLANK);
+    });
+
+    it('keeps it when the import fails, and when the map is added from the + menu', async () => {
+      const failed = over(blank('m1'));
+      failed.importMap.mockRejectedValueOnce(new Error('The file is not a map file'));
+      expect(await failed.mapFiles.importMap(new File(['x'], 'Cellar.rrpgmap.zip'), true)).toBe(
+        false,
+      );
+      expect(failed.removeMap).not.toHaveBeenCalled();
+
+      TestBed.resetTestingModule();
+      const added = over(blank('m1'));
+      await added.mapFiles.importMap(new File(['x'], 'Cellar.rrpgmap.zip'));
+      await added.mapFiles.importVttAsNewMap(new File(['{}'], 'cave.dd2vtt'), options);
+      expect(added.removeMap).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('tools the imported map needs', () => {
+    it('turns on Walls and Objects for a Universal VTT map with walls and obstacles', async () => {
+      const { mapFiles, store, tools } = setup();
+      tools.set(['DRAW']);
+      Object.assign(store, { importVttAsNewMap: vi.fn(async () => done) });
+      await mapFiles.importVttAsNewMap(new File(['{}'], 'cave.dd2vtt'), options);
+      expect(store.setTools).toHaveBeenCalledExactlyOnceWith({ WALLS: true, OBJECTS: true });
+      expect(TestBed.inject(NoticeService).notices().at(-1)?.text).toBe(
+        'Walls and Objects turned on for the imported map.',
+      );
+    });
+
+    it('names the tools a Universal VTT map needs', () => {
+      const none = { ...done, walls: 0, doors: 0, obstacles: 0 };
+      expect(vttTools(none)).toEqual([]);
+      expect(vttTools({ ...none, windows: 2 })).toEqual(['WALLS']);
+      expect(vttTools({ ...none, obstacles: 1 })).toEqual(['OBJECTS']);
+    });
+
+    it('turns on what a map file of our own holds, once the map has come in', async () => {
+      const { mapFiles, store, tools, maps } = setup();
+      tools.set([]);
+      Object.assign(store, { importMap: vi.fn(async () => 'm3') });
+      expect(await mapFiles.importMap(new File(['x'], 'Cellar.rrpgmap.zip'))).toBe(true);
+      TestBed.tick();
+      expect(store.setTools).not.toHaveBeenCalled();
+
+      maps.update((all) => [
+        ...all,
+        {
+          id: 'm3',
+          tokens: [],
+          walls: [{}],
+          notes: [],
+          objects: [],
+          floors: [{}],
+        } as unknown as MapState,
+      ]);
+      TestBed.tick();
+      expect(store.setTools).toHaveBeenCalledExactlyOnceWith({ WALLS: true, FLOORS: true });
+      maps.update((all) => [...all]);
+      TestBed.tick();
+      expect(store.setTools).toHaveBeenCalledTimes(1);
     });
   });
 

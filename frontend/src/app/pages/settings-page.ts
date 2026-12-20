@@ -1,11 +1,14 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { NewCampaignTools } from './new-campaign-tools';
+import { AuthService } from '../core/auth.service';
 import { TabPanel, Tabs } from '../ui/tabs';
 import { Component, computed, effect, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
 import { ColorPicker } from '../board/color-picker';
 import { PaletteEditor } from '../board/palette-editor';
 import { BoardStore } from '../core/board.store';
-import { CampaignCommands } from '../core/commands/campaign-commands';
 import {
   ActionId,
   ALPHA_PALETTES,
@@ -25,19 +28,22 @@ import { isRecord } from '../core/plain-values';
 import { readJson, writeJson } from '../core/storage';
 import { checkedOf, numberOf } from '../ui/dom-events';
 import { Icon } from '../ui/icon';
-import { PageHeader } from '../ui/page-header';
+import { BACK_HOME, defaultBackLink, PageHeader } from '../ui/page-header';
 import { InfoTip } from '../ui/info-tip';
-import { DEFAULT_WALL_WIDTHS } from '../board/pixi/wall-shapes';
 import { SECTION_HEADING_STYLES } from './page-styles';
 
-export type SettingsTab = 'shortcuts' | 'draw' | 'maps' | 'tokens' | 'misc';
+export type SettingsTab = 'shortcuts' | 'draw' | 'maps' | 'tokens' | 'campaigns' | 'misc';
 
-/** The tabs, in order; the GM-only ones are left out for players. */
-const TABS: readonly { id: SettingsTab; label: string; gmOnly: boolean }[] = [
+/**
+ * The tabs, in order; the GM-only ones are left out for players, the host-only ones for those who may not create a
+ * campaign.
+ */
+const TABS: readonly { id: SettingsTab; label: string; gmOnly: boolean; hostOnly?: boolean }[] = [
   { id: 'shortcuts', label: 'Keyboard shortcuts', gmOnly: false },
   { id: 'draw', label: 'Draw', gmOnly: false },
   { id: 'maps', label: 'Maps', gmOnly: true },
   { id: 'tokens', label: 'Tokens', gmOnly: false },
+  { id: 'campaigns', label: 'New campaigns', gmOnly: false, hostOnly: true },
   { id: 'misc', label: 'Misc', gmOnly: false },
 ];
 
@@ -138,12 +144,17 @@ const ERASE_COLORS: readonly {
     NgTemplateOutlet,
     PaletteEditor,
     RouterLink,
+    NewCampaignTools,
   ],
   host: { '(document:keydown.escape)': 'cancelRebind()' },
   template: `
     <main class="page">
-      <app-page-header heading="Settings" subtitle="Your own preferences, kept in this browser." />
-      @if (store.isGm()) {
+      <app-page-header
+        heading="Settings"
+        subtitle="Your own preferences, kept in this browser. Tools for new campaigns follow your account when you are signed in."
+        [back]="back()"
+      />
+      @if (inCampaign() && store.isGm()) {
         <p class="campaign-link">
           What is set up for the whole campaign (its name, Discord channel and Game System: stats,
           skills, hit points, gear ...) is on the <a routerLink="/campaign">Campaign</a> page.
@@ -267,57 +278,8 @@ const ERASE_COLORS: readonly {
             </div>
           </section>
 
-          @if (store.isGm()) {
+          @if (asGm()) {
             <ng-container *ngTemplateOutlet="palette; context: { $implicit: 'wall' }" />
-
-            <section>
-              <label class="setting-row">
-                <span
-                  >Door thickness
-                  <app-info-tip
-                    tipId="door-thickness-info"
-                    label="About door thickness"
-                    text="How thick doors are drawn on the board, for everyone."
-                /></span>
-                <span
-                  ><input
-                    type="range"
-                    [min]="minDoorThickness"
-                    [max]="maxDoorThickness"
-                    step="1"
-                    aria-describedby="door-thickness-info"
-                    [disabled]="!store.board()"
-                    [value]="doorThickness()"
-                    (input)="setDoorThickness(numberOf($event))"
-                  />
-                  {{ doorThickness() }} px</span
-                >
-              </label>
-              @for (wall of wallWidths(); track wall.key) {
-                <label class="setting-row">
-                  <span
-                    >{{ wall.label }}
-                    <app-info-tip
-                      [tipId]="wall.key + '-info'"
-                      [label]="'About ' + wall.label.toLowerCase()"
-                      [text]="wall.info"
-                  /></span>
-                  <span
-                    ><input
-                      type="range"
-                      [min]="minWallThickness"
-                      [max]="maxWallThickness"
-                      step="1"
-                      [attr.aria-describedby]="wall.key + '-info'"
-                      [disabled]="!store.board()"
-                      [value]="wall.pixels"
-                      (input)="setWallThickness(wall.key, numberOf($event))"
-                    />
-                    {{ wall.pixels }} px</span
-                  >
-                </label>
-              }
-            </section>
           }
         } @else if (tab() === 'maps') {
           <ng-container *ngTemplateOutlet="palette; context: { $implicit: 'background' }" />
@@ -370,9 +332,13 @@ const ERASE_COLORS: readonly {
               }
             </fieldset>
           </section>
-          @if (store.isGm()) {
+          @if (asGm()) {
             <ng-container *ngTemplateOutlet="palette; context: { $implicit: 'object' }" />
           }
+        } @else if (tab() === 'campaigns') {
+          <section>
+            <app-new-campaign-tools />
+          </section>
         } @else if (tab() === 'misc') {
           <section>
             <fieldset class="choices">
@@ -504,7 +470,6 @@ const ERASE_COLORS: readonly {
 })
 export class SettingsPage {
   protected readonly store = inject(BoardStore);
-  protected readonly campaignCommands = inject(CampaignCommands);
   protected readonly settings = inject(SettingsService);
   /** How strongly partly covered PC/NPC names show, in percent. */
   protected readonly fadedNamePercent = computed(() =>
@@ -513,10 +478,41 @@ export class SettingsPage {
   /** The widest the pencil can be set to. */
   protected readonly maxPenWidthLimit = MAX_PEN_WIDTH;
 
-  protected readonly tabs = computed(() => TABS.filter((t) => !t.gmOnly || this.store.isGm()));
+  private readonly auth = inject(AuthService);
+  /**
+   * Opened from the home page: for no campaign, whatever this tab was in last (the route leaves its campaign alone,
+   * but the store may still hold one the tab went home from). Follows the address, as the page stays when only its
+   * query changes.
+   */
+  private readonly fromHome = toSignal(
+    inject(ActivatedRoute).queryParamMap.pipe(map((params) => params.get('from') === 'home')),
+    { requireSync: true },
+  );
+  /** Whether it is opened in a campaign, which then has a say in what shows. */
+  protected readonly inCampaign = computed(() => !this.fromHome() && this.store.me() !== null);
+  /**
+   * Whether the GM's preferences show: in a campaign, to its GM; outside one, to whoever may run a game of their own.
+   */
+  protected readonly asGm = computed(() =>
+    this.inCampaign() ? this.store.isGm() : this.auth.canHost(),
+  );
+  /** Back to the home page when opened from there, else the board in a campaign and the home page outside one. */
+  private readonly defaultBack = defaultBackLink();
+  protected readonly back = computed(() => (this.fromHome() ? BACK_HOME : this.defaultBack()));
+  protected readonly tabs = computed(() =>
+    TABS.filter((t) => (!t.gmOnly || this.asGm()) && (!t.hostOnly || this.auth.canHost())),
+  );
   private readonly stored = storedView();
+  /**
+   * The tab it opens on: from the home page, New campaigns for those who may run a game (what a GM comes for before a
+   * first game); else the tab last chosen.
+   */
   protected readonly tab = signal<SettingsTab>(
-    this.tabs().some((t) => t.id === this.stored.tab) ? this.stored.tab! : 'shortcuts',
+    this.fromHome() && this.tabs().some((t) => t.id === 'campaigns')
+      ? 'campaigns'
+      : this.tabs().some((t) => t.id === this.stored.tab)
+        ? this.stored.tab!
+        : 'shortcuts',
   );
   constructor() {
     effect(() => storeView({ tab: this.tab() }));
@@ -532,47 +528,21 @@ export class SettingsPage {
   protected readonly defaultEraseColors = DEFAULT_ERASE_COLORS;
   /** The eraser colors offered to this user. */
   protected readonly eraseColors = computed(() =>
-    ERASE_COLORS.filter((c) => !c.gmOnly || this.store.isGm()),
+    ERASE_COLORS.filter((c) => !c.gmOnly || this.asGm()),
   );
-
-  /** The server accepts a door thickness in this range (world pixels). */
-  protected readonly minDoorThickness = 4;
-  protected readonly maxDoorThickness = 40;
-  protected readonly doorThickness = computed(
-    () => this.store.board()?.settings.doorThickness ?? 16,
-  );
-
-  /** The server accepts a medium or thick wall thickness in this range (world pixels); thin walls are 5. */
-  protected readonly minWallThickness = 6;
-  protected readonly maxWallThickness = 80;
-  /** How thick the campaign draws medium and thick walls (thin ones are 5 pixels), as the GM may set them. */
-  protected readonly wallWidths = computed(() => {
-    const settings = this.store.board()?.settings;
-    return [
-      {
-        key: 'mediumWallThickness' as const,
-        label: 'Medium wall thickness',
-        info: 'How thick walls drawn as medium are drawn on the board, for everyone. Thin walls are 5 pixels.',
-        pixels: settings?.mediumWallThickness ?? DEFAULT_WALL_WIDTHS.medium,
-      },
-      {
-        key: 'thickWallThickness' as const,
-        label: 'Thick wall thickness',
-        info: 'How thick walls drawn as thick are drawn on the board, for everyone. Thin walls are 5 pixels.',
-        pixels: settings?.thickWallThickness ?? DEFAULT_WALL_WIDTHS.thick,
-      },
-    ];
-  });
 
   protected readonly rebinding = signal<ActionId | null>(null);
 
-  /** The shortcuts offered to this user: GM-only and player-only rows are filtered by role. */
+  /**
+   * The shortcuts offered to this user: GM-only and player-only rows by their role in the campaign; outside one the
+   * player rows show to everyone and the GM rows to those who may run a game.
+   */
   protected readonly visibleActions = computed(() =>
     SHORTCUT_ACTIONS.filter(
       (a) =>
         a.audience === 'all' ||
-        (a.audience === 'gm' && this.store.isGm()) ||
-        (a.audience === 'player' && !this.store.isGm()),
+        (a.audience === 'gm' && this.asGm()) ||
+        (a.audience === 'player' && (!this.inCampaign() || !this.store.isGm())),
     ),
   );
 
@@ -601,18 +571,5 @@ export class SettingsPage {
       this.settings.setShortcut(action, event.key.toLowerCase());
       this.rebinding.set(null);
     }
-  }
-
-  /** Sets the new door thickness for the campaign; the other rules stay as they are. */
-  protected setDoorThickness(doorThickness: number): void {
-    this.campaignCommands.updateSettings({ doorThickness });
-  }
-
-  /** Sets how thick medium or thick walls are drawn for the campaign; the other rules stay as they are. */
-  protected setWallThickness(
-    key: 'mediumWallThickness' | 'thickWallThickness',
-    pixels: number,
-  ): void {
-    this.campaignCommands.updateSettings({ [key]: pixels });
   }
 }

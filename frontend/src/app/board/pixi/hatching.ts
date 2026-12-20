@@ -3,7 +3,7 @@ import { between, perlin, random } from '../../objects/noise';
 import { boundsOf, inPolygon, pointsOf } from '../floor-geometry';
 import type { Point2 } from '../pinch';
 import { GRID_SIZE } from './board-context';
-import type { MapRect } from './pencil';
+import type { Rect } from '../rect';
 
 /**
  * Hatching in the rock outside a dungeon's walls, as on Dyson Logos's maps: a band along the outside of the walls that
@@ -302,7 +302,7 @@ function clustersIn(prepared: Prepared, cells: CellRange): Hatching[] {
 export function hatching(
   walls: readonly Wall[],
   floors: readonly Floor[],
-  area: MapRect,
+  area: Rect,
   colorOf: (wall: Wall) => number,
   seed = 1947,
 ): Hatching[] {

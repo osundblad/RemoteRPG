@@ -5,7 +5,7 @@ import { MapInfo, MapObject, MapState, Roll, SessionInfo, Token } from '../../co
 import { PendingNewOnMap } from '../../core/pending-new-on-map';
 import { SelectionFollow, SettingsService } from '../../core/settings.service';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
-import { SidePanel } from './side-panel';
+import { SidePanel, sideSectionsFor } from './side-panel';
 
 const board = {
   participants: [],
@@ -26,10 +26,13 @@ function me(role: 'GM' | 'PLAYER'): SessionInfo {
   };
 }
 
-function setup(role: 'GM' | 'PLAYER') {
+/** A map with one object on it, so that a player has the Objects section. */
+const withObject = { id: 'm', tokens: [], objects: [{ id: 'o' }] } as unknown as MapState;
+
+function setup(role: 'GM' | 'PLAYER', map: MapState | null = null) {
   const fixture = TestBed.createComponent(SidePanel);
   fixture.componentRef.setInput('board', board);
-  fixture.componentRef.setInput('map', null);
+  fixture.componentRef.setInput('map', map);
   fixture.componentRef.setInput('me', me(role));
   fixture.componentRef.setInput('selectedToken', null);
   fixture.detectChanges();
@@ -78,6 +81,28 @@ describe('SidePanel section order', () => {
     expect(fixture.componentInstance.dock.sections()).not.toContain('Map');
   });
 
+  it('has Objects for the GM while the campaign has the tool, and for a player while the map has objects', () => {
+    expect(sideSectionsFor(true, true, 0)).toEqual(['Map', 'Tokens', 'Objects', 'Dice']);
+    expect(sideSectionsFor(true, false, 3)).toEqual(['Map', 'Tokens', 'Dice']);
+    expect(sideSectionsFor(false, true, 0)).toEqual(['Tokens', 'Dice']);
+    expect(sideSectionsFor(false, false, 1)).toEqual(['Tokens', 'Objects', 'Dice']);
+  });
+
+  it('leaves Objects out for the GM of a campaign without the tool', () => {
+    const fixture = TestBed.createComponent(SidePanel);
+    fixture.componentRef.setInput('board', {
+      ...board,
+      settings: { ...board.settings, tools: [] },
+    });
+    fixture.componentRef.setInput('me', me('GM'));
+    fixture.componentRef.setInput('selectedToken', null);
+    fixture.detectChanges();
+    const labels = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll('app-section-strip button'),
+    ].map((b) => b.getAttribute('aria-label'));
+    expect(labels).toEqual(['Map section', 'PCs/NPCs section', 'Dice section']);
+  });
+
   it('starts in the default order and remembers the order chosen', () => {
     const gm = setup('GM');
     expect(gm.shownOrder()).toEqual([section_Map, section_PCNPC, section_Objects, section_Dice]);
@@ -103,7 +128,7 @@ describe('SidePanel section order', () => {
 
   it('keeps the GM-only sections, after the shared ones, when a player reorders on the same browser', () => {
     setup('GM').nudge(section_Map, 'ArrowUp');
-    const player = setup('PLAYER');
+    const player = setup('PLAYER', withObject);
     expect(player.shownOrder()).toEqual([section_PCNPC, section_Objects, section_Dice]);
     player.nudge(section_Objects, 'ArrowUp');
     expect(player.shownOrder()).toEqual([section_Objects, section_PCNPC, section_Dice]);
@@ -522,6 +547,21 @@ describe('SidePanel descriptions', () => {
     expect(asked).toBe(1);
   });
 
+  it('has no Sheet button, nor rolls from the list, in a campaign without sheets', () => {
+    const { root, click, fixture } = withMap('GM');
+    fixture.componentRef.setInput('board', {
+      ...board,
+      settings: { ...board.settings, tools: ['DRAW'] },
+    });
+    fixture.componentRef.setInput('sheets', [{ id: 'sheet' }]);
+    fixture.detectChanges();
+    click('Select Orc');
+    expect(root.querySelector('.sheet-button')).toBeNull();
+    expect(
+      fixture.debugElement.query((d) => d.name === 'app-token-list').componentInstance.sheets(),
+    ).toEqual([]);
+  });
+
   it('lists the revealed objects for players and shows the selected one formatted', () => {
     const { fixture, root, click } = withMap('PLAYER');
     clickStrip(fixture, root, section_Objects);
@@ -673,8 +713,8 @@ describe('SidePanel pinned Dice', () => {
     expect(diceIcon(root).getAttribute('aria-pressed')).toBe('true');
     expect(localStorage.getItem('rrpg.dicePinned')).toBe('true');
 
-    clickStrip(fixture, root, section_Objects);
-    expect(shownTitle(root)).toBe(section_Objects);
+    clickStrip(fixture, root, section_PCNPC);
+    expect(shownTitle(root)).toBe(section_PCNPC);
     expect(dock(root)).not.toBeNull();
     expect(dock(root)!.querySelector('app-dice-panel')!.classList).toContain('compact');
   });
@@ -779,6 +819,27 @@ describe('SidePanel getting-started actions', () => {
     fixture.componentInstance.showSection('Map');
     fixture.detectChanges();
     expect(shownTitle(root)).toBe(section_Map);
+  });
+
+  it('shows the Map section with Background unfolded and focused, for the getting-started card', () => {
+    const { fixture, root } = setup('GM');
+    fixture.componentInstance.showSection('Map');
+    fixture.detectChanges();
+    const background = () =>
+      root.querySelector('app-map-background-panel app-sheet-section') as HTMLElement;
+    const arrow = () => background().querySelector<HTMLButtonElement>('.section-head .fold')!;
+    arrow().click(); // folded by hand, and remembered so
+    fixture.detectChanges();
+    expect(background().classList).toContain('folded');
+    clickStrip(fixture, root, section_Objects);
+
+    fixture.componentInstance.showBackground();
+    fixture.detectChanges();
+    fixture.detectChanges();
+
+    expect(shownTitle(root)).toBe(section_Map);
+    expect(background().classList).not.toContain('folded');
+    expect(document.activeElement).toBe(arrow());
   });
 
   it('opens the new PC form with nothing selected', () => {

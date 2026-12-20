@@ -53,6 +53,7 @@ import { WallDrag } from './pixi/wall-drag';
 import { DEFAULT_WALL_WIDTHS } from './pixi/wall-shapes';
 import { RenderScheduler } from './render-scheduler';
 import { TextureCache } from './texture-cache';
+import type { Rect } from './rect';
 import { DEFAULT_FADED_NAME_OPACITY, MoveDistances } from '../core/settings.service';
 
 export type { BoardCallbacks, RenderState } from './pixi/board-api';
@@ -456,7 +457,7 @@ export class PixiBoard {
   }
 
   /** The part of the map in the window, in map coordinates. */
-  viewRect(): { x: number; y: number; width: number; height: number } {
+  viewRect(): Rect {
     return this.view.viewRect();
   }
 

@@ -48,14 +48,19 @@ describe('gettingStartedDismissed', () => {
 describe('GettingStarted', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  function setup(inputs: { joinCode?: string | null; invited?: boolean; hasPcs?: boolean } = {}) {
+  function setup(
+    inputs: {
+      mapReady?: boolean;
+      invited?: boolean;
+      hasPcs?: boolean;
+      waitingForPc?: string[];
+    } = {},
+  ) {
     const fixture = TestBed.createComponent(GettingStarted);
-    fixture.componentRef.setInput(
-      'joinCode',
-      inputs.joinCode === undefined ? 'ABCD2345' : inputs.joinCode,
-    );
+    fixture.componentRef.setInput('mapReady', inputs.mapReady ?? false);
     fixture.componentRef.setInput('invited', inputs.invited ?? false);
     fixture.componentRef.setInput('hasPcs', inputs.hasPcs ?? false);
+    fixture.componentRef.setInput('waitingForPc', inputs.waitingForPc ?? []);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     const button = (label: string) =>
@@ -73,6 +78,9 @@ describe('GettingStarted', () => {
   it('says how to zoom, pan and undo, under the steps', () => {
     const text = setup().root.querySelector('.more')?.textContent?.replace(/\s+/g, ' ');
     expect(text).toContain('Scroll to zoom, drag the background to pan, and Ctrl+Z');
+    expect(text).toContain(
+      'More tools (walls, notes, handouts, sheets ...) turn on with the + below the icons on either side.',
+    );
     expect(text).toContain(
       'Double-click a PC/NPC or object in its list, or select it and press C, to centre the map on it.',
     );
@@ -101,64 +109,117 @@ describe('GettingStarted', () => {
     settings.setShortcut('center', 'c'); // kept in the browser's storage: back to the default for the tests after
   });
 
-  it('lists the three steps to a game, ticking those done', () => {
+  it('lists the four steps to a game, PCs before the invite, ticking those done', () => {
     expect(setup().steps()).toEqual([
       { title: 'Put a map on the board', done: false },
+      { title: 'Add the PCs', done: false },
       { title: 'Invite the players', done: false },
-      { title: 'Add their PCs', done: false },
+      { title: 'Give each PC to its player', done: false },
     ]);
-    const done = setup({ invited: true, hasPcs: true }).steps();
-    expect(done.map((s) => s.done)).toEqual([false, true, true]);
+    const done = (inputs: Parameters<typeof setup>[0]) => {
+      TestBed.resetTestingModule();
+      return setup(inputs)
+        .steps()
+        .map((s) => s.done);
+    };
+    expect(done({ mapReady: true })).toEqual([true, false, false, false]);
+    expect(done({ hasPcs: true })).toEqual([false, true, false, false]);
+    expect(done({ invited: true, waitingForPc: ['Anna'] })).toEqual([false, false, true, false]);
+    expect(done({ invited: true, hasPcs: true })).toEqual([false, true, true, true]);
   });
 
-  it('hands on a picture chosen for the map', () => {
-    const { fixture, root } = setup();
-    const chosen: File[] = [];
-    fixture.componentInstance.pictureChosen.subscribe((f) => chosen.push(f));
-    const input = root.querySelector('input[name="mapPicture"]') as HTMLInputElement;
-    const file = new File(['x'], 'cave.png', { type: 'image/png' });
-    Object.defineProperty(input, 'files', { value: [file] });
-
-    input.dispatchEvent(new Event('change'));
-
-    expect(chosen).toEqual([file]);
+  it('keeps only the title of a done step, its text and buttons gone', () => {
+    const { root } = setup({ mapReady: true, hasPcs: true, invited: true });
+    for (const li of [...root.querySelectorAll('li.done')]) {
+      expect(li.querySelector('p'), li.textContent ?? '').toBeNull();
+      expect(li.querySelector('button')).toBeNull();
+      expect(li.querySelector('app-icon')).not.toBeNull(); // the tick
+    }
+    expect(root.querySelectorAll('li.done').length).toBe(4);
   });
 
-  it('asks for the Map panel, the new PC form and to be put away', () => {
+  it('sends the GM to Map › Background for the map, saying what is there, until the map is under way', () => {
+    const { fixture, root, button } = setup();
+    const first = root.querySelector('li')!;
+    expect(first.textContent?.replace(/\s+/g, ' ')).toContain(
+      'Map pictures go under Background in the Map section: Upload... (a picture, or a DD2VTT or RemoteRPG map file), Library... or Generate....',
+    );
+    expect(first.querySelectorAll('button').length).toBe(1); // no upload of its own: it shows where
+    const asked: string[] = [];
+    fixture.componentInstance.mapSection.subscribe(() => asked.push('map'));
+    button('Open the Map section').click();
+    expect(asked).toEqual(['map']);
+
+    TestBed.resetTestingModule();
+    expect(setup({ mapReady: true }).button('Open the Map section')).toBeUndefined();
+  });
+
+  it('asks for PCs before anyone has joined', () => {
+    const { root } = setup();
+    expect(root.querySelectorAll('li')[1].textContent).toContain(
+      'One for each player; you can make them before anyone has joined.',
+    );
+  });
+
+  it('sends the GM to People in the top bar for the invite, the button opening and closing the box', () => {
+    const { fixture, root, button } = setup();
+    const third = root.querySelectorAll('li')[2];
+    expect(third.textContent?.replace(/\s+/g, ' ')).toContain(
+      'The invite link and the invitation code are under People in the top bar.',
+    );
+    expect(third.querySelectorAll('button').length).toBe(1); // no copy of its own: it shows where
+    const asked: string[] = [];
+    fixture.componentInstance.people.subscribe(() => asked.push('people'));
+    expect(button('Open People').getAttribute('aria-expanded')).toBe('false');
+    button('Open People').click();
+    expect(asked).toEqual(['people']);
+
+    fixture.componentRef.setInput('peopleOpen', true);
+    fixture.detectChanges();
+    expect(button('Open People').getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('asks the GM to give each PC its player once players have joined, naming those still without one', () => {
+    const before = setup().root.querySelectorAll('li')[3];
+    expect(before.textContent).toContain('When players have joined, give each one a PC.');
+    expect(before.querySelector('button')).toBeNull();
+
+    TestBed.resetTestingModule();
+    const { fixture, root, button } = setup({ invited: true, waitingForPc: ['Anna', 'Bo'] });
+    const fourth = root.querySelectorAll('li')[3];
+    expect(fourth.textContent?.replace(/\s+/g, ' ')).toContain(
+      'Select a PC, then pick its player under Controlled by.',
+    );
+    expect(fourth.querySelector('.waiting')?.textContent).toBe('Still without a PC: Anna, Bo.');
+    const asked: string[] = [];
+    fixture.componentInstance.pcsSection.subscribe(() => asked.push('pcs'));
+    button('Open PCs/NPCs').click();
+    expect(asked).toEqual(['pcs']);
+  });
+
+  it('asks for the new PC form and to be put away', () => {
     const { fixture, button } = setup();
     const asked: string[] = [];
-    fixture.componentInstance.mapPanel.subscribe(() => asked.push('map'));
     fixture.componentInstance.addPc.subscribe(() => asked.push('pc'));
     fixture.componentInstance.dismissed.subscribe(() => asked.push('dismissed'));
 
-    button('Library or generate...').click();
     button('+ PC').click();
     button("Got it, don't show this again").click();
 
-    expect(asked).toEqual(['map', 'pc', 'dismissed']);
+    expect(asked).toEqual(['pc', 'dismissed']);
   });
 
-  it('hands on a Universal VTT file chosen to import, and mentions the format', () => {
-    const { fixture, root, button } = setup();
-    const chosen: File[] = [];
-    const pictures: File[] = [];
-    fixture.componentInstance.vttChosen.subscribe((f) => chosen.push(f));
-    fixture.componentInstance.pictureChosen.subscribe((f) => pictures.push(f));
-    const input = root.querySelector('input[name="vttFile"]') as HTMLInputElement;
-    const opened = vi.spyOn(input, 'click').mockImplementation(() => undefined);
-    const file = new File(['{}'], 'cave.dd2vtt');
-    Object.defineProperty(input, 'files', { value: [file] });
+  it('starts lower in its corner when asked to clear the notices at the top of the board, not once dragged', () => {
+    const { fixture } = setup();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.style.top).toBe('');
+    fixture.componentRef.setInput('clearTop', 114);
+    fixture.detectChanges();
+    expect(host.style.top).toBe('114px');
 
-    button('Import DD2VTT as a new map...').click();
-    expect(opened).toHaveBeenCalledOnce();
-    input.dispatchEvent(new Event('change'));
-
-    expect(chosen).toEqual([file]);
-    expect(pictures).toEqual([]);
-    expect(input.accept).toContain('.dd2vtt');
-    // The button names the format, and its title the files it takes; the step's words send new maps to the +.
-    expect(button('Import DD2VTT as a new map...').title).toContain('.dd2vtt');
-    expect(root.querySelector('li p')?.textContent).toContain('Add a new map with +');
+    (fixture.componentInstance as unknown as { moved: { set(v: boolean): void } }).moved.set(true);
+    fixture.detectChanges();
+    expect(host.style.top).not.toBe('114px'); // dragged: where it was dragged, over the whole window
   });
 
   it('closes with its X, which is not the same as putting it away for good', () => {
@@ -226,6 +287,23 @@ describe('GettingStarted', () => {
       expect(at()).toEqual({ left: 380, top: 100 });
     });
 
+    it("goes back to its corner when it sends the GM to the Map section, out of the panel's way", () => {
+      const { root, at, moved, pointer, fixture } = draggable();
+      pointer('pointerdown', 400, 70);
+      pointer('pointermove', 60, 70);
+      pointer('pointerup', 60, 70);
+      expect(moved()).toBe(true);
+
+      [...root.querySelectorAll('button')]
+        .find((b) => b.textContent?.trim() === 'Open the Map section')!
+        .click();
+      fixture.detectChanges();
+
+      expect(moved()).toBe(false);
+      expect(root.style.inset).toBe('');
+      expect(at()).toEqual({ left: 350, top: 60 });
+    });
+
     it('goes over the side panels, to the edges of the window', () => {
       const { at, wanted, pointer } = draggable();
       pointer('pointerdown', 400, 70);
@@ -264,23 +342,5 @@ describe('GettingStarted', () => {
       fixture.detectChanges();
       expect(moved()).toBe(false);
     });
-  });
-
-  it('copies the invite link and says so', async () => {
-    const writeText = vi.fn(async () => undefined);
-    vi.stubGlobal('navigator', { clipboard: { writeText } });
-    const { fixture, button } = setup({ joinCode: 'ABCD2345' });
-
-    button('Copy invite link').click();
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    expect(writeText).toHaveBeenCalledWith(`${location.origin}/#/join/ABCD2345`);
-    expect(button('Copied')).toBeDefined();
-    vi.unstubAllGlobals();
-  });
-
-  it('offers no invite link without a join code', () => {
-    expect(setup({ joinCode: null }).button('Copy invite link')).toBeUndefined();
   });
 });

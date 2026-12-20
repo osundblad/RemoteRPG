@@ -1,5 +1,6 @@
 import { Application, Container, Point, PointData } from 'pixi.js';
 import { orientationFlipped } from '../orientation';
+import type { Rect } from '../rect';
 import { fingers, PinchStart, pinchView, Point2 } from '../pinch';
 import {
   centredView,
@@ -106,7 +107,7 @@ export class Viewport {
   }
 
   /** The part of the map in sight between the panels, in map coordinates. */
-  viewRect(): { x: number; y: number; width: number; height: number } {
+  viewRect(): Rect {
     const area = this.visibleArea();
     const topLeft = this.world.toLocal(new Point(area.x, area.y));
     const bottomRight = this.world.toLocal(new Point(area.x + area.width, area.y + area.height));

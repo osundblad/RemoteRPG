@@ -26,6 +26,7 @@ import {
   SheetLayoutSource,
 } from '../models';
 import { BoardStore } from '../board.store';
+import { BoardTool } from '../board-tools';
 
 /**
  * The campaign's rules, name, states, hit points, initiative, stats, skills and gear, and its people: roles, owner,
@@ -44,6 +45,14 @@ export class CampaignCommands {
    */
   updateSettings(change: Partial<SessionSettings>): void {
     this.store.send('settings', change);
+  }
+
+  /**
+   * GM: turns tools of the board on (true) or off (false) for the campaign, each one given, keeping the others; for
+   * everybody in it. Only what changes is sent, as with the other rules.
+   */
+  setTools(change: Partial<Record<BoardTool, boolean>>): void {
+    this.store.send('settings', { tools: change });
   }
 
   /** GM: renames the campaign. Rejects with the server's error when the name is not accepted. */

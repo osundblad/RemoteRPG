@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.dto;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import org.jspecify.annotations.NonNull;
+import se.eris.rrpg.remoterpg.domain.BoardTool;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.Distances;
 import se.eris.rrpg.remoterpg.domain.GameTime;
@@ -10,6 +11,8 @@ import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.TestRules;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -28,21 +31,26 @@ import java.util.UUID;
  * @param time                the in-game time; the players get it without what it is now while they may not see it
  *                            ({@link #forPlayers})
  * @param playersFrozen       players can change nothing on the maps for now (see {@link CampaignRules#playersFrozen})
+ * @param tools               the sections of the board the campaign has besides those it always has (see
+ *                            {@link CampaignRules#tools})
  */
 public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens, boolean playersDraw,
                               int doorThickness, TokenSnap tokenSnap, InitiativeRules initiative,
                               int mediumWallThickness, int thickWallThickness, UUID campaignImageId,
                               TestRules tests, Distances distances, boolean safetyCard, GameTime time,
-                              boolean playersFrozen) {
+                              boolean playersFrozen, Set<BoardTool> tools) {
 
     /** The default door thickness in world pixels when none is given. */
     public static final int DEFAULT_DOOR_THICKNESS = 16;
 
-    /** The settings with the default wall thicknesses, the safety card, no in-game time, and players not frozen. */
+    /**
+     * The settings with the default wall thicknesses, the safety card, no in-game time, players not frozen and every
+     * tool.
+     */
     public SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens, boolean playersDraw,
                            int doorThickness, TokenSnap tokenSnap, InitiativeRules initiative) {
         this(playersMoveAnyPc, playersAddTokens, playersDraw, doorThickness, tokenSnap, initiative, 0, 0, null, null,
-                null, true, null, false);
+                null, true, null, false, null);
     }
 
     /**
@@ -71,6 +79,7 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
         if (time == null) {
             time = GameTime.DEFAULT;
         }
+        tools = BoardTool.setOf(tools, BoardTool.ALL);
     }
 
     /** The settings as the players get them: the in-game time without what it is now while they may not see it. */
@@ -78,13 +87,13 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
         GameTime shown = time.forPlayers();
         return shown == time ? this : new SessionSettings(playersMoveAnyPc, playersAddTokens, playersDraw,
                 doorThickness, tokenSnap, initiative, mediumWallThickness, thickWallThickness, campaignImageId, tests,
-                distances, safetyCard, shown, playersFrozen);
+                distances, safetyCard, shown, playersFrozen, tools);
     }
 
     /**
      * Deserialisation entry point: a message that leaves out the door thickness, the token snap, the safety card, the
-     * in-game time or the players' freeze (an older client) is accepted and falls back to the defaults, instead of being
-     * rejected for a missing value.
+     * in-game time, the players' freeze or the tools (an older client) is accepted and falls back to the defaults,
+     * instead of being rejected for a missing value; a tool of no known name is left out.
      */
     @JsonCreator
     public static @NonNull SessionSettings of(@JsonProperty("playersMoveAnyPc") boolean playersMoveAnyPc,
@@ -100,11 +109,12 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
                                               @JsonProperty("distances") Distances distances,
                                               @JsonProperty("safetyCard") Boolean safetyCard,
                                               @JsonProperty("time") GameTime time,
-                                              @JsonProperty("playersFrozen") Boolean playersFrozen) {
+                                              @JsonProperty("playersFrozen") Boolean playersFrozen,
+                                              @JsonProperty("tools") List<String> tools) {
         return new SessionSettings(playersMoveAnyPc, playersAddTokens, playersDraw,
                 doorThickness == null ? DEFAULT_DOOR_THICKNESS : doorThickness, tokenSnap, initiative,
                 mediumWallThickness == null ? 0 : mediumWallThickness,
                 thickWallThickness == null ? 0 : thickWallThickness, campaignImageId, tests, distances,
-                safetyCard == null || safetyCard, time, Boolean.TRUE.equals(playersFrozen));
+                safetyCard == null || safetyCard, time, Boolean.TRUE.equals(playersFrozen), BoardTool.named(tools));
     }
 }

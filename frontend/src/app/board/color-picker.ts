@@ -13,6 +13,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { clamp } from '../core/clamp';
 import { SettingsService } from '../core/settings.service';
 import { placeInViewport } from '../ui/viewport';
 import { solidColor } from './color-box';
@@ -508,7 +509,7 @@ export class ColorPicker {
   }
 
   protected setOpacity(opacity: number): void {
-    this.update(this.hsv(), clamp01(opacity));
+    this.update(this.hsv(), clamp(opacity, 0, 1));
   }
 
   protected startDrag(event: PointerEvent): void {
@@ -540,8 +541,8 @@ export class ColorPicker {
     }
     this.update({
       ...this.hsv(),
-      s: clamp01((event.clientX - rect.left) / rect.width),
-      v: 1 - clamp01((event.clientY - rect.top) / rect.height),
+      s: clamp((event.clientX - rect.left) / rect.width, 0, 1),
+      v: 1 - clamp((event.clientY - rect.top) / rect.height, 0, 1),
     });
   }
 
@@ -562,7 +563,7 @@ export class ColorPicker {
     event.preventDefault();
     event.stopPropagation();
     const next = { ...this.hsv(), ...move };
-    this.update({ ...next, s: clamp01(next.s), v: clamp01(next.v) });
+    this.update({ ...next, s: clamp(next.s, 0, 1), v: clamp(next.v, 0, 1) });
     this.commit();
   }
 
@@ -629,10 +630,6 @@ export class ColorPicker {
   protected readonly numberOf = numberOf;
 }
 
-function clamp01(value: number): number {
-  return Math.max(0, Math.min(1, value));
-}
-
 /**
  * #rgb, #rgba, #rrggbb or #rrggbbaa (the # optional, any case) as lower case #rrggbb, or #rrggbbaa when see-through
  * (a solid alpha byte, ff, is dropped); null when not a color.
@@ -658,7 +655,7 @@ export function alphaOf(hex: string): number {
 
 /** A #rrggbb color with the given opacity (0 to 1): unchanged when solid, else with an alpha byte. */
 export function withAlpha(solid: string, opacity: number): string {
-  const byte = Math.round(clamp01(opacity) * 255);
+  const byte = Math.round(clamp(opacity, 0, 1) * 255);
   return byte === 255 ? solid : solid + byte.toString(16).padStart(2, '0');
 }
 

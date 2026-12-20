@@ -106,7 +106,8 @@ This starts Spring on `http://localhost:8082` and Angular on `http://localhost:4
 proxy config is `frontend/proxy.local.conf.json`. Only when port 8080 is taken by something else: a second
 development backend on the same reused database would delete what the first is using at startup (see the **stable**
 names below), so the script will not start while one answers on port 8082 or a `spring-boot:test-run` is running
-(that second check is skipped on Windows).
+(that second check is skipped on Windows). `npm run dev:local -- --replace` stops your own first, as Ctrl+C would, so
+that it writes what it holds, and then starts (not on Windows).
 
 Open <http://localhost:4200>.
 
@@ -126,19 +127,34 @@ how to draw or add parts.
 
 ### Signing in during development
 
-Development needs no sign-in, so nobody is a user, an admin or a superadmin there. To try those parts (the Users
-page, display names, approval), start the backend with the `dev-sign-in` profile:
+`npm run dev:local` starts the backend with a few made-up users to sign in as (the `dev-sign-in` profile), and opens
+your browser on the page to choose one once both servers are up. `--sign-in=<who>` opens it signed in as that one
+instead: `super`, `admin`, `user` (or `gm`: an approved user, who becomes the GM of the campaigns they create),
+`pending` or `guest` (`picker`, the default, is the page itself). It opens
+<http://localhost:4200/api/auth/dev?as=user&key=...> (say), which sends that user's form itself: the key is made anew
+for each run and handed to the backend, so a link made anywhere else only marks the form, to press. Copy the address to
+a private window for a second person. The page answers this machine only (404 for others, for a host name other than
+localhost, and through a proxy or tunnel that says whom it forwards for), as the backend listens on every network
+interface; keep Angular's server and tunnels to it off the network (no `ng serve --host 0.0.0.0`), as a client there may
+name localhost itself. It will not start where Spring Boot is set to take addresses from forwarded headers
+(a forwarded-header strategy, Tomcat's remote IP headers, a cloud platform). `npm run dev:local --sign-in=gm` works too, and `-- --replace --sign-in=gm` restarts a running
+one with it. Without `dev:local`:
 
 ```bash
 ./mvnw spring-boot:test-run -Dspring-boot.run.profiles=dev-sign-in
 ```
 
-Hosting then needs a sign-in, as in production, and the home page links to **Development sign-in**
+`npm run dev:local -- --open` (or `./mvnw spring-boot:test-run` alone) starts the server where nobody signs in: anybody
+may create a game, and nobody is a user, an admin or a superadmin there; it opens no browser.
+
+With the made-up users, hosting needs a sign-in, as in production, and the home page links to **Development sign-in**
 (<http://localhost:4200/api/auth/dev>), where you sign in as one of a few made-up users: Sigrid (superadmin), Ada
-(admin), Ulla (approved user) or Pelle (waiting for approval), or sign out to be a guest. Each starts with that role
-the first time; changes made on the Users page are kept. Signing in starts a new browser session, so the browser's
-campaign logins end. Use a private window for a second person. This sign-in is in the test sources only
-(`DevSignInConfiguration`), so it never reaches the production jar.
+(admin), Ulla (approved user) or Pelle (waiting for approval), or sign out to be a guest. You switch between them
+there at any time, without a restart: who is signed in belongs to the browser, not to the server. Being a campaign's
+GM is no account role: whoever creates a campaign is its GM. Each starts with that role the first time; changes made
+on the Users page are kept. Signing in starts a new browser session, so the browser's campaign logins end. Use a
+private window for a second person. This sign-in is in the test sources only (`DevSignInConfiguration`), so it never
+reaches the production jar.
 
 ## Host a game for friends over the internet
 

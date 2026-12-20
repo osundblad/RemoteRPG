@@ -1,4 +1,4 @@
-import { inject, Injectable, signal } from '@angular/core';
+import { effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { loadPicture, mapPicture, vttFile } from '../../board/map-picture';
 import { BoardStore } from '../../core/board.store';
 import { MapCommands } from '../../core/commands/map-commands';
@@ -7,6 +7,12 @@ import { MapExportOptions, MapInfo, VttImported, VttImportOptions } from '../../
 import { failure, uploadFailure } from '../../core/upload-failure';
 import { BoardUndo } from './board-undo';
 import { NoticeService } from '../../ui/notices';
+import { BoardTool, mapContentTools } from '../../core/board-tools';
+import { ToolSwitch } from '../../core/tool-switch';
+import { mapIsBlank } from '../../board/getting-started';
+
+/** Said when a RemoteRPG map took the place of the empty map that was shown. */
+export const REPLACED_BLANK = 'The imported map took the place of the empty one.';
 
 /**
  * What the board page does with whole maps and their files: uploads a map's picture or picks a stored one as its
@@ -19,8 +25,24 @@ export class BoardMapFiles {
   private readonly mapCommands = inject(MapCommands);
   private readonly undo = inject(BoardUndo);
   private readonly notices = inject(NoticeService);
+  private readonly toolSwitch = inject(ToolSwitch);
   /** A map file is being imported as a new map. */
   readonly importing = signal(false);
+  /** The map just imported, until it has come in: what it holds turns on the tools it needs. */
+  private readonly awaited = signal<string | null>(null);
+
+  constructor() {
+    effect(() => {
+      const id = this.awaited();
+      const map = id ? this.store.board()?.maps.find((m) => m.id === id) : undefined;
+      if (map) {
+        untracked(() => {
+          this.awaited.set(null);
+          this.toolSwitch.needed(mapContentTools(map), 'the imported map');
+        });
+      }
+    });
+  }
 
   /** Uploads a picture as the shown map's background, with Undo. */
   async uploadMap(file: File): Promise<void> {
@@ -64,16 +86,21 @@ export class BoardMapFiles {
 
   /**
    * Adds the map of a file of our own to the campaign; whether that worked (the reason is shown when not). One import
-   * at a time, as {@link importVttAsNewMap}.
+   * at a time, as {@link importVttAsNewMap}. With {@code replaceBlank} (a map file uploaded for the shown map), a
+   * shown map with nothing on it is removed once the new one is there, so that it seems replaced.
    */
-  async importMap(file: File): Promise<boolean> {
+  async importMap(file: File, replaceBlank = false): Promise<boolean> {
     if (this.importing()) {
       this.notices.info(STILL_IMPORTING);
       return false;
     }
+    const blank = replaceBlank ? this.blankShown() : null;
     this.importing.set(true);
     try {
-      await this.mapCommands.importMap(file);
+      this.awaited.set(await this.mapCommands.importMap(file));
+      if (this.removeBlank(blank)) {
+        this.notices.success(REPLACED_BLANK);
+      }
       return true;
     } catch (e) {
       this.store.showError(failure('import the map', e));
@@ -85,21 +112,52 @@ export class BoardMapFiles {
 
   /**
    * Makes a new map of a Universal VTT file and shows it, saying what it holds; one import at a time, so pressing
-   * again while a large file uploads makes no second map. A file that cannot be used leaves no map behind.
+   * again while a large file uploads makes no second map. A file that cannot be used leaves no map behind. With
+   * {@code replaceBlank}, as {@link importMap}.
    */
-  async importVttAsNewMap(file: File, options: VttImportOptions): Promise<void> {
+  async importVttAsNewMap(
+    file: File,
+    options: VttImportOptions,
+    replaceBlank = false,
+  ): Promise<void> {
     if (this.importing()) {
       this.notices.info(STILL_IMPORTING);
       return;
     }
+    const blank = replaceBlank ? this.blankShown() : null;
     this.importing.set(true);
     try {
-      this.notices.success(importedText(await this.mapCommands.importVttAsNewMap(file, options)));
+      const done = await this.mapCommands.importVttAsNewMap(file, options);
+      this.removeBlank(blank);
+      this.notices.success(importedText(done));
+      this.toolSwitch.needed(vttTools(done), 'the imported map');
     } catch (e) {
       this.store.showError(uploadFailure('map', e));
     } finally {
       this.importing.set(false);
     }
+  }
+
+  /** The shown map's id when nothing is on it, so that a map file can take its place; null otherwise. */
+  blankShown(): string | null {
+    const map = this.store.activeMap();
+    return map && mapIsBlank(map) ? map.id : null;
+  }
+
+  /**
+   * Removes the blank map an import took the place of (now that the new map is shown); whether there was one. It is
+   * looked at again first: a co-GM or a player may have put something on it while the file was uploading.
+   */
+  private removeBlank(blank: string | null): boolean {
+    if (blank === null || blank === this.store.activeMapId()) {
+      return false;
+    }
+    const map = this.store.board()?.maps.find((m) => m.id === blank);
+    if (!map || !mapIsBlank(map)) {
+      return false;
+    }
+    this.mapCommands.removeMap(blank);
+    return true;
   }
 
   /** Makes a picture the campaign has the shown map's background, with Undo. */
@@ -129,10 +187,18 @@ export class BoardMapFiles {
   }
 }
 
-/** What was imported, in words: "Imported 70 walls, 35 obstacles, 8 doors and 17 lights." */
 /** Said when a second map file is chosen while one is being imported. */
 const STILL_IMPORTING = 'A map is still being imported: wait for it before importing another.';
 
+/** The tools a Universal VTT map needs: Walls for its walls, doors and windows, Objects for its obstacles. */
+export function vttTools(done: VttImported): BoardTool[] {
+  return [
+    ...(done.walls + done.doors + done.windows > 0 ? (['WALLS'] as const) : []),
+    ...(done.obstacles ? (['OBJECTS'] as const) : []),
+  ];
+}
+
+/** What was imported, in words: "Imported 70 walls, 35 obstacles, 8 doors and 17 lights." */
 function importedText(done: VttImported): string {
   const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
   const parts = [
