@@ -62,7 +62,7 @@ All five phases below are built.
 |--------|---------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
 | owner  | One user: the creator, until ownership is transferred   | Everything a GM can, and: delete the campaign, switch to it (Game sessions page), download it (Campaign page), transfer ownership to another GM, make GMs, remove GMs |
 | GM     | Users the owner made GMs (the owner is always a GM)     | Run the game: everything in the campaign except the owner's rights; add and remove players; regenerate the invitation code |
-| player | Users or guests who joined or were added                | Play: what the campaign's rules allow (move and edit their own tokens, roll, ping, draw if allowed...)        |
+| player | Users or guests who joined or were added                | Play: what the campaign's rules allow (move and edit their own tokens, roll, ping, draw if allowed and the campaign has Draw...)        |
 
 - **Entering:** a user enters any campaign they belong to, from any device: signing in lists them all. A GM may enter
   **as a player**: the server then grants only player rights for that session. (The Player view, which only changes

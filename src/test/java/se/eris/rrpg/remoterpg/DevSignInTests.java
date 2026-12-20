@@ -1,12 +1,16 @@
 package se.eris.rrpg.remoterpg;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.web.servlet.function.ServerRequest;
+import org.springframework.web.servlet.function.ServerResponse;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
@@ -17,6 +21,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -222,7 +227,7 @@ class DevSignInTests {
 
     @Test
     void aLinkWithAsOpensThePageSendingThatUsersFormItself_stillWithTheToken() throws Exception {
-        HttpResponse<String> ulla = browser.get("/api/auth/dev?as=user");
+        HttpResponse<String> ulla = opened("/api/auth/dev?as=user", "none");
         assertThat(ulla.statusCode()).isEqualTo(200);
         assertThat(ulla.headers().firstValue("Content-Security-Policy")).as("the script may run").isEmpty();
         assertThat(ulla.body()).contains("Signing in as Ulla...")
@@ -235,7 +240,7 @@ class DevSignInTests {
         assertThat(chosen.find()).as("only one form is sent").isFalse();
         assertThat(status().get("role").isNull()).as("a link alone signs nobody in").isTrue();
 
-        String guest = browser.get("/api/auth/dev?as=guest").body();
+        String guest = opened("/api/auth/dev?as=guest", "same-origin").body();
         assertThat(guest).contains("Signing out...")
                 .contains("<form method=\"post\" action=\"/api/auth/dev/sign-out\" id=\"chosen\">");
 
@@ -243,6 +248,49 @@ class DevSignInTests {
         assertThat(nobody).contains("No development user called &lt;b&gt;").doesNotContain("id=\"chosen\"")
                 .doesNotContain("<script>");
         assertThat(page()).doesNotContain("id=\"chosen\"").doesNotContain("<script>");
+    }
+
+    @Test
+    void aLinkFromAnotherSiteOnlyMarksThatUsersForm_signingNobodyInOrOutByItself() throws Exception {
+        for (String site : new String[] {"cross-site", "same-site", null}) {
+            String ulla = opened("/api/auth/dev?as=user", site).body();
+            assertThat(ulla).as("Sec-Fetch-Site %s", site).contains("Press Ulla below to sign in as Ulla")
+                    .contains("id=\"chosen\"").doesNotContain("<script>");
+            String guest = opened("/api/auth/dev?as=guest", site).body();
+            assertThat(guest).contains("Press Sign out below to sign out").doesNotContain("<script>");
+        }
+    }
+
+    @Test
+    void theMadeUpUsersSignInAnswersThisMachineOnly() throws Exception {
+        assertThat(DevSignInConfiguration.fromThisMachine("127.0.0.1")).isTrue();
+        assertThat(DevSignInConfiguration.fromThisMachine("::1")).isTrue();
+        assertThat(DevSignInConfiguration.fromThisMachine("0:0:0:0:0:0:0:1")).isTrue();
+        assertThat(DevSignInConfiguration.fromThisMachine("192.168.1.20")).isFalse();
+        assertThat(DevSignInConfiguration.fromThisMachine("localhost")).as("never looked up").isFalse();
+        assertThat(DevSignInConfiguration.fromThisMachine(null)).isFalse();
+
+        for (String method : new String[] {"GET", "POST"}) {
+            MockHttpServletRequest fromTheNetwork = new MockHttpServletRequest(method, "/api/auth/dev");
+            fromTheNetwork.setRemoteAddr("192.168.1.20");
+            ServerResponse answer = DevSignInConfiguration.onlyFromThisMachine(
+                    ServerRequest.create(fromTheNetwork, List.of()), request -> ServerResponse.ok().build());
+            assertThat(answer.statusCode().value()).as(method).isEqualTo(404);
+
+            MockHttpServletRequest fromHere = new MockHttpServletRequest(method, "/api/auth/dev");
+            fromHere.setRemoteAddr("127.0.0.1");
+            assertThat(DevSignInConfiguration.onlyFromThisMachine(ServerRequest.create(fromHere, List.of()),
+                    request -> ServerResponse.ok().build()).statusCode().value()).isEqualTo(200);
+        }
+    }
+
+    /** The page as a browser opens it: Sec-Fetch-Site says where from ({@code none}: typed, or opened by a program). */
+    private HttpResponse<String> opened(String path, @Nullable String site) throws Exception {
+        HttpRequest.Builder request = browser.request(path).GET();
+        if (site != null) {
+            request.header("Sec-Fetch-Site", site);
+        }
+        return browser.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> signIn(String persona) throws Exception {

@@ -144,9 +144,16 @@ export class BoardMapFiles {
     return map && mapIsBlank(map) ? map.id : null;
   }
 
-  /** Removes the blank map an import took the place of (now that the new map is shown); whether there was one. */
+  /**
+   * Removes the blank map an import took the place of (now that the new map is shown); whether there was one. It is
+   * looked at again first: a co-GM or a player may have put something on it while the file was uploading.
+   */
   private removeBlank(blank: string | null): boolean {
     if (blank === null || blank === this.store.activeMapId()) {
+      return false;
+    }
+    const map = this.store.board()?.maps.find((m) => m.id === blank);
+    if (!map || !mapIsBlank(map)) {
       return false;
     }
     this.mapCommands.removeMap(blank);

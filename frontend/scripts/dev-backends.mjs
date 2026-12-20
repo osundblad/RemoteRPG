@@ -20,12 +20,33 @@ async function answers(port) {
 export async function otherBackend() {
   if (await answers(8082)) return 'a backend answers on http://localhost:8082';
   if (!windows) {
-    const found = spawnSync('pgrep', ['-f', 'spring-boot:test-run'], { encoding: 'utf8' });
-    if (found.status === 0) {
-      return `spring-boot:test-run is running (process ${found.stdout.trim().split('\n').join(', ')})`;
+    const found = testRuns(spawnSync);
+    if (found.length) {
+      return `spring-boot:test-run is running (process ${found.join(', ')})`;
     }
   }
   return null;
+}
+
+/**
+ * The process ids of the spring-boot:test-run Maven runs (of the user, when given): the processes whose program is
+ * java and whose command line names it, not a shell or a grep that only mentions the words.
+ */
+export function testRuns(run = spawnSync, user = undefined) {
+  const owner = user === undefined ? [] : ['-u', String(user)];
+  const named = run('pgrep', [...owner, '-f', 'spring-boot:test-run'], { encoding: 'utf8' });
+  if (named.status !== 0) return [];
+  const candidates = ids(named.stdout).filter((id) => id !== process.pid);
+  if (!candidates.length) return [];
+  const programs = run('ps', ['-o', 'pid=,comm=', '-p', candidates.join(',')], {
+    encoding: 'utf8',
+  });
+  if (programs.status !== 0) return [];
+  return programs.stdout
+    .split('\n')
+    .map((line) => line.trim().match(/^(\d+)\s+(.+)$/))
+    .filter((match) => match && /(^|\/)java$/.test(match[2]))
+    .map((match) => Number(match[1]));
 }
 
 /** The numbers in a command's output, one a line: the process ids pgrep and lsof print. */
@@ -38,15 +59,12 @@ function ids(output) {
 }
 
 /**
- * The process ids of this user's development backends, for --replace: each spring-boot:test-run (the Maven wrapper and
- * Maven, which stops the backend it started when it stops) and what listens on port 8082. Not on Windows.
+ * The process ids of this user's development backends, for --replace: each spring-boot:test-run (Maven, which stops
+ * the backend it started when it stops; all of them, as they share the reused database container) and what listens on
+ * port 8082. Not on Windows.
  */
 export function backendProcesses(run = spawnSync, user = process.getuid?.()) {
-  const found = new Set();
-  const testRuns = run('pgrep', ['-u', String(user), '-f', 'spring-boot:test-run'], {
-    encoding: 'utf8',
-  });
-  if (testRuns.status === 0) ids(testRuns.stdout).forEach((id) => found.add(id));
+  const found = new Set(testRuns(run, user));
   const listening = run('lsof', ['-t', '-a', '-u', String(user), '-iTCP:8082', '-sTCP:LISTEN'], {
     encoding: 'utf8',
   });

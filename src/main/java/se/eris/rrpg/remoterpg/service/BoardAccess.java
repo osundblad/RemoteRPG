@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import se.eris.rrpg.remoterpg.domain.BoardTool;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
@@ -127,9 +128,20 @@ public class BoardAccess {
         return imageId != null && images.existsByIdAndSessionId(imageId, sessionId);
     }
 
+    /**
+     * Players draw only while the campaign has the Draw tool and its GM lets them: with Draw off the rule is out of the
+     * GM's sight (it stays as it was), so the tool being off is what keeps players from drawing then.
+     */
     void requireMayDraw(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
         mapFor(actor, sessionId, mapId);
-        if (!actor.isGm() && !sessions.findById(sessionId).map(s -> s.getRules().playersDraw()).orElse(false)) {
+        if (actor.isGm()) {
+            return;
+        }
+        CampaignRules rules = sessions.findById(sessionId).map(GameSession::getRules).orElse(null);
+        if (rules == null || !rules.has(BoardTool.DRAW)) {
+            throw Errors.forbidden("Draw is not on in this campaign");
+        }
+        if (!rules.playersDraw()) {
             throw Errors.forbidden("The game master has not allowed players to draw");
         }
     }

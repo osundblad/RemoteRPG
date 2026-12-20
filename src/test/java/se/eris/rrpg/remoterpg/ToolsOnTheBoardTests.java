@@ -23,6 +23,7 @@ import se.eris.rrpg.remoterpg.domain.UserSettings;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SettingsChange;
@@ -32,7 +33,9 @@ import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.web.UserSettingsController;
 
@@ -67,6 +70,10 @@ class ToolsOnTheBoardTests {
     AppUserRepository users;
     @Autowired
     UserIdentityRepository identities;
+    @Autowired
+    BoardSnapshots snapshots;
+    @Autowired
+    DrawingCommands drawingCommands;
 
     private AppUser approvedUser(String name) {
         String tag = UUID.randomUUID().toString().substring(0, 8);
@@ -275,6 +282,26 @@ class ToolsOnTheBoardTests {
 
             assertThat(changed.settings().forPlayers().tools()).containsExactly(BoardTool.HANDOUTS, BoardTool.OBJECTS);
         }
+    }
+
+    @Test
+    void playersDrawOnlyWhileTheCampaignHasDraw_whateverTheHiddenRuleSays() {
+        TestCampaign made = TestCampaign.create(sessions, members, snapshots, "Draw off", "Pip");
+        ParticipantPrincipal player = made.player();
+        Runnable draw = () -> drawingCommands.addStroke(player, made.sessionId(), made.mapId(),
+                Dtos.addStroke("#ff0000", 3, List.of(0.0, 0.0, 40.0, 40.0)));
+        boardSettings.updateSettings(made.gm(), made.sessionId(), SettingsChange.ofTools(Map.of(BoardTool.DRAW, true)));
+        draw.run(); // players may draw (the rule's default) and the campaign has Draw
+
+        boardSettings.updateSettings(made.gm(), made.sessionId(), SettingsChange.ofTools(Map.of(BoardTool.DRAW, false)));
+        assertThat(campaigns.findById(made.sessionId()).orElseThrow().getRules().playersDraw())
+                .as("the rule itself is left as it was").isTrue();
+        assertThatThrownBy(draw::run).satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        drawingCommands.addStroke(made.gm(), made.sessionId(), made.mapId(),
+                Dtos.addStroke("#000000", 3, List.of(0.0, 0.0, 10.0, 10.0))); // the GM is not held back
+
+        boardSettings.updateSettings(made.gm(), made.sessionId(), SettingsChange.ofTools(Map.of(BoardTool.DRAW, true)));
+        draw.run();
     }
 
     @ParameterizedTest

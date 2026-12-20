@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -18,6 +19,7 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.web.servlet.function.HandlerFunction;
 import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.RouterFunctions;
 import org.springframework.web.servlet.function.ServerRequest;
@@ -30,6 +32,7 @@ import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.Users;
 
+import java.net.InetAddress;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.List;
@@ -97,7 +100,32 @@ class DevSignInConfiguration {
                 .GET(PATH, signIn::page)
                 .POST(PATH, signIn::signIn)
                 .POST(PATH + "/sign-out", signIn::signOut)
+                .filter(DevSignInConfiguration::onlyFromThisMachine)
                 .build();
+    }
+
+    /**
+     * The made-up users' sign-in answers this machine only (Angular's development server proxies from it too): the
+     * backend listens on every network interface, and anyone on the same network could otherwise sign in as the made-up
+     * superadmin of the development data. Others get 404, as if the page were not there.
+     */
+    static ServerResponse onlyFromThisMachine(ServerRequest request, HandlerFunction<ServerResponse> next)
+            throws Exception {
+        return fromThisMachine(request.servletRequest().getRemoteAddr())
+                ? next.handle(request)
+                : ServerResponse.notFound().build();
+    }
+
+    /** Whether the address (an IP address as the servlet container gives it, never looked up) is this machine's. */
+    static boolean fromThisMachine(@Nullable String address) {
+        if (address == null) {
+            return false;
+        }
+        try {
+            return InetAddress.ofLiteral(address).isLoopbackAddress();
+        } catch (IllegalArgumentException notAnAddress) {
+            return false;
+        }
     }
 
     /**
@@ -131,8 +159,9 @@ class DevSignInConfiguration {
         /**
          * A form per persona, and one to sign out; each posts with the CSRF token the server checks. With
          * {@code ?as=} a persona's key (or {@code guest}, to sign out), as {@code npm run dev:local -- --sign-in=user}
-         * opens it, the page sends that form itself once it has loaded: still a post with the token, so a link
-         * cannot sign anyone in without the page.
+         * opens it, the page sends that form itself once it has loaded: still a post with the token. Only when the
+         * browser says the page was opened by hand or from this site ({@code Sec-Fetch-Site} {@code none} or
+         * {@code same-origin}): a link on another site gets the page with that form marked, to press.
          */
         ServerResponse page(ServerRequest request) {
             HttpServletRequest servlet = request.servletRequest();
@@ -146,19 +175,28 @@ class DevSignInConfiguration {
             Optional<String> asked = request.param("as");
             Optional<Persona> chosen = asked.flatMap(Persona::of);
             boolean guest = asked.filter(GUEST::equals).isPresent();
+            String site = servlet.getHeader("Sec-Fetch-Site");
+            boolean byHand = "none".equals(site) || "same-origin".equals(site);
             String personas = Arrays.stream(Persona.values())
                     .map(p -> ("<form method=\"post\" action=\"%s\"%s>%s<input type=\"hidden\" name=\"as\""
                             + " value=\"%s\"><button type=\"submit\">%s</button> %s, %s</form>")
                             .formatted(PATH, chosen.filter(p::equals).isPresent() ? CHOSEN : "", hidden, p.key(),
                                     p.firstName, p.description, p.email()))
                     .collect(Collectors.joining("\n"));
-            String going = chosen.map(p -> "<p><strong>Signing in as " + p.firstName + "...</strong></p>")
-                    .or(() -> guest ? Optional.of("<p><strong>Signing out...</strong></p>") : Optional.empty())
+            String going = chosen.map(p -> byHand
+                            ? "<p><strong>Signing in as " + p.firstName + "...</strong></p>"
+                            : "<p><strong>Press " + p.firstName + " below to sign in as " + p.firstName
+                            + "</strong>: a link from elsewhere signs nobody in by itself.</p>")
+                    .or(() -> guest
+                            ? Optional.of(byHand ? "<p><strong>Signing out...</strong></p>"
+                            : "<p><strong>Press Sign out below to sign out</strong>: a link from elsewhere signs"
+                            + " nobody out by itself.</p>")
+                            : Optional.empty())
                     .or(() -> asked.map(key -> "<p><strong>No development user called "
                             + htmlEscape(key) + "</strong>: pick one below.</p>"))
                     .orElse("");
             // Sends the chosen form; this page's own filter chain sets no content security policy.
-            String send = chosen.isPresent() || guest
+            String send = (chosen.isPresent() || guest) && byHand
                     ? "<script>document.getElementById('chosen').submit()</script>"
                     : "";
             String html = """

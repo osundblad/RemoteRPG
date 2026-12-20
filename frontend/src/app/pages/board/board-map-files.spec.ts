@@ -116,6 +116,23 @@ describe('BoardMapFiles', () => {
       }
     });
 
+    it('keeps it when something was put on it while the file was uploading', async () => {
+      const made = over(blank('m1'));
+      made.importMap.mockImplementationOnce(async () => {
+        // A player's PC lands on the blank map during the upload; then the new map opens.
+        made.maps.set([blank('m1', { tokens: [{ id: 't' }] as never })]);
+        made.shownMap.set('new');
+        return 'new';
+      });
+      expect(await made.mapFiles.importMap(new File(['x'], 'Cellar.rrpgmap.zip'), true)).toBe(true);
+      expect(made.removeMap).not.toHaveBeenCalled();
+      expect(
+        TestBed.inject(NoticeService)
+          .notices()
+          .map((n) => n.text),
+      ).not.toContain(REPLACED_BLANK);
+    });
+
     it('keeps it when the import fails, and when the map is added from the + menu', async () => {
       const failed = over(blank('m1'));
       failed.importMap.mockRejectedValueOnce(new Error('The file is not a map file'));

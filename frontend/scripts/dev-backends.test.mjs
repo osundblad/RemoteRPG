@@ -9,6 +9,7 @@ import {
   openCommand,
   signInUrl,
   stopProcesses,
+  testRuns,
 } from './dev-backends.mjs';
 
 /** A spawnSync that answers pgrep and lsof as given, and records what it was asked. */
@@ -42,13 +43,27 @@ function processes(stopsAfter) {
 
 test("the backends are this user's test-runs and what listens on port 8082, each once", () => {
   const asked = [];
-  const found = backendProcesses(commands({ pgrep: '101\n102\n', lsof: '102\n103\n' }, asked), 501);
+  const found = backendProcesses(
+    commands(
+      { pgrep: '101\n102\n', ps: '  101 /usr/bin/java\n  102 java\n', lsof: '102\n103\n' },
+      asked,
+    ),
+    501,
+  );
 
   assert.deepEqual(found, [101, 102, 103]);
   assert.deepEqual(asked, [
     ['pgrep', '-u', '501', '-f', 'spring-boot:test-run'],
+    ['ps', '-o', 'pid=,comm=', '-p', '101,102'],
     ['lsof', '-t', '-a', '-u', '501', '-iTCP:8082', '-sTCP:LISTEN'],
   ]);
+});
+
+test('a shell or a grep that only mentions spring-boot:test-run is no backend', () => {
+  const ps =
+    '  201 /bin/zsh\n  202 grep\n  203 /Library/Java/jdk-25/Contents/Home/bin/java\n  204 javac\n';
+  assert.deepEqual(backendProcesses(commands({ pgrep: '201\n202\n203\n204\n', ps }), 501), [203]);
+  assert.deepEqual(testRuns(commands({ pgrep: '201\n202\n', ps: '  201 zsh\n  202 grep\n' })), []);
 });
 
 test('no backend running is none to stop', () => {
@@ -56,7 +71,10 @@ test('no backend running is none to stop', () => {
 });
 
 test('this script is never one of them', () => {
-  assert.deepEqual(backendProcesses(commands({ pgrep: `${process.pid}\n7\n` }), 501), [7]);
+  assert.deepEqual(
+    backendProcesses(commands({ pgrep: `${process.pid}\n7\n`, ps: '7 java\n' }), 501),
+    [7],
+  );
 });
 
 test('the backends are asked to stop as Ctrl+C would, and waited for', async () => {
