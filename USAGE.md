@@ -41,8 +41,8 @@ New here? Pick your path. Each step links to the part of the reference below tha
 
 2. **Put a map on the board.** Under **Background** in the **Map** section (the card's **Open the Map section** takes
    you there), **Upload...** takes a picture, or a DD2VTT or RemoteRPG map file to get its walls and doors too;
-   **Library...** opens the [image library](#image-library) and **Generate...** the
-   [background generator](#background-generator). ([Maps](#maps))
+   **Library...** opens the [image library](#image-library), whose **Samples** has a map to start with, and
+   **Generate...** the [background generator](#background-generator). ([Maps](#maps))
 
    ![The Getting started card in the corner of an empty board: put a map on the board, add the PCs, invite the players, give each PC to its player](help/getting-started.jpg "slim")
 
@@ -2856,6 +2856,14 @@ several workers at once, where the browser has them), and remembers what was mad
 
 The **Image library** page (linked from the home page, the object generator and the Objects panel) holds ready-made
 pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an account or in a campaign, can browse it.
+
+- **Samples:** above the library's own pictures, **Samples** holds pictures that come with RemoteRPG, so there is
+  something to start with on any server: a map (River crossing) and tokens for heroes, goblins and a forest spirit.
+  Where a picture is chosen for a campaign, it shows only those for that use (the map for a background, the tokens for
+  a token). The name search finds them too; they carry no labels, so they are hidden while labels are chosen. Click
+  **Samples** to fold them away; the library remembers it in this browser. A sample used in a campaign is copied
+  there once, in the folder "Samples", as a library picture is, and players can use the token samples for their own
+  tokens.
 
 - **Finding pictures:** type part of a name, and choose labels to filter by: a picture must carry every chosen label
   (e.g. "lion" and "statue"). The labels not chosen are listed A to Z with how many pictures carry them: the 30 most

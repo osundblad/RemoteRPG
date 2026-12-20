@@ -88,6 +88,20 @@ export interface LibraryImage {
   createdAt: string;
 }
 
+/**
+ * A sample picture that comes with the app (a map, tokens), shown next to the image library so that a new game master
+ * has pictures on any server; known by its key, as "dwarf-fighter".
+ */
+export interface SamplePicture {
+  key: string;
+  name: string;
+  /** What it is for: a token or a map's background. */
+  type: ImageType;
+  contentType: string;
+  width: number;
+  height: number;
+}
+
 /** A label of the image library, with how many images carry it. */
 export interface LibraryLabel {
   id: string;

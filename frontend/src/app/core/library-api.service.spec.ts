@@ -31,4 +31,17 @@ describe('LibraryApiService', () => {
     expect(body.get('file')).toBe(file);
     expect(body.getAll('label')).toEqual(['l1', 'l2']);
   });
+
+  it('lists the sample pictures, serves one, and copies one into a campaign', () => {
+    const { api, http } = setup();
+
+    api.samplePictures().subscribe();
+    api.useSamplePicture('s1', 'dwarf-fighter', 'TOKEN').subscribe();
+
+    http.expectOne('/api/library/samples');
+    const copy = http.expectOne('/api/sessions/s1/images/from-sample');
+    expect(copy.request.method).toBe('POST');
+    expect(copy.request.body).toEqual({ key: 'dwarf-fighter', type: 'TOKEN' });
+    expect(api.samplePictureUrl('river-crossing')).toBe('/api/library/samples/river-crossing');
+  });
 });

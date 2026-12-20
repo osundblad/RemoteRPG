@@ -43,4 +43,43 @@ describe('LibraryPicker', () => {
     expect(cancelled).toHaveBeenCalled();
     expect(el.querySelector('input[name="libraryUpload"]')).toBeNull();
   });
+
+  it('offers no sample pictures unless asked for, and reports the sample chosen', async () => {
+    const wizard = {
+      key: 'wizard',
+      name: 'Wizard',
+      type: 'TOKEN' as const,
+      contentType: 'image/webp',
+      width: 4,
+      height: 4,
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        ...provideApi({
+          libraryLabels: () => of([]),
+          libraryImages: () => of({ images: [], more: false }),
+          libraryImageUrl: (id: string) => `/lib/${id}`,
+          samplePictures: () => of([wizard]),
+          samplePictureUrl: (key: string) => `/samples/${key}`,
+        }),
+      ],
+    });
+    const fixture = TestBed.createComponent(LibraryPicker);
+    const pickedSample = vi.fn();
+    fixture.componentInstance.pickedSample.subscribe(pickedSample);
+    const settle = async () => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    await settle();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('app-sample-pictures')).toBeNull();
+
+    fixture.componentRef.setInput('samples', 'TOKEN');
+    await settle();
+    (el.querySelector('button[aria-label="Choose Wizard"]') as HTMLButtonElement).click();
+
+    expect(pickedSample).toHaveBeenCalledWith(wizard);
+  });
 });

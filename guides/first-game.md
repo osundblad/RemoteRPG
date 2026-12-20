@@ -5,15 +5,18 @@ A map and a token for everyone in the scene: that is all a game needs.
 ## Steps
 
 1. **Put a map on the board.** In the **Getting started** card, press **Open the Map section**. Under
-   **Background**, **Upload...** takes a picture you have (or a DD2VTT map file, with its walls), **Library...**
-   picks one from the image library and **Generate...** makes one with the background generator.
-2. **Add a PC for each player.** Press **+ PC** in **PCs/NPCs**, type a name and pick the player under
+   **Background**, press **Library...** and pick **River crossing** under **Samples**, a map that comes with
+   RemoteRPG. Later, **Upload...** takes a picture of your own (or a DD2VTT map file, with its walls) and
+   **Generate...** makes one with the background generator.
+2. **Add a PC for each player.** Press **+ PC** in **PCs/NPCs** and type a name. Under **Image**, press
+   **Library...** and pick a hero from **Samples**, such as the dwarf fighter. Then pick the player under
    **Controlled by**, so they can move it themselves.
 
    ![The form for a new PC, with a player picked under Controlled by](help/pc-controlled-by.jpg "slim")
 
-3. **Add the NPCs.** Press **+ NPC** for everyone else in the scene. New NPCs start hidden from the players: press
-   an NPC's eye to reveal it when they should see it.
+3. **Add the NPCs.** Press **+ NPC** for everyone else in the scene, with a picture from **Samples** if you like (the
+   goblins are there). New NPCs start hidden from the players: press an NPC's eye to reveal it when they should see
+   it.
 4. **Move them.** Drag a token on the map to move it. Players move their own PCs; you move all of them.
 5. **Roll dice.** In **Dice**, at the bottom of the right panel, type `d20` and press **Roll**, or click a die.
    Everybody sees the roll.

@@ -16,18 +16,21 @@ import org.springframework.web.multipart.MultipartFile;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.FromLibraryRequest;
+import se.eris.rrpg.remoterpg.dto.FromSampleRequest;
 import se.eris.rrpg.remoterpg.dto.ImageUploaded;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.FloorCommands;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.LibraryService;
+import se.eris.rrpg.remoterpg.service.SamplePictures;
 import se.eris.rrpg.remoterpg.service.Thumbnails;
 
 import java.util.List;
 import java.util.UUID;
 
 /**
- * A campaign's pictures: uploading them, floor textures, copies from the library, and serving them (or a small copy).
+ * A campaign's pictures: uploading them, floor textures, copies from the library and of the sample pictures, and
+ * serving them (or a small copy).
  */
 @RestController
 @RequestMapping("/api")
@@ -37,13 +40,15 @@ public class CampaignImageController {
     private final Thumbnails thumbnails;
     private final LibraryService library;
     private final FloorCommands floorCommands;
+    private final SamplePictures samples;
 
     public CampaignImageController(ImageService images, Thumbnails thumbnails, LibraryService library,
-                                   FloorCommands floorCommands) {
+                                   FloorCommands floorCommands, SamplePictures samples) {
         this.images = images;
         this.thumbnails = thumbnails;
         this.library = library;
         this.floorCommands = floorCommands;
+        this.samples = samples;
     }
 
     @PostMapping(value = "/sessions/{sessionId}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -83,6 +88,16 @@ public class CampaignImageController {
     public @NonNull ImageUploaded fromLibrary(@PathVariable UUID sessionId, @Valid @RequestBody FromLibraryRequest body,
                                               ParticipantPrincipal actor) {
         return new ImageUploaded(library.copyToCampaign(actor, sessionId, body.libraryImageId(), body.type()));
+    }
+
+    /**
+     * Uses a sample picture that comes with the app in the campaign, for an object, a token or a background: the
+     * campaign's copy of it, made the first time. A player may only use one for a token.
+     */
+    @PostMapping("/sessions/{sessionId}/images/from-sample")
+    public @NonNull ImageUploaded fromSample(@PathVariable UUID sessionId, @Valid @RequestBody FromSampleRequest body,
+                                             ParticipantPrincipal actor) {
+        return new ImageUploaded(samples.copyToCampaign(actor, sessionId, body.key(), body.type()));
     }
 
     /** The campaign's images of one type, for a game master reusing an existing background or token picture. */

@@ -1,7 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ImageType, LibraryImage, LibraryLabel, LibraryPage } from './models';
+import { ImageType, LibraryImage, LibraryLabel, LibraryPage, SamplePicture } from './models';
 import { sizeQuery } from './api-urls';
 
 /** REST API of the image library shared by every campaign: its pictures and labels, and a campaign's copies of them. */
@@ -29,6 +29,16 @@ export class LibraryApiService {
   /** A library image's bytes, or with {@code size} a small copy for lists. */
   libraryImageUrl(imageId: string, size?: number): string {
     return `/api/library/images/${imageId}${sizeQuery(size)}`;
+  }
+
+  /** The sample pictures that come with the app, by name. */
+  samplePictures(): Observable<SamplePicture[]> {
+    return this.http.get<SamplePicture[]>('/api/library/samples');
+  }
+
+  /** A sample picture's bytes. */
+  samplePictureUrl(key: string): string {
+    return `/api/library/samples/${encodeURIComponent(key)}`;
   }
 
   libraryLabels(): Observable<LibraryLabel[]> {
@@ -86,6 +96,18 @@ export class LibraryApiService {
   ): Observable<{ imageId: string }> {
     return this.http.post<{ imageId: string }>(`/api/sessions/${sessionId}/images/from-library`, {
       libraryImageId,
+      type,
+    });
+  }
+
+  /** The campaign's copy of a sample picture for this use, made the first time: the image id to use. */
+  useSamplePicture(
+    sessionId: string,
+    key: string,
+    type: ImageType,
+  ): Observable<{ imageId: string }> {
+    return this.http.post<{ imageId: string }>(`/api/sessions/${sessionId}/images/from-sample`, {
+      key,
       type,
     });
   }

@@ -14,13 +14,14 @@ import {
 } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { LibraryApiService } from '../core/library-api.service';
-import { LibraryImage, LibraryLabel } from '../core/models';
+import { ImageType, LibraryImage, LibraryLabel, SamplePicture } from '../core/models';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { Icon } from '../ui/icon';
 import { LabelManager } from './label-manager';
 import { LabelPicker } from './label-picker';
 import { valueOf } from '../ui/dom-events';
 import { RetryingPicture } from '../ui/retrying-picture';
+import { SamplePictures } from './sample-pictures';
 
 /** A list read out: "a", "a and b", "a, b and c". */
 function listed(words: readonly string[]): string {
@@ -43,6 +44,9 @@ export function noMatch(name: string, labels: readonly string[]): string {
   return name ? `No pictures match “${name}”.` : `No pictures have ${withLabels}.`;
 }
 
+/** Which sample pictures a library browser shows: all of them, those for one use, or none. */
+export type SampleChoice = ImageType | 'all' | 'none';
+
 /** How long typing in the name search waits before searching, in milliseconds. */
 const SEARCH_DELAY = 250;
 
@@ -51,11 +55,20 @@ const SEARCH_DELAY = 250;
  * pictures, newest first, more on request. Labels are chosen with a {@link LabelPicker}. With {@code pick}, clicking a
  * picture chooses it; with {@code canEdit} (an admin) pictures can be uploaded (with the chosen labels), labels created
  * (with the pickers' +), renamed and deleted, and clicking a picture selects it for the one set of tools that renames,
- * labels and deletes it.
+ * labels and deletes it. Above the library's own pictures are the sample pictures that come with the app (all, those
+ * for one use, or none: {@code samples}), while no label is chosen, filtered by the name too.
  */
 @Component({
   selector: 'app-library-browser',
-  imports: [FileButton, ConfirmDialog, Icon, LabelManager, LabelPicker, RetryingPicture],
+  imports: [
+    FileButton,
+    ConfirmDialog,
+    Icon,
+    LabelManager,
+    LabelPicker,
+    RetryingPicture,
+    SamplePictures,
+  ],
   template: `
     <div class="filters">
       <input
@@ -159,6 +172,14 @@ const SEARCH_DELAY = 250;
       <p class="problem" role="alert">{{ message }}</p>
     }
 
+    @if (shownSamples().length) {
+      <app-sample-pictures
+        [samples]="shownSamples()"
+        [pick]="pick()"
+        (picked)="pickedSample.emit($event)"
+      />
+    }
+
     <ul class="plain-list grid">
       @for (image of images(); track image.id) {
         <li class="card" [class.selected]="image.id === selectedId()">
@@ -222,15 +243,24 @@ const SEARCH_DELAY = 250;
             </li>
           } @else if (editing()) {
             <li class="empty">
-              The library has no pictures yet. <strong>Upload pictures</strong> above to start it;
-              the labels you choose first are given to them.
+              The library has no pictures {{ samplesShown() ? 'of its own ' : '' }}yet.
+              <strong>Upload pictures</strong> above to start it; the labels you choose first are
+              given to them.
+            </li>
+          } @else if (pick() && samplesShown()) {
+            <li class="empty">
+              The library has no other pictures yet. Choose a sample above, or close this and upload
+              a picture of your own.
             </li>
           } @else if (pick()) {
             <li class="empty">
               The library has no pictures yet. Close this and upload a picture of your own instead.
             </li>
           } @else {
-            <li class="empty">The library has no pictures yet: an admin adds them.</li>
+            <li class="empty">
+              The library has no {{ samplesShown() ? 'other ' : '' }}pictures yet: an admin adds
+              them.
+            </li>
           }
         }
       }
@@ -390,11 +420,36 @@ export class LibraryBrowser {
   readonly canEdit = input(false);
   /** A picture chosen, when picking. */
   readonly picked = output<LibraryImage>();
+  /** Which sample pictures to show: all of them, those for one use, or none. */
+  readonly samples = input<SampleChoice>('all');
+  /** A sample picture chosen, when picking. */
+  readonly pickedSample = output<SamplePicture>();
 
   protected readonly name = signal('');
   protected readonly chosen = signal<ReadonlySet<string>>(new Set());
   protected readonly labels = signal<LibraryLabel[]>([]);
   protected readonly images = signal<LibraryImage[]>([]);
+  /** The sample pictures that come with the app, all of them. */
+  private readonly allSamples = signal<readonly SamplePicture[]>([]);
+  /** The samples for the use asked for, whatever the search. */
+  private readonly samplesForUse = computed(() => {
+    const choice = this.samples();
+    return choice === 'none'
+      ? []
+      : this.allSamples().filter((s) => choice === 'all' || s.type === choice);
+  });
+  /**
+   * The samples shown: those for the use asked for, whose name holds what is typed, while no label is chosen (the
+   * samples carry none).
+   */
+  protected readonly shownSamples = computed(() => {
+    const name = this.name().trim().toLowerCase();
+    return this.chosen().size
+      ? []
+      : this.samplesForUse().filter((s) => s.name.toLowerCase().includes(name));
+  });
+  /** Whether there are samples for this use at all, whatever the search: the library is not all there is. */
+  protected readonly samplesShown = computed(() => this.samplesForUse().length > 0);
   protected readonly more = signal(false);
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -457,6 +512,7 @@ export class LibraryBrowser {
 
   constructor() {
     void this.loadLabels();
+    void this.loadSamples();
     // Search again whenever the labels chosen change; typing searches after a pause (see typed). Only the labels are
     // read here: the search reads the name too, which would otherwise search at every key typed.
     effect(() => {
@@ -545,6 +601,15 @@ export class LibraryBrowser {
       if (search === this.searches) {
         this.loading.set(false);
       }
+    }
+  }
+
+  /** The sample pictures; without them the library is shown as it is, so a failure says nothing. */
+  private async loadSamples(): Promise<void> {
+    try {
+      this.allSamples.set(await firstValueFrom(this.libraryApi.samplePictures()));
+    } catch {
+      this.allSamples.set([]);
     }
   }
 
