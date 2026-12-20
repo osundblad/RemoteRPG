@@ -255,9 +255,12 @@ lets them.
   requires `success`, so GitHub merges nothing without it, and a commit pushed after the review has no status until
   it is reviewed too.
 - A critical or high finding that turns up after the status is set (a later review, a report) goes into a draft
-  security advisory. The status of a merged commit, or of any commit `main` holds (`git merge-base --is-ancestor X
-  origin/main` succeeds), is never changed: that would point at deployed code with a hole still open, which is fixed
-  as one already deployed (below). A pull request not merged yet, open or closed, is held back by an advisory
+  security advisory. The status of a merged commit, or of any commit `main` holds, is never changed: that would point
+  at deployed code with a hole still open, which is fixed as one already deployed (below). A commit counts so when
+  `git merge-base --is-ancestor X origin/main` succeeds, or when `gh api repos/osundblad/RemoteRPG/commits/X/pulls
+  --jq '.[] | select(.merged_at != null) | .number'` prints a number, as it does for the commits of a pull request
+  merged by squash, which `main` does not hold; when that call fails, the status is left as it is too (the advisory
+  still holds the pull request back). A pull request not merged yet, open or closed, is held back by an advisory
   (below); and when the hole lies in what the change adds, the status is withdrawn too: set back to `pending`
   'Security review under way' on the pull request's head and on every other commit of it whose status is the
   owner's `success`, those it has and those a force-push took out of it (all listed below). That is public: it
