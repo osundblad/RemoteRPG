@@ -6,8 +6,3 @@ rrpg:
     flush-delay: 5s
   # Development needs no sign-in (application.yaml leaves the gate off), so you can run a game straight away; the
   # dev-sign-in profile of the test sources turns it on with made-up users (see README).
-server:
-  # The browser sends every cookie of localhost, whatever other project on whatever port set it: more than Tomcat's
-  # 8 KB of request headers made every request of the API fail (400) while the page itself loaded. Angular's
-  # development server takes as much when started by npm run dev:local (DEV_MAX_HEADER_BYTES in dev-backends.mjs).
-  max-http-request-header-size: 64KB
