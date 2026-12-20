@@ -6,11 +6,10 @@ import {
   backendProcesses,
   browserUrl,
   devLocalOptions,
-  openCommand,
+  openBrowser,
   otherBackend,
   stopProcesses,
   notUpText,
-  withoutKey,
 } from './dev-backends.mjs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -140,9 +139,7 @@ async function openWhenUp(url) {
         signal: AbortSignal.timeout(1500),
       });
       if (answer.ok) {
-        const [command, args] = openCommand(process.platform, url);
-        console.log(`Opening ${withoutKey(url)}`);
-        spawn(command, args, { stdio: 'ignore', detached: true }).unref();
+        openBrowser(url);
         return;
       }
     } catch {

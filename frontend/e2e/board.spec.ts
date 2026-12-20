@@ -66,10 +66,6 @@ async function pcMoves(gm: Page, moves: 'No PCs' | 'Own PCs' | 'All PCs') {
 }
 
 /**
- * Shows a section of the tools on the left or the side panel on the right, unless it is shown already. "People" is
- * the box the People button in the header opens; it is closed again before any other section is shown.
- */
-/**
  * The person's entry in the People box: only there, as the Getting started card names players without a PC in a list
  * item of its own.
  */
@@ -80,6 +76,10 @@ function personListed(page: Page, name: string) {
     .filter({ hasText: name });
 }
 
+/**
+ * Shows a section of the tools on the left or the side panel on the right, unless it is shown already. "People" is
+ * the box the People button in the header opens; it is closed again before any other section is shown.
+ */
 async function show(page: Page, section: string) {
   const people = page.getByRole('button', { name: 'People', exact: true });
   const peopleOpen = (await people.getAttribute('aria-expanded')) === 'true';

@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 
 const windows = process.platform === 'win32';
 
@@ -208,12 +208,33 @@ export function withoutKey(url) {
   return url.replace(/&key=[^&]*/, '');
 }
 
+/**
+ * Opens the URL in the default browser, saying so without the run's key. A browser opener that cannot be run (no
+ * xdg-open, say) is told by its error code alone: Node's own report of the error would name its arguments, the key too.
+ */
+export function openBrowser(url, platform = process.platform, run = spawn, log = console) {
+  const [command, args] = openCommand(platform, url);
+  log.log(`Opening ${withoutKey(url)}`);
+  const child = run(command, args, { stdio: 'ignore', detached: true });
+  child.on('error', (error) =>
+    log.error(
+      `Could not open the browser (${command}: ${error.code ?? 'failed'}): ${openYourself(url)}`,
+    ),
+  );
+  child.unref();
+}
+
 /** What dev:local says when the servers did not answer in time: where to go, without the run's key. */
 export function notUpText(url) {
+  return `Not up after five minutes: ${openYourself(url)}`;
+}
+
+/** Where to go by hand, without the run's key: then the user's button is pressed by hand too. */
+function openYourself(url) {
   const shown = withoutKey(url);
   return shown === url
-    ? `Not up after five minutes: open ${url} yourself.`
-    : `Not up after five minutes: open ${shown} yourself and press the user's button.`;
+    ? `open ${url} yourself.`
+    : `open ${shown} yourself and press the user's button.`;
 }
 
 /** Maven's arguments for the development backend on port 8082, with the made-up users' sign-in when asked for. */

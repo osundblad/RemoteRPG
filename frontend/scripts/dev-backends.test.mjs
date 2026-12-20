@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 // The dev scripts' own tests, with Node's test runner (they are no part of the app): npm run test:scripts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,6 +15,7 @@ import {
   testRuns,
   withoutKey,
   notUpText,
+  openBrowser,
 } from './dev-backends.mjs';
 
 /** A spawnSync that answers pgrep and lsof as given, and records what it was asked. */
@@ -210,6 +212,34 @@ test('the browser opens on the sign-in page that sends the chosen form, on every
     notUpText('http://localhost:4200/api/auth/dev'),
     'Not up after five minutes: open http://localhost:4200/api/auth/dev yourself.',
   );
+});
+
+test('a browser opener that cannot be run is reported without the key', () => {
+  const keyed = signInUrl('user', 'k3y');
+  const logged = [];
+  const log = { log: (text) => logged.push(text), error: (text) => logged.push(text) };
+  let failed;
+  const started = [];
+  const run = (command, args, options) => {
+    started.push([command, args, options]);
+    const child = new EventEmitter();
+    child.unref = () => {};
+    failed = () =>
+      child.emit(
+        'error',
+        Object.assign(new Error(`spawn ${command} ENOENT`), { code: 'ENOENT', spawnargs: args }),
+      );
+    return child;
+  };
+  openBrowser(keyed, 'linux', run, log);
+  failed();
+
+  assert.deepEqual(started, [['xdg-open', [keyed], { stdio: 'ignore', detached: true }]]);
+  assert.deepEqual(logged, [
+    'Opening http://localhost:4200/api/auth/dev?as=user',
+    "Could not open the browser (xdg-open: ENOENT): open http://localhost:4200/api/auth/dev?as=user yourself and press the user's button.",
+  ]);
+  assert.ok(logged.every((text) => !text.includes('k3y')));
 });
 
 test("the backend learns the run's key only with the made-up users", () => {
