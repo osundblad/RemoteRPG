@@ -210,17 +210,23 @@ Caddy starts once the app answers (its healthcheck), so `docker compose ps` show
 
 #### Updating
 
-To deploy a new version, run `./deploy.sh` (it takes the env file as an argument, `.env.prod` by default) rather
-than `up -d --build` by hand. It builds only a clean `main` that matches `origin/main`, records the commit in the image
-(see it with `docker inspect --format '{{index .Config.Labels "revision"}}' remoterpg-app`), and tags the
-commit `deployed-<UTC time>` on GitHub, so what runs is always a commit anyone can look up.
+To deploy a new version, run `./deploy-production.sh HOST DIR` on your own machine, in a clean checkout of `main` as
+GitHub has it (it refuses any other; `--force` is passed on), rather than `up -d --build` on the server by hand. It
+pulls `main` in the server's checkout and runs `./deploy.sh` there over SSH, which builds only a clean `main` that
+matches `origin/main` and records the commit in the image (see it with `docker inspect --format '{{index .Config.Labels
+"revision"}}' remoterpg-app`; `deploy.sh` takes the env file as an argument, `.env.prod` by default). Then it tags the
+commit `deployed-<UTC time>` on GitHub, a record anyone can look up of which commit was deployed. The tag is pushed from
+your machine, on `main` as GitHub gave it before the deploy, and only when `main` has not moved meanwhile: the server's
+deploy key is read-only, so that whoever takes the server over cannot write to the repository, and nothing the server
+prints is run or tagged (it is shown as plain text in rows of at most 32 characters, each marked `server: `, and the SSH
+session forwards nothing and signs in with a key only; a ruleset lets only `deployed-*` tags in).
 
 A deploy restarts the server, which cuts off everybody who has a board open for some seconds and loses what it keeps
 only in memory (Undo, dice logs). So `deploy.sh` first asks the running server who is connected, and again after the
 build, just before the restart; while anybody is, it stops and says how many, in how many campaigns. Deploy when the
-game is over, or run `./deploy.sh --force` to deploy anyway. `./connected.sh` asks the same on its own. The server
-answers on a management port that listens only inside its container (`docker-compose.yaml`), never through Caddy; a
-server that cannot be asked (not running) does not stop a deploy.
+game is over, or run `./deploy-production.sh HOST DIR --force` to deploy anyway. `./connected.sh` asks the same on its
+own. The server answers on a management port that listens only inside its container (`docker-compose.yaml`), never
+through Caddy; a server that cannot be asked (not running) does not stop a deploy.
 
 The images (Postgres, Caddy, and the ones the app is built on) are pinned to a digest in `docker-compose.yaml` and
 the `Dockerfile`, so a deploy never brings a new Postgres or Caddy unasked. To update one, look up the new digest
