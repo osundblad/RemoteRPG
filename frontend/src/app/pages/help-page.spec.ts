@@ -252,14 +252,15 @@ describe('the user guide', () => {
     expect(parts.some((e) => e.querySelector('a[href^="#/help#"]'))).toBe(true);
   });
 
-  it("takes a game master through five steps, as the board's Getting started card does, each with its details", () => {
+  it("takes a game master through six steps, as the board's Getting started card does, each with its details", () => {
     const parts = section('im-a-game-master');
     const steps = [...parts.find((e) => e.tagName === 'OL')!.querySelectorAll(':scope > li')];
     expect(steps.map((step) => step.querySelector('strong')?.textContent)).toEqual([
       'Create a game.',
       'Put a map on the board.',
+      'Add the PCs.',
       'Invite the players.',
-      'Add their PCs.',
+      'Give each PC to its player.',
       'Play.',
     ]);
     for (const step of steps) {
@@ -314,6 +315,7 @@ describe('the user guide', () => {
     expect(shown('im-a-game-master')).toEqual([
       'gm-tools',
       'getting-started beside',
+      '-',
       'invite beside',
       'pc-controlled-by beside',
       '-',

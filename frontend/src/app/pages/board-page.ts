@@ -451,12 +451,15 @@ interface SheetSource {
         />
         @if (showGettingStarted()) {
           <app-getting-started
-            [joinCode]="store.board()?.joinCode ?? null"
             [mapReady]="activeMapReady()"
             [invited]="playersJoined()"
             [hasPcs]="campaignHasPcs()"
+            [waitingForPc]="playersWithoutPc()"
+            [peopleOpen]="header()?.peopleShown() ?? false"
             (mapSection)="sidePanel()?.showBackground()"
             (addPc)="sidePanel()?.newPc()"
+            (people)="header()?.togglePeopleFromCard()"
+            (pcsSection)="sidePanel()?.showSection('Tokens')"
             (closed)="gettingStartedClosed.set(true)"
             (dismissed)="dismissGettingStarted()"
           />
@@ -757,6 +760,7 @@ export class BoardPage implements BoardView {
   /** Save to library (GM): its dialog and its notice. */
   protected readonly creatureSaving = inject(CreatureSaving);
   protected readonly sidePanel = viewChild(SidePanel);
+  protected readonly header = viewChild(BoardHeader);
 
   protected readonly selection = inject(BoardSelection);
   protected readonly undo = inject(BoardUndo);
@@ -847,6 +851,18 @@ export class BoardPage implements BoardView {
   protected readonly campaignHasPcs = computed(() =>
     (this.store.board()?.maps ?? []).some((m) => m.tokens.some((t) => t.type === 'PC')),
   );
+  /** The names of the players who have joined and control no PC on any map, as Controlled by lists the players. */
+  protected readonly playersWithoutPc = computed(() => {
+    const board = this.store.board();
+    const owners = new Set(
+      (board?.maps ?? []).flatMap((m) =>
+        m.tokens.filter((t) => t.type === 'PC').map((t) => t.ownerParticipantId),
+      ),
+    );
+    return (board?.participants ?? [])
+      .filter((p) => p.role === 'PLAYER' && !owners.has(p.id))
+      .map((p) => p.displayName);
+  });
 
   protected dismissGettingStarted(): void {
     dismissGettingStarted();

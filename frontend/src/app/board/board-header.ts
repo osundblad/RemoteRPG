@@ -112,7 +112,13 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
         aria-haspopup="dialog"
         [attr.aria-expanded]="peopleOpen()"
         [title]="peopleTitle()"
-        (click)="menuOpen.set(false); cardOpen.set(false); peopleOpen.set(!peopleOpen())"
+        [class.pointed]="pointed() && peopleOpen()"
+        (click)="
+          menuOpen.set(false);
+          cardOpen.set(false);
+          pointed.set(false);
+          peopleOpen.set(!peopleOpen())
+        "
       >
         <app-icon name="people" [size]="14" />
         <span class="word">People</span>
@@ -649,6 +655,17 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
     .people {
       position: relative;
     }
+    /* Opened from the getting-started card: the button that opens the box, marked while it is open. */
+    .people > button.pointed {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      animation: pointed 0.5s ease-in-out 4 alternate;
+    }
+    @keyframes pointed {
+      to {
+        outline-offset: 5px;
+      }
+    }
     .people .count {
       color: var(--muted);
       font-variant-numeric: tabular-nums;
@@ -780,6 +797,10 @@ export class BoardHeader {
   protected readonly inviteLink = inviteLink;
   /** Whether the People box is open; Escape or a click elsewhere closes it, unless a dialog is open over it. */
   protected readonly peopleOpen = signal(false);
+  /** Whether the People box is open, for the getting-started card's Open People button. */
+  readonly peopleShown = this.peopleOpen.asReadonly();
+  /** Whether the box was opened from elsewhere (the getting-started card): the People button is marked meanwhile. */
+  protected readonly pointed = signal(false);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   constructor() {
@@ -801,6 +822,17 @@ export class BoardHeader {
         document.removeEventListener('click', onClick);
       });
     });
+  }
+
+  /**
+   * Opens the People box from elsewhere (the getting-started card), marking the People button so it shows where the
+   * box lives, or closes it when it is open.
+   */
+  togglePeopleFromCard(): void {
+    this.menuOpen.set(false);
+    this.cardOpen.set(false);
+    this.pointed.set(!this.peopleOpen());
+    this.peopleOpen.set(!this.peopleOpen());
   }
 
   /** A dialog over the box (New code, or one the people list opened) takes Escape and clicks first. */

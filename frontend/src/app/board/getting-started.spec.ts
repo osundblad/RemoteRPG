@@ -50,20 +50,17 @@ describe('GettingStarted', () => {
 
   function setup(
     inputs: {
-      joinCode?: string | null;
       mapReady?: boolean;
       invited?: boolean;
       hasPcs?: boolean;
+      waitingForPc?: string[];
     } = {},
   ) {
     const fixture = TestBed.createComponent(GettingStarted);
-    fixture.componentRef.setInput(
-      'joinCode',
-      inputs.joinCode === undefined ? 'ABCD2345' : inputs.joinCode,
-    );
     fixture.componentRef.setInput('mapReady', inputs.mapReady ?? false);
     fixture.componentRef.setInput('invited', inputs.invited ?? false);
     fixture.componentRef.setInput('hasPcs', inputs.hasPcs ?? false);
+    fixture.componentRef.setInput('waitingForPc', inputs.waitingForPc ?? []);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     const button = (label: string) =>
@@ -112,20 +109,33 @@ describe('GettingStarted', () => {
     settings.setShortcut('center', 'c'); // kept in the browser's storage: back to the default for the tests after
   });
 
-  it('lists the three steps to a game, ticking those done', () => {
+  it('lists the four steps to a game, PCs before the invite, ticking those done', () => {
     expect(setup().steps()).toEqual([
       { title: 'Put a map on the board', done: false },
+      { title: 'Add the PCs', done: false },
       { title: 'Invite the players', done: false },
-      { title: 'Add their PCs', done: false },
+      { title: 'Give each PC to its player', done: false },
     ]);
-    const done = setup({ invited: true, hasPcs: true }).steps();
-    expect(done.map((s) => s.done)).toEqual([false, true, true]);
-    TestBed.resetTestingModule();
-    expect(
-      setup({ mapReady: true })
+    const done = (inputs: Parameters<typeof setup>[0]) => {
+      TestBed.resetTestingModule();
+      return setup(inputs)
         .steps()
-        .map((s) => s.done),
-    ).toEqual([true, false, false]);
+        .map((s) => s.done);
+    };
+    expect(done({ mapReady: true })).toEqual([true, false, false, false]);
+    expect(done({ hasPcs: true })).toEqual([false, true, false, false]);
+    expect(done({ invited: true, waitingForPc: ['Anna'] })).toEqual([false, false, true, false]);
+    expect(done({ invited: true, hasPcs: true })).toEqual([false, true, true, true]);
+  });
+
+  it('keeps only the title of a done step, its text and buttons gone', () => {
+    const { root } = setup({ mapReady: true, hasPcs: true, invited: true });
+    for (const li of [...root.querySelectorAll('li.done')]) {
+      expect(li.querySelector('p'), li.textContent ?? '').toBeNull();
+      expect(li.querySelector('button')).toBeNull();
+      expect(li.querySelector('app-icon')).not.toBeNull(); // the tick
+    }
+    expect(root.querySelectorAll('li.done').length).toBe(4);
   });
 
   it('sends the GM to Map › Background for the map, saying what is there, until the map is under way', () => {
@@ -141,13 +151,50 @@ describe('GettingStarted', () => {
     expect(asked).toEqual(['map']);
 
     TestBed.resetTestingModule();
-    const done = setup({ mapReady: true });
-    const step = done.root.querySelector('li')!;
-    expect(step.textContent).toContain(
-      'This map is under way; add another with + beside the map tabs.',
+    expect(setup({ mapReady: true }).button('Open the Map section')).toBeUndefined();
+  });
+
+  it('asks for PCs before anyone has joined', () => {
+    const { root } = setup();
+    expect(root.querySelectorAll('li')[1].textContent).toContain(
+      'One for each player; you can make them before anyone has joined.',
     );
-    expect(done.button('Open the Map section')).toBeUndefined();
-    expect(step.querySelector('app-icon')).not.toBeNull(); // the tick
+  });
+
+  it('sends the GM to People in the top bar for the invite, the button opening and closing the box', () => {
+    const { fixture, root, button } = setup();
+    const third = root.querySelectorAll('li')[2];
+    expect(third.textContent?.replace(/\s+/g, ' ')).toContain(
+      'The invite link and the invitation code are under People in the top bar.',
+    );
+    expect(third.querySelectorAll('button').length).toBe(1); // no copy of its own: it shows where
+    const asked: string[] = [];
+    fixture.componentInstance.people.subscribe(() => asked.push('people'));
+    expect(button('Open People').getAttribute('aria-expanded')).toBe('false');
+    button('Open People').click();
+    expect(asked).toEqual(['people']);
+
+    fixture.componentRef.setInput('peopleOpen', true);
+    fixture.detectChanges();
+    expect(button('Open People').getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('asks the GM to give each PC its player once players have joined, naming those still without one', () => {
+    const before = setup().root.querySelectorAll('li')[3];
+    expect(before.textContent).toContain('When players have joined, give each one a PC.');
+    expect(before.querySelector('button')).toBeNull();
+
+    TestBed.resetTestingModule();
+    const { fixture, root, button } = setup({ invited: true, waitingForPc: ['Anna', 'Bo'] });
+    const fourth = root.querySelectorAll('li')[3];
+    expect(fourth.textContent?.replace(/\s+/g, ' ')).toContain(
+      'Select a PC, then pick its player under Controlled by.',
+    );
+    expect(fourth.querySelector('.waiting')?.textContent).toBe('Still without a PC: Anna, Bo.');
+    const asked: string[] = [];
+    fixture.componentInstance.pcsSection.subscribe(() => asked.push('pcs'));
+    button('Open PCs/NPCs').click();
+    expect(asked).toEqual(['pcs']);
   });
 
   it('asks for the new PC form and to be put away', () => {
@@ -282,23 +329,5 @@ describe('GettingStarted', () => {
       fixture.detectChanges();
       expect(moved()).toBe(false);
     });
-  });
-
-  it('copies the invite link and says so', async () => {
-    const writeText = vi.fn(async () => undefined);
-    vi.stubGlobal('navigator', { clipboard: { writeText } });
-    const { fixture, button } = setup({ joinCode: 'ABCD2345' });
-
-    button('Copy invite link').click();
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    expect(writeText).toHaveBeenCalledWith(`${location.origin}/#/join/ABCD2345`);
-    expect(button('Copied')).toBeDefined();
-    vi.unstubAllGlobals();
-  });
-
-  it('offers no invite link without a join code', () => {
-    expect(setup({ joinCode: null }).button('Copy invite link')).toBeUndefined();
   });
 });

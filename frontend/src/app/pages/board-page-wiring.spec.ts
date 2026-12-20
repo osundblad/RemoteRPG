@@ -661,6 +661,34 @@ describe('BoardPage wiring', () => {
     expect(shown).toHaveBeenCalledOnce();
   });
 
+  it("opens and closes the top bar's People box from the getting-started card", async () => {
+    const { fixture, root, child } = await setup();
+
+    child(GettingStarted).people.emit();
+    fixture.detectChanges();
+    expect(root.querySelector('.people-box')).not.toBeNull();
+    expect(child(GettingStarted).peopleOpen()).toBe(true);
+
+    child(GettingStarted).people.emit();
+    fixture.detectChanges();
+    expect(root.querySelector('.people-box')).toBeNull();
+    expect(child(GettingStarted).peopleOpen()).toBe(false);
+  });
+
+  it('sends the GM from the getting-started card to PCs/NPCs, naming the players without a PC', async () => {
+    const { child } = await setup();
+    expect(child(GettingStarted).waitingForPc()).toEqual(['Cara']); // the one PC has no player
+    const shown = vi.spyOn(child(SidePanel), 'showSection').mockImplementation(() => undefined);
+
+    child(GettingStarted).pcsSection.emit();
+
+    expect(shown).toHaveBeenCalledExactlyOnceWith('Tokens');
+    TestBed.resetTestingModule();
+    const pc = { ...snapshot.maps[0].tokens[0], ownerParticipantId: 'p-cara' };
+    const given = await setup({}, { tokens: [pc] });
+    expect(given.child(GettingStarted).waitingForPc()).toEqual([]);
+  });
+
   it('offers the getting-started card on a map with something on it too, its first step ticked', async () => {
     const wall = {
       id: 'w1',

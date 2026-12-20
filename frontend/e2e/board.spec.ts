@@ -222,11 +222,11 @@ async function joinAs(page: Page, name: string) {
 
 /** The campaign's join code, from the invite in the GM's People box (opened and closed again). */
 async function joinCodeOf(gm: Page): Promise<string> {
-  await gm.getByRole('button', { name: 'People' }).click();
+  await gm.getByRole('button', { name: 'People', exact: true }).click();
   const code = (
     await gm.getByRole('region', { name: 'Invite players' }).locator('code').innerText()
   ).trim();
-  await gm.getByRole('button', { name: 'People' }).click();
+  await gm.getByRole('button', { name: 'People', exact: true }).click();
   return code;
 }
 

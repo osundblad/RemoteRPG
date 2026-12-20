@@ -391,6 +391,31 @@ describe('BoardHeader people', () => {
     expect(box()!.querySelector('app-people-panel')?.textContent).toContain('Bob');
   });
 
+  it('opens from the getting-started card with the People button marked, and closes from it again', () => {
+    const { fixture, button, box, open } = withCode();
+    const header = fixture.componentInstance;
+
+    header.togglePeopleFromCard();
+    fixture.detectChanges();
+    expect(box()).not.toBeNull();
+    expect(header.peopleShown()).toBe(true);
+    expect(button().classList).toContain('pointed');
+
+    header.togglePeopleFromCard();
+    fixture.detectChanges();
+    expect(box()).toBeNull();
+    expect(header.peopleShown()).toBe(false);
+    expect(button().classList).not.toContain('pointed');
+
+    // Opened with the People button itself, it is not marked.
+    header.togglePeopleFromCard();
+    fixture.detectChanges();
+    open(); // closes
+    open();
+    expect(box()).not.toBeNull();
+    expect(button().classList).not.toContain('pointed');
+  });
+
   it('gives players who is in the game, and no invite', () => {
     const { button, box, open } = withCode(false);
     expect(button().title).toBe('People: 2 of 3 connected');

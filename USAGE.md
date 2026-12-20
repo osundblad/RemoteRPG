@@ -44,22 +44,26 @@ New here? Pick your path. Each step links to the part of the reference below tha
    **Library...** opens the [image library](#image-library) and **Generate...** the
    [background generator](#background-generator). ([Maps](#maps))
 
-   ![The Getting started card in the corner of an empty board: put a map on the board, invite the players, add their PCs](help/getting-started.jpg "slim")
+   ![The Getting started card in the corner of an empty board: put a map on the board, add the PCs, invite the players, give each PC to its player](help/getting-started.jpg "slim")
 
-3. **Invite the players.** Press **People** in the top bar, then **Copy invite link**, and send it to them: they join
-   with just a name. ([Playing](#playing), [Owner, GMs and players](#owner-gms-and-players))
+3. **Add the PCs.** Press **+ PC** in **PCs/NPCs**, one for each player; you can make them before anyone has joined.
+   ([The PC/NPC panel](#the-pcnpc-panel))
+
+4. **Invite the players.** Press **People** in the top bar (or the card's **Open People**), then **Copy invite
+   link**, and send it to them: they join with just a name. ([Playing](#playing),
+   [Owner, GMs and players](#owner-gms-and-players))
 
    ![The People box opened from the top bar, with the invite link, Copy invite link and the invitation code](help/invite.jpg "slim")
 
-4. **Add their PCs.** Press **+ PC** in **PCs/NPCs** and pick the player under **Controlled by**, so they can move it.
-   ([The PC/NPC panel](#the-pcnpc-panel))
+5. **Give each PC to its player.** Select a PC and pick its player under **Controlled by**, so they can move it; the
+   notice when a player joins offers this too. ([The PC/NPC panel](#the-pcnpc-panel))
 
    ![The form for a new PC in the PCs/NPCs panel, with a player picked under Controlled by](help/pc-controlled-by.jpg "slim")
 
-5. **Play.** Move the NPCs, show the players new maps and lift the fog as they explore, and roll in **Dice**.
+6. **Play.** Move the NPCs, show the players new maps and lift the fog as they explore, and roll in **Dice**.
    ([Maps](#maps), [Fog of war](#fog-of-war), [Rolling dice](#rolling-dice))
 
-The **Getting started** card walks you through steps 2 to 4, ticking each as it is done. It opens each time you open
+The **Getting started** card walks you through steps 2 to 5, ticking each as it is done. It opens each time you open
 your campaign as its GM; its X closes it until the next time, and **Got it, don't show this again** puts it away for
 good in this browser. A new campaign starts with few
 tools on the board (Draw only, until you choose your own): turn on the rest as you need them with the **+** below the
@@ -94,10 +98,13 @@ pictures, follow the [step-by-step guides](#/guide).
    on, players get the add form in the PCs/NPCs panel; their tokens are PC tokens that are automatically assigned to
    them (at most 10 per player), and they may delete their own PCs.
 
-Each time the GM opens the campaign, a **Getting started** card in the corner of the board shows these steps: put a
-map on the board (its **Open the Map section** opens that section with **Background** unfolded, and says what is
-there), copy the invite link, and add the PCs. A step gets a tick once it is done (the map has something on it,
-players have joined, the campaign has PCs). Drag the card by its title bar to move it, over the side panels too (it
+Each time the GM opens the campaign, a **Getting started** card in the corner of the board shows these steps, each
+saying where it is done with a button that opens that place: put a map on the board (**Open the Map section** opens
+that section with **Background** unfolded), add the PCs (**+ PC**), invite the players (**Open People** opens and
+closes the top bar's People box, the **People** button marked meanwhile), and give each PC to its player (**Open
+PCs/NPCs**; the step names the players still without a PC, and waits until players have joined). A step gets a tick
+once it is done (the map has something on it, the campaign has PCs, players have joined, every player who has joined
+controls a PC), and then keeps only its title. Drag the card by its title bar to move it, over the side panels too (it
 goes back to its corner when it opens the Map section); its **X** closes it until the board is opened again, and
 **Got it, don't show this again** puts it away for good in this browser. It is not shown in the player view.
 
@@ -1023,9 +1030,9 @@ A sheet file gives the look of new tokens and creatures made from it after its n
 ```yaml
 type: NPC
 name: Orc
-size: 2           # squares across: 0.5, 1 (when left out), 2, 3 or 4
-color: "#556b2f"  # #rrggbb or #rrggbbaa
-picture: Orc.png  # a picture beside the file in a ZIP archive
+size: 2 # squares across: 0.5, 1 (when left out), 2, 3 or 4
+color: "#556b2f" # #rrggbb or #rrggbbaa
+picture: Orc.png # a picture beside the file in a ZIP archive
 ```
 
 ### The Objects panel
@@ -1197,7 +1204,7 @@ have not seen).
 | Erase                                   | Select **Erase**, then click or drag over a line, wall or door. To erase only parts of drawings, select **Erase parts** and drag over them: what you touch goes when you let go, across the line's whole width, and the rest stays. **Shift** as you press swaps an eraser for the other one, whole or parts; the top bar shows which one it is. Players (when they may draw) can only erase drawings made by players, not the GM's drawings, walls or doors. While drawing or building, holding the end-line key (Space by default) erases until you let go. GM: with **Erase wall parts** (or Shift with **Erase walls**), click a wall to erase only the stretch between the walls, doors or windows crossing it (red beforehand), or drag over the parts to erase (hold **Alt** to erase whole half squares; what a drag takes is cyan); they go when you let go, and doors and windows are left alone. The colors can be changed under **Eraser colors** on the **Draw** tab of the settings page.                                                                                                                                                                                                                                                                                                                      |
 | Clear drawings                          | **Clear player drawings** (GM, and players when they may draw) removes everything the players drew. **Clear all drawings** (GM only) removes every drawing. Both ask for confirmation and are greyed out when there is nothing to clear.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Edit a token                            | Press the pencil on its row in the **Tokens** list, or on the selected token's card (or double-click its name there); the panel edits its name, description, color and picture (the GM also gets owner and vision). Players can edit the PCs they control. Selecting a token only shows its description.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Raise or lower a token (flying)         | With a PC/NPC selected, **Page Up** / **Page Down** raise and lower it a square, **Shift** 5 squares (Fn+↑/↓ on a Mac), as far as the map's limits under **Map › Scale** let it (a new map keeps everybody on the ground); held, a key goes on and stops at the ground once. Or type how far it is **Above the ground** in its editor. See [The PC/NPC panel](#the-pcnpc-panel).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Raise or lower a token (flying)         | With a PC/NPC selected, **Page Up** / **Page Down** raise and lower it a square, **Shift** 5 squares (Fn+↑/↓ on a Mac), as far as the map's limits under **Map › Scale** let it (a new map keeps everybody on the ground); held, a key goes on and stops at the ground once. Or type how far it is **Above the ground** in its editor. See [The PC/NPC panel](#the-pcnpc-panel).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | End the turn (fight)                    | **N**, or **A** on your own turn: ends the turn of the PC/NPC whose turn it is, when it is yours (the GM: any). **Shift+N** (GM) goes back one turn. **H** holds the turn. The keys can be changed on the **Keyboard shortcuts** tab of the settings page.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Remove a token                          | Click the trash button on its row in the **Tokens** list, or select it and press **Ctrl+Delete** (**Cmd+Delete** on a Mac); **Undo** brings it back.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Delete a note                           | GM: click the trashcan on its row in the **Notes** list, or in its window. It goes at once, unasked, as tokens and objects do; the **Undo** notice, or Ctrl+Z, brings it back with its title, both texts and its place.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -1418,7 +1425,7 @@ of their own, opening on **New campaigns** (the [tools on the board](#tools-on-t
 with), and the players' tabs to everyone else; nothing of a campaign shows there, whatever game the tab was in last.
 
 **Which version runs:** once an admin has approved your account, the menu with your name at the top right of the home
-page ends with the server's version, e.g. *Version 2026-12-15 · c570d8df*: the day it was built (UTC) and the commit it
+page ends with the server's version, e.g. _Version 2026-12-15 · c570d8df_: the day it was built (UTC) and the commit it
 was built from; pointing at it gives the time too. Mention it when you report a problem. It is no secret: the app's
 files and its source are public, so anyone can work out roughly which version a server runs, and what keeps a server
 safe is keeping it up to date. Whoever runs the server finds it in the server's log, at startup.
@@ -1599,8 +1606,8 @@ latest recap they may read, beside the game's planned sessions, until the sessio
 
 ### Clocks
 
-A clock is a circle cut into segments that you fill one at a time: a danger coming closer (**Danger**, red: *Guards
-alerted*, *The ritual completes*) or a goal getting nearer (**Progress**, blue: *Win the duke's trust*). When the last
+A clock is a circle cut into segments that you fill one at a time: a danger coming closer (**Danger**, red: _Guards
+alerted_, _The ritual completes_) or a goal getting nearer (**Progress**, blue: _Win the duke's trust_). When the last
 segment is filled, it happens. Clocks belong to the campaign, not to a map, and are in **Clocks** in the left panel,
 after Handouts.
 
@@ -1619,7 +1626,7 @@ and whether to **Show to players** (a new clock remembers what you chose last, i
 board if pinned. They fill only those the GM lets them (**Players can fill it**), the same way as the GM.
 
 On the board, pointing at a clock gives − and + to whoever may fill it, and a click opens it in Clocks. Filling a shown
-clock goes in the Dice log for all to see (*Guards alerted 3/6 → 4/6*), a hidden one's nowhere. When a clock is
+clock goes in the Dice log for all to see (_Guards alerted 3/6 → 4/6_), a hidden one's nowhere. When a clock is
 full, everyone who sees it gets a notice (**Clock full: Guards alerted**) and the clock pulses once on the board.
 
 Clocks go into the campaign archive.
@@ -2329,7 +2336,7 @@ campaign. The players never see them.
   (Halvalv is both Människor and Älvfolk), and a label is the same whatever its case. When some carry labels, the
   **Labels** list above the tables shows them with how many carry each. A word in the search finds a label as it finds
   a name, by its beginning too (`människa` finds Människor: the 14 human races and cultures, each with `Label:
-  Människor` under it, then dvärg and rese, whose text has the word), and the list keeps only the labels it finds.
+Människor` under it, then dvärg and rese, whose text has the word), and the list keeps only the labels it finds.
   Click a label to show only what carries it: the search gets `label:Människor` and the label is marked; click it again
   to take it out. `label:` can be typed too (`label:"two words"` for a label with a space); with several, all must be
   carried, and the other words search among what they leave (`label:människa halv` finds Halvalv, Halvlängdsman and
