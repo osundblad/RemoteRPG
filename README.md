@@ -135,7 +135,9 @@ instead: `super`, `admin`, `user` (or `gm`: an approved user, who becomes the GM
 for each run and handed to the backend, so a link made anywhere else only marks the form, to press. Copy the address to
 a private window for a second person. The page answers this machine only (404 for others, for a host name other than
 localhost, and through a proxy or tunnel that says whom it forwards for), as the backend listens on every network
-interface. `npm run dev:local --sign-in=gm` works too, and `-- --replace --sign-in=gm` restarts a running
+interface; keep Angular's server and tunnels to it off the network (no `ng serve --host 0.0.0.0`), as a client there may
+name localhost itself. It will not start where the server takes addresses from forwarded headers
+(`server.forward-headers-strategy`, a cloud platform). `npm run dev:local --sign-in=gm` works too, and `-- --replace --sign-in=gm` restarts a running
 one with it. Without `dev:local`:
 
 ```bash

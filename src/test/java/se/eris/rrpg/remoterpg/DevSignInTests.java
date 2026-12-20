@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -32,6 +33,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 
 /**
@@ -311,7 +313,7 @@ class DevSignInTests {
         assertThat(DevSignInConfiguration.namesThisMachine("192.168.1.20")).isFalse();
         assertThat(DevSignInConfiguration.namesThisMachine(null)).isFalse();
 
-        // DNS rebinding, and this machine's network address through Angular's server (ng serve --host 0.0.0.0).
+        // DNS rebinding, and a browser on the network opening this machine's address through Angular's server.
         for (String host : new String[] {"attacker.example", "192.168.1.20"}) {
             assertThat(answer(pageRequest(), "127.0.0.1", host)).as(host).isEqualTo(404);
             assertThat(answer(formRequest(), "127.0.0.1", host)).as(host).isEqualTo(404);
@@ -345,6 +347,26 @@ class DevSignInTests {
             r.setServerName(host);
             return r;
         })).andReturn().getResponse().getStatus();
+    }
+
+    @Test
+    void itWillNotRunWhereTheServerTakesAddressesFromForwardedHeaders() {
+        assertThat(DevSignInConfiguration.addressesFromHeaders(new MockEnvironment())).isFalse();
+        assertThat(DevSignInConfiguration.addressesFromHeaders(
+                new MockEnvironment().withProperty("server.forward-headers-strategy", "none"))).isFalse();
+        assertThat(DevSignInConfiguration.addressesFromHeaders(
+                new MockEnvironment().withProperty("server.forward-headers-strategy", "native"))).isTrue();
+        assertThat(DevSignInConfiguration.addressesFromHeaders(
+                new MockEnvironment().withProperty("server.forward-headers-strategy", "FRAMEWORK"))).isTrue();
+        assertThat(DevSignInConfiguration.addressesFromHeaders(
+                new MockEnvironment().withProperty("spring.main.cloud-platform", "kubernetes"))).isTrue();
+        assertThat(DevSignInConfiguration.addressesFromHeaders(new MockEnvironment()
+                .withProperty("spring.main.cloud-platform", "kubernetes")
+                .withProperty("server.forward-headers-strategy", "none"))).isFalse();
+
+        assertThatThrownBy(() -> new DevSignInConfiguration().devSignInSecurity(null,
+                new MockEnvironment().withProperty("server.forward-headers-strategy", "native")))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("forward-headers-strategy");
     }
 
     @Test

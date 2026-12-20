@@ -12,6 +12,7 @@ import {
   SIGN_IN_KEY_VARIABLE,
   stopProcesses,
   testRuns,
+  withoutKey,
 } from './dev-backends.mjs';
 
 /** A spawnSync that answers pgrep and lsof as given, and records what it was asked. */
@@ -193,7 +194,13 @@ test('the browser opens on the sign-in page that sends the chosen form, on every
   );
   assert.deepEqual(openCommand('darwin', url), ['open', [url]]);
   assert.deepEqual(openCommand('linux', url), ['xdg-open', [url]]);
-  assert.deepEqual(openCommand('win32', url), ['cmd', ['/c', 'start', '""', url]]);
+  const keyed = signInUrl('user', 'k3y');
+  assert.deepEqual(openCommand('win32', keyed), [
+    'rundll32',
+    ['url.dll,FileProtocolHandler', keyed],
+  ]);
+  assert.equal(withoutKey(keyed), url, 'the key is not printed');
+  assert.equal(withoutKey(url), url);
 });
 
 test("the backend learns the run's key only with the made-up users", () => {

@@ -9,6 +9,7 @@ import {
   openCommand,
   otherBackend,
   stopProcesses,
+  withoutKey,
 } from './dev-backends.mjs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -139,8 +140,8 @@ async function openWhenUp(url) {
       });
       if (answer.ok) {
         const [command, args] = openCommand(process.platform, url);
-        console.log(`Opening ${url}`);
-        spawn(command, args, { stdio: 'ignore', detached: true, shell: windows }).unref();
+        console.log(`Opening ${withoutKey(url)}`);
+        spawn(command, args, { stdio: 'ignore', detached: true }).unref();
         return;
       }
     } catch {

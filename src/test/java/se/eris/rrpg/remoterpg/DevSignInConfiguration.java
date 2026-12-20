@@ -6,11 +6,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
+import org.springframework.boot.cloud.CloudPlatform;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.context.SecurityContext;
@@ -115,9 +117,10 @@ class DevSignInConfiguration {
      * superadmin of the development data. Others get 404, as if the page were not there, before anything else of the
      * page's filter chain looks at the request (its CSRF check would answer 403). The request must also name this
      * machine as its host, so that a web page whose own name was pointed at 127.0.0.1 (DNS rebinding) is turned away,
-     * as is a request to this machine's network address through Angular's server, and carry no forwarding header, so
-     * that what a tunnel or proxy on this machine passes on is too (Angular's proxy keeps the host, localhost, and adds
-     * none).
+     * as is a browser on the network that opens this machine's address, and carry no forwarding header, so that what a
+     * proxy on this machine says it forwards is too (Angular's proxy keeps the host, localhost, and adds none). The
+     * host is what the client says: a relay of this machine's loopback put on the network (ng serve --host 0.0.0.0,
+     * ssh -R, socat) lets a client that writes "localhost" through, so keep those off the network.
      */
     static boolean fromThisMachine(HttpServletRequest request) {
         boolean forwarded = FORWARDING_HEADERS.stream().anyMatch(name -> request.getHeader(name) != null);
@@ -132,6 +135,21 @@ class DevSignInConfiguration {
             ((HttpServletResponse) response).setStatus(HttpServletResponse.SC_NOT_FOUND);
         }
     };
+
+    /**
+     * Whether the server takes a request's address from the headers a proxy sends (Tomcat's RemoteIpValve, which
+     * Spring Boot turns on with {@code server.forward-headers-strategy} or on a cloud platform, or Spring's own
+     * filter): a client on a private network could then name 127.0.0.1 itself, and the valve takes the header away
+     * before the page's filter would see it.
+     */
+    static boolean addressesFromHeaders(Environment environment) {
+        String strategy = environment.getProperty("server.forward-headers-strategy", "");
+        if (!strategy.isEmpty()) {
+            return !"none".equalsIgnoreCase(strategy);
+        }
+        CloudPlatform platform = CloudPlatform.getActive(environment);
+        return platform != null && platform.isUsingForwardHeaders();
+    }
 
     /** Headers by which a proxy says whom it passes a request on for. */
     private static final List<String> FORWARDING_HEADERS =
@@ -166,7 +184,12 @@ class DevSignInConfiguration {
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE)
     @ConditionalOnBooleanProperty("rrpg.dev.sign-in")
-    SecurityFilterChain devSignInSecurity(HttpSecurity http) {
+    SecurityFilterChain devSignInSecurity(HttpSecurity http, Environment environment) {
+        if (addressesFromHeaders(environment)) {
+            throw new IllegalStateException("The development sign-in answers this machine only, by the connection's"
+                    + " address, which forwarded headers would set here: run it without"
+                    + " server.forward-headers-strategy and off cloud platforms");
+        }
         return http.securityMatcher(PATH, PATH + "/**")
                 .addFilterBefore(ONLY_FROM_THIS_MACHINE, DisableEncodeUrlFilter.class)
                 .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())

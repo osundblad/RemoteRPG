@@ -193,11 +193,19 @@ export function backendEnv(signIn, key, env = process.env) {
   return signIn ? { ...env, [SIGN_IN_KEY_VARIABLE]: key } : env;
 }
 
-/** How to open the URL in the default browser on the platform. */
+/**
+ * How to open the URL in the default browser on the platform, run without a shell: on Windows not through cmd's start,
+ * which would end the command at the & before the key.
+ */
 export function openCommand(platform, url) {
   if (platform === 'darwin') return ['open', [url]];
-  if (platform === 'win32') return ['cmd', ['/c', 'start', '""', url]];
+  if (platform === 'win32') return ['rundll32', ['url.dll,FileProtocolHandler', url]];
   return ['xdg-open', [url]];
+}
+
+/** The URL as printed: without the run's key, which a log or a transcript of the terminal need not keep. */
+export function withoutKey(url) {
+  return url.replace(/&key=[^&]*/, '');
 }
 
 /** Maven's arguments for the development backend on port 8082, with the made-up users' sign-in when asked for. */
