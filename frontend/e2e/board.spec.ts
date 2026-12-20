@@ -69,6 +69,17 @@ async function pcMoves(gm: Page, moves: 'No PCs' | 'Own PCs' | 'All PCs') {
  * Shows a section of the tools on the left or the side panel on the right, unless it is shown already. "People" is
  * the box the People button in the header opens; it is closed again before any other section is shown.
  */
+/**
+ * The person's entry in the People box: only there, as the Getting started card names players without a PC in a list
+ * item of its own.
+ */
+function personListed(page: Page, name: string) {
+  return page
+    .getByRole('dialog', { name: 'People' })
+    .getByRole('listitem')
+    .filter({ hasText: name });
+}
+
 async function show(page: Page, section: string) {
   const people = page.getByRole('button', { name: 'People', exact: true });
   const peopleOpen = (await people.getAttribute('aria-expanded')) === 'true';
@@ -293,7 +304,7 @@ test('GM and player share a board and the player moves their own token', async (
   await joinAs(player, 'Alice');
   await expectConnected(player);
   await show(gm, 'People');
-  await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
+  await expect(personListed(gm, 'Alice')).toBeVisible();
 
   // New campaigns let players move all PCs, add PCs and draw; the GM takes that away to show each rule, in the top bar.
   await pcMoves(gm, 'Own PCs');
@@ -594,7 +605,7 @@ test('players cannot uncover the map by walking around; the GM decides when fog 
   await joinAs(player, 'Alice');
   await expectConnected(player);
   await show(gm, 'People');
-  await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
+  await expect(personListed(gm, 'Alice')).toBeVisible();
 
   // Alice's PC starts in the PC area at the top left of the board, the goblin in the NPC area below it.
   await show(gm, 'PCs/NPCs');
@@ -795,7 +806,7 @@ test('a player gets their own characters back after leaving, and on a new device
   await joinAs(player, 'Alice');
   await expectConnected(player);
   await show(gm, 'People');
-  await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
+  await expect(personListed(gm, 'Alice')).toBeVisible();
   const alice = await meOf(player);
 
   // The GM gives Alice a PC ("Controlled by" defaults to the first player).
@@ -1183,7 +1194,7 @@ test('a player edits the name, description and color of the token they control',
   await joinAs(player, 'Alice');
   await expectConnected(player);
   await show(gm, 'People');
-  await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
+  await expect(personListed(gm, 'Alice')).toBeVisible();
 
   // The GM gives Alice a PC token, which is controlled by her by default.
   await show(gm, 'PCs/NPCs');
@@ -1904,7 +1915,7 @@ test("a click on a sheet's skill rolls the campaign's test, named for the PC, fo
   await joinAs(player, 'Alice');
   await expectConnected(player);
   await show(gm, 'People');
-  await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
+  await expect(personListed(gm, 'Alice')).toBeVisible();
   await show(gm, 'PCs/NPCs');
   await gm.getByRole('button', { name: 'New PC' }).click();
   await gm.getByLabel('Name', { exact: true }).fill('Hero');
@@ -1970,7 +1981,7 @@ test('the GM gives the players a handout: revealed it waits in their Handouts, o
   await joinAs(player, 'Alice');
   await expectConnected(player);
   await show(gm, 'People');
-  await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
+  await expect(personListed(gm, 'Alice')).toBeVisible();
 
   // The GM writes a letter with a picture, and reveals it quietly.
   await show(gm, 'Handouts');
