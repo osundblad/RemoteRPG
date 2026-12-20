@@ -51,10 +51,10 @@ export function mapIsBlank(map: MapState): boolean {
 }
 
 /**
- * A card in the corner of the board for the GM, each time the campaign is opened: the four steps to a game (a map, the
- * PCs, the players invited, each player given a PC), each saying where it is done with a button that opens that place,
- * ticked once done (a done step keeps only its title). It is moved by its title bar, the X closes it until the board
- * is opened again, and "Got it" puts it away for good in this browser.
+ * A card in the top right corner of the board for the GM, each time the campaign is opened: the four steps to a game
+ * (a map, the PCs, the players invited, each player given a PC), each saying where it is done with a button that opens
+ * that place, ticked once done (a done step keeps only its title). It is moved by its title bar, the X closes it until
+ * the board is opened again, and "Got it" puts it away for good in this browser.
  *
  * The host covers the board, or once the card is dragged the whole browser window, side panels and all (without taking
  * their clicks), and lays the card out where it was dragged: the space above and to the left of the card gives way
@@ -225,6 +225,13 @@ export function mapIsBlank(map: MapState): boolean {
       margin-left: clamp(0px, var(--x), 100% - var(--width));
       border-radius: var(--radius-lg);
       pointer-events: auto;
+    }
+    /*
+     * Until dragged, in the top right corner of the board: a map's PCs start in its top left corner (and its NPCs and
+     * objects along the bottom), so the PCs the card's steps add are not hidden under it.
+     */
+    :host(:not(.moved)) .card {
+      margin-left: auto;
     }
     .titlebar {
       flex: none;

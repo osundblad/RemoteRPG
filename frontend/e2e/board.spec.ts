@@ -287,6 +287,35 @@ test('a new campaign starts with Draw alone, and the GM turns on more tools with
   await expect(page.getByRole('heading', { name: 'Join a game' })).toBeVisible();
 });
 
+test('the Getting started card leaves the PCs the GM adds in sight', async ({ page }) => {
+  await page.goto('/');
+  await createGame(page, 'Card and PCs');
+  await expectConnected(page);
+  const card = page.getByRole('region', { name: 'Getting started' });
+  await card.getByRole('button', { name: '+ PC' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Alice');
+  await page.getByRole('button', { name: 'Add to board' }).click();
+  await expect.poll(async () => (await boardOf(page)).tokens.length).toBe(1);
+
+  // Where the new PC is on the screen, with the board fitted and centred in sight (see viewAround).
+  await show(page, 'Play');
+  await page.getByRole('button', { name: 'Fit view' }).click();
+  await page.waitForTimeout(300);
+  const box = await visibleBoard(page);
+  const map = (await snapshotOf(page)).maps[0];
+  const scale = Math.min(box.width / map.worldWidth, box.height / map.worldHeight) * 0.95;
+  const pc = {
+    x: box.x + box.width / 2 + (map.tokens[0].x - (map.originX + map.worldWidth / 2)) * scale,
+    y: box.y + box.height / 2 + (map.tokens[0].y - (map.originY + map.worldHeight / 2)) * scale,
+  };
+  const over = (await card.boundingBox())!;
+  const covered =
+    pc.x >= over.x && pc.x <= over.x + over.width && pc.y >= over.y && pc.y <= over.y + over.height;
+  expect(covered, `the PC at ${JSON.stringify(pc)}, the card at ${JSON.stringify(over)}`).toBe(
+    false,
+  );
+});
+
 test('GM and player share a board and the player moves their own token', async ({ browser }) => {
   const gmContext = await browser.newContext();
   const playerContext = await browser.newContext();
@@ -1589,6 +1618,8 @@ test('the GM lays floors, by rectangle and corner by corner, and the players get
   await joinAs(player, 'Alice');
   await expectConnected(player);
   const floors = async (page: Page) => (await snapshotOf(page)).maps[0].floors;
+  // The floors are laid where the card lies, in the top right corner of the board.
+  await dismissGettingStarted(gm);
 
   await show(gm, 'Floors');
   const canvas = await visibleBoard(gm);

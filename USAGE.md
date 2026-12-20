@@ -98,9 +98,10 @@ pictures, follow the [step-by-step guides](#/guide).
    on, players get the add form in the PCs/NPCs panel; their tokens are PC tokens that are automatically assigned to
    them (at most 10 per player), and they may delete their own PCs.
 
-Each time the GM opens the campaign, a **Getting started** card in the corner of the board shows these steps, each
-saying where it is done with a button that opens that place: put a map on the board (**Open the Map section** opens
-that section with **Background** unfolded), add the PCs (**+ PC**), invite the players (**Open People** opens and
+Each time the GM opens the campaign, a **Getting started** card in the top right corner of the board (clear of the
+new PCs, which start in the top left corner) shows these steps, each saying where it is done with a button that
+opens that place: put a map on the board (**Open the Map section** opens that section with **Background** unfolded),
+add the PCs (**+ PC**), invite the players (**Open People** opens and
 closes the top bar's People box, the **People** button marked meanwhile), and give each PC to its player (**Open
 PCs/NPCs**; the step names the players still without a PC, and waits until players have joined). A step gets a tick
 once it is done (the map has something on it, the campaign has PCs, players have joined, every player who has joined
