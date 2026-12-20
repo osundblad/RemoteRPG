@@ -48,12 +48,20 @@ describe('gettingStartedDismissed', () => {
 describe('GettingStarted', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  function setup(inputs: { joinCode?: string | null; invited?: boolean; hasPcs?: boolean } = {}) {
+  function setup(
+    inputs: {
+      joinCode?: string | null;
+      mapReady?: boolean;
+      invited?: boolean;
+      hasPcs?: boolean;
+    } = {},
+  ) {
     const fixture = TestBed.createComponent(GettingStarted);
     fixture.componentRef.setInput(
       'joinCode',
       inputs.joinCode === undefined ? 'ABCD2345' : inputs.joinCode,
     );
+    fixture.componentRef.setInput('mapReady', inputs.mapReady ?? false);
     fixture.componentRef.setInput('invited', inputs.invited ?? false);
     fixture.componentRef.setInput('hasPcs', inputs.hasPcs ?? false);
     fixture.detectChanges();
@@ -112,6 +120,22 @@ describe('GettingStarted', () => {
     ]);
     const done = setup({ invited: true, hasPcs: true }).steps();
     expect(done.map((s) => s.done)).toEqual([false, true, true]);
+    TestBed.resetTestingModule();
+    expect(
+      setup({ mapReady: true })
+        .steps()
+        .map((s) => s.done),
+    ).toEqual([true, false, false]);
+  });
+
+  it('offers the map buttons until the map is under way, then says how to add another', () => {
+    const { root, button } = setup({ mapReady: true });
+    const first = root.querySelector('li')!;
+    expect(first.textContent).toContain(
+      'This map is under way; add another with + beside the map tabs.',
+    );
+    expect(button('Upload a picture...')).toBeUndefined();
+    expect(first.querySelector('app-icon')).not.toBeNull(); // the tick
   });
 
   it('hands on a picture chosen for the map', () => {

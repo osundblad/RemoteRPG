@@ -452,6 +452,7 @@ interface SheetSource {
         @if (showGettingStarted()) {
           <app-getting-started
             [joinCode]="store.board()?.joinCode ?? null"
+            [mapReady]="activeMapReady()"
             [invited]="playersJoined()"
             [hasPcs]="campaignHasPcs()"
             (pictureChosen)="mapFiles.uploadMap($event)"
@@ -826,16 +827,21 @@ export class BoardPage implements BoardView {
   private readonly gettingStartedDismissed = signal(gettingStartedDismissed());
   /** Whether the GM has closed the getting-started card, until the board is opened again. */
   protected readonly gettingStartedClosed = signal(false);
-  /** The getting-started card: for the GM (not in the player view) on a map with nothing drawn on it yet. */
-  protected readonly showGettingStarted = computed(() => {
-    const map = this.store.activeMap();
-    return (
+  /**
+   * The getting-started card: for the GM (not in the player view), each time the campaign's board is opened, whatever
+   * is on its maps, until closed for this visit or put away for good in this browser.
+   */
+  protected readonly showGettingStarted = computed(
+    () =>
       this.store.seesAsGm() &&
       !this.gettingStartedClosed() &&
       !this.gettingStartedDismissed() &&
-      !!map &&
-      mapIsEmpty(map)
-    );
+      !!this.store.activeMap(),
+  );
+  /** Whether the map shown has something on it: the card's first step is done. */
+  protected readonly activeMapReady = computed(() => {
+    const map = this.store.activeMap();
+    return !!map && !mapIsEmpty(map);
   });
   protected readonly playersJoined = computed(() =>
     (this.store.board()?.participants ?? []).some((p) => p.role === 'PLAYER'),

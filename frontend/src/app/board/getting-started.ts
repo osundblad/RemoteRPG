@@ -25,14 +25,14 @@ export function gettingStartedDismissed(): boolean {
   return readString(DISMISSED_KEY) === 'true';
 }
 
-/** Without storage the card just comes back on the next empty map. */
+/** Without storage the card just comes back the next time the board is opened. */
 export function dismissGettingStarted(): void {
   write(DISMISSED_KEY, 'true');
 }
 
 /**
- * Whether a map has nothing drawn on it yet: no picture, walls, drawings, objects or notes. PCs and NPCs do not count,
- * so placing the party first does not take the getting-started card away before the map itself is there.
+ * Whether a map has nothing drawn on it yet: no picture, walls, drawings, objects or notes, so the getting-started
+ * card's first step is still to do. PCs and NPCs do not count: placing the party first does not make the map.
  */
 export function mapIsEmpty(map: MapState): boolean {
   return (
@@ -46,8 +46,9 @@ export function mapIsEmpty(map: MapState): boolean {
 }
 
 /**
- * A card in the corner of an empty map for the GM: the three steps to a game (a map picture, the players invited,
- * their PCs), each with a button that does it or opens the panel where it is done, ticked once done. It is moved by
+ * A card in the corner of the board for the GM, each time the campaign is opened: the three steps to a game (a map
+ * picture, the players invited, their PCs), each with a button that does it or opens the panel where it is done,
+ * ticked once done. It is moved by
  * its title bar, the X closes it until the board is opened again, and "Got it" puts it away for good in this browser.
  *
  * The host covers the board, or once the card is dragged the whole browser window, side panels and all (without taking
@@ -89,40 +90,52 @@ export function mapIsEmpty(map: MapState): boolean {
       </div>
       <div class="content">
         <ol class="plain-list">
-          <li>
-            <span class="step" aria-hidden="true">1</span>
+          <li [class.done]="mapReady()">
+            <span class="step" aria-hidden="true">
+              @if (mapReady()) {
+                <app-icon name="check" [size]="14" />
+              } @else {
+                1
+              }
+            </span>
             <div>
               <strong>Put a map on the board</strong>
               <p>
-                Add a new map with + beside the map tabs, or put a picture on this map from an
-                upload, the library or the background generator.
+                @if (mapReady()) {
+                  This map is under way; add another with + beside the map tabs.
+                } @else {
+                  Add a new map with + beside the map tabs, or put a picture on this map from an
+                  upload, the library or the background generator.
+                }
               </p>
-              <div class="actions">
-                <button
-                  type="button"
-                  class="small primary"
-                  appFileButton
-                  accept="image/png,image/jpeg,image/gif,image/webp"
-                  fileInputName="mapPicture"
-                  (picked)="onFile($event, pictureChosen)"
-                >
-                  Upload a picture...
-                </button>
-                <button
-                  type="button"
-                  class="small"
-                  appFileButton
-                  accept=".dd2vtt,.df2vtt,.uvtt,.zip,application/zip"
-                  fileInputName="vttFile"
-                  title="A map in the Universal VTT format: .dd2vtt, .df2vtt, .uvtt, or a zip with one"
-                  (picked)="onFile($event, vttChosen)"
-                >
-                  Import DD2VTT as a new map...
-                </button>
-                <button type="button" class="small" (click)="mapPanel.emit()">
-                  Library or generate...
-                </button>
-              </div>
+              @if (!mapReady()) {
+                <div class="actions">
+                  <button
+                    type="button"
+                    class="small primary"
+                    appFileButton
+                    accept="image/png,image/jpeg,image/gif,image/webp"
+                    fileInputName="mapPicture"
+                    (picked)="onFile($event, pictureChosen)"
+                  >
+                    Upload a picture...
+                  </button>
+                  <button
+                    type="button"
+                    class="small"
+                    appFileButton
+                    accept=".dd2vtt,.df2vtt,.uvtt,.zip,application/zip"
+                    fileInputName="vttFile"
+                    title="A map in the Universal VTT format: .dd2vtt, .df2vtt, .uvtt, or a zip with one"
+                    (picked)="onFile($event, vttChosen)"
+                  >
+                    Import DD2VTT as a new map...
+                  </button>
+                  <button type="button" class="small" (click)="mapPanel.emit()">
+                    Library or generate...
+                  </button>
+                </div>
+              }
             </div>
           </li>
           <li [class.done]="invited()">
@@ -302,6 +315,8 @@ export class GettingStarted {
   });
   /** The campaign's join code, for the invite link; null hides the copy button. */
   readonly joinCode = input<string | null>(null);
+  /** Whether the map shown has something on it (a picture, walls, drawings ...): the first step is done. */
+  readonly mapReady = input(false);
   /** Whether players have joined the campaign. */
   readonly invited = input(false);
   /** Whether the campaign has PCs, on any map. */

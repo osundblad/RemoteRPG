@@ -58,7 +58,9 @@ New here? Pick your path. Each step links to the part of the reference below tha
 5. **Play.** Move the NPCs, show the players new maps and lift the fog as they explore, and roll in **Dice**.
    ([Maps](#maps), [Fog of war](#fog-of-war), [Rolling dice](#rolling-dice))
 
-The **Getting started** card on a new, empty board walks you through steps 2 to 4. A new campaign starts with few
+The **Getting started** card walks you through steps 2 to 4, ticking each as it is done. It opens each time you open
+your campaign as its GM; its X closes it until the next time, and **Got it, don't show this again** puts it away for
+good in this browser. A new campaign starts with few
 tools on the board (Draw only, until you choose your own): turn on the rest as you need them with the **+** below the
 icons on either side ([Tools on the board](#tools-on-the-board-gm)). To learn the rest one topic at a time, with
 pictures, follow the [step-by-step guides](#/guide).

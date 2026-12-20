@@ -662,7 +662,7 @@ describe('BoardPage wiring', () => {
     expect(dialogs()).toContain('cave.dd2vtt');
   });
 
-  it('offers no getting-started card on a map with something drawn on it', async () => {
+  it('offers the getting-started card on a map with something on it too, its first step ticked', async () => {
     const wall = {
       id: 'w1',
       x1: 0,
@@ -673,9 +673,13 @@ describe('BoardPage wiring', () => {
       open: false,
       color: '#000000',
     };
-    const { root } = await setup({}, { walls: [wall] });
+    const { root, child } = await setup({}, { walls: [wall] });
 
-    expect(root.querySelector('app-getting-started')).toBeNull();
+    expect(root.querySelector('app-getting-started')).not.toBeNull();
+    expect(child(GettingStarted).mapReady()).toBe(true);
+    TestBed.resetTestingModule();
+    const empty = await setup();
+    expect(empty.child(GettingStarted).mapReady()).toBe(false);
   });
 
   it('shows the board as the players see it in the player view, letting the GM still draw and move every PC', async () => {
