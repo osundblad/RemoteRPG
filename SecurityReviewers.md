@@ -60,8 +60,9 @@ lets them.
 
 - What: every pull request into `main`, the only way in: the repository's ruleset "main via PRs" blocks pushing to
   `main`, force pushes and deleting it, for the owner too, and requires the CI's checks (backend, frontend, image,
-  e2e), the review's own status (`security-review`, below) and a branch up to date with `main`; auto-merge is turned
-  off for the repository (Settings › General, "Allow auto-merge") and stays off, since it would merge without the
+  e2e), the review's own status (`security-review`, below) and a branch up to date with `main`; a second ruleset,
+  "signed commits", refuses on every branch of the repository a commit that GitHub cannot verify (below); auto-merge is
+  turned off for the repository (Settings › General, "Allow auto-merge") and stays off, since it would merge without the
   checks before merging (below). A push straight to `main`, should the ruleset ever be lifted or bypassed, is
   reviewed the same way before it is pushed, with its commit messages as the description.
 - A command in this section that fails, prints an error, or prints nothing where it should print something counts
@@ -192,18 +193,20 @@ lets them.
 - The change's code (its build, its tests, its packages' install scripts) runs on this machine with the owner's
   rights, their files and their `gh` login included, which can push and set the status. So it runs here only when the
   pull request comes from a branch of this repository (`gh pr view N --json isCrossRepository` gives `false`) and
-  every commit in it is the owner's, written on this machine: `gh api --paginate
-  repos/osundblad/RemoteRPG/pulls/N/commits --jq '.[] | [.author.login, .committer.login, (.parents | length)] | @tsv'`
-  gives `osundblad` as the author, and as the committer `osundblad`, or `web-flow` on a merge of `main` (two
-  parents). That check catches mistakes, not forgeries: the owner's commits are not signed, so anyone can put the
-  owner's name and email on a commit. A commit taken from someone else (a cherry-pick, a suggestion accepted from a
-  review comment, a pull request taken over) is someone else's, whatever the check gives; when in doubt, the owner
-  says in the session that every commit is theirs. It then runs in a worktree of its own
-  (`git worktree add --detach DIR SHA`), never where the agents start: that keeps the agents' configuration apart,
-  not the code, which still runs with all the owner's rights. A fork's pull request, a dependency update (its code
-  is the packages' authors') and anything with someone else's commit run in the CI only, or in a throwaway container
-  that gets a copy of the change and none of the owner's files, tokens or keys; the white hacker proves a finding in
-  them from the code, or reports it as a suspicion.
+  every commit in it is the owner's, written and signed on this machine: `gh api --paginate
+  repos/osundblad/RemoteRPG/pulls/N/commits --jq '.[] | [.author.login, .committer.login, (.parents | length),
+  .commit.verification.verified, .commit.verification.reason] | @tsv'` gives `osundblad` as the author, as the
+  committer `osundblad`, or `web-flow` on a merge of `main` (two parents), and `true` and `valid` for every commit.
+  GitHub verifies a commit only when it is signed with a signing key of its committer's account: the owner's is kept
+  on this machine alone, and GitHub signs its own merges of `main`. So nobody without that key can make a commit that
+  passes, but the check still says nothing of where a commit's content came from. A commit taken from someone else (a
+  cherry-pick, a suggestion accepted from a review comment, a pull request taken over) is someone else's, whatever the
+  check gives; when in doubt, the owner says in the session that every commit is theirs. It then runs in a worktree of
+  its own (`git worktree add --detach DIR SHA`), never where the agents start: that keeps the agents' configuration
+  apart, not the code, which still runs with all the owner's rights. A fork's pull request, a dependency update (its
+  code is the packages' authors') and anything with someone else's commit run in the CI only, or in a throwaway
+  container that gets a copy of the change and none of the owner's files, tokens or keys; the white hacker proves a
+  finding in them from the code, or reports it as a suspicion.
 - The two run in parallel; neither sees the other's report. The white hacker runs nothing of the change (no build, no
   test, no `npm`, no Docker) until the security expert has read the whole diff and found nothing in it that does more
   than it says when it runs: not only the build files (`pom.xml`, `mvnw` and `.mvn/`, `frontend/package.json` and its
