@@ -255,9 +255,20 @@ lets them.
   requires `success`, so GitHub merges nothing without it, and a commit pushed after the review has no status until
   it is reviewed too.
 - A critical or high finding that turns up after the status is set (a later review, a report) goes into a draft
-  security advisory. The status of a merged commit, or of any commit `main` holds (`git merge-base --is-ancestor X
-  origin/main` succeeds), is never changed: that would point at deployed code with a hole still open, which is fixed
-  as one already deployed (below). A pull request not merged yet, open or closed, is held back by an advisory
+  security advisory. The status of a merged commit, or of any commit `main` holds, is never changed: that would point
+  at deployed code with a hole still open, which is fixed as one already deployed (below). Which commit X counts so
+  is asked in this order, after `git fetch origin` and `git fetch origin X`: when `git merge-base --is-ancestor X
+  origin/main` succeeds, `main` holds it; otherwise, when `git merge-base --is-ancestor origin/main X` succeeds, it is
+  based on `main`'s tip, which no commit of a merged pull request can be (the ruleset merges only a branch up to date
+  with `main`, and every merge adds a commit to it), so it does not count, and only such a commit can pass the
+  ruleset; otherwise it counts when `gh api --paginate repos/osundblad/RemoteRPG/commits/X/pulls --jq '.[] |
+  select(.merged_at != null and .base.ref == "main") | .merge_commit_sha'` prints a sha M for which `git merge-base
+  --is-ancestor M origin/main` succeeds, as it does for the commits of a pull request merged by squash, which `main`
+  does not hold. Only the exit status 1 of `git merge-base` is a no: any other (128 for a commit not fetched) leaves
+  the answer unknown, as does a `gh api` call that fails. An unknown answer at either of the first two steps counts
+  as a commit based on `main`'s tip, whose status is withdrawn; at the last, the status is left as it is, as the
+  commit can never be merged, but it counts for nothing (not for stage, nor for a shorter review after Update branch)
+  until the lookup is made again and answers. A pull request not merged yet, open or closed, is held back by an advisory
   (below); and when the hole lies in what the change adds, the status is withdrawn too: set back to `pending`
   'Security review under way' on the pull request's head and on every other commit of it whose status is the
   owner's `success`, those it has and those a force-push took out of it (all listed below). That is public: it

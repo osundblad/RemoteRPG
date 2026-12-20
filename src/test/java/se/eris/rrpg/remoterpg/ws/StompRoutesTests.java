@@ -724,7 +724,7 @@ class StompRoutesTests {
 
     /**
      * A participant's connections past {@value ParticipantSockets#MAX_CONNECTIONS} are refused, and those open stay
-     * open; once one of them closes, a new one may open.
+     * open; once one of them has closed with nothing it sent waiting, a new one may open.
      */
     @Test
     void aParticipantsConnectionsPastTheLimitAreRefused() {
@@ -738,7 +738,12 @@ class StompRoutesTests {
 
         assertThat(refused.closeStatus()).isEqualTo(ParticipantSockets.TOO_MANY);
         assertThat(open).allMatch(Tab::isOpen);
-        open.getLast().closeNormally();
+        // A closed connection counts until nothing it sent waits to be handled, and its subscriptions are handled on
+        // threads of their own: once they have been, closing it counts it out at once
+        Tab last = open.getLast();
+        WaitingFrames.Connection waiting = last.waiting();
+        await().atMost(WAIT).until(() -> waiting.waiting() == 0);
+        last.closeNormally();
         Tab again = board.connect(board.gmLogin);
         assertThat(again.isOpen()).isTrue();
         assertThat(again.sync()).isEmpty();
