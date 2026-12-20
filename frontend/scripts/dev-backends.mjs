@@ -104,43 +104,59 @@ const PEOPLE = {
   gm: 'user',
   pending: 'pending',
   guest: 'guest',
+  // The page itself, to choose there: what the browser opens without --sign-in=<who>.
+  picker: null,
 };
 
-const USAGE = `the options are --replace and --sign-in[=${Object.keys(PEOPLE).join('|')}]`;
+const USAGE = `the options are --replace, --open and --sign-in=<${Object.keys(PEOPLE).join('|')}>`;
 
 /**
- * What npm run dev:local is asked for: --replace (stop another development backend first) and --sign-in (the
- * made-up users of the dev-sign-in profile, see README), with =<who> to sign the browser in as one of them
- * ({@code as}, the page's key; null for none), from the arguments after -- or, typed without the --, from the
- * npm_config_* variables npm turns them into ("true", or the value after =). An error names what it does not know.
+ * What npm run dev:local is asked for: --replace (stop another development backend first); the made-up users of the
+ * dev-sign-in profile (see README), unless --open asks for the server where anybody may host and nobody signs in;
+ * and --sign-in=<who> to sign the browser in as one of them ({@code as}, the page's key; null for none). --sign-in
+ * alone, which once turned the made-up users on, is still taken. They come from the arguments after -- or, typed
+ * without the --, from the npm_config_* variables npm turns them into ("true", or the value after =). An error names
+ * what it does not know, or what does not go together.
  */
 export function devLocalOptions(args, env = {}) {
-  let replace = args.includes('--replace') || env.npm_config_replace === 'true';
-  let signIn = false;
+  const replace = args.includes('--replace') || env.npm_config_replace === 'true';
+  let open = args.includes('--open') || env.npm_config_open === 'true';
+  let askedSignIn = false;
   let who = null;
   const unknown = [];
   for (const arg of args) {
-    if (arg === '--replace') continue;
+    if (arg === '--replace' || arg === '--open') continue;
     const signInArg = /^--sign-in(?:=(.*))?$/.exec(arg);
     if (signInArg) {
-      signIn = true;
+      askedSignIn = true;
       who = signInArg[1] ?? who;
     } else {
       unknown.push(arg);
     }
   }
   const fromNpm = env.npm_config_sign_in;
-  if (fromNpm && fromNpm !== 'false' && fromNpm !== '') {
-    signIn = true;
+  if (fromNpm && fromNpm !== 'false') {
+    askedSignIn = true;
     who = fromNpm === 'true' ? who : (who ?? fromNpm);
   }
   if (unknown.length > 0) {
     return { error: `Unknown ${unknown.join(' ')}; ${USAGE}.` };
   }
-  if (who !== null && !(who in PEOPLE)) {
+  if (who !== null && !Object.hasOwn(PEOPLE, who)) {
     return { error: `Unknown --sign-in=${who}; ${USAGE}.` };
   }
-  return { replace, signIn, as: who === null ? null : PEOPLE[who] };
+  if (open && askedSignIn) {
+    return {
+      error: '--open and --sign-in do not go together: on the open server nobody signs in.',
+    };
+  }
+  return { replace, signIn: !open, as: who === null ? null : PEOPLE[who] };
+}
+
+/** Where the browser opens once both servers answer: the made-up user's form, or the page to choose one; null for the open server. */
+export function browserUrl(options) {
+  if (!options.signIn) return null;
+  return options.as === null ? 'http://localhost:4200/api/auth/dev' : signInUrl(options.as);
 }
 
 /** The development sign-in page, through Angular's proxy, sending the form of {@code as} itself. */

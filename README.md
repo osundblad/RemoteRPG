@@ -131,20 +131,22 @@ how to draw or add parts.
 
 ### Signing in during development
 
-Development needs no sign-in, so nobody is a user, an admin or a superadmin there. To try those parts (the Users
-page, display names, approval), start the backend with the `dev-sign-in` profile:
+`npm run dev:local` starts the backend with a few made-up users to sign in as (the `dev-sign-in` profile), and opens
+your browser on the page to choose one once both servers are up. `--sign-in=<who>` opens it signed in as that one
+instead: `super`, `admin`, `user` (or `gm`: an approved user, who becomes the GM of the campaigns they create),
+`pending` or `guest` (`picker`, the default, is the page itself). It opens
+<http://localhost:4200/api/auth/dev?as=user> (say), which sends that user's form itself; open it in a private window
+for a second person. `npm run dev:local --sign-in=gm` works too, and `-- --replace --sign-in=gm` restarts a running
+one with it. Without `dev:local`:
 
 ```bash
 ./mvnw spring-boot:test-run -Dspring-boot.run.profiles=dev-sign-in
 ```
 
-or, with `npm run dev:local` (above), `npm run dev:local -- --sign-in` (`npm run dev:local --sign-in` works too, and
-`-- --replace --sign-in` restarts a running one with it). `--sign-in=<who>` also opens your browser signed in as one
-of the made-up users below, once both are up: `super`, `admin`, `user` (or `gm`: an approved user, who becomes the GM
-of the campaigns they create), `pending` or `guest`. It opens <http://localhost:4200/api/auth/dev?as=user> (say),
-which sends that user's form itself; open it in a private window for a second person.
+`npm run dev:local -- --open` (or `./mvnw spring-boot:test-run` alone) starts the server where nobody signs in: anybody
+may create a game, and nobody is a user, an admin or a superadmin there; it opens no browser.
 
-Hosting then needs a sign-in, as in production, and the home page links to **Development sign-in**
+With the made-up users, hosting needs a sign-in, as in production, and the home page links to **Development sign-in**
 (<http://localhost:4200/api/auth/dev>), where you sign in as one of a few made-up users: Sigrid (superadmin), Ada
 (admin), Ulla (approved user) or Pelle (waiting for approval), or sign out to be a guest. You switch between them
 there at any time, without a restart: who is signed in belongs to the browser, not to the server. Being a campaign's

@@ -5,6 +5,7 @@ import {
   angularEnv,
   backendArgs,
   backendProcesses,
+  browserUrl,
   devLocalOptions,
   openCommand,
   signInUrl,
@@ -88,15 +89,28 @@ test('one that does not stop in time is given back, never killed outright', asyn
   assert.deepEqual(signals, [[101, 'SIGTERM']]);
 });
 
-test('dev:local takes --replace and --sign-in after its --, and refuses anything else', () => {
-  assert.deepEqual(devLocalOptions([]), { replace: false, signIn: false, as: null });
-  assert.deepEqual(devLocalOptions(['--sign-in']), { replace: false, signIn: true, as: null });
-  assert.deepEqual(devLocalOptions(['--replace', '--sign-in']), {
+test('dev:local has the made-up users unless --open asks for the server where nobody signs in', () => {
+  assert.deepEqual(devLocalOptions([]), { replace: false, signIn: true, as: null });
+  assert.deepEqual(devLocalOptions(['--open']), { replace: false, signIn: false, as: null });
+  assert.deepEqual(devLocalOptions(['--replace', '--open']), {
     replace: true,
-    signIn: true,
+    signIn: false,
     as: null,
   });
-  assert.match(devLocalOptions(['--gm', '--sign-in']).error, /^Unknown --gm; the options are/);
+  assert.deepEqual(devLocalOptions(['--sign-in']), { replace: false, signIn: true, as: null }); // as it once was
+  assert.match(
+    devLocalOptions(['--gm']).error,
+    /^Unknown --gm; the options are --replace, --open and/,
+  );
+  for (const both of [
+    ['--open', '--sign-in'],
+    ['--sign-in=gm', '--open'],
+  ]) {
+    assert.equal(
+      devLocalOptions(both).error,
+      '--open and --sign-in do not go together: on the open server nobody signs in.',
+    );
+  }
 });
 
 test('--sign-in=<who> signs the browser in as a made-up user, by the words one would use', () => {
@@ -111,14 +125,28 @@ test('--sign-in=<who> signs the browser in as a made-up user, by the words one w
   assert.equal(devLocalOptions(['--sign-in=gm']).signIn, true);
   assert.equal(
     devLocalOptions(['--sign-in=king']).error,
-    'Unknown --sign-in=king; the options are --replace and --sign-in[=super|superadmin|admin|user|gm|pending|guest].',
+    'Unknown --sign-in=king; the options are --replace, --open and --sign-in=<super|superadmin|admin|user|gm|pending|guest|picker>.',
   );
+  assert.match(devLocalOptions(['--sign-in=toString']).error, /^Unknown --sign-in=toString;/);
+});
+
+test('the browser opens on the page to choose a made-up user, or signed in as the one asked for; not when open', () => {
+  assert.equal(browserUrl(devLocalOptions([])), 'http://localhost:4200/api/auth/dev');
+  assert.equal(
+    browserUrl(devLocalOptions(['--sign-in=picker'])),
+    'http://localhost:4200/api/auth/dev',
+  );
+  assert.equal(
+    browserUrl(devLocalOptions(['--sign-in=gm'])),
+    'http://localhost:4200/api/auth/dev?as=user',
+  );
+  assert.equal(browserUrl(devLocalOptions(['--open'])), null);
 });
 
 test('dev:local takes them typed without the -- too, which npm keeps in npm_config_* variables', () => {
-  assert.deepEqual(devLocalOptions([], { npm_config_sign_in: 'true' }), {
+  assert.deepEqual(devLocalOptions([], { npm_config_open: 'true' }), {
     replace: false,
-    signIn: true,
+    signIn: false,
     as: null,
   });
   assert.deepEqual(devLocalOptions([], { npm_config_sign_in: 'gm', npm_config_replace: 'true' }), {
@@ -128,9 +156,13 @@ test('dev:local takes them typed without the -- too, which npm keeps in npm_conf
   });
   assert.deepEqual(devLocalOptions([], { npm_config_replace: 'true', npm_config_sign_in: '' }), {
     replace: true,
-    signIn: false,
+    signIn: true,
     as: null,
   });
+  assert.match(
+    devLocalOptions([], { npm_config_open: 'true', npm_config_sign_in: 'true' }).error,
+    /do not go together/,
+  );
 });
 
 test('the browser opens on the sign-in page that sends the chosen form, on every platform', () => {
@@ -141,7 +173,7 @@ test('the browser opens on the sign-in page that sends the chosen form, on every
   assert.deepEqual(openCommand('win32', url), ['cmd', ['/c', 'start', '""', url]]);
 });
 
-test('the backend gets the dev-sign-in profile only with --sign-in, on port 8082 either way', () => {
+test('the backend gets the dev-sign-in profile unless --open, on port 8082 either way', () => {
   assert.deepEqual(backendArgs(false), [
     'spring-boot:test-run',
     '-Dspring-boot.run.arguments=--server.port=8082',

@@ -3,10 +3,10 @@ import {
   angularEnv,
   backendArgs,
   backendProcesses,
+  browserUrl,
   devLocalOptions,
   openCommand,
   otherBackend,
-  signInUrl,
   stopProcesses,
 } from './dev-backends.mjs';
 import { fileURLToPath } from 'node:url';
@@ -57,8 +57,9 @@ function start(command, args, cwd, label, env = process.env) {
 }
 
 // --replace stops another development backend of this user first, as Ctrl+C would; without it the script will not
-// start while one runs. --sign-in starts the backend with the made-up users' sign-in (README, "Signing in during
-// development"); --sign-in=<who> also opens the browser signed in as one of them, once both answer.
+// start while one runs. The backend has the made-up users to sign in as (README, "Signing in during development"),
+// unless --open asks for the server where anybody may host and nobody signs in. Once both answer, the browser opens
+// on the page to choose one, or with --sign-in=<who> signed in as that one.
 const options = devLocalOptions(process.argv.slice(2), process.env);
 if (options.error) {
   console.error(options.error);
@@ -102,6 +103,10 @@ if (options.signIn) {
   console.log(
     'With the made-up users: sign in as one at http://localhost:4200/api/auth/dev (or Development sign-in on the home page).',
   );
+} else {
+  console.log(
+    'Open: anybody may create a game, and nobody signs in (without --open: the made-up users).',
+  );
 }
 start(resolve(root, windows ? 'mvnw.cmd' : 'mvnw'), backendArgs(options.signIn), root, 'Backend');
 start(
@@ -111,13 +116,13 @@ start(
   'Angular',
   angularEnv(process.env),
 );
-if (options.as) {
-  void openSignedIn(options.as);
+const opening = browserUrl(options);
+if (opening) {
+  void openWhenUp(opening);
 }
 
-/** Waits until the backend answers through Angular's proxy, then opens the browser signed in as {@code as}. */
-async function openSignedIn(as) {
-  const url = signInUrl(as);
+/** Waits until the backend answers through Angular's proxy, then opens the browser at the URL. */
+async function openWhenUp(url) {
   for (let tries = 0; tries < 300 && !stopping; tries++) {
     try {
       const answer = await fetch('http://localhost:4200/api/auth/status', {
