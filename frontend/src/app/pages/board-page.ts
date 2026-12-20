@@ -455,10 +455,12 @@ interface SheetSource {
             [mapReady]="activeMapReady()"
             [invited]="playersJoined()"
             [hasPcs]="campaignHasPcs()"
+            [hasNpcs]="campaignHasNpcs()"
             [waitingForPc]="playersWithoutPc()"
             [peopleOpen]="header()?.peopleShown() ?? false"
             (mapSection)="sidePanel()?.showBackground()"
             (addPc)="sidePanel()?.newPc()"
+            (addNpc)="sidePanel()?.newNpc()"
             (people)="header()?.togglePeopleFromCard()"
             (pcsSection)="sidePanel()?.showSection('Tokens')"
             (closed)="gettingStartedClosed.set(true)"
@@ -857,6 +859,9 @@ export class BoardPage implements BoardView {
   );
   protected readonly campaignHasPcs = computed(() =>
     (this.store.board()?.maps ?? []).some((m) => m.tokens.some((t) => t.type === 'PC')),
+  );
+  protected readonly campaignHasNpcs = computed(() =>
+    (this.store.board()?.maps ?? []).some((m) => m.tokens.some((t) => t.type === 'NPC')),
   );
   /** The names of the players who have joined and control no PC on any map, as Controlled by lists the players. */
   protected readonly playersWithoutPc = computed(() => {

@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { HELP_TAB } from '../core/help-tab';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MapState } from '../core/models';
+import { ICONS } from '../ui/icons';
 import {
   dismissGettingStarted,
   GettingStarted,
@@ -54,6 +55,7 @@ describe('GettingStarted', () => {
       mapReady?: boolean;
       invited?: boolean;
       hasPcs?: boolean;
+      hasNpcs?: boolean;
       waitingForPc?: string[];
     } = {},
   ) {
@@ -61,6 +63,7 @@ describe('GettingStarted', () => {
     fixture.componentRef.setInput('mapReady', inputs.mapReady ?? false);
     fixture.componentRef.setInput('invited', inputs.invited ?? false);
     fixture.componentRef.setInput('hasPcs', inputs.hasPcs ?? false);
+    fixture.componentRef.setInput('hasNpcs', inputs.hasNpcs ?? false);
     fixture.componentRef.setInput('waitingForPc', inputs.waitingForPc ?? []);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
@@ -109,10 +112,11 @@ describe('GettingStarted', () => {
     settings.setShortcut('center', 'c'); // kept in the browser's storage: back to the default for the tests after
   });
 
-  it('lists the four steps to a game, PCs before the invite, ticking those done', () => {
+  it('lists the five steps to a game, PCs and NPCs before the invite, ticking those done', () => {
     expect(setup().steps()).toEqual([
       { title: 'Put a map on the board', done: false },
       { title: 'Add the PCs', done: false },
+      { title: 'Add the NPCs', done: false },
       { title: 'Invite the players', done: false },
       { title: 'Give each PC to its player', done: false },
     ]);
@@ -122,20 +126,27 @@ describe('GettingStarted', () => {
         .steps()
         .map((s) => s.done);
     };
-    expect(done({ mapReady: true })).toEqual([true, false, false, false]);
-    expect(done({ hasPcs: true })).toEqual([false, true, false, false]);
-    expect(done({ invited: true, waitingForPc: ['Anna'] })).toEqual([false, false, true, false]);
-    expect(done({ invited: true, hasPcs: true })).toEqual([false, true, true, true]);
+    expect(done({ mapReady: true })).toEqual([true, false, false, false, false]);
+    expect(done({ hasPcs: true })).toEqual([false, true, false, false, false]);
+    expect(done({ hasNpcs: true })).toEqual([false, false, true, false, false]);
+    expect(done({ invited: true, waitingForPc: ['Anna'] })).toEqual([
+      false,
+      false,
+      false,
+      true,
+      false,
+    ]);
+    expect(done({ invited: true, hasPcs: true })).toEqual([false, true, false, true, true]);
   });
 
   it('keeps only the title of a done step, its text and buttons gone', () => {
-    const { root } = setup({ mapReady: true, hasPcs: true, invited: true });
+    const { root } = setup({ mapReady: true, hasPcs: true, hasNpcs: true, invited: true });
     for (const li of [...root.querySelectorAll('li.done')]) {
       expect(li.querySelector('p'), li.textContent ?? '').toBeNull();
       expect(li.querySelector('button')).toBeNull();
       expect(li.querySelector('app-icon')).not.toBeNull(); // the tick
     }
-    expect(root.querySelectorAll('li.done').length).toBe(4);
+    expect(root.querySelectorAll('li.done').length).toBe(5);
   });
 
   it('sends the GM to Map › Background for the map, saying what is there, until the map is under way', () => {
@@ -161,9 +172,26 @@ describe('GettingStarted', () => {
     );
   });
 
-  it('sends the GM to People in the top bar for the invite, the button opening and closing the box', () => {
+  it('asks for the NPCs, if any, saying they start hidden and showing the eye that reveals them', () => {
     const { fixture, root, button } = setup();
     const third = root.querySelectorAll('li')[2];
+    expect(third.textContent?.replace(/\s+/g, ' ')).toContain(
+      "The monsters and other characters the players meet, if the game starts with any. New NPCs are hidden from the players (dimmed for you): click the crossed-out eye on the NPC's row to show it, and again to hide it.",
+    );
+    const drawn = [...third.querySelectorAll('p app-icon path')].map((d) => d.getAttribute('d'));
+    expect(drawn).toEqual(ICONS['eye-off'].paths); // the eye drawn in the sentence
+    const asked: string[] = [];
+    fixture.componentInstance.addNpc.subscribe(() => asked.push('npc'));
+    button('+ NPC').click();
+    expect(asked).toEqual(['npc']);
+
+    TestBed.resetTestingModule();
+    expect(setup({ hasNpcs: true }).button('+ NPC')).toBeUndefined();
+  });
+
+  it('sends the GM to People in the top bar for the invite, the button opening and closing the box', () => {
+    const { fixture, root, button } = setup();
+    const third = root.querySelectorAll('li')[3];
     expect(third.textContent?.replace(/\s+/g, ' ')).toContain(
       'The invite link and the invitation code are under People in the top bar.',
     );
@@ -180,13 +208,13 @@ describe('GettingStarted', () => {
   });
 
   it('asks the GM to give each PC its player once players have joined, naming those still without one', () => {
-    const before = setup().root.querySelectorAll('li')[3];
+    const before = setup().root.querySelectorAll('li')[4];
     expect(before.textContent).toContain('When players have joined, give each one a PC.');
     expect(before.querySelector('button')).toBeNull();
 
     TestBed.resetTestingModule();
     const { fixture, root, button } = setup({ invited: true, waitingForPc: ['Anna', 'Bo'] });
-    const fourth = root.querySelectorAll('li')[3];
+    const fourth = root.querySelectorAll('li')[4];
     expect(fourth.textContent?.replace(/\s+/g, ' ')).toContain(
       'Select a PC, then pick its player under Controlled by.',
     );

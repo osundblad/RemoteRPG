@@ -856,6 +856,23 @@ describe('SidePanel getting-started actions', () => {
     expect(picked).toEqual([null]);
   });
 
+  it('opens the new NPC form with nothing selected, and keeps it open when asked again', () => {
+    const { fixture, root } = setup('GM');
+    const picked: (Token | null)[] = [];
+    providedBoardActions().pickToken.mockImplementation((token) => picked.push(token));
+    clickStrip(fixture, root, section_Objects);
+
+    fixture.componentInstance.newNpc();
+    fixture.detectChanges();
+    expect(shownTitle(root)).toBe(section_PCNPC);
+    expect(root.querySelector('app-add-token-panel legend')?.textContent?.trim()).toBe('New NPC');
+
+    fixture.componentInstance.newNpc(); // the card's + NPC never closes the form, as the list's own + NPC does
+    fixture.detectChanges();
+    expect(root.querySelector('app-add-token-panel legend')?.textContent?.trim()).toBe('New NPC');
+    expect(picked).toEqual([null, null]);
+  });
+
   it('opens the new PC form for a player who just joined, picked under Controlled by', () => {
     const { fixture, root } = setup('GM');
     const players = [

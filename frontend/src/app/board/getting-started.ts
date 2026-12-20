@@ -52,8 +52,8 @@ export function mapIsBlank(map: MapState): boolean {
 }
 
 /**
- * A card in the top right corner of the board for the GM, each time the campaign is opened: the four steps to a game
- * (a map, the PCs, the players invited, each player given a PC), each saying where it is done with a button that opens
+ * A card in the top right corner of the board for the GM, each time the campaign is opened: the five steps to a game
+ * (a map, the PCs, the NPCs, the players invited, each player given a PC), each saying where it is done with a button that opens
  * that place, ticked once done (a done step keeps only its title). It is moved by its title bar, the X closes it until
  * the board is opened again, and "Got it" puts it away for good in this browser.
  *
@@ -130,8 +130,25 @@ export function mapIsBlank(map: MapState): boolean {
               }
             </div>
           </li>
+          <li [class.done]="hasNpcs()">
+            <ng-container *ngTemplateOutlet="number; context: { n: 3, done: hasNpcs() }" />
+            <div>
+              <strong>Add the NPCs</strong>
+              @if (!hasNpcs()) {
+                <p>
+                  The monsters and other characters the players meet, if the game starts with any.
+                  New NPCs are hidden from the players (dimmed for you): click the crossed-out eye
+                  <app-icon name="eye-off" [size]="14" class="inline-icon" /> on the NPC's row to
+                  show it, and again to hide it.
+                </p>
+                <div class="actions">
+                  <button type="button" class="small" (click)="addNpc.emit()">+ NPC</button>
+                </div>
+              }
+            </div>
+          </li>
           <li [class.done]="invited()">
-            <ng-container *ngTemplateOutlet="number; context: { n: 3, done: invited() }" />
+            <ng-container *ngTemplateOutlet="number; context: { n: 4, done: invited() }" />
             <div>
               <strong>Invite the players</strong>
               @if (!invited()) {
@@ -153,7 +170,7 @@ export function mapIsBlank(map: MapState): boolean {
             </div>
           </li>
           <li [class.done]="allHavePcs()">
-            <ng-container *ngTemplateOutlet="number; context: { n: 4, done: allHavePcs() }" />
+            <ng-container *ngTemplateOutlet="number; context: { n: 5, done: allHavePcs() }" />
             <div>
               <strong>Give each PC to its player</strong>
               @if (!invited()) {
@@ -298,6 +315,9 @@ export function mapIsBlank(map: MapState): boolean {
     p.waiting {
       color: var(--text);
     }
+    .inline-icon {
+      vertical-align: -2px;
+    }
     .actions {
       display: flex;
       flex-wrap: wrap;
@@ -327,6 +347,8 @@ export class GettingStarted {
   readonly invited = input(false);
   /** Whether the campaign has PCs, on any map. */
   readonly hasPcs = input(false);
+  /** Whether the campaign has NPCs, on any map: the NPC step, which not every game needs, is done. */
+  readonly hasNpcs = input(false);
   /** The names of the players who have joined and control no PC yet, as the Controlled by list names them. */
   readonly waitingForPc = input<readonly string[]>([]);
   /**
@@ -345,6 +367,8 @@ export class GettingStarted {
   readonly mapSection = output<void>();
   /** Asks for the new PC form. */
   readonly addPc = output<void>();
+  /** Asks for the new NPC form. */
+  readonly addNpc = output<void>();
   /** Asks for the top bar's People box, with the invite link, to open, or to close when it is open. */
   readonly people = output<void>();
   /** Asks for the PCs/NPCs section, where a selected PC gets its player under Controlled by. */

@@ -568,6 +568,13 @@ export class SidePanel {
     this.newTokenStart.set(owner ? { mode: 'PC', owner } : { mode: 'PC' });
   }
 
+  /** Shows the PCs/NPCs section with the new NPC form open, as + NPC does, but never closing it when already open. */
+  newNpc(): void {
+    this.dock.show('Tokens');
+    this.actions.pickToken(null);
+    this.newTokenStart.set({ mode: 'NPC' });
+  }
+
   /** Opens the token form for the pressed button, or closes it when that button was already pressed. */
   protected startNewToken(mode: NewTokenMode): void {
     if (this.newTokenStart()?.mode === mode) {

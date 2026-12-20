@@ -44,26 +44,30 @@ New here? Pick your path. Each step links to the part of the reference below tha
    **Library...** opens the [image library](#image-library), whose **Samples** has a map to start with, and
    **Generate...** the [background generator](#background-generator). ([Maps](#maps))
 
-   ![The Getting started card in the corner of an empty board: put a map on the board, add the PCs, invite the players, give each PC to its player](help/getting-started.jpg "slim")
+   ![The Getting started card in the corner of an empty board: put a map on the board, add the PCs, add the NPCs, invite the players, give each PC to its player](help/getting-started.jpg "slim")
 
 3. **Add the PCs.** Press **+ PC** in **PCs/NPCs**, one for each player; you can make them before anyone has joined.
    ([The PC/NPC panel](#the-pcnpc-panel))
 
-4. **Invite the players.** Press **People** in the top bar (or the card's **Open People**), then **Copy invite
+4. **Add the NPCs.** If the game starts with any, press **+ NPC** in **PCs/NPCs** for the monsters and other
+   characters the players meet. New NPCs are hidden from the players (dimmed for you): click the crossed-out eye on
+   the NPC's row to show it, and again to hide it. ([The PC/NPC panel](#the-pcnpc-panel))
+
+5. **Invite the players.** Press **People** in the top bar (or the card's **Open People**), then **Copy invite
    link**, and send it to them: they join with just a name. ([Playing](#playing),
    [Owner, GMs and players](#owner-gms-and-players))
 
    ![The People box opened from the top bar, with the invite link, Copy invite link and the invitation code](help/invite.jpg "slim")
 
-5. **Give each PC to its player.** Select a PC and pick its player under **Controlled by**, so they can move it; the
+6. **Give each PC to its player.** Select a PC and pick its player under **Controlled by**, so they can move it; the
    notice when a player joins offers this too. ([The PC/NPC panel](#the-pcnpc-panel))
 
    ![The form for a new PC in the PCs/NPCs panel, with a player picked under Controlled by](help/pc-controlled-by.jpg "slim")
 
-6. **Play.** Move the NPCs, show the players new maps and lift the fog as they explore, and roll in **Dice**.
+7. **Play.** Move the NPCs, show the players new maps and lift the fog as they explore, and roll in **Dice**.
    ([Maps](#maps), [Fog of war](#fog-of-war), [Rolling dice](#rolling-dice))
 
-The **Getting started** card walks you through steps 2 to 5, ticking each as it is done. It opens each time you open
+The **Getting started** card walks you through steps 2 to 6, ticking each as it is done. It opens each time you open
 your campaign as its GM; its X closes it until the next time, and **Got it, don't show this again** puts it away for
 good in this browser. A new campaign starts with few
 tools on the board (Draw only, until you choose your own): turn on the rest as you need them with the **+** below the
@@ -98,16 +102,17 @@ pictures, follow the [step-by-step guides](#/guide).
    on, players get the add form in the PCs/NPCs panel; their tokens are PC tokens that are automatically assigned to
    them (at most 10 per player), and they may delete their own PCs.
 
-Each time the GM opens the campaign, a **Getting started** card in the top right corner of the board (clear of the
-new PCs, which start in the top left corner) shows these steps, each saying where it is done with a button that
-opens that place: put a map on the board (**Open the Map section** opens that section with **Background** unfolded),
-add the PCs (**+ PC**), invite the players (**Open People** opens and
-closes the top bar's People box, the **People** button marked meanwhile), and give each PC to its player (**Open
-PCs/NPCs**; the step names the players still without a PC, and waits until players have joined). A step gets a tick
-once it is done (the map has something on it, the campaign has PCs, players have joined, every player who has joined
-controls a PC), and then keeps only its title. Drag the card by its title bar to move it, over the side panels too (it
-goes back to its corner when it opens the Map section); its **X** closes it until the board is opened again, and
-**Got it, don't show this again** puts it away for good in this browser. It is not shown in the player view.
+Each time the GM opens the campaign, a **Getting started** card in the top right corner of the board (clear of the new
+PCs, which start in the top left corner) shows these steps, each saying where it is done with a button that opens that
+place: put a map on the board (**Open the Map section** opens that section with **Background** unfolded), add the PCs
+(**+ PC**), add the NPCs if the game starts with any (**+ NPC**, saying that new NPCs are hidden from the players until
+their crossed-out eye is clicked), invite the players (**Open People** opens and closes the top bar's People box, the
+**People** button marked meanwhile), and give each PC to its player (**Open PCs/NPCs**; the step names the players still
+without a PC, and waits until players have joined). A step gets a tick once it is done (the map has something on it, the
+campaign has PCs, the campaign has NPCs, players have joined, every player who has joined controls a PC), and then keeps
+only its title. Drag the card by its title bar to move it, over the side panels too (it goes back to its corner when it
+opens the Map section); its **X** closes it until the board is opened again, and **Got it, don't show this again** puts
+it away for good in this browser. It is not shown in the player view.
 
 The left and right panels each show one section at a time, picked with the icons along the edge of the window: on the
 left Play, Draw, Walls (GM), Floors (GM), Notes, Handouts, Clocks and Sheet, on the right Map (GM), PCs/NPCs, Objects

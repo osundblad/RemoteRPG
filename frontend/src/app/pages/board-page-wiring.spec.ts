@@ -689,6 +689,22 @@ describe('BoardPage wiring', () => {
     expect(given.child(GettingStarted).waitingForPc()).toEqual([]);
   });
 
+  it('opens the new NPC form from the getting-started card, whose NPC step is done once an NPC is on a map', async () => {
+    const { child } = await setup();
+    expect(snapshot.maps[0].tokens.map((t) => t.type)).toEqual(['PC']);
+    expect(child(GettingStarted).hasNpcs()).toBe(false);
+    const opened = vi.spyOn(child(SidePanel), 'newNpc').mockImplementation(() => undefined);
+
+    child(GettingStarted).addNpc.emit();
+
+    expect(opened).toHaveBeenCalledOnce();
+    TestBed.resetTestingModule();
+    const npc = { ...snapshot.maps[0].tokens[0], id: 't-orc', type: 'NPC' as const, label: 'Orc' };
+    const withNpc = await setup({}, { tokens: [npc] });
+    expect(withNpc.child(GettingStarted).hasNpcs()).toBe(true);
+    expect(withNpc.child(GettingStarted).hasPcs()).toBe(false);
+  });
+
   it('offers the getting-started card on a map with something on it too, its first step ticked', async () => {
     const wall = {
       id: 'w1',
