@@ -183,6 +183,29 @@ class DeployScriptTests {
             assertThat(run("git", "ls-remote", "--tags", "origin").out()).contains("refs/tags/deployed-");
         }
 
+        /**
+         * The server's deploy key is read-only, so GitHub refuses the tag: the deploy still succeeds, keeps the tag
+         * here, and says how to push it from a machine that may.
+         */
+        @Test
+        void deploysAndSaysHowToPushTheTagWhenTheServerMayNotPushIt() throws Exception {
+            Path hook = dir.resolve("origin.git").resolve("hooks").resolve("pre-receive");
+            Files.writeString(hook, "#!/bin/sh\necho 'read-only key' >&2\nexit 1\n");
+            hook.toFile().setExecutable(true);
+            answerAlways(connected(0, 0, 0));
+
+            Run run = run("./deploy.sh", "../test.env");
+
+            assertThat(run.exit()).as(run.err()).isZero();
+            assertThat(builtAndStarted()).containsExactly("build", "up -d");
+            String tag = run("git", "tag", "--list", "deployed-*").out().strip();
+            assertThat(tag).startsWith("deployed-");
+            String commit = run("git", "rev-parse", "HEAD").out().strip();
+            assertThat(run.out()).contains("Deployed ", "This server may not push the tag",
+                    "git tag -m " + tag + " " + tag + " " + commit + " && git push -q origin " + tag);
+            assertThat(run("git", "ls-remote", "--tags", "origin").out()).doesNotContain("deployed-");
+        }
+
         @Test
         void waitsForTheGameWhenSomebodyIsConnected() throws Exception {
             answerAlways(connected(3, 1, 3));

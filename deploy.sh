@@ -1,6 +1,7 @@
 #!/bin/sh
 # Deploys what is on main, as pushed: builds and starts the Compose stack from a clean checkout of main that matches
-# origin/main, and tags the commit deployed (deployed-<UTC time>), so what runs is always a commit anyone can look up.
+# origin/main, and tags the commit deployed (deployed-<UTC time>), so what runs is always a commit anyone can look up;
+# when the server may not push the tag, it says how to push it from another machine.
 # Uncommitted changes, another branch, or a main not yet pushed stop it, and so does anybody having a board open (see
 # stop_if_playing) unless --force. Usage: ./deploy.sh [--force] [env file, default .env.prod]
 set -eu
@@ -67,7 +68,12 @@ for repository in $(docker compose --env-file "$ENV_FILE" config --images | sed 
 done
 echo "Removed $removed old image(s) of the stack"
 
+# The tag goes to GitHub from a machine that may push: the server's deploy key is read-only, so that a taken-over
+# server cannot write to the repository. It is made here all the same, and pushed when the key lets it.
 TAG="deployed-$(date -u +%Y%m%d-%H%M%S)"
 git tag "$TAG" "$GIT_COMMIT"
-git push -q origin "$TAG"
 echo "Deployed $(git log --oneline -1 "$GIT_COMMIT") as $TAG"
+if ! git push -q origin "$TAG" 2>/dev/null; then
+  echo "This server may not push the tag: push it from your own machine with"
+  echo "  git fetch -q origin && git tag -m $TAG $TAG $GIT_COMMIT && git push -q origin $TAG"
+fi

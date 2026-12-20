@@ -213,7 +213,9 @@ Caddy starts once the app answers (its healthcheck), so `docker compose ps` show
 To deploy a new version, run `./deploy.sh` (it takes the env file as an argument, `.env.prod` by default) rather
 than `up -d --build` by hand. It builds only a clean `main` that matches `origin/main`, records the commit in the image
 (see it with `docker inspect --format '{{index .Config.Labels "revision"}}' remoterpg-app`), and tags the
-commit `deployed-<UTC time>` on GitHub, so what runs is always a commit anyone can look up.
+commit `deployed-<UTC time>`, so what runs is always a commit anyone can look up. The server's deploy key is
+read-only, so that whoever takes the server over cannot write to the repository: `deploy.sh` then prints the commands
+that push the tag to GitHub, to be run on your own machine, which may push (a ruleset lets only `deployed-*` tags in).
 
 A deploy restarts the server, which cuts off everybody who has a board open for some seconds and loses what it keeps
 only in memory (Undo, dice logs). So `deploy.sh` first asks the running server who is connected, and again after the
