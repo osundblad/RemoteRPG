@@ -60,7 +60,7 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
   holds the pull request back when the change makes it critical or high. The result is the status `security-review`
   on the reviewed commit: `pending` ("Security review under way") while it is reviewed, then "Security review done",
   never the counts or the details, and the pull request and its commits say no more (the repository is public, and
-  statuses and the earlier versions of edited text stay public). The status of a merged commit, squashed too, is never
+  statuses and the earlier versions of edited text stay public). The status of a commit merged into `main` is never
   changed; an unmerged pull request's goes back to `pending`, on its head and on each commit of it with the owner's
   `success`, force-pushed ones too, when a critical or high hole turns up later in what the change adds. Bringing
   `main` into a reviewed branch makes a new commit that is reviewed again, for how the change and what `main` brought
