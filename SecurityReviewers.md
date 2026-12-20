@@ -62,9 +62,10 @@ lets them.
   `main`, force pushes and deleting it, for the owner too, and requires the CI's checks (backend, frontend, image,
   e2e), the review's own status (`security-review`, below) and a branch up to date with `main`; a second ruleset,
   "signed commits", refuses on every branch of the repository a commit that GitHub cannot verify
-  (`gh api repos/osundblad/RemoteRPG/rulesets/30047653 --jq '[.name, .enforcement, .conditions.ref_name.include,
-  .conditions.ref_name.exclude, [.rules[].type], .bypass_actors, .current_user_can_bypass]'` gives "signed commits",
-  `active`, `["~ALL"]`, `[]`, `["required_signatures"]`, `[]` and `never`; it takes any signature GitHub verifies,
+  (`gh api repos/osundblad/RemoteRPG/rulesets/30047653 --jq '[.name, .target, .enforcement,
+  .conditions.ref_name.include, .conditions.ref_name.exclude, [.rules[].type], .bypass_actors,
+  .current_user_can_bypass]'` gives "signed commits", `branch`, `active`, `["~ALL"]`, `[]`, `["required_signatures"]`,
+  `[]` and `never`; it takes any signature GitHub verifies,
   its own included, so what decides is the check below); auto-merge is
   turned off for the repository (Settings › General, "Allow auto-merge") and stays off, since it would merge without the
   checks before merging (below). A push straight to `main`, should the ruleset ever be lifted or bypassed, is
@@ -201,23 +202,29 @@ lets them.
   repos/osundblad/RemoteRPG/pulls/N/commits --jq '.[] | [.author.login, .committer.login, (.parents | length)] | @tsv'`
   gives `osundblad` as the author, and as the committer `osundblad`, or `web-flow` on a merge of `main` (two
   parents), and, what decides, this prints the two lines `CLEAN` and `exit 0` and nothing else, its error output
-  included (run with `2>&1`; `F` is the fingerprint of the owner's signing key, `ssh-keygen -lf
-  ~/.ssh/git_signing.pub`, the only key in the file `git config gpg.ssh.allowedSignersFile` names, and `M` names
-  `main` in full, as a tag or branch called `origin/main` would stand in for the short name):
+  included (`F` is the fingerprint of the owner's signing key, `ssh-keygen -lf ~/.ssh/git_signing.pub`, the only key
+  in the file `git config gpg.ssh.allowedSignersFile` names, and `M` is `main` as GitHub gives it, which the local ref
+  must match: a tag or branch called `origin/main` stands in for the short name, and on this Mac, whose disk ignores
+  case, a branch `Main` fetched from GitHub takes the place of `refs/remotes/origin/main` itself):
 
   ```
-  S=SHA; F='SHA256:wOkYPujrDQC1K2+4V5PYEHkI/cSdi2hRSPs4Rb9HkFo'; M=refs/remotes/origin/main; n=0
+  { S=SHA; F='SHA256:wOkYPujrDQC1K2+4V5PYEHkI/cSdi2hRSPs4Rb9HkFo'; n=0
+  M=$(git ls-remote origin refs/heads/main | cut -f1)
+  case $M in *[!0-9a-f]*|'') M=x;; esac
+  [ ${#M} -eq 40 ] && [ "$M" = "$(git rev-parse -q --verify refs/remotes/origin/main)" ] ||
+    { echo "error: main is not GitHub's"; n=1; M=x; }
+  case $S in *[!0-9a-f]*|'') S=x;; esac
   [ ${#S} -eq 40 ] && git rev-parse --verify -q "$S^{commit}" >/dev/null || { echo "error: no such commit"; n=1; }
   L=$(git rev-list $M..$S) && [ -n "$L" ] || { echo "error: no commits"; n=1; }
   for X in $(printf '%s\n' "$L"); do
-    [ "$(git -c gpg.openpgp.program=false -c gpg.x509.program=false log -1 --format='%G? %GF' $X)" = "G $F" ] &&
-      continue
+    [ "$(git -c gpg.openpgp.program=false -c gpg.x509.program=false -c gpg.ssh.program=ssh-keygen \
+      log -1 --format='%G? %GF' $X)" = "G $F" ] && continue
     set -- $(git rev-list --parents -n 1 $X); shift
     [ $# -eq 2 ] && git merge-base --is-ancestor $2 $M && T=$(git merge-tree --write-tree $1 $2) &&
       [ "$T" = "$(git rev-parse "$X^{tree}")" ] && continue
     echo "not the owner's: $X"; n=1
   done
-  [ $n -eq 0 ] && echo CLEAN; echo "exit $n"
+  [ $n -eq 0 ] && echo CLEAN; echo "exit $n"; } 2>&1
   ```
 
   A commit passes when git finds it signed with that key (only `ssh-keygen` reads a signature: `gpg` and `gpgsm` are
@@ -227,16 +234,17 @@ lets them.
   parents without a conflict, as Update branch makes it. The key has no passphrase, so a signature shows a commit
   made on this machine with the owner's rights, by the owner or by anything running as them, and says nothing of
   where its content came from. The owner's commit, wherever these rules speak of one (pictures too), is one that
-  passes this check, and a commit reviewed before it is pushed is checked the same way, with `HEAD` for SHA; the owner's
-  word in the session adds to it and never stands in for it (a commit's date proves nothing: an unsigned one of the
-  owner's is signed again, by a rebase here, before it counts). A commit taken from someone else (a cherry-pick, a
-  suggestion accepted from a review comment, a pull request taken over, which signing them here, by a rebase say, does
-  not make the owner's) is someone else's, whatever the check gives; when in doubt, the owner says in the session that
-  every commit is theirs. It then runs in a worktree of its own (`git worktree add --detach DIR SHA`), never where the
-  agents start: that keeps the agents' configuration apart, not the code, which still runs with all the owner's rights.
-  A fork's pull request, a dependency update (its code is the packages' authors') and anything with someone else's
-  commit run in the CI only, or in a throwaway container that gets a copy of the change and none of the owner's files,
-  tokens or keys; the white hacker proves a finding in them from the code, or reports it as a suspicion.
+  passes this check, and a commit reviewed before it is pushed is checked the same way, with `$(git rev-parse HEAD)` for
+  SHA; the owner's word in the session adds to it and never stands in for it (a commit's date proves nothing: an
+  unsigned one of the owner's is signed again, by a rebase here, before it counts, and only on the owner's word in the
+  session, with `git range-diff` showing that the rebase changed nothing else). A commit taken from someone else (a
+  cherry-pick, a suggestion accepted from a review comment, a pull request taken over, which signing them here, by a
+  rebase say, does not make the owner's) is someone else's, whatever the check gives; when in doubt, the owner says in
+  the session that every commit is theirs. It then runs in a worktree of its own (`git worktree add --detach DIR SHA`),
+  never where the agents start: that keeps the agents' configuration apart, not the code, which still runs with all the
+  owner's rights. A fork's pull request, a dependency update (its code is the packages' authors') and anything with
+  someone else's commit run in the CI only, or in a throwaway container that gets a copy of the change and none of the
+  owner's files, tokens or keys; the white hacker proves a finding in them from the code, or reports it as a suspicion.
 - The two run in parallel; neither sees the other's report. The white hacker runs nothing of the change (no build, no
   test, no `npm`, no Docker) until the security expert has read the whole diff and found nothing in it that does more
   than it says when it runs: not only the build files (`pom.xml`, `mvnw` and `.mvn/`, `frontend/package.json` and its
