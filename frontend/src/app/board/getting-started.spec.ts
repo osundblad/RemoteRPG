@@ -143,8 +143,8 @@ describe('GettingStarted', () => {
     const { root } = setup({ mapReady: true, hasPcs: true, hasNpcs: true, invited: true });
     for (const li of [...root.querySelectorAll('li.done')]) {
       expect(li.querySelector('p'), li.textContent ?? '').toBeNull();
-      expect(li.querySelector('button')).toBeNull();
-      expect(li.querySelector('app-icon')).not.toBeNull(); // the tick
+      expect(li.querySelector('button:not(.step-toggle)')).toBeNull();
+      expect(li.querySelector('.step app-icon')).not.toBeNull(); // the tick
     }
     expect(root.querySelectorAll('li.done').length).toBe(5);
   });
@@ -168,7 +168,7 @@ describe('GettingStarted', () => {
   it('asks for PCs before anyone has joined', () => {
     const { root } = setup();
     expect(root.querySelectorAll('li')[1].textContent).toContain(
-      'One for each player; you can make them before anyone has joined.',
+      'One for each player; make them before or after the players join.',
     );
   });
 
@@ -223,6 +223,94 @@ describe('GettingStarted', () => {
     fixture.componentInstance.pcsSection.subscribe(() => asked.push('pcs'));
     button('Open PCs/NPCs').click();
     expect(asked).toEqual(['pcs']);
+  });
+
+  describe('a done step', () => {
+    const toggle = (root: HTMLElement, n: number) =>
+      root.querySelector<HTMLButtonElement>(`li[data-step="${n}"] .step-toggle`);
+    const text = (root: HTMLElement, n: number) =>
+      root.querySelector(`li[data-step="${n}"]`)?.textContent?.replace(/\s+/g, ' ').trim();
+
+    it('folds out its text and button again from its title, still ticked, and folds them away again', () => {
+      const { fixture, root, button } = setup({ hasNpcs: true });
+      expect(toggle(root, 2)).toBeNull(); // a step still to do has a plain title, its text always shown
+      const title = toggle(root, 3)!;
+      expect(title.getAttribute('aria-expanded')).toBe('false');
+      expect(title.getAttribute('aria-controls')).toBe('getting-started-step-3');
+      expect(title.textContent?.replace(/\s+/g, ' ').trim()).toBe('Add the NPCs, done');
+      expect(button('+ NPC')).toBeUndefined();
+
+      title.click();
+      fixture.detectChanges();
+      expect(title.getAttribute('aria-expanded')).toBe('true');
+      expect(root.querySelector('#getting-started-step-3')?.textContent).toContain(
+        'New NPCs are hidden from the players',
+      );
+      expect(root.querySelector('li[data-step="3"]')!.classList).toContain('done');
+      const asked: string[] = [];
+      fixture.componentInstance.addNpc.subscribe(() => asked.push('npc'));
+      button('+ NPC').click();
+      expect(asked).toEqual(['npc']);
+
+      title.click();
+      fixture.detectChanges();
+      expect(title.getAttribute('aria-expanded')).toBe('false');
+      expect(button('+ NPC')).toBeUndefined();
+    });
+
+    it('unfolds each step on its own, the map button no longer the one to press first', () => {
+      const { fixture, root, button } = setup({ mapReady: true, hasPcs: true });
+      toggle(root, 1)!.click();
+      toggle(root, 2)!.click();
+      fixture.detectChanges();
+      expect(button('Open the Map section').classList).not.toContain('primary');
+      expect(button('+ PC')).toBeDefined();
+      expect(toggle(root, 1)!.getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('says, unfolded, that every player has a PC and where to change who controls one', () => {
+      const { fixture, root, button } = setup({ invited: true, hasPcs: true });
+      expect(text(root, 5)).toBe('Give each PC to its player, done');
+      toggle(root, 5)!.click();
+      fixture.detectChanges();
+      expect(text(root, 5)).toContain(
+        'Every player who has joined has a PC. To change who controls one, select the PC and pick its player under Controlled by.',
+      );
+      expect(root.querySelector('.waiting')).toBeNull();
+      expect(button('Open PCs/NPCs')).toBeDefined();
+    });
+
+    it('stays unfolded while it stays done, and is folded again once done again after it was not', () => {
+      const { fixture, root } = setup({ hasNpcs: true });
+      toggle(root, 3)!.click();
+      fixture.detectChanges();
+      fixture.componentRef.setInput('hasPcs', true); // something else changing
+      fixture.detectChanges();
+      expect(toggle(root, 3)!.getAttribute('aria-expanded')).toBe('true');
+
+      fixture.componentRef.setInput('hasNpcs', false); // the last NPC deleted
+      fixture.detectChanges();
+      expect(toggle(root, 3)).toBeNull();
+      expect(text(root, 3)).toContain('New NPCs are hidden from the players');
+      fixture.componentRef.setInput('hasNpcs', true);
+      fixture.detectChanges();
+      expect(toggle(root, 3)!.getAttribute('aria-expanded')).toBe('false');
+      expect(text(root, 3)).toBe('Add the NPCs, done');
+    });
+
+    it('takes the focus to its title when it is done while its own button has it', async () => {
+      const { fixture, root, button } = setup();
+      document.body.appendChild(root);
+      button('Open People').focus();
+      expect(document.activeElement).toBe(button('Open People'));
+
+      fixture.componentRef.setInput('invited', true); // a player joins: the step and its button go
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(document.activeElement).toBe(toggle(root, 4));
+      root.remove();
+    });
   });
 
   it('asks for the new PC form and to be put away', () => {

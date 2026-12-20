@@ -110,9 +110,11 @@ their crossed-out eye is clicked), invite the players (**Open People** opens and
 **People** button marked meanwhile), and give each PC to its player (**Open PCs/NPCs**; the step names the players still
 without a PC, and waits until players have joined). A step gets a tick once it is done (the map has something on it, the
 campaign has PCs, the campaign has NPCs, players have joined, every player who has joined controls a PC), and then keeps
-only its title. Drag the card by its title bar to move it, over the side panels too (it goes back to its corner when it
-opens the Map section); its **X** closes it until the board is opened again, and **Got it, don't show this again** puts
-it away for good in this browser. It is not shown in the player view.
+only its title: click a done step's title (marked with an arrow) to show its text and button again, and again to fold
+them away; a step that is no longer done shows its text by itself. Drag the card by its title bar to move it, over the
+side panels too (it goes back to its corner when it opens the Map section); its **X** closes it until the board is
+opened again, and **Got it, don't show this again** puts it away for good in this browser. It is not shown in the player
+view.
 
 The left and right panels each show one section at a time, picked with the icons along the edge of the window: on the
 left Play, Draw, Walls (GM), Floors (GM), Notes, Handouts, Clocks and Sheet, on the right Map (GM), PCs/NPCs, Objects

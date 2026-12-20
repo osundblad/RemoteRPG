@@ -1,12 +1,16 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
+  afterNextRender,
   Component,
   computed,
+  effect,
   ElementRef,
   inject,
+  Injector,
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { HelpTabLink } from '../core/help-tab';
@@ -100,79 +104,111 @@ export function mapIsBlank(map: MapState): boolean {
       </div>
       <div class="content">
         <ol class="plain-list">
-          <li [class.done]="mapReady()">
+          <li [class.done]="mapReady()" data-step="1">
             <ng-container *ngTemplateOutlet="number; context: { n: 1, done: mapReady() }" />
             <div>
-              <strong>Put a map on the board</strong>
-              @if (!mapReady()) {
-                <p>
-                  Map pictures go under <strong>Background</strong> in the Map section:
-                  <strong>Upload...</strong> (a picture, or a DD2VTT or RemoteRPG map file),
-                  <strong>Library...</strong> or <strong>Generate...</strong>.
-                </p>
-                <div class="actions">
-                  <button type="button" class="small primary" (click)="openMapSection()">
-                    Open the Map section
-                  </button>
+              <ng-container
+                *ngTemplateOutlet="
+                  title;
+                  context: { n: 1, text: 'Put a map on the board', done: mapReady() }
+                "
+              />
+              @if (!mapReady() || unfolded().has(1)) {
+                <div class="body" id="getting-started-step-1">
+                  <p>
+                    Map pictures go under <strong>Background</strong> in the Map section:
+                    <strong>Upload...</strong> (a picture, or a DD2VTT or RemoteRPG map file),
+                    <strong>Library...</strong> or <strong>Generate...</strong>.
+                  </p>
+                  <div class="actions">
+                    <button
+                      type="button"
+                      class="small"
+                      [class.primary]="!mapReady()"
+                      (click)="openMapSection()"
+                    >
+                      Open the Map section
+                    </button>
+                  </div>
                 </div>
               }
             </div>
           </li>
-          <li [class.done]="hasPcs()">
+          <li [class.done]="hasPcs()" data-step="2">
             <ng-container *ngTemplateOutlet="number; context: { n: 2, done: hasPcs() }" />
             <div>
-              <strong>Add the PCs</strong>
-              @if (!hasPcs()) {
-                <p>One for each player; you can make them before anyone has joined.</p>
-                <div class="actions">
-                  <button type="button" class="small" (click)="addPc.emit()">+ PC</button>
+              <ng-container
+                *ngTemplateOutlet="title; context: { n: 2, text: 'Add the PCs', done: hasPcs() }"
+              />
+              @if (!hasPcs() || unfolded().has(2)) {
+                <div class="body" id="getting-started-step-2">
+                  <p>One for each player; make them before or after the players join.</p>
+                  <div class="actions">
+                    <button type="button" class="small" (click)="addPc.emit()">+ PC</button>
+                  </div>
                 </div>
               }
             </div>
           </li>
-          <li [class.done]="hasNpcs()">
+          <li [class.done]="hasNpcs()" data-step="3">
             <ng-container *ngTemplateOutlet="number; context: { n: 3, done: hasNpcs() }" />
             <div>
-              <strong>Add the NPCs</strong>
-              @if (!hasNpcs()) {
-                <p>
-                  The monsters and other characters the players meet, if the game starts with any.
-                  New NPCs are hidden from the players (dimmed for you): click the crossed-out eye
-                  <app-icon name="eye-off" [size]="14" class="inline-icon" /> on the NPC's row to
-                  show it, and again to hide it.
-                </p>
-                <div class="actions">
-                  <button type="button" class="small" (click)="addNpc.emit()">+ NPC</button>
+              <ng-container
+                *ngTemplateOutlet="title; context: { n: 3, text: 'Add the NPCs', done: hasNpcs() }"
+              />
+              @if (!hasNpcs() || unfolded().has(3)) {
+                <div class="body" id="getting-started-step-3">
+                  <p>
+                    The monsters and other characters the players meet, if the game starts with any.
+                    New NPCs are hidden from the players (dimmed for you): click the crossed-out eye
+                    <app-icon name="eye-off" [size]="14" class="inline-icon" /> on the NPC's row to
+                    show it, and again to hide it.
+                  </p>
+                  <div class="actions">
+                    <button type="button" class="small" (click)="addNpc.emit()">+ NPC</button>
+                  </div>
                 </div>
               }
             </div>
           </li>
-          <li [class.done]="invited()">
+          <li [class.done]="invited()" data-step="4">
             <ng-container *ngTemplateOutlet="number; context: { n: 4, done: invited() }" />
             <div>
-              <strong>Invite the players</strong>
-              @if (!invited()) {
-                <p>
-                  The invite link and the invitation code are under <strong>People</strong> in the
-                  top bar. Players join with just a name, no account.
-                </p>
-                <div class="actions">
-                  <button
-                    type="button"
-                    class="small"
-                    [attr.aria-expanded]="peopleOpen()"
-                    (click)="people.emit()"
-                  >
-                    Open People
-                  </button>
+              <ng-container
+                *ngTemplateOutlet="
+                  title;
+                  context: { n: 4, text: 'Invite the players', done: invited() }
+                "
+              />
+              @if (!invited() || unfolded().has(4)) {
+                <div class="body" id="getting-started-step-4">
+                  <p>
+                    The invite link and the invitation code are under <strong>People</strong> in the
+                    top bar. Players join with just a name, no account.
+                  </p>
+                  <div class="actions">
+                    <button
+                      type="button"
+                      class="small"
+                      [attr.aria-expanded]="peopleOpen()"
+                      (click)="people.emit()"
+                    >
+                      Open People
+                    </button>
+                  </div>
                 </div>
               }
             </div>
           </li>
-          <li [class.done]="allHavePcs()">
+          <li [class.done]="allHavePcs()" data-step="5">
             <ng-container *ngTemplateOutlet="number; context: { n: 5, done: allHavePcs() }" />
             <div>
-              <strong>Give each PC to its player</strong>
+              <ng-container
+                *ngTemplateOutlet="
+                  title;
+                  context: { n: 5, text: 'Give each PC to its player', done: allHavePcs() }
+                "
+              />
               @if (!invited()) {
                 <p>When players have joined, give each one a PC.</p>
               } @else if (!allHavePcs()) {
@@ -186,10 +222,39 @@ export function mapIsBlank(map: MapState): boolean {
                     Open PCs/NPCs
                   </button>
                 </div>
+              } @else if (unfolded().has(5)) {
+                <div class="body" id="getting-started-step-5">
+                  <p>
+                    Every player who has joined has a PC. To change who controls one, select the PC
+                    and pick its player under <strong>Controlled by</strong>.
+                  </p>
+                  <div class="actions">
+                    <button type="button" class="small" (click)="pcsSection.emit()">
+                      Open PCs/NPCs
+                    </button>
+                  </div>
+                </div>
               }
             </div>
           </li>
         </ol>
+        <ng-template #title let-n="n" let-text="text" let-done="done">
+          @if (done) {
+            <button
+              type="button"
+              class="step-toggle"
+              [attr.aria-expanded]="unfolded().has(n)"
+              [attr.aria-controls]="'getting-started-step-' + n"
+              [title]="unfolded().has(n) ? 'Hide what this step says' : 'Show what this step says'"
+              (click)="toggle(n)"
+            >
+              <strong class="title">{{ text }}</strong><span class="sr-only">, done</span>
+              <app-icon [name]="unfolded().has(n) ? 'chevron-down' : 'chevron-right'" [size]="14" />
+            </button>
+          } @else {
+            <strong class="title">{{ text }}</strong>
+          }
+        </ng-template>
         <ng-template #number let-n="n" let-done="done">
           <span class="step" aria-hidden="true">
             @if (done) {
@@ -301,11 +366,32 @@ export function mapIsBlank(map: MapState): boolean {
       font-size: var(--text-sm);
       font-weight: 700;
     }
+    li > div {
+      flex: 1;
+      min-width: 0;
+    }
     li.done .step {
       background: var(--success);
     }
-    li.done strong {
+    li.done .title {
       color: var(--muted);
+    }
+    .step-toggle {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2xs);
+      width: 100%;
+      padding: 0;
+      border: none;
+      background: none;
+      font: inherit;
+      color: var(--muted);
+      text-align: left;
+      cursor: pointer;
+    }
+    .step-toggle:hover,
+    .step-toggle:hover .title {
+      color: var(--text);
     }
     p {
       margin: var(--space-2xs) 0 0;
@@ -377,6 +463,77 @@ export class GettingStarted {
   readonly closed = output<void>();
   /** Got it: the card goes away for good. */
   readonly dismissed = output<void>();
+
+  /** The steps done, by number (1 to 5), as the card ticks them. */
+  private readonly done = computed(() => {
+    const done = [
+      this.mapReady(),
+      this.hasPcs(),
+      this.hasNpcs(),
+      this.invited(),
+      this.allHavePcs(),
+    ];
+    return new Set(done.flatMap((d, i) => (d ? [i + 1] : [])));
+  });
+  /**
+   * The done steps whose text is shown again, by number: a done step's title folds it out and in. Kept for the card's
+   * life only; a step that is no longer done leaves it, so that it is folded once it is done again.
+   */
+  protected readonly unfolded = signal<ReadonlySet<number>>(new Set());
+
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  constructor() {
+    let before = new Set<number>();
+    effect(() => {
+      const done = this.done();
+      const unfolded = untracked(this.unfolded);
+      if ([...unfolded].some((n) => !done.has(n))) {
+        this.unfolded.set(new Set([...unfolded].filter((n) => done.has(n))));
+      }
+      // A step done while its own button has the focus (Open People when a player joins) loses that button: the
+      // focus goes to its title instead, rather than to the page.
+      const focused = [...done].find(
+        (n) => !before.has(n) && this.stepOf(document.activeElement) === n,
+      );
+      before = done;
+      if (focused !== undefined) {
+        afterNextRender(
+          () => this.step(focused)?.querySelector<HTMLElement>('.step-toggle')?.focus(),
+          {
+            injector: this.injector,
+          },
+        );
+      }
+    });
+  }
+
+  /** Shows a done step's text and button again, or folds them away, and brings the unfolded text into view. */
+  protected toggle(n: number): void {
+    const unfolded = new Set(this.unfolded());
+    if (unfolded.delete(n)) {
+      this.unfolded.set(unfolded);
+      return;
+    }
+    this.unfolded.set(unfolded.add(n));
+    afterNextRender(
+      () => this.step(n)?.querySelector('.body')?.scrollIntoView?.({ block: 'nearest' }),
+      {
+        injector: this.injector,
+      },
+    );
+  }
+
+  private step(n: number): HTMLElement | null {
+    return this.host.nativeElement.querySelector<HTMLElement>(`li[data-step="${n}"]`);
+  }
+
+  /** The number of the step an element is in, if it is in one of this card's steps. */
+  private stepOf(element: Element | null): number | undefined {
+    const li = element?.closest<HTMLElement>('li[data-step]');
+    return li && this.host.nativeElement.contains(li) ? Number(li.dataset['step']) : undefined;
+  }
 
   protected readonly margin = VIEWPORT_MARGIN;
   /** Whether the card has been dragged from its corner of the board. */
