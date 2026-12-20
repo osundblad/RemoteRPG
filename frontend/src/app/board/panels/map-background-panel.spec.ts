@@ -121,15 +121,86 @@ describe('MapBackgroundPanel', () => {
   describe('the picture', () => {
     const name = (el: HTMLElement) => el.querySelector('.picture .ellipsis')?.textContent?.trim();
 
-    it('says there is none, that the board shows its color, and where a dd2vtt map is imported', () => {
+    it('says there is none, that the board shows its color, and that Upload... takes map files too', () => {
       const { el } = setup(map());
       expect(el.querySelector('.picture')?.textContent).toContain('No picture');
       expect(el.querySelector('.picture img')).toBeNull();
       expect(el.querySelector('.picture button.trash')).toBeNull();
       expect(el.textContent).toContain('The board shows its color.');
-      expect(el.textContent).toContain(
-        'Import a Dungeondraft or Universal VTT map as a new map with + beside the map tabs.',
+      expect(el.textContent?.replace(/\s+/g, ' ')).toContain(
+        'Upload... takes a DD2VTT or RemoteRPG map too: it becomes a new map, in place of this one while it is empty.',
       );
+    });
+
+    describe('a map file chosen with Upload...', () => {
+      /** Chooses the file with the Background group's Upload.... */
+      function upload(el: HTMLElement, file: File) {
+        const input = el.querySelector('.file-row input[type="file"]') as HTMLInputElement;
+        Object.defineProperty(input, 'files', { value: [file], configurable: true });
+        input.dispatchEvent(new Event('change'));
+      }
+
+      it('takes pictures and map files', () => {
+        const { el } = setup(map());
+        const input = el.querySelector('.file-row input[type="file"]') as HTMLInputElement;
+        expect(input.accept).toContain('image/png');
+        expect(input.accept).toContain('.dd2vtt');
+        expect(input.accept).toContain('.rrpgmap.zip');
+        expect(el.querySelector('.file-row label')?.getAttribute('title')).toBe(
+          'Upload a picture, or a DD2VTT or RemoteRPG map, from your computer',
+        );
+      });
+
+      it('imports a RemoteRPG map in place of the shown map, without a dialog', () => {
+        const { el, fixture } = setup(map());
+        const actions = providedBoardActions();
+        const file = new File(['x'], 'Kryptan.rrpgmap.zip', { type: 'application/zip' });
+        upload(el, file);
+        fixture.detectChanges();
+
+        expect(actions.importMapInPlace).toHaveBeenCalledWith(file);
+        expect(actions.uploadMap).not.toHaveBeenCalled();
+        expect(document.querySelector('app-vtt-import-dialog')).toBeNull();
+      });
+
+      it("asks what to take from a DD2VTT file, saying whether it takes the empty map's place, then imports it", () => {
+        for (const blank of [true, false]) {
+          TestBed.resetTestingModule();
+          provideBoardActions();
+          const { el, fixture } = setup(map());
+          const actions = providedBoardActions();
+          actions.shownMapIsBlank.mockReturnValue(blank);
+          const file = new File(['{}'], 'cave.dd2vtt');
+          upload(el, file);
+          fixture.detectChanges();
+
+          const dialog = el.querySelector('app-vtt-import-dialog') as HTMLElement;
+          expect(dialog.textContent).toContain('cave.dd2vtt');
+          expect(dialog.textContent).toContain(
+            blank ? 'takes the place of this empty one' : 'leaves your existing maps untouched',
+          );
+          [...dialog.querySelectorAll('button')]
+            .find((b) => b.textContent?.trim() === 'Import')!
+            .click();
+          fixture.detectChanges();
+
+          expect(actions.importVttInPlace).toHaveBeenCalledWith(
+            file,
+            expect.objectContaining({ obstacles: true, lights: true }),
+          );
+          expect(actions.uploadMap).not.toHaveBeenCalled();
+          expect(el.querySelector('app-vtt-import-dialog')).toBeNull();
+        }
+      });
+
+      it("still uploads a picture as the map's", () => {
+        const { el } = setup(map());
+        const actions = providedBoardActions();
+        const file = new File(['x'], 'cave.png', { type: 'image/png' });
+        upload(el, file);
+        expect(actions.uploadMap).toHaveBeenCalledWith(file);
+        expect(actions.importMapInPlace).not.toHaveBeenCalled();
+      });
     });
 
     it('shows the picture the map has, small, named once its name is known', async () => {

@@ -1,4 +1,3 @@
-import { FileButton } from '../ui/file-button';
 import {
   Component,
   computed,
@@ -6,7 +5,6 @@ import {
   inject,
   input,
   output,
-  OutputEmitterRef,
   signal,
   viewChild,
 } from '@angular/core';
@@ -46,6 +44,14 @@ export function mapIsEmpty(map: MapState): boolean {
 }
 
 /**
+ * Whether a map holds nothing at all: empty as {@link mapIsEmpty} says, and no PCs or NPCs either. A map file chosen
+ * for such a map takes its place (the map is removed once the import has worked), as nothing on it is lost.
+ */
+export function mapIsBlank(map: MapState): boolean {
+  return mapIsEmpty(map) && map.tokens.length === 0;
+}
+
+/**
  * A card in the corner of the board for the GM, each time the campaign is opened: the three steps to a game (a map
  * picture, the players invited, their PCs), each with a button that does it or opens the panel where it is done,
  * ticked once done. It is moved by
@@ -57,7 +63,7 @@ export function mapIsEmpty(map: MapState): boolean {
  */
 @Component({
   selector: 'app-getting-started',
-  imports: [FileButton, CopyButton, Icon],
+  imports: [CopyButton, Icon],
   host: { '[class.moved]': 'moved()', '[style.inset.px]': 'moved() ? margin : null' },
   template: `
     <div class="above" [style.flex-basis.px]="y()"></div>
@@ -104,35 +110,15 @@ export function mapIsEmpty(map: MapState): boolean {
                 @if (mapReady()) {
                   This map is under way; add another with + beside the map tabs.
                 } @else {
-                  Add a new map with + beside the map tabs, or put a picture on this map from an
-                  upload, the library or the background generator.
+                  Map pictures go under <strong>Background</strong> in the Map section:
+                  <strong>Upload...</strong> (a picture, or a DD2VTT or RemoteRPG map file),
+                  <strong>Library...</strong> or <strong>Generate...</strong>.
                 }
               </p>
               @if (!mapReady()) {
                 <div class="actions">
-                  <button
-                    type="button"
-                    class="small primary"
-                    appFileButton
-                    accept="image/png,image/jpeg,image/gif,image/webp"
-                    fileInputName="mapPicture"
-                    (picked)="onFile($event, pictureChosen)"
-                  >
-                    Upload a picture...
-                  </button>
-                  <button
-                    type="button"
-                    class="small"
-                    appFileButton
-                    accept=".dd2vtt,.df2vtt,.uvtt,.zip,application/zip"
-                    fileInputName="vttFile"
-                    title="A map in the Universal VTT format: .dd2vtt, .df2vtt, .uvtt, or a zip with one"
-                    (picked)="onFile($event, vttChosen)"
-                  >
-                    Import DD2VTT as a new map...
-                  </button>
-                  <button type="button" class="small" (click)="mapPanel.emit()">
-                    Library or generate...
+                  <button type="button" class="small primary" (click)="openMapSection()">
+                    Open the Map section
                   </button>
                 </div>
               }
@@ -322,12 +308,8 @@ export class GettingStarted {
   /** Whether the campaign has PCs, on any map. */
   readonly hasPcs = input(false);
 
-  /** A picture file chosen for the map. */
-  readonly pictureChosen = output<File>();
-  /** A Universal VTT file (or a zip with one) chosen to import as the map. */
-  readonly vttChosen = output<File>();
-  /** Asks for the Map panel, with the library and the background generator. */
-  readonly mapPanel = output<void>();
+  /** Asks for the Map section, its Background group unfolded and focused, where a map's picture is put on. */
+  readonly mapSection = output<void>();
   /** Asks for the new PC form. */
   readonly addPc = output<void>();
   /** The X: the card goes away for now. */
@@ -383,10 +365,11 @@ export class GettingStarted {
     return { x: left - VIEWPORT_MARGIN, y: top - VIEWPORT_MARGIN };
   }
 
-  protected onFile(files: File[], chosen: OutputEmitterRef<File>): void {
-    const [file] = files;
-    if (file) {
-      chosen.emit(file);
-    }
+  /** Sends the GM to Map › Background; a card dragged over the side panels goes back to its corner, out of the way. */
+  protected openMapSection(): void {
+    this.moved.set(false);
+    this.x.set(0);
+    this.y.set(0);
+    this.mapSection.emit();
   }
 }

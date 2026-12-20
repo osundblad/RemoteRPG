@@ -128,64 +128,38 @@ describe('GettingStarted', () => {
     ).toEqual([true, false, false]);
   });
 
-  it('offers the map buttons until the map is under way, then says how to add another', () => {
-    const { root, button } = setup({ mapReady: true });
+  it('sends the GM to Map › Background for the map, saying what is there, until the map is under way', () => {
+    const { fixture, root, button } = setup();
     const first = root.querySelector('li')!;
-    expect(first.textContent).toContain(
+    expect(first.textContent?.replace(/\s+/g, ' ')).toContain(
+      'Map pictures go under Background in the Map section: Upload... (a picture, or a DD2VTT or RemoteRPG map file), Library... or Generate....',
+    );
+    expect(first.querySelectorAll('button').length).toBe(1); // no upload of its own: it shows where
+    const asked: string[] = [];
+    fixture.componentInstance.mapSection.subscribe(() => asked.push('map'));
+    button('Open the Map section').click();
+    expect(asked).toEqual(['map']);
+
+    TestBed.resetTestingModule();
+    const done = setup({ mapReady: true });
+    const step = done.root.querySelector('li')!;
+    expect(step.textContent).toContain(
       'This map is under way; add another with + beside the map tabs.',
     );
-    expect(button('Upload a picture...')).toBeUndefined();
-    expect(first.querySelector('app-icon')).not.toBeNull(); // the tick
+    expect(done.button('Open the Map section')).toBeUndefined();
+    expect(step.querySelector('app-icon')).not.toBeNull(); // the tick
   });
 
-  it('hands on a picture chosen for the map', () => {
-    const { fixture, root } = setup();
-    const chosen: File[] = [];
-    fixture.componentInstance.pictureChosen.subscribe((f) => chosen.push(f));
-    const input = root.querySelector('input[name="mapPicture"]') as HTMLInputElement;
-    const file = new File(['x'], 'cave.png', { type: 'image/png' });
-    Object.defineProperty(input, 'files', { value: [file] });
-
-    input.dispatchEvent(new Event('change'));
-
-    expect(chosen).toEqual([file]);
-  });
-
-  it('asks for the Map panel, the new PC form and to be put away', () => {
+  it('asks for the new PC form and to be put away', () => {
     const { fixture, button } = setup();
     const asked: string[] = [];
-    fixture.componentInstance.mapPanel.subscribe(() => asked.push('map'));
     fixture.componentInstance.addPc.subscribe(() => asked.push('pc'));
     fixture.componentInstance.dismissed.subscribe(() => asked.push('dismissed'));
 
-    button('Library or generate...').click();
     button('+ PC').click();
     button("Got it, don't show this again").click();
 
-    expect(asked).toEqual(['map', 'pc', 'dismissed']);
-  });
-
-  it('hands on a Universal VTT file chosen to import, and mentions the format', () => {
-    const { fixture, root, button } = setup();
-    const chosen: File[] = [];
-    const pictures: File[] = [];
-    fixture.componentInstance.vttChosen.subscribe((f) => chosen.push(f));
-    fixture.componentInstance.pictureChosen.subscribe((f) => pictures.push(f));
-    const input = root.querySelector('input[name="vttFile"]') as HTMLInputElement;
-    const opened = vi.spyOn(input, 'click').mockImplementation(() => undefined);
-    const file = new File(['{}'], 'cave.dd2vtt');
-    Object.defineProperty(input, 'files', { value: [file] });
-
-    button('Import DD2VTT as a new map...').click();
-    expect(opened).toHaveBeenCalledOnce();
-    input.dispatchEvent(new Event('change'));
-
-    expect(chosen).toEqual([file]);
-    expect(pictures).toEqual([]);
-    expect(input.accept).toContain('.dd2vtt');
-    // The button names the format, and its title the files it takes; the step's words send new maps to the +.
-    expect(button('Import DD2VTT as a new map...').title).toContain('.dd2vtt');
-    expect(root.querySelector('li p')?.textContent).toContain('Add a new map with +');
+    expect(asked).toEqual(['pc', 'dismissed']);
   });
 
   it('closes with its X, which is not the same as putting it away for good', () => {
@@ -251,6 +225,23 @@ describe('GettingStarted', () => {
       pointer('pointerup', 430, 110);
       pointer('pointermove', 600, 600);
       expect(at()).toEqual({ left: 380, top: 100 });
+    });
+
+    it("goes back to its corner when it sends the GM to the Map section, out of the panel's way", () => {
+      const { root, at, moved, pointer, fixture } = draggable();
+      pointer('pointerdown', 400, 70);
+      pointer('pointermove', 60, 70);
+      pointer('pointerup', 60, 70);
+      expect(moved()).toBe(true);
+
+      [...root.querySelectorAll('button')]
+        .find((b) => b.textContent?.trim() === 'Open the Map section')!
+        .click();
+      fixture.detectChanges();
+
+      expect(moved()).toBe(false);
+      expect(root.style.inset).toBe('');
+      expect(at()).toEqual({ left: 350, top: 60 });
     });
 
     it('goes over the side panels, to the edges of the window', () => {

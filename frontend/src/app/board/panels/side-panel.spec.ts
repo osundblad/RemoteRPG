@@ -821,6 +821,27 @@ describe('SidePanel getting-started actions', () => {
     expect(shownTitle(root)).toBe(section_Map);
   });
 
+  it('shows the Map section with Background unfolded and focused, for the getting-started card', () => {
+    const { fixture, root } = setup('GM');
+    fixture.componentInstance.showSection('Map');
+    fixture.detectChanges();
+    const background = () =>
+      root.querySelector('app-map-background-panel app-sheet-section') as HTMLElement;
+    const arrow = () => background().querySelector<HTMLButtonElement>('.section-head .fold')!;
+    arrow().click(); // folded by hand, and remembered so
+    fixture.detectChanges();
+    expect(background().classList).toContain('folded');
+    clickStrip(fixture, root, section_Objects);
+
+    fixture.componentInstance.showBackground();
+    fixture.detectChanges();
+    fixture.detectChanges();
+
+    expect(shownTitle(root)).toBe(section_Map);
+    expect(background().classList).not.toContain('folded');
+    expect(document.activeElement).toBe(arrow());
+  });
+
   it('opens the new PC form with nothing selected', () => {
     const { fixture, root } = setup('GM');
     const picked: (Token | null)[] = [];

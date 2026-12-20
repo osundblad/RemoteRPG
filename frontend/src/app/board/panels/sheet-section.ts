@@ -1,4 +1,14 @@
-import { booleanAttribute, Component, input, linkedSignal, untracked } from '@angular/core';
+import {
+  afterNextRender,
+  booleanAttribute,
+  Component,
+  ElementRef,
+  inject,
+  Injector,
+  input,
+  linkedSignal,
+  untracked,
+} from '@angular/core';
 import { isArray, readJson, writeJson } from '../../core/storage';
 import { isFoldClick } from '../../ui/fold-click';
 import { Icon } from '../../ui/icon';
@@ -181,6 +191,26 @@ export class SheetSection {
     if (isFoldClick(event)) {
       this.toggle();
     }
+  }
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+
+  /**
+   * Shows the section to someone sent to it (Getting started's Open the Map section): unfolded (remembered so, as by
+   * hand), scrolled into view, and the focus on its fold button, which names the section.
+   */
+  reveal(): void {
+    if (this.folded()) {
+      this.toggle();
+    }
+    afterNextRender(
+      () => {
+        this.host.nativeElement.scrollIntoView?.({ block: 'nearest' });
+        this.host.nativeElement.querySelector<HTMLElement>('.section-head .fold')?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   protected toggle(): void {

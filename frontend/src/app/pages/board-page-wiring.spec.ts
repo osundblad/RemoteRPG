@@ -652,14 +652,13 @@ describe('BoardPage wiring', () => {
     expect(gettingStartedDismissed()).toBe(false);
   });
 
-  it('asks how to import a dd2vtt chosen on the getting-started card', async () => {
-    const { fixture, child, dialogs } = await setup();
+  it("sends the GM from the getting-started card to the side panel's Map › Background", async () => {
+    const { child } = await setup();
+    const shown = vi.spyOn(child(SidePanel), 'showBackground').mockImplementation(() => undefined);
 
-    child(GettingStarted).vttChosen.emit(new File(['{}'], 'cave.dd2vtt'));
-    fixture.detectChanges();
-    fixture.detectChanges();
+    child(GettingStarted).mapSection.emit();
 
-    expect(dialogs()).toContain('cave.dd2vtt');
+    expect(shown).toHaveBeenCalledOnce();
   });
 
   it('offers the getting-started card on a map with something on it too, its first step ticked', async () => {

@@ -389,3 +389,61 @@ describe('ImageSelector, with a source of its parent', () => {
     expect(buttons[2].classList).toContain('trash');
   });
 });
+
+describe('ImageSelector map files', () => {
+  /** Chooses the file with Upload.... */
+  function upload(el: HTMLElement, file: File) {
+    const input = el.querySelector('.file-row input[type="file"]') as HTMLInputElement;
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new Event('change'));
+  }
+
+  it('takes pictures only, unless asked to take map files too', () => {
+    const fixture = TestBed.createComponent(ImageSelector);
+    fixture.componentRef.setInput('imageType', 'BACKGROUND');
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const input = () => el.querySelector('.file-row input[type="file"]') as HTMLInputElement;
+    expect(input().accept).toBe('image/png,image/jpeg,image/gif,image/webp');
+    expect(el.querySelector('.file-row label')?.getAttribute('title')).toBe(
+      'Upload a picture from your computer',
+    );
+
+    fixture.componentRef.setInput('acceptMapFiles', true);
+    fixture.detectChanges();
+    expect(input().accept).toContain('.dd2vtt');
+    expect(input().accept).toContain('.rrpgmap.zip');
+  });
+
+  it('hands a map file on as one, and a picture as the picture to upload', () => {
+    const fixture = TestBed.createComponent(ImageSelector);
+    fixture.componentRef.setInput('imageType', 'BACKGROUND');
+    fixture.componentRef.setInput('acceptMapFiles', true);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const maps: string[] = [];
+    const pictures: string[] = [];
+    fixture.componentInstance.mapFileChosen.subscribe((f) => maps.push(f.name));
+    fixture.componentInstance.fileChosen.subscribe((f) => pictures.push(f.name));
+
+    upload(el, new File(['{}'], 'cave.dd2vtt'));
+    upload(el, new File(['x'], 'Kryptan.rrpgmap.zip'));
+    upload(el, new File(['x'], 'cave.png', { type: 'image/png' }));
+
+    expect(maps).toEqual(['cave.dd2vtt', 'Kryptan.rrpgmap.zip']);
+    expect(pictures).toEqual(['cave.png']);
+  });
+
+  it('takes a dd2vtt for a picture where map files are not asked for, as before', () => {
+    const fixture = TestBed.createComponent(ImageSelector);
+    fixture.componentRef.setInput('imageType', 'TOKEN');
+    fixture.detectChanges();
+    const maps: string[] = [];
+    const pictures: string[] = [];
+    fixture.componentInstance.mapFileChosen.subscribe((f) => maps.push(f.name));
+    fixture.componentInstance.fileChosen.subscribe((f) => pictures.push(f.name));
+    upload(fixture.nativeElement, new File(['{}'], 'cave.dd2vtt'));
+    expect(maps).toEqual([]);
+    expect(pictures).toEqual(['cave.dd2vtt']); // the upload refuses it, as any file not a picture
+  });
+});

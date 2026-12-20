@@ -2,10 +2,12 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ToolsMenu } from './tools-menu';
 import { hasTool } from '../../core/board-tools';
 import {
+  afterNextRender,
   Component,
   computed,
   effect,
   inject,
+  Injector,
   input,
   output,
   signal,
@@ -548,6 +550,15 @@ export class SidePanel {
   /** Shows a section, as when its icon is picked; for the getting-started card's buttons. */
   showSection(section: 'Map' | 'Tokens'): void {
     this.dock.show(section);
+  }
+
+  private readonly injector = inject(Injector);
+  private readonly background = viewChild(MapBackgroundPanel);
+
+  /** Shows the Map section with its Background group unfolded, in view and focused (Getting started's step 1). */
+  showBackground(): void {
+    this.dock.show('Map');
+    afterNextRender(() => this.background()?.reveal(), { injector: this.injector });
   }
 
   /** Shows the PCs/NPCs section with the new PC form open, as + PC does; for {@code owner}, when given. */

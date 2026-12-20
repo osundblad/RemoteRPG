@@ -39,8 +39,9 @@ New here? Pick your path. Each step links to the part of the reference below tha
 
    ![Game Master tools open on the front page, with a campaign name typed under Create a new game](help/gm-tools.jpg)
 
-2. **Put a map on the board.** Press **Upload a picture...** for a picture of it, **Import DD2VTT as a new map...**
-   to get its walls and doors too, or **Library or generate...** for the [image library](#image-library) and the
+2. **Put a map on the board.** Under **Background** in the **Map** section (the card's **Open the Map section** takes
+   you there), **Upload...** takes a picture, or a DD2VTT or RemoteRPG map file to get its walls and doors too;
+   **Library...** opens the [image library](#image-library) and **Generate...** the
    [background generator](#background-generator). ([Maps](#maps))
 
    ![The Getting started card in the corner of an empty board: put a map on the board, invite the players, add their PCs](help/getting-started.jpg "slim")
@@ -93,13 +94,12 @@ pictures, follow the [step-by-step guides](#/guide).
    on, players get the add form in the PCs/NPCs panel; their tokens are PC tokens that are automatically assigned to
    them (at most 10 per player), and they may delete their own PCs.
 
-On a map with nothing drawn on it yet (no picture, walls, floors, drawings, objects or notes), the GM gets a **Getting
-started** card in the corner of the board with these steps: upload a map picture (or import a dd2vtt map with its walls
-and doors, as a new map hidden from the players, or open the Map panel for the library and the background generator), copy the invite link, and add the PCs. A
-step gets a tick once it is done (players have joined, the campaign has PCs). Drag the card by its title bar to move it,
-over the side panels too; its **X** closes it until the board is opened again, and **Got it, don't show this again**
-puts it away for good in this browser. The card goes away as soon as the map has something on it, and is not shown in
-the player view.
+Each time the GM opens the campaign, a **Getting started** card in the corner of the board shows these steps: put a
+map on the board (its **Open the Map section** opens that section with **Background** unfolded, and says what is
+there), copy the invite link, and add the PCs. A step gets a tick once it is done (the map has something on it,
+players have joined, the campaign has PCs). Drag the card by its title bar to move it, over the side panels too (it
+goes back to its corner when it opens the Map section); its **X** closes it until the board is opened again, and
+**Got it, don't show this again** puts it away for good in this browser. It is not shown in the player view.
 
 The left and right panels each show one section at a time, picked with the icons along the edge of the window: on the
 left Play, Draw, Walls (GM), Floors (GM), Notes, Handouts, Clocks and Sheet, on the right Map (GM), PCs/NPCs, Objects
@@ -2093,11 +2093,15 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   line, folded or not.
 - **Background:** the **Background** group under **Map** (GM only) starts with the map's picture as it is now: a small
   copy of it with its name, or **No picture** (the board then shows its color). Under it are the ways to get one,
-  each making the picture the map's in place of the one before: **Upload...** takes a file from your computer,
+  each making the picture the map's in place of the one before: **Upload...** takes a file from your computer (or
+  a map file: see below),
   **Library...** opens the [image library](#image-library), **Generate...** the
   [background generator](#background-generator), and **Search this campaign** finds the pictures the campaign
-  already has. A new picture starts at its natural size at the top-left corner, and the board takes its size. While
-  the map has no picture, a hint points to **+** beside the map tabs to import a DD2VTT map as a new map.
+  already has. A new picture starts at its natural size at the top-left corner, and the board takes its size.
+- **A map file with Upload...:** **Upload...** under **Background** also takes a DD2VTT (Universal VTT) file or a
+  RemoteRPG map (`.rrpgmap.zip`). Either becomes a new map, as with **+** beside the map tabs (a DD2VTT file asks
+  first what to take from it); while the map shown has nothing on it (no picture, walls, drawings, objects, floors,
+  notes, PCs or NPCs), the new map takes its place and the empty one is removed. A map with anything on it is kept.
 - **Undo of a picture:** a new picture, and the trashcan after the picture's name (which asks first; the board keeps
   its size), each give a notice with **Undo**, as Ctrl+Z (Cmd+Z on a Mac) does: it puts back the picture before, lined
   up as it was, and the board's size and corner, with what the PCs had explored on it (a new picture starts the fog
@@ -2117,8 +2121,7 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
 - **Adding maps:** press **+** after the map tabs (GM only). Choose **Blank map**, **Import RemoteRPG map...** or
   **Import DD2VTT map...**. Each adds a new map, hidden from the players and last among the tabs, opens it, and leaves
   the other maps untouched; show it with the eye on its tab. An imported map is named after its file. One file is
-  imported at a time: the import items wait while one uploads. The getting-started card's **Import DD2VTT as a new
-  map...** does the same as the menu's.
+  imported at a time: the import items wait while one uploads.
 - **Exporting a map:** the **Map file** group at the bottom of the Map section (GM only).
   **Export map...** asks for a format. **RemoteRPG** (`.rrpgmap.zip`) holds everything on the map and its settings, with the
   pictures it uses: also what is hidden, secret doors and the notes' GM text, so mind whom you give it to. NPC tokens and

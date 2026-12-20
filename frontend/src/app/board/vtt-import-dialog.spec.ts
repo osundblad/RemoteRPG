@@ -54,4 +54,14 @@ describe('VttImportDialog', () => {
     expect(cancelled()).toBe(1);
     expect(confirmed).toEqual([]);
   });
+
+  it('says when the new map takes the place of the empty map shown', () => {
+    const fixture = TestBed.createComponent(VttImportDialog);
+    fixture.componentRef.setInput('fileName', 'cave.dd2vtt');
+    fixture.componentRef.setInput('replacesBlank', true);
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent?.replace(/\s+/g, ' ');
+    expect(text).toContain('This creates a new map, which takes the place of this empty one');
+    expect(text).not.toContain('leaves your existing maps untouched');
+  });
 });

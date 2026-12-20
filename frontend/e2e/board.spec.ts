@@ -331,7 +331,7 @@ test('GM and player share a board and the player moves their own token', async (
   await expect(gm.getByRole('button', { name: 'Add to board' })).toBeVisible();
 
   // The icons can be put in another order by dragging them, and the order is remembered.
-  const mapIcon = gm.getByRole('button', { name: 'Map section' });
+  const mapIcon = gm.getByRole('button', { name: 'Map section', exact: true });
   const top = async (icon: typeof mapIcon) => (await icon.boundingBox())!.y;
   expect(await top(tokensIcon)).toBeGreaterThan(await top(mapIcon));
   await tokensIcon.dragTo(mapIcon, { targetPosition: { x: 10, y: 2 } });

@@ -1,3 +1,4 @@
+import { RRPG_MAP_ACCEPT, VTT_MAP_ACCEPT } from './map-file-kind';
 import { Component, ElementRef, input, output, signal, viewChild } from '@angular/core';
 import { MapInfo, VttImportOptions } from '../core/models';
 import { FileButton } from '../ui/file-button';
@@ -105,7 +106,7 @@ import { VttImportDialog } from './vtt-import-dialog';
           <button
             appMenuItem
             appFileButton
-            accept=".rrpgmap.zip,.zip,application/zip"
+            [accept]="rrpgAccept"
             fileInputName="mapArchive"
             [disabled]="importing()"
             [title]="importing() ? importingTitle : 'A map exported from RemoteRPG (.rrpgmap.zip)'"
@@ -116,7 +117,7 @@ import { VttImportDialog } from './vtt-import-dialog';
           <button
             appMenuItem
             appFileButton
-            accept=".dd2vtt,.df2vtt,.uvtt,.zip,application/zip"
+            [accept]="vttAccept"
             fileInputName="vttFile"
             [disabled]="importing()"
             [title]="
@@ -242,6 +243,8 @@ import { VttImportDialog } from './vtt-import-dialog';
   `,
 })
 export class MapTabs {
+  protected readonly rrpgAccept = RRPG_MAP_ACCEPT;
+  protected readonly vttAccept = VTT_MAP_ACCEPT;
   readonly maps = input.required<readonly MapInfo[]>();
   readonly activeId = input<string | null>(null);
   readonly isGm = input(false);
@@ -288,11 +291,6 @@ export class MapTabs {
 
   protected onVttFile(files: File[]): void {
     if (files[0]) this.vttFile.set(files[0]);
-  }
-
-  /** The getting-started card's shortcut opens the same new-map import flow as the + menu. */
-  chooseVtt(file: File): void {
-    this.vttFile.set(file);
   }
 
   protected confirmVtt(file: File, options: VttImportOptions): void {

@@ -4,9 +4,9 @@ A map and a token for everyone in the scene: that is all a game needs.
 
 ## Steps
 
-1. **Put a map on the board.** In the **Getting started** card, press **Upload a picture...** for a picture you
-   have, or **Library or generate...** to pick one from the image library or make one with the background
-   generator.
+1. **Put a map on the board.** In the **Getting started** card, press **Open the Map section**. Under
+   **Background**, **Upload...** takes a picture you have (or a DD2VTT map file, with its walls), **Library...**
+   picks one from the image library and **Generate...** makes one with the background generator.
 2. **Add a PC for each player.** Press **+ PC** in **PCs/NPCs**, type a name and pick the player under
    **Controlled by**, so they can move it themselves.
 

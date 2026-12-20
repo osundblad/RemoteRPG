@@ -266,10 +266,17 @@ describe('the user guide', () => {
       const details = step.querySelectorAll('a[href^="#/help#"]');
       expect(details.length, step.textContent ?? '').toBeGreaterThan(0);
     }
-    // The ways of putting up a map that the card offers.
-    expect(steps[1].textContent).toContain('Upload a picture...');
-    expect(steps[1].textContent).toContain('Import DD2VTT as a new map...');
-    expect(steps[1].textContent).toContain('Library or generate...');
+    // Where the card sends the GM for a map, and what is there.
+    for (const words of [
+      'Open the Map section',
+      'Background',
+      'Upload...',
+      'DD2VTT',
+      'Library...',
+      'Generate...',
+    ]) {
+      expect(steps[1].textContent, words).toContain(words);
+    }
   });
 
   it('shows the pictures of Start here, none still to come there', () => {

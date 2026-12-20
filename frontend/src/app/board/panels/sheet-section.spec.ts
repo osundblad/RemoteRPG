@@ -1,6 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it } from 'vitest';
+import { By } from '@angular/platform-browser';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   foldedSections,
   rememberFolded,
@@ -83,6 +84,24 @@ describe('SheetSection', () => {
     return { fixture, root, section, arrow, click, doubleClick };
   }
 
+  it('reveals itself to someone sent to it: unfolded and remembered so, in view, its fold button focused', () => {
+    const { fixture, section, arrow, click } = setup();
+    click(arrow('Stats'));
+    expect(section('Stats').classList).toContain('folded');
+    const scrolled = vi.fn();
+    section('Stats').scrollIntoView = scrolled;
+
+    const stats = fixture.debugElement.queryAll(By.directive(SheetSection))[0]
+      .componentInstance as SheetSection;
+    stats.reveal();
+    fixture.detectChanges();
+
+    expect(section('Stats').classList).not.toContain('folded');
+    expect(document.activeElement).toBe(arrow('Stats'));
+    expect(scrolled).toHaveBeenCalledOnce();
+    TestBed.resetTestingModule();
+    expect(setup().section('Stats').classList).not.toContain('folded'); // remembered unfolded
+  });
   it('folds and unfolds with a click on the heading, its line or the arrow after it', () => {
     const { root, section, arrow, click } = setup();
     expect(arrow('Stats').getAttribute('aria-label')).toBe('Fold Stats');

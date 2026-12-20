@@ -205,13 +205,6 @@ describe('MapTabs', () => {
       expect(root.querySelector('app-vtt-import-dialog')).toBeNull();
     });
 
-    it("asks the same about a file chosen elsewhere (the getting-started card's import)", () => {
-      const { fixture, root } = create(true);
-      fixture.componentInstance.chooseVtt(new File(['{}'], 'crypt.uvtt'));
-      fixture.detectChanges();
-      expect(root.querySelector('app-vtt-import-dialog .file')?.textContent).toBe('crypt.uvtt');
-    });
-
     it('takes no other map file while one is being imported', () => {
       const { fixture, root } = create(true);
       fixture.componentRef.setInput('importing', true);

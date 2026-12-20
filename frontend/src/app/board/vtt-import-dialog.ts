@@ -50,8 +50,13 @@ import { ColorPicker } from './color-picker';
         />
       </label>
       <p class="hint">
-        This creates a new map and leaves your existing maps untouched. Its size, picture, walls,
-        doors and windows come from the file; fog of war starts over.
+        @if (replacesBlank()) {
+          This creates a new map, which takes the place of this empty one; your other maps stay as
+          they are.
+        } @else {
+          This creates a new map and leaves your existing maps untouched.
+        }
+        Its size, picture, walls, doors and windows come from the file; fog of war starts over.
       </p>
       <app-modal-actions>
         <button type="button" (click)="cancelled.emit()">Cancel</button>
@@ -73,6 +78,8 @@ export class VttImportDialog {
   protected readonly settings = inject(SettingsService);
 
   readonly fileName = input.required<string>();
+  /** Whether the new map takes the place of the empty map shown (a file uploaded for it), which is then removed. */
+  readonly replacesBlank = input(false);
   readonly confirmed = output<VttImportOptions>();
   readonly cancelled = output<void>();
 

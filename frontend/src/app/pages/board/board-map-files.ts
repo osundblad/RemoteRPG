@@ -9,6 +9,10 @@ import { BoardUndo } from './board-undo';
 import { NoticeService } from '../../ui/notices';
 import { BoardTool, mapContentTools } from '../../core/board-tools';
 import { ToolSwitch } from '../../core/tool-switch';
+import { mapIsBlank } from '../../board/getting-started';
+
+/** Said when a RemoteRPG map took the place of the empty map that was shown. */
+export const REPLACED_BLANK = 'The imported map took the place of the empty one.';
 
 /**
  * What the board page does with whole maps and their files: uploads a map's picture or picks a stored one as its
@@ -82,16 +86,21 @@ export class BoardMapFiles {
 
   /**
    * Adds the map of a file of our own to the campaign; whether that worked (the reason is shown when not). One import
-   * at a time, as {@link importVttAsNewMap}.
+   * at a time, as {@link importVttAsNewMap}. With {@code replaceBlank} (a map file uploaded for the shown map), a
+   * shown map with nothing on it is removed once the new one is there, so that it seems replaced.
    */
-  async importMap(file: File): Promise<boolean> {
+  async importMap(file: File, replaceBlank = false): Promise<boolean> {
     if (this.importing()) {
       this.notices.info(STILL_IMPORTING);
       return false;
     }
+    const blank = replaceBlank ? this.blankShown() : null;
     this.importing.set(true);
     try {
       this.awaited.set(await this.mapCommands.importMap(file));
+      if (this.removeBlank(blank)) {
+        this.notices.success(REPLACED_BLANK);
+      }
       return true;
     } catch (e) {
       this.store.showError(failure('import the map', e));
@@ -103,16 +112,23 @@ export class BoardMapFiles {
 
   /**
    * Makes a new map of a Universal VTT file and shows it, saying what it holds; one import at a time, so pressing
-   * again while a large file uploads makes no second map. A file that cannot be used leaves no map behind.
+   * again while a large file uploads makes no second map. A file that cannot be used leaves no map behind. With
+   * {@code replaceBlank}, as {@link importMap}.
    */
-  async importVttAsNewMap(file: File, options: VttImportOptions): Promise<void> {
+  async importVttAsNewMap(
+    file: File,
+    options: VttImportOptions,
+    replaceBlank = false,
+  ): Promise<void> {
     if (this.importing()) {
       this.notices.info(STILL_IMPORTING);
       return;
     }
+    const blank = replaceBlank ? this.blankShown() : null;
     this.importing.set(true);
     try {
       const done = await this.mapCommands.importVttAsNewMap(file, options);
+      this.removeBlank(blank);
       this.notices.success(importedText(done));
       this.toolSwitch.needed(vttTools(done), 'the imported map');
     } catch (e) {
@@ -120,6 +136,21 @@ export class BoardMapFiles {
     } finally {
       this.importing.set(false);
     }
+  }
+
+  /** The shown map's id when nothing is on it, so that a map file can take its place; null otherwise. */
+  blankShown(): string | null {
+    const map = this.store.activeMap();
+    return map && mapIsBlank(map) ? map.id : null;
+  }
+
+  /** Removes the blank map an import took the place of (now that the new map is shown); whether there was one. */
+  private removeBlank(blank: string | null): boolean {
+    if (blank === null || blank === this.store.activeMapId()) {
+      return false;
+    }
+    this.mapCommands.removeMap(blank);
+    return true;
   }
 
   /** Makes a picture the campaign has the shown map's background, with Undo. */
