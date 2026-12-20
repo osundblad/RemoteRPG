@@ -419,12 +419,12 @@ lets them.
   written and reviewed before it is pushed (the sha is `git rev-parse HEAD`, the diff
   `git diff origin/main...HEAD`), and pushed, with its pull request, only when it can be deployed at once; its status
   is set once `headRefOid` gives that same sha. Its title, commit message and test name say what is allowed, not how
-  the attack goes. It is merged as soon as the checks pass and deployed at once, from the owner's machine, in a clean
-  checkout of `main` that matches `origin/main` (the script runs the copy it is started from), with
-  `./deploy-production.sh HOST DIR --force` (the server pulls and deploys only a clean `main` that matches
-  `origin/main`, and the commit is tagged from the owner's machine); then the advisory is published or closed. It is not
-  deployed before its pull request is merged, and never merged from the advisory's temporary private fork: that skips
-  the ruleset and CI.
+  the attack goes. It is merged as soon as the checks pass and deployed at once, from the owner's machine, after `git
+  switch main` and `git pull --ff-only` in a clean checkout, with `./deploy-production.sh HOST DIR --force` (it runs the
+  copy it is started from, and only from a clean `main` as GitHub has it) (the server pulls and deploys only a clean
+  `main` that matches `origin/main`, and the commit is tagged from the owner's machine); then the advisory is published
+  or closed. It is not deployed before its pull request is merged, and never merged from the advisory's temporary
+  private fork: that skips the ruleset and CI.
 - Code that runs on stage counts as deployed too: stage holds a copy of production's data, and `deploy-stage.sh`
   takes any branch, uncommitted changes included, and its image is built from files git ignores too (the
   Dockerfile copies `frontend/` and `src/` as they lie). So while stage holds that copy, it runs only a clean

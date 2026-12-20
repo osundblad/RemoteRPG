@@ -69,9 +69,10 @@ class DeployScriptTests {
         fake = Files.createDirectories(dir.resolve("fake"));
         Path bin = Files.createDirectories(dir.resolve("bin"));
         Files.writeString(bin.resolve("docker"), FAKE_DOCKER);
-        bin.resolve("docker").toFile().setExecutable(true);
+        // The stand-ins must run, or the real docker and ssh would be found next on PATH
+        assertThat(bin.resolve("docker").toFile().setExecutable(true)).isTrue();
         Files.writeString(bin.resolve("ssh"), FAKE_SSH);
-        bin.resolve("ssh").toFile().setExecutable(true);
+        assertThat(bin.resolve("ssh").toFile().setExecutable(true)).isTrue();
         // An empty git configuration, so that the tests run the same whatever the computer's own says
         Files.writeString(dir.resolve("gitconfig"), "");
         work = Files.createDirectories(dir.resolve("work"));
@@ -300,24 +301,28 @@ class DeployScriptTests {
             assertThat(ssh()).containsExactly(SSH + "--force");
         }
 
-        /** The tag records main as GitHub has it, not what this checkout has on top of it. */
-        @Test
-        void tagsMainAsOnGitHubNotThisCheckout() throws Exception {
-            String main = main();
-            git("commit", "-q", "--allow-empty", "-m", "Not pushed");
+        /** It runs the copy it is started from, so only from main as GitHub has it, and nothing is deployed else. */
+        @ParameterizedTest
+        @CsvSource({"a commit not pushed", "a change not committed"})
+        void refusesACheckoutThatIsNotMainAsOnGitHub(String what) throws Exception {
+            if (what.startsWith("a commit")) {
+                git("commit", "-q", "--allow-empty", "-m", "Not pushed");
+            } else {
+                Files.writeString(work.resolve("deploy-production.sh"), "\n# changed", java.nio.file.StandardOpenOption.APPEND);
+            }
 
             Run run = run("./deploy-production.sh", "myserver", "/srv/app");
 
-            assertThat(run.exit()).as(run.err()).isZero();
-            assertThat(tags()).startsWith(main + "\trefs/tags/deployed-");
-            assertThat(run("git", "tag", "--list").out()).as("no tag left here").isEmpty();
+            assertThat(run.exit()).isEqualTo(1);
+            assertThat(run.err()).contains("Run this from a clean checkout of main as GitHub has it (" + main() + ")");
+            assertThat(ssh()).isEmpty();
+            assertThat(tags()).isEmpty();
         }
 
         /** Another ref ending in refs/heads/main is not main. */
         @Test
         void readsMainItselfAmongRefsEndingLikeIt() throws Exception {
             String main = main();
-            git("commit", "-q", "--allow-empty", "-m", "Elsewhere");
             git("push", "-q", "origin", "HEAD:refs/heads/x/refs/heads/main");
 
             Run run = run("./deploy-production.sh", "myserver", "/srv/app");
@@ -327,27 +332,29 @@ class DeployScriptTests {
         }
 
         /**
-         * What the server prints reaches this terminal as plain text, every line marked as the server's: no escape
-         * sequence (7-bit, 8-bit or UTF-8 encoded), no NUL or DEL, and no line that passes for this script's own.
+         * What the server prints reaches this terminal as plain text in rows of at most 70 characters, each marked as
+         * the server's: no escape sequence (7-bit, 8-bit or UTF-8 encoded), no NUL, DEL or CR, and no row that passes
+         * for this script's own, also where a terminal would wrap a padded line; the end marker ends its last line.
          */
         @Test
         void showsWhatTheServerSaysAsPlainTextMarkedAsItsOwn() throws Exception {
             Files.write(fake.resolve("ssh-says"), ("Deployed\u001b]1337;SetMark\u0007 a\u009bb \u202ec\u0000d\u007fe\r\n"
-                    + "Tagged x as deployed-y\npartial").getBytes(StandardCharsets.UTF_8));
-            // The C1 control as a raw byte too, not only UTF-8 encoded
-            Files.write(fake.resolve("ssh-says"), new byte[] {'\n', 'f', (byte) 0x9b, 'g', '\n'},
+                    + "Tagged x as deployed-y\n" + " ".repeat(72) + "Tagged fake\n" + "a\tb\n").getBytes(StandardCharsets.UTF_8));
+            // The C1 control as a raw byte too, not only UTF-8 encoded, and a last line without a line feed
+            Files.write(fake.resolve("ssh-says"), new byte[] {'f', (byte) 0x9b, 'g', '\n', 'l', 'a', 's', 't'},
                     java.nio.file.StandardOpenOption.APPEND);
 
             Run run = run("./deploy-production.sh", "myserver", "/srv/app");
 
             assertThat(run.exit()).as(run.err()).isZero();
-            assertThat(run.out()).startsWith("""
-                    server: Deployed]1337;SetMark ab cde
-                    server: Tagged x as deployed-y
-                    server: partial
-                    server: fg
-                     (end of the server's output: never run what a server: line says)
-                    Tagged\s""");
+            assertThat(run.out()).startsWith("server: Deployed]1337;SetMark ab cde\n"
+                    + "server: Tagged x as deployed-y\n"
+                    + "server: " + " ".repeat(70) + "\n"
+                    + "server:   Tagged fake\n"
+                    + "server: a b\n"
+                    + "server: fg\n"
+                    + "server: last (end of the server's output: never run what a server: line says)\n"
+                    + "Tagged ");
             assertThat(run.out().chars()).allMatch(c -> c == '\n' || c >= ' ' && c <= '~');
         }
 
@@ -369,9 +376,9 @@ class DeployScriptTests {
             assertThat(tags()).isEmpty();
         }
 
-        /** An ssh config alias, a login on a host, an address: what a host is usually given as. */
+        /** An ssh config alias, a login on a host, an address: what a host is usually given as (names no one has). */
         @ParameterizedTest
-        @CsvSource({"rpg-ts", "deploy@rpg.example.se", "192.168.1.100"})
+        @CsvSource({"server-test.invalid", "deploy@server.example.com", "192.0.2.10"})
         void takesTheUsualHostNames(String host) throws Exception {
             Run run = run("./deploy-production.sh", host, "/srv/app");
 
