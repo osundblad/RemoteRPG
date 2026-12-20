@@ -136,8 +136,8 @@ for each run and handed to the backend, so a link made anywhere else only marks 
 a private window for a second person. The page answers this machine only (404 for others, for a host name other than
 localhost, and through a proxy or tunnel that says whom it forwards for), as the backend listens on every network
 interface; keep Angular's server and tunnels to it off the network (no `ng serve --host 0.0.0.0`), as a client there may
-name localhost itself. It will not start where the server takes addresses from forwarded headers
-(`server.forward-headers-strategy`, a cloud platform). `npm run dev:local --sign-in=gm` works too, and `-- --replace --sign-in=gm` restarts a running
+name localhost itself. It will not start where Spring Boot is set to take addresses from forwarded headers
+(a forwarded-header strategy, Tomcat's remote IP headers, a cloud platform). `npm run dev:local --sign-in=gm` works too, and `-- --replace --sign-in=gm` restarts a running
 one with it. Without `dev:local`:
 
 ```bash

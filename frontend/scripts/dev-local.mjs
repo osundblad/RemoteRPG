@@ -9,6 +9,7 @@ import {
   openCommand,
   otherBackend,
   stopProcesses,
+  notUpText,
   withoutKey,
 } from './dev-backends.mjs';
 import { fileURLToPath } from 'node:url';
@@ -149,5 +150,5 @@ async function openWhenUp(url) {
     }
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
-  if (!stopping) console.error(`Not up after five minutes: open ${url} yourself.`);
+  if (!stopping) console.error(notUpText(url));
 }

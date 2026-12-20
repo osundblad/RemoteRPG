@@ -137,15 +137,21 @@ class DevSignInConfiguration {
     };
 
     /**
-     * Whether the server takes a request's address from the headers a proxy sends (Tomcat's RemoteIpValve, which
-     * Spring Boot turns on with {@code server.forward-headers-strategy} or on a cloud platform, or Spring's own
-     * filter): a client on a private network could then name 127.0.0.1 itself, and the valve takes the header away
-     * before the page's filter would see it.
+     * Whether Spring Boot is set to take a request's address from the headers a proxy sends: Tomcat's RemoteIpValve
+     * (the strategy {@code web-server} or {@code native}, a cloud platform, or Tomcat's remote IP header set) or Spring's
+     * ForwardedHeaderFilter (the strategy {@code framework}). A client on a private network could then name 127.0.0.1
+     * itself, and the valve or the filter takes the header away before the page's filter would see it.
      */
     static boolean addressesFromHeaders(Environment environment) {
-        String strategy = environment.getProperty("server.forward-headers-strategy", "");
-        if (!strategy.isEmpty()) {
-            return !"none".equalsIgnoreCase(strategy);
+        if (!environment.getProperty("server.tomcat.remoteip.remote-ip-header", "").isBlank()
+                || !environment.getProperty("server.tomcat.remoteip.protocol-header", "").isBlank()) {
+            return true;
+        }
+        for (String name : List.of("server.request.header.forwarded.strategy", "server.forward-headers-strategy")) {
+            String strategy = environment.getProperty(name, "");
+            if (!strategy.isBlank()) {
+                return !"none".equalsIgnoreCase(strategy.trim());
+            }
         }
         CloudPlatform platform = CloudPlatform.getActive(environment);
         return platform != null && platform.isUsingForwardHeaders();
@@ -187,8 +193,8 @@ class DevSignInConfiguration {
     SecurityFilterChain devSignInSecurity(HttpSecurity http, Environment environment) {
         if (addressesFromHeaders(environment)) {
             throw new IllegalStateException("The development sign-in answers this machine only, by the connection's"
-                    + " address, which forwarded headers would set here: run it without"
-                    + " server.forward-headers-strategy and off cloud platforms");
+                    + " address, which forwarded headers would set here: run it without a forwarded-header strategy,"
+                    + " Tomcat's remote IP headers or a cloud platform");
         }
         return http.securityMatcher(PATH, PATH + "/**")
                 .addFilterBefore(ONLY_FROM_THIS_MACHINE, DisableEncodeUrlFilter.class)

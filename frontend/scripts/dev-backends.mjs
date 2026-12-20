@@ -208,6 +208,14 @@ export function withoutKey(url) {
   return url.replace(/&key=[^&]*/, '');
 }
 
+/** What dev:local says when the servers did not answer in time: where to go, without the run's key. */
+export function notUpText(url) {
+  const shown = withoutKey(url);
+  return shown === url
+    ? `Not up after five minutes: open ${url} yourself.`
+    : `Not up after five minutes: open ${shown} yourself and press the user's button.`;
+}
+
 /** Maven's arguments for the development backend on port 8082, with the made-up users' sign-in when asked for. */
 export function backendArgs(signIn) {
   return [

@@ -363,10 +363,32 @@ class DevSignInTests {
         assertThat(DevSignInConfiguration.addressesFromHeaders(new MockEnvironment()
                 .withProperty("spring.main.cloud-platform", "kubernetes")
                 .withProperty("server.forward-headers-strategy", "none"))).isFalse();
+        for (String strategy : new String[] {"web-server", "web_server", "framework", "native"}) {
+            assertThat(DevSignInConfiguration.addressesFromHeaders(new MockEnvironment()
+                    .withProperty("server.request.header.forwarded.strategy", strategy))).as(strategy).isTrue();
+        }
+        assertThat(DevSignInConfiguration.addressesFromHeaders(new MockEnvironment()
+                .withProperty("server.request.header.forwarded.strategy", "none"))).isFalse();
+        assertThat(DevSignInConfiguration.addressesFromHeaders(new MockEnvironment()
+                .withProperty("server.tomcat.remoteip.remote-ip-header", "X-Forwarded-For"))).isTrue();
+        assertThat(DevSignInConfiguration.addressesFromHeaders(new MockEnvironment()
+                .withProperty("server.tomcat.remoteip.protocol-header", "X-Forwarded-Proto"))).isTrue();
+        assertThat(DevSignInConfiguration.addressesFromHeaders(new MockEnvironment()
+                .withProperty("server.request.header.forwarded.strategy", "none")
+                .withProperty("server.tomcat.remoteip.remote-ip-header", "X-Forwarded-For")))
+                .as("Tomcat's header adds the valve whatever the strategy").isTrue();
+
+        // As an environment variable, read as Spring Boot reads it.
+        StandardEnvironment variables = new StandardEnvironment();
+        variables.getPropertySources().replace(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
+                new SystemEnvironmentPropertySource(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
+                        Map.of("SERVER_REQUEST_HEADER_FORWARDED_STRATEGY", "web-server")));
+        ConfigurationPropertySources.attach(variables);
+        assertThat(DevSignInConfiguration.addressesFromHeaders(variables)).isTrue();
 
         assertThatThrownBy(() -> new DevSignInConfiguration().devSignInSecurity(null,
                 new MockEnvironment().withProperty("server.forward-headers-strategy", "native")))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("forward-headers-strategy");
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("forwarded-header strategy");
     }
 
     @Test

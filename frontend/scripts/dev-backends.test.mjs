@@ -13,6 +13,7 @@ import {
   stopProcesses,
   testRuns,
   withoutKey,
+  notUpText,
 } from './dev-backends.mjs';
 
 /** A spawnSync that answers pgrep and lsof as given, and records what it was asked. */
@@ -201,6 +202,14 @@ test('the browser opens on the sign-in page that sends the chosen form, on every
   ]);
   assert.equal(withoutKey(keyed), url, 'the key is not printed');
   assert.equal(withoutKey(url), url);
+  assert.equal(
+    notUpText(keyed),
+    `Not up after five minutes: open ${url} yourself and press the user's button.`,
+  );
+  assert.equal(
+    notUpText('http://localhost:4200/api/auth/dev'),
+    'Not up after five minutes: open http://localhost:4200/api/auth/dev yourself.',
+  );
 });
 
 test("the backend learns the run's key only with the made-up users", () => {
