@@ -172,14 +172,25 @@ export function devLocalOptions(args, env = {}) {
 }
 
 /** Where the browser opens once both servers answer: the made-up user's form, or the page to choose one; null for the open server. */
-export function browserUrl(options) {
+export function browserUrl(options, key = null) {
   if (!options.signIn) return null;
-  return options.as === null ? 'http://localhost:4200/api/auth/dev' : signInUrl(options.as);
+  return options.as === null ? 'http://localhost:4200/api/auth/dev' : signInUrl(options.as, key);
 }
 
-/** The development sign-in page, through Angular's proxy, sending the form of {@code as} itself. */
-export function signInUrl(as) {
-  return `http://localhost:4200/api/auth/dev?as=${as}`;
+/**
+ * The development sign-in page, through Angular's proxy, sending the form of {@code as} itself: the key of the run
+ * shows the page that this script opened it, not a link made elsewhere.
+ */
+export function signInUrl(as, key = null) {
+  return `http://localhost:4200/api/auth/dev?as=${as}${key ? `&key=${key}` : ''}`;
+}
+
+/** The environment variable that hands the backend the run's key (Spring reads it as rrpg.dev.sign-in-key). */
+export const SIGN_IN_KEY_VARIABLE = 'RRPG_DEV_SIGNINKEY';
+
+/** The backend's environment: this one, with the run's key when it has the made-up users. */
+export function backendEnv(signIn, key, env = process.env) {
+  return signIn ? { ...env, [SIGN_IN_KEY_VARIABLE]: key } : env;
 }
 
 /** How to open the URL in the default browser on the platform. */

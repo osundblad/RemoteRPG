@@ -131,9 +131,11 @@ how to draw or add parts.
 your browser on the page to choose one once both servers are up. `--sign-in=<who>` opens it signed in as that one
 instead: `super`, `admin`, `user` (or `gm`: an approved user, who becomes the GM of the campaigns they create),
 `pending` or `guest` (`picker`, the default, is the page itself). It opens
-<http://localhost:4200/api/auth/dev?as=user> (say), which sends that user's form itself when opened by hand or by the
-script (from a link on another site it only marks the form, to press); open it in a private window for a second
-person. The page answers this machine only (404 for others), as the backend listens on every network interface. `npm run dev:local --sign-in=gm` works too, and `-- --replace --sign-in=gm` restarts a running
+<http://localhost:4200/api/auth/dev?as=user&key=...> (say), which sends that user's form itself: the key is made anew
+for each run and handed to the backend, so a link made anywhere else only marks the form, to press. Copy the address to
+a private window for a second person. The page answers this machine only (404 for others, for a host name other than
+localhost, and through a proxy or tunnel that says whom it forwards for), as the backend listens on every network
+interface. `npm run dev:local --sign-in=gm` works too, and `-- --replace --sign-in=gm` restarts a running
 one with it. Without `dev:local`:
 
 ```bash

@@ -3,11 +3,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   backendArgs,
+  backendEnv,
   backendProcesses,
   browserUrl,
   devLocalOptions,
   openCommand,
   signInUrl,
+  SIGN_IN_KEY_VARIABLE,
   stopProcesses,
   testRuns,
 } from './dev-backends.mjs';
@@ -185,9 +187,21 @@ test('dev:local takes them typed without the -- too, which npm keeps in npm_conf
 test('the browser opens on the sign-in page that sends the chosen form, on every platform', () => {
   const url = signInUrl('user');
   assert.equal(url, 'http://localhost:4200/api/auth/dev?as=user');
+  assert.equal(
+    browserUrl(devLocalOptions(['--sign-in=gm']), 'k3y'),
+    'http://localhost:4200/api/auth/dev?as=user&key=k3y',
+  );
   assert.deepEqual(openCommand('darwin', url), ['open', [url]]);
   assert.deepEqual(openCommand('linux', url), ['xdg-open', [url]]);
   assert.deepEqual(openCommand('win32', url), ['cmd', ['/c', 'start', '""', url]]);
+});
+
+test("the backend learns the run's key only with the made-up users", () => {
+  const env = { PATH: '/bin' };
+  assert.deepEqual(backendEnv(true, 'k3y', env), { PATH: '/bin', [SIGN_IN_KEY_VARIABLE]: 'k3y' });
+  assert.equal(SIGN_IN_KEY_VARIABLE, 'RRPG_DEV_SIGNINKEY');
+  assert.equal(backendEnv(false, 'k3y', env), env);
+  assert.deepEqual(env, { PATH: '/bin' }, 'its own environment is left as it was');
 });
 
 test('the backend gets the dev-sign-in profile unless --open, on port 8082 either way', () => {

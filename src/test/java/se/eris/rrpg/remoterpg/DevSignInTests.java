@@ -5,12 +5,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
-import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.web.servlet.function.ServerRequest;
-import org.springframework.web.servlet.function.ServerResponse;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
@@ -21,8 +25,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -34,17 +38,23 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The development-only sign-in (see {@link DevSignInConfiguration}), with the settings of its {@code dev-sign-in}
  * profile: each made-up user signs in with the role they are meant to have, and signing out makes a guest again.
  */
-@Import({TestcontainersConfiguration.class, DevSignInConfiguration.class})
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Import({TestcontainersConfiguration.class, DevSignInConfiguration.class, MockMvcAsServed.class})
+@AutoConfigureMockMvc
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "rrpg.dev.sign-in-key=" + DevSignInTests.KEY)
 @ActiveProfiles("dev-sign-in")
 class DevSignInTests {
 
+    /** This run's key, as dev:local makes one and puts it in the address it opens. */
+    static final String KEY = "0123456789abcdef";
     private static final Pattern CSRF = Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"");
 
     @LocalServerPort
     int port;
     @Autowired
     AppUserRepository users;
+    @Autowired
+    MockMvc mvc;
 
     private HttpTestClient browser;
 
@@ -227,7 +237,7 @@ class DevSignInTests {
 
     @Test
     void aLinkWithAsOpensThePageSendingThatUsersFormItself_stillWithTheToken() throws Exception {
-        HttpResponse<String> ulla = opened("/api/auth/dev?as=user", "none");
+        HttpResponse<String> ulla = opened("/api/auth/dev?as=user&key=" + KEY, "none");
         assertThat(ulla.statusCode()).isEqualTo(200);
         assertThat(ulla.headers().firstValue("Content-Security-Policy")).as("the script may run").isEmpty();
         assertThat(ulla.body()).contains("Signing in as Ulla...")
@@ -240,7 +250,7 @@ class DevSignInTests {
         assertThat(chosen.find()).as("only one form is sent").isFalse();
         assertThat(status().get("role").isNull()).as("a link alone signs nobody in").isTrue();
 
-        String guest = opened("/api/auth/dev?as=guest", "same-origin").body();
+        String guest = opened("/api/auth/dev?as=guest&key=" + KEY, "none").body();
         assertThat(guest).contains("Signing out...")
                 .contains("<form method=\"post\" action=\"/api/auth/dev/sign-out\" id=\"chosen\">");
 
@@ -251,37 +261,103 @@ class DevSignInTests {
     }
 
     @Test
-    void aLinkFromAnotherSiteOnlyMarksThatUsersForm_signingNobodyInOrOutByItself() throws Exception {
-        for (String site : new String[] {"cross-site", "same-site", null}) {
-            String ulla = opened("/api/auth/dev?as=user", site).body();
-            assertThat(ulla).as("Sec-Fetch-Site %s", site).contains("Press Ulla below to sign in as Ulla")
-                    .contains("id=\"chosen\"").doesNotContain("<script>");
-            String guest = opened("/api/auth/dev?as=guest", site).body();
+    void aLinkMadeElsewhereOnlyMarksThatUsersForm_signingNobodyInOrOutByItself() throws Exception {
+        String withKey = "&key=" + KEY;
+        // A page of another site, a link in the app itself, a tool without the header, and links without the key
+        // (clicked in a mail or a chat, the browser says nothing sent it) or with a wrong one.
+        String[][] links = {{withKey, "cross-site"}, {withKey, "same-site"}, {withKey, "same-origin"},
+                {withKey, null}, {"", "none"}, {"&key=" + KEY.substring(1), "none"}, {"&key=", "none"}};
+        for (String[] link : links) {
+            String ulla = opened("/api/auth/dev?as=user" + link[0], link[1]).body();
+            assertThat(ulla).as("%s, Sec-Fetch-Site %s", link[0], link[1])
+                    .contains("Press Ulla below to sign in as Ulla").contains("id=\"chosen\"")
+                    .doesNotContain("<script>");
+            String guest = opened("/api/auth/dev?as=guest" + link[0], link[1]).body();
             assertThat(guest).contains("Press Sign out below to sign out").doesNotContain("<script>");
         }
+        assertThat(status().get("role").isNull()).isTrue();
     }
 
     @Test
     void theMadeUpUsersSignInAnswersThisMachineOnly() throws Exception {
-        assertThat(DevSignInConfiguration.fromThisMachine("127.0.0.1")).isTrue();
-        assertThat(DevSignInConfiguration.fromThisMachine("::1")).isTrue();
-        assertThat(DevSignInConfiguration.fromThisMachine("0:0:0:0:0:0:0:1")).isTrue();
-        assertThat(DevSignInConfiguration.fromThisMachine("192.168.1.20")).isFalse();
-        assertThat(DevSignInConfiguration.fromThisMachine("localhost")).as("never looked up").isFalse();
-        assertThat(DevSignInConfiguration.fromThisMachine(null)).isFalse();
+        assertThat(DevSignInConfiguration.isLoopback("127.0.0.1")).isTrue();
+        assertThat(DevSignInConfiguration.isLoopback("::1")).isTrue();
+        assertThat(DevSignInConfiguration.isLoopback("0:0:0:0:0:0:0:1")).isTrue();
+        assertThat(DevSignInConfiguration.isLoopback("192.168.1.20")).isFalse();
+        assertThat(DevSignInConfiguration.isLoopback("localhost")).as("never looked up").isFalse();
+        assertThat(DevSignInConfiguration.isLoopback(null)).isFalse();
 
-        for (String method : new String[] {"GET", "POST"}) {
-            MockHttpServletRequest fromTheNetwork = new MockHttpServletRequest(method, "/api/auth/dev");
-            fromTheNetwork.setRemoteAddr("192.168.1.20");
-            ServerResponse answer = DevSignInConfiguration.onlyFromThisMachine(
-                    ServerRequest.create(fromTheNetwork, List.of()), request -> ServerResponse.ok().build());
-            assertThat(answer.statusCode().value()).as(method).isEqualTo(404);
-
-            MockHttpServletRequest fromHere = new MockHttpServletRequest(method, "/api/auth/dev");
-            fromHere.setRemoteAddr("127.0.0.1");
-            assertThat(DevSignInConfiguration.onlyFromThisMachine(ServerRequest.create(fromHere, List.of()),
-                    request -> ServerResponse.ok().build()).statusCode().value()).isEqualTo(200);
+        // Through the page's filter chain: 404 for each of its routes, before its CSRF check would answer 403.
+        for (String address : new String[] {"192.168.1.20", "::ffff:192.168.1.20", "203.0.113.7"}) {
+            assertThat(answer(pageRequest(), address, "localhost")).as(address).isEqualTo(404);
+            assertThat(answer(formRequest(), address, "localhost")).as(address).isEqualTo(404);
+            assertThat(answer(MockMvcRequestBuilders.post(DevSignInConfiguration.PATH + "/sign-out"), address,
+                    "localhost")).as(address).isEqualTo(404);
         }
+        for (String address : new String[] {"127.0.0.1", "::1", "::ffff:127.0.0.1"}) {
+            assertThat(answer(pageRequest(), address, "localhost")).as(address).isEqualTo(200);
+            assertThat(answer(formRequest(), address, "localhost")).as("the CSRF check still holds").isEqualTo(403);
+        }
+    }
+
+    @Test
+    void aPageWhoseNameWasPointedAtThisMachine_orAForwardedRequest_isTurnedAway() throws Exception {
+        assertThat(DevSignInConfiguration.namesThisMachine("localhost")).isTrue();
+        assertThat(DevSignInConfiguration.namesThisMachine("LOCALHOST")).isTrue();
+        assertThat(DevSignInConfiguration.namesThisMachine("127.0.0.1")).isTrue();
+        assertThat(DevSignInConfiguration.namesThisMachine("[::1]")).isTrue();
+        assertThat(DevSignInConfiguration.namesThisMachine("attacker.example")).isFalse();
+        assertThat(DevSignInConfiguration.namesThisMachine("localhost.attacker.example")).isFalse();
+        assertThat(DevSignInConfiguration.namesThisMachine("192.168.1.20")).isFalse();
+        assertThat(DevSignInConfiguration.namesThisMachine(null)).isFalse();
+
+        // DNS rebinding, and this machine's network address through Angular's server (ng serve --host 0.0.0.0).
+        for (String host : new String[] {"attacker.example", "192.168.1.20"}) {
+            assertThat(answer(pageRequest(), "127.0.0.1", host)).as(host).isEqualTo(404);
+            assertThat(answer(formRequest(), "127.0.0.1", host)).as(host).isEqualTo(404);
+        }
+        for (String header : new String[] {"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Real-IP"}) {
+            assertThat(answer(pageRequest().header(header, "203.0.113.7"), "127.0.0.1", "localhost")).as(header)
+                    .isEqualTo(404);
+        }
+
+        // The real server: from this machine by its name it answers, with a forwarding header it does not.
+        assertThat(browser.get("/api/auth/dev").statusCode()).isEqualTo(200);
+        HttpResponse<String> named = browser.send(browser.request("/api/auth/dev").header("X-Forwarded-For",
+                "203.0.113.7").GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(named.statusCode()).isEqualTo(404);
+    }
+
+    /** The page, as MockMvc asks for it. */
+    private static MockHttpServletRequestBuilder pageRequest() {
+        return MockMvcRequestBuilders.get(DevSignInConfiguration.PATH);
+    }
+
+    /** The superadmin's form, posted without the page's CSRF token. */
+    private static MockHttpServletRequestBuilder formRequest() {
+        return MockMvcRequestBuilders.post(DevSignInConfiguration.PATH).param("as", "superadmin");
+    }
+
+    /** The status of the request through the server's filters, as coming from the address for the host. */
+    private int answer(MockHttpServletRequestBuilder request, String address, String host) throws Exception {
+        return mvc.perform(request.with(r -> {
+            r.setRemoteAddr(address);
+            r.setServerName(host);
+            return r;
+        })).andReturn().getResponse().getStatus();
+    }
+
+    @Test
+    void theKeyComesFromTheEnvironmentVariableDevLocalSets() {
+        // frontend/scripts/dev-backends.mjs: SIGN_IN_KEY_VARIABLE
+        StandardEnvironment environment = new StandardEnvironment();
+        // In place of the real environment variables: Spring reads relaxed names only from the source of that name.
+        environment.getPropertySources().replace(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
+                new SystemEnvironmentPropertySource(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
+                        Map.of("RRPG_DEV_SIGNINKEY", "from-dev-local")));
+        ConfigurationPropertySources.attach(environment);
+
+        assertThat(environment.resolvePlaceholders("${rrpg.dev.sign-in-key:}")).isEqualTo("from-dev-local");
     }
 
     /** The page as a browser opens it: Sec-Fetch-Site says where from ({@code none}: typed, or opened by a program). */

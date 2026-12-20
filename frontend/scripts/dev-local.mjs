@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import {
   backendArgs,
+  backendEnv,
   backendProcesses,
   browserUrl,
   devLocalOptions,
@@ -32,9 +34,10 @@ function stop(signal = 'SIGTERM') {
   }
 }
 
-function start(command, args, cwd, label) {
+function start(command, args, cwd, label, env = process.env) {
   const child = spawn(command, args, {
     cwd,
+    env,
     detached: !windows,
     // On Windows mvnw.cmd and npm are batch files, which only a shell runs.
     shell: windows,
@@ -106,14 +109,23 @@ if (options.signIn) {
     'Open: anybody may create a game, and nobody signs in (without --open: the made-up users).',
   );
 }
-start(resolve(root, windows ? 'mvnw.cmd' : 'mvnw'), backendArgs(options.signIn), root, 'Backend');
+// The run's key: the sign-in page sends a made-up user's form itself only from the address with it, which this
+// script opens, never from a link made elsewhere.
+const key = randomBytes(16).toString('hex');
+start(
+  resolve(root, windows ? 'mvnw.cmd' : 'mvnw'),
+  backendArgs(options.signIn),
+  root,
+  'Backend',
+  backendEnv(options.signIn, key),
+);
 start(
   'npm',
   ['run', 'start', '--', '--proxy-config', 'proxy.local.conf.json'],
   frontend,
   'Angular',
 );
-const opening = browserUrl(options);
+const opening = browserUrl(options, key);
 if (opening) {
   void openWhenUp(opening);
 }

@@ -1,9 +1,12 @@
 package se.eris.rrpg.remoterpg;
 
+import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.Ordered;
@@ -16,10 +19,10 @@ import org.springframework.security.oauth2.client.authentication.OAuth2Authentic
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.session.DisableEncodeUrlFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
-import org.springframework.web.servlet.function.HandlerFunction;
 import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.RouterFunctions;
 import org.springframework.web.servlet.function.ServerRequest;
@@ -34,6 +37,8 @@ import se.eris.rrpg.remoterpg.service.Users;
 
 import java.net.InetAddress;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -94,30 +99,55 @@ class DevSignInConfiguration {
 
     @Bean
     @ConditionalOnBooleanProperty("rrpg.dev.sign-in")
-    RouterFunction<ServerResponse> devSignIn(Users users, AppUserRepository appUsers) {
-        DevSignIn signIn = new DevSignIn(users, appUsers);
+    RouterFunction<ServerResponse> devSignIn(Users users, AppUserRepository appUsers,
+                                             @Value("${rrpg.dev.sign-in-key:}") String key) {
+        DevSignIn signIn = new DevSignIn(users, appUsers, key);
         return RouterFunctions.route()
                 .GET(PATH, signIn::page)
                 .POST(PATH, signIn::signIn)
                 .POST(PATH + "/sign-out", signIn::signOut)
-                .filter(DevSignInConfiguration::onlyFromThisMachine)
                 .build();
     }
 
     /**
      * The made-up users' sign-in answers this machine only (Angular's development server proxies from it too): the
      * backend listens on every network interface, and anyone on the same network could otherwise sign in as the made-up
-     * superadmin of the development data. Others get 404, as if the page were not there.
+     * superadmin of the development data. Others get 404, as if the page were not there, before anything else of the
+     * page's filter chain looks at the request (its CSRF check would answer 403). The request must also name this
+     * machine as its host, so that a web page whose own name was pointed at 127.0.0.1 (DNS rebinding) is turned away,
+     * as is a request to this machine's network address through Angular's server, and carry no forwarding header, so
+     * that what a tunnel or proxy on this machine passes on is too (Angular's proxy keeps the host, localhost, and adds
+     * none).
      */
-    static ServerResponse onlyFromThisMachine(ServerRequest request, HandlerFunction<ServerResponse> next)
-            throws Exception {
-        return fromThisMachine(request.servletRequest().getRemoteAddr())
-                ? next.handle(request)
-                : ServerResponse.notFound().build();
+    static boolean fromThisMachine(HttpServletRequest request) {
+        boolean forwarded = FORWARDING_HEADERS.stream().anyMatch(name -> request.getHeader(name) != null);
+        return isLoopback(request.getRemoteAddr()) && namesThisMachine(request.getServerName()) && !forwarded;
     }
 
-    /** Whether the address (an IP address as the servlet container gives it, never looked up) is this machine's. */
-    static boolean fromThisMachine(@Nullable String address) {
+    /** Answers 404 to a request not {@linkplain #fromThisMachine(HttpServletRequest) from this machine}. */
+    private static final Filter ONLY_FROM_THIS_MACHINE = (request, response, chain) -> {
+        if (fromThisMachine((HttpServletRequest) request)) {
+            chain.doFilter(request, response);
+        } else {
+            ((HttpServletResponse) response).setStatus(HttpServletResponse.SC_NOT_FOUND);
+        }
+    };
+
+    /** Headers by which a proxy says whom it passes a request on for. */
+    private static final List<String> FORWARDING_HEADERS =
+            List.of("Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Real-IP");
+
+    /** Whether the request's host (from its Host header) is a name or address of this machine itself. */
+    static boolean namesThisMachine(@Nullable String host) {
+        if (host == null) {
+            return false;
+        }
+        String bare = host.startsWith("[") && host.endsWith("]") ? host.substring(1, host.length() - 1) : host;
+        return "localhost".equalsIgnoreCase(bare) || isLoopback(bare);
+    }
+
+    /** Whether the address (an IP address as the servlet container gives it, never looked up) is a loopback one. */
+    static boolean isLoopback(@Nullable String address) {
         if (address == null) {
             return false;
         }
@@ -138,6 +168,7 @@ class DevSignInConfiguration {
     @ConditionalOnBooleanProperty("rrpg.dev.sign-in")
     SecurityFilterChain devSignInSecurity(HttpSecurity http) {
         return http.securityMatcher(PATH, PATH + "/**")
+                .addFilterBefore(ONLY_FROM_THIS_MACHINE, DisableEncodeUrlFilter.class)
                 .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
@@ -150,18 +181,29 @@ class DevSignInConfiguration {
 
         private final Users users;
         private final AppUserRepository appUsers;
+        /** The key of this run, which dev:local makes and puts in the address it opens; empty without dev:local. */
+        private final byte[] key;
 
-        DevSignIn(Users users, AppUserRepository appUsers) {
+        DevSignIn(Users users, AppUserRepository appUsers, String key) {
             this.users = users;
             this.appUsers = appUsers;
+            this.key = key.getBytes(StandardCharsets.UTF_8);
+        }
+
+        /** Whether the address has this run's key: only dev:local knows it, so a link made elsewhere cannot. */
+        private boolean hasKey(ServerRequest request) {
+            return key.length > 0 && request.param("key")
+                    .map(given -> MessageDigest.isEqual(key, given.getBytes(StandardCharsets.UTF_8)))
+                    .orElse(false);
         }
 
         /**
          * A form per persona, and one to sign out; each posts with the CSRF token the server checks. With
          * {@code ?as=} a persona's key (or {@code guest}, to sign out), as {@code npm run dev:local -- --sign-in=user}
          * opens it, the page sends that form itself once it has loaded: still a post with the token. Only when the
-         * browser says the page was opened by hand or from this site ({@code Sec-Fetch-Site} {@code none} or
-         * {@code same-origin}): a link on another site gets the page with that form marked, to press.
+         * address has this run's key, which dev:local adds, and the browser says nothing sent it there
+         * ({@code Sec-Fetch-Site} {@code none}): a link made anywhere else, in a page, a note or a mail, gets the page
+         * with that form marked, to press.
          */
         ServerResponse page(ServerRequest request) {
             HttpServletRequest servlet = request.servletRequest();
@@ -175,8 +217,7 @@ class DevSignInConfiguration {
             Optional<String> asked = request.param("as");
             Optional<Persona> chosen = asked.flatMap(Persona::of);
             boolean guest = asked.filter(GUEST::equals).isPresent();
-            String site = servlet.getHeader("Sec-Fetch-Site");
-            boolean byHand = "none".equals(site) || "same-origin".equals(site);
+            boolean byHand = "none".equals(servlet.getHeader("Sec-Fetch-Site")) && hasKey(request);
             String personas = Arrays.stream(Persona.values())
                     .map(p -> ("<form method=\"post\" action=\"%s\"%s>%s<input type=\"hidden\" name=\"as\""
                             + " value=\"%s\"><button type=\"submit\">%s</button> %s, %s</form>")
@@ -186,11 +227,11 @@ class DevSignInConfiguration {
             String going = chosen.map(p -> byHand
                             ? "<p><strong>Signing in as " + p.firstName + "...</strong></p>"
                             : "<p><strong>Press " + p.firstName + " below to sign in as " + p.firstName
-                            + "</strong>: a link from elsewhere signs nobody in by itself.</p>")
+                            + "</strong>: a link signs nobody in by itself.</p>")
                     .or(() -> guest
                             ? Optional.of(byHand ? "<p><strong>Signing out...</strong></p>"
-                            : "<p><strong>Press Sign out below to sign out</strong>: a link from elsewhere signs"
-                            + " nobody out by itself.</p>")
+                            : "<p><strong>Press Sign out below to sign out</strong>: a link signs nobody out by"
+                            + " itself.</p>")
                             : Optional.empty())
                     .or(() -> asked.map(key -> "<p><strong>No development user called "
                             + htmlEscape(key) + "</strong>: pick one below.</p>"))
