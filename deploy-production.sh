@@ -3,9 +3,13 @@
 # commit deployed (deployed-<UTC time>) on GitHub from here, as a record of which commit was deployed. The server's
 # deploy key is read-only, so that a taken-over server cannot write to the repository, and nothing the server says is
 # run or tagged here: the tag goes on main as GitHub gave it before the deploy (which deploys only that), and only when
-# main has not moved meanwhile. What the server prints is shown as plain text only (no control characters), and the SSH
-# session forwards nothing. Usage: ./deploy-production.sh HOST DIR [--force]
+# main has not moved meanwhile. What the server prints is shown as plain text only (no control characters), each line
+# marked "server: " so that it cannot pass for this script's own; the SSH session forwards nothing, shares no
+# connection, and signs in with a key only (no prompt the server could word). Run it from a clean checkout of main that
+# matches origin/main: it runs the copy it is started from. Usage: ./deploy-production.sh HOST DIR [--force]
 set -eu
+# Byte by byte: the name patterns and the output filter below take no letters but ASCII ones
+export LC_ALL=C
 cd "$(dirname "$0")"
 USAGE="Usage: ./deploy-production.sh HOST DIR [--force]"
 HOST="${1:?$USAGE}"
@@ -16,7 +20,7 @@ if [ "${3:-}" = --force ]; then
 fi
 # HOST reaches ssh and DIR the server's shell: plain names only, so neither can be read as an option or a command
 case "$HOST" in -*|*[!A-Za-z0-9@._-]*) echo "Not a host name: $HOST" >&2; exit 2 ;; esac
-case "$DIR" in *[!A-Za-z0-9/._-]*) echo "Not a plain folder name: $DIR" >&2; exit 2 ;; esac
+case "$DIR" in -*|*[!A-Za-z0-9/._-]*) echo "Not a plain folder name: $DIR" >&2; exit 2 ;; esac
 
 # main as GitHub has it (that ref exactly): a full sha, or nothing
 github_main() {
@@ -29,14 +33,18 @@ SHA="$(github_main)" || { echo "Could not read main from GitHub" >&2; exit 1; }
 git fetch -q origin main
 STATUS="$(mktemp)"
 trap 'rm -f "$STATUS"' EXIT
+TAB="$(printf '\t')"
 {
-  if ssh -n -T -a -x -o ClearAllForwardings=yes -o ForwardAgent=no -o PermitLocalCommand=no -- "$HOST" \
-    "cd '$DIR' && git pull -q --ff-only && ./deploy.sh $FORCE"; then
+  if ssh -n -T -a -x -S none -o ClearAllForwardings=yes -o ForwardAgent=no -o Tunnel=no -o PermitLocalCommand=no \
+    -o BatchMode=yes -o KbdInteractiveAuthentication=no -o PasswordAuthentication=no -o UpdateHostKeys=no \
+    -- "$HOST" "cd '$DIR' && git pull -q --ff-only && ./deploy.sh $FORCE"; then
     echo 0 > "$STATUS"
   else
     echo $? > "$STATUS"
   fi
-} 2>&1 | LC_ALL=C tr -cd '\11\12\40-\176'
+} 2>&1 | sed "s/[^$TAB -~]//g; s/^/server: /"
+# Ends the server's last line too, so that what follows starts a line of its own
+echo " (end of the server's output: never run what a server: line says)"
 if [ "$(cat "$STATUS")" != 0 ]; then
   echo "The deploy failed: nothing is tagged" >&2; exit 1
 fi

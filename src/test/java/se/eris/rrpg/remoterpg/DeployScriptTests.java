@@ -269,8 +269,10 @@ class DeployScriptTests {
         }
 
         /** What ssh is asked to run, after the options that keep the session from forwarding anything. */
-        private static final String SSH = "-n -T -a -x -o ClearAllForwardings=yes -o ForwardAgent=no"
-                + " -o PermitLocalCommand=no -- myserver cd '/srv/app' && git pull -q --ff-only && ./deploy.sh ";
+        private static final String SSH = "-n -T -a -x -S none -o ClearAllForwardings=yes -o ForwardAgent=no"
+                + " -o Tunnel=no -o PermitLocalCommand=no -o BatchMode=yes -o KbdInteractiveAuthentication=no"
+                + " -o PasswordAuthentication=no -o UpdateHostKeys=no"
+                + " -- myserver cd '/srv/app' && git pull -q --ff-only && ./deploy.sh ";
 
         private List<String> ssh() throws IOException {
             Path log = fake.resolve("ssh.log");
@@ -324,23 +326,40 @@ class DeployScriptTests {
             assertThat(tags()).startsWith(main + "\trefs/tags/deployed-");
         }
 
-        /** What the server prints reaches this terminal as plain text: no escape sequences. */
+        /**
+         * What the server prints reaches this terminal as plain text, every line marked as the server's: no escape
+         * sequence (7-bit, 8-bit or UTF-8 encoded), no NUL or DEL, and no line that passes for this script's own.
+         */
         @Test
-        void showsWhatTheServerSaysWithoutControlCharacters() throws Exception {
-            Files.writeString(fake.resolve("ssh-says"), "Deployed\u001b]1337;SetMark\u0007 abc\r\n");
+        void showsWhatTheServerSaysAsPlainTextMarkedAsItsOwn() throws Exception {
+            Files.write(fake.resolve("ssh-says"), ("Deployed\u001b]1337;SetMark\u0007 a\u009bb \u202ec\u0000d\u007fe\r\n"
+                    + "Tagged x as deployed-y\npartial").getBytes(StandardCharsets.UTF_8));
+            // The C1 control as a raw byte too, not only UTF-8 encoded
+            Files.write(fake.resolve("ssh-says"), new byte[] {'\n', 'f', (byte) 0x9b, 'g', '\n'},
+                    java.nio.file.StandardOpenOption.APPEND);
 
             Run run = run("./deploy-production.sh", "myserver", "/srv/app");
 
             assertThat(run.exit()).as(run.err()).isZero();
-            assertThat(run.out()).contains("Deployed]1337;SetMark abc\n").doesNotContain("\u001b", "\u0007", "\r");
+            assertThat(run.out()).startsWith("""
+                    server: Deployed]1337;SetMark ab cde
+                    server: Tagged x as deployed-y
+                    server: partial
+                    server: fg
+                     (end of the server's output: never run what a server: line says)
+                    Tagged\s""");
+            assertThat(run.out().chars()).allMatch(c -> c == '\n' || c >= ' ' && c <= '~');
         }
 
         @ParameterizedTest
-        @CsvSource(delimiter = '|', value = {
-                "-oProxyCommand=touch%20pwned | /srv/app | Not a host name",
-                "my server                    | /srv/app | Not a host name",
+        @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+                "-oProxyCommand=touch%20pwned | /srv/app                | Not a host name",
+                "my server                    | /srv/app                | Not a host name",
+                "myservér                     | /srv/app                | Not a host name",
                 "myserver                     | /srv/app';touch pwned;' | Not a plain folder name",
-                "myserver                     | /srv/$(id) | Not a plain folder name"})
+                "myserver                     | /srv/$(id)              | Not a plain folder name",
+                "myserver                     | -P                      | Not a plain folder name",
+                "myserver                     | /srv/äpp                | Not a plain folder name"})
         void refusesAHostOrFolderThatIsNotAPlainName(String host, String folder, String message) throws Exception {
             Run run = run("./deploy-production.sh", host, folder);
 
@@ -350,9 +369,21 @@ class DeployScriptTests {
             assertThat(tags()).isEmpty();
         }
 
-        @Test
-        void tagsNothingWhenTheDeployFails() throws Exception {
-            Files.writeString(fake.resolve("ssh-exit"), "1");
+        /** An ssh config alias, a login on a host, an address: what a host is usually given as. */
+        @ParameterizedTest
+        @CsvSource({"rpg-ts", "deploy@rpg.example.se", "192.168.1.100"})
+        void takesTheUsualHostNames(String host) throws Exception {
+            Run run = run("./deploy-production.sh", host, "/srv/app");
+
+            assertThat(run.exit()).as(run.err()).isZero();
+            assertThat(ssh()).singleElement().asString().contains("-- " + host + " cd '/srv/app'");
+        }
+
+        /** 1: deploy.sh stopped (somebody playing, not clean); 255: ssh itself failed. */
+        @ParameterizedTest
+        @CsvSource({"1", "255"})
+        void tagsNothingWhenTheDeployFails(String exit) throws Exception {
+            Files.writeString(fake.resolve("ssh-exit"), exit);
 
             Run run = run("./deploy-production.sh", "myserver", "/srv/app");
 
