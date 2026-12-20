@@ -427,7 +427,7 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
           <div class="menu-divider" role="separator"></div>
           <!-- Leaving ends the session in this tab: last, apart from the pages. -->
           <button #menuItem type="button" role="menuitem" (click)="choose(leave)">
-            <app-icon name="leave" [size]="16" /> Leave
+            <app-icon name="leave" [size]="16" /> Leave campaign
           </button>
         </div>
       }
@@ -884,14 +884,14 @@ export class BoardHeader {
       this.cardOpen.set(false);
     }
   }
-  /** Whether the menu under the viewer's name is open: Game sessions (GM), Settings, About and Leave. */
+  /** Whether the menu under the viewer's name is open: Game sessions (GM), Settings, About and Leave campaign. */
   protected readonly menuOpen = signal(false);
   protected readonly meTitle = computed(
     () =>
       `${this.displayName()}, ${this.isGm() ? 'Game Master' : 'Player'}: ` +
       (this.isGm()
-        ? 'Away, Game sessions, Settings, About and Leave'
-        : 'Away, Settings, About and Leave'),
+        ? 'Away, Game sessions, Settings, About and Leave campaign'
+        : 'Away, Settings, About and Leave campaign'),
   );
   private readonly meButton = viewChild<ElementRef<HTMLButtonElement>>('meButton');
   private readonly menuItems = viewChildren<ElementRef<HTMLElement>>('menuItem');

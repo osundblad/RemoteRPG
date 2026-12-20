@@ -150,7 +150,7 @@ tooltip says how to zoom, pan and undo.
 width the GM's **Tables** and **Campaign** and everybody's **Help** show only their icons (hover one for its name).
 Your name at the right end of the top bar opens a menu with what is seldom needed during play: **Game sessions** (GM),
 **Settings**, **About** (who made RemoteRPG and what it is made with, in a dialog over the board) and, apart from them,
-**Leave**. The menu also works from the keyboard: Down opens it, the arrow keys move, Escape closes it. While the
+**Leave campaign**. The menu also works from the keyboard: Down opens it, the arrow keys move, Escape closes it. While the
 board is connected nothing says so; when the connection is lost, **Reconnecting...** shows in the top bar until it
 is back.
 
@@ -2285,9 +2285,9 @@ Players have no accounts, but each player gets a secret **rejoin key** that prov
 - **Same browser:** the key is remembered in the browser (local storage, per invitation code). Closing the tab or the
   browser does not lose it. Entering the same invitation code again shows "Welcome back", fills in the name and gives the
   player back the same identity, including all their PC tokens. This also works for the Game Master (the button says
-  "Rejoin as Game Master" when you enter the code of a game you ran). **Leave** (in the menu under your name) forgets it, so on a shared computer
+  "Rejoin as Game Master" when you enter the code of a game you ran). **Leave campaign** (in the menu under your name) forgets it, so on a shared computer
   the next person who types the code joins as somebody new.
-- **New device, cleared browser data or after Leave:** the campaign's owner opens **People** in the top bar and
+- **New device, cleared browser data or after Leave campaign:** the campaign's owner opens **People** in the top bar and
   clicks **Rejoin link** next to the player and sends it to them privately (a player can make their own the same way).
   Co-GMs don't get the link: it lets whoever opens it in as that player. In a campaign made without signing in, any GM
   can make it. Opening the

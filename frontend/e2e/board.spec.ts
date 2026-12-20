@@ -258,7 +258,7 @@ test('a new campaign starts with Draw alone, and the GM turns on more tools with
 
   // The browser keeps Walls for this guest's next campaign. (Left first: the home page takes a tab in a game back.)
   await page.locator('app-board-header button.who').click();
-  await page.getByRole('menuitem', { name: 'Leave' }).click();
+  await page.getByRole('menuitem', { name: 'Leave campaign' }).click();
   await expect(page.getByRole('heading', { name: 'Join a game' })).toBeVisible();
   await expect(page.locator('form.create app-new-campaign-tools summary')).toContainText(
     'Tools on the board: Draw and Walls',
@@ -822,7 +822,7 @@ test('a player gets their own characters back after leaving, and on a new device
   // Leaving forgets her in this browser, so the next person at a shared computer cannot come back as her; and a
   // different code is a different game anyway: nothing is offered.
   await again.locator('app-board-header button.who').click();
-  await again.getByRole('menuitem', { name: 'Leave' }).click();
+  await again.getByRole('menuitem', { name: 'Leave campaign' }).click();
   await expect(again.getByRole('heading', { name: 'Join a game' })).toBeVisible();
   await again.getByLabel('Invitation code').fill('NOSUCHGM');
   await expect(again.getByText('Welcome back!')).toHaveCount(0);
