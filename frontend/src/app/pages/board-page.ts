@@ -20,7 +20,7 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import { BoardCanvas, NoteHover } from '../board/board-canvas';
 import { Icon } from '../ui/icon';
-import { placeNoticesOverBoard } from './board/board-notice-area';
+import { keepCardBelowTopRow, placeNoticesOverBoard } from './board/board-notice-area';
 import { Bounds } from '../board/board-growth';
 import { BoardHeader } from '../board/board-header';
 import { BoardToolbar } from '../board/board-toolbar';
@@ -451,6 +451,7 @@ interface SheetSource {
         />
         @if (showGettingStarted()) {
           <app-getting-started
+            [clearTop]="gettingStartedTop()"
             [mapReady]="activeMapReady()"
             [invited]="playersJoined()"
             [hasPcs]="campaignHasPcs()"
@@ -783,6 +784,12 @@ export class BoardPage implements BoardView {
   protected readonly layout = new PanelLayout(this.toolbar, this.sidePanel);
   private readonly boardBody = viewChild<ElementRef<HTMLElement>>('boardBody');
   private readonly boardTop = viewChild<ElementRef<HTMLElement>>('boardTop');
+  private readonly gettingStartedCard = viewChild(GettingStarted, { read: ElementRef });
+  /** The getting-started card's top while the notices at the top of the board would cover it (see the card). */
+  protected readonly gettingStartedTop = keepCardBelowTopRow(
+    this.gettingStartedCard,
+    this.boardTop,
+  );
   protected readonly tools = new BoardTools();
   protected readonly menus = new BoardMenus();
   /** Pings and the GM's view, as the others send them. */

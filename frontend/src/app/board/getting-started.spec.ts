@@ -209,6 +209,19 @@ describe('GettingStarted', () => {
     expect(asked).toEqual(['pc', 'dismissed']);
   });
 
+  it('starts lower in its corner when asked to clear the notices at the top of the board, not once dragged', () => {
+    const { fixture } = setup();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.style.top).toBe('');
+    fixture.componentRef.setInput('clearTop', 114);
+    fixture.detectChanges();
+    expect(host.style.top).toBe('114px');
+
+    (fixture.componentInstance as unknown as { moved: { set(v: boolean): void } }).moved.set(true);
+    fixture.detectChanges();
+    expect(host.style.top).not.toBe('114px'); // dragged: where it was dragged, over the whole window
+  });
+
   it('closes with its X, which is not the same as putting it away for good', () => {
     const { fixture, root } = setup();
     const asked: string[] = [];

@@ -63,7 +63,11 @@ export function mapIsBlank(map: MapState): boolean {
 @Component({
   selector: 'app-getting-started',
   imports: [Icon, NgTemplateOutlet],
-  host: { '[class.moved]': 'moved()', '[style.inset.px]': 'moved() ? margin : null' },
+  host: {
+    '[class.moved]': 'moved()',
+    '[style.inset.px]': 'moved() ? margin : null',
+    '[style.top.px]': 'moved() ? null : clearTop()',
+  },
   template: `
     <div class="above" [style.flex-basis.px]="y()"></div>
     <section
@@ -318,6 +322,11 @@ export class GettingStarted {
   readonly hasPcs = input(false);
   /** The names of the players who have joined and control no PC yet, as the Controlled by list names them. */
   readonly waitingForPc = input<readonly string[]>([]);
+  /**
+   * Where the card starts in its corner, in pixels from the top of the board, below the row of notices at the top of
+   * the board while that would cover it; null for its own place.
+   */
+  readonly clearTop = input<number | null>(null);
   /** Whether the top bar's People box is open, for the Open People button's state. */
   readonly peopleOpen = input(false);
   /** Whether every player who has joined has a PC (and some have joined): the last step is done. */

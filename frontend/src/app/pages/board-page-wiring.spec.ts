@@ -910,6 +910,41 @@ describe('BoardPage wiring', () => {
     }
   });
 
+  it('moves the getting-started card below the notices at the top of the board while they would cover it', async () => {
+    // The card in the board's top left corner, 352 pixels wide; the top row 50 pixels high, 52 down the board.
+    const placed = async (rowLeft: number) => {
+      TestBed.resetTestingModule();
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        if (this.classList.contains('card') && this.closest('app-getting-started')) {
+          return new DOMRect(200, 16, 352, 600);
+        }
+        return this.classList.contains('board-top')
+          ? new DOMRect(rowLeft, 52, 300, 50)
+          : new DOMRect();
+      });
+      const made = await setup();
+      const card = () => made.root.querySelector<HTMLElement>('app-getting-started')!;
+      expect(card().style.top).toBe(''); // no notices yet: its own place
+      made.event({
+        type: 'PARTICIPANT_JOINED',
+        participant: { id: 'p-new', displayName: 'Nova', role: 'PLAYER', presence: 'CONNECTED' },
+      });
+      made.fixture.detectChanges();
+      await made.fixture.whenStable();
+      made.fixture.detectChanges();
+      expect(made.root.querySelector('.board-top app-join-notices')).not.toBeNull();
+      return card().style.top;
+    };
+    try {
+      expect(await placed(400)).toBe(`${102 + NOTICE_GAP}px`); // over the card's side: below the row
+      expect(await placed(600)).toBe(''); // beside the card: it stays
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it('shows the eraser in effect in the top bar, and sends the parts of walls erased', async () => {
     const { fixture, root, canvas, child, socket } = await setup();
     child(BoardToolbar).tool.set('wall-eraser');
