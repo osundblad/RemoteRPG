@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { HELP_TAB } from '../core/help-tab';
 import { By } from '@angular/platform-browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppVersionService } from '../core/app-version';
@@ -346,11 +347,14 @@ describe('BoardHeader connection', () => {
 });
 
 describe('BoardHeader help', () => {
-  it.each([true, false])('links everybody to the help in a new tab (GM: %s)', (isGm) => {
-    const help = render(isGm).root.querySelector<HTMLAnchorElement>('a[aria-label="Help"]')!;
-    expect(help.getAttribute('href')).toBe('#/help');
-    expect(help.target).toBe('_blank');
-  });
+  it.each([true, false])(
+    'links everybody to the help in its own tab, the help tab (GM: %s)',
+    (isGm) => {
+      const help = render(isGm).root.querySelector<HTMLAnchorElement>('a[aria-label="Help"]')!;
+      expect(help.getAttribute('href')).toBe('#/help');
+      expect(help.target).toBe(HELP_TAB);
+    },
+  );
 });
 
 describe('BoardHeader people', () => {
@@ -591,9 +595,11 @@ describe('BoardHeader menu', () => {
     expect(dialog.querySelector('h3')?.textContent).toBe('Open source');
     const links = [...dialog.querySelectorAll<HTMLAnchorElement>('a')];
     expect(links.length).toBeGreaterThan(10);
-    expect(links.every((a) => a.target === '_blank')).toBe(true); // leaving the board would leave the game
+    // Leaving the board would leave the game: the help in the help tab, the rest each in a new one
     expect(links[0].getAttribute('href')).toBe('https://github.com/osundblad/RemoteRPG');
     expect(links[1].getAttribute('href')).toBe('#/help');
+    expect(links[1].target).toBe(HELP_TAB);
+    expect(links.filter((a) => a !== links[1]).every((a) => a.target === '_blank')).toBe(true);
 
     [...dialog.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Close')!.click();
     fixture.detectChanges();
@@ -724,7 +730,7 @@ describe('BoardHeader at the table', () => {
     ]);
     expect(items[3].textContent?.trim()).toBe('How the safety card works');
     expect(items[3].getAttribute('href')).toBe('#/help#safety-tools');
-    expect(items[3].getAttribute('target')).toBe('_blank');
+    expect(items[3].getAttribute('target')).toBe(HELP_TAB);
 
     items[2].click();
     fixture.detectChanges();

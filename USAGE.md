@@ -156,8 +156,12 @@ heading makes it a section like the others. On a narrow screen opening one panel
 puts the other away, pinned sections too, until you click one of its icons (or the window gets wide again). Move's
 tooltip says how to zoom, pan and undo.
 
-**Help** in the top bar opens this guide in a new tab, so the game stays open in its own. Below about 1100 pixels of
-width the GM's **Tables** and **Campaign** and everybody's **Help** show only their icons (hover one for its name).
+**Help** in the top bar opens this guide in a tab of its own, so the game stays open in its tab; the board's other links
+to the help and the step-by-step guides open in that same help tab, rather than a new one each time. **Board** at the
+top right of the help tab closes it, and the browser shows the game again (should the browser keep the tab open, it says
+the game is in the tab you came from). Opened from the home page, the help leads back **Home** instead. Below about 1100
+pixels of width the GM's **Tables** and **Campaign** and everybody's **Help** show only their icons (hover one for its
+name).
 Your name at the right end of the top bar opens a menu with what is seldom needed during play: **Game sessions** (GM),
 **Settings**, **About** (who made RemoteRPG and what it is made with, in a dialog over the board) and, apart from them,
 **Leave campaign**. The menu also works from the keyboard: Down opens it, the arrow keys move, Escape closes it. While the

@@ -1,0 +1,43 @@
+import { Directive, ElementRef, inject } from '@angular/core';
+
+/**
+ * The name of the one browser tab the board opens the support pages in (the help, the step-by-step guides), so that
+ * every link from the board reuses it rather than opening another tab each time, and the pages in it know they were
+ * opened beside a game.
+ */
+export const HELP_TAB = 'rrpg-help';
+
+/** Whether this tab is the help tab the board opened, wherever it has gone among the support pages since. */
+export function inHelpTab(): boolean {
+  return window.name === HELP_TAB;
+}
+
+/**
+ * A link from the board to a support page (`<a href="#/help" appHelpTab>`): a plain click opens it in the help tab,
+ * the same one each time, opened by a script so that its Board button can close it again and show the game. A click
+ * with a modifier key or another button is left to the browser (a new tab or window of its own, as the user asked);
+ * the link's {@code href} stays, so it can still be copied.
+ */
+@Directive({
+  selector: 'a[appHelpTab]',
+  host: { '[attr.target]': 'name', '(click)': 'open($event)' },
+})
+export class HelpTabLink {
+  private readonly link = inject<ElementRef<HTMLAnchorElement>>(ElementRef);
+  protected readonly name = HELP_TAB;
+
+  protected open(event: MouseEvent): void {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    event.preventDefault();
+    window.open(this.link.nativeElement.href, HELP_TAB);
+  }
+}

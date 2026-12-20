@@ -1,5 +1,6 @@
 import { SettingsService } from '../core/settings.service';
 import { TestBed } from '@angular/core/testing';
+import { HELP_TAB } from '../core/help-tab';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MapState } from '../core/models';
 import {
@@ -86,12 +87,11 @@ describe('GettingStarted', () => {
     );
   });
 
-  it('links to the step-by-step guides, in a new tab so the game stays open', () => {
+  it('links to the step-by-step guides in the help tab, so the game stays open', () => {
     const link = setup().root.querySelector<HTMLAnchorElement>('.more a')!;
     expect(link.textContent?.trim()).toBe('step-by-step guides');
     expect(link.getAttribute('href')).toBe('#/guide');
-    expect(link.target).toBe('_blank');
-    expect(link.rel).toBe('noopener');
+    expect(link.target).toBe(HELP_TAB);
   });
 
   it('names the centre key set on the settings page, and only the double-click when it is unset', () => {

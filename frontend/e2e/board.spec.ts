@@ -316,6 +316,37 @@ test('the Getting started card leaves the PCs the GM adds in sight', async ({ pa
   );
 });
 
+test('the board opens the help in one tab of its own, whose Board closes it and shows the game again', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/');
+  await createGame(page, 'Help tab');
+  await expectConnected(page);
+
+  const opened = context.waitForEvent('page');
+  await page.getByRole('link', { name: 'Help', exact: true }).click();
+  const help = await opened;
+  await expect(help.getByRole('heading', { name: "I'm a player" })).toBeVisible();
+  // Another link of the board's goes to the same help tab, not a new one.
+  await page
+    .getByRole('region', { name: 'Getting started' })
+    .getByRole('link', { name: 'step-by-step guides' })
+    .click();
+  await expect(help).toHaveURL(/#\/guide$/);
+  expect(context.pages()).toHaveLength(2);
+
+  // Its way back is Board, which closes the tab rather than opening a second board in it.
+  const board = help.getByRole('button', { name: 'Back to the board (closes this tab)' }).first();
+  await expect(board).toHaveText('Board');
+  await expect(help.getByRole('link', { name: 'Back to the home page' })).toHaveCount(0);
+  const closed = help.waitForEvent('close');
+  await board.click();
+  await closed;
+  expect(context.pages()).toEqual([page]);
+  await expectConnected(page);
+});
+
 test('GM and player share a board and the player moves their own token', async ({ browser }) => {
   const gmContext = await browser.newContext();
   const playerContext = await browser.newContext();

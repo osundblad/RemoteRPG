@@ -9,6 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { HelpTabLink } from '../core/help-tab';
 import { MapState } from '../core/models';
 import { keyLabel, SettingsService } from '../core/settings.service';
 import { readString, write } from '../core/storage';
@@ -62,7 +63,7 @@ export function mapIsBlank(map: MapState): boolean {
  */
 @Component({
   selector: 'app-getting-started',
-  imports: [Icon, NgTemplateOutlet],
+  imports: [Icon, NgTemplateOutlet, HelpTabLink],
   host: {
     '[class.moved]': 'moved()',
     '[style.inset.px]': 'moved() ? margin : null',
@@ -186,8 +187,7 @@ export function mapIsBlank(map: MapState): boolean {
           {{ centering() }} More tools (walls, notes, handouts, sheets ...) turn on with the
           <strong>+</strong> below the icons on either side. <strong>Help</strong> at the top right
           explains everything else, and the
-          <a href="#/guide" target="_blank" rel="noopener">step-by-step guides</a> take it one topic
-          at a time.
+          <a href="#/guide" appHelpTab>step-by-step guides</a> take it one topic at a time.
         </p>
         <button type="button" class="link" (click)="dismissed.emit()">
           Got it, don't show this again
