@@ -24,7 +24,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * deploy.sh and connected.sh, run as on the server but with a stand-in for docker that records what it is asked and
  * answers the app's management endpoint as each test says: a deploy waits while somebody has a board open (asked
  * before the build and again before the restart), goes on with --force or when the server cannot be asked, and
- * docker-compose.yaml puts that endpoint where connected.sh asks it, and only there.
+ * docker-compose.yaml puts that endpoint where connected.sh asks it, and only there. deploy-production.sh, run as on
+ * the owner's machine with a stand-in for ssh, tags what the server deployed from what it knows itself.
  */
 class DeployScriptTests {
 
@@ -46,6 +47,14 @@ class DeployScriptTests {
             exit 0
             """;
 
+    /** The stand-in for ssh: records its arguments, runs what the test put in ssh-meanwhile, exits as ssh-exit says. */
+    private static final String FAKE_SSH = """
+            #!/bin/sh
+            printf '%s\\n' "$*" >> "$FAKE_DIR/ssh.log"
+            if [ -f "$FAKE_DIR/ssh-meanwhile" ]; then sh "$FAKE_DIR/ssh-meanwhile"; fi
+            exit "$(cat "$FAKE_DIR/ssh-exit" 2>/dev/null || echo 0)"
+            """;
+
     @TempDir
     Path dir;
     private Path fake;
@@ -57,10 +66,12 @@ class DeployScriptTests {
         Path bin = Files.createDirectories(dir.resolve("bin"));
         Files.writeString(bin.resolve("docker"), FAKE_DOCKER);
         bin.resolve("docker").toFile().setExecutable(true);
+        Files.writeString(bin.resolve("ssh"), FAKE_SSH);
+        bin.resolve("ssh").toFile().setExecutable(true);
         // An empty git configuration, so that the tests run the same whatever the computer's own says
         Files.writeString(dir.resolve("gitconfig"), "");
         work = Files.createDirectories(dir.resolve("work"));
-        for (String file : List.of("deploy.sh", "connected.sh", "Caddyfile")) {
+        for (String file : List.of("deploy.sh", "deploy-production.sh", "connected.sh", "Caddyfile")) {
             Files.copy(Path.of(file), work.resolve(file), StandardCopyOption.COPY_ATTRIBUTES);
         }
     }
@@ -180,30 +191,9 @@ class DeployScriptTests {
             assertThat(run.exit()).as(run.err()).isZero();
             assertThat(builtAndStarted()).containsExactly("build", "up -d");
             assertThat(run.out()).contains("Nobody is connected").contains("Deployed ");
-            assertThat(run("git", "ls-remote", "--tags", "origin").out()).contains("refs/tags/deployed-");
-        }
-
-        /**
-         * The server's deploy key is read-only, so GitHub refuses the tag: the deploy still succeeds, keeps the tag
-         * here, and says how to push it from a machine that may.
-         */
-        @Test
-        void deploysAndSaysHowToPushTheTagWhenTheServerMayNotPushIt() throws Exception {
-            Path hook = dir.resolve("origin.git").resolve("hooks").resolve("pre-receive");
-            Files.writeString(hook, "#!/bin/sh\necho 'read-only key' >&2\nexit 1\n");
-            hook.toFile().setExecutable(true);
-            answerAlways(connected(0, 0, 0));
-
-            Run run = run("./deploy.sh", "../test.env");
-
-            assertThat(run.exit()).as(run.err()).isZero();
-            assertThat(builtAndStarted()).containsExactly("build", "up -d");
-            String tag = run("git", "tag", "--list", "deployed-*").out().strip();
-            assertThat(tag).startsWith("deployed-");
-            String commit = run("git", "rev-parse", "HEAD").out().strip();
-            assertThat(run.out()).contains("Deployed ", "This server may not push the tag",
-                    "git tag -m " + tag + " " + tag + " " + commit + " && git push -q origin " + tag);
-            assertThat(run("git", "ls-remote", "--tags", "origin").out()).doesNotContain("deployed-");
+            // The server writes nothing to the repository: deploy-production.sh tags what it deployed
+            assertThat(run("git", "tag", "--list").out()).isEmpty();
+            assertThat(run("git", "ls-remote", "--tags", "origin").out()).isEmpty();
         }
 
         @Test
@@ -249,6 +239,88 @@ class DeployScriptTests {
             assertThat(run.exit()).as(run.err()).isZero();
             assertThat(run.out()).contains("Could not ask the server who is connected");
             assertThat(builtAndStarted()).containsExactly("build", "up -d");
+        }
+    }
+
+    /** deploy-production.sh on the owner's machine: deploys over ssh and tags, from here, what main was on GitHub. */
+    @Nested
+    class DeployProduction {
+
+        @BeforeEach
+        void mainAsPushed() throws Exception {
+            run("git", "init", "-q", "--bare", "-b", "main", dir.resolve("origin.git").toString());
+            git("init", "-q", "-b", "main");
+            git("add", ".");
+            git("commit", "-q", "-m", "What runs");
+            git("remote", "add", "origin", dir.resolve("origin.git").toString());
+            git("push", "-q", "origin", "main");
+        }
+
+        private String main() throws Exception {
+            return run("git", "ls-remote", "origin", "refs/heads/main").out().split("\t")[0];
+        }
+
+        private String tags() throws Exception {
+            return run("git", "ls-remote", "--tags", "origin").out();
+        }
+
+        private List<String> ssh() throws IOException {
+            Path log = fake.resolve("ssh.log");
+            return Files.exists(log) ? Files.readAllLines(log) : List.of();
+        }
+
+        @Test
+        void deploysOverSshAndTagsWhatMainWasOnGitHub() throws Exception {
+            String main = main();
+
+            Run run = run("./deploy-production.sh", "myserver", "/srv/app");
+
+            assertThat(run.exit()).as(run.err()).isZero();
+            assertThat(ssh()).containsExactly("myserver cd '/srv/app' && git pull -q --ff-only && ./deploy.sh ");
+            // A lightweight tag on main's commit, as every deploy tag before it: no tag object of its own
+            assertThat(tags()).matches(main + "\trefs/tags/deployed-\\d{8}-\\d{6}\n");
+            assertThat(run.out()).contains("Tagged " + main + " as deployed-");
+        }
+
+        @Test
+        void passesForceOn() throws Exception {
+            Run run = run("./deploy-production.sh", "myserver", "/srv/app", "--force");
+
+            assertThat(run.exit()).as(run.err()).isZero();
+            assertThat(ssh()).containsExactly("myserver cd '/srv/app' && git pull -q --ff-only && ./deploy.sh --force");
+        }
+
+        @Test
+        void tagsNothingWhenTheDeployFails() throws Exception {
+            Files.writeString(fake.resolve("ssh-exit"), "1");
+
+            Run run = run("./deploy-production.sh", "myserver", "/srv/app");
+
+            assertThat(run.exit()).isNotZero();
+            assertThat(tags()).isEmpty();
+        }
+
+        /** What the server deployed may not be what main was before: nothing is tagged then. */
+        @Test
+        void tagsNothingWhenMainMovedDuringTheDeploy() throws Exception {
+            Files.writeString(fake.resolve("ssh-meanwhile"), "cd '" + work + "' && git -c user.name=Test"
+                    + " -c user.email=test@example.com -c commit.gpgsign=false commit -q --allow-empty -m Later"
+                    + " && git push -q origin HEAD:main\n");
+
+            Run run = run("./deploy-production.sh", "myserver", "/srv/app");
+
+            assertThat(run.exit()).isEqualTo(1);
+            assertThat(run.err()).contains("main moved during the deploy");
+            assertThat(tags()).isEmpty();
+        }
+
+        @Test
+        void needsTheServerAndItsFolder() throws Exception {
+            Run run = run("./deploy-production.sh", "myserver");
+
+            assertThat(run.exit()).isNotZero();
+            assertThat(run.err()).contains("Usage: ./deploy-production.sh HOST DIR [--force]");
+            assertThat(ssh()).isEmpty();
         }
     }
 
