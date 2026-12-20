@@ -210,15 +210,16 @@ Caddy starts once the app answers (its healthcheck), so `docker compose ps` show
 
 #### Updating
 
-To deploy a new version, run `./deploy.sh` (it takes the env file as an argument, `.env.prod` by default) rather
-than `up -d --build` by hand. It builds only a clean `main` that matches `origin/main` and records the commit in the
-image (see it with `docker inspect --format '{{index .Config.Labels "revision"}}' remoterpg-app`). Run it from your own
-machine with `./deploy-production.sh HOST DIR` (`--force` passed on), which pulls `main` in the server's checkout, runs
-`deploy.sh` there over SSH, and then tags the commit `deployed-<UTC time>` on GitHub, so what runs is always a commit
-anyone can look up. The tag is made and pushed from your machine, on `main` as GitHub gave it before the deploy, and
+To deploy a new version, run `./deploy-production.sh HOST DIR` on your own machine (`--force` is passed on), rather
+than `up -d --build` on the server by hand. It pulls `main` in the server's checkout and runs `./deploy.sh` there over
+SSH, which builds only a clean `main` that matches `origin/main` and records the commit in the image (see it with
+`docker inspect --format '{{index .Config.Labels "revision"}}' remoterpg-app`; `deploy.sh` takes the env file as an
+argument, `.env.prod` by default). Then it tags the commit `deployed-<UTC time>` on GitHub, a record anyone can look up
+of which commit was deployed. The tag is pushed from your machine, on `main` as GitHub gave it before the deploy, and
 only when `main` has not moved meanwhile: the server's deploy key is read-only, so that whoever takes the server over
-cannot write to the repository, and nothing the server prints is run or tagged (a ruleset lets only `deployed-*` tags
-in).
+cannot write to the repository, and nothing the server prints is run or tagged (it is shown as plain text, and the SSH
+session forwards nothing; a ruleset lets only `deployed-*` tags in).
+
 
 A deploy restarts the server, which cuts off everybody who has a board open for some seconds and loses what it keeps
 only in memory (Undo, dice logs). So `deploy.sh` first asks the running server who is connected, and again after the

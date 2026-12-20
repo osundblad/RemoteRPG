@@ -47,10 +47,14 @@ class DeployScriptTests {
             exit 0
             """;
 
-    /** The stand-in for ssh: records its arguments, runs what the test put in ssh-meanwhile, exits as ssh-exit says. */
+    /**
+     * The stand-in for ssh: records its arguments, prints what the test put in ssh-says, runs what it put in
+     * ssh-meanwhile, and exits as ssh-exit says.
+     */
     private static final String FAKE_SSH = """
             #!/bin/sh
             printf '%s\\n' "$*" >> "$FAKE_DIR/ssh.log"
+            if [ -f "$FAKE_DIR/ssh-says" ]; then cat "$FAKE_DIR/ssh-says"; fi
             if [ -f "$FAKE_DIR/ssh-meanwhile" ]; then sh "$FAKE_DIR/ssh-meanwhile"; fi
             exit "$(cat "$FAKE_DIR/ssh-exit" 2>/dev/null || echo 0)"
             """;
@@ -264,6 +268,10 @@ class DeployScriptTests {
             return run("git", "ls-remote", "--tags", "origin").out();
         }
 
+        /** What ssh is asked to run, after the options that keep the session from forwarding anything. */
+        private static final String SSH = "-n -T -a -x -o ClearAllForwardings=yes -o ForwardAgent=no"
+                + " -o PermitLocalCommand=no -- myserver cd '/srv/app' && git pull -q --ff-only && ./deploy.sh ";
+
         private List<String> ssh() throws IOException {
             Path log = fake.resolve("ssh.log");
             return Files.exists(log) ? Files.readAllLines(log) : List.of();
@@ -276,7 +284,7 @@ class DeployScriptTests {
             Run run = run("./deploy-production.sh", "myserver", "/srv/app");
 
             assertThat(run.exit()).as(run.err()).isZero();
-            assertThat(ssh()).containsExactly("myserver cd '/srv/app' && git pull -q --ff-only && ./deploy.sh ");
+            assertThat(ssh()).containsExactly(SSH);
             // A lightweight tag on main's commit, as every deploy tag before it: no tag object of its own
             assertThat(tags()).matches(main + "\trefs/tags/deployed-\\d{8}-\\d{6}\n");
             assertThat(run.out()).contains("Tagged " + main + " as deployed-");
@@ -287,7 +295,59 @@ class DeployScriptTests {
             Run run = run("./deploy-production.sh", "myserver", "/srv/app", "--force");
 
             assertThat(run.exit()).as(run.err()).isZero();
-            assertThat(ssh()).containsExactly("myserver cd '/srv/app' && git pull -q --ff-only && ./deploy.sh --force");
+            assertThat(ssh()).containsExactly(SSH + "--force");
+        }
+
+        /** The tag records main as GitHub has it, not what this checkout has on top of it. */
+        @Test
+        void tagsMainAsOnGitHubNotThisCheckout() throws Exception {
+            String main = main();
+            git("commit", "-q", "--allow-empty", "-m", "Not pushed");
+
+            Run run = run("./deploy-production.sh", "myserver", "/srv/app");
+
+            assertThat(run.exit()).as(run.err()).isZero();
+            assertThat(tags()).startsWith(main + "\trefs/tags/deployed-");
+            assertThat(run("git", "tag", "--list").out()).as("no tag left here").isEmpty();
+        }
+
+        /** Another ref ending in refs/heads/main is not main. */
+        @Test
+        void readsMainItselfAmongRefsEndingLikeIt() throws Exception {
+            String main = main();
+            git("commit", "-q", "--allow-empty", "-m", "Elsewhere");
+            git("push", "-q", "origin", "HEAD:refs/heads/x/refs/heads/main");
+
+            Run run = run("./deploy-production.sh", "myserver", "/srv/app");
+
+            assertThat(run.exit()).as(run.err()).isZero();
+            assertThat(tags()).startsWith(main + "\trefs/tags/deployed-");
+        }
+
+        /** What the server prints reaches this terminal as plain text: no escape sequences. */
+        @Test
+        void showsWhatTheServerSaysWithoutControlCharacters() throws Exception {
+            Files.writeString(fake.resolve("ssh-says"), "Deployed\u001b]1337;SetMark\u0007 abc\r\n");
+
+            Run run = run("./deploy-production.sh", "myserver", "/srv/app");
+
+            assertThat(run.exit()).as(run.err()).isZero();
+            assertThat(run.out()).contains("Deployed]1337;SetMark abc\n").doesNotContain("\u001b", "\u0007", "\r");
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+                "-oProxyCommand=touch%20pwned | /srv/app | Not a host name",
+                "my server                    | /srv/app | Not a host name",
+                "myserver                     | /srv/app';touch pwned;' | Not a plain folder name",
+                "myserver                     | /srv/$(id) | Not a plain folder name"})
+        void refusesAHostOrFolderThatIsNotAPlainName(String host, String folder, String message) throws Exception {
+            Run run = run("./deploy-production.sh", host, folder);
+
+            assertThat(run.exit()).isEqualTo(2);
+            assertThat(run.err()).contains(message);
+            assertThat(ssh()).isEmpty();
+            assertThat(tags()).isEmpty();
         }
 
         @Test
@@ -296,7 +356,8 @@ class DeployScriptTests {
 
             Run run = run("./deploy-production.sh", "myserver", "/srv/app");
 
-            assertThat(run.exit()).isNotZero();
+            assertThat(run.exit()).isEqualTo(1);
+            assertThat(run.err()).contains("The deploy failed: nothing is tagged");
             assertThat(tags()).isEmpty();
         }
 
