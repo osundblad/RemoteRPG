@@ -61,7 +61,9 @@ lets them.
 - What: every pull request into `main`, the only way in: the repository's ruleset "main via PRs" blocks pushing to
   `main`, force pushes and deleting it, for the owner too, and requires the CI's checks (backend, frontend, image,
   e2e), the review's own status (`security-review`, below) and a branch up to date with `main`; a second ruleset,
-  "signed commits", refuses on every branch of the repository a commit that GitHub cannot verify (below); auto-merge is
+  "signed commits", refuses on every branch of the repository a commit that GitHub cannot verify
+  (`gh api repos/osundblad/RemoteRPG/rulesets` lists it `active`, on `~ALL` branches, with `required_signatures` and
+  no bypass; it takes any key of the account, so what decides is the check below); auto-merge is
   turned off for the repository (Settings › General, "Allow auto-merge") and stays off, since it would merge without the
   checks before merging (below). A push straight to `main`, should the ruleset ever be lifted or bypassed, is
   reviewed the same way before it is pushed, with its commit messages as the description.
@@ -194,15 +196,36 @@ lets them.
   rights, their files and their `gh` login included, which can push and set the status. So it runs here only when the
   pull request comes from a branch of this repository (`gh pr view N --json isCrossRepository` gives `false`) and
   every commit in it is the owner's, written and signed on this machine: `gh api --paginate
-  repos/osundblad/RemoteRPG/pulls/N/commits --jq '.[] | [.author.login, .committer.login, (.parents | length),
-  .commit.verification.verified, .commit.verification.reason] | @tsv'` gives `osundblad` as the author, as the
-  committer `osundblad`, or `web-flow` on a merge of `main` (two parents), and `true` and `valid` for every commit.
-  GitHub verifies a commit only when it is signed with a signing key of its committer's account: the owner's is kept
-  on this machine alone, and GitHub signs its own merges of `main`. So nobody without that key can make a commit that
-  passes, but the check still says nothing of where a commit's content came from. A commit taken from someone else (a
-  cherry-pick, a suggestion accepted from a review comment, a pull request taken over) is someone else's, whatever the
-  check gives; when in doubt, the owner says in the session that every commit is theirs. It then runs in a worktree of
-  its own (`git worktree add --detach DIR SHA`), never where the agents start: that keeps the agents' configuration
+  repos/osundblad/RemoteRPG/pulls/N/commits --jq '.[] | [.author.login, .committer.login, (.parents | length)] | @tsv'`
+  gives `osundblad` as the author, and as the committer `osundblad`, or `web-flow` on a merge of `main` (two
+  parents), and, what decides, this prints `CLEAN` and `exit 0` (`F` is the fingerprint of the owner's signing key,
+  `ssh-keygen -lf ~/.ssh/git_signing.pub`, the only key in the file `git config gpg.ssh.allowedSignersFile` names):
+
+  ```
+  S=SHA; F='SHA256:wOkYPujrDQC1K2+4V5PYEHkI/cSdi2hRSPs4Rb9HkFo'; n=0
+  L=$(git rev-list origin/main..$S) && [ -n "$L" ] || { echo "error: no commits"; n=1; }
+  for X in $(printf '%s\n' "$L"); do
+    [ "$(git log -1 --format='%G? %GF' $X)" = "G $F" ] && continue
+    set -- $(git rev-list --parents -n 1 $X); shift
+    [ $# -eq 2 ] && git merge-base --is-ancestor $2 origin/main && T=$(git merge-tree --write-tree $1 $2) &&
+      [ "$T" = "$(git rev-parse "$X^{tree}")" ] && continue
+    echo "not the owner's: $X"; n=1
+  done
+  [ $n -eq 0 ] && echo CLEAN; echo "exit $n"
+  ```
+
+  A commit passes when git finds it signed with that key, checked here and not by GitHub's `verified`, which takes
+  any signing key of the account, a certificate for the owner's address and a Codespaces signature too; or when it
+  is a merge of `main` that adds nothing, its second parent on `main` and its tree the one git makes of its two
+  parents without a conflict, as Update branch makes it. The key has no passphrase, so a signature shows a commit
+  made on this machine with the owner's rights, by the owner or by anything running as them, and says nothing of
+  where its content came from. The owner's commit, wherever these rules speak of one (pictures too), is one that
+  passes this check, and a commit reviewed before it is pushed is checked the same way, with `HEAD` for SHA; the owner's
+  word in the session adds to it and never stands in for it, but for commits the owner made before 2026-12-20, which are
+  not signed. A commit taken from someone else (a cherry-pick, a suggestion accepted from a review comment, a pull
+  request taken over, which signing them here, by a rebase say, does not make the owner's) is someone else's, whatever
+  the check gives; when in doubt, the owner says in the session that every commit is theirs. It then runs in a worktree
+  of its own (`git worktree add --detach DIR SHA`), never where the agents start: that keeps the agents' configuration
   apart, not the code, which still runs with all the owner's rights. A fork's pull request, a dependency update (its
   code is the packages' authors') and anything with someone else's commit run in the CI only, or in a throwaway
   container that gets a copy of the change and none of the owner's files, tokens or keys; the white hacker proves a
