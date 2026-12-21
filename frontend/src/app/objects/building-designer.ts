@@ -238,7 +238,7 @@ const OPENING_COLOR: Record<OpeningKind, string> = {
         message="The design is dropped: the house is drawn at random again, from its width and depth."
         confirmLabel="Drop the design"
         (confirmed)="drop()"
-        (cancelled)="confirmingDrop.set(false)"
+        (canceled)="confirmingDrop.set(false)"
       />
     </section>
   `,

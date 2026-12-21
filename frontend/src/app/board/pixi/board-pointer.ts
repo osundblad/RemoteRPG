@@ -459,9 +459,9 @@ export class BoardPointer {
         this.callbacks.addWall(wallKindOfTool(tool), from.x, from.y, to.x, to.y),
       );
     } else if (e.button === 0 && tool === 'circle-wall' && isGm) {
-      // Shift as the second point is clicked makes it an ellipse, fitting the box from the centre to that point
-      this.segments.place(e, WALL_SNAP / 2, false, (centre, edge) => {
-        const ring = e.shiftKey ? ellipseOf(centre, edge) : circleOf(centre, edge);
+      // Shift as the second point is clicked makes it an ellipse, fitting the box from the center to that point
+      this.segments.place(e, WALL_SNAP / 2, false, (center, edge) => {
+        const ring = e.shiftKey ? ellipseOf(center, edge) : circleOf(center, edge);
         if (ring.length) {
           this.addPlainWalls(ring);
         }
@@ -906,8 +906,8 @@ export class BoardPointer {
     e.stopPropagation();
     if (e.ctrlKey || e.metaKey) {
       this.callbacks.selectToken(id);
-      const centre = this.view.toScreen(view.container.position);
-      this.callbacks.openHitPoints(id, centre.x, centre.y);
+      const center = this.view.toScreen(view.container.position);
+      this.callbacks.openHitPoints(id, center.x, center.y);
       return;
     }
     const target = this.viewer.rotateHeld ? this.turning.turnable(id) : null;
@@ -931,8 +931,8 @@ export class BoardPointer {
     e.stopPropagation();
     this.callbacks.selectToken(id);
     if (e.ctrlKey || e.metaKey) {
-      const centre = this.view.toScreen(container.position);
-      this.callbacks.openHitPoints(id, centre.x, centre.y);
+      const center = this.view.toScreen(container.position);
+      this.callbacks.openHitPoints(id, center.x, center.y);
       return;
     }
     this.callbacks.movesPaused();

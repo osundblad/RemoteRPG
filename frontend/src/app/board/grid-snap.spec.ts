@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   HEX_RADIUS,
   hexAt,
-  hexCentre,
+  hexCenter,
   hexCorners,
-  hexNeighbours,
+  hexNeighbors,
   hexSideMiddles,
 } from '../core/hexes';
 import type { GridShape } from '../core/models';
@@ -14,7 +14,7 @@ import { gridSnap } from './grid-snap';
 /** Whether a point is within {@code tolerance} pixels of a corner of the hex it is in or of one next to it. */
 function onCorner(shape: GridShape, p: { x: number; y: number }, tolerance = 1e-6): boolean {
   const hex = hexAt(shape, p.x, p.y);
-  return [hex, ...hexNeighbours(hex)].some((h) =>
+  return [hex, ...hexNeighbors(hex)].some((h) =>
     hexCorners(shape, h).some((c) => Math.hypot(c.x - p.x, c.y - p.y) < tolerance),
   );
 }
@@ -47,8 +47,8 @@ describe('gridSnap', () => {
     'on %s hexes moves by whole hex steps, which keep corners on corners',
     (shape) => {
       const snap = gridSnap(shape);
-      const zero = hexCentre(shape, { q: 0, r: 0 });
-      const next = hexCentre(shape, { q: 1, r: 0 });
+      const zero = hexCenter(shape, { q: 0, r: 0 });
+      const next = hexCenter(shape, { q: 1, r: 0 });
       const near = snap.shift(next.x - zero.x + 9, next.y - zero.y - 7);
       expect(near.dx).toBeCloseTo(next.x - zero.x);
       expect(near.dy).toBeCloseTo(next.y - zero.y);
@@ -69,7 +69,7 @@ describe('gridSnap', () => {
         { id: 'b', x1: corners[1].x, y1: corners[1].y, x2: corners[2].x, y2: corners[2].y },
       ];
       expect(snap.pivot(corners[1].x + 5, corners[1].y)).toEqual(
-        hexCentre(shape, hexAt(shape, corners[1].x + 5, corners[1].y)),
+        hexCenter(shape, hexAt(shape, corners[1].x + 5, corners[1].y)),
       );
       for (const wall of turnedAround(walls, snap.bigTurn, 35, snap.pivot)) {
         // Kept to two decimals, as the server keeps them.

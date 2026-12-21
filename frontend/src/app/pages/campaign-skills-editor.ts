@@ -56,7 +56,7 @@ export const MAX_SKILL_NAME = 40;
       message="Every PC and NPC gets the experience you have held back in their skills, and the players see it. This cannot be undone."
       confirmLabel="Grant"
       (confirmed)="grant()"
-      (cancelled)="confirmGrant.set(false)"
+      (canceled)="confirmGrant.set(false)"
     />
     <ul class="plain-list skills">
       @for (skill of draft(); track $index; let i = $index) {

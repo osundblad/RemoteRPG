@@ -625,7 +625,7 @@ interface SheetSource {
     @if (sketchOptionsOpen()) {
       <app-sketch-options-dialog
         (drawn)="drawPicture($event)"
-        (cancelled)="sketchOptionsOpen.set(false)"
+        (canceled)="sketchOptionsOpen.set(false)"
       />
     }
 
@@ -635,7 +635,7 @@ interface SheetSource {
       [message]="tools.clearTexts().message"
       [confirmLabel]="tools.clearTexts().confirm"
       (confirmed)="tools.clearDrawings()"
-      (cancelled)="tools.confirmClear.set(null)"
+      (canceled)="tools.confirmClear.set(null)"
     />
 
     <app-confirm-dialog
@@ -648,7 +648,7 @@ interface SheetSource {
       "
       confirmLabel="Delete map"
       (confirmed)="deleteMap()"
-      (cancelled)="mapToDelete.set(null)"
+      (canceled)="mapToDelete.set(null)"
     />
 
     <app-confirm-dialog
@@ -660,7 +660,7 @@ interface SheetSource {
       "
       confirmLabel="Remove player"
       (confirmed)="removeParticipant()"
-      (cancelled)="participantToRemove.set(null)"
+      (canceled)="participantToRemove.set(null)"
     />
   `,
   styles: `

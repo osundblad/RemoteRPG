@@ -120,7 +120,7 @@ class MapGridTests {
     }
 
     @Test
-    void theBackgroundColorIsDarkGreyByDefaultAndOnlyTheGmMayChangeIt() {
+    void theBackgroundColorIsDarkGrayByDefaultAndOnlyTheGmMayChangeIt() {
         assertThat(map(gm, town).backgroundColor()).isEqualTo("#2b2d36");
 
         BoardEvent event = maps.setBackgroundColor(gm, sessionId, town, new BackgroundColorCommand("#3A5F0B"));

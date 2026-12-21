@@ -55,7 +55,7 @@ describe('CanvasMoves', () => {
     expect(features.move).toBe(false);
   });
 
-  it('counts each finger pressed on the canvas, and a cancelled press as let go', () => {
+  it('counts each finger pressed on the canvas, and a canceled press as let go', () => {
     fire(canvas, 'pointerdown', 1);
     fire(canvas, 'pointerdown', 2);
     fire(canvas, 'pointerout', 1);

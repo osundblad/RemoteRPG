@@ -26,7 +26,7 @@ public final class GridPlacement {
     private GridPlacement() {
     }
 
-    /** A PC or NPC on the map: its id, where its centre is, and its size (see {@link TokenSize}). */
+    /** A PC or NPC on the map: its id, where its center is, and its size (see {@link TokenSize}). */
     public record Piece(UUID id, double x, double y, double size) {
     }
 
@@ -35,7 +35,7 @@ public final class GridPlacement {
             .thenComparingDouble(Piece::y).thenComparingDouble(Piece::x).thenComparing(Piece::id);
 
     /**
-     * Where the pieces go on a grid of {@code shape} under {@code snap}: the new centre of each one that moves, in the
+     * Where the pieces go on a grid of {@code shape} under {@code snap}: the new center of each one that moves, in the
      * order they were placed; none when tokens may go anywhere.
      */
     public static Map<UUID, BoardPoint> settle(GridShape shape, TokenSnap snap, List<Piece> pieces) {
@@ -103,7 +103,7 @@ public final class GridPlacement {
                 if (corners) {
                     Hexes.corners(shape, hex).forEach(c -> places.add(rounded(c)));
                 } else {
-                    places.add(Hexes.centre(shape, hex));
+                    places.add(Hexes.center(shape, hex));
                 }
             }
             return new ArrayList<>(places);
@@ -118,12 +118,12 @@ public final class GridPlacement {
         return new ArrayList<>(places);
     }
 
-    /** A corner, rounded so the same corner of neighbouring hexes is one place. */
+    /** A corner, rounded so the same corner of neighboring hexes is one place. */
     private static @NonNull BoardPoint rounded(BoardPoint point) {
         return new BoardPoint(Math.round(point.x() * 1000) / 1000.0, Math.round(point.y() * 1000) / 1000.0);
     }
 
-    /** The squares or hexes a piece of {@code size} centred at {@code spot} takes, as cells that compare equal. */
+    /** The squares or hexes a piece of {@code size} centered at {@code spot} takes, as cells that compare equal. */
     static Set<List<Integer>> cells(GridShape shape, BoardPoint spot, double size) {
         Set<List<Integer>> cells = new HashSet<>();
         if (shape.hexes()) {

@@ -22,7 +22,7 @@ final class VttObstacles {
     /** See-through: drawn as nothing. */
     static final String COLOR = VttLights.COLOR;
     private static final String NAME = "Obstacle";
-    /** How far, in pixels, a point may be from the line between its neighbours for it not to be a corner. */
+    /** How far, in pixels, a point may be from the line between its neighbors for it not to be a corner. */
     private static final double STRAIGHT = 0.5;
     /** How far, as a part of the radius (or a pixel, if that is more), a disc's corners may be from its edge. */
     private static final double UNEVEN = 0.05;
@@ -33,7 +33,7 @@ final class VttObstacles {
     /** The most, in radians, from one corner of a disc to the next. */
     private static final double DISC_STEP = Math.toRadians(50);
 
-    /** A rectangle or a disc: its centre in board pixels, its size in squares, and how it is turned, in degrees. */
+    /** A rectangle or a disc: its center in board pixels, its size in squares, and how it is turned, in degrees. */
     record Shape(double x, double y, double width, double height, double rotation, boolean round) {
     }
 
@@ -119,7 +119,7 @@ final class VttObstacles {
                 rotation < 0 ? rotation + 360 : rotation, false);
     }
 
-    /** Corners all round a centre, in order, about as far from it and not far apart. */
+    /** Corners all round a center, in order, about as far from it and not far apart. */
     private static @Nullable Shape disc(List<double[]> c) {
         double area = 0;
         double x = 0;
@@ -135,12 +135,12 @@ final class VttObstacles {
         if (Math.abs(area) < 1) {
             return null;
         }
-        double[] centre = {c.getFirst()[0] + x / (3 * area), c.getFirst()[1] + y / (3 * area)};
-        double radius = c.stream().mapToDouble(p -> distance(p, centre)).average().orElse(0);
+        double[] center = {c.getFirst()[0] + x / (3 * area), c.getFirst()[1] + y / (3 * area)};
+        double radius = c.stream().mapToDouble(p -> distance(p, center)).average().orElse(0);
         double turned = 0;
         for (int i = 0; i < c.size(); i++) {
-            double[] a = minus(c.get(i), centre);
-            double[] b = minus(c.get((i + 1) % c.size()), centre);
+            double[] a = minus(c.get(i), center);
+            double[] b = minus(c.get((i + 1) % c.size()), center);
             double step = Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]);
             if (Math.abs(length(a) - radius) > Math.max(1, UNEVEN * radius) || Math.abs(step) > DISC_STEP
                     || step * area <= 0) {
@@ -149,7 +149,7 @@ final class VttObstacles {
             turned += Math.abs(step);
         }
         double size = 2 * radius / BoardGrid.SQUARE;
-        return turned < 2 * Math.PI + 0.01 ? new Shape(centre[0], centre[1], size, size, 0, true) : null;
+        return turned < 2 * Math.PI + 0.01 ? new Shape(center[0], center[1], size, size, 0, true) : null;
     }
 
     /** The box round the segments, as far as an object can be so small or large. */

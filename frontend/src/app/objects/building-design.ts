@@ -359,7 +359,7 @@ export function addOpening(
   return added && sameLine(added, line) && added.kind === kind ? next : null;
 }
 
-/** The hearth a square across centred on the corner of half squares nearest the point (in half squares). */
+/** The hearth a square across centered on the corner of half squares nearest the point (in half squares). */
 export function hearthAt(x: number, y: number): Hearth {
   return {
     x: Math.max(0, Math.min(HALVES - 2, Math.round(x) - 1)),

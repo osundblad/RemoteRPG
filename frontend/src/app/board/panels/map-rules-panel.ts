@@ -212,7 +212,7 @@ const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '
       message="The players forget everything they have explored on this map. This cannot be undone."
       confirmLabel="Reset"
       (confirmed)="confirmingReset.set(false); actions.resetExploration()"
-      (cancelled)="confirmingReset.set(false)"
+      (canceled)="confirmingReset.set(false)"
     />
   `,
   styles: `

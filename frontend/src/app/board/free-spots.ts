@@ -4,12 +4,12 @@ export interface Spot {
   y: number;
 }
 
-/** How far out from the centre the search goes, in steps, before it gives up and stacks what is left. */
+/** How far out from the center the search goes, in steps, before it gives up and stacks what is left. */
 const MAX_RINGS = 30;
 
 /**
  * Where to put {@code count} new tokens around {@code center}: the free places a {@code step} apart, nearest first
- * (the centre, then the ring around it, its own row first, and so on), leaving out any closer than half a step to a
+ * (the center, then the ring around it, its own row first, and so on), leaving out any closer than half a step to a
  * token already there or to one placed before it. So new tokens do not land on top of each other.
  */
 export function freeSpots(
@@ -40,7 +40,7 @@ export function freeSpots(
 }
 
 /**
- * The steps of a square ring around the centre, in the order to fill them: the centre's row first (right, then left),
+ * The steps of a square ring around the center, in the order to fill them: the center's row first (right, then left),
  * then the rows below and then above, nearest first, as a token's name sits under it and would be hidden by a token
  * right below.
  */

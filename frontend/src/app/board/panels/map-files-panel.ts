@@ -30,7 +30,7 @@ import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
       <app-map-export-dialog
         [map]="map()"
         (confirmed)="exportMap($event)"
-        (cancelled)="asking.set(false)"
+        (canceled)="asking.set(false)"
       />
     }
   `,

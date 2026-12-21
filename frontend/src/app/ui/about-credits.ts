@@ -1,11 +1,11 @@
 import { Component, input } from '@angular/core';
 import { Icon } from './icon';
 
-/** An open-source project RemoteRPG is made with: its name, where it lives, and its licence. */
+/** An open-source project RemoteRPG is made with: its name, where it lives, and its license. */
 export interface Project {
   name: string;
   url: string;
-  licence: string;
+  license: string;
 }
 
 /** Who made RemoteRPG. */
@@ -19,41 +19,41 @@ export const ARTWORK_CREDIT = 'Background artwork generated with OpenAI ChatGPT.
 
 /** The open-source projects RemoteRPG is made with: the server, the browser app, the hosting, building and testing. */
 export const OPEN_SOURCE: readonly Project[] = [
-  { name: 'Spring Boot', url: 'https://spring.io/projects/spring-boot', licence: 'Apache-2.0' },
-  { name: 'Hibernate ORM', url: 'https://hibernate.org/orm/', licence: 'Apache-2.0' },
-  { name: 'PostgreSQL', url: 'https://www.postgresql.org', licence: 'PostgreSQL License' },
-  { name: 'Flyway', url: 'https://github.com/flyway/flyway', licence: 'Apache-2.0' },
-  { name: 'Project Lombok', url: 'https://projectlombok.org', licence: 'MIT' },
+  { name: 'Spring Boot', url: 'https://spring.io/projects/spring-boot', license: 'Apache-2.0' },
+  { name: 'Hibernate ORM', url: 'https://hibernate.org/orm/', license: 'Apache-2.0' },
+  { name: 'PostgreSQL', url: 'https://www.postgresql.org', license: 'PostgreSQL License' },
+  { name: 'Flyway', url: 'https://github.com/flyway/flyway', license: 'Apache-2.0' },
+  { name: 'Project Lombok', url: 'https://projectlombok.org', license: 'MIT' },
   {
     name: 'Eclipse Temurin (OpenJDK)',
     url: 'https://adoptium.net',
-    licence: 'GPL-2.0 with the Classpath Exception',
+    license: 'GPL-2.0 with the Classpath Exception',
   },
-  { name: 'Angular', url: 'https://angular.dev', licence: 'MIT' },
-  { name: 'RxJS', url: 'https://rxjs.dev', licence: 'Apache-2.0' },
-  { name: 'tslib', url: 'https://github.com/microsoft/tslib', licence: '0BSD' },
-  { name: 'PixiJS', url: 'https://pixijs.com', licence: 'MIT' },
-  { name: 'STOMP.js', url: 'https://github.com/stomp-js/stompjs', licence: 'Apache-2.0' },
-  { name: 'marked', url: 'https://marked.js.org', licence: 'MIT' },
+  { name: 'Angular', url: 'https://angular.dev', license: 'MIT' },
+  { name: 'RxJS', url: 'https://rxjs.dev', license: 'Apache-2.0' },
+  { name: 'tslib', url: 'https://github.com/microsoft/tslib', license: '0BSD' },
+  { name: 'PixiJS', url: 'https://pixijs.com', license: 'MIT' },
+  { name: 'STOMP.js', url: 'https://github.com/stomp-js/stompjs', license: 'Apache-2.0' },
+  { name: 'marked', url: 'https://marked.js.org', license: 'MIT' },
   {
     name: 'DOMPurify',
     url: 'https://github.com/cure53/DOMPurify',
-    licence: 'Apache-2.0 or MPL-2.0',
+    license: 'Apache-2.0 or MPL-2.0',
   },
-  { name: 'JSON5', url: 'https://json5.org', licence: 'MIT' },
-  { name: 'YAML', url: 'https://eemeli.org/yaml/', licence: 'ISC' },
-  { name: 'Rough.js', url: 'https://roughjs.com', licence: 'MIT' },
-  { name: 'Caddy', url: 'https://caddyserver.com', licence: 'Apache-2.0' },
-  { name: 'Docker', url: 'https://www.docker.com', licence: 'Apache-2.0' },
-  { name: 'TypeScript', url: 'https://www.typescriptlang.org', licence: 'Apache-2.0' },
-  { name: 'Apache Maven', url: 'https://maven.apache.org', licence: 'Apache-2.0' },
-  { name: 'JUnit', url: 'https://junit.org', licence: 'EPL-2.0' },
-  { name: 'Testcontainers', url: 'https://testcontainers.com', licence: 'MIT' },
-  { name: 'Vitest', url: 'https://vitest.dev', licence: 'MIT' },
+  { name: 'JSON5', url: 'https://json5.org', license: 'MIT' },
+  { name: 'YAML', url: 'https://eemeli.org/yaml/', license: 'ISC' },
+  { name: 'Rough.js', url: 'https://roughjs.com', license: 'MIT' },
+  { name: 'Caddy', url: 'https://caddyserver.com', license: 'Apache-2.0' },
+  { name: 'Docker', url: 'https://www.docker.com', license: 'Apache-2.0' },
+  { name: 'TypeScript', url: 'https://www.typescriptlang.org', license: 'Apache-2.0' },
+  { name: 'Apache Maven', url: 'https://maven.apache.org', license: 'Apache-2.0' },
+  { name: 'JUnit', url: 'https://junit.org', license: 'EPL-2.0' },
+  { name: 'Testcontainers', url: 'https://testcontainers.com', license: 'MIT' },
+  { name: 'Vitest', url: 'https://vitest.dev', license: 'MIT' },
 ];
 
 /**
- * Who made RemoteRPG, where its source code is (on GitHub), and the open-source projects it is made with, each a link in a new tab with its licence: the
+ * Who made RemoteRPG, where its source code is (on GitHub), and the open-source projects it is made with, each a link in a new tab with its license: the
  * About page and the About dialog on the board show it. What is projected follows the thanks, in the same paragraph
  * (where to read more, as links that suit the page or the dialog).
  */
@@ -81,7 +81,7 @@ export const OPEN_SOURCE: readonly Project[] = [
       @for (project of projects; track project.name) {
         <li>
           <a [href]="project.url" target="_blank" rel="noopener">{{ project.name }}</a>
-          <span class="licence">{{ project.licence }}</span>
+          <span class="licence">{{ project.license }}</span>
         </li>
       }
     </ul>

@@ -560,11 +560,11 @@ let nextKey = 0;
         [heading]="'Edit ' + (e.name || 'the new creature')"
         width="44rem"
         [closeOnBackdrop]="false"
-        (cancelled)="editing.set(null)"
+        (canceled)="editing.set(null)"
       >
         <p class="hint modal-hint">
           A cell takes a number, the same for every NPC, or dice such as 3T6 or 2T6+3, rolled for
-          each. Greyed cells hold formulas or tables: change those in the text.
+          each. Grayed cells hold formulas or tables: change those in the text.
         </p>
         <app-character-sheet-form
           [draft]="e.draft"
@@ -608,7 +608,7 @@ let nextKey = 0;
     @if (copying(); as c) {
       <app-modal
         [heading]="'Replace ' + c.existing.name + ' in the campaign?'"
-        (cancelled)="copying.set(null)"
+        (canceled)="copying.set(null)"
       >
         <p class="message">
           The campaign already has a creature named {{ c.existing.name }}. Replace its form with

@@ -184,7 +184,7 @@ const SEARCH_DELAY_MS = 300;
       "
       confirmLabel="Delete project"
       (confirmed)="deleteProject()"
-      (cancelled)="toDelete.set(null)"
+      (canceled)="toDelete.set(null)"
     />
   `,
   styles: [

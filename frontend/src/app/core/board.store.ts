@@ -1020,7 +1020,7 @@ export class BoardStore {
       !this.seesAsGm() &&
       Math.hypot(sent.x - token.x, sent.y - token.y) > STOPPED_DISTANCE
     ) {
-      this.notices.info('Stopped at a wall.');
+      this.notices.info('Stopped at a wall on the way.');
     }
   }
 

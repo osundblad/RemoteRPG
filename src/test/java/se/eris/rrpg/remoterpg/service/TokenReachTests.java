@@ -15,7 +15,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * A big token sees and shines from its centre as far beyond its edge as a token of one square does beyond its own: half
+ * A big token sees and shines from its center as far beyond its edge as a token of one square does beyond its own: half
  * a square further for each square it is wider. Seeing nothing, in the dark or at all, stays nothing.
  */
 class TokenReachTests {

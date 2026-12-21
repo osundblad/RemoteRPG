@@ -281,7 +281,7 @@ const SEARCH_DELAY = 250;
       "
       confirmLabel="Delete"
       (confirmed)="deleteImage()"
-      (cancelled)="imageToDelete.set(null)"
+      (canceled)="imageToDelete.set(null)"
     />
   `,
   styles: `
@@ -359,7 +359,7 @@ const SEARCH_DELAY = 250;
       border-color: var(--accent);
       outline: 2px solid var(--accent);
     }
-    /* Stays in view while scrolling through the pictures, so others can be selected and labelled in turn. */
+    /* Stays in view while scrolling through the pictures, so others can be selected and labeled in turn. */
     .editor {
       position: sticky;
       top: 0;

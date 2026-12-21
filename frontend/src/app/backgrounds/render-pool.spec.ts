@@ -68,18 +68,18 @@ describe('RenderPool', () => {
     expect(FakeWorker.started).toBe(3);
   });
 
-  it('sends no more bands of a render that is cancelled, and says it is not whole', async () => {
+  it('sends no more bands of a render that is canceled, and says it is not whole', async () => {
     const workers = pool(1);
-    let cancelled = false;
+    let canceled = false;
     let bands = 0;
     const done = await workers.render(
       design,
       region,
       () => {
         bands++;
-        cancelled = true;
+        canceled = true;
       },
-      () => cancelled,
+      () => canceled,
     );
     expect(done).toBe(false);
     expect(bands).toBe(1);

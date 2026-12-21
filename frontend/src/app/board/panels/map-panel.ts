@@ -90,6 +90,20 @@ export const MIN_OPACITY_PERCENT = 5;
           />
           Walls stop players' tokens
         </label>
+        @if (wallsStop()) {
+          <label
+            class="field check sub"
+            title="A token dragged past a wall takes the shortest way round the walls the player knows; a closed door still stops it."
+          >
+            <input
+              type="checkbox"
+              name="walls-route-tokens"
+              [checked]="wallsRoute()"
+              (change)="actions.setWallsRouteTokens(checkedOf($event))"
+            />
+            Players' tokens go round walls
+          </label>
+        }
       }
       <label
         class="field check"
@@ -333,7 +347,7 @@ export const MIN_OPACITY_PERCENT = 5;
       [message]="fitQuestion()"
       confirmLabel="Fit"
       (confirmed)="confirmFit()"
-      (cancelled)="pendingFit.set(null)"
+      (canceled)="pendingFit.set(null)"
     />
   `,
   styles: `
@@ -341,6 +355,10 @@ export const MIN_OPACITY_PERCENT = 5;
       display: flex;
       flex-direction: column;
       gap: var(--space-sm);
+    }
+    /* An option that only counts while the one above it is on, set under it. */
+    .sub {
+      margin-left: var(--space-lg);
     }
     .size {
       display: flex;
@@ -542,6 +560,9 @@ export class MapPanel {
 
   /** Walls stop the players' tokens on the map. */
   protected readonly wallsStop = computed(() => !!this.map()?.wallsStopTokens);
+
+  /** The players' tokens go round the walls that stop them (missing: yes). */
+  protected readonly wallsRoute = computed(() => this.map()?.wallsRouteTokens !== false);
 
   /**
    * The grid folded: "Squares · snap to grid · walls stop players", "Hexes, flat top · free placement · no lines".
@@ -797,7 +818,7 @@ const ANCHOR_CELLS: readonly AnchorCell[] = [
   { column: 1, row: 0, label: 'top' },
   { column: 2, row: 0, label: 'top right' },
   { column: 0, row: 1, label: 'left' },
-  { column: 1, row: 1, label: 'centre' },
+  { column: 1, row: 1, label: 'center' },
   { column: 2, row: 1, label: 'right' },
   { column: 0, row: 2, label: 'bottom left' },
   { column: 1, row: 2, label: 'bottom' },

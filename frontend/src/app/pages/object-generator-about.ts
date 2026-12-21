@@ -3,19 +3,19 @@ import { RouterLink } from '@angular/router';
 import { GENERATOR_CREDITS } from '../objects/generator-credits';
 import { Modal, ModalActions } from '../ui/modal';
 
-/** The object generator's About: the open-source projects some of its objects are ported from, and their licences. */
+/** The object generator's About: the open-source projects some of its objects are ported from, and their licenses. */
 @Component({
   selector: 'app-object-generator-about',
   imports: [Modal, ModalActions, RouterLink],
   template: `
-    <app-modal heading="About the object generator" width="52rem" (cancelled)="closed.emit()">
+    <app-modal heading="About the object generator" width="52rem" (canceled)="closed.emit()">
       <p>Some of the objects are made with open-source projects, ported to draw them from above:</p>
       <table class="credits">
         <thead>
           <tr>
             <th scope="col">Project</th>
             <th scope="col">Used for</th>
-            <th scope="col">Source and licence</th>
+            <th scope="col">Source and license</th>
           </tr>
         </thead>
         <tbody>
@@ -29,7 +29,7 @@ import { Modal, ModalActions } from '../ui/modal';
                 <a class="source" [href]="credit.url" target="_blank" rel="noopener">{{
                   credit.url
                 }}</a>
-                <span class="licence">{{ credit.licence }}</span>
+                <span class="licence">{{ credit.license }}</span>
               </td>
             </tr>
           }
@@ -44,7 +44,7 @@ import { Modal, ModalActions } from '../ui/modal';
     </app-modal>
   `,
   styles: `
-    /* The credits as a table: each project's name on one line, its use, then its repository over its licence;
+    /* The credits as a table: each project's name on one line, its use, then its repository over its license;
        every cell read from its top left. */
     .credits {
       width: 100%;

@@ -9,16 +9,17 @@ import {
   Texture,
 } from 'pixi.js';
 import { lightLow } from '../../core/game-time';
-import { OthersDrag, Token } from '../../core/models';
+import { OthersDrag, Token, Wall } from '../../core/models';
 import type { MoveDistances } from '../../core/settings.service';
 import { hexCorners, hexFootprint, isHexes } from '../../core/hexes';
-import { footprintCentres, footprintSquares, sizeOf } from '../../core/token-size';
+import { footprintCenters, footprintSquares, sizeOf } from '../../core/token-size';
 import { IconName, iconSvg } from '../../ui/icons';
 import type { SquareScale } from '../../core/models/distances';
 import { elevationMark, elevationOf } from '../elevation';
 import { FogMask } from '../fog-mask';
 import { initials, parseColor, tokenDrop } from '../geometry';
-import { stopsTokens, wallStop, WallStopped } from '../wall-stop';
+import { firstWallHit, stopsTokens, wallStop, WallStopped } from '../wall-stop';
+import { findWay, firstWallOnWay, isClosedDoor } from '../path-finder';
 import type { BoardPoint } from '../distances';
 import { badgeIcon, badgesSignature, TokenBadge, tokenBadges } from '../state-badges';
 import {
@@ -80,7 +81,7 @@ const WOUND_BADGE_COLOR = 0x9b1c1c;
 const STATE_BADGE_FIRST_ANGLE = 145;
 const STATE_BADGE_STEP = 40;
 /**
- * The least distance of the badges from a token's centre, less their 2 pixels out: those of a ½ token sit just off its
+ * The least distance of the badges from a token's center, less their 2 pixels out: those of a ½ token sit just off its
  * disc, rather than on top of each other.
  */
 const MIN_BADGE_RING = 21;
@@ -125,13 +126,13 @@ export interface TokenView {
   badges: Container;
   badgesSignature: string;
   /**
-   * Where each badge is, from the token's centre: the key of what it shows ({@link TokenBadge}), or null for the one
+   * Where each badge is, from the token's center: the key of what it shows ({@link TokenBadge}), or null for the one
    * counting the rest. They take the pointer along with the disc, to tell what they mean.
    */
   badgeSpots: BadgeSpot[];
 }
 
-/** A badge's place on a token, from its centre, and the key of what it shows (null: the one counting the rest). */
+/** A badge's place on a token, from its center, and the key of what it shows (null: the one counting the rest). */
 export interface BadgeSpot {
   key: string | null;
   x: number;
@@ -157,13 +158,13 @@ export interface TokenEvents {
 export class TokenLayer {
   readonly layer = new Container();
   /**
-   * The tokens' names, above every token, so a name is never drawn under a neighbour's disc or faded name: the faded
+   * The tokens' names, above every token, so a name is never drawn under a neighbor's disc or faded name: the faded
    * ones first, the shown ones over them, whose black outline hides the faint letters behind. They take no presses.
    */
   readonly names = new Container();
   /**
    * The selected token and the one being dragged, each with its name over it: above every other token and name, so a
-   * neighbour's name is not drawn over them. Back in {@link layer} and {@link names} once neither.
+   * neighbor's name is not drawn over them. Back in {@link layer} and {@link names} once neither.
    */
   readonly front = new Container();
   /**
@@ -199,6 +200,17 @@ export class TokenLayer {
      * on from the last, as a new straight leg.
      */
     waypoints: BoardPoint[];
+    /** Which of {@link waypoints} (by index) are bends of a way round walls rather than spots the user set. */
+    bends: Set<number>;
+    /** How many waypoints there were before each the user set: Backspace goes back to the last of these. */
+    marks: number[];
+    /**
+     * The bends of the leg under way, round the walls the viewer knows of, on a map whose players' tokens go round
+     * walls: it goes by these from the last waypoint to where it lands. Empty while it goes straight.
+     */
+    route: BoardPoint[];
+    /** What the leg under way was last worked out for (its start and where it lands), so it is not worked out again. */
+    planned: string;
   } | null = null;
 
   constructor(
@@ -244,13 +256,13 @@ export class TokenLayer {
       view.token = token;
       this.showHeight(view);
       // The game master sees every token, but dims the ones the players cannot see: as the server tells, those of
-      // which not the centre of a single square (or hex) of their footprint is in view.
+      // which not the center of a single square (or hex) of their footprint is in view.
       view.container.alpha =
         state.isGm &&
         token.type === 'NPC' &&
         (!token.revealed ||
           (fog &&
-            !footprintCentres(
+            !footprintCenters(
               token.x,
               token.y,
               sizeOf(token),
@@ -493,8 +505,8 @@ export class TokenLayer {
   }
 
   /**
-   * The pointer is over a token: tells its centre and size on the screen, to list its states; over one of its badges,
-   * also which, and its centre and size on the screen, to tell what it means.
+   * The pointer is over a token: tells its center and size on the screen, to list its states; over one of its badges,
+   * also which, and its center and size on the screen, to tell what it means.
    */
   hover(id: string): void {
     const view = this.views.get(id);
@@ -502,7 +514,7 @@ export class TokenLayer {
       return;
     }
     const { scale } = this.board.view;
-    const centre = this.board.view.toScreen(view.container.position);
+    const center = this.board.view.toScreen(view.container.position);
     const spot =
       this.hoveredBadge?.id === id
         ? view.badgeSpots.find((b) => b.key !== null && b.key === this.hoveredBadge!.key)
@@ -510,15 +522,15 @@ export class TokenLayer {
     const badge = spot
       ? {
           key: spot.key!,
-          x: centre.x + spot.x * scale,
-          y: centre.y + spot.y * scale,
+          x: center.x + spot.x * scale,
+          y: center.y + spot.y * scale,
           radius: STATE_BADGE_RADIUS * scale,
         }
       : null;
-    this.board.callbacks.hoverToken(id, centre.x, centre.y, view.radius * scale, badge);
+    this.board.callbacks.hoverToken(id, center.x, center.y, view.radius * scale, badge);
   }
 
-  /** The badge under the pointer, from the token's centre; null when none is (or the one counting the rest is). */
+  /** The badge under the pointer, from the token's center; null when none is (or the one counting the rest is). */
   private badgeAt(view: TokenView, local: { x: number; y: number }): string | null {
     const spot = view.badgeSpots.find(
       (b) => Math.hypot(local.x - b.x, local.y - b.y) <= STATE_BADGE_RADIUS,
@@ -542,6 +554,10 @@ export class TokenLayer {
       sent: false,
       blocked: null,
       waypoints: [],
+      bends: new Set(),
+      marks: [],
+      route: [],
+      planned: '',
     };
     this.raise(this.board.viewer.selectedId); // to the front
     this.board.requestRender();
@@ -568,7 +584,7 @@ export class TokenLayer {
     this.drag.alt = alt;
     if (x === this.drag.x && y === this.drag.y) {
       if (altChanged) {
-        this.drag.blocked = this.wallStopOf(this.drag);
+        this.planLeg(this.drag);
         this.placeDragged(view.container);
         this.showLanding();
         this.board.requestRender();
@@ -577,7 +593,7 @@ export class TokenLayer {
     }
     this.drag.x = x;
     this.drag.y = y;
-    this.drag.blocked = this.wallStopOf(this.drag);
+    this.planLeg(this.drag);
     const at = this.placeDragged(view.container);
     this.showLanding();
     this.arrangeNames();
@@ -609,9 +625,10 @@ export class TokenLayer {
   }
 
   /**
-   * The waypoint key while a token is dragged: where the token would land now becomes a spot its way goes by, and the
-   * drag goes on from there as a new leg. False when no token is dragged; true, with nothing added, when the token
-   * would land where the way is already, or the way has {@link MAX_WAYPOINTS} spots.
+   * The waypoint key while a token is dragged: where the token would land now becomes a spot its way goes by, with the
+   * bends of the way round walls that lead to it, and the drag goes on from there as a new leg. False when no token is
+   * dragged; true, with nothing added, when the token would land where the way is already, or the way would have more
+   * than {@link MAX_WAYPOINTS} spots.
    */
   addWaypoint(): boolean {
     const drag = this.drag;
@@ -620,23 +637,41 @@ export class TokenLayer {
       return false;
     }
     const spot = this.landingOf(drag);
-    const last = drag.waypoints.at(-1) ?? { x: drag.startX, y: drag.startY };
-    if ((spot.x === last.x && spot.y === last.y) || drag.waypoints.length >= MAX_WAYPOINTS) {
+    const last = drag.route.at(-1) ?? drag.waypoints.at(-1) ?? { x: drag.startX, y: drag.startY };
+    if (
+      (spot.x === last.x && spot.y === last.y) ||
+      drag.waypoints.length + drag.route.length >= MAX_WAYPOINTS
+    ) {
       return true;
     }
+    drag.marks.push(drag.waypoints.length);
+    for (const bend of drag.route) {
+      drag.bends.add(drag.waypoints.length);
+      drag.waypoints.push(bend);
+    }
+    drag.route = [];
     drag.waypoints.push({ x: spot.x, y: spot.y });
     this.wayChanged(view);
     return true;
   }
 
-  /** Backspace while a token is dragged: the last waypoint is taken back. False when there is none to take back. */
+  /**
+   * Backspace while a token is dragged: the last waypoint is taken back, with the bends round walls that led to it.
+   * False when there is none to take back.
+   */
   removeWaypoint(): boolean {
     const drag = this.drag;
     const view = drag ? this.views.get(drag.id) : undefined;
     if (!drag || !view || !drag.waypoints.length) {
       return false;
     }
-    drag.waypoints.pop();
+    const length = drag.marks.pop() ?? drag.waypoints.length - 1;
+    drag.waypoints.length = length;
+    for (const bend of [...drag.bends]) {
+      if (bend >= length) {
+        drag.bends.delete(bend);
+      }
+    }
     this.wayChanged(view);
     return true;
   }
@@ -644,7 +679,7 @@ export class TokenLayer {
   /** The waypoints of the drag changed: the leg under way starts elsewhere, so a wall may stop it, or no longer. */
   private wayChanged(view: TokenView): void {
     const drag = this.drag!;
-    drag.blocked = this.wallStopOf(drag);
+    this.planLeg(drag);
     const at = this.placeDragged(view.container);
     this.showLanding();
     this.board.requestRender();
@@ -721,8 +756,8 @@ export class TokenLayer {
       x === view.token.x &&
       y === view.token.y
     ) {
-      const centre = this.board.view.toScreen(view.container.position);
-      this.board.callbacks.openStates(id, centre.x, centre.y);
+      const center = this.board.view.toScreen(view.container.position);
+      this.board.callbacks.openStates(id, center.x, center.y);
     } else {
       // It lands where the ring showed, at once: the server puts it there too.
       const spot = this.landingOf(drag);
@@ -784,7 +819,8 @@ export class TokenLayer {
     if (drag && dragged) {
       moves.push({
         from: { x: drag.startX, y: drag.startY },
-        via: drag.waypoints,
+        via: [...drag.waypoints, ...drag.route],
+        bends: [...drag.bends, ...drag.route.map((_, i) => drag.waypoints.length + i)],
         at: drag.blocked?.stop ?? { x: drag.x, y: drag.y },
         lands: this.landingOf(drag),
         size: sizeOf(dragged.token),
@@ -852,22 +888,70 @@ export class TokenLayer {
   }
 
   /**
-   * Where a wall the viewer knows of stops the drag, on a map whose walls stop the viewer's tokens (never the GM's): as
-   * the server stops it (see {@link wallStop}), which goes by every wall, so a wall in the dark may stop it sooner.
-   * Null when nothing stops it.
+   * Works out the leg under way, from the last waypoint to where the token would land, on a map whose walls stop the
+   * viewer's tokens (never the GM's): straight when no wall the viewer knows of is in the way; round the walls by the
+   * shortest way ({@link findWay}) where the players' tokens go round them, unless the first wall in the way is a closed
+   * door, which the token stops at so it can be opened; otherwise, or when no way round gets there, stopped where the
+   * server stops it (see {@link wallStop}), which goes by every wall, so a wall in the dark may stop it sooner.
    */
-  private wallStopOf(drag: NonNullable<TokenLayer['drag']>): WallStopped | null {
+  private planLeg(drag: NonNullable<TokenLayer['drag']>): void {
+    const from = drag.waypoints.at(-1) ?? { x: drag.startX, y: drag.startY };
+    const to = this.placeAt(drag.x, drag.y, drag);
+    const key = `${from.x},${from.y};${to.x},${to.y};${drag.alt}`;
+    if (key === drag.planned) {
+      return;
+    }
+    drag.planned = key;
+    drag.route = [];
+    drag.blocked = null;
     if (!this.board.viewer.wallsStop) {
-      return null;
+      return;
     }
     const walls = (this.board.state()?.walls ?? []).filter(stopsTokens);
-    if (!walls.length) {
-      return null;
+    const first = firstWallOnWay(from, to, walls);
+    if (!first) {
+      return;
     }
+    const room = MAX_WAYPOINTS - drag.waypoints.length - 1;
+    if (this.board.viewer.wallsRoute && !isClosedDoor(first) && room > 0) {
+      const { tokenSnap, gridShape } = this.board.viewer;
+      const way = findWay(from, to, walls, {
+        shape: gridShape,
+        diagonals: this.board.state()?.diagonals ?? 'EACH_COUNTS_ONE',
+        square: GRID_SIZE,
+        size: this.sizeOf(drag.id),
+        bounds: this.board.view.board,
+        place: (x, y) => this.placeAt(x, y, drag),
+        maxVia: room,
+        // By half squares where tokens land on them or anywhere; on hexes, half hexes where they land anywhere.
+        halfSteps: isHexes(gridShape) ? tokenSnap === 'FREE' && !drag.alt : tokenSnap !== 'GRID',
+      });
+      drag.route = way.via;
+      if (!way.reached) {
+        const last = way.via.at(-1) ?? from;
+        const hit = firstWallHit(last, to, walls);
+        const wall =
+          hit < 0
+            ? way.end
+            : { x: last.x + (to.x - last.x) * hit, y: last.y + (to.y - last.y) * hit };
+        drag.blocked = { stop: way.end, wall };
+      }
+      return;
+    }
+    drag.blocked = this.wallStopOf(drag, from, to, walls);
+  }
+
+  /** Where the walls stop a token dragged straight from {@code from} to {@code to}: see {@link wallStop}. */
+  private wallStopOf(
+    drag: NonNullable<TokenLayer['drag']>,
+    from: BoardPoint,
+    to: BoardPoint,
+    walls: readonly Wall[],
+  ): WallStopped | null {
     const snapping = this.board.viewer.tokenSnap !== 'FREE' || drag.alt;
     const stopped = wallStop(
-      drag.waypoints.at(-1) ?? { x: drag.startX, y: drag.startY },
-      this.placeAt(drag.x, drag.y, drag),
+      from,
+      to,
       walls,
       snapping ? (x, y) => this.placeAt(x, y, drag) : null,
       (this.sizeOf(drag.id) * GRID_SIZE) / 2,
@@ -1008,7 +1092,7 @@ export class TokenLayer {
         fontWeight: '600',
         fill: 0xffffff,
         stroke: { color: 0x000000, width: 4 },
-        // A long name goes on to a next line between words, centred, rather than running far to the sides.
+        // A long name goes on to a next line between words, centered, rather than running far to the sides.
         wordWrap: true,
         wordWrapWidth: TOKEN_NAME_WRAP_WIDTH,
         align: 'center',
@@ -1297,6 +1381,10 @@ function insetHex(corners: readonly { x: number; y: number }[]): number[] {
 }
 
 /** The waypoints a move of the drag sends: a copy, or nothing at all for a straight drag, whose moves say no more. */
-function wayOf(drag: { waypoints: readonly BoardPoint[] }): [BoardPoint[]] | [] {
-  return drag.waypoints.length ? [[...drag.waypoints]] : [];
+function wayOf(drag: {
+  waypoints: readonly BoardPoint[];
+  route: readonly BoardPoint[];
+}): [BoardPoint[]] | [] {
+  const way = [...drag.waypoints, ...drag.route];
+  return way.length ? [way] : [];
 }

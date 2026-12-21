@@ -143,7 +143,7 @@ describe('GeneratorUpload', () => {
     expect(await heading(['orc.yaml', 'elf.yaml'])).toBe('Replace forms?');
   });
 
-  it('says that nothing was uploaded when the one file that is not clearly a table is cancelled', async () => {
+  it('says that nothing was uploaded when the one file that is not clearly a table is canceled', async () => {
     const upload = vi.fn(() =>
       of(result({ undecided: [{ file: 'loot.json5', reason: 'not valid JSON5' }] })),
     );

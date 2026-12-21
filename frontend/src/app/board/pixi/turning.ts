@@ -4,18 +4,18 @@ import type { ObjectLayer } from './object-layer';
 import type { TokenLayer } from './token-layer';
 import { angleFrom, turnedAngle } from './turn-angle';
 
-/** Screen pixels from an object's top edge to the centre of its rotate handle, and the handle's radius. */
+/** Screen pixels from an object's top edge to the center of its rotate handle, and the handle's radius. */
 const ROTATE_HANDLE_DISTANCE_PX = 26;
 const ROTATE_HANDLE_RADIUS_PX = 8;
 
-/** A token or object that can be turned: {@code turned} around the centre of {@code container}. */
+/** A token or object that can be turned: {@code turned} around the center of {@code container}. */
 export interface Turnable {
   kind: 'token' | 'object';
   id: string;
   container: Container;
   turned: Container;
   rotation: number;
-  /** From the centre to just above the top edge before turning, in board pixels; where the rotate handle starts. */
+  /** From the center to just above the top edge before turning, in board pixels; where the rotate handle starts. */
   top: number;
   /** Whether the viewer may turn it. */
   movable: boolean;
@@ -28,7 +28,7 @@ export interface Turnable {
 export class Turning {
   /** Turns the selected object; above everything, so it can be grabbed even where tokens or fog cover the object. */
   readonly handle = new Graphics();
-  /** {@code grab} is the pointer's angle around the token's or object's centre when the turn started. */
+  /** {@code grab} is the pointer's angle around the token's or object's center when the turn started. */
   private turn: {
     id: string;
     start: number;
@@ -67,7 +67,7 @@ export class Turning {
   }
 
   /**
-   * Turns the token or object by as much as the pointer has gone round its centre since the press, in steps while
+   * Turns the token or object by as much as the pointer has gone round its center since the press, in steps while
    * Alt is held (see {@link turnedAngle}).
    */
   turnTo(screen: Point, snap: boolean): void {
@@ -170,7 +170,7 @@ export class Turning {
     }
   }
 
-  /** The pointer's direction from the centre of {@code container}, in degrees clockwise from straight up. */
+  /** The pointer's direction from the center of {@code container}, in degrees clockwise from straight up. */
   private pointerAngle(container: Container, screen: Point): number {
     return angleFrom(container, this.board.view.toBoard(screen));
   }

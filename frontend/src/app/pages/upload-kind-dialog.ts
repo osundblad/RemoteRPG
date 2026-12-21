@@ -11,7 +11,7 @@ import { Modal, ModalActions } from '../ui/modal';
   selector: 'app-upload-kind-dialog',
   imports: [Modal, ModalActions],
   template: `
-    <app-modal heading="Table or form?" width="32rem" (cancelled)="cancelled.emit()">
+    <app-modal heading="Table or form?" width="32rem" (canceled)="canceled.emit()">
       <p class="intro">
         {{
           files().length === 1
@@ -53,7 +53,7 @@ import { Modal, ModalActions } from '../ui/modal';
         }
       </ul>
       <app-modal-actions>
-        <button type="button" (click)="cancelled.emit()">{{ skip() ? 'Skip' : 'Cancel' }}</button>
+        <button type="button" (click)="canceled.emit()">{{ skip() ? 'Skip' : 'Cancel' }}</button>
         <button type="button" class="primary" (click)="chosen.emit(kinds())">Upload</button>
       </app-modal-actions>
     </app-modal>
@@ -103,7 +103,7 @@ export class UploadKindDialog {
   readonly skip = input(false);
   /** What each file is, by name, once the user has said. */
   readonly chosen = output<Record<string, UploadFileKind>>();
-  readonly cancelled = output<void>();
+  readonly canceled = output<void>();
 
   protected readonly kinds = signal<Record<string, UploadFileKind>>({});
 

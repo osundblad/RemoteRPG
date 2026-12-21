@@ -520,7 +520,7 @@ export function designFromGenerated(settings: Settings, seed: number): BuildingD
     ),
     line(door, door + 2, across, 'DOOR'),
   ];
-  // Each hearth a square against its chimney's wall, centred on the chimney along it.
+  // Each hearth a square against its chimney's wall, centered on the chimney along it.
   const hearths = chimneySpots(house).map((spot) => {
     const middle = (px: number, size: number) => Math.max(0, Math.min(size - 2, halves(px) - 1));
     const a = spot.side === 'start' ? 0 : spot.side === 'end' ? along - 2 : middle(spot.u, along);

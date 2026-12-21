@@ -173,7 +173,7 @@ class ObjectImportTests {
                 [{"name":"A","width":5},{"name":"B","width":5},{"name":"C","width":5}]"""));
 
         List<MapObject> placed = onMap();
-        // Two fit in a row of 12 squares, the third starts a new one; the block is centred on (700, 700).
+        // Two fit in a row of 12 squares, the third starts a new one; the block is centered on (700, 700).
         assertThat(placed).extracting(MapObject::getX, MapObject::getY).containsExactly(
                 tuple(700 - 2.75 * 70, 700 - 2.75 * 70),
                 tuple(700 + 2.75 * 70, 700 - 2.75 * 70),

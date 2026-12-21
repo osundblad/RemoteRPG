@@ -5,7 +5,7 @@ import { MapState, Token } from '../../core/models';
 import { ELEVATION_SEND_MS, importableTokens, tokenUpdate } from './board-tokens';
 import { base, newNpc, setupBoardCommands as setup } from '../../../testing/board-commands';
 import { NoticeService } from '../../ui/notices';
-import { hexAt, hexCentre } from '../../core/hexes';
+import { hexAt, hexCenter } from '../../core/hexes';
 
 describe('importableTokens', () => {
   const token = (id: string, label: string, characterId: string): Token => ({
@@ -248,7 +248,7 @@ describe('BoardTokens', () => {
     const placed = store.addToken.mock.calls.map(([t]) => ({ x: t.x, y: t.y }));
     expect(placed).toHaveLength(2);
     for (const spot of placed) {
-      expect(spot).toEqual(hexCentre('HEX_POINTY', hexAt('HEX_POINTY', spot.x, spot.y)));
+      expect(spot).toEqual(hexCenter('HEX_POINTY', hexAt('HEX_POINTY', spot.x, spot.y)));
     }
     expect(placed[0]).not.toEqual(placed[1]);
 
@@ -258,7 +258,7 @@ describe('BoardTokens', () => {
     ]);
     tokens.importTokens(['rat']);
     const [copied] = store.copyTokens.mock.calls[0][3];
-    expect(copied).toEqual(hexCentre('HEX_POINTY', hexAt('HEX_POINTY', copied.x, copied.y)));
+    expect(copied).toEqual(hexCenter('HEX_POINTY', hexAt('HEX_POINTY', copied.x, copied.y)));
   });
 
   it('copies a big token onto whole free squares, and the next beside it', () => {

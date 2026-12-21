@@ -10,11 +10,11 @@ describe('turn angle', () => {
   });
 
   it('measures a direction clockwise from straight up', () => {
-    const centre = { x: 100, y: 100 };
-    expect(angleFrom(centre, { x: 100, y: 0 })).toBeCloseTo(0);
-    expect(angleFrom(centre, { x: 200, y: 100 })).toBeCloseTo(90);
-    expect(angleFrom(centre, { x: 100, y: 200 })).toBeCloseTo(180);
-    expect(angleFrom(centre, { x: 0, y: 100 })).toBeCloseTo(270);
+    const center = { x: 100, y: 100 };
+    expect(angleFrom(center, { x: 100, y: 0 })).toBeCloseTo(0);
+    expect(angleFrom(center, { x: 200, y: 100 })).toBeCloseTo(90);
+    expect(angleFrom(center, { x: 100, y: 200 })).toBeCloseTo(180);
+    expect(angleFrom(center, { x: 0, y: 100 })).toBeCloseTo(270);
   });
 
   it('turns by as much as the pointer went round since the grab', () => {

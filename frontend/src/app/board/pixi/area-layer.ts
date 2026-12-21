@@ -43,7 +43,7 @@ export interface AreaEvents {
 }
 
 /**
- * The map's placement areas while the GM edits them: a tinted, labelled rectangle each for new PCs, NPCs and objects,
+ * The map's placement areas while the GM edits them: a tinted, labeled rectangle each for new PCs, NPCs and objects,
  * dragged to move it and by a corner to resize it, snapped to the squares. Hidden the rest of the time.
  */
 export class AreaLayer {

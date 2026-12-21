@@ -136,7 +136,7 @@ import { VttImportDialog } from './vtt-import-dialog';
       <app-vtt-import-dialog
         [fileName]="file.name"
         (confirmed)="confirmVtt(file, $event)"
-        (cancelled)="vttFile.set(null)"
+        (canceled)="vttFile.set(null)"
       />
     }
   `,

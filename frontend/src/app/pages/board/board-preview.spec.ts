@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../../testing/api';
 
 import { Fog, Glow, MapState, Token } from '../../core/models';
-import { hexAt, hexCentre } from '../../core/hexes';
+import { hexAt, hexCenter } from '../../core/hexes';
 import { Rect } from '../../board/rect';
 import { BoardPreview, PREVIEW_PC_ID, previewStart } from './board-preview';
 import { BoardView } from './board-view';
@@ -224,7 +224,7 @@ describe('previewStart', () => {
     });
   });
 
-  it('honours a board that does not start at the origin', () => {
+  it('honors a board that does not start at the origin', () => {
     const shifted = board({ originX: -10 * S, originY: -5 * S });
     expect(previewStart(shifted, rect(0, 0, 5 * S, 5 * S))).toEqual({ x: 2.5 * S, y: 2.5 * S });
   });
@@ -234,10 +234,10 @@ describe('previewStart', () => {
     (gridShape) => {
       const hexes = board({ gridShape });
       const inArea = previewStart(hexes, null);
-      expect(inArea).toEqual(hexCentre(gridShape, hexAt(gridShape, inArea.x, inArea.y)));
+      expect(inArea).toEqual(hexCenter(gridShape, hexAt(gridShape, inArea.x, inArea.y)));
 
       const inView = previewStart(hexes, rect(15 * S, 10 * S, 10 * S, 6 * S));
-      const middle = hexCentre(gridShape, hexAt(gridShape, 20 * S, 13 * S));
+      const middle = hexCenter(gridShape, hexAt(gridShape, 20 * S, 13 * S));
       expect(inView.x).toBeCloseTo(middle.x);
       expect(inView.y).toBeCloseTo(middle.y);
     },
@@ -245,7 +245,7 @@ describe('previewStart', () => {
 
   it('skips a hex a token stands on', () => {
     const gridShape = 'HEX_POINTY';
-    const middle = hexCentre(gridShape, hexAt(gridShape, 20 * S, 13 * S));
+    const middle = hexCenter(gridShape, hexAt(gridShape, 20 * S, 13 * S));
     const spot = previewStart(
       board({ gridShape }, [token('ogre', middle.x, middle.y)]),
       rect(15 * S, 10 * S, 10 * S, 6 * S),

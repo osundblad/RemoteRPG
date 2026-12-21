@@ -1,4 +1,4 @@
-/** What a clock counts towards, which gives it its colour: a danger coming closer, or a goal getting nearer. */
+/** What a clock counts towards, which gives it its color: a danger coming closer, or a goal getting nearer. */
 export type ClockKind = 'DANGER' | 'PROGRESS';
 
 /**

@@ -4,7 +4,7 @@ import { freeSpots } from './free-spots';
 describe('freeSpots', () => {
   const center = { x: 700, y: 700 };
 
-  it('puts a token on the centre of an empty board', () => {
+  it('puts a token on the center of an empty board', () => {
     expect(freeSpots(center, 1, [], 70)).toEqual([center]);
   });
 

@@ -530,7 +530,7 @@ public class FogService {
     }
 
     /**
-     * Where a PC looks from and how far it sees, all of it and in the dark: from its centre, as far beyond its edge as
+     * Where a PC looks from and how far it sees, all of it and in the dark: from its center, as far beyond its edge as
      * a PC of one square sees beyond its own (see {@link TokenSize#extraReach}). Seeing nothing stays nothing.
      */
     static FogCalculator.@NonNull Eye eye(TokenDto token, GameMap map) {
@@ -656,7 +656,7 @@ public class FogService {
 
     /**
      * As {@link #change} for walls, which can also change their look without appearing or disappearing: a found
-     * secret door stops being shown as a plain wall once its centre is explored.
+     * secret door stops being shown as a plain wall once its center is explored.
      */
     private static @NonNull Change<WallDto> wallChange(List<WallDto> walls, FogContext before, FogContext after) {
         List<WallDto> revealed = new ArrayList<>();

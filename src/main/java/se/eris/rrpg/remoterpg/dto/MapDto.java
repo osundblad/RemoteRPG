@@ -25,7 +25,7 @@ public record MapDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, 
                      AreaDto pcArea, AreaDto npcArea, AreaDto objectArea, boolean dark, String ambientLight,
                      int ambientSight, boolean bakedLighting, boolean hatching, String hatchingColor,
                      SquareScale scale, TokenSnap tokenSnap, int highestAbove, int deepestBelow,
-                     GridShape gridShape, boolean wallsStopTokens) {
+                     GridShape gridShape, boolean wallsStopTokens, boolean wallsRouteTokens) {
 
     public static @NonNull MapDto from(GameMap m) {
         return new MapDto(m.getId(), m.getName(), m.getMapImageId(), m.isFogEnabled(), m.isAutoRecalculateFog(),
@@ -37,6 +37,6 @@ public record MapDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, 
                 AreaDto.from(m.getPcArea()), AreaDto.from(m.getNpcArea()), AreaDto.from(m.getObjectArea()),
                 m.isDark(), m.getAmbientLight(), m.getAmbientSight(), m.isBakedLighting(), m.isHatching(),
                 m.getHatchingColor(), m.getScale(), m.getTokenSnap(), m.getHighestAbove(), m.getDeepestBelow(),
-                m.getGridShape(), m.isWallsStopTokens());
+                m.getGridShape(), m.isWallsStopTokens(), m.isWallsRouteTokens());
     }
 }

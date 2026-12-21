@@ -128,12 +128,12 @@ class FogGridTests {
     }
 
     /**
-     * A wall at x 120 cuts a cell of 47 px (94 to 140) whose centre, at 117.5, was seen; the small cells beyond the
-     * wall, their centres inside the room there, stay unexplored. Only the small cells that hold a seen centre are
+     * A wall at x 120 cuts a cell of 47 px (94 to 140) whose center, at 117.5, was seen; the small cells beyond the
+     * wall, their centers inside the room there, stay unexplored. Only the small cells that hold a seen center are
      * set: here the one from 112 to 126, at x 117.5, and those at x 23.5 and 70.5 in every row of 47 px.
      */
     @Test
-    void movingToABoardWithSmallerCellsSetsOnlyTheCellsHoldingASeenCentre() {
+    void movingToABoardWithSmallerCellsSetsOnlyTheCellsHoldingASeenCenter() {
         FogGrid grid = FogGrid.empty(0, 0, 14_000, 14_000);
         grid.addPolygon(new double[]{0, 0, 120, 0, 120, 3500, 0, 3500}, 60, 1750, 5_000);
         double[] beyond = {120, 1000, 1500, 1000, 1500, 2000, 120, 2000};
@@ -149,7 +149,7 @@ class FogGridTests {
         assertThat(moved.touches(across)).isTrue();
         assertThat(moved.at(117.5, 1762.5)).isTrue();
         assertThat(moved.at(75, 1762.5)).isTrue();
-        assertThat(moved.at(60, 1762.5)).isFalse(); // no seen centre in it
+        assertThat(moved.at(60, 1762.5)).isFalse(); // no seen center in it
         assertThat(moved.at(75, 1740)).isFalse();
         assertThat(moved.cardinality()).isEqualTo(grid.cardinality());
         assertNothingNewIsSet(grid, moved, 3500);
@@ -157,7 +157,7 @@ class FogGridTests {
 
     /**
      * A passage from x 120 to 160, narrower than a cell of 47 px, between two rooms seen from y 600 to 2400: no seen
-     * centre lies in it, so its floor is not known, and shrinking the cells sets none of its small cells either, though
+     * center lies in it, so its floor is not known, and shrinking the cells sets none of its small cells either, though
      * the coarse cells on both sides of it are set.
      */
     @Test
@@ -178,8 +178,8 @@ class FogGridTests {
     }
 
     /**
-     * Cells that shrink less than to half (47 to 37 px): the new cell holding a seen centre at x 70.5 (37 to 74) also
-     * covers the unseen old cell left of 47, and its centre, 55.5, lies 14.5 px behind the wall at x 70: it is not set,
+     * Cells that shrink less than to half (47 to 37 px): the new cell holding a seen center at x 70.5 (37 to 74) also
+     * covers the unseen old cell left of 47, and its center, 55.5, lies 14.5 px behind the wall at x 70: it is not set,
      * and the room behind the wall stays unknown.
      */
     @Test
@@ -215,7 +215,7 @@ class FogGridTests {
     }
 
     /**
-     * A floor seen only along a strip by its edge, not as far as a coarse cell's centre in it, stays unknown when the
+     * A floor seen only along a strip by its edge, not as far as a coarse cell's center in it, stays unknown when the
      * cells shrink.
      */
     @Test
@@ -229,11 +229,11 @@ class FogGridTests {
     }
 
     /**
-     * On a grid of 47 px cells the cell the eye stands in is set only when its centre is in view, so a set cell's
-     * centre is always a point seen; on base cells it always is (a token sees the square it stands on).
+     * On a grid of 47 px cells the cell the eye stands in is set only when its center is in view, so a set cell's
+     * center is always a point seen; on base cells it always is (a token sees the square it stands on).
      */
     @Test
-    void theEyesOwnCellIsSetOnlyOnBaseCells_onACoarseGridOnlyWhenItsCentreIsInView() {
+    void theEyesOwnCellIsSetOnlyOnBaseCells_onACoarseGridOnlyWhenItsCenterIsInView() {
         FogGrid far = FogGrid.empty(0, 0, 14_000, 14_000);
         far.addPolygon(new double[]{0, 0, 5, 0, 5, 5, 0, 5}, 2, 2, 100);
         FogGrid near = FogGrid.empty(0, 0, 14_000, 14_000);
@@ -252,7 +252,7 @@ class FogGridTests {
 
     /**
      * A PC pressed against a wall on a board of 47 px cells, then the board made smaller (14 px cells): its own cell,
-     * whose centre lies behind the wall, was never set, so nothing behind the wall becomes known.
+     * whose center lies behind the wall, was never set, so nothing behind the wall becomes known.
      */
     @Test
     void aPcPressedAgainstAWallOnACoarseGridRevealsNothingBehindItWhenTheCellsShrink() {
@@ -289,13 +289,13 @@ class FogGridTests {
     }
 
     /**
-     * The cells a polygon sets are exactly those whose centre {@link Visibility#contains} puts inside it and that lie
+     * The cells a polygon sets are exactly those whose center {@link Visibility#contains} puts inside it and that lie
      * in the circle: checked one cell at a time, as the fill did before it worked a row at a time, on the fields of
-     * vision of random rooms, with walls touching cell centres and running along rows.
+     * vision of random rooms, with walls touching cell centers and running along rows.
      */
     @ParameterizedTest
     @ValueSource(longs = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10})
-    void setsTheCellsWhoseCentreIsInsideThePolygonAndTheCircle(long seed) {
+    void setsTheCellsWhoseCenterIsInsideThePolygonAndTheCircle(long seed) {
         Random random = new Random(seed);
         double ox = 300 + random.nextInt(400);
         double oy = 300 + random.nextInt(400);
@@ -307,7 +307,7 @@ class FogGridTests {
             if (i % 4 == 0) {
                 walls.add(new Segment(x, 7 + 14 * random.nextInt(70), x + random.nextInt(200), 7 + 14 * random.nextInt(70)));
             } else if (i % 4 == 1) {
-                double row = 7 + 14 * random.nextInt(70); // along a row of cell centres
+                double row = 7 + 14 * random.nextInt(70); // along a row of cell centers
                 walls.add(new Segment(x, row, x + 50 + random.nextInt(200), row));
             } else {
                 walls.add(new Segment(x, y, x + random.nextInt(300) - 150, y + random.nextInt(300) - 150));

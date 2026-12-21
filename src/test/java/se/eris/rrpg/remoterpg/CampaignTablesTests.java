@@ -256,16 +256,16 @@ class CampaignTablesTests {
 
         @Test
         void ofTwoLinkedProjectsWithATableOfTheSameName_theOneHigherUpInTheCampaignsListIsRolled() {
-            UUID greys = generator.create(morgan, morganOwns, new GeneratorProjectRequest("Greys", "", false)).id();
-            generator.upload(morgan, morganOwns, greys, Map.of("colour.json5",
+            UUID grays = generator.create(morgan, morganOwns, new GeneratorProjectRequest("Greys", "", false)).id();
+            generator.upload(morgan, morganOwns, grays, Map.of("colour.json5",
                     "{table: {name: 'colour', entries: [{result: 'grey'}]}}".getBytes(StandardCharsets.UTF_8),
                     "size.json5", "{table: {name: 'size', entries: [{result: 'small'}]}}".getBytes(
                             StandardCharsets.UTF_8)), false);
 
-            link(morganOwns, greys, monsters);
+            link(morganOwns, grays, monsters);
             assertThat(rollTexts(1, "$[colour] $[size]").getFirst().rolls()).containsExactly("grey small");
 
-            link(morganOwns, monsters, greys);
+            link(morganOwns, monsters, grays);
             assertThat(rollTexts(1, "$[colour] $[size]").getFirst().rolls()).containsExactly("brown small");
         }
 

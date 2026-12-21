@@ -48,7 +48,7 @@ describe('StateMenu', () => {
     return { fixture, root, changes, closed: () => closed, slice, turns, rest };
   }
 
-  it('is centred on the token, and moved so that all of it is in the window near its edges', () => {
+  it('is centered on the token, and moved so that all of it is in the window near its edges', () => {
     vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1000);
     vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(600);
     const { fixture, root } = create();

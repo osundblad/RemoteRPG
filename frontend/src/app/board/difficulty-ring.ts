@@ -55,7 +55,7 @@ export interface RingRequest {
   name: string;
   /** What is rolled, as the ring's caption says it: "Lyssna". */
   label: string;
-  /** Where the ring is centred, in viewport pixels. */
+  /** Where the ring is centered, in viewport pixels. */
   x: number;
   y: number;
 }
@@ -291,7 +291,7 @@ export class DifficultyRing implements OnDestroy {
   readonly takesMod = input(false);
   /** What is rolled: "Lyssna". */
   readonly label = input('');
-  /** Where the ring is centred, in viewport pixels. */
+  /** Where the ring is centered, in viewport pixels. */
   readonly x = input.required<number>();
   readonly y = input.required<number>();
   readonly chosen = output<RingChoice>();
@@ -308,7 +308,7 @@ export class DifficultyRing implements OnDestroy {
   private hoverTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly sliceElements = viewChildren<ElementRef<SVGPathElement>>('slice');
 
-  /** Centred on the pointer, and moved so that the whole ring is in the window, even by the edge of a side panel. */
+  /** Centered on the pointer, and moved so that the whole ring is in the window, even by the edge of a side panel. */
   protected readonly position = computed(() =>
     placeInViewport(
       { width: this.size, height: this.size },
@@ -363,7 +363,7 @@ export class DifficultyRing implements OnDestroy {
     closeFromBackdrop(event, () => this.closed.emit());
   }
 
-  /** The modifiers sit on an arc outside the slice, centred on it. */
+  /** The modifiers sit on an arc outside the slice, centered on it. */
   protected modPosition(slice: Slice, index: number): { x: number; y: number } {
     const spread = ((MOD_BUTTON + 2) / MODS_RADIUS) * (180 / Math.PI);
     const angle = slice.angle + (index - (RING_MODS.length - 1) / 2) * spread;

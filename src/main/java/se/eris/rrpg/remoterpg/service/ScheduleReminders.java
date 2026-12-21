@@ -56,7 +56,7 @@ public class ScheduleReminders {
     /** What is due for the session at the time, with the campaign's reminders. */
     static Due due(PlannedSession session, SessionReminders reminders, Instant now) {
         Instant start = session.getStartsAt();
-        if (session.cancelled() || !now.isBefore(start)) {
+        if (session.canceled() || !now.isBefore(start)) {
             return Due.NOTHING;
         }
         Instant hoursMark = start.minus(HOURS_BEFORE);
@@ -81,7 +81,7 @@ public class ScheduleReminders {
 
     /** Posts the reminders due at the time. */
     void remind(Instant now) {
-        for (PlannedSession session : planned.findByCancelledAtIsNullAndStartsAtBetween(now, now.plus(DAY_BEFORE))) {
+        for (PlannedSession session : planned.findByCanceledAtIsNullAndStartsAtBetween(now, now.plus(DAY_BEFORE))) {
             SessionReminders reminders = discord.remindersOf(session.getSessionId());
             Due due = due(session, reminders, now);
             if (!due.any()) {

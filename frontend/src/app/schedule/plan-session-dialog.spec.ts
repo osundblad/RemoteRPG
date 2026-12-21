@@ -265,7 +265,7 @@ describe('PlanSessionDialog', () => {
       );
     });
 
-    it('is cancelled after asking, posted in Discord', async () => {
+    it('is canceled after asking, posted in Discord', async () => {
       const cancel = vi.fn((..._: unknown[]) => of(answer({ posted: true })));
       const page = create(shown, plannedSession(), { cancel });
 
@@ -282,7 +282,7 @@ describe('PlanSessionDialog', () => {
       await page.settle();
 
       expect(cancel).toHaveBeenCalledWith('p1', 'ps1', true);
-      expect(told()).toEqual(['success: Session cancelled and posted in Discord.']);
+      expect(told()).toEqual(['success: Session canceled and posted in Discord.']);
       expect(page.changed).toHaveLength(1);
     });
 

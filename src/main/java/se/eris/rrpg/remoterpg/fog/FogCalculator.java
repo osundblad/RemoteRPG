@@ -225,9 +225,9 @@ public final class FogCalculator {
         for (int i : seenObjects) {
             double[] outline = scene.outlines().get(i);
             int corners = outline.length / 2;
-            double[] centre = Polygon.centre(outline);
-            double cx = centre[0];
-            double cy = centre[1];
+            double[] center = Polygon.center(outline);
+            double cx = center[0];
+            double cy = center[1];
             double reach = 0;
             for (int corner = 0; corner < corners; corner++) {
                 reach = Math.max(reach, Math.hypot(outline[2 * corner] - cx, outline[2 * corner + 1] - cy));

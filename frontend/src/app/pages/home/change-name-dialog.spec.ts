@@ -11,7 +11,7 @@ import { ChangeNameDialog } from './change-name-dialog';
       [busy]="busy()"
       [error]="error()"
       (save)="saved.push($event)"
-      (cancelled)="cancels = cancels + 1"
+      (canceled)="cancels = cancels + 1"
     />
   `,
 })

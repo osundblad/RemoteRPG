@@ -21,7 +21,7 @@ export function stopsTokens(wall: Wall): boolean {
 }
 
 /**
- * How near a wall, in board pixels, counts as on it: a way that comes this near meets the wall, and a token whose centre
+ * How near a wall, in board pixels, counts as on it: a way that comes this near meets the wall, and a token whose center
  * is this near one may leave it either way. As on the server.
  */
 export const TOUCH = 0.001;

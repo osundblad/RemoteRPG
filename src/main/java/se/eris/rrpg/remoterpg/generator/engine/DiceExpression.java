@@ -32,7 +32,7 @@ import java.util.regex.Matcher;
  * variables need not exist.
  * <p>
  * {@code $name ?? fallback} is the variable, or the fallback when it is not set: {@code $ras ?? 'Människa'}. It binds
- * to the variable before it, and the fallback is one operand (a number, text, variable, call or parenthesised
+ * to the variable before it, and the fallback is one operand (a number, text, variable, call or parenthesized
  * expression), so {@code $a ?? $b ?? 0} chains. The fallback is only evaluated when it is used. A variable read with a
  * fallback is not waited for: what is not set yet takes the fallback.
  * <p>

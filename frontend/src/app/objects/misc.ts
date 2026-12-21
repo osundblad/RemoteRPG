@@ -314,7 +314,7 @@ const FIELDS: readonly Field[] = [
     key: 'wear',
     label: 'Wear',
     title:
-      'From neat to worn: darker and grimier, scuffed, the paint chipped; firewood greyed by the weather',
+      'From neat to worn: darker and grimier, scuffed, the paint chipped; firewood grayed by the weather',
     type: 'slider',
     min: 0,
     max: 1,

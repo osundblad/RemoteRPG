@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { hexCentre } from '../../core/hexes';
+import { hexCenter } from '../../core/hexes';
 import { GridShape } from '../../core/models';
 import { NoticeService } from '../../ui/notices';
 import { setupBoardCommands } from '../../../testing/board-commands';
@@ -64,7 +64,7 @@ describe('GridLineUp', () => {
   it('asks again for a second click too near the first or off the lines of hexes', () => {
     const { lineUp } = cave('HEX_POINTY');
     lineUp.start();
-    const first = hexCentre('HEX_POINTY', { q: 1, r: 1 });
+    const first = hexCenter('HEX_POINTY', { q: 1, r: 1 });
     lineUp.pick(first);
 
     lineUp.pick({ x: first.x + 10, y: first.y });
@@ -78,7 +78,7 @@ describe('GridLineUp', () => {
       problem:
         'That one is not on a straight line of hexes from the first: click one along a line through their sides.',
     });
-    lineUp.pick(hexCentre('HEX_POINTY', { q: 1 + 6, r: 1 }));
+    lineUp.pick(hexCenter('HEX_POINTY', { q: 1 + 6, r: 1 }));
     expect(lineUp.state()).toMatchObject({ step: 'count', guess: 6, problem: null });
   });
 

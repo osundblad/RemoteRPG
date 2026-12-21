@@ -114,6 +114,12 @@ public class GameMap {
      */
     private boolean wallsStopTokens;
 
+    /**
+     * GM option: where walls stop the players' tokens, a token dragged past one goes round the walls the player knows of
+     * by the shortest way (worked out by the player's client, sent as waypoints, which the server checks as any).
+     */
+    private boolean wallsRouteTokens = true;
+
     /** GM option: how far below the ground the PCs and NPCs on this map may go, in squares; 0 keeps them above it. */
     private int deepestBelow;
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hexAt, hexCentre, hexFootprint, nearestHexCorner } from '../core/hexes';
+import { hexAt, hexCenter, hexFootprint, nearestHexCorner } from '../core/hexes';
 import type { Distances, GridShape } from '../core/models';
 import {
   distanceLabel,
@@ -265,7 +265,7 @@ describe('distances', () => {
   });
 
   describe('on hexes', () => {
-    const centre = (q: number, r: number) => hexCentre('HEX_POINTY', { q, r });
+    const center = (q: number, r: number) => hexCenter('HEX_POINTY', { q, r });
 
     it.each<[GridShape, number, number, number]>([
       ['HEX_POINTY', 3, 0, 3],
@@ -276,8 +276,8 @@ describe('distances', () => {
     ])(
       'counts the steps between two hex middles on %s hexes, (%i, %i) away: %i',
       (shape, q, r, steps) => {
-        const from = hexCentre(shape, { q: 5, r: 5 });
-        const to = hexCentre(shape, { q: 5 + q, r: 5 + r });
+        const from = hexCenter(shape, { q: 5, r: 5 });
+        const to = hexCenter(shape, { q: 5 + q, r: 5 + r });
         expect(hexDistance(shape, from, to)).toBe(steps);
         // No diagonals on hexes: every rule counts the same on the ground.
         for (const rule of ['EACH_COUNTS_ONE', 'ALTERNATE', 'TRUE_DISTANCE'] as const) {
@@ -287,13 +287,13 @@ describe('distances', () => {
     );
 
     it('grows evenly between hex middles, for a free end', () => {
-      const from = centre(0, 0);
+      const from = center(0, 0);
       expect(hexDistance('HEX_POINTY', from, { x: from.x + 35, y: from.y })).toBe(0.5);
       expect(hexDistance('HEX_POINTY', from, { x: from.x + 105, y: from.y })).toBe(1.5);
     });
 
     it('counts a rise by the diagonal rule, the only thing it counts on hexes', () => {
-      const [from, to] = [centre(0, 0), centre(4, 0)];
+      const [from, to] = [center(0, 0), center(4, 0)];
       expect(measureSquares(from, to, 'EACH_COUNTS_ONE', 70, 3, 'HEX_POINTY')).toBe(4);
       expect(measureSquares(from, to, 'ALTERNATE', 70, 3, 'HEX_POINTY')).toBe(5);
       expect(measureSquares(from, to, 'TRUE_DISTANCE', 70, 3, 'HEX_POINTY')).toBe(5);
@@ -313,8 +313,8 @@ describe('distances', () => {
     });
 
     it('puts the ends on the middles of their hexes, a free one where it is', () => {
-      const a = centre(1, 1);
-      const b = centre(4, 2);
+      const a = center(1, 1);
+      const b = center(4, 2);
       expect(
         placeEnds(
           { x: a.x + 10, y: a.y - 12, free: false },
@@ -337,22 +337,22 @@ describe('distances', () => {
       const corner = nearestHexCorner('HEX_POINTY', 400, 400);
       const ogre = { x: corner.x, y: corner.y, free: false, size: 2 };
       const footprint = hexFootprint('HEX_POINTY', corner.x, corner.y, 2);
-      const far = centre(
+      const far = center(
         hexAt('HEX_POINTY', corner.x, corner.y).q + 6,
         hexAt('HEX_POINTY', corner.x, corner.y).r,
       );
       const [from, to] = placeEnds(ogre, { ...far, free: false }, 70, 'HEX_POINTY');
       expect(to).toEqual(far);
       const nearest = Math.min(
-        ...footprint.map((h) => hexDistance('HEX_POINTY', hexCentre('HEX_POINTY', h), far)),
+        ...footprint.map((h) => hexDistance('HEX_POINTY', hexCenter('HEX_POINTY', h), far)),
       );
       expect(hexDistance('HEX_POINTY', from, to)).toBe(nearest);
-      expect(footprint.map((h) => hexCentre('HEX_POINTY', h))).toContainEqual(from);
+      expect(footprint.map((h) => hexCenter('HEX_POINTY', h))).toContainEqual(from);
     });
 
     it('counts a drag from the hex it stood in to the one it lands in', () => {
-      const a = centre(2, 2);
-      const b = centre(5, 1);
+      const a = center(2, 2);
+      const b = center(5, 1);
       expect(
         movedSquares({ x: a.x + 8, y: a.y }, { x: b.x, y: b.y - 9 }, 'ALTERNATE', 70, 'HEX_POINTY'),
       ).toBe(3);
@@ -382,9 +382,9 @@ describe('distances', () => {
 
     it('counts hexes leg by leg on hexes', () => {
       const shape = 'HEX_POINTY';
-      const a = hexCentre(shape, hexAt(shape, 300, 300));
-      const b = hexCentre(shape, hexAt(shape, 500, 300));
-      const c = hexCentre(shape, hexAt(shape, 500, 500));
+      const a = hexCenter(shape, hexAt(shape, 300, 300));
+      const b = hexCenter(shape, hexAt(shape, 500, 300));
+      const c = hexCenter(shape, hexAt(shape, 500, 500));
       const legs = [
         movedSquares(a, b, 'ALTERNATE', 70, shape),
         movedSquares(b, c, 'ALTERNATE', 70, shape),

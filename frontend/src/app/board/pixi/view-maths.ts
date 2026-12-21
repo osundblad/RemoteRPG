@@ -40,7 +40,7 @@ const MIN_VISIBLE_WIDTH = 120;
 
 /**
  * The part of a canvas of {@code width} by {@code height} that the panels leave in sight: what the view is fitted and
- * centred in. When the panels leave no more than a sliver, the whole canvas is taken instead.
+ * centered in. When the panels leave no more than a sliver, the whole canvas is taken instead.
  */
 export function visibleArea(width: number, height: number, covered: Covered): ScreenRect {
   const left = Math.max(0, covered.left);
@@ -61,10 +61,10 @@ export interface Placement {
 }
 
 /**
- * The view with the board point {@code (centerX, centerY)} at the centre of a canvas of {@code width} by
+ * The view with the board point {@code (centerX, centerY)} at the center of a canvas of {@code width} by
  * {@code height}, at the zoom asked for as far as the limits allow.
  */
-export function centredView(
+export function centerdView(
   width: number,
   height: number,
   centerX: number,
@@ -75,7 +75,7 @@ export function centredView(
   return { scale: clamped, x: width / 2 - centerX * clamped, y: height / 2 - centerY * clamped };
 }
 
-/** The view that shows the whole board, centred, with a small margin around it. */
+/** The view that shows the whole board, centered, with a small margin around it. */
 export function fittedView(width: number, height: number, board: WorldRect): View {
   const scale = Math.max(
     MIN_ZOOM,
@@ -120,7 +120,7 @@ export function resizeShift(previous: Placement, now: Placement): { dx: number; 
 
 /**
  * Where in the part of the canvas in sight, {@code area}, the arrow to the screen point {@code s} outside it sits:
- * {@code margin} in from its edge, on the line from its centre towards the point, and the direction it points in
+ * {@code margin} in from its edge, on the line from its center towards the point, and the direction it points in
  * (radians, clockwise from the right).
  */
 export function edgeArrow(

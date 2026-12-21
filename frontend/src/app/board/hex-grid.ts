@@ -5,7 +5,7 @@ import type { Rect } from './rect';
 /**
  * The sides of the hexes of a hex grid in or a hex from {@code area}, cut off at the edge of {@code board}, as
  * [x1, y1, x2, y2] in map pixels. Each side once: every hex gives three sides in a row (from its top corner round to
- * the right for pointy-top hexes, mirrored for flat-top ones), and its neighbours the other three. The sides come row
+ * the right for pointy-top hexes, mirrored for flat-top ones), and its neighbors the other three. The sides come row
  * by row, so the same view always gives the same list.
  */
 export function hexGridEdges(shape: GridShape, board: Rect, area: Rect = board): number[][] {

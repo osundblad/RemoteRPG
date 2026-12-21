@@ -155,7 +155,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
           [busy]="busy()"
           [error]="open.error"
           (confirmed)="deleteUser(open.user)"
-          (cancelled)="deletion.set(null)"
+          (canceled)="deletion.set(null)"
         />
       }
 

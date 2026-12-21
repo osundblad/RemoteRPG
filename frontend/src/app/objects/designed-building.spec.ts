@@ -144,7 +144,7 @@ describe('a designed building', () => {
     it('runs round the middle of the outer walls, closed all round, and along the inner wall', () => {
       const walls = designMapWalls(lHouse(), look());
       const half = WALLS['stone'].thickness / 2;
-      // The outline of the L, in squares from the picture's centre: x from -2 to 2, y from -2 to 2.
+      // The outline of the L, in squares from the picture's center: x from -2 to 2, y from -2 to 2.
       for (const w of walls) {
         for (const [x, y] of [
           [w.x1, w.y1],
@@ -167,7 +167,7 @@ describe('a designed building', () => {
         (w) =>
           !designMapWalls(lHouse(), look()).some((o) => JSON.stringify(o) === JSON.stringify(w)),
       );
-      // In squares from the picture's centre (half square 8, 8): its bottom and its left side.
+      // In squares from the picture's center (half square 8, 8): its bottom and its left side.
       expect(added).toEqual([
         { x1: 1, y1: -1, x2: 2, y2: -1, kind: 'WALL', open: false },
         { x1: 1, y1: -2, x2: 1, y2: -1, kind: 'WALL', open: false },

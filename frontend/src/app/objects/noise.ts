@@ -159,7 +159,7 @@ export interface Cells {
   /** The lattice cell whose feature point is the nearest: the same for every point inside one cell shape. */
   cellX: number;
   cellY: number;
-  /** The lattice cell whose feature point is the second nearest: the neighbour across the nearest border. */
+  /** The lattice cell whose feature point is the second nearest: the neighbor across the nearest border. */
   cell2X: number;
   cell2Y: number;
 }
@@ -167,7 +167,7 @@ export interface Cells {
 /**
  * Cellular (Worley) noise: one feature point jittered inside each lattice cell of {@code size}, and the distances from
  * (x, y) to the nearest two. The cells it outlines look like stones, cobbles or cracked ice; {@code jitter} from 0
- * (a square grid) to 1 (fully irregular) says how far a feature point may stray from its cell's centre. With a
+ * (a square grid) to 1 (fully irregular) says how far a feature point may stray from its cell's center. With a
  * {@code period} the cells named are those within it, so what is drawn by their names repeats too.
  */
 export function cellular(

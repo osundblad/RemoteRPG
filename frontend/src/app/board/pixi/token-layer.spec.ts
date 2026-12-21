@@ -2,8 +2,10 @@ import { Point } from 'pixi.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeBoard, press, renderState, token } from '../../../testing/pixi-board';
 import { Token, Wall } from '../../core/models';
-import { hexAt, hexCentre, nearestHexCorner } from '../../core/hexes';
+import { hexAt, hexCenter, nearestHexCorner } from '../../core/hexes';
+import type { BoardPoint } from '../distances';
 import { FogMask } from '../fog-mask';
+import { firstWallHit } from '../wall-stop';
 import type { Viewer } from './board-context';
 import { MAX_WAYPOINTS, TokenEvents, TokenLayer } from './token-layer';
 import { hideExpectedErrors, JSDOM_PICTURE_ERRORS } from '../../../testing/expected-errors';
@@ -172,6 +174,7 @@ describe('TokenLayer', () => {
         {
           from: { x: 140, y: 140 },
           via: [],
+          bends: [],
           at: { x: 200, y: 230 },
           lands: { x: 210, y: 210 },
           size: 2,
@@ -282,6 +285,117 @@ describe('TokenLayer', () => {
       expect(callbacks.moveToken).toHaveBeenLastCalledWith('hero', 105, 105, 0, true, 'm1');
       tokens.endDrag(); // the release that follows does nothing more
       expect(callbacks.moveToken).toHaveBeenCalledTimes(2);
+    });
+
+    describe('going round walls', () => {
+      /** A wall from the top of the board down to y = 280, the bottom of the fourth row. */
+      const short: Wall = { ...wall, y2: 280 };
+      const routed = (walls: Wall[] = [short], viewer: Partial<Viewer> = {}) =>
+        walled({ wallsStop: true, wallsRoute: true, ...viewer }, walls);
+      const drag = (tokens: TokenLayer) =>
+        tokens.startDrag('hero', tokens.views.get('hero')!.container, press(105, 105));
+      const line = (tokens: TokenLayer) => tokens.moves(new Map(), 'OWN')[0];
+      /** Every leg of the way from where the hero started by {@code via} to {@code end} meets none of the walls. */
+      const expectClear = (via: readonly BoardPoint[], end: BoardPoint, walls: Wall[]) => {
+        const points = [{ x: 105, y: 105 }, ...via, end];
+        for (let i = 1; i < points.length; i++) {
+          expect(firstWallHit(points[i - 1], points[i], walls), `leg ${i}`).toBe(-1);
+        }
+      };
+
+      it('takes the token round the end of a wall it knows of, the bends sent as waypoints with the drop', () => {
+        const { tokens, callbacks } = routed();
+        drag(tokens);
+
+        tokens.dragTo(new Point(385, 105), false);
+
+        expect(tokens.blocked()).toBeNull();
+        expect(tokens.landing.position).toMatchObject({ x: 385, y: 105 });
+        const { via, bends } = line(tokens);
+        expect(via!.length).toBeGreaterThan(0);
+        expect(bends).toEqual(via!.map((_, i) => i));
+        expectClear(via!, { x: 385, y: 105 }, [short]);
+        tokens.endDrag();
+        expect(callbacks.moveToken).toHaveBeenLastCalledWith('hero', 385, 105, 0, true, 'm1', via);
+      });
+
+      it('goes by half squares where tokens land anywhere, to where it is let go', () => {
+        const { tokens, callbacks } = routed([short], { tokenSnap: 'FREE' });
+        drag(tokens);
+        tokens.dragTo(new Point(391, 98), false);
+        tokens.endDrag();
+
+        const [, x, y, , , , way] = callbacks.moveToken.mock.lastCall!;
+        expect([x, y]).toEqual([391, 98]);
+        expect((way as BoardPoint[]).length).toBeGreaterThan(0);
+        for (const p of way as BoardPoint[]) {
+          expect(p.x % 35).toBe(0);
+          expect(p.y % 35).toBe(0);
+        }
+        expectClear(way as BoardPoint[], { x: 391, y: 98 }, [short]);
+      });
+
+      it('stops at a closed door instead, so it can be opened', () => {
+        const { tokens } = routed([
+          { ...short, kind: 'DOOR' },
+          { ...wall, y1: 280 },
+        ]);
+        drag(tokens);
+        tokens.dragTo(new Point(385, 105), false);
+
+        expect(tokens.blocked()?.stop).toEqual({ x: 175, y: 105 });
+        expect(line(tokens).via).toEqual([]);
+      });
+
+      it('goes straight on where the GM leaves the option off, or for the GM', () => {
+        const off = walled({ wallsStop: true, wallsRoute: false }, [short]);
+        drag(off.tokens);
+        off.tokens.dragTo(new Point(385, 105), false);
+        expect(off.tokens.blocked()?.stop).toEqual({ x: 175, y: 105 });
+
+        const gm = walled({ wallsStop: false, wallsRoute: false }, [short]);
+        drag(gm.tokens);
+        gm.tokens.dragTo(new Point(385, 105), false);
+        expect(gm.tokens.blocked()).toBeNull();
+        expect(line(gm.tokens).via).toEqual([]);
+      });
+
+      it('goes as near as it can get to a spot shut in, showing where it stops', () => {
+        const room: Wall[] = [
+          { ...wall, id: 'a', x1: 280, y1: 280, x2: 420, y2: 280 },
+          { ...wall, id: 'b', x1: 420, y1: 280, x2: 420, y2: 420 },
+          { ...wall, id: 'c', x1: 420, y1: 420, x2: 280, y2: 420 },
+          { ...wall, id: 'd', x1: 280, y1: 420, x2: 280, y2: 280 },
+        ];
+        const { tokens } = routed(room);
+        drag(tokens);
+        tokens.dragTo(new Point(350, 350), false);
+
+        const blocked = tokens.blocked()!;
+        expect(blocked.stop).not.toEqual({ x: 350, y: 350 });
+        expect(tokens.landing.position).toMatchObject(blocked.stop);
+        expectClear(line(tokens).via!, blocked.stop, room);
+      });
+
+      it('makes the way so far a waypoint with Space, which Backspace takes back whole', () => {
+        const { tokens } = routed();
+        drag(tokens);
+        tokens.dragTo(new Point(385, 105), false);
+        const bends = line(tokens).via!;
+
+        tokens.addWaypoint();
+
+        expect(line(tokens).via).toEqual([...bends, { x: 385, y: 105 }]);
+        expect(line(tokens).bends).toEqual(bends.map((_, i) => i));
+        tokens.dragTo(new Point(455, 105), false);
+        expect(line(tokens).via).toEqual([...bends, { x: 385, y: 105 }]); // the new leg goes straight
+
+        expect(tokens.removeWaypoint()).toBe(true);
+        tokens.dragTo(new Point(105, 175), false);
+        expect(line(tokens).via).toEqual([]);
+        expect(line(tokens).bends).toEqual([]);
+        expect(tokens.removeWaypoint()).toBe(false);
+      });
     });
 
     describe('waypoints', () => {
@@ -416,7 +530,7 @@ describe('TokenLayer', () => {
     tokens.startDrag('orc', tokens.views.get('orc')!.container, press(140, 210));
     tokens.dragTo(new Point(150, 228), false);
     expect(tokens.landing.position).toMatchObject(
-      hexCentre('HEX_POINTY', hexAt('HEX_POINTY', 150, 228)),
+      hexCenter('HEX_POINTY', hexAt('HEX_POINTY', 150, 228)),
     );
     expect(tokens.landing.getLocalBounds().width).toBeLessThan(70);
   });
@@ -541,7 +655,7 @@ describe('TokenLayer', () => {
     const view = tokens.views.get('orc')!;
 
     clockAt(1000);
-    tokens.startDrag('orc', view.container, press(150, 200)); // 10 right of and 10 above its centre
+    tokens.startDrag('orc', view.container, press(150, 200)); // 10 right of and 10 above its center
     tokens.dragTo(new Point(250, 300), false);
     expect(view.container.position).toMatchObject({ x: 240, y: 310 });
     clockAt(1020);
@@ -789,7 +903,7 @@ describe('TokenLayer', () => {
       const view = tokens.views.get('orc')!;
       const spot = view.badgeSpots[0];
       const out = Math.hypot(spot.x, spot.y);
-      // Further out from the centre than the badge's own centre: off the disc, still on the badge.
+      // Further out from the center than the badge's own center: off the disc, still on the badge.
       const tip = { x: (spot.x * (out + 6)) / out, y: (spot.y * (out + 6)) / out };
       expect(view.container.hitArea!.contains(tip.x, tip.y)).toBe(true);
       expect(view.container.hitArea!.contains(0, 0)).toBe(true);
@@ -878,7 +992,7 @@ describe('TokenLayer', () => {
     expect(tokens.names.children).toContain(tokens.views.get('orc')!.name);
   });
 
-  it("draws the selected token's name, not its neighbours', over it", () => {
+  it("draws the selected token's name, not its neighbors', over it", () => {
     const { tokens, board } = layer();
     tokens.sync(renderState({ tokens: [orc, alice] }), null, null);
     board.viewer.selectedId = 'alice';

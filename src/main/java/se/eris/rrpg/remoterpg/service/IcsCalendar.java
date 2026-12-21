@@ -11,8 +11,8 @@ import java.util.List;
 /**
  * Calendar files (iCalendar, RFC 5545) of planned sessions: a feed that calendars subscribe to, or a file with one
  * event to download. Times are written in UTC, so no time zone needs describing; each event keeps one id ({@code UID})
- * and a sequence number that grows when its time changes, so a calendar replaces the copy it has. A cancelled session
- * is kept, cancelled, and says so in its title too, as some calendars show a subscribed event's status nowhere.
+ * and a sequence number that grows when its time changes, so a calendar replaces the copy it has. A canceled session
+ * is kept, canceled, and says so in its title too, as some calendars show a subscribed event's status nowhere.
  */
 final class IcsCalendar {
 
@@ -37,7 +37,7 @@ final class IcsCalendar {
      * @param url         the game's address; null when not known
      */
     record Event(String uid, Instant stamp, Instant start, Instant end, int sequence, String summary,
-                 String description, String url, boolean cancelled) {
+                 String description, String url, boolean canceled) {
     }
 
     /** A feed with the events, under the calendar's name. */
@@ -78,8 +78,8 @@ final class IcsCalendar {
         line(out, "DTSTART:" + UTC.format(event.start()));
         line(out, "DTEND:" + UTC.format(event.end()));
         line(out, "SEQUENCE:" + event.sequence());
-        line(out, "STATUS:" + (event.cancelled() ? "CANCELLED" : "CONFIRMED"));
-        line(out, "SUMMARY:" + text(event.cancelled() ? "Cancelled: " + event.summary() : event.summary()));
+        line(out, "STATUS:" + (event.canceled() ? "CANCELLED" : "CONFIRMED"));
+        line(out, "SUMMARY:" + text(event.canceled() ? "Canceled: " + event.summary() : event.summary()));
         if (event.description() != null && !event.description().isBlank()) {
             line(out, "DESCRIPTION:" + text(event.description()));
         }

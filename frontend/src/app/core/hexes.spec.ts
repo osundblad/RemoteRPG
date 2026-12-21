@@ -3,7 +3,7 @@ import {
   HEX_ROW,
   Hex,
   hexAt,
-  hexCentre,
+  hexCenter,
   hexCorners,
   hexCount,
   hexesIn,
@@ -11,7 +11,7 @@ import {
   hexShift,
   hexSnapPoint,
   hexFootprint,
-  hexNeighbours,
+  hexNeighbors,
   hexSideMiddles,
   hexSpot,
   hexSteps,
@@ -85,8 +85,8 @@ describe('hexes', () => {
   });
 
   it('puts pointy-top hexes in rows and flat-top ones in columns', () => {
-    expect(hexCentre('HEX_POINTY', { q: 1, r: 0 })).toEqual({ x: 105, y: HEX_RADIUS });
-    expect(hexCentre('HEX_FLAT', { q: 1, r: 0 })).toEqual({ x: HEX_RADIUS, y: 105 });
+    expect(hexCenter('HEX_POINTY', { q: 1, r: 0 })).toEqual({ x: 105, y: HEX_RADIUS });
+    expect(hexCenter('HEX_FLAT', { q: 1, r: 0 })).toEqual({ x: HEX_RADIUS, y: 105 });
     expect(HEX_ROW).toBeCloseTo(60.622, 3);
   });
 
@@ -95,7 +95,7 @@ describe('hexes', () => {
       for (let y = -200; y <= 200; y += 6.1) {
         const inside = hexAt(shape, x, y);
         const nearest = hexesWithin(inside, 1).reduce((best, h) =>
-          distance(hexCentre(shape, h), { x, y }) < distance(hexCentre(shape, best), { x, y })
+          distance(hexCenter(shape, h), { x, y }) < distance(hexCenter(shape, best), { x, y })
             ? h
             : best,
         );
@@ -104,13 +104,13 @@ describe('hexes', () => {
     }
   });
 
-  it.each(SHAPES)('on %s neighbours are a step and a hex width apart', (shape) => {
+  it.each(SHAPES)('on %s neighbors are a step and a hex width apart', (shape) => {
     const hex: Hex = { q: 2, r: -3 };
-    const middle = hexCentre(shape, hex);
+    const middle = hexCenter(shape, hex);
     expect(hexAt(shape, middle.x, middle.y)).toEqual(hex);
-    for (const next of hexNeighbours(hex)) {
+    for (const next of hexNeighbors(hex)) {
       expect(hexSteps(next, hex)).toBe(1);
-      expect(distance(hexCentre(shape, next), middle)).toBeCloseTo(70, 9);
+      expect(distance(hexCenter(shape, next), middle)).toBeCloseTo(70, 9);
     }
   });
 
@@ -130,7 +130,7 @@ describe('hexes', () => {
         expect(hexSpot(shape, corner.x, corner.y, 2)).toEqual(corner);
       }
       for (const side of hexSideMiddles(shape, hex)) {
-        expect(distance(side, hexCentre(shape, hex))).toBeCloseTo(35, 5);
+        expect(distance(side, hexCenter(shape, hex))).toBeCloseTo(35, 5);
       }
     }
   });
@@ -156,7 +156,7 @@ describe('hexes', () => {
       const keys = new Set(found.map((h) => `${h.q},${h.r}`));
       expect(keys.size).toBe(found.length);
       for (const hex of found) {
-        const c = hexCentre(shape, hex);
+        const c = hexCenter(shape, hex);
         expect(c.x).toBeGreaterThanOrEqual(100);
         expect(c.x).toBeLessThanOrEqual(500);
         expect(c.y).toBeGreaterThanOrEqual(50);
@@ -164,8 +164,8 @@ describe('hexes', () => {
       }
       // Every hex whose middle is inside is found: those around them that are not found lie outside.
       for (const hex of found) {
-        for (const next of hexNeighbours(hex)) {
-          const c = hexCentre(shape, next);
+        for (const next of hexNeighbors(hex)) {
+          const c = hexCenter(shape, next);
           const inside = c.x >= 100 && c.x <= 500 && c.y >= 50 && c.y <= 350;
           expect(keys.has(`${next.q},${next.r}`)).toBe(inside);
         }

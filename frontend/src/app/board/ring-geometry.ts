@@ -1,4 +1,4 @@
-/** A point at {@code radius} and {@code degrees} clockwise from the top, from the centre of a ring menu. */
+/** A point at {@code radius} and {@code degrees} clockwise from the top, from the center of a ring menu. */
 export function polar(radius: number, degrees: number): { x: number; y: number } {
   const radians = (degrees * Math.PI) / 180;
   return { x: Math.sin(radians) * radius, y: -Math.cos(radians) * radius };
@@ -6,7 +6,7 @@ export function polar(radius: number, degrees: number): { x: number; y: number }
 
 /**
  * The SVG path of an annular sector between the radii {@code inner} and {@code outer}, from {@code from} to {@code to}
- * degrees clockwise from the top, in a box whose centre is {@code half} pixels from its top left: a slice of a ring
+ * degrees clockwise from the top, in a box whose center is {@code half} pixels from its top left: a slice of a ring
  * menu (the states', the difficulties').
  */
 export function ringSector(

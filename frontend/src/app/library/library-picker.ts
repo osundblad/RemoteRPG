@@ -11,7 +11,7 @@ import { LibraryBrowser, SampleChoice } from './library-browser';
   selector: 'app-library-picker',
   imports: [LibraryBrowser, Modal, ModalActions],
   template: `
-    <app-modal heading="From the image library" width="52rem" (cancelled)="cancelled.emit()">
+    <app-modal heading="From the image library" width="52rem" (canceled)="canceled.emit()">
       <app-library-browser
         [pick]="true"
         [samples]="samples()"
@@ -19,7 +19,7 @@ import { LibraryBrowser, SampleChoice } from './library-browser';
         (pickedSample)="pickedSample.emit($event)"
       />
       <app-modal-actions>
-        <button type="button" (click)="cancelled.emit()">Cancel</button>
+        <button type="button" (click)="canceled.emit()">Cancel</button>
       </app-modal-actions>
     </app-modal>
   `,
@@ -32,5 +32,5 @@ export class LibraryPicker {
   /** The sample picture chosen. */
   readonly pickedSample = output<SamplePicture>();
   /** Closed without choosing. */
-  readonly cancelled = output<void>();
+  readonly canceled = output<void>();
 }

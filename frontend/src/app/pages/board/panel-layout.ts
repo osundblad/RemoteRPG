@@ -46,7 +46,7 @@ function matchesMedia(query: string): boolean {
 /**
  * The board page's panels, which lie over the board's sides: the tools panel on the left and the side panel on the
  * right. The board never changes size for them, so the map stays where it is as they open, close or are resized; what
- * is centred or fitted is so in the part they leave in sight ({@link coverLeft}, {@link coverRight}). Their widths, as
+ * is centered or fitted is so in the part they leave in sight ({@link coverLeft}, {@link coverRight}). Their widths, as
  * dragged, are remembered across page loads; on a narrow screen only one is open at a time. Made by the board page, in
  * its injection context, with its two panels.
  */

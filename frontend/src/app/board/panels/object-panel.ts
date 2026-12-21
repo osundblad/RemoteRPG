@@ -317,7 +317,7 @@ export class ObjectPanel {
   protected readonly centerTitle = centerTitle;
   protected readonly centerKeys = centerKeys;
   private readonly settings = inject(SettingsService);
-  /** The key that centres the map on the selected object, as set on the settings page. */
+  /** The key that centers the map on the selected object, as set on the settings page. */
   protected readonly centerKey = computed(() => this.settings.shortcuts().center);
 
   readonly objects = input.required<readonly MapObject[]>();
@@ -332,7 +332,7 @@ export class ObjectPanel {
   readonly done = output<void>();
 
   /**
-   * Selects (null clears the selection, for a new object), centres on, imports (a zip from the object generator page),
+   * Selects (null clears the selection, for a new object), centers on, imports (a zip from the object generator page),
    * reveals, restacks (every id, the top one first), copies and removes objects (the trash button: its object, or
    * every selected object when it is one of several selected). The editor and the new object form below use it too.
    */

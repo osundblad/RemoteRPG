@@ -54,7 +54,7 @@ function hueOf(color: string): { hue: number; strong: number } {
   return { hue: sixth / 6, strong: span / Math.max(1, most) };
 }
 
-/** The gem nearest in hue to a cloth's color; null for one without a color to match, such as white or grey. */
+/** The gem nearest in hue to a cloth's color; null for one without a color to match, such as white or gray. */
 export function matchingJewel(cloth: string): string | null {
   const own = hueOf(cloth);
   if (own.strong < 0.22) {

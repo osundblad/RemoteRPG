@@ -1,4 +1,4 @@
-import { HEX_RADIUS, hexAt, hexCentre, hexShift, hexSnapPoint, isHexes } from '../core/hexes';
+import { HEX_RADIUS, hexAt, hexCenter, hexShift, hexSnapPoint, isHexes } from '../core/hexes';
 import type { GridShape } from '../core/models';
 import { GRID_SIZE } from './pixi/board-context';
 
@@ -50,7 +50,7 @@ export function gridSnap(shape: GridShape | null | undefined): GridSnap {
       const { x, y } = hexShift(shape, dx, dy);
       return { dx: x, dy: y };
     },
-    pivot: (x, y) => hexCentre(shape, hexAt(shape, x, y)),
+    pivot: (x, y) => hexCenter(shape, hexAt(shape, x, y)),
     bigTurn: 60,
     // A side of a hex is as long as its corner is far from its middle: half of it reaches its middle.
     step: HEX_RADIUS / 2,

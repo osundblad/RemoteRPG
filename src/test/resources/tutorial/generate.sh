@@ -26,7 +26,7 @@ printf '{ "/api": { "target": "http://localhost:%s", "secure": false },\n  "/ws"
   $server_port $server_port > "$work/proxy.json"
 
 cd "$root"
-./mvnw -q -B test -Dtest=TutorialServer -Djacoco.skip=true > "$work/server.log" 2>&1 &
+RRPG_TUTORIAL_SERVER=1 ./mvnw -q -B test -Dtest=TutorialServer -Djacoco.skip=true > "$work/server.log" 2>&1 &
 server=$!
 (cd frontend && exec npx ng serve --port $frontend_port --proxy-config "$work/proxy.json") > "$work/frontend.log" 2>&1 &
 frontend=$!

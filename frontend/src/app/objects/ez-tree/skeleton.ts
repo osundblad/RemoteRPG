@@ -107,7 +107,7 @@ export interface TreeOptions {
   leaves: LeafOptions;
 }
 
-/** A ring along a branch: its centre, orientation (the branch grows along its y) and radius. */
+/** A ring along a branch: its center, orientation (the branch grows along its y) and radius. */
 export interface Section {
   origin: Vec3;
   orientation: Quat;
@@ -283,7 +283,7 @@ class Grower {
     }
   }
 
-  /** Where along the sections a share {@code t} of the way lies: its centre, orientation and radius. */
+  /** Where along the sections a share {@code t} of the way lies: its center, orientation and radius. */
   private along(sections: Section[], t: number): Section {
     const k = Math.floor(t * (sections.length - 1));
     const a = sections[k];

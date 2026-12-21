@@ -68,7 +68,7 @@ describe('rollDie', () => {
     expect([...faces].sort((a, b) => a - b)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
   });
 
-  it('draws again from the last, partial run of values, which would favour the low faces', () => {
+  it('draws again from the last, partial run of values, which would favor the low faces', () => {
     // 2^32 leaves 4 over when split into runs of 6: the last 4 values are drawn again.
     const values = [2 ** 32 - 1, 2 ** 32 - 4, 2 ** 32 - 5];
     const random = vi.spyOn(crypto, 'getRandomValues').mockImplementation((array) => {
@@ -387,10 +387,10 @@ describe('HitPointFigure', () => {
 
     it('rolls in the Dice log, for the GM hidden for an NPC, and chooses the location once the roll is back', async () => {
       const rolls = signal<{ id: string; results: { total: number }[] }[]>([]);
-      const rollLabelled = vi.fn();
+      const rollLabeled = vi.fn();
       const { root, settle } = await create(withRoll(), sheet(4), {
         rolls,
-        rollLabelled,
+        rollLabeled,
         isGm: signal(true),
         activeMap: signal({ tokens: [{ id: 't1', type: 'NPC' }] }),
       });
@@ -398,7 +398,7 @@ describe('HitPointFigure', () => {
       roll.click();
       await settle();
 
-      expect(rollLabelled).toHaveBeenCalledWith(
+      expect(rollLabeled).toHaveBeenCalledWith(
         'd20',
         true,
         expect.any(String),
@@ -408,7 +408,7 @@ describe('HitPointFigure', () => {
       expect(root.querySelector('.rolled')?.textContent?.trim()).toBe('...');
       expect(root.querySelector('.lit, .landed')).toBeNull();
 
-      const id = rollLabelled.mock.calls[0][2] as string;
+      const id = rollLabeled.mock.calls[0][2] as string;
       rolls.set([
         { id: 'other', results: [{ total: 1 }] },
         { id, results: [{ total: 20 }] },
@@ -422,16 +422,16 @@ describe('HitPointFigure', () => {
     });
 
     it('rolls in the Dice log for all to see for a PC', async () => {
-      const rollLabelled = vi.fn();
+      const rollLabeled = vi.fn();
       const { root, settle } = await create(withRoll(), sheet(4), {
         rolls: signal([]),
-        rollLabelled,
+        rollLabeled,
         isGm: signal(true),
         activeMap: signal({ tokens: [{ id: 't1', type: 'PC' }] }),
       });
       (root.querySelector('.roll') as HTMLButtonElement).click();
       await settle();
-      expect(rollLabelled.mock.calls[0][1]).toBe(false);
+      expect(rollLabeled.mock.calls[0][1]).toBe(false);
     });
 
     describe('with several hit rolls', () => {
@@ -486,10 +486,10 @@ describe('HitPointFigure', () => {
 
       it('shows the rolls of the one picked and rolls its die, the Dice log saying which', async () => {
         const rolls = signal<{ id: string; results: { total: number }[] }[]>([]);
-        const rollLabelled = vi.fn();
+        const rollLabeled = vi.fn();
         const made = await create(twoRolls(), sheet(4), {
           rolls,
-          rollLabelled,
+          rollLabeled,
           isGm: signal(false),
           activeMap: signal({ tokens: [{ id: 't1', type: 'PC' }] }),
         });
@@ -503,14 +503,14 @@ describe('HitPointFigure', () => {
         expect(roll.querySelector('app-die-face')?.getAttribute('aria-label')).toBe('D6');
         roll.click();
         await settle();
-        expect(rollLabelled).toHaveBeenCalledWith(
+        expect(rollLabeled).toHaveBeenCalledWith(
           'd6',
           false,
           expect.any(String),
           'Hit location of Vasana (Ranged)',
         );
         // A 5 is the legs in melee, and the head at range.
-        rolls.set([{ id: rollLabelled.mock.calls[0][2] as string, results: [{ total: 5 }] }]);
+        rolls.set([{ id: rollLabeled.mock.calls[0][2] as string, results: [{ total: 5 }] }]);
         await settle();
         expect(root.querySelector('.change span')?.textContent).toBe('Head');
       });

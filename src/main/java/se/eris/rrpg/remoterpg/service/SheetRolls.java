@@ -148,7 +148,7 @@ public class SheetRolls {
     }
 
     /**
-     * Rolls the test, labelled in the dice log with what was rolled and its value, then the difficulty unless it is the
+     * Rolls the test, labeled in the dice log with what was rolled and its value, then the difficulty unless it is the
      * first (the one used unless another is chosen) and the modifier unless 0: "Lyssna 13, Svår, −2".
      */
     private @NonNull Rolled test(SheetCampaign campaign, CharacterSheet sheet, boolean stat, String name, int value,

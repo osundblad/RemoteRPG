@@ -20,7 +20,7 @@ import {
 
 /**
  * The tools that place segments click by click: straight lines and walls as chains, doors and windows one at a time,
- * circle walls from the centre to a point on the edge (with Shift an ellipse, to a corner of its box), and rectangle
+ * circle walls from the center to a point on the edge (with Shift an ellipse, to a corner of its box), and rectangle
  * rooms from one corner to the other. What is to come is shown in the preview, from the last point to the pointer.
  */
 export class SegmentTool {
@@ -192,9 +192,9 @@ export class SegmentTool {
     }
     if (tool === 'circle-wall') {
       const scale = this.board.view.scale;
-      const centre = { x: d.x1, y: d.y1 };
+      const center = { x: d.x1, y: d.y1 };
       const edge = { x: d.x2, y: d.y2 };
-      const ring = this.board.viewer.shiftHeld ? ellipseOf(centre, edge) : circleOf(centre, edge);
+      const ring = this.board.viewer.shiftHeld ? ellipseOf(center, edge) : circleOf(center, edge);
       this.drawWalls(ring);
       this.preview.moveTo(d.x1, d.y1).lineTo(d.x2, d.y2);
       this.preview.stroke({ width: 1.5 / scale, color, alpha: 0.6 });

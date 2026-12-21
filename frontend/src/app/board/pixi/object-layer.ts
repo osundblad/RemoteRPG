@@ -17,7 +17,7 @@ import {
   insideObject,
   objectBounds,
   parseColor,
-  snapObjectCentre,
+  snapObjectCenter,
   snapToHalfSquares,
 } from '../geometry';
 import { isOnlyLight, objectAlpha, overheadAlpha, seeThrough } from '../object-alpha';
@@ -66,7 +66,7 @@ interface ObjectView {
   object: MapObject;
   signature: string;
   selection: Graphics;
-  /** Whether the object's centre is explored, for how opaque it is drawn (see {@link objectAlpha}). */
+  /** Whether the object's center is explored, for how opaque it is drawn (see {@link objectAlpha}). */
   explored: boolean;
   overhead: OverheadView | null;
   /** Whether the pointer is over the object. */
@@ -144,7 +144,7 @@ export class ObjectLayer {
   /** The darkness and the fog over the board; none when the map is not dark, or has no fog of war. */
   private readonly shadeSource: CoverSource = { picture: null, version: 0 };
   private readonly fogSource: CoverSource = { picture: null, version: 0 };
-  /** The centres of the tokens shown, as last given to {@link updateOverhead}. */
+  /** The centers of the tokens shown, as last given to {@link updateOverhead}. */
   private tokens: readonly PointData[] = [];
   private readonly views = new Map<string, ObjectView>();
   private drag: {
@@ -252,7 +252,7 @@ export class ObjectLayer {
 
   /**
    * Puts each picture over the tokens where its object is (also while it is dragged or turned), with the fog over it,
-   * and makes it see-through while it is over one of {@code tokens}, the centres of the tokens the viewer sees.
+   * and makes it see-through while it is over one of {@code tokens}, the centers of the tokens the viewer sees.
    */
   updateOverhead(tokens: readonly PointData[]): void {
     this.tokens = tokens;
@@ -437,7 +437,7 @@ export class ObjectLayer {
       const { width, height, rotation, round } = view.object;
       target = round
         ? snapToHalfSquares(target.x, target.y, GRID_SIZE)
-        : snapObjectCentre(target.x, target.y, width, height, rotation, GRID_SIZE);
+        : snapObjectCenter(target.x, target.y, width, height, rotation, GRID_SIZE);
     }
     const x = Math.round(boardView.clampX(target.x));
     const y = Math.round(boardView.clampY(target.y));
@@ -623,7 +623,7 @@ export class ObjectLayer {
   }
 
   /**
-   * The image stretched over width by height squares, centred on the object's position; in the object's color,
+   * The image stretched over width by height squares, centered on the object's position; in the object's color,
    * see-through until the image loads, or solid for good when the object has no image. A round object's image fills a
    * disc as wide as the object, cut from the middle like a token's. An object with only a picture over the tokens has
    * nothing beneath them but the shape the pointer presses; its picture over the tokens has the colored placeholder
@@ -785,7 +785,7 @@ export class ObjectLayer {
 }
 
 /**
- * The object's picture, centred: stretched over its width by height squares, or for a round object filling a disc as
+ * The object's picture, centered: stretched over its width by height squares, or for a round object filling a disc as
  * wide as the object, cut from the middle like a token's (the disc's mask comes first).
  */
 function pictureOf(texture: Texture, object: MapObject): Container[] {
@@ -798,7 +798,7 @@ function pictureOf(texture: Texture, object: MapObject): Container[] {
   return [mask, sprite];
 }
 
-/** The object's picture as one sprite, centred and sized as {@link pictureOf} draws it, but not cut to a disc. */
+/** The object's picture as one sprite, centered and sized as {@link pictureOf} draws it, but not cut to a disc. */
 function spriteOf(texture: Texture, object: MapObject): Sprite {
   const width = object.width * GRID_SIZE;
   const sprite = new Sprite(texture);

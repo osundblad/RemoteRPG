@@ -251,7 +251,7 @@ const GRAVEL: Material = {
   },
 };
 
-/** Rock: bare grey stone with dark cracks. */
+/** Rock: bare gray stone with dark cracks. */
 const ROCK = ground(
   'rock',
   'Rock',
@@ -421,7 +421,7 @@ function courses(id: string, label: string, look: CourseLook): Material {
 }
 
 /**
- * Squared flagstones: stones cut square, of a light grey, laid in courses of varying lengths, as the building
+ * Squared flagstones: stones cut square, of a light gray, laid in courses of varying lengths, as the building
  * designer's stone floors are drawn: courses of 0.4 square, stones of 0.7 to 1.6 of that.
  */
 const SQUARED_FLAGSTONES = courses('squared-flagstones', 'Squared flagstones', {

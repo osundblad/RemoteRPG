@@ -41,7 +41,7 @@ This file contains setup instructions for RemoteRPG, if you want information on 
 
 Made by Olle Sundblad, under the [MIT License](LICENSE). The app's **About** page (`/#/about`) credits the open source it is made with, and the object
 generator's About dialog the projects its objects are ported from: [EZ-Tree](https://github.com/dgreenheck/ez-tree)
-(MIT, © 2024 Daniel Greenheck) and [gl-rock](https://github.com/Erkaman/gl-rock) (MIT, Eric Arnebäck), whose licence
+(MIT, © 2024 Daniel Greenheck) and [gl-rock](https://github.com/Erkaman/gl-rock) (MIT, Eric Arnebäck), whose license
 notices are kept in `frontend/src/app/objects/ez-tree/` and `frontend/src/app/objects/gl-rock/`.
 
 ## Contents
@@ -201,12 +201,12 @@ is set to start when you log in), until you stop them with `down`. The app exits
 is restarted rather than left running half broken.
 
 The app keeps the campaigns in play in memory: tokens moved, drawings, notes, sheets and fog reach the database a few
-seconds later (`RRPG_STORE_FLUSHDELAY`, 5 s), many changes at once. A planned stop (`down`, a deploy, `restore.sh`)
+seconds later (`RRPG_STORE_FLUSHDELAY`, 5 s), many changes at once. A planned stop (`down`, a deployment, `restore.sh`)
 writes everything first; a crash, or running out of memory, loses at most those seconds of play. What could not be
 written when the app stopped (the database gone, say) is saved as JSON in `RRPG_STORE_UNWRITTENDIR`, and the log says
 where. Campaigns, maps, members and settings are written at once.
 
-Caddy starts once the app answers (its healthcheck), so `docker compose ps` shows the app as `healthy` when it is up.
+Caddy starts once the app answers (its health check), so `docker compose ps` shows the app as `healthy` when it is up.
 
 #### Updating
 
@@ -217,21 +217,21 @@ server by hand. It pulls `main` in the server's checkout and runs `./deploy.sh` 
 clean `main` that matches `origin/main` and records the commit in the image (see it with `docker inspect --format
 '{{index .Config.Labels "revision"}}' remoterpg-app`; `deploy.sh` takes the env file as an argument, `.env.prod` by
 default). Then it tags the commit `deployed-<UTC time>` on GitHub, a record anyone can look up of which commit was
-deployed. The tag is pushed from your machine, on `main` as GitHub gave it before the deploy, and only when `main` has
+deployed. The tag is pushed from your machine, on `main` as GitHub gave it before the deployment, and only when `main` has
 not moved meanwhile: the server's deploy key is read-only, so that whoever takes the server over cannot write to the
 repository, and nothing the server prints is run or tagged (it is shown as plain text in rows of at most 32 characters,
 each marked `server: `, and the SSH session forwards nothing and signs in with a key only; a ruleset lets only
-`deployed-*` tags in). The tag records that the server reported the deploy as done (its exit status), not what it runs.
+`deployed-*` tags in). The tag records that the server reported the deployment as done (its exit status), not what it runs.
 
-A deploy restarts the server, which cuts off everybody who has a board open for some seconds and loses what it keeps
+A deployment restarts the server, which cuts off everybody who has a board open for some seconds and loses what it keeps
 only in memory (Undo, dice logs). So `deploy.sh` first asks the running server who is connected, and again after the
 build, just before the restart; while anybody is, it stops and says how many, in how many campaigns. Deploy when the
 game is over, or run `./deploy-production.sh HOST DIR --force` to deploy anyway. `./connected.sh` asks the same on its
 own. The server answers on a management port that listens only inside its container (`docker-compose.yaml`), never
-through Caddy; a server that cannot be asked (not running) does not stop a deploy.
+through Caddy; a server that cannot be asked (not running) does not stop a deployment.
 
 The images (Postgres, Caddy, and the ones the app is built on) are pinned to a digest in `docker-compose.yaml` and
-the `Dockerfile`, so a deploy never brings a new Postgres or Caddy unasked. To update one, look up the new digest
+the `Dockerfile`, so a deployment never brings a new Postgres or Caddy unasked. To update one, look up the new digest
 (`docker buildx imagetools inspect postgres:18-alpine`) and change it there; take a [backup](#backups) before a new
 Postgres version. Dependabot proposes new digests weekly (a new digest of the same tag is how an image's security
 fixes arrive), but no new major Postgres: that one cannot read the old one's data, so it is a dump and
@@ -490,7 +490,7 @@ the forwarding will break when its address changes.
 
 That is all. Notes:
 
-- **Do not forward** 8080 (the app) or 5432 (the database). In the Compose setup the app is not published to the
+- **Do not forward** 8080 (the app) or 5432 (the database). In the Compose setup, the app is not published to the
   host at all, and the database only on the host's own loopback address (`127.0.0.1:5432`, for a database tool on
   the server itself); neither should ever be reachable from the internet.
 - UDP is not needed. WebSocket traffic runs over the same TCP port 443.
@@ -500,7 +500,7 @@ That is all. Notes:
   `docker-compose.yaml`.
 - **Test from outside your network**, for example from a phone on mobile data. Opening your public address from
   inside your own Wi-Fi may fail on some routers (no "NAT loopback"), even if everything is correct.
-- If port forwarding is impossible, you may be behind **CGNAT** (common with mobile broadband, some fibre and
+- If port forwarding is impossible, you may be behind **CGNAT** (common with mobile broadband, some fiber and
   cable providers: your router's WAN IP differs from what "what is my IP" sites show). Ask your provider for a
   public IP, or use a tunnel instead (below).
 
@@ -595,7 +595,7 @@ a campaign file, or a Universal VTT map (`.dd2vtt`, `.df2vtt`, `.uvtt`, or a ZIP
 map with its walls, doors and lights.
 
 **Switch**, to the left of a campaign's **Download** button, switches you to that campaign as its game master (it is
-greyed out for the campaign you are in).
+grayed out for the campaign you are in).
 
 Who sees which campaigns here depends on the sign-in gate. With it on, an admin or superadmin sees every
 campaign on the server and can delete it, manage its images and give it to another owner by double-clicking (or pressing F2 on) its owner (an approved

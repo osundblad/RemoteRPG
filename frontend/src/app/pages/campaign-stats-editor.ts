@@ -81,7 +81,7 @@ export const MAX_STAT_ABBREVIATION = 8;
       [message]="confirmRemoval() ?? ''"
       confirmLabel="Save and remove"
       (confirmed)="confirmRemoval.set(null); store()"
-      (cancelled)="confirmRemoval.set(null)"
+      (canceled)="confirmRemoval.set(null)"
     />
   `,
   styles: `

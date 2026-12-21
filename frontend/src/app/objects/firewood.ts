@@ -143,7 +143,7 @@ export function drawLogs(ctx: CanvasRenderingContext2D, logs: readonly Log[], we
 function drawLog(ctx: CanvasRenderingContext2D, log: Log, wear: number): void {
   const { bark, inside } = FIREWOODS[log.wood] ?? FIREWOODS['oak'];
   const rand = random(log.seed ^ 0x41c64e6d);
-  // Weathered wood greys. Each log has its own shade, the darker the lower it lies, in the shade of those over it: laid
+  // Weathered wood grays. Each log has its own shade, the darker the lower it lies, in the shade of those over it: laid
   // over it, so all logs of a wood are cut from the same texture.
   const own = (color: string) => mixColors(color, '#8d8577', wear * 0.5);
   const tone = between(rand, -0.1, 0.08) - (1 - log.height) * 0.36;

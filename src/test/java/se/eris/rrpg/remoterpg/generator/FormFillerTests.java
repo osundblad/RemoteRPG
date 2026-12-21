@@ -70,7 +70,7 @@ class FormFillerTests {
     }
 
     @Test
-    void aLabelledTagIsARollOfItsOwn() {
+    void aLabeledTagIsARollOfItsOwn() {
         assertThat(fill("$[vapen] $[vapen#2] $[vapen#2.effekt] $[vapen.effekt]"))
                 .isEqualTo("vapen 1 vapen 2 e2, f2 e1, f1");
     }

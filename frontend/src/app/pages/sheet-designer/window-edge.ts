@@ -39,7 +39,7 @@ export class SheetWindowEdge {
   }
 
   /**
-   * The sheet is centred, so it grows on both sides: twice what the pointer moved keeps the edge under the pointer.
+   * The sheet is centered, so it grows on both sides: twice what the pointer moved keeps the edge under the pointer.
    */
   move(event: PointerEvent): void {
     if (this.drag) {

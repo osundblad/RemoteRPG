@@ -339,7 +339,7 @@ public class TokenCommands {
     /**
      * Renames a token and sets its color, picture and size. The GM may edit any token; a player only a token they own.
      * The description is its character's, set with the sheet. A new size keeps the top left of its footprint where it
-     * was on squares, and its centre on hexes (see {@link TokenSize#resized}), put down as the map places tokens.
+     * was on squares, and its center on hexes (see {@link TokenSize#resized}), put down as the map places tokens.
      */
     public BoardEvent updateToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UpdateTokenCommand cmd) {
         GameMap map = access.mapFor(actor, sessionId, mapId);
@@ -361,7 +361,7 @@ public class TokenCommands {
             BoardPoint grown = TokenSize.resized(map.getGridShape(), token.getX(), token.getY(), token.getSize(), size);
             TokenSnap snap = snapOf(map);
             BoardPoint at = landing(snap, map, grown.x(), grown.y(), size);
-            // A new size moves its centre too: a player's goes there as a drag would, stopped by the walls in its way.
+            // A new size moves its center too: a player's goes there as a drag would, stopped by the walls in its way.
             if (!actor.isGm() && map.isWallsStopTokens()) {
                 at = stoppedByWalls(map, snap, size, new BoardPoint(token.getX(), token.getY()), List.of(), at);
             }

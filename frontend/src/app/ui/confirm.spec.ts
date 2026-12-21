@@ -63,7 +63,7 @@ describe('ConfirmService', () => {
     expect(dialog()).toBeNull();
   });
 
-  it('resolves to false when cancelled', async () => {
+  it('resolves to false when canceled', async () => {
     const { fixture, dialog, button, ask } = create();
     const answer = ask();
 

@@ -28,26 +28,26 @@ const names = (typed: string) => search(items, typed, fields).map((f) => f.item.
 
 describe('search', () => {
   describe('by labels', () => {
-    interface Labelled {
+    interface Labeled {
       name: string;
       labels: string[];
       text?: string;
     }
-    const labelled: Labelled[] = [
+    const labeled: Labeled[] = [
       { name: 'Halvalv', labels: ['Människor', 'Älvfolk'] },
       { name: 'Halvlängdsman', labels: ['Människor'] },
       { name: 'Halvorch', labels: ['Humanoider', 'Människor', 'Svartfolk'] },
       { name: 'Dvärg', labels: ['Stenfolk'], text: 'ser lika långt som en människa med fackla' },
       { name: 'Vätte', labels: ['Svartfolk'] },
     ];
-    const byLabels: SearchFields<Labelled> = {
+    const byLabels: SearchFields<Labeled> = {
       title: (i) => i.name,
       names: (i) => [i.name],
       labels: (i) => i.labels,
       text: (i) => i.text,
     };
     const find = (typed: string, operators = true) =>
-      search(labelled, typed, byLabels, { operators }).map((f) => [f.item.name, f.rank, f.line]);
+      search(labeled, typed, byLabels, { operators }).map((f) => [f.item.name, f.rank, f.line]);
 
     it('finds a word in a label as in a name, after a name starting with it, saying which label', () => {
       expect(find('människa')).toEqual([

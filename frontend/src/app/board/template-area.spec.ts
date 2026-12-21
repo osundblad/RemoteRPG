@@ -3,7 +3,7 @@ import {
   Hex,
   HEX_RADIUS,
   hexAt,
-  hexCentre,
+  hexCenter,
   hexCorners,
   hexesWithin,
   hexFootprint,
@@ -365,7 +365,7 @@ describe('templateShape', () => {
   const far = (p: { x: number; y: number }, from: { x: number; y: number }) =>
     Math.hypot(p.x - from.x, p.y - from.y) / S;
 
-  it('is a circle round its centre, as far out as its size', () => {
+  it('is a circle round its center, as far out as its size', () => {
     const shape = templateShape(
       { shape: 'CIRCLE', origin: at(10, 10), toward: at(10, 10), size: 3 },
       EACH,
@@ -817,7 +817,7 @@ describe('on a hex map', () => {
   const POINTY = { ...EACH, shape: 'HEX_POINTY' as const };
   const FLAT = { ...EACH, shape: 'HEX_FLAT' as const };
   const middle = (q: number, r: number, shape: GridShape = 'HEX_POINTY') =>
-    hexCentre(shape, { q, r });
+    hexCenter(shape, { q, r });
   const keysOf = (hexes: readonly Hex[]) => new Set(hexes.map((h) => `${h.q},${h.r}`));
   const hexArea = (template: Partial<Template> & Pick<Template, 'shape'>, rules = POINTY) =>
     templateArea(
@@ -878,7 +878,7 @@ describe('on a hex map', () => {
       expect(area.keys.has('12,9')).toBe(true);
     });
 
-    it('is drawn as the hexagon the ruler counts within, its corners the way the neighbours lie', () => {
+    it('is drawn as the hexagon the ruler counts within, its corners the way the neighbors lie', () => {
       const pointy = templateShape(
         { shape: 'CIRCLE', origin: middle(5, 5), toward: middle(5, 5), size: 2 },
         POINTY,
@@ -893,8 +893,8 @@ describe('on a hex map', () => {
         FLAT,
         S,
       );
-      const neighbour = middle(7, 5, 'HEX_FLAT');
-      expect(flat.some((p) => Math.hypot(p.x - neighbour.x, p.y - neighbour.y) < 1e-6)).toBe(true);
+      const neighbor = middle(7, 5, 'HEX_FLAT');
+      expect(flat.some((p) => Math.hypot(p.x - neighbor.x, p.y - neighbor.y) < 1e-6)).toBe(true);
     });
   });
 
@@ -916,7 +916,7 @@ describe('on a hex map', () => {
       }
       const mirror = (key: string) => {
         const [q, r] = key.split(',').map(Number);
-        const c = hexCentre('HEX_POINTY', { q, r });
+        const c = hexCenter('HEX_POINTY', { q, r });
         const m = hexAt('HEX_POINTY', c.x, 2 * origin.y - c.y);
         return `${m.q},${m.r}`;
       };
@@ -924,7 +924,7 @@ describe('on a hex map', () => {
         expect(area.keys.has(mirror(key))).toBe(true);
       }
       for (const { col, row } of area.squares) {
-        const c = hexCentre('HEX_POINTY', { q: col, r: row });
+        const c = hexCenter('HEX_POINTY', { q: col, r: row });
         expect(c.x).toBeGreaterThan(area.apex.x);
         expect(Math.hypot(c.x - area.apex.x, c.y - area.apex.y)).toBeLessThan(4 * S + HEX_RADIUS);
       }

@@ -32,7 +32,7 @@ class PlannedSessionTests {
     }
 
     @Test
-    void aMoveAndACancellingAreKeptToTheMicrosecond() {
+    void aMoveAndACancelingAreKeptToTheMicrosecond() {
         PlannedSession session = new PlannedSession(UUID.randomUUID(), START, 180, "Europe/Stockholm", null, NOW);
 
         assertThat(session.retime(START.plusSeconds(3600), 180, Instant.parse("2026-12-14T10:00:00.000000999Z")))
@@ -42,8 +42,8 @@ class PlannedSessionTests {
         assertThat(session.getChangedAt()).isEqualTo(Instant.parse("2026-12-14T10:00:00Z"));
 
         session.cancel(Instant.parse("2026-12-15T10:00:00.000001999Z"));
-        assertThat(session.getCancelledAt()).isEqualTo(Instant.parse("2026-12-15T10:00:00.000001Z"));
-        assertThat(session.getChangedAt()).isEqualTo(session.getCancelledAt());
-        assertThat(session.getUpdatedAt()).isEqualTo(session.getCancelledAt());
+        assertThat(session.getCanceledAt()).isEqualTo(Instant.parse("2026-12-15T10:00:00.000001Z"));
+        assertThat(session.getChangedAt()).isEqualTo(session.getCanceledAt());
+        assertThat(session.getUpdatedAt()).isEqualTo(session.getCanceledAt());
     }
 }

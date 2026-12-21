@@ -122,7 +122,7 @@ closes the top bar's People box, the **People** button marked meanwhile; **Not y
 has joined) and give each PC to its player (**Open PCs/NPCs**; the step names the players still without a PC). Both show
 by themselves once a player has joined, however they were invited. **Skip**, on the map and NPC steps and, while players
 are waiting for a PC, on the last step (for those players only: one who joins later brings it back), marks a step this
-game does without: a grey dash instead of its number, and its text says it ticks itself once done, with **Undo skip**; a
+game does without: a gray dash instead of its number, and its text says it ticks itself once done, with **Undo skip**; a
 skipped step that is done later gets its tick, and goes back to skipped if it is undone. A step gets a tick once it is
 done (the map has something on it, the campaign has PCs, the campaign has NPCs, players have joined, every player who
 has joined controls a PC), and then keeps only its title: click a done or skipped step's title (marked with an arrow) to
@@ -139,13 +139,13 @@ and Dice. Play, Map, PCs/NPCs and Dice are always there; the others are the camp
 [tools on the board](#tools-on-the-board-gm), there while the GM has them on.
 Who is in the game is behind **People** in the top bar: the button says how many are connected (2/3: two of three),
 with a gold hand while hands are up, and opens a box with everybody in the game, each with a dot for their connection
-(green while connected, grey once gone), a moon by those who said they are away and each raised hand with its place
+(green while connected, gray once gone), a moon by those who said they are away and each raised hand with its place
 in line, and for the GM the invite link and invitation code above them (and, once the campaign has a Discord channel,
 **Announce on Discord** with **Set up** beside it: see [Discord](#discord-gm)). Escape or a click elsewhere closes it.
 Beside People, a player's hand and everybody's safety card: see [Safety tools](#safety-tools).
 Click an icon to show its section, and the shown section's icon again to hide the panel. The panels lie over the edges
 of the board, so the map stays where it is as they open, close or are resized: what they cover is still there, a pan
-away. **Fit view**, a double-click on a row of a list (which centres the board on it), the view the players follow and
+away. **Fit view**, a double-click on a row of a list (which centers the board on it), the view the players follow and
 what is added in the middle of the view all count with the part of the board the open panels leave in sight. Drag a
 panel's inner edge to make it wider or narrower (or focus it and press the arrows; a double-click goes back to the
 start); each panel keeps its width whichever section it shows, Sheet too, and the widths are remembered in your
@@ -224,7 +224,7 @@ its weapons, states, wounds and the [resources everyone sees](#resources-and-res
 PCs
 whose vision is inactive (only with fog of war on). Click a row to select the token (the view stays where it is; on the map, the selected token is
 drawn over the others and their names) and see its formatted description below the list; double-click it to also center the map on the token. From the keyboard,
-**C** (shortcut, changeable on the **Keyboard shortcuts** tab of the settings page) centres the map on the selected
+**C** (shortcut, changeable on the **Keyboard shortcuts** tab of the settings page) centers the map on the selected
 PC/NPC or object, also one selected on the map; the row's tooltip says so. With more than 10
 tokens a search field appears. Selecting a PC/NPC, on the map or elsewhere, scrolls the list to show its row, unless
 its group (PCs or NPCs) is folded or the search or the GM's filter of NPCs hides it. That filter is the checkbox after the **NPCs** heading: press it to list only the
@@ -266,7 +266,7 @@ compare characters. Editing a character always happens in the full sheet: the pe
 double-click (or F2) on the name, opens the window with **Edit sheet**, a form kept until **Save** (or dropped with **Cancel**). In the window the
 name and the pencil are in its title bar. The form follows the full sheet's layout: its sections sit in the same rows
 and boxes, and a stat or HP row placed on its own is edited there. It grows to what it holds (a fixed height is left
-out), shows empty sections to be filled in, greys a derived value placed on its own (it is worked out, not typed), and
+out), shows empty sections to be filled in, grays a derived value placed on its own (it is worked out, not typed), and
 edits every skill under **Skills**: a skill group placed elsewhere says so, as a skill's group follows its name. When the panel has a layout of its own, a line at its foot names what it
 leaves to the full sheet (_Gear/Effects, Weapons: in the full sheet_), and opens it.
 That section follows the selection, and selecting such a PC/NPC while the left panel shows **Play** brings the sheet up
@@ -352,11 +352,11 @@ or how hurt Total HP is); elsewhere on the PC/NPC, its whole card.
   of that name on the map: three Orcs on a map with Orc 4 are Orc 5, Orc 6 and Orc 7. A lone NPC keeps its name as
   typed, and the next one added becomes Orc 2. A name that ends in a number is the first's, and the others are
   numbered on after it: three Goblin 3 are Goblin 3, Goblin 4 and Goblin 5. Or put a range like `[1-12]` in an NPC's name, for example `Orc [2-5]`,
-  to add one token per number: Orc 2, Orc 3, Orc 4 and Orc 5 (a range sets how many, so **Count** is greyed out). They
+  to add one token per number: Orc 2, Orc 3, Orc 4 and Orc 5 (a range sets how many, so **Count** is grayed out). They
   are spread out so they do not land on top of each other. Ascending ranges up to 50 wide only; anything else is
   treated as a plain name. To exclude the numbers from the name add a `!` before the range, for example `Orc[!1-3]`,
   to add all the NPCs with the name `Orc`.
-- **Copy PCs/NPCs from other maps (GM):** press **+ From map** (after **+ NPC**; greyed out when other maps have
+- **Copy PCs/NPCs from other maps (GM):** press **+ From map** (after **+ NPC**; grayed out when other maps have
   nothing to copy; press it again to close). The **Copy from other maps** box takes the place of the token details or
   the add form: tick tokens that live on other maps and press **Copy to this map**. A token already on this map is not
   offered again (a copy stays the same character as its original, even when either is renamed, and has its owner:
@@ -454,7 +454,7 @@ with a click on it, to give the other the room. This browser remembers how they 
   **Layout** (**Row box**, **Column box**, **Spacer** and **Divider**). The search keeps the components whose name
   or hint (a stat's full name, say) has the words, in any case. Drag one onto the sheet, or click it (or press Enter)
   to put it after the chosen component (into it when that is a box). A part already on the sheet is ticked (✓), its
-  name in grey; clicking it chooses it there; a preset with such a part moves it into the preset. Below them, the
+  name in gray; clicking it chooses it there; a preset with such a part moves it into the preset. Below them, the
   **Outline** lists every component as a tree, each with its icon, also boxes hidden behind what is in them, a box by
   its name (or title) and kind, e.g. _Top [Row Box]_; a line runs down from a box past what is in it. The up and down
   arrows go through it, and a row dragged onto another moves its component just above or below that one in its box,
@@ -472,7 +472,7 @@ with a click on it, to give the other the room. This browser remembers how they 
   bottom: drag them for a fixed width or height, double-click them to go back to filling the room, or to the content's
   height.
 - **Properties** (right): while something is chosen, its icon and name (or how many are chosen) and what can be done
-  with it: **Group in box**, **Ungroup**, **Duplicate** and **Delete**, each greyed out, its tooltip saying why, when
+  with it: **Group in box**, **Ungroup**, **Duplicate** and **Delete**, each grayed out, its tooltip saying why, when
   it does not apply. Then the chosen component's settings in groups that fold (the ⓘ beside a setting says more):
   - **Layout**: the **Width**: **Fill** (as wide as its place, the usual), **As its content**, or **Fixed** pixels; in
     a row, the share of the row a filling part has, e.g. _2 of the row's 3 shares (67%)_. The **Height**: **As its
@@ -503,7 +503,7 @@ with a click on it, to give the other the room. This browser remembers how they 
     fill it (2 is as wide as two of 1 and the gap between them, so a row of 2 + 1 lines up with a row of 1 + 1 + 1
     below it), and **Wraps below**, how narrow a part gets before the row puts it on the next line (220 pixels unless
     set), which keeps the narrow Sheet section working. In a row that does not wrap there is no such point: its parts
-    share its width however narrow it is (six ability boxes on one line), and **Wraps below** is greyed out. A box's
+    share its width however narrow it is (six ability boxes on one line), and **Wraps below** is grayed out. A box's
     **Name**, only for the outline, to tell the boxes apart.
 
 Several components in the same box are put in a box of their own with **Group in box** (Ctrl+G), which goes the
@@ -664,7 +664,7 @@ On a sheet, the **Resources** section comes after the hit points: pips when the 
 of it, as `7/20`, with − and + and a field to type a number (`7`) or a change (`-2`, `+3`) in, then Enter. A click on a
 pip fills up to it; on the last filled one, it takes it back. A change is saved at once, with an **Undo** notice for 10
 seconds (several changes in a row share one, which goes back to where they began). The GM and the players who
-control the PC change it, the GM's + also past the maximum (shown in the warning colour, as when a formula's maximum
+control the PC change it, the GM's + also past the maximum (shown in the warning color, as when a formula's maximum
 went down: what the character has stays as it was). The sheet designer places the section, or one resource on its
 own, as **Rows**, **Bars** or **Compact**; a panel layout that places none still shows them below what it places, as
 they are spent in play. **Edit sheet** has how much of each, and the maximum where it is each character's own. Sheet
@@ -1027,7 +1027,7 @@ Ctrl+Enter (Cmd+Enter on a Mac) in the text, rolls it once on the campaign's tab
 (`Line 4: No table namn in the campaign's table projects`). Tabs pasted into the text become spaces, as forms indent
 with spaces. **Edit sheet** shows the form on the campaign's full sheet instead: each cell takes a number, the same
 for every NPC, or dice such as `3T6` or `2T6+3`, rolled for each; cells whose value is a formula or comes from a table
-are greyed (change those in the text), what the form rolls into the gear is listed under it, and **Done** writes the
+are grayed (change those in the text), what the form rolls into the gear is listed under it, and **Done** writes the
 changes into the text, keeping its comments and order. **Download creature** saves it as a sheet file with its look,
 or with its picture as a ZIP archive of both. A creature copied from a table project says so (`Copied from orch
 · Drakar & Demoner`). **New creature** opens **Edit sheet** at once, with the campaign's stats and hit points to fill
@@ -1148,7 +1148,7 @@ Below the list the GM also finds:
 
 ![A house's roof fading over the PC inside it](help/roof-fade.jpg "mock small")
 **Over the tokens:** an object can have a second picture drawn over the tokens, such as a tree's crown or a house's
-roof. It turns see-through (to 35% of its opacity) while the centre of a token is under it, so the token shows, and
+roof. It turns see-through (to 35% of its opacity) while the center of a token is under it, so the token shows, and
 covers the object again when the token leaves; it follows the token as it is dragged. For each viewer it fades over
 the tokens they see: a player's roof fades over their own PC and over the NPCs they can see, the GM's also over the
 NPCs inside that the players cannot see. With fog of war it is darkened like the ground around it. It only draws:
@@ -1222,8 +1222,9 @@ have not seen).
 
 | Action                                  | How                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Move a token                            | Drag it (Move tool). Players can drag the tokens they control. A token follows the pointer while dragged and lands where it is let go. **Token placement** in the **Grid** group under **Map** sets where everybody's tokens land on that map, each map its own: **Free** (anywhere, the default), **Half** (half grid: the middle, a corner or an edge of a square) or **Grid** (the middle of a square). A map that had none of its own before each map had one keeps the campaign's. While tokens snap (Half or Grid), the one dragging sees a ring where the token will land, and it lands on the ring when let go (the others see it move, then land); everybody sees a grid after the Move icon in the top bar while Move is in hand. In Free, hold Alt while dragging (before or after you press) to land a token on half squares, like walls and grid lines, the ring showing where; while tokens snap, Alt changes nothing for them. With Alt, objects snap as they are dragged, with their edges on grid lines or halfway between them (when turned by whole quarter turns; a round object snaps its centre to half squares, like a token), and turn in whole 15° steps. The turn keys (Q and E by default) also turn to the next whole 15°, so 12° becomes 15°, then 30°. A short Alt+click without moving pings. Escape while dragging puts the token back where it started. |
-| Walls stop players' tokens              | On a map with **Walls stop players' tokens** (in **Grid** under **Map**; new maps have it), a player's token dragged across a wall, closed door, secret door or window stops before it: it stays on the last spot before the wall while a dashed line follows the pointer, a red cross marks the wall and "Stops here" says where it lands. Walls the player has not found stop it too, and the notice "Stopped at a wall." says so; open doors let it through, and the GM's own drags pass. |
+| Move a token                            | Drag it (Move tool). Players can drag the tokens they control. A token follows the pointer while dragged and lands where it is let go. **Token placement** in the **Grid** group under **Map** sets where everybody's tokens land on that map, each map its own: **Free** (anywhere, the default), **Half** (half grid: the middle, a corner or an edge of a square) or **Grid** (the middle of a square). A map that had none of its own before each map had one keeps the campaign's. While tokens snap (Half or Grid), the one dragging sees a ring where the token will land, and it lands on the ring when let go (the others see it move, then land); everybody sees a grid after the Move icon in the top bar while Move is in hand. In Free, hold Alt while dragging (before or after you press) to land a token on half squares, like walls and grid lines, the ring showing where; while tokens snap, Alt changes nothing for them. With Alt, objects snap as they are dragged, with their edges on grid lines or halfway between them (when turned by whole quarter turns; a round object snaps its center to half squares, like a token), and turn in whole 15° steps. The turn keys (Q and E by default) also turn to the next whole 15°, so 12° becomes 15°, then 30°. A short Alt+click without moving pings. Escape while dragging puts the token back where it started. |
+| Walls stop players' tokens              | On a map with **Walls stop players' tokens** (in **Grid** under **Map**; new maps have it), a player's token dragged across a wall, closed door, secret door or window stops before it: it stays on the last spot before the wall while a dashed line follows the pointer, a red cross marks the wall and "Stops here" says where it lands. Walls the player has not found stop it too, and the notice "Stopped at a wall on the way." says so; open doors let it through, and the GM's own drags pass. |
+| Going round walls                       | Where walls stop players' tokens and **Players' tokens go round walls** is on (under it in **Grid**; on by default), a token dragged past a wall goes round it by the shortest way through the walls the player knows of, counted as the campaign counts diagonals: the line bends round the wall, and the token lands where you let go. Drag at a closed door and it stops there instead, so you can open it. When no way round is known it goes as near as it can get, with "Stops here". A wall the player has not found on the way still stops the token, with the notice. Space makes the way so far a waypoint, bends and all, and Backspace takes it back whole; the bends have no dot or length of their own. |
 | Waypoints while dragging a token        | While dragging, the end-line key (Space by default) sets a **waypoint** where the token would land: the drag goes on from there as a new leg, each waypoint gets a dot with its leg's length, and the plate above the token gives the whole way with the leg under way under it (alternate diagonals go on counting from one leg to the next). Backspace takes the last waypoint back, Escape cancels the drag waypoints and all, and the token goes straight to where you let go. Where walls stop players' tokens, each leg stops at walls as a straight drag does, so waypoints take a token round the end of a wall. Others see a player's way while they drag; the GM's stays the GM's own. |
 | Measure a distance                      | Take the **Ruler** (shortcut `T`) and drag; or hold `T` and drag with any tool. See [Measuring distances](#measuring-distances).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Show the area of a spell                | Take **Circle**, **Cone**, **Square** or **Line area** under the tools in the Play section and drag. See [Area templates](#area-templates).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -1233,19 +1234,19 @@ have not seen).
 | Read a token's name                     | Shown under it, on more lines when long, and larger when zoomed far out. Where names would run into each other, the selected token's and the one under the pointer show first, then the PCs', then the NPCs' in the order they were added; a name that would run into one shown lies faded behind it while less than half of it is covered, and is left out when more is. How strongly faded names show (30% at first; 0% leaves them out too) is set with **Partly covered PC/NPC names** on the **Tokens** tab of the settings page, for each browser. Hover a token, or select it, to see its name in full.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Draw                                    | GM, and players when the rule **Players can draw** is on: open **Draw** in the left menu (or shortcut `D`; either takes up the drawing tool you used last, also after a reload), select **Draw**, pick color and width, drag on the board. Or select **Line** (next to Draw) and click to drop straight, connected segments, or **Grid line** to have them snap to half squares like walls. Alt flips the snapping (Line snaps, Grid line places freely), and Shift keeps an unsnapped segment horizontal, vertical or at 45°; Escape or the end-line key (Space by default) finishes. **Select lines**, the first tool there, selects drawings already made to change them, as **Select walls** does walls: click one (Ctrl/Cmd+click for more, or drag a box), then pick a color or width for them, drag them (by half squares; Alt freely), turn them with the turn keys (Q and E, 15°; Shift a quarter turn), copy and paste them (Ctrl+C, Ctrl+V at the pointer) or remove them (Delete); Ctrl+Z undoes each. Players use it on drawings made by players.                                                                                                                                                                                                                                                               |
 | Erase                                   | Select **Erase**, then click or drag over a line, wall or door. To erase only parts of drawings, select **Erase parts** and drag over them: what you touch goes when you let go, across the line's whole width, and the rest stays. **Shift** as you press swaps an eraser for the other one, whole or parts; the top bar shows which one it is. Players (when they may draw) can only erase drawings made by players, not the GM's drawings, walls or doors. While drawing or building, holding the end-line key (Space by default) erases until you let go. GM: with **Erase wall parts** (or Shift with **Erase walls**), click a wall to erase only the stretch between the walls, doors or windows crossing it (red beforehand), or drag over the parts to erase (hold **Alt** to erase whole half squares; what a drag takes is cyan); they go when you let go, and doors and windows are left alone. The colors can be changed under **Eraser colors** on the **Draw** tab of the settings page.                                                                                                                                                                                                                                                                                                                      |
-| Clear drawings                          | **Clear player drawings** (GM, and players when they may draw) removes everything the players drew. **Clear all drawings** (GM only) removes every drawing. Both ask for confirmation and are greyed out when there is nothing to clear.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Clear drawings                          | **Clear player drawings** (GM, and players when they may draw) removes everything the players drew. **Clear all drawings** (GM only) removes every drawing. Both ask for confirmation and are grayed out when there is nothing to clear.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Edit a token                            | Press the pencil on its row in the **Tokens** list, or on the selected token's card (or double-click its name there); the panel edits its name, description, color and picture (the GM also gets owner and vision). Players can edit the PCs they control. Selecting a token only shows its description.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Raise or lower a token (flying)         | With a PC/NPC selected, **Page Up** / **Page Down** raise and lower it a square, **Shift** 5 squares (Fn+↑/↓ on a Mac), as far as the map's limits under **Map › Scale** let it (a new map keeps everybody on the ground); held, a key goes on and stops at the ground once. Or type how far it is **Above the ground** in its editor. See [The PC/NPC panel](#the-pcnpc-panel).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | End the turn (fight)                    | **N**, or **A** on your own turn: ends the turn of the PC/NPC whose turn it is, when it is yours (the GM: any). **Shift+N** (GM) goes back one turn. **H** holds the turn. The keys can be changed on the **Keyboard shortcuts** tab of the settings page.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Remove a token                          | Click the trash button on its row in the **Tokens** list, or select it and press **Ctrl+Delete** (**Cmd+Delete** on a Mac); **Undo** brings it back.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Delete a note                           | GM: click the trashcan on its row in the **Notes** list, or in its window. It goes at once, unasked, as tokens and objects do; the **Undo** notice, or Ctrl+Z, brings it back with its title, both texts and its place.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| Wall / Door / Secret door / Window (GM) | Open **Walls** in the left menu (or shortcut `W`; either takes up the wall tool you used last, also after a reload), pick a tool, a color (see-through with its **Opacity**, down to 0%: not drawn at all, though it blocks the view) and (for walls) a thickness and ends, and drag. Ends snap to half squares (hold Alt to place freely). **Circle wall**: click the centre, then a point on the edge; hold **Shift** for an ellipse, whose second point is a corner of the box it fits in. **Rectangle room**: click one corner, then the opposite one, for its four walls (Escape cancels after the first). A door, secret door or window placed along a wall takes its place: the stretch of wall under it goes, and the rest stays on either side; Ctrl+Z takes the door away and puts the wall back whole. The other way round too: a wall, circle wall or room drawn across doors, windows or secret doors already there leaves them open, its walls cut where they run along them, as its preview shows. The five preset colors (black, stone grey, farmhouse ochre, earth brown and iron) can be changed under **Wall palette** on the **Draw** tab of the settings page; the drawing colors are under **Draw palette**.                                                                                           |
+| Wall / Door / Secret door / Window (GM) | Open **Walls** in the left menu (or shortcut `W`; either takes up the wall tool you used last, also after a reload), pick a tool, a color (see-through with its **Opacity**, down to 0%: not drawn at all, though it blocks the view) and (for walls) a thickness and ends, and drag. Ends snap to half squares (hold Alt to place freely). **Circle wall**: click the center, then a point on the edge; hold **Shift** for an ellipse, whose second point is a corner of the box it fits in. **Rectangle room**: click one corner, then the opposite one, for its four walls (Escape cancels after the first). A door, secret door or window placed along a wall takes its place: the stretch of wall under it goes, and the rest stays on either side; Ctrl+Z takes the door away and puts the wall back whole. The other way round too: a wall, circle wall or room drawn across doors, windows or secret doors already there leaves them open, its walls cut where they run along them, as its preview shows. The five preset colors (black, stone gray, farmhouse ocher, earth brown and iron) can be changed under **Wall palette** on the **Draw** tab of the settings page; the drawing colors are under **Draw palette**.                                                                                           |
 | Open/close door or window               | GM: click the door or window with the **Move** tool. **Erase walls** removes doors and windows too.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Reveal a secret door                    | GM: click the dashed secret door with the **Move** tool.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 ### Fog of war
 
-![Fog of war: what the PCs see now, the explored part greyed, and the dark rest of the map](help/fog-explored.jpg "mock small")
+![Fog of war: what the PCs see now, the explored part grayed, and the dark rest of the map](help/fog-explored.jpg "mock small")
 Fog of war is set per map. Tick the box on the **Fog of war** line of the Map section, right under **Background** (for
 the shown map tab), to hide the board from the players:
 
@@ -1284,7 +1285,7 @@ color the GM picked for it:
 
 **Wall thickness**: under the wall colors in **Walls**, a row of three choices sets how thick new walls (and secret
 doors) are drawn: **thin** (5 pixels, for dungeons with solid rock behind the walls), **medium** and **thick**.
-Picking one picks the wall tool too, as a color does. A wall is drawn centred on its line, whatever its thickness, and only the line
+Picking one picks the wall tool too, as a color does. A wall is drawn centered on its line, whatever its thickness, and only the line
 counts for what the PCs see: a thick wall looks heavier, it does not block more. Medium walls are 18 pixels and thick
 ones 30 until the GM sets them under **Medium wall thickness** and **Thick wall thickness** in **Walls and doors** on
 the **Campaign** page (6 to 80 pixels each), for the whole campaign; walls already drawn follow. **Door thickness**
@@ -1479,7 +1480,7 @@ The next session shows on the game's row of the home page, and at the top of the
 everybody in the game. It is in your own time zone, on a 24-hour clock ("Today, 19:00", "Fri 20 Dec, 19:00"), with the
 game's clock beside it when yours shows another time ("Fri 20 Dec, 18:00 your time (19:00 Stockholm)"), and says "On now,
 until 22:00" while it is on. With it come the GM's note, who can't make it, the sessions planned after it, a moved
-session's old day ("· moved from Thu 19 Dec") and a cancelled session, until its time has passed.
+session's old day ("· moved from Thu 19 Dec") and a canceled session, until its time has passed.
 
 **Players:** **Can't make it** tells the GMs (they see it at once), and the game's Discord channel if it has one.
 **I can after all** takes it back.
@@ -1494,7 +1495,7 @@ and a note for the players, and press **Save**.
 - **Changing a session:** **Change** beside a session opens it again, to move it, change its length or its note, or
   **Cancel this session...** (it asks first).
 - **Discord:** with a channel, **Post in Discord** (or **Post the change in Discord**) posts it there. It is ticked for a
-  new session, a new time and a cancelling, but not for a new note or length alone. Without a channel, the notice after
+  new session, a new time and a canceling, but not for a new note or length alone. Without a channel, the notice after
   saving has **Copy for chat**, which copies the session as one line for your group chat.
 - **Short notice:** when the session, before or after a change, starts within a day, the dialog warns that players'
   Google calendars can take hours to catch up: post it, or tell them.
@@ -1504,7 +1505,7 @@ Any GM of the game can plan, at most 20 sessions ahead and up to two years ahead
 #### In your calendar
 
 **Add to calendar**, under the next session, subscribes your calendar to your own calendar address, which keeps it up
-to date: new sessions come in, moved ones move, and cancelled ones stay, as "Cancelled: …", until their time. Signed in,
+to date: new sessions come in, moved ones move, and canceled ones stay, as "Canceled: …", until their time. Signed in,
 it has all your games, those you run too; as a guest, or on a device where you are in the game without signing in, it
 has the one game.
 
@@ -1802,7 +1803,7 @@ the ruler (on a [hex map](#hex-maps) they catch hexes, and there is no Square):
   plate, and it runs from the middle of the shooter's height to the middle of its target's (the ground at an empty
   square), so a PC or NPC is in the way only where the line passes it at its height: an arrow at a harpy flies over
   the fighter in between.
-- **Circle**: from its centre, on a corner of the grid, out to its radius. Pressed on a PC or NPC, it is a circle round
+- **Circle**: from its center, on a corner of the grid, out to its radius. Pressed on a PC or NPC, it is a circle round
   the token's middle that reaches its size beyond the token's edge, and leaves the token's squares out: "everyone
   within 10 ft of the dragon".
 - **Cone**: a slice of a circle (a circle sector), from its point, on a corner of the grid or the middle of a square's
@@ -1830,7 +1831,7 @@ placement** (**Map** › **Grid**):
 
 An area reaches as far up and down as across, from the level it starts at: that of the PC or NPC pressed on, else the
 ground. A cone, line area or square catches a PC or NPC above or below it up to its size away; a circle is a ball, so
-above or below its centre it reaches as far across as the ruler allows there (with **1,1,1 ...** as wide all the way
+above or below its center it reaches as far across as the ruler allows there (with **1,1,1 ...** as wide all the way
 up, with **exact** narrower). Only its shape on the ground is drawn; the rings mark whom it catches.
 
 The plate says what it is and how big, **Cone · 15 ft** with **3 squares** (a line area's **Line area · 30 ft**), and
@@ -1963,7 +1964,7 @@ went by without a roll or fight.
 Click a session to see its log in time order: the rolls, and each fight with its rounds and the rolls made in it,
 headed **Fight on Crypt level 1 · rounds 1–4** (the map is named only when the players can see it now; otherwise
 **Fight · rounds 1–4**). Everybody sees what they saw at the table: a player not the GM's hidden rolls, nor what only
-the GM knew of a fight; the GM sees all of it, the hidden rolls in grey.
+the GM knew of a fight; the GM sees all of it, the hidden rolls in gray.
 
 - **Copy** puts the session's log on the clipboard as text (Markdown), to paste in Discord or your notes, and
   **Download (.md)** saves it as a file named after the campaign and the day. Both hold what the players saw. The GM
@@ -2189,9 +2190,10 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   are **Token placement**, **Walls stop players' tokens**, the **Show grid lines** checkbox, **Grid opacity** and
   **Grid color**. **Walls stop players' tokens** keeps the tokens the players drag from crossing walls, closed doors
   and windows (see Walls stop players' tokens in the table above); new maps have it on, maps made before it off, and the GM's own
-  drags always pass. **Token placement** (Free, Half or Grid) says where everybody's tokens land on this map when let go, as
+  drags always pass. While it is on, **Players' tokens go round walls** under it lets a dragged token find the shortest
+  way round the walls the player knows of (see Going round walls in the table above); it is on until you untick it. **Token placement** (Free, Half or Grid) says where everybody's tokens land on this map when let go, as
   under Move a token in the table above; it works whether the grid lines show or not, as a picture with its own grid
-  wants snapping too. The rest are greyed out while Show grid lines is unticked. The **Show grid lines** checkbox (GM only) shows or hides the grid's lines over the picture, for the
+  wants snapping too. The rest are grayed out while Show grid lines is unticked. The **Show grid lines** checkbox (GM only) shows or hides the grid's lines over the picture, for the
   GM and the players, per map. It is on by default. Untick it when the picture already has its own grid; tokens still snap to it. **Grid color**
   sets the color of the lines (white by default); pick one that stands out on your picture. The five colors offered
   in its picker are the **Grid palette** on the **Maps** tab of the settings page.
@@ -2216,7 +2218,7 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   [Hand-drawn picture of the map](#hand-drawn-picture-of-the-map-gm)): a band about half a square wide, its outer edge
   ragged, filled with clusters of short parallel strokes. **Hatching color** picks the color it is drawn in, on the
   board and in the picture (the five colors offered are the **Wall palette**); until one is picked, each cluster is in
-  the color of the wall it lies along, and **Walls' colors** goes back to that. Both are greyed out while the hatching
+  the color of the wall it lies along, and **Walls' colors** goes back to that. Both are grayed out while the hatching
   is off, and are kept with the map, also in map files and campaign archives. The floors tell the rooms from the rock:
   a thin wall is hatched on its side without floor, where its other side has one. So a map without floors has no
   hatching, nor do medium and thick walls: lay the floors with **Floors** › **Fill a room**. Each viewer's board draws it from
@@ -2255,7 +2257,7 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   drawings or notes, or past what the PCs explored, a dialog names them first (**2 PCs and 14 walls end up off the
   board; what the PCs explored there is forgotten.**). Nothing placed moves or is deleted, and what was explored on the
   board that is kept stays explored. A picture too large for a board of 200 by 200 squares says how many it needs, and
-  the button is greyed out: scale it down first. There is no Undo; **Set size** and **Fit to content...** change the
+  the button is grayed out: scale it down first. There is no Undo; **Set size** and **Fit to content...** change the
   board again (Fit to content crops it to the rooms once more). Everybody's view fits the new board.
 - **Line up the grid...:** first in **Fit to the grid** (GM only, once the map has a picture) sets the scale and the position for
   you, for a picture with squares or hexes of its own. Click the middle of a square (or hex) of the picture near an
@@ -2286,7 +2288,7 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   squares), **NPCs** along the bottom left and **Objects** along the bottom right (2 squares high, half the board wide
   each; on a board under 16 squares wide both take the whole width). They follow the board when it grows or shrinks.
   To change them, press **Edit placement areas** in the **Placement areas** box under **Map**: the areas show on the
-  board, tinted and labelled. Drag one to move it, or a corner to resize it; they snap to the squares and are saved as
+  board, tinted and labeled. Drag one to move it, or a corner to resize it; they snap to the squares and are saved as
   you go. **Reset** puts an area back where it started. **Done**, Escape, folding **Placement areas** or leaving the Map section hides them
   again. Only the GM ever sees them. Campaign downloads keep each map's areas.
 
@@ -2392,7 +2394,7 @@ Människor` under it, then dvärg and rese, whose text has the word), and the li
   gives them only typical values; INT stays the book's step). Each hits on the hit location table of its body, which
   comes along into a campaign: the apes on Humanoid, sharks, whales and seals on Fiskar och valar, the giant squid on
   Bläckfiskar, and the others on the four-legged, winged, snake and spider tables, each location with its share of
-  the total and the book's natural armour; their natural attacks add the sheet's damage bonus.
+  the total and the book's natural armor; their natural attacks add the sheet's damage bonus.
 - A `.json` or `.json5` file is always read as a table first. When it is not clearly one (it does not parse but has
   `$[...]` or `${...}` tags, or it parses but has no `entries`), the upload asks whether it is a **Table** or a
   **Form** and says why, before anything is saved. When several files (or a ZIP) are uploaded, **Skip** leaves those
@@ -2564,7 +2566,7 @@ stores nothing on the server. Its settings and the set being made are remembered
     (drawn as shapes and inked, a little like a cartoon) through **Detailed** (foliage drawn pixel by pixel, feathery
     palm fronds, branching dead trees, ponds with soft shadows and textures; the top for ponds) to **Lifelike** at the
     top, for trees (the default: each tree grown branch by branch as [EZ-Tree](https://github.com/dgreenheck/ez-tree)
-    grows one, and seen from above: an oak, ash or aspen, a pine, a bush, or a dead tree with grey limbs, some broken
+    grows one, and seen from above: an oak, ash or aspen, a pine, a bush, or a dead tree with gray limbs, some broken
     off; the leaves in sprigs lit by the way they face and shaded deep in the crown, the branches showing through the
     gaps; in autumn each big branch's leaves turn a color of their own; a palm is drawn as at Detailed). Objects with
     one level do not show it. The choice is remembered, and each object in the set keeps the level it was made with.
@@ -2628,7 +2630,7 @@ stores nothing on the server. Its settings and the set being made are remembered
     on a wide bed, one on the other on a narrow one), a
     **Turned-down sheet** over the blanket's top, and a **Fur throw**: an animal's pelt thrown anywhere on the foot half
     of the bed, turned any way, its coat thousands of hairs lying from the neck down the back and out over the flanks,
-    curling in locks, shaggy at its edge: its **Fur color** left to chance or chosen (brown, grey, cream, dark or fox
+    curling in locks, shaggy at its edge: its **Fur color** left to chance or chosen (brown, gray, cream, dark or fox
     red, each hair a little lighter or darker), its **Fur size** from **Normal** to **Huge** (2.4 times as long and
     wide, turned as it was thrown whatever its size: on a framed bed what reaches more than a fifteenth of a square past
     the bed's edge folds down over it, out of sight; on a straw pallet or a bedroll it lies round it as it falls. A bed
@@ -2647,12 +2649,12 @@ stores nothing on the server. Its settings and the set being made are remembered
     towards **Worn** on the **Edges** slider; **Unevenness** from **Flat** to **Rumpled** (past half way crumpled in
     deep folds, shaded in their hollows, its edge gathered); **Grain** from **Smooth**
     (fine cloth) to **Coarse** (a rough weave); **Pile** from **Flat-woven** to **Fluffy** (thick wool: softer folds,
-    a soft fluff for its weave, gentler light, its edge fraying into fibres; a bed's blanket has it too). **Lies** says how it lies: **Flat**; **Corner turned over** (a corner,
+    a soft fluff for its weave, gentler light, its edge fraying into fibers; a bed's blanket has it too). **Lies** says how it lies: **Flat**; **Corner turned over** (a corner,
     or a round one's edge, folded back over it, its underside a little darker with the pattern showing through, its
     fringe turned over with it, a shadow by the flap's edge); or **Thrown in a heap** (the carpet, half as large again
     as its width and length, folded over itself until it lies within them: layers face up and face down, its border
     running across them, its fringe where its ends lie on top, and a longer shadow). A color (red, wine, rust,
-    ochre, gold, olive, green, teal, blue, navy, purple, brown, grey, cream or black), and a pattern that follows the
+    ocher, gold, olive, green, teal, blue, navy, purple, brown, gray, cream or black), and a pattern that follows the
     carpet's shape: one color, a **border** at the edge (its width wavers a little), a **band** a little inside the
     edge, or both, in a color of their own. A rectangular one may have a **fringe** on its two short ends: many thin
     strands, each bent its own way, crossing one another, in a color of their own; the more worn the carpet, the more
@@ -2783,7 +2785,7 @@ stores nothing on the server. Its settings and the set being made are remembered
     **Diameter** and a **Pillar radius** (none at 0) instead. **Material** is stone, limestone (textured as the Stone
     generator's Limestone, each step a patch of its own), wood, ink (pale steps and black lines, the old map symbol) or
     transparent ink (only the lines and the arrow, the floor showing through), the ink's **Line thickness** from thin up
-    to five times as thick and its **Line color** (black, as on a light floor; white or grey shows on a dark one);
+    to five times as thick and its **Line color** (black, as on a light floor; white or gray shows on a dark one);
     **Walls** brings thin map walls along the sides of the flight (round a spiral, and all the way round its pillar),
     open where it is entered and left, which block the view as a room's walls do, and going up and down one across the
     steps where the way up meets the way down, all in its **Wall color** (black, as the wall tool draws, unless chosen);
@@ -2876,7 +2878,7 @@ several workers at once, where the browser has them), and remembers what was mad
     far off.
     **Shadows of fences, walls and hedges** (under Features) turns them off for the whole picture.
   - For roads, rivers and boundaries, **Width at point** sets the width at the marked point (eased to its
-    neighbours'), so a river can widen; **Same width all along** takes those away again.
+    neighbors'), so a river can widen; **Same width all along** takes those away again.
 - **Use as the map's background** (the GM, opened from a map) generates the picture and makes it that map's picture,
   replacing the current one, and the board takes its size; it is kept among the campaign's backgrounds. The map keeps
   the **design** it was made from, so opening the generator from it again (**Edit...** by the map's picture, or

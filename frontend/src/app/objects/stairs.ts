@@ -84,7 +84,7 @@ export const STAIR_MATERIALS: Record<string, Material> = {
 
 /**
  * The color of the lines between the steps and round the flight: the material's, or for ink the Line color setting
- * (black unless chosen, as on a light floor; white or grey shows on a dark one).
+ * (black unless chosen, as on a light floor; white or gray shows on a dark one).
  */
 export function lineColorOf(settings: Settings): string {
   const material = materialOf(settings);
@@ -386,7 +386,7 @@ export const STAIRS: ObjectGenerator = {
       key: 'inkColor',
       label: 'Line color',
       title:
-        'The color of the ink lines between the steps and round the flight: black for a light floor, white or grey for a dark one',
+        'The color of the ink lines between the steps and round the flight: black for a light floor, white or gray for a dark one',
       type: 'color',
       showIf: (settings) => materialOf(settings).ink,
     },

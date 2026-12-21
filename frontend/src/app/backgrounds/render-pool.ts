@@ -22,14 +22,14 @@ function poolSize(): number {
 /** A band waiting for a worker, or being rendered by one. */
 interface Task {
   job: RenderJob;
-  cancelled: () => boolean;
+  canceled: () => boolean;
   done: (band: RenderedBand | null) => void;
 }
 
 /**
  * Workers that render background designs a band of rows at a time, side by side, off the page's thread. Started when
  * first needed; one queue of bands for all of them, so a new render and a finished picture share them. A render that
- * is cancelled sends no more of its bands; should a worker fail, the pool stops ({@link broken}) and the page renders
+ * is canceled sends no more of its bands; should a worker fail, the pool stops ({@link broken}) and the page renders
  * on its own thread instead.
  */
 export class RenderPool {
@@ -55,13 +55,13 @@ export class RenderPool {
 
   /**
    * Renders a region's rows in bands across the workers, handing each band on as it comes (not always in order).
-   * Resolves to whether every band was rendered: false once {@code cancelled} answers true, or a worker failed.
+   * Resolves to whether every band was rendered: false once {@code canceled} answers true, or a worker failed.
    */
   render(
     design: BackgroundDesign,
     region: Region,
     onBand: (band: RenderedBand) => void,
-    cancelled: () => boolean = () => false,
+    canceled: () => boolean = () => false,
   ): Promise<boolean> {
     if (!this.started()) {
       return Promise.resolve(false);
@@ -79,15 +79,15 @@ export class RenderPool {
         const endRow = Math.min(region.rows, firstRow + BAND);
         this.queue.push({
           job: { id: this.nextId++, version, design, region, firstRow, endRow },
-          cancelled,
+          canceled,
           done: (band) => {
-            if (band && !cancelled()) {
+            if (band && !canceled()) {
               onBand(band);
             } else {
               whole = false;
             }
             if (--left === 0) {
-              resolve(whole && !cancelled());
+              resolve(whole && !canceled());
             }
           },
         });
@@ -136,11 +136,11 @@ export class RenderPool {
     return worker;
   }
 
-  /** Gives waiting bands to idle workers; a cancelled render's bands are dropped. */
+  /** Gives waiting bands to idle workers; a canceled render's bands are dropped. */
   private pump(): void {
     while (this.idle.length > 0 && this.queue.length > 0) {
       const task = this.queue.shift()!;
-      if (task.cancelled()) {
+      if (task.canceled()) {
         task.done(null);
         continue;
       }

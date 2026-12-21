@@ -235,7 +235,7 @@ describe('CharacterSheetForm', () => {
       expect(labels(node('hp'))).toEqual(['Max HP of Chest']);
     });
 
-    it('shows a derived value placed on its own, greyed and not edited', () => {
+    it('shows a derived value placed on its own, grayed and not edited', () => {
       const { node } = laidOut(column([part('value:Move', { id: 'mv' })], { id: 'sheet' }), {
         sheet: {
           characterId: 'c1',
@@ -432,7 +432,7 @@ describe('CharacterSheetForm', () => {
       return { fixture, el, drafts, problems };
     }
 
-    it('takes dice in the number cells, greying those its text sets with a formula or a table', () => {
+    it('takes dice in the number cells, graying those its text sets with a formula or a table', () => {
       const { el, drafts, fixture } = dice();
       const strength = el.querySelector('input[aria-label="Strength"]') as HTMLInputElement;
       expect(strength.type).toBe('text');

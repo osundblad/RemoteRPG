@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIGURE_CENTRE, statuePart } from './statue-parts';
+import { FIGURE_CENTER, statuePart } from './statue-parts';
 import {
   apply,
   composeStatue,
@@ -15,10 +15,10 @@ const KINDS = STATUE_TEMPLATES.map((t) => t.id);
 const STATUES = STATUE_TEMPLATES.filter((t) => !t.scatter).map((t) => t.id);
 const SEEDS = Array.from({ length: 30 }, (_, i) => i * 7919 + 3);
 
-/** How far a point of a placed part is from the figure's centre, in figure units. */
+/** How far a point of a placed part is from the figure's center, in figure units. */
 const distance = (placed: Placed, x: number, y: number) => {
   const p = apply(placed.transform, { x, y });
-  return Math.hypot(p.x - FIGURE_CENTRE.x, p.y - FIGURE_CENTRE.y);
+  return Math.hypot(p.x - FIGURE_CENTER.x, p.y - FIGURE_CENTER.y);
 };
 
 /** The angle a placed part is turned by, in degrees, from its transform. */
@@ -94,9 +94,9 @@ describe('composeStatue', () => {
     const body = slot(c, 'body')!;
     const head = slot(c, 'head')!;
     const neck = apply(body.transform, statuePart('body-armour').sockets!['neck']);
-    const headCentre = apply(head.transform, statuePart(head.part).pivot);
-    expect(headCentre.x).toBeCloseTo(neck.x);
-    expect(headCentre.y).toBeCloseTo(neck.y);
+    const headCenter = apply(head.transform, statuePart(head.part).pivot);
+    expect(headCenter.x).toBeCloseTo(neck.x);
+    expect(headCenter.y).toBeCloseTo(neck.y);
 
     const arm = slot(c, 'armR')!;
     const weapon = slot(c, 'weapon')!;
@@ -133,7 +133,7 @@ describe('composeStatue', () => {
   });
 
   it.each(KINDS)('keeps what a %s holds inside the picture, without a plinth too', (kind) => {
-    // Without a plinth the figure is 95% of the square picture: its edges are 100 / 0.95 figure units from the centre
+    // Without a plinth the figure is 95% of the square picture: its edges are 100 / 0.95 figure units from the center
     // across and down.
     const edge = 100 / 0.95;
     for (const seed of SEEDS) {
@@ -141,8 +141,8 @@ describe('composeStatue', () => {
         const part = statuePart(p.part);
         if (part.width < 200) {
           const end = apply(p.transform, { x: part.width / 2, y: part.height });
-          expect(Math.abs(end.x - FIGURE_CENTRE.x), `${p.part}'s far end`).toBeLessThan(edge);
-          expect(Math.abs(end.y - FIGURE_CENTRE.y), `${p.part}'s far end`).toBeLessThan(edge);
+          expect(Math.abs(end.x - FIGURE_CENTER.x), `${p.part}'s far end`).toBeLessThan(edge);
+          expect(Math.abs(end.y - FIGURE_CENTER.y), `${p.part}'s far end`).toBeLessThan(edge);
         }
       }
     }
@@ -159,10 +159,10 @@ describe('composeStatue', () => {
         expect(c.fallen.length).toBeGreaterThan(0);
         for (const piece of c.fallen) {
           const part = statuePart(piece.part);
-          const centre = piece.cut
+          const center = piece.cut
             ? { x: part.width / 2, y: (piece.cut.line[0].y + part.height) / 2 }
             : part.pivot;
-          expect(distance(piece, centre.x, centre.y)).toBeLessThanOrEqual(bound);
+          expect(distance(piece, center.x, center.y)).toBeLessThanOrEqual(bound);
           if (piece.cut) {
             snapped++;
             // The standing part keeps the other side of the same line.

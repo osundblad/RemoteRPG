@@ -103,15 +103,15 @@ class HexMapTests {
         TokenDto hero = add(TokenType.PC, "Hero", 100, 100, 1);
         TokenDto ogre = add(TokenType.NPC, "Ogre", 300, 300, 2);
 
-        assertThat(point(hero)).isEqualTo(Hexes.centre(HEX, Hexes.at(HEX, 100, 100)));
+        assertThat(point(hero)).isEqualTo(Hexes.center(HEX, Hexes.at(HEX, 100, 100)));
         assertThat(point(ogre)).isEqualTo(Hexes.nearestCorner(HEX, 300, 300));
         TokenDto moved = tokenCommands.moveToken(gm, sessionId, mapId,
                 new MoveTokenCommand(hero.id(), 250, 120, null, true)).token();
-        assertThat(point(moved)).isEqualTo(Hexes.centre(HEX, Hexes.at(HEX, 250, 120)));
+        assertThat(point(moved)).isEqualTo(Hexes.center(HEX, Hexes.at(HEX, 250, 120)));
     }
 
     @Test
-    void onAHexMapAResizedTokenKeepsItsCentre_landingOnTheGrid() {
+    void onAHexMapAResizedTokenKeepsItsCenter_landingOnTheGrid() {
         placement(TokenSnap.GRID);
         grid(HEX);
         TokenDto hero = add(TokenType.PC, "Hero", 100, 100, 1);
@@ -137,8 +137,8 @@ class HexMapTests {
         assertThat(events).extracting(BoardEvent::type)
                 .containsExactly(EventType.TOKEN_UPDATED, EventType.TOKEN_UPDATED, EventType.MAP_UPDATED);
         Map<UUID, BoardPoint> now = positions();
-        assertThat(now.get(hero.id())).isEqualTo(Hexes.centre(HEX, new Hexes.Hex(0, 0)));
-        assertThat(now.get(goblin.id())).isEqualTo(Hexes.centre(HEX, new Hexes.Hex(1, 2)));
+        assertThat(now.get(hero.id())).isEqualTo(Hexes.center(HEX, new Hexes.Hex(0, 0)));
+        assertThat(now.get(goblin.id())).isEqualTo(Hexes.center(HEX, new Hexes.Hex(1, 2)));
 
         List<BoardEvent> back = grid(GridShape.SQUARES);
 
@@ -153,7 +153,7 @@ class HexMapTests {
         // Both would land in the same hex; the NPC, higher up, would have it first if they settled together.
         TokenDto hidden = add(TokenType.NPC, "Lurker", 35, 245, 1);
         TokenDto hero = add(TokenType.PC, "Hero", 35, 315, 1);
-        BoardPoint heroAlone = Hexes.centre(pointy, Hexes.at(pointy, 35, 315));
+        BoardPoint heroAlone = Hexes.center(pointy, Hexes.at(pointy, 35, 315));
 
         grid(pointy);
 

@@ -211,7 +211,7 @@ class SessionScheduleTests {
                 assertThat(session.startsAt()).isEqualTo(friday);
                 assertThat(session.minutes()).isEqualTo(180);
                 assertThat(session.note()).isEqualTo("Chapter 3: the crypt");
-                assertThat(session.cancelled()).isFalse();
+                assertThat(session.canceled()).isFalse();
                 assertThat(session.movedFrom()).isNull();
                 assertThat(session.absent()).isEmpty();
             });
@@ -294,7 +294,7 @@ class SessionScheduleTests {
         }
 
         @Test
-        void atMostTwentySessionsAhead_cancelledOnesNotCounted() {
+        void atMostTwentySessionsAhead_canceledOnesNotCounted() {
             for (int week = 0; week < SessionSchedule.MAX_AHEAD; week++) {
                 plan(friday.plus(Duration.ofDays(7L * week)));
             }
@@ -365,19 +365,19 @@ class SessionScheduleTests {
         }
 
         @Test
-        void aCancelledSessionStaysMarkedUntilItsStart_andCannotBeChanged() {
+        void aCanceledSessionStaysMarkedUntilItsStart_andCannotBeChanged() {
             PlannedSessionDto session = plan(friday);
 
-            PlannedSessionDto cancelled = done(schedule.cancel(gm, session.id(), false)).schedule().sessions()
+            PlannedSessionDto canceled = done(schedule.cancel(gm, session.id(), false)).schedule().sessions()
                     .getFirst();
 
-            assertThat(cancelled.cancelled()).isTrue();
-            assertThat(cancelled.sequence()).isEqualTo(session.sequence() + 1);
+            assertThat(canceled.canceled()).isTrue();
+            assertThat(canceled.sequence()).isEqualTo(session.sequence() + 1);
             assertThat(schedule.of(alice).sessions()).singleElement()
-                    .satisfies(seen -> assertThat(seen.cancelled()).isTrue());
+                    .satisfies(seen -> assertThat(seen.canceled()).isTrue());
             assertThat(refusal(() -> schedule.change(gm, session.id(), at(friday, null, false))))
-                    .isEqualTo(SessionSchedule.CANCELLED);
-            assertThat(refusal(() -> schedule.cancel(gm, session.id(), false))).isEqualTo(SessionSchedule.CANCELLED);
+                    .isEqualTo(SessionSchedule.CANCELED);
+            assertThat(refusal(() -> schedule.cancel(gm, session.id(), false))).isEqualTo(SessionSchedule.CANCELED);
             assertThat(schedule.of(gm).previousSlots()).isEmpty();
         }
 
@@ -411,7 +411,7 @@ class SessionScheduleTests {
     class Posting {
 
         @Test
-        void aSessionPlannedMovedAndCancelledIsPostedWhenTheGmAsks() throws Exception {
+        void aSessionPlannedMovedAndCanceledIsPostedWhenTheGmAsks() throws Exception {
             String webhookId = connectDiscord(SessionReminders.DAY_BEFORE);
 
             ScheduleChangeDto planning = done(schedule.plan(gm, at(friday, "Chapter 3", true)));
@@ -419,9 +419,9 @@ class SessionScheduleTests {
             ScheduleChangeDto moving = done(schedule.change(gm, id, at(friday.plus(Duration.ofHours(1)), null, true)));
             ScheduleChangeDto renoting = done(schedule.change(gm, id, at(friday.plus(Duration.ofHours(1)), "Snacks",
                     true)));
-            ScheduleChangeDto cancelling = done(schedule.cancel(gm, id, true));
+            ScheduleChangeDto canceling = done(schedule.cancel(gm, id, true));
 
-            assertThat(List.of(planning, moving, renoting, cancelling)).allSatisfy(change -> {
+            assertThat(List.of(planning, moving, renoting, canceling)).allSatisfy(change -> {
                 assertThat(change.posted()).isTrue();
                 assertThat(change.why()).isNull();
             });
@@ -431,12 +431,12 @@ class SessionScheduleTests {
                     "📅 Next session: **<t:" + at + ":F>** (<t:" + at + ":R>). Chapter 3.",
                     "📅 Session moved: now **<t:" + later + ":F>** (<t:" + later + ":R>), not <t:" + at + ":f>.",
                     "📅 Next session: **<t:" + later + ":F>** (<t:" + later + ":R>). Snacks.",
-                    "📅 The session of <t:" + later + ":F> is cancelled. No new date yet.");
+                    "📅 The session of <t:" + later + ":F> is canceled. No new date yet.");
             assertThat(schedule.of(gm).discord()).isEqualTo("CONNECTED");
         }
 
         @Test
-        void aCancelledSessionNamesTheNextOne() throws Exception {
+        void aCanceledSessionNamesTheNextOne() throws Exception {
             String webhookId = connectDiscord(SessionReminders.NONE);
             PlannedSessionDto first = plan(friday);
             plan(friday.plus(Duration.ofDays(7)));
@@ -513,12 +513,12 @@ class SessionScheduleTests {
         }
 
         @Test
-        void notForACancelledSession() {
+        void notForACanceledSession() {
             PlannedSessionDto session = plan(friday);
             done(schedule.cancel(gm, session.id(), false));
 
             assertThat(refusal(() -> schedule.absent(alice, session.id(), true)))
-                    .isEqualTo(SessionSchedule.CANCELLED);
+                    .isEqualTo(SessionSchedule.CANCELED);
         }
     }
 
@@ -616,13 +616,13 @@ class SessionScheduleTests {
         }
 
         @Test
-        void aCancelledSessionIsInTheFeedMarkedSo() {
+        void aCanceledSessionIsInTheFeedMarkedSo() {
             PlannedSessionDto session = plan(friday);
             done(schedule.cancel(gm, session.id(), false));
 
             String calendar = feeds.render(key(feedAddress(gm)), "Thunderbird");
 
-            assertThat(calendar).contains("STATUS:CANCELLED", "SUMMARY:Cancelled: The Haunted Keep", "SEQUENCE:1");
+            assertThat(calendar).contains("STATUS:CANCELLED", "SUMMARY:Canceled: The Haunted Keep", "SEQUENCE:1");
         }
 
         @Test
@@ -664,7 +664,7 @@ class SessionScheduleTests {
                     .hasMessageContaining("410");
         }
 
-        /** An address replaced three months ago is forgotten: it is not found any more; one replaced since is kept. */
+        /** An address replaced three months ago is forgotten: it is not found anymore; one replaced since is kept. */
         @Test
         void anAddressReplacedThreeMonthsAgoIsForgotten() {
             plan(friday);
@@ -716,7 +716,7 @@ class SessionScheduleTests {
          */
         @ParameterizedTest(name = "a user''s {0}")
         @ValueSource(booleans = {false, true})
-        void newAddressesAskedForAtTheSameMomentAreMadeNoMoreThanFiveADay(boolean user) throws Exception {
+        void newAddressesAskedForAtTheSameMomentAreMadeNoMoreThanFiveADay(boolean user) {
             UUID ida = user ? newUser("ida") : null;
             Supplier<CalendarFeedDto> renew = user ? () -> feedRenewOfUser(ida) : () -> feedRenew(alice);
             if (user) {
@@ -785,7 +785,7 @@ class SessionScheduleTests {
 
         /**
          * A request let in as a user before their last block (with the count they had then) is given no address and
-         * ends none of theirs, made since; one let in now is.
+         * ends none of theirs, made since then; one let in now is.
          */
         @Test
         void aRequestLetInBeforeTheUsersLastBlockIsGivenNoAddress_andEndsNoneOfTheirs() {

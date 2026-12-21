@@ -100,11 +100,11 @@ class DiscordTextsTests {
     }
 
     @Test
-    void aCancelledSessionSaysWhatComesNext() {
-        assertThat(DiscordTexts.sessionCancelled(FRIDAY, null))
-                .isEqualTo("📅 The session of <t:1797789600:F> is cancelled. No new date yet.");
-        assertThat(DiscordTexts.sessionCancelled(FRIDAY, SATURDAY)).isEqualTo(
-                "📅 The session of <t:1797789600:F> is cancelled. Next session: **<t:1797872400:F>**.");
+    void aCanceledSessionSaysWhatComesNext() {
+        assertThat(DiscordTexts.sessionCanceled(FRIDAY, null))
+                .isEqualTo("📅 The session of <t:1797789600:F> is canceled. No new date yet.");
+        assertThat(DiscordTexts.sessionCanceled(FRIDAY, SATURDAY)).isEqualTo(
+                "📅 The session of <t:1797789600:F> is canceled. Next session: **<t:1797872400:F>**.");
     }
 
     @Test

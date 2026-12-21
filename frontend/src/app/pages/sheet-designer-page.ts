@@ -893,7 +893,7 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   protected readonly sheetWidth = computed(() =>
     this.tab() === 'panel' ? PANEL_WIDTH : this.edge.width(),
   );
-  /** How wide the work area is, as last seen; the sheet is centred in it, so the frame moves with it. */
+  /** How wide the work area is, as last seen; the sheet is centered in it, so the frame moves with it. */
   private readonly canvasWidth = signal(0);
   /** Where the chosen component is drawn, for its frame and handles. */
   protected readonly frame = signal<Frame | null>(null);

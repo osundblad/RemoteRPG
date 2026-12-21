@@ -30,7 +30,7 @@ describe('fogPicture', () => {
     const { fog, alphas } = fogOf(5);
     const picture = fogPicture(fog, alphas, 0, []);
     expect(at(picture, fog, 50, 20)).toBe(60); // past the middle of the last explored cell
-    const between = at(picture, fog, 70, 20); // between the centres
+    const between = at(picture, fog, 70, 20); // between the centers
     expect(between).toBeGreaterThan(120);
     expect(between).toBeLessThan(200);
     expect(at(picture, fog, 80, 20)).toBeGreaterThan(200);

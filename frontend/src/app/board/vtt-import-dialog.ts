@@ -12,7 +12,7 @@ import { ColorPicker } from './color-picker';
   selector: 'app-vtt-import-dialog',
   imports: [ColorPicker, Modal, ModalActions],
   template: `
-    <app-modal heading="Import DD2VTT as a new map" (cancelled)="cancelled.emit()">
+    <app-modal heading="Import DD2VTT as a new map" (canceled)="canceled.emit()">
       <p class="file">{{ fileName() }}</p>
       <label class="field check">
         <input
@@ -59,7 +59,7 @@ import { ColorPicker } from './color-picker';
         Its size, picture, walls, doors and windows come from the file; fog of war starts over.
       </p>
       <app-modal-actions>
-        <button type="button" (click)="cancelled.emit()">Cancel</button>
+        <button type="button" (click)="canceled.emit()">Cancel</button>
         <button type="button" class="primary" (click)="confirm()">Import</button>
       </app-modal-actions>
     </app-modal>
@@ -81,7 +81,7 @@ export class VttImportDialog {
   /** Whether the new map takes the place of the empty map shown (a file uploaded for it), which is then removed. */
   readonly replacesBlank = input(false);
   readonly confirmed = output<VttImportOptions>();
-  readonly cancelled = output<void>();
+  readonly canceled = output<void>();
 
   protected readonly obstacles = signal(true);
   protected readonly lights = signal(true);

@@ -39,7 +39,7 @@ class MapObjectOutlineTests {
         }
     }
 
-    /** The corners as worked out before they were the frame's: each half size turned about the centre. */
+    /** The corners as worked out before they were the frame's: each half size turned about the center. */
     private static double[] rotated(double x, double y, double width, double height, double rotation,
                                     double squareSize) {
         double halfWidth = width * squareSize / 2;

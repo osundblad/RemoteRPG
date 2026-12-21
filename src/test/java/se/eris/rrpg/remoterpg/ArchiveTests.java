@@ -530,7 +530,7 @@ class ArchiveTests {
     }
 
     @Test
-    void objectsFromArchivesMadeBeforeObjectsHadAColorAreGrey() throws IOException {
+    void objectsFromArchivesMadeBeforeObjectsHadAColorAreGray() throws IOException {
         objectCommands.addObject(gm, sessionId, mapId, new AddObjectCommand("Pillar", null, 140, 175, 1, 1, true, "#aa3300", null));
         byte[] archive = rewrite(export(sessionId), campaign -> {
             campaign.get("maps").forEach(map -> map.get("objects")
@@ -1546,7 +1546,7 @@ class ArchiveTests {
                 map.defaultVisionRadius(), 0, map.turnsEnabled(), map.turn(), map.statesEnabled(), map.stateTurnsGmOnly(),
                 map.pcArea(), map.npcArea(), map.objectArea(), map.dark(), map.ambientLight(), map.ambientSight(), map.bakedLighting(),
                 map.hatching(), map.hatchingColor(), map.scale(), map.tokenSnap(), map.highestAbove(), map.deepestBelow(),
-                map.gridShape(), Boolean.TRUE.equals(map.wallsStopTokens()), List.of(), List.of(),
+                map.gridShape(), Boolean.TRUE.equals(map.wallsStopTokens()), map.wallsRouteTokens(), List.of(), List.of(),
                 List.of(), List.of(), List.of(), map.fog(), List.of(), List.of(), null, List.of());
         return new MapContent(settings,
                 map.tokens().stream().map(t -> new TokenDto(none, t.type(), t.label(), t.description(), t.x(), t.y(),

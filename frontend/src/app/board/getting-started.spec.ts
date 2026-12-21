@@ -139,7 +139,7 @@ describe('GettingStarted', () => {
       'More tools (walls, notes, handouts, sheets ...) turn on with the + below the icons on either side.',
     );
     expect(text).toContain(
-      'Double-click a PC/NPC or object in its list, or select it and press C, to centre the map on it.',
+      'Double-click a PC/NPC or object in its list, or select it and press C, to center the map on it.',
     );
   });
 
@@ -150,17 +150,17 @@ describe('GettingStarted', () => {
     expect(link.target).toBe(HELP_TAB);
   });
 
-  it('names the centre key set on the settings page, and only the double-click when it is unset', () => {
+  it('names the center key set on the settings page, and only the double-click when it is unset', () => {
     const { fixture, root } = setup();
     const text = () => root.querySelector('.more')?.textContent?.replace(/\s+/g, ' ');
     const settings = TestBed.inject(SettingsService);
     settings.setShortcut('center', 'x');
     fixture.detectChanges();
-    expect(text()).toContain('or select it and press X, to centre the map on it.');
+    expect(text()).toContain('or select it and press X, to center the map on it.');
     settings.setShortcut('center', '');
     fixture.detectChanges();
     expect(text()).toContain(
-      'Double-click a PC/NPC or object in its list to centre the map on it.',
+      'Double-click a PC/NPC or object in its list to center the map on it.',
     );
     settings.setShortcut('center', 'c'); // kept in the browser's storage: back to the default for the tests after
   });

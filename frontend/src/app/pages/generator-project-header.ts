@@ -21,7 +21,7 @@ import { checkedOf, valueOf } from '../ui/dom-events';
 /**
  * The header bar of a random table project: its name and description, whether others can use it or whose it is,
  * and the links back. The owner changes the name, description and Public in place, in the header, until saved or
- * cancelled. On a page that provides {@link UnsavedDrafts}, the changes being made count as unsaved.
+ * canceled. On a page that provides {@link UnsavedDrafts}, the changes being made count as unsaved.
  */
 @Component({
   selector: 'app-generator-project-header',
@@ -147,7 +147,7 @@ export class GeneratorProjectHeader {
   });
 
   private readonly projectEditOpen = signal(false);
-  /** Whether the project's name, description and Public are being edited (in the header, until saved or cancelled). */
+  /** Whether the project's name, description and Public are being edited (in the header, until saved or canceled). */
   readonly editingProject = this.projectEditOpen.asReadonly();
   protected readonly editName = signal('');
   protected readonly editDescription = signal('');

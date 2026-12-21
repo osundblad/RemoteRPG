@@ -238,7 +238,7 @@ interface Copying extends TableClash {
         [totalHpUsed]="draft().totalHpUsed"
         [otherNames]="otherNames()"
         (done)="finishEditing($event)"
-        (cancelled)="editing.set(null)"
+        (canceled)="editing.set(null)"
       />
     }
     @if (copying(); as c) {
@@ -248,7 +248,7 @@ interface Copying extends TableClash {
         [room]="draft().tables.length < maxTables"
         (replaced)="replaceFromProject(c)"
         (copied)="copyFromProjectAs(c, $event)"
-        (cancelled)="copying.set(null)"
+        (canceled)="copying.set(null)"
       />
     }
   `,

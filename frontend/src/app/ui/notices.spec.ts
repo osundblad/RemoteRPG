@@ -278,7 +278,7 @@ describe('NoticeHost', () => {
     expect(cards()[0].classList).toContain('fading-away');
   });
 
-  it('is centred in the area a page gives, near the top of the window otherwise', () => {
+  it('is centered in the area a page gives, near the top of the window otherwise', () => {
     const { host, notices, update } = render();
     expect(host.style.top).toBe('');
 

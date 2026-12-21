@@ -15,7 +15,7 @@ import java.util.UUID;
  */
 public record MapGridCommand(GridShape gridShape, List<TokenPlace> restore) {
 
-    /** Where a token's centre goes back to, in board pixels. */
+    /** Where a token's center goes back to, in board pixels. */
     public record TokenPlace(UUID tokenId, double x, double y) {
     }
 }

@@ -21,7 +21,7 @@ export const SACK_COLORS: Record<string, { label: string; color: string }> = {
   sacking: { label: 'Sacking', color: '#a8915f' },
   linen: { label: 'Linen', color: '#c9bfa5' },
   brown: { label: 'Brown', color: '#7d6141' },
-  grey: { label: 'Grey', color: '#8b877c' },
+  grey: { label: 'Gray', color: '#8b877c' },
 };
 
 export const MAX_SACKS = 12;

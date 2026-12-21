@@ -247,7 +247,7 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
         message="The current invitation code, and every invite link with it, stops working. Players already in the game stay in it; send the new link to anyone who still has to join."
         confirmLabel="Make a new code"
         (confirmed)="confirmingNewCode.set(false); newJoinCode.emit()"
-        (cancelled)="confirmingNewCode.set(false)"
+        (canceled)="confirmingNewCode.set(false)"
       />
     }
     <span class="separator" aria-hidden="true"></span>
@@ -348,7 +348,7 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
     </a>
     <!-- Over the board, so the game stays as it is; its link opens the help tab for the same reason. -->
     @if (aboutOpen()) {
-      <app-modal heading="About RemoteRPG" width="40rem" (cancelled)="closeAbout()">
+      <app-modal heading="About RemoteRPG" width="40rem" (canceled)="closeAbout()">
         <app-about-credits class="two-columns" [headingLevel]="3">
           <a href="#/help" appHelpTab>The help</a> tells how everything works.
         </app-about-credits>

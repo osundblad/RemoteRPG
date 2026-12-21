@@ -28,7 +28,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * The checks of the values commands bring (names, labels, sizes, colours, lights, turns), shared by the board, the
+ * The checks of the values commands bring (names, labels, sizes, colors, lights, turns), shared by the board, the
  * settings and the archives: each refusal with its message, and each value at its limit accepted as it is stored.
  */
 class BoardValidationTests {
@@ -122,11 +122,11 @@ class BoardValidationTests {
                         "Coordinate out of range"),
                 refused("a wall shorter than a pixel", () -> BoardValidation.requireWallSegment(1, 1, 1.5, 1.5),
                         "Wall is too short"),
-                refused("no solid colour", () -> BoardValidation.solidColor(null, "Grid color"),
+                refused("no solid color", () -> BoardValidation.solidColor(null, "Grid color"),
                         "Grid color must be a hex value like #aabbcc"),
-                refused("a solid colour with an alpha byte", () -> BoardValidation.solidColor("#aabbcc80", "Grid"),
+                refused("a solid color with an alpha byte", () -> BoardValidation.solidColor("#aabbcc80", "Grid"),
                         "Grid must be a hex value like #aabbcc"),
-                refused("a wall colour of three digits", () -> BoardValidation.requireWallColor("#abc"),
+                refused("a wall color of three digits", () -> BoardValidation.requireWallColor("#abc"),
                         "Wall color must be a hex value like #aabbcc or #aabbcc80"),
                 refused("a note title of 101 characters", () -> BoardValidation.noteTitle("t".repeat(101)),
                         "Note title must be at most 100 characters"),
@@ -158,7 +158,7 @@ class BoardValidationTests {
                         brightness),
                 refused("a light of brightness 1.01", () -> BoardValidation.light(light(5, "#ffffff", 1.01)),
                         brightness),
-                refused("a light without a colour", () -> BoardValidation.light(light(5, null, 1)),
+                refused("a light without a color", () -> BoardValidation.light(light(5, null, 1)),
                         "Light color must be a hex value like #aabbcc"),
                 refused("dark sight of -1", () -> BoardValidation.darkSight(-1),
                         "Dark sight must be between 0 and 30 squares"),
@@ -172,9 +172,9 @@ class BoardValidationTests {
                         "Coordinate out of range"),
                 refused("a coordinate of -100001", () -> BoardValidation.requireCoordinate(-100_001),
                         "Coordinate out of range"),
-                refused("no colour", () -> BoardValidation.requireColor(null), color),
-                refused("a colour of three digits", () -> BoardValidation.requireColor("#abc"), color),
-                refused("a colour of seven digits", () -> BoardValidation.requireColor("#aabbcc8"), color));
+                refused("no color", () -> BoardValidation.requireColor(null), color),
+                refused("a color of three digits", () -> BoardValidation.requireColor("#abc"), color),
+                refused("a color of seven digits", () -> BoardValidation.requireColor("#aabbcc8"), color));
     }
 
     private static Arguments refused(String name, ThrowingCallable call, String message) {
@@ -216,7 +216,7 @@ class BoardValidationTests {
                     BoardValidation.requireWallSegment(100_000, -100_000, 99_999, -100_000);
                     return "ok";
                 }, "ok"),
-                accepted("a solid colour, in lower case", () -> BoardValidation.solidColor("#AABBCC", "Grid"),
+                accepted("a solid color, in lower case", () -> BoardValidation.solidColor("#AABBCC", "Grid"),
                         "#aabbcc"),
                 accepted("no note title is Note", () -> BoardValidation.noteTitle(null), "Note"),
                 accepted("a blank note title is Note", () -> BoardValidation.noteTitle(" "), "Note"),
@@ -235,7 +235,7 @@ class BoardValidationTests {
                 accepted("vision in darkness of 0", () -> BoardValidation.visionLimit(0), 0),
                 accepted("vision in darkness of 30", () -> BoardValidation.visionLimit(30), 30),
                 accepted("no light", () -> BoardValidation.light(null), null),
-                accepted("the faintest, shortest light, its colour in lower case",
+                accepted("the faintest, shortest light, its color in lower case",
                         () -> BoardValidation.light(light(0.5, "#FFAA00", 0.1)), light(0.5, "#ffaa00", 0.1)),
                 accepted("the brightest, farthest light, kept to a tenth and two decimals",
                         () -> BoardValidation.light(light(29.96, "#ffffff", 0.996)), light(30, "#ffffff", 1)),
@@ -245,7 +245,7 @@ class BoardValidationTests {
                     BoardValidation.requireRotation(null);
                     return "ok";
                 }, "ok"),
-                accepted("colours with and without an alpha byte", () -> {
+                accepted("colors with and without an alpha byte", () -> {
                     BoardValidation.requireColor("#aabbcc80");
                     BoardValidation.requireColor("#AABBCC");
                     return "ok";

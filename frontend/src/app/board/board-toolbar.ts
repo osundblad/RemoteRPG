@@ -566,7 +566,7 @@ export class BoardToolbar {
   readonly penColor = model('#ff3b30');
   readonly penWidth = model(4);
   readonly maxPenWidth = input(100);
-  /** Whether there is anything for the buttons to clear; the buttons are greyed out otherwise. */
+  /** Whether there is anything for the buttons to clear; the buttons are grayed out otherwise. */
   readonly hasDrawings = input(false);
   readonly hasPlayerDrawings = input(false);
   readonly hasMyDrawings = input(false);
@@ -954,8 +954,8 @@ export class BoardToolbar {
   }
 
   /**
-   * An arrow key while a draw, wall or floor tool is in hand: takes the neighbouring tool of its grid, as laid out in the
-   * toolbar (the clear buttons are skipped), or with Shift the neighbouring swatch of its palette (floors have none). False when no
+   * An arrow key while a draw, wall or floor tool is in hand: takes the neighboring tool of its grid, as laid out in the
+   * toolbar (the clear buttons are skipped), or with Shift the neighboring swatch of its palette (floors have none). False when no
    * such tool is in hand, or when the focus is on a slider or radio button (which the arrows move), so the key is
    * left alone.
    */

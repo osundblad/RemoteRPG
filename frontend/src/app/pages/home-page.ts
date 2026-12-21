@@ -344,7 +344,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         [busy]="busy()"
         [error]="nameError()"
         (save)="saveName($event)"
-        (cancelled)="editName(false)"
+        (canceled)="editName(false)"
       />
     }
 
@@ -358,7 +358,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         [busy]="busy()"
         [error]="deletion.error"
         (confirmed)="deleteAccount()"
-        (cancelled)="accountDeletion.set(null)"
+        (canceled)="accountDeletion.set(null)"
       />
     }
 

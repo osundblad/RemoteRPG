@@ -31,7 +31,7 @@ export interface VoronoiPoint {
   /** How far the point is from its cell's border (the line halfway to the nearest other cell's point). */
   border: number;
   /** How far the point is from its own cell's point. */
-  centre: number;
+  center: number;
   /** Its cell's own number, from 0 to 1, the same all over the cell. */
   cell: number;
 }
@@ -94,7 +94,7 @@ export function voronoi(x: number, y: number, seed: number, randomness = 1): Vor
   }
   return {
     border,
-    centre: Math.sqrt(nearest),
+    center: Math.sqrt(nearest),
     cell: unitHash(nx + gx, ny + gy, seed + 2),
   };
 }

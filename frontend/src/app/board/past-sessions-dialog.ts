@@ -60,7 +60,7 @@ export interface RecapRequest {
   selector: 'app-past-sessions-dialog',
   imports: [Modal, ModalActions, Icon],
   template: `
-    <app-modal heading="Past sessions" width="40rem" (cancelled)="closed.emit()">
+    <app-modal heading="Past sessions" width="40rem" (canceled)="closed.emit()">
       @if (deleted(); as gone) {
         <!-- The notice's Undo is under the dialog's backdrop: it is offered here too. -->
         <p class="deleted">

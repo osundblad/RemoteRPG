@@ -43,7 +43,7 @@ final class SheetTests {
      * Rolls the test as {@link #roll(TestRules, boolean, int, VariableContext, IntUnaryOperator)} does, as hard as
      * {@code difficulty} says (null: as the targets say) and with the roller's modifier {@code mod} ({@code $mod}).
      * The difficulty's first roll, when it has one, comes first in the dice log, and the test is rolled only when it
-     * succeeds; the confirmation of a level comes after the test, labelled with the level's name.
+     * succeeds; the confirmation of a level comes after the test, labeled with the level's name.
      *
      * @throws IllegalArgumentException when a formula cannot be worked out, or does not give a number
      */
@@ -113,7 +113,7 @@ final class SheetTests {
     private record Checked(DiceNotation.RolledPart part, boolean succeeded) {
     }
 
-    /** Rolls {@code check} against its target as the test is judged, shown in the dice log labelled {@code label}. */
+    /** Rolls {@code check} against its target as the test is judged, shown in the dice log labeled {@code label}. */
     private static @NonNull Checked check(TestRules rules, String label, TestRules.Check check,
                                           VariableContext variables, IntUnaryOperator random) {
         SheetFormulas.Dice dice = new SheetFormulas.Dice(random);

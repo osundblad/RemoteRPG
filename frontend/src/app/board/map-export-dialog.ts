@@ -10,7 +10,7 @@ import { boardSquares, pictureResolutions } from './map-picture';
   selector: 'app-map-export-dialog',
   imports: [Modal, ModalActions],
   template: `
-    <app-modal [heading]="'Export ' + map().name" (cancelled)="cancelled.emit()">
+    <app-modal [heading]="'Export ' + map().name" (canceled)="canceled.emit()">
       <label class="field"
         >Format
         <select name="format" [value]="format()" (change)="onFormat($event)">
@@ -88,7 +88,7 @@ import { boardSquares, pictureResolutions } from './map-picture';
         </label>
       }
       <app-modal-actions>
-        <button type="button" (click)="cancelled.emit()">Cancel</button>
+        <button type="button" (click)="canceled.emit()">Cancel</button>
         <button type="button" class="primary" (click)="confirm()">Export</button>
       </app-modal-actions>
     </app-modal>
@@ -110,7 +110,7 @@ export class MapExportDialog {
   protected readonly hexes = computed(() => isHexes(this.map().gridShape));
 
   readonly confirmed = output<MapExportOptions>();
-  readonly cancelled = output<void>();
+  readonly canceled = output<void>();
 
   protected readonly format = signal<MapFileFormat>('rrpg');
   protected readonly npcs = signal(false);

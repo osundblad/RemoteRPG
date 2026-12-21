@@ -146,7 +146,7 @@ export class GuidePage {
   readonly name = input<string>();
 
   protected readonly entry = computed(() => guideById(this.name()));
-  /** Sanitised by usageHtml; helpGuide only adds addresses, boxes and attributes to it. */
+  /** Sanitized by usageHtml; helpGuide only adds addresses, boxes and attributes to it. */
   protected readonly html = computed(() => {
     const markdown = this.entry()?.markdown;
     return markdown

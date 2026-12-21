@@ -34,7 +34,7 @@ describe('guardBrowserMenu', () => {
   const beside = { clientX: 300, clientY: 20 };
 
   const at = (selector: string) => root.querySelector(selector)!;
-  /** A right-click on the target: the press of the right button, then the menu. Says which were cancelled. */
+  /** A right-click on the target: the press of the right button, then the menu. Says which were canceled. */
   const rightClick = (target: Node, init: MouseEventInit = {}) => {
     const press = new MouseEvent('mousedown', {
       bubbles: true,
@@ -89,7 +89,7 @@ describe('guardBrowserMenu', () => {
     expect(menu.defaultPrevented).toBe(true);
   });
 
-  it("notes a Ctrl+click's selection (a Mac's right-click) without cancelling the press, which may start a drag", () => {
+  it("notes a Ctrl+click's selection (a Mac's right-click) without canceling the press, which may start a drag", () => {
     select(at('.plain b'));
     const press = new MouseEvent('mousedown', {
       bubbles: true,

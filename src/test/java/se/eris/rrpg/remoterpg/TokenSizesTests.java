@@ -37,7 +37,7 @@ import static se.eris.rrpg.remoterpg.TestCampaign.board;
  * Token sizes in play: a token is ½, 1, 2, 3 or 4 squares across, 1 unless given another. A new size keeps the top
  * left of its footprint where it was; on the grid a token an even number of squares across lands on a grid corner. The
  * GM sizes any token, a player the tokens they control. Copies keep their size, and the players see an NPC once the
- * centre of any square of its footprint is in view.
+ * center of any square of its footprint is in view.
  */
 @ApplicationTest
 class TokenSizesTests {
@@ -156,11 +156,11 @@ class TokenSizesTests {
     }
 
     /**
-     * Alice's PC stands west of a wall at x = 280. An NPC centred just east of it is out of sight at one square across;
+     * Alice's PC stands west of a wall at x = 280. An NPC centered just east of it is out of sight at one square across;
      * at three, the west column of its footprint is in front of the wall, and the players see it.
      */
     @Test
-    void thePlayersSeeANpcOnceTheCentreOfAnySquareOfItsFootprintIsInView() {
+    void thePlayersSeeANpcOnceTheCenterOfAnySquareOfItsFootprintIsInView() {
         TokenDto pc = addPc(140, 210, null);
         tokenCommands.setVision(gm, sessionId, mapId, Dtos.setVision(pc.id(), 6));
         wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 0, 280, 700, WallKind.WALL));

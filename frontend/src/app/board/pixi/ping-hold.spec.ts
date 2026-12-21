@@ -108,7 +108,7 @@ describe('PingHold', () => {
       expect(begin).toHaveBeenCalledTimes(1);
     });
 
-    it('is nothing once cancelled', () => {
+    it('is nothing once canceled', () => {
       hold.altPress(press(100, 60, { altKey: true }), begin);
       hold.cancel();
       expect(hold.stillHeld(press(200, 60))).toBe(false);
@@ -173,7 +173,7 @@ describe('PingHold', () => {
       expect(ping).not.toHaveBeenCalled();
     });
 
-    it('is no ping once cancelled', () => {
+    it('is no ping once canceled', () => {
       hold.start(press(100, 60));
       hold.cancel();
       vi.advanceTimersByTime(1000);

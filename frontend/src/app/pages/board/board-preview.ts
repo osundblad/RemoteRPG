@@ -7,7 +7,7 @@ import { contains, overlaps, Rect } from '../../board/rect';
 import { CampaignApiService } from '../../core/campaign-api.service';
 import { BoardStore } from '../../core/board.store';
 import { clamp } from '../../core/clamp';
-import { hexAt, hexCentre, hexesWithin, hexFootprint, isHexes } from '../../core/hexes';
+import { hexAt, hexCenter, hexesWithin, hexFootprint, isHexes } from '../../core/hexes';
 import { Floor, MapState, Token } from '../../core/models';
 import { sizeOf } from '../../core/token-size';
 import { TokenMove } from '../../board/board-canvas';
@@ -226,7 +226,7 @@ function candidates(map: MapState, middle: Spot): Spot[] {
     );
     return hexesWithin(hexAt(shape, middle.x, middle.y), MAX_RINGS)
       .filter((hex) => !taken.has(key(hex.q, hex.r)))
-      .map((hex) => hexCentre(shape, hex))
+      .map((hex) => hexCenter(shape, hex))
       .filter(onBoard);
   }
   const occupied = map.tokens.map(tokenRect);

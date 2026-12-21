@@ -97,7 +97,7 @@ describe('segment points', () => {
   });
 
   describe('circleOf', () => {
-    it('rings the centre through the edge point', () => {
+    it('rings the center through the edge point', () => {
       const ring = circleOf({ x: 100, y: 100 }, { x: 240, y: 100 });
       expect(ring.length).toBeGreaterThan(0);
       ring.forEach((s) => expect(Math.hypot(s.x1 - 100, s.y1 - 100)).toBeCloseTo(140));

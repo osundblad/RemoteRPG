@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBoard, renderState, token } from '../../../testing/pixi-board';
-import { hexAt, hexCentre } from '../../core/hexes';
+import { hexAt, hexCenter } from '../../core/hexes';
 import { RenderScheduler } from '../render-scheduler';
 import type { RenderState } from './board-api';
 import { DRAG_SEND_INTERVAL_MS } from './board-context';
@@ -69,8 +69,8 @@ describe('Ruler', () => {
   it('on a hex map measures from the middle of the hex pressed to the middle of the one under the pointer', () => {
     const { board, ruler, sent } = setup();
     board.viewer.gridShape = 'HEX_FLAT';
-    const from = hexCentre('HEX_FLAT', hexAt('HEX_FLAT', 10, 20));
-    const to = hexCentre('HEX_FLAT', hexAt('HEX_FLAT', 500, 30));
+    const from = hexCenter('HEX_FLAT', hexAt('HEX_FLAT', 10, 20));
+    const to = hexCenter('HEX_FLAT', hexAt('HEX_FLAT', 500, 30));
 
     ruler.start({ x: 10, y: 20 }, false);
     vi.advanceTimersByTime(DRAG_SEND_INTERVAL_MS);

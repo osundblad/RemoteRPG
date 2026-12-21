@@ -6,10 +6,8 @@ import se.eris.rrpg.remoterpg.domain.BoardPoint;
 import se.eris.rrpg.remoterpg.domain.Clock;
 import se.eris.rrpg.remoterpg.domain.GameTime;
 import se.eris.rrpg.remoterpg.domain.Light;
-import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.SquareScale;
 import se.eris.rrpg.remoterpg.domain.TokenSize;
-import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.repository.MapPlayRepository;
 import se.eris.rrpg.remoterpg.repository.PlayRepository;
 
@@ -119,7 +117,7 @@ public final class BoardValidation {
 
     private static final Pattern COLOR = Pattern.compile("^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$");
 
-    /** A colour without see-through: walls, the grid, the background, lights. */
+    /** A color without see-through: walls, the grid, the background, lights. */
     static final Pattern SOLID_COLOR = Pattern.compile("^#[0-9a-fA-F]{6}$");
 
     static final int MIN_DOOR_THICKNESS = 4;
@@ -225,7 +223,7 @@ public final class BoardValidation {
     }
 
     /**
-     * A colour without see-through ({@code #rrggbb}), in lower case. One that is not is refused with
+     * A color without see-through ({@code #rrggbb}), in lower case. One that is not is refused with
      * "{@code what} must be a hex value like #aabbcc".
      */
     static @NonNull String solidColor(String color, String what) {
@@ -421,7 +419,7 @@ public final class BoardValidation {
 
     /** A height above the ground a measure or template sends: none is the ground, more is refused as above. */
     static int elevationOrGround(@Nullable Integer squares) {
-        return squares == null ? 0 : elevation(squares.intValue());
+        return squares == null ? 0 : elevation(squares);
     }
 
     /**

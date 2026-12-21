@@ -20,9 +20,9 @@ class FogGridTouchesTests {
     }
 
     /**
-     * On a board of 47 px cells a cell counts alone when its centre is {@value FogGrid#WELL_INSIDE} base cells (10.5 px)
+     * On a board of 47 px cells a cell counts alone when its center is {@value FogGrid#WELL_INSIDE} base cells (10.5 px)
      * inside the floor, as on a board of base cells: a floor 60 px wide has such a cell, unseen, so the seen cell whose
-     * centre lies 1.5 px inside its edge does not make it known.
+     * center lies 1.5 px inside its edge does not make it known.
      */
     @Test
     void howFarInsideIsMeasuredInWorldPixels_onACoarseGridToo() {
@@ -83,7 +83,7 @@ class FogGridTouchesTests {
                 .isFalse();
     }
 
-    /** A cell whose centre is in the polygon and a cell and a half from every edge is seen; one outside never is. */
+    /** A cell whose center is in the polygon and a cell and a half from every edge is seen; one outside never is. */
     @ParameterizedTest
     @ValueSource(longs = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10})
     void aSingleSetCellCountsWhenItIsWellInside(long seed) {

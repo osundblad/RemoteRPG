@@ -9,14 +9,14 @@ import { anyModalOpen, Modal, ModalActions } from './modal';
     <app-modal
       heading="Edit table"
       [closeOnBackdrop]="closeOnBackdrop()"
-      (cancelled)="cancels = cancels + 1"
+      (canceled)="cancels = cancels + 1"
     >
       <!-- Written first, shown last: the buttons go to the foot wherever they are put. -->
       <app-modal-actions><button type="button" class="done">Done</button></app-modal-actions>
       <p class="body">The content</p>
     </app-modal>
     @if (second()) {
-      <app-modal heading="Second" (cancelled)="secondCancels = secondCancels + 1">
+      <app-modal heading="Second" (canceled)="secondCancels = secondCancels + 1">
         <button type="button" class="inside">Inside</button>
       </app-modal>
     }
@@ -47,7 +47,7 @@ describe('Modal', () => {
   const escape = (target: EventTarget) =>
     target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
-  it('shows the heading, labelling the dialog, and the content under it', () => {
+  it('shows the heading, labeling the dialog, and the content under it', () => {
     const { dialog } = create();
     const heading = dialog.querySelector('h2')!;
     expect(heading.textContent).toBe('Edit table');
@@ -79,7 +79,7 @@ describe('Modal', () => {
     expect(host.cancels).toBe(2);
   });
 
-  it('can keep the backdrop from closing it, Escape still cancelling with the focus outside', () => {
+  it('can keep the backdrop from closing it, Escape still canceling with the focus outside', () => {
     const { host, root } = create(false);
     (root.querySelector('.backdrop') as HTMLElement).click();
     expect(host.cancels).toBe(0);

@@ -51,11 +51,11 @@ describe('MapFilesPanel', () => {
     expect(button('Export map...').disabled).toBe(false);
   });
 
-  it('exports nothing when cancelled', () => {
+  it('exports nothing when canceled', () => {
     const { actions, fixture, button, dialog } = setup();
     button('Export map...').click();
     fixture.detectChanges();
-    dialog().componentInstance.cancelled.emit();
+    dialog().componentInstance.canceled.emit();
     fixture.detectChanges();
     expect(dialog()).toBeNull();
     expect(actions.exportMap).not.toHaveBeenCalled();

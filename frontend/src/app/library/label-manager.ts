@@ -97,7 +97,7 @@ import { checkedOf, valueOf } from '../ui/dom-events';
       [message]="deleteMessage()"
       confirmLabel="Delete"
       (confirmed)="deleteConfirmed()"
-      (cancelled)="toDelete.set(null)"
+      (canceled)="toDelete.set(null)"
     />
     <app-confirm-dialog
       [open]="confirmingUnused()"
@@ -105,7 +105,7 @@ import { checkedOf, valueOf } from '../ui/dom-events';
       [message]="'Delete all ' + unusedCount() + ' labels that are on no picture?'"
       confirmLabel="Delete"
       (confirmed)="deleteUnusedConfirmed()"
-      (cancelled)="confirmingUnused.set(false)"
+      (canceled)="confirmingUnused.set(false)"
     />
   `,
   styles: [

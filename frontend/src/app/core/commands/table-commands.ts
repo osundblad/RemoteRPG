@@ -29,7 +29,7 @@ export class TableCommands {
    * Rolls one die for something named by {@code label} (e.g. "Hit location of Orc"), under the id {@code id}, so the
    * caller finds its result in {@link BoardStore.rolls} when it arrives.
    */
-  rollLabelled(notation: string, hidden: boolean, id: string, label: string): void {
+  rollLabeled(notation: string, hidden: boolean, id: string, label: string): void {
     this.store.send('roll', {
       notation,
       hidden,

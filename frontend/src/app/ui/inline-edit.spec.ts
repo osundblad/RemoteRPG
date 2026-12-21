@@ -22,7 +22,7 @@ import { InlineEdit, InlineEditTrigger } from './inline-edit';
         [editing]="editing() === row"
         (editingChange)="editing.set($event ? row : null)"
         (save)="saved.push(row + '=' + $event)"
-        (cancelled)="cancels.push(row)"
+        (canceled)="cancels.push(row)"
         ><strong>{{ value() }}</strong></app-inline-edit
       >
     }

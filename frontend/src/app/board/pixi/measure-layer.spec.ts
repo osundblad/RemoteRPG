@@ -11,7 +11,7 @@ import {
 } from 'pixi.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBoard } from '../../../testing/pixi-board';
-import { HEX_ROW, hexCentre, nearestHexCorner } from '../../core/hexes';
+import { HEX_ROW, hexCenter, nearestHexCorner } from '../../core/hexes';
 import { RenderScheduler } from '../render-scheduler';
 import {
   ENDED_MEASURE_MS,
@@ -169,8 +169,8 @@ describe('MeasureLayer', () => {
       diagonals: 'ALTERNATE',
       shape: 'HEX_POINTY',
     });
-    const from = hexCentre('HEX_POINTY', { q: 0, r: 0 });
-    const to = hexCentre('HEX_POINTY', { q: 2, r: 3 });
+    const from = hexCenter('HEX_POINTY', { q: 0, r: 0 });
+    const to = hexCenter('HEX_POINTY', { q: 2, r: 3 });
 
     measures.set(
       'p-alice',
@@ -329,8 +329,8 @@ describe('MeasureLayer', () => {
     });
 
     it('on hexes counts the hexes it went, a big one as many as it went', () => {
-      const a = hexCentre('HEX_FLAT', { q: 0, r: 1 });
-      const b = hexCentre('HEX_FLAT', { q: 3, r: 0 });
+      const a = hexCenter('HEX_FLAT', { q: 0, r: 1 });
+      const b = hexCenter('HEX_FLAT', { q: 3, r: 0 });
       const corner = nearestHexCorner('HEX_FLAT', 300, 300);
       const moves = [
         { from: a, at: b, lands: b },
@@ -376,6 +376,29 @@ describe('MeasureLayer', () => {
       });
       measures.draw();
       expect(plates(measures)).toEqual([['10 ft', '2 squares']]);
+    });
+
+    it('draws the bends of a way round walls with no dot or plate, the leg going on to the next waypoint', () => {
+      const { measures } = layer({
+        moves: [
+          {
+            from: { x: 35, y: 35 },
+            via: [
+              { x: 35, y: 175 },
+              { x: 175, y: 175 },
+              { x: 175, y: 35 },
+            ],
+            bends: [0, 2],
+            at: { x: 315, y: 35 },
+            lands: { x: 315, y: 35 },
+          },
+        ],
+      });
+
+      measures.draw();
+
+      // 2 down and 2 across to the waypoint; 2 up and 2 across from it, with no plate at either bend.
+      expect(plates(measures)).toEqual([['40 ft', '8 squares', '20 ft this leg'], ['20 ft']]);
     });
 
     it('says nothing while it is still in the square it started in, and nothing once no drag is left', () => {

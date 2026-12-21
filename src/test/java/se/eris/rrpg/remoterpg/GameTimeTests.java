@@ -445,7 +445,7 @@ class GameTimeTests {
         }
 
         @Test
-        void whenItsTimeComesItGoesOut_keepingItsReachAndColour() {
+        void whenItsTimeComesItGoesOut_keepingItsReachAndColor() {
             move(40 * 60);
             assertThat(light(vasana).lit()).isTrue();
 

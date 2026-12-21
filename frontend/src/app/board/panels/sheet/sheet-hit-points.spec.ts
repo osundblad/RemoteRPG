@@ -157,7 +157,7 @@ describe('SheetHitPoints', () => {
     expect(events).toEqual([['edited', 'Total HP', '7.5']]);
   });
 
-  it('heals everything with the button on the Total HP line, greyed out when nothing is hurt', () => {
+  it('heals everything with the button on the Total HP line, grayed out when nothing is hurt', () => {
     const hurt = create([row('Total HP', 9, 12), row('Head', 4, 4)]);
     expect(hurt.lines()[0].querySelector('button.heal')).not.toBeNull();
     hurt.heal()!.click();

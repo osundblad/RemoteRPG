@@ -7,7 +7,7 @@ import { rgba } from './object-generator';
  * texture rather than flat color.
  */
 
-/** The color of cast shadows: a cool, deep grey-blue rather than black. */
+/** The color of cast shadows: a cool, deep gray-blue rather than black. */
 const SHADOW_RGB = '20, 28, 40';
 
 /**

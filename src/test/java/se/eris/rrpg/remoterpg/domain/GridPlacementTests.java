@@ -30,7 +30,7 @@ class GridPlacementTests {
 
     @Test
     void aTokenOnSquaresMovesIntoTheHexItLandsIn_andOneAlreadyThereStays() {
-        BoardPoint middle = Hexes.centre(HEX, new Hexes.Hex(2, 1));
+        BoardPoint middle = Hexes.center(HEX, new Hexes.Hex(2, 1));
         Piece square = piece(105, 105, 1);
         Piece already = piece(middle.x(), middle.y(), 1);
 
@@ -47,12 +47,12 @@ class GridPlacementTests {
 
         Map<UUID, BoardPoint> moved = GridPlacement.settle(HEX, TokenSnap.GRID, List.of(second, first));
 
-        BoardPoint shared = Hexes.centre(HEX, Hexes.at(HEX, 30, 30));
+        BoardPoint shared = Hexes.center(HEX, Hexes.at(HEX, 30, 30));
         assertThat(moved.get(first.id())).isEqualTo(shared);
         BoardPoint other = moved.get(second.id());
         Hexes.Hex otherHex = Hexes.at(HEX, other.x(), other.y());
         assertThat(otherHex.steps(Hexes.at(HEX, 30, 30))).isOne();
-        assertThat(other).isEqualTo(Hexes.centre(HEX, otherHex));
+        assertThat(other).isEqualTo(Hexes.center(HEX, otherHex));
     }
 
     @Test

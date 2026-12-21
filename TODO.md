@@ -69,7 +69,7 @@ ___
 * 2026-11-01 The GM moves map tabs by dragging them, or with Alt+Left/Right; the order is shared with the players.
 * 2026-11-01 Shift with the wall eraser (or the held end-line key) erases only the stretch of a wall between crossings,
   highlighted before the click; doors and windows are left alone.
-* 2026-11-03 Circle wall tool: click the centre, then the edge; the ring is built from ordinary wall segments, sent in
+* 2026-11-03 Circle wall tool: click the center, then the edge; the ring is built from ordinary wall segments, sent in
   one message. Toolbar tool rows wrap at four buttons per line.
 * 2026-11-03 The drawing eraser highlights what it would erase, like the wall eraser; both erasers show their reach as
   a ring at the pointer instead of a cursor.
@@ -197,6 +197,6 @@ ___
   are told ("Stunned is over: Orc 2"), to players who see the PC/NPC when the turns are not the GM's. The fight keeps
   a log in memory (Log in the tracker), and Previous puts back what a turn changed, also into the round before.
 * 2026-11-28 Walls: a Rectangle room tool (drag corner to corner: four wall segments), Shift with Circle wall makes
-  an ellipse (the centre, then a corner of its box), and a door, secret door or window placed along a plain wall takes
+  an ellipse (the center, then a corner of its box), and a door, secret door or window placed along a plain wall takes
   its place: the server erases the stretch under it and keeps the rest, and Ctrl+Z takes the door away and puts the
   wall back whole.

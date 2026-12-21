@@ -205,9 +205,9 @@ export class BoardObjects {
     if (!copied || !copied.objects.length || !mapId || !this.store.seesAsGm()) {
       return false;
     }
-    const centres = copied.objects.map((o) => ({ x1: o.x, y1: o.y, x2: o.x, y2: o.y }));
+    const centers = copied.objects.map((o) => ({ x1: o.x, y1: o.y, x2: o.x, y2: o.y }));
     const { dx, dy } = offsetTo(
-      centres,
+      centers,
       at,
       GRID_SIZE,
       isHexes(this.store.activeMap()?.gridShape)

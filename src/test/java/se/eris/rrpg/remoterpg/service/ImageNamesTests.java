@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 
-/** How an uploaded picture is named, filed and recognised. */
+/** How an uploaded picture is named, filed and recognized. */
 class ImageNamesTests {
 
     @ParameterizedTest

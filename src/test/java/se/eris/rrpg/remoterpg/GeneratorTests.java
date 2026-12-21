@@ -897,7 +897,7 @@ class GeneratorTests {
 
     @Test
     void aTablesLabelsAreKept_whenItIsSavedRenamedDownloadedAndUploadedAgain() throws Exception {
-        GeneratorProjectDto p = project("Labelled", false);
+        GeneratorProjectDto p = project("Labeled", false);
         generator.upload(aliceGm, alice, p.id(), files("loot.json",
                 "{\"table\": {\"name\": \"loot\", \"labels\": [\"Skatter\"], \"entries\": [{\"result\": \"x\"}]}}"),
                 false);
@@ -911,7 +911,7 @@ class GeneratorTests {
 
         ByteArrayOutputStream zip = new ByteArrayOutputStream();
         generator.download(aliceGm, alice, p.id(), zip);
-        GeneratorProjectDto copy = project("Labelled copy", false);
+        GeneratorProjectDto copy = project("Labeled copy", false);
         generator.upload(aliceGm, alice, copy.id(), Map.of("tables.zip", zip.toByteArray()), false);
 
         assertThat(generator.table(aliceGm, alice, copy.id(), "treasure").table().labels())
@@ -1071,7 +1071,7 @@ class GeneratorTests {
 
     @Test
     void aFormsLabelsAreNoPartOfWhatItMakes_whetherItIsYamlOrText() {
-        GeneratorProjectDto p = project("Labelled forms", false);
+        GeneratorProjectDto p = project("Labeled forms", false);
         generator.upload(aliceGm, alice, p.id(), files(
                 "rat.yaml", "type: NPC\nname: Rat\nlabels: [Djurfolk]\nhp: ${1T1}\n",
                 "trap.txt", "---\nlabels: [Fällor]\n---\nEn fälla: ${1T1}.\n"), false);
@@ -1229,7 +1229,7 @@ class GeneratorTests {
     }
 
     /**
-     * An animal rolls its total as a humanoid does, (FYS + STO) / 2 rounded up, and has the book's natural armour on
+     * An animal rolls its total as a humanoid does, (FYS + STO) / 2 rounded up, and has the book's natural armor on
      * every location. On a table of its own it names the table, and each location rolls the share of the total that
      * the table's comment gives it (rounded up); on the humanoid table it names none and rolls as the Orch.
      */
@@ -1248,9 +1248,9 @@ class GeneratorTests {
         for (String animal : animals) {
             for (String sheet : rolls.rollForm(aliceGm, alice, p.id(), animal + ".yaml",
                     new GeneratorFormRollRequest(10))) {
-                Matcher armour = NATURAL_ARMOUR.matcher(sheet);
-                assertThat(armour.find()).as("the natural armour of %s", animal).isTrue();
-                String ap = armour.group(1).equals("Inget") ? "" : " " + armour.group(1);
+                Matcher armor = NATURAL_ARMOR.matcher(sheet);
+                assertThat(armor.find()).as("the natural armor of %s", animal).isTrue();
+                String ap = armor.group(1).equals("Inget") ? "" : " " + armor.group(1);
                 int total = sheetNumber(sheet, "total");
                 Map<String, Integer> expected = new LinkedHashMap<>();
                 parts.forEach((location, part) -> expected.put(location, humanoid
@@ -1269,7 +1269,7 @@ class GeneratorTests {
                         .isEqualTo((sheetNumber(sheet, "FYS") + sheetNumber(sheet, "STO") + 1) / 2);
                 assertThat(locations).as("%s: the locations of %d hit points", animal, total)
                         .containsExactlyEntriesOf(expected);
-                assertThat(aps).as("%s: the natural armour on every location", animal).hasSize(expected.size())
+                assertThat(aps).as("%s: the natural armor on every location", animal).hasSize(expected.size())
                         .containsOnly(ap);
             }
         }
@@ -1279,10 +1279,10 @@ class GeneratorTests {
     private static final Map<String, Integer> HUMANOID_PLUS = orderedMap("Höger ben", 2, "Vänster ben", 2, "Mage", 2,
             "Bröstkorg", 3, "Höger arm", 1, "Vänster arm", 1, "Huvud", 2);
 
-    /** An animal's natural armour as its description gives it from the book: a number or {@code Inget}. */
-    private static final Pattern NATURAL_ARMOUR = Pattern.compile("Naturligt skydd: (\\d+|Inget)\n");
+    /** An animal's natural armor as its description gives it from the book: a number or {@code Inget}. */
+    private static final Pattern NATURAL_ARMOR = Pattern.compile("Naturligt skydd: (\\d+|Inget)\n");
 
-    /** A hit location of a filled-in sheet: its name (group 1), hit points (group 2) and armour, if any (group 3). */
+    /** A hit location of a filled-in sheet: its name (group 1), hit points (group 2) and armor, if any (group 3). */
     private static final Pattern LOCATION_WITH_AP = Pattern.compile(
             "^ {6}name: (.+)\\n {6}hp: (\\d+)\\n {6}ap:(.*)$", Pattern.MULTILINE);
 

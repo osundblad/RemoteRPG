@@ -267,6 +267,16 @@ describe('BoardCanvas', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     expect(last().wallsStopTokens).toBe(true);
+    expect(last().wallsRouteTokens).toBe(true); // missing: the tokens go round
+
+    fixture.componentRef.setInput('map', {
+      ...map,
+      wallsStopTokens: true,
+      wallsRouteTokens: false,
+    } as unknown as MapState);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(last().wallsRouteTokens).toBe(false);
   });
 
   it("tells the board the viewer's measure color, whether theirs are private, and the others' drags", async () => {

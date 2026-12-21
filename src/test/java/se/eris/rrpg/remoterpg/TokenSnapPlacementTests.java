@@ -30,7 +30,7 @@ import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**
- * The GM's token placement, each map's own: tokens go anywhere by default, and on half squares or square centres once
+ * The GM's token placement, each map's own: tokens go anywhere by default, and on half squares or square centers once
  * the GM says so for the map, however they are put down (added, copied or moved) and by whoever. It limits where a
  * token lands, not its drag: the positions under way are relayed where they are taken, and only the drop snaps. A map
  * without a placement of its own has the campaign's, from before each map had its own.
@@ -154,7 +154,7 @@ class TokenSnapPlacementTests {
     }
 
     @Test
-    void onHalfSquaresAGmDragGlidesAndItsDropLandsOnTheNearestCentreCornerOrEdge() {
+    void onHalfSquaresAGmDragGlidesAndItsDropLandsOnTheNearestCenterCornerOrEdge() {
         UUID id = addPc(12, 13);
         setSnap(gm, mapId, TokenSnap.HALF);
 

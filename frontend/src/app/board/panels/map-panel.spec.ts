@@ -320,7 +320,7 @@ describe('MapPanel', () => {
     expect(button.disabled).toBe(true);
   });
 
-  it('grows on all sides by default, keeping the centre in place', () => {
+  it('grows on all sides by default, keeping the center in place', () => {
     const { emitted, width, height, button, type } = setup(map());
     type(width, '40');
     type(height, '25');
@@ -358,7 +358,7 @@ describe('MapPanel', () => {
     const { el, anchor } = setup(map());
     const pressed = () =>
       [...el.querySelectorAll('.anchor button.active')].map((b) => b.getAttribute('aria-label'));
-    expect(pressed()).toEqual(['Keep centre in place']);
+    expect(pressed()).toEqual(['Keep center in place']);
     anchor('top left');
     expect(pressed()).toEqual(['Keep top left in place']);
     expect(
@@ -366,7 +366,7 @@ describe('MapPanel', () => {
     ).toBe('true');
   });
 
-  it('grows away from the chosen anchor, splitting whole squares around the centre', () => {
+  it('grows away from the chosen anchor, splitting whole squares around the center', () => {
     const { emitted, width, height, button, type, anchor } = setup(map());
     type(width, '33');
     type(height, '24');
@@ -750,6 +750,31 @@ describe('MapPanel', () => {
     expect(summary()).toBe('Squares · free placement · walls stop players');
   });
 
+  it("has a Players' tokens go round walls checkbox under it while walls stop them, on unless the map says no", () => {
+    const { fixture, el } = setup(map());
+    const box = () => el.querySelector('input[name=walls-route-tokens]') as HTMLInputElement | null;
+    expect(box()).toBeNull(); // walls let the tokens through: nothing to go round
+
+    fixture.componentRef.setInput('map', { ...map(), wallsStopTokens: true });
+    fixture.detectChanges();
+    expect(box()!.closest('label')?.textContent?.trim()).toBe("Players' tokens go round walls");
+    expect(box()!.closest('label')?.title).toBe(
+      'A token dragged past a wall takes the shortest way round the walls the player knows; a closed door still stops it.',
+    );
+    expect(box()!.checked).toBe(true);
+
+    box()!.checked = false;
+    box()!.dispatchEvent(new Event('change'));
+    expect(providedBoardActions().setWallsRouteTokens).toHaveBeenCalledExactlyOnceWith(false);
+    fixture.componentRef.setInput('map', {
+      ...map(),
+      wallsStopTokens: true,
+      wallsRouteTokens: false,
+    });
+    fixture.detectChanges();
+    expect(box()!.checked).toBe(false);
+  });
+
   it('has a Dyson hatching checkbox, off until the map has it, that follows the map and reports changes', () => {
     const { fixture, el } = setup(map());
     const box = el.querySelector('input[name=hatching]') as HTMLInputElement;
@@ -774,7 +799,7 @@ describe('MapPanel', () => {
     fixture.componentRef.setInput('map', { ...map(), hatching: true });
     fixture.detectChanges();
     expect(box.checked).toBe(true);
-    // Not greyed with the grid: the hatching has nothing to do with it.
+    // Not grayed with the grid: the hatching has nothing to do with it.
     fixture.componentRef.setInput('map', { ...map(), hatching: true, showGrid: false });
     fixture.detectChanges();
     expect(box.disabled).toBe(false);
@@ -805,7 +830,7 @@ describe('MapPanel', () => {
     back()!.click();
     expect(picked).toEqual(['#3a2f25', null]);
 
-    // Greyed out while the hatching is off.
+    // Grayed out while the hatching is off.
     fixture.componentRef.setInput('map', { ...map(), hatching: false, hatchingColor: '#3a2f25' });
     fixture.detectChanges();
     expect(swatch.disabled).toBe(true);

@@ -321,7 +321,7 @@ export function tableLayout(settings: Settings, seed: number): TableLayout {
     things.every((t) => Math.hypot(t.x - x, t.y - y) >= keep(t) + r + ink);
   /**
    * Whether something of radius {@code r}, put in order, fits at (x, y): on the top and clear of what is there. Things
-   * in order know where their neighbours' cutlery lies, so they keep clear of the things themselves only.
+   * in order know where their neighbors' cutlery lies, so they keep clear of the things themselves only.
    */
   const fits = (x: number, y: number, r: number) =>
     within(x, y, r, margin + 1) && clear(x, y, r, (t) => t.r);

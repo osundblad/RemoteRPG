@@ -3,7 +3,7 @@ import {
   HEX_RADIUS,
   HEX_WIDTH,
   hexAt,
-  hexCentre,
+  hexCenter,
   hexesWithin,
   hexFootprint,
   hexSteps,
@@ -11,7 +11,7 @@ import {
   nearestHexCorner,
 } from '../core/hexes';
 import type { Diagonals, GridShape, TemplateShape, Token } from '../core/models';
-import { footprintCentres, footprintSquares, sizeOf } from '../core/token-size';
+import { footprintCenters, footprintSquares, sizeOf } from '../core/token-size';
 import {
   BoardPoint,
   hexDistance,
@@ -407,7 +407,7 @@ export function heading(template: Pick<Template, 'origin' | 'toward'>): { ux: nu
 }
 
 /**
- * An area's real shape, as the points round its edge in board pixels: a circle round its centre (from a PC or NPC,
+ * An area's real shape, as the points round its edge in board pixels: a circle round its center (from a PC or NPC,
  * round its middle, as far beyond its edge as its size), a cone from its point at the campaign's angle, a square from
  * corner to corner, a line area a square wide from its point; a line of fire, its two ends. It is the outline drawn; where tokens are not put on the squares,
  * a PC or NPC is inside when it overlaps it ({@link tokensTouched}).
@@ -489,24 +489,24 @@ export function tokensInside<T extends Pick<Token, 'id' | 'x' | 'y' | 'size'>>(
   square: number,
   grid: GridShape = 'SQUARES',
 ): T[] {
-  const keyOf = (centre: BoardPoint) => {
+  const keyOf = (center: BoardPoint) => {
     if (isHexes(grid)) {
-      const hex = hexAt(grid, centre.x, centre.y);
+      const hex = hexAt(grid, center.x, center.y);
       return squareKey(hex.q, hex.r);
     }
-    return squareKey(Math.floor(centre.x / square), Math.floor(centre.y / square));
+    return squareKey(Math.floor(center.x / square), Math.floor(center.y / square));
   };
   return tokens.filter(
     (token) =>
       token.id !== originTokenId &&
-      footprintCentres(token.x, token.y, sizeOf(token), square, grid).some((centre) =>
-        area.keys.has(keyOf(centre)),
+      footprintCenters(token.x, token.y, sizeOf(token), square, grid).some((center) =>
+        area.keys.has(keyOf(center)),
       ),
   );
 }
 
 /**
- * How far a circle reaches from its centre, in squares: its size, and from a PC or NPC half the token's squares across
+ * How far a circle reaches from its center, in squares: its size, and from a PC or NPC half the token's squares across
  * besides, as it reaches its size beyond the token's edge.
  */
 function radius(template: Template): number {
@@ -522,9 +522,9 @@ function measuredStraight(diagonals: Diagonals): boolean {
   return diagonals !== 'ALTERNATE';
 }
 
-/** Points along an arc round {@code centre}, {@code steps} apart, both ends included unless it goes all the way round. */
+/** Points along an arc round {@code center}, {@code steps} apart, both ends included unless it goes all the way round. */
 function arc(
-  centre: BoardPoint,
+  center: BoardPoint,
   radius: number,
   from: number,
   to: number,
@@ -533,7 +533,7 @@ function arc(
   const count = to - from >= 2 * Math.PI - EPS ? steps : steps + 1;
   return Array.from({ length: count }, (_, i) => {
     const angle = from + ((to - from) * i) / steps;
-    return { x: centre.x + radius * Math.cos(angle), y: centre.y + radius * Math.sin(angle) };
+    return { x: center.x + radius * Math.cos(angle), y: center.y + radius * Math.sin(angle) };
   });
 }
 
@@ -898,7 +898,7 @@ function hexOrigin(
   point: BoardPoint,
   grid: 'HEX_FLAT' | 'HEX_POINTY',
 ): TemplateOrigin {
-  const middle = hexCentre(grid, hexAt(grid, point.x, point.y));
+  const middle = hexCenter(grid, hexAt(grid, point.x, point.y));
   if (shape === 'LINE_OF_FIRE') {
     return middle;
   }
@@ -927,12 +927,12 @@ function hexSize(
     if (origin.size) {
       const own = hexFootprint(grid, origin.x, origin.y, origin.size);
       return free
-        ? Math.min(...own.map((hex) => hexDistance(grid, hexCentre(grid, hex), pointer)))
+        ? Math.min(...own.map((hex) => hexDistance(grid, hexCenter(grid, hex), pointer)))
         : Math.min(...own.map((hex) => hexSteps(hex, under)));
     }
     return free
       ? hexDistance(grid, origin, pointer)
-      : Math.ceil(hexDistance(grid, origin, hexCentre(grid, under)) - EPS);
+      : Math.ceil(hexDistance(grid, origin, hexCenter(grid, under)) - EPS);
   }
   const apex = apexOf(origin, pointer, HEX_WIDTH);
   const far = Math.hypot(pointer.x - apex.x, pointer.y - apex.y) / HEX_WIDTH;
@@ -966,7 +966,7 @@ function hexArea(
     for (const hex of hexesWithin(middle, Math.ceil(size) + (origin.size ?? 0) + 2)) {
       const within = own.length
         ? Math.min(...own.map((cell) => hexSteps(cell, hex))) <= size + EPS
-        : hexDistance(grid, origin, hexCentre(grid, hex)) <= size + EPS;
+        : hexDistance(grid, origin, hexCenter(grid, hex)) <= size + EPS;
       if (within) {
         take(hex);
       }
@@ -983,13 +983,13 @@ function hexArea(
   const middle = hexAt(grid, apex.x, apex.y);
   const reach = Math.ceil((Math.max(right - left, bottom - top) / HEX_WIDTH) * 1.2) + 2;
   for (const hex of hexesWithin(middle, reach)) {
-    const centre = hexCentre(grid, hex);
+    const center = hexCenter(grid, hex);
     if (
-      centre.x >= left &&
-      centre.x <= right &&
-      centre.y >= top &&
-      centre.y <= bottom &&
-      hexCovered(grid, centre, (x, y) => contains(outline, { x, y }))
+      center.x >= left &&
+      center.x <= right &&
+      center.y >= top &&
+      center.y <= bottom &&
+      hexCovered(grid, center, (x, y) => contains(outline, { x, y }))
     ) {
       take(hex);
     }
@@ -1014,14 +1014,14 @@ function asSquares(hexes: readonly Hex[]): GridSquare[] {
 }
 
 /**
- * A circle's real shape on hexes: the hexagon the ruler counts within {@code reach} pixels of its centre, its corners
- * the way the hexes' neighbours lie.
+ * A circle's real shape on hexes: the hexagon the ruler counts within {@code reach} pixels of its center, its corners
+ * the way the hexes' neighbors lie.
  */
-function hexRing(centre: BoardPoint, reach: number, grid: 'HEX_FLAT' | 'HEX_POINTY'): BoardPoint[] {
+function hexRing(center: BoardPoint, reach: number, grid: 'HEX_FLAT' | 'HEX_POINTY'): BoardPoint[] {
   const first = grid === 'HEX_FLAT' ? Math.PI / 6 : 0;
   return Array.from({ length: 6 }, (_, i) => {
     const angle = first + (i * Math.PI) / 3;
-    return { x: centre.x + reach * Math.cos(angle), y: centre.y + reach * Math.sin(angle) };
+    return { x: center.x + reach * Math.cos(angle), y: center.y + reach * Math.sin(angle) };
   });
 }
 
@@ -1041,17 +1041,17 @@ const HEX_SAMPLES: readonly BoardPoint[] = (() => {
   return points;
 })();
 
-/** Whether at least half of the hex round {@code centre} is inside a shape, tried at points spread evenly over it. */
+/** Whether at least half of the hex round {@code center} is inside a shape, tried at points spread evenly over it. */
 function hexCovered(
   grid: 'HEX_FLAT' | 'HEX_POINTY',
-  centre: BoardPoint,
+  center: BoardPoint,
   inside: (x: number, y: number) => boolean,
 ): boolean {
   let count = 0;
   for (const { x, y } of HEX_SAMPLES) {
     // Flat-top hexes are pointy-top ones mirrored along the diagonal.
     const [dx, dy] = grid === 'HEX_FLAT' ? [y, x] : [x, y];
-    if (inside(centre.x + dx, centre.y + dy)) {
+    if (inside(center.x + dx, center.y + dy)) {
       count++;
     }
   }

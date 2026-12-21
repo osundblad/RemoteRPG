@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.within;
 /** Points on an object, kept where they lie on it while it is moved, turned and resized. */
 class ObjectFrameTests {
 
-    /** A house 4 by 2 squares (280 by 140 pixels) centred on (700, 350). */
+    /** A house 4 by 2 squares (280 by 140 pixels) centered on (700, 350). */
     private final ObjectFrame house = new ObjectFrame(700, 350, 0, 4, 2);
 
     @Test

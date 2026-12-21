@@ -263,7 +263,8 @@ public record CampaignArchive(
      * the map, in squares; missing from archives made before maps had them, whose maps keep everybody on the ground.
      * {@code gridShape} is whether the map's grid is squares or hexes; missing from archives made before hexes, whose
      * maps have squares. {@code wallsStopTokens} is whether walls stop the tokens the players drag across them; missing
-     * from archives made before the option, whose maps let them through.
+     * from archives made before the option, whose maps let them through. {@code wallsRouteTokens} is whether those
+     * tokens go round the walls; missing from archives made before that option, whose maps have it on.
      */
     public record MapEntry(
             UUID id,
@@ -313,7 +314,8 @@ public record CampaignArchive(
             Integer highestAbove,
             Integer deepestBelow,
             GridShape gridShape,
-            Boolean wallsStopTokens) {
+            Boolean wallsStopTokens,
+            Boolean wallsRouteTokens) {
 
         /** The map with these tokens, hidden, and without what the PCs have seen and done on it, or a fight. */
         public @NonNull MapEntry fresh(List<TokenEntry> tokens) {
@@ -322,7 +324,8 @@ public record CampaignArchive(
                     createdAt, tokens, walls, strokes, notes, null, objects, backgroundColor, defaultVisionRadius,
                     turnsEnabled, null, statesEnabled, stateTurnsGmOnly, pcArea, npcArea, objectArea, dark,
                     ambientLight, bakedLighting, ambientSight, floors, null, hatching, hatchingColor,
-                    backgroundDesign, scale, tokenSnap, highestAbove, deepestBelow, gridShape, wallsStopTokens);
+                    backgroundDesign, scale, tokenSnap, highestAbove, deepestBelow, gridShape, wallsStopTokens,
+                    wallsRouteTokens);
         }
     }
 
@@ -406,7 +409,7 @@ public record CampaignArchive(
      * Missing from archives made before maps had objects. {@code blocksVision} is missing from archives made before
      * objects could block the view; those objects did not. {@code round} is missing from archives made before round
      * objects; those objects were rectangles. {@code color} is missing from archives made before objects had one;
-     * those objects were grey. {@code description} is missing from archives made before objects had one.
+     * those objects were gray. {@code description} is missing from archives made before objects had one.
      * {@code visionLimit} is null for objects that are not darkness, and missing from archives made before darkness.
      * {@code opacity} is missing from archives made before objects had one; those objects were solid.
      * {@code overheadImageId} is null for objects without an overhead picture, and missing from archives made before

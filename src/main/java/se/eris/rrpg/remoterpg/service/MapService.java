@@ -269,16 +269,21 @@ public class MapService {
     }
 
     /**
-     * Sets whether walls, closed doors and windows stop the tokens the players drag across them on the map. Tokens
-     * already beyond a wall stay where they are.
+     * Sets whether walls, closed doors and windows stop the tokens the players drag across them on the map, and whether
+     * those tokens go round the walls; either may be left as it is. Tokens already beyond a wall stay where they are.
      */
     public BoardEvent setWallsStopTokens(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                          @Nullable MapWallsStopCommand cmd) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
-        if (cmd == null || cmd.wallsStopTokens() == null) {
-            throw Errors.badRequest("Whether walls stop tokens is required");
+        if (cmd == null || cmd.wallsStopTokens() == null && cmd.wallsRouteTokens() == null) {
+            throw Errors.badRequest("Whether walls stop tokens, or whether tokens go round them, is required");
         }
-        map.setWallsStopTokens(cmd.wallsStopTokens());
+        if (cmd.wallsStopTokens() != null) {
+            map.setWallsStopTokens(cmd.wallsStopTokens());
+        }
+        if (cmd.wallsRouteTokens() != null) {
+            map.setWallsRouteTokens(cmd.wallsRouteTokens());
+        }
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 

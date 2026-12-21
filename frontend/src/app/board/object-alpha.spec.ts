@@ -44,7 +44,7 @@ describe('objectAlpha', () => {
     expect(objectAlpha({ ...object, opacity: 0.6, revealed: false }, true, true)).toBe(0.3);
   });
 
-  it('shows darkness see-through to the game master, whether or not its centre is explored', () => {
+  it('shows darkness see-through to the game master, whether or not its center is explored', () => {
     expect(objectAlpha(darkness, true, false)).toBe(GM_DARKNESS_ALPHA);
     expect(objectAlpha({ ...darkness, revealed: false }, true, true)).toBe(GM_DARKNESS_ALPHA / 2);
     expect(objectAlpha({ ...darkness, opacity: 0.2 }, true, false)).toBe(0.2);

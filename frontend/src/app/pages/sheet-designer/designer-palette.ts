@@ -167,7 +167,7 @@ export function searched(groups: readonly PaletteGroup[], query: string): Palett
  * The sheet designer's palette: the sections, skill groups, single stats, derived values and HP rows, texts, presets
  * (boxes laid out already; one with a part on the sheet moves it into the preset), boxes, spacers and dividers. One is
  * dragged onto the work area, or clicked (Enter) to go after the chosen component. A part already on the sheet is
- * ticked, its name in grey; clicking it chooses it there. Each group folds (remembered in this browser), and a search
+ * ticked, its name in gray; clicking it chooses it there. Each group folds (remembered in this browser), and a search
  * keeps the components whose name or hint has the words, in their groups, shown open.
  */
 @Component({
@@ -283,7 +283,7 @@ export function searched(groups: readonly PaletteGroup[], query: string): Palett
       font-size: var(--text-sm);
       cursor: grab;
     }
-    /* On the sheet already: ticked and in grey, but not looking off, as a click chooses it there. */
+    /* On the sheet already: ticked and in gray, but not looking off, as a click chooses it there. */
     .item.placed {
       color: var(--muted);
       cursor: pointer;

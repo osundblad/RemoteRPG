@@ -124,14 +124,14 @@ describe('CampaignApiService', () => {
     api.importObjects('s1', 'm1', file, 70.4, 139.6).subscribe();
     api.importObjects('s1', 'm1', file, 0, 0, true).subscribe();
 
-    const [centred, corner] = http.match(
+    const [centerd, corner] = http.match(
       (r) => r.url === '/api/sessions/s1/maps/m1/objects/import',
     );
-    expect([centred.request.params.get('x'), centred.request.params.get('y')]).toEqual([
+    expect([centerd.request.params.get('x'), centerd.request.params.get('y')]).toEqual([
       '70',
       '140',
     ]);
-    expect(centred.request.params.has('fromCorner')).toBe(false);
+    expect(centerd.request.params.has('fromCorner')).toBe(false);
     expect(corner.request.params.get('fromCorner')).toBe('true');
     expect((corner.request.body as FormData).get('file')).toBe(file);
   });

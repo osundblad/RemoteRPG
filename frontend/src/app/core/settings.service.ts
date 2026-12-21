@@ -43,7 +43,7 @@ export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
   { id: 'ruler', label: 'Ruler / hold to measure in any tool', audience: 'all' },
   { id: 'draw', label: 'Draw tools (the one used last)', audience: 'all' },
   { id: 'fit', label: 'Fit to view', audience: 'all' },
-  { id: 'center', label: 'Centre on the selected PC/NPC or object', audience: 'all' },
+  { id: 'center', label: 'Center on the selected PC/NPC or object', audience: 'all' },
   { id: 'gmView', label: 'Show GM view', audience: 'player' },
   { id: 'walls', label: 'Wall tools (the one used last)', audience: 'gm' },
   { id: 'floors', label: 'Floor tools (the one used last)', audience: 'gm' },
@@ -107,15 +107,15 @@ const DEFAULT_SHORTCUTS: Record<ActionId, string> = {
 };
 
 export const DEFAULT_PALETTE = ['#000000', '#ffffff', '#ff0000', '#008000', '#0000ff'];
-/** Black, stone grey, farmhouse ochre, earth brown and iron. */
+/** Black, stone gray, farmhouse ocher, earth brown and iron. */
 export const DEFAULT_WALL_PALETTE = ['#000000', '#8b8680', '#c19a49', '#6b4f2a', '#4a4f55'];
-/** The dark grey new maps start with, black, grass, sand and deep water. */
+/** The dark gray new maps start with, black, grass, sand and deep water. */
 export const DEFAULT_BACKGROUND_PALETTE = ['#2b2d36', '#000000', '#3a5f0b', '#7a6a4f', '#1f3b57'];
-/** The white new maps start with, black, grey, yellow and cyan. */
+/** The white new maps start with, black, gray, yellow and cyan. */
 export const DEFAULT_GRID_PALETTE = ['#ffffff', '#000000', '#808080', '#facc15', '#22d3ee'];
 /** Blue, red, green, yellow and purple; new tokens start with the first. */
 export const DEFAULT_TOKEN_PALETTE = ['#3b82f6', '#ef4444', '#22c55e', '#eab308', '#a855f7'];
-/** Grey, wood, light stone, iron and ochre; new objects start with the first. */
+/** Gray, wood, light stone, iron and ocher; new objects start with the first. */
 export const DEFAULT_OBJECT_PALETTE = ['#808080', '#8b5a2b', '#a8a29e', '#4a4f55', '#c19a49'];
 /**
  * The colors marking what the erasers would take: {@code whole} for drawings and walls, and with the wall part eraser

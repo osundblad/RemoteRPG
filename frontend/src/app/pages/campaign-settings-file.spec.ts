@@ -536,7 +536,7 @@ describe('CampaignSettingsFile', () => {
     });
   });
 
-  it('changes nothing when cancelled, or when the file is not a settings file', async () => {
+  it('changes nothing when canceled, or when the file is not a settings file', async () => {
     const { upload, button, settle } = create();
     await upload('states:\n');
     button('Cancel').click();

@@ -869,7 +869,7 @@ export class BackgroundGeneratorPage {
     this.setFeature(feature.id, { curve: { ...feature.curve, closed } });
   }
 
-  /** The feature's width at one of its points: of its own, eased to and from its neighbours'. */
+  /** The feature's width at one of its points: of its own, eased to and from its neighbors'. */
   protected setPointWidthAt(feature: Feature, index: number, width: number): void {
     if (Number.isFinite(width) && width > 0) {
       this.change(

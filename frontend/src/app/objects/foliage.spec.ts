@@ -52,7 +52,7 @@ describe('foliage', () => {
   );
 
   it.each(KINDS)(
-    "%s gives each clump a pick of the colors, blending into its neighbour's near the border",
+    "%s gives each clump a pick of the colors, blending into its neighbor's near the border",
     (kind) => {
       const samples = Array.from({ length: 80 }, (_, i) =>
         sampleFoliage(kind, C - R * 0.7 + (R * 1.4 * i) / 79, C + 3, C, R, 3, CLUMPS),

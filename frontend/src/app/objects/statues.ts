@@ -16,7 +16,7 @@ import {
 import { mottle } from './realism';
 import { Point } from './shapes';
 import { statuePartImage, loadStatueParts } from './statue-part-library';
-import { FIGURE_CENTRE, FIGURE_UNITS, statuePart } from './statue-parts';
+import { FIGURE_CENTER, FIGURE_UNITS, statuePart } from './statue-parts';
 import { apply, composeStatue, Matrix, multiply, Placed } from './statue-templates';
 
 /**
@@ -195,7 +195,7 @@ export const STATUES: ObjectGenerator = {
   },
 };
 
-/** A plinth filling the picture: a slab with a bevelled top and, if chosen, a plaque at the front. */
+/** A plinth filling the picture: a slab with a beveled top and, if chosen, a plaque at the front. */
 function drawPlinth(
   ctx: CanvasRenderingContext2D,
   size: number,
@@ -356,14 +356,14 @@ export function cracks(
   }
 }
 
-/** What {@link drawStatue} draws, and where: a figure {@code u} across, centred on (x, y), facing down. */
+/** What {@link drawStatue} draws, and where: a figure {@code u} across, centered on (x, y), facing down. */
 export interface StatueDrawing {
   x: number;
   y: number;
   u: number;
   /** The kind of statue: one of {@link FIGURES}. */
   figure: string;
-  /** The material's color, which the grey parts take. */
+  /** The material's color, which the gray parts take. */
   color: string;
   /** Moss, verdigris or tarnish, for a weathered or broken statue. */
   weathered: string;
@@ -371,7 +371,7 @@ export interface StatueDrawing {
   seed: number;
   /** A warrior's weapon: one of {@link WEAPONS}, "any" (the default) for one at random. */
   weapon?: string;
-  /** How far from the centre broken pieces may lie, in pixels; half the figure's width and a little more by default. */
+  /** How far from the center broken pieces may lie, in pixels; half the figure's width and a little more by default. */
   reach?: number;
 }
 
@@ -472,7 +472,7 @@ function weathering(
 }
 
 /**
- * A statue put together from parts (see statue-templates.ts), facing down: the parts are drawn in grey, then the whole
+ * A statue put together from parts (see statue-templates.ts), facing down: the parts are drawn in gray, then the whole
  * statue is tinted to its material and, when weathered or broken, mottled with moss, verdigris or tarnish. A broken one
  * also has cracks, and the pieces broken off it are drawn after the rest. Without an offscreen canvas (tests) the parts are drawn untinted, straight onto the picture.
  */
@@ -493,23 +493,23 @@ export function drawStatue(ctx: CanvasRenderingContext2D, s: StatueDrawing): voi
     0,
     0,
     scale,
-    s.x - FIGURE_CENTRE.x * scale,
-    s.y - FIGURE_CENTRE.y * scale,
+    s.x - FIGURE_CENTER.x * scale,
+    s.y - FIGURE_CENTER.y * scale,
   ];
-  const grey = scratchCanvas(width, height);
+  const gray = scratchCanvas(width, height);
   const tinted = scratchCanvas(width, height);
-  if (!grey || !tinted) {
+  if (!gray || !tinted) {
     drawParts(ctx, placed, toPicture);
   } else {
-    drawParts(grey, placed, toPicture);
-    // The material: multiplied over the greys, kept to the statue's shape. The parts' middle greys are about 0.8, so
+    drawParts(gray, placed, toPicture);
+    // The material: multiplied over the grays, kept to the statue's shape. The parts' middle grays are about 0.8, so
     // the color is lightened to match: they come out as the material itself, black stays ink.
-    tinted.drawImage(grey.canvas, 0, 0);
+    tinted.drawImage(gray.canvas, 0, 0);
     tinted.globalCompositeOperation = 'multiply';
     tinted.fillStyle = shade(s.color, 0.25);
     tinted.fillRect(0, 0, width, height);
     tinted.globalCompositeOperation = 'destination-in';
-    tinted.drawImage(grey.canvas, 0, 0);
+    tinted.drawImage(gray.canvas, 0, 0);
     if (s.condition !== 'kept') {
       const moss = weathering(
         width,
@@ -527,7 +527,7 @@ export function drawStatue(ctx: CanvasRenderingContext2D, s: StatueDrawing): voi
         tinted.drawImage(layer.canvas, 0, 0);
       }
     }
-    // The statue's shadow on the ground, falling to the bottom right, a cool grey whatever its material.
+    // The statue's shadow on the ground, falling to the bottom right, a cool gray whatever its material.
     ctx.save();
     ctx.shadowColor = 'rgba(25, 34, 48, 0.5)';
     ctx.shadowBlur = s.u * 0.045;

@@ -32,11 +32,11 @@ function turning(viewer: Partial<Viewer> = {}) {
 describe('Turning', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('turns a token as far as the pointer goes round its centre, sending at most every 40 ms and where it ends', () => {
+  it('turns a token as far as the pointer goes round its center, sending at most every 40 ms and where it ends', () => {
     const { turn, callbacks, tokens } = turning();
     vi.spyOn(performance, 'now').mockReturnValue(1000);
 
-    turn.start(turn.turnable('orc')!, new Point(200, 150)); // grabbed above its centre
+    turn.start(turn.turnable('orc')!, new Point(200, 150)); // grabbed above its center
     expect(turn.id).toBe('orc');
     turn.turnTo(new Point(250, 200), false); // to its right: a quarter turn clockwise
     turn.turnTo(new Point(200, 250), false); // below it: too soon to send

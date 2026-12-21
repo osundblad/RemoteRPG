@@ -79,8 +79,8 @@ interface Sphere {
   positions: Vec3[];
   cells: [number, number, number][];
   normals: Vec3[];
-  /** Each position's neighbours along the faces. */
-  neighbours: number[][];
+  /** Each position's neighbors along the faces. */
+  neighbors: number[][];
 }
 
 /** A UV sphere of radius 1: quads between the poles' fans, as gl-rock's sphere.js makes it. */
@@ -122,13 +122,13 @@ function makeSphere(): Sphere {
     cells.push([(i + 1) % SLICES, i, top]);
     cells.push([bottom, bottom - 1 - SLICES + i, bottom - 1 - SLICES + ((i + 1) % SLICES)]);
   }
-  const neighbours = positions.map(() => new Set<number>());
+  const neighbors = positions.map(() => new Set<number>());
   for (const cell of cells) {
     for (let k = 0; k < 3; k++) {
-      neighbours[cell[k]].add(cell[(k + 2) % 3]).add(cell[(k + 1) % 3]);
+      neighbors[cell[k]].add(cell[(k + 2) % 3]).add(cell[(k + 1) % 3]);
     }
   }
-  return { positions, cells, normals, neighbours: neighbours.map((s) => [...s]) };
+  return { positions, cells, normals, neighbors: neighbors.map((s) => [...s]) };
 }
 
 let sphere: Sphere | null = null;
@@ -144,25 +144,25 @@ function project(n: Vec3, r0: Vec3, p: Vec3): Vec3 {
 }
 
 /**
- * Scrapes the rock at the position {@code at}: from there out, over its neighbours, every position is projected onto
- * the plane {@code strength} inside it, as long as it lands within the scrape's reach of the plane's centre. (As in
+ * Scrapes the rock at the position {@code at}: from there out, over its neighbors, every position is projected onto
+ * the plane {@code strength} inside it, as long as it lands within the scrape's reach of the plane's center. (As in
  * gl-rock, the squared distance is compared with the radius.)
  */
 function scrape(
   at: number,
   positions: Vec3[],
   normals: Vec3[],
-  neighbours: number[][],
+  neighbors: number[][],
   strength: number,
   radius: number,
 ): void {
   const done = new Array<boolean>(positions.length).fill(false);
   const n = normals[at];
-  const centre = positions[at];
+  const center = positions[at];
   const r0: Vec3 = [
-    centre[0] - n[0] * strength,
-    centre[1] - n[1] * strength,
-    centre[2] - n[2] * strength,
+    center[0] - n[0] * strength,
+    center[1] - n[1] * strength,
+    center[2] - n[2] * strength,
   ];
   const stack = [at];
   while (stack.length > 0) {
@@ -177,7 +177,7 @@ function scrape(
     }
     positions[i] = projected;
     normals[i] = n;
-    stack.push(...neighbours[i]);
+    stack.push(...neighbors[i]);
   }
 }
 
@@ -226,7 +226,7 @@ export function makeRock(shape: RockShape, seed: number): RockMesh {
     }
   }
   for (const spot of spots) {
-    scrape(spot, positions, normals, sphere.neighbours, shape.scrapeStrength, shape.scrapeRadius);
+    scrape(spot, positions, normals, sphere.neighbors, shape.scrapeStrength, shape.scrapeRadius);
   }
 
   // Distorted a little by noise, out from the middle or in towards it, then stretched.

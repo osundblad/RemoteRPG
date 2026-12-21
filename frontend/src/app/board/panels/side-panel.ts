@@ -200,7 +200,7 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
                         [players]="players()"
                         [importable]="importable()"
                         [start]="newTokenStart()"
-                        (cancelled)="newTokenStart.set(null)"
+                        (canceled)="newTokenStart.set(null)"
                       />
                     }
                   </div>

@@ -68,7 +68,7 @@ describe('downloads', () => {
       expect(links).toEqual([]);
     });
 
-    it('saves nothing when the dialog is cancelled', async () => {
+    it('saves nothing when the dialog is canceled', async () => {
       const { links } = catchDownloads();
       const { written } = fakeSavePicker('cancel');
 

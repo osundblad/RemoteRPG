@@ -320,7 +320,7 @@ describe('CombatTracker', () => {
     expect(commands.actNow).toHaveBeenCalledWith('a', true);
   });
 
-  it('selects the first token of an entry, and centres on it on a double click', () => {
+  it('selects the first token of an entry, and centers on it on a double click', () => {
     const { root } = setup(running, { isGm: true });
     const pick = root.querySelectorAll('.entries .pick')[1] as HTMLButtonElement;
     pick.click();

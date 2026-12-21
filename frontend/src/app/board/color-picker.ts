@@ -598,7 +598,7 @@ export class ColorPicker {
         this.pick(withAlpha(picked.slice(0, 7), this.opacity()));
       }
     } catch {
-      // Cancelled with Escape: keep the color.
+      // Canceled with Escape: keep the color.
     }
   }
 

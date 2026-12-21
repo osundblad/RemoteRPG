@@ -7,7 +7,7 @@ import { Icon } from '../../ui/icon';
 import { ConfirmDialog } from '../confirm-dialog';
 
 /**
- * Who is in the game. Everyone sees a connection dot for every other participant (green while connected, grey once
+ * Who is in the game. Everyone sees a connection dot for every other participant (green while connected, gray once
  * disconnected), a moon by those who said they are away, each raised hand with its place in line, and a button that
  * copies their own personal rejoin link and one that says they are away (or back). A click on a hand lowers it: the
  * viewer's own, or (GM) anybody's; the GM can also lower them all.
@@ -216,7 +216,7 @@ import { ConfirmDialog } from '../confirm-dialog';
       "
       confirmLabel="Give it away"
       (confirmed)="confirmHandOver()"
-      (cancelled)="handOver.set(null)"
+      (canceled)="handOver.set(null)"
     />
   `,
   styles: `
@@ -240,7 +240,7 @@ import { ConfirmDialog } from '../confirm-dialog';
     .rejoin {
       grid-column: 2;
     }
-    /* Green while connected, grey once disconnected; a faint ring of the same color around it. */
+    /* Green while connected, gray once disconnected; a faint ring of the same color around it. */
     .dot {
       grid-column: 3;
       justify-self: center;

@@ -116,7 +116,7 @@ describe('the changes made to a design', () => {
     }
   });
 
-  it('puts a point into a smooth curve where it ran, its width eased between its neighbours', () => {
+  it('puts a point into a smooth curve where it ran, its width eased between its neighbors', () => {
     const r = setPointWidth(setPointWidth(road('a', 0, 0, 10, 0), 0, 2), 1, 4);
     const more = insertPoint(r, 0, 0.5);
     expect(more.curve.points[1]).toEqual({ x: 5, y: 0, width: 3 });

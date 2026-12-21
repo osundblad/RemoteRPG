@@ -397,7 +397,7 @@ export function carpetPixels(c: Carpet, w: number, h: number): Uint8ClampedArray
       const x = (i + 0.5) / k;
       const y = (j + 0.5) / k;
       // Antialiased by a pixel of the picture; a cloth turned back is cut at its fold, its flap lying over it.
-      // A thick pile's edge frays into fibres: softer, and uneven from pixel to pixel.
+      // A thick pile's edge frays into fibers: softer, and uneven from pixel to pixel.
       const fuzz =
         pile > 0
           ? pile *
@@ -421,7 +421,7 @@ export function carpetPixels(c: Carpet, w: number, h: number): Uint8ClampedArray
       ny /= len;
       nz /= len;
       const lit = (nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]) / flat;
-      // A pile's fibres catch the light on its slopes.
+      // A pile's fibers catch the light on its slopes.
       const velvet = pile > 0 ? pile * 0.12 * (1 - nz) : 0;
       // Darker in a deep fold's hollow.
       const hollow = hollows ? 1 - (heap ? 0.2 : 0.35) * clamp01(hollows[at] / hollowDepth) : 1;

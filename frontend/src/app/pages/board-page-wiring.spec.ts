@@ -277,7 +277,7 @@ function told(): string[] {
     .map((n) => `${n.kind}: ${n.text}`);
 }
 
-/** Presses the button of the notice that has one labelled so. */
+/** Presses the button of the notice that has one labeled so. */
 function pressInNotice(label: string): void {
   const notices = TestBed.inject(NoticeService);
   notices.act(notices.notices().find((n) => n.action?.label === label)!.id);
@@ -322,7 +322,7 @@ describe('BoardPage wiring', () => {
     expect(told()).toContain('success: Saved Orc to the campaign (Campaign › Creatures).');
   });
 
-  it("centres the board's view on a PC/NPC from the side panel's list", async () => {
+  it("centers the board's view on a PC/NPC from the side panel's list", async () => {
     const { button, canvas } = await setup();
 
     button('Select Pip').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
@@ -609,7 +609,7 @@ describe('BoardPage wiring', () => {
     );
   });
 
-  it('removes a player once the GM confirms it, and not when cancelled', async () => {
+  it('removes a player once the GM confirms it, and not when canceled', async () => {
     const { fixture, button, socket, confirm, dialogs } = await setup();
     button('People').click();
     fixture.detectChanges();

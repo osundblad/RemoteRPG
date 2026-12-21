@@ -74,7 +74,7 @@ class WeightTableTests {
     void aSubTableGoesBeforeATableOfTheSameName() {
         WeightTable swordColor = WeightTable.from("color", Set.of(
                 WeightRows.from(1, new EvaluatableString("black steel $[decoration]")),
-                WeightRows.from(1, new EvaluatableString("grey steel $[decoration]"))));
+                WeightRows.from(1, new EvaluatableString("gray steel $[decoration]"))));
         WeightTable color = WeightTable.from("color", Set.of(
                 WeightRows.from(1, new EvaluatableString("red")),
                 WeightRows.from(1, new EvaluatableString("blue"))));

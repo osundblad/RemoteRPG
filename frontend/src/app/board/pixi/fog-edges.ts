@@ -19,9 +19,9 @@ export function blocksView(wall: Wall): boolean {
 
 /**
  * The fog as a picture of several pixels per cell, each fog cell's shade ({@code alphas}, one per cell) blended into its
- * neighbours' to make a soft edge, as stretching a picture of a pixel per cell does, but never across a wall: a pixel only
- * takes from cells whose centres it can see. So the edge of what is explored stops at the walls rather than spilling half a
- * cell or more over them. Pixels that see no centre near them, as within a wall, take the nearest they see. Returns the
+ * neighbors' to make a soft edge, as stretching a picture of a pixel per cell does, but never across a wall: a pixel only
+ * takes from cells whose centers it can see. So the edge of what is explored stops at the walls rather than spilling half a
+ * cell or more over them. Pixels that see no center near them, as within a wall, take the nearest they see. Returns the
  * RGBA bytes, row by row, and how many pixels a cell is.
  */
 export function fogPicture(
@@ -50,7 +50,7 @@ export function fogPicture(
 
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
-      // A cell whose neighbours all have its shade is that shade all over, walls or none.
+      // A cell whose neighbors all have its shade is that shade all over, walls or none.
       let uniform = true;
       const own = alphaAt(col, row);
       for (let dr = -1; dr <= 1 && uniform; dr++) {
@@ -65,7 +65,7 @@ export function fogPicture(
           const py = row * perCell + sy;
           let alpha = own;
           if (!uniform) {
-            // Where the pixel is, in cells from the centre of the first cell.
+            // Where the pixel is, in cells from the center of the first cell.
             const fx = (px + 0.5) / perCell - 0.5;
             const fy = (py + 0.5) / perCell - 0.5;
             alpha = lines?.length ? seenBlend(fog, fx, fy, lines, alphaAt) : blend(fx, fy, alphaAt);
@@ -78,7 +78,7 @@ export function fogPicture(
   return { data, width, height, perCell };
 }
 
-/** The shades of the four cells around a point (in cells from the first centre), weighed by nearness. */
+/** The shades of the four cells around a point (in cells from the first center), weighed by nearness. */
 function blend(fx: number, fy: number, alphaAt: (col: number, row: number) => number): number {
   const c = Math.floor(fx);
   const r = Math.floor(fy);
@@ -92,7 +92,7 @@ function blend(fx: number, fy: number, alphaAt: (col: number, row: number) => nu
   );
 }
 
-/** As {@link blend}, of the cells whose centres the point sees past the walls; else the nearest it sees. */
+/** As {@link blend}, of the cells whose centers the point sees past the walls; else the nearest it sees. */
 function seenBlend(
   fog: Fog,
   fx: number,
@@ -143,7 +143,7 @@ function seenBlend(
 }
 
 /**
- * Whether the line from (x, y) to a centre (cx, cy) crosses the wall or touches it: a centre on the wall, as under a wall on
+ * Whether the line from (x, y) to a center (cx, cy) crosses the wall or touches it: a center on the wall, as under a wall on
  * a half square, is behind it from both sides.
  */
 function crosses(x: number, y: number, cx: number, cy: number, l: Line): boolean {

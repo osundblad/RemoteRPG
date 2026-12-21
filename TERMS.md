@@ -7,7 +7,7 @@ sheets, dice, fog of war, random tables and the generators. It is run by Olle Su
 a hobby, not as a business. There are no ads and nothing to pay.
 
 By signing in, joining a game or otherwise using the service you accept these terms. If you do not, please do not use
-it. They are written to be read: where something is unclear, it should be read in your favour.
+it. They are written to be read: where something is unclear, it should be read in your favor.
 
 RemoteRPG is open source. Anyone may run a server of their own; these terms are only for the one at eris.se.
 
@@ -57,7 +57,7 @@ RemoteRPG is open source. Anyone may run a server of their own; these terms are 
 
 ## 4. RemoteRPG and the games it supports
 
-- **The service.** RemoteRPG's code is open source; its own and its libraries' licences say what you may do with
+- **The service.** RemoteRPG's code is open source; its own and its libraries' licenses say what you may do with
   them (see [About](#/about)). These terms do not give you any other rights to the service, its name or its logo.
 - **Game systems.** RemoteRPG is a fan-made tool. It is not affiliated with, endorsed or sponsored by any game
   publisher, among them Free League Publishing (Drakar och Demoner), Wizards of the Coast (Dungeons & Dragons) and

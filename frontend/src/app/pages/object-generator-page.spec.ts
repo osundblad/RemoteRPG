@@ -352,7 +352,7 @@ describe('ObjectGeneratorPage', () => {
   });
 
   describe('the About dialog', () => {
-    it('credits the projects the objects are ported from, with their licences and repositories', () => {
+    it('credits the projects the objects are ported from, with their licenses and repositories', () => {
       const { el, click, fixture } = render();
       expect(el.querySelector('[role=dialog]')).toBeNull();
       click('About');
@@ -368,9 +368,9 @@ describe('ObjectGeneratorPage', () => {
       ]);
       expect(sources.every((a) => a.target === '_blank' && a.rel === 'noopener')).toBe(true);
       expect(dialog.textContent).toContain('MIT, © 2024 Daniel Greenheck');
-      // A table: each row its name, its use, and its repository over its licence.
+      // A table: each row its name, its use, and its repository over its license.
       const headings = [...dialog.querySelectorAll('thead th')].map((th) => th.textContent?.trim());
-      expect(headings).toEqual(['Project', 'Used for', 'Source and licence']);
+      expect(headings).toEqual(['Project', 'Used for', 'Source and license']);
       const cells = [...dialog.querySelector('tbody tr')!.children];
       expect(cells.map((c) => c.tagName)).toEqual(['TH', 'TD', 'TD']);
       expect(cells[1].textContent).toContain('How the trees grow');

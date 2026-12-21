@@ -9,8 +9,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TokenSnapTests {
 
     /**
-     * Squares are 70 pixels, starting at 0: half squares every 35, square centres at 35 + 70n, grid corners at 70n. On
-     * the grid a token an even number of squares across has its centre on a corner, so that it covers whole squares.
+     * Squares are 70 pixels, starting at 0: half squares every 35, square centers at 35 + 70n, grid corners at 70n. On
+     * the grid a token an even number of squares across has its center on a corner, so that it covers whole squares.
      */
     @ParameterizedTest
     @CsvSource({
@@ -42,7 +42,7 @@ class TokenSnapTests {
     @ParameterizedTest
     @EnumSource(value = GridShape.class, names = {"HEX_FLAT", "HEX_POINTY"})
     void onHexesATokenLandsInTheMiddleOfAHex_orWhereThreeMeet_andHalfActsAsGrid(GridShape shape) {
-        BoardPoint middle = Hexes.centre(shape, Hexes.at(shape, 150, 160));
+        BoardPoint middle = Hexes.center(shape, Hexes.at(shape, 150, 160));
         BoardPoint corner = Hexes.nearestCorner(shape, 150, 160);
 
         assertThat(TokenSnap.FREE.snap(shape, 150, 160, 1)).isEqualTo(new BoardPoint(150, 160));

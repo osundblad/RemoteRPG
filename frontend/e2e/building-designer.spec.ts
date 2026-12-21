@@ -54,7 +54,7 @@ test('a building designed with two rooms comes out with its inner wall and door 
 
   const walls: { x1: number; y1: number; x2: number; y2: number; kind: string }[] =
     json.objects[0].walls;
-  // The inner wall runs down the middle (x = 0 from the centre), its door in it.
+  // The inner wall runs down the middle (x = 0 from the center), its door in it.
   const inner = walls.filter((w) => w.x1 === 0 && w.x2 === 0);
   expect(inner.map((w) => w.kind)).toContain('DOOR');
   expect(inner.filter((w) => w.kind === 'WALL').length).toBeGreaterThan(0);

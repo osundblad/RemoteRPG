@@ -52,7 +52,7 @@ Call of Cthulhu, every Drakar och Demoner edition (rule texts from 1982, 1984, E
 | D&D 3.5 / 4e | each | d20 + mods | once | high | higher mod, then roll-off | Delay (new place for good), Ready; surprise round |
 | Pathfinder 2e | each | Perception, or a skill that fits | once | high | foes beat PCs | Delay (rejoin after any turn, place kept) |
 | RuneQuest Glorantha | each action | strike rank = DEX SR + SIZ SR + weapon SR (+5 to ready, +1 per 3 m) | every round, from what each one declared | **low** first, 1–12 | higher DEX, then simultaneous | several actions at later SRs; over 12 goes on into the next round |
-| Mythras | each | d10 + (DEX+INT)/2 − armour | once | high | simultaneous | action points spent in cycles |
+| Mythras | each | d10 + (DEX+INT)/2 − armor | once | high | simultaneous | action points spent in cycles |
 | BRP / CoC 7e | each | DEX (readied firearm: DEX + 50) | fixed | high | BRP: missiles, then weapon length, then skill | — |
 | DoD 1982 | each | SKI, static | — | high; intent declared lowest first | — | missiles before melee |
 | DoD 1984 / Expert | side, then each | T10 per side picks who declares and moves first; strikes by SMI | every round | high | simultaneous | Expert: extra attacks last in the round |
@@ -411,7 +411,7 @@ All filtering is done on the server, in `PlayerFilter`, as for everything else. 
   - It reuses `TurnTracker`'s countdown of states and its "may act" check, moved to where both can call them.
   - Rolling uses the sheet's variables (`DerivedValues.variables`, plus numeric derived values) and a shared time
     limit for all the sheets a command works out, as `SheetCampaign.derivedBudget` does.
-  - Rolls go to the dice log through a new `DiceRolls` method for rolls the server makes, labelled "Initiative".
+  - Rolls go to the dice log through a new `DiceRolls` method for rolls the server makes, labeled "Initiative".
 - **Commands.** STOMP commands under `/session/{id}/map/{mapId}/combat/...`, in `BoardMessageController`.
   - Each command is checked on the server: the GM may do anything; a player only acts on entries whose tokens they
     all control, and swaps only as the rules allow.
@@ -564,7 +564,7 @@ out and adjusted by hand.
 
 **Tests:**
 
-- Unit tests for ordering and ties: parameterised over the presets, with every last-tie rule, and ties that stay put
+- Unit tests for ordering and ties: parameterized over the presets, with every last-tie rule, and ties that stay put
   across reloads.
 - Formula rolls with recorded dice.
 - Spring tests through the service:

@@ -33,7 +33,7 @@ export interface TableClash {
   selector: 'app-hit-table-clash-dialog',
   imports: [Modal, ModalActions],
   template: `
-    <app-modal [heading]="'Replace ' + name() + ' in the campaign?'" (cancelled)="cancelled.emit()">
+    <app-modal [heading]="'Replace ' + name() + ' in the campaign?'" (canceled)="canceled.emit()">
       @if (losing()) {
         <p class="message">
           Replacing it with {{ clash().project }}'s table loses, once saved, the HP and damage at
@@ -68,7 +68,7 @@ export interface TableClash {
         }
       }
       <app-modal-actions>
-        <button type="button" (click)="cancelled.emit()">Cancel</button>
+        <button type="button" (click)="canceled.emit()">Cancel</button>
         @if (naming()) {
           <button type="button" class="primary" [disabled]="!newName().trim()" (click)="copyAs()">
             Copy
@@ -123,7 +123,7 @@ export class HitTableClashDialog {
   readonly replaced = output<void>();
   /** Copy as…: the project's table under this name, after the campaign's others. */
   readonly copied = output<string>();
-  readonly cancelled = output<void>();
+  readonly canceled = output<void>();
 
   protected readonly maxName = MAX_HIT_LOCATION_NAME;
   protected readonly name = computed(() => this.clash().existing.name.trim());

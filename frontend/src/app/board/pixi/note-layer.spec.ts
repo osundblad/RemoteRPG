@@ -52,7 +52,7 @@ describe('NoteLayer', () => {
     const booklet = booklets(notes)[0];
 
     vi.spyOn(performance, 'now').mockReturnValue(1000);
-    notes.startDrag('clue', booklet, press(150, 80)); // 10 right of and below its centre
+    notes.startDrag('clue', booklet, press(150, 80)); // 10 right of and below its center
     notes.dragTo(press(250, 180));
     notes.dragTo(press(260, 180)); // too soon to send
     notes.endDrag();

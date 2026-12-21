@@ -210,10 +210,10 @@ class PastSessionsTests {
             Instant start = now.minus(Duration.ofDays(7)).truncatedTo(ChronoUnit.HOURS);
             planned.saveAndFlush(new PlannedSession(sessionId, start, 180, "Europe/Stockholm", "The crypt",
                     start.minus(Duration.ofDays(3))));
-            PlannedSession cancelled = new PlannedSession(sessionId, start.minus(Duration.ofDays(7)), 180,
+            PlannedSession canceled = new PlannedSession(sessionId, start.minus(Duration.ofDays(7)), 180,
                     "Europe/Stockholm", null, start.minus(Duration.ofDays(10)));
-            cancelled.cancel(start.minus(Duration.ofDays(9)));
-            planned.saveAndFlush(cancelled);
+            canceled.cancel(start.minus(Duration.ofDays(9)));
+            planned.saveAndFlush(canceled);
             planned.saveAndFlush(new PlannedSession(sessionId, now.plus(Duration.ofDays(7)), 180, "Europe/Stockholm",
                     null, now));
 

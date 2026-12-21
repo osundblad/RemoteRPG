@@ -115,6 +115,20 @@ class WallsStopTokensTests {
     }
 
     @Test
+    void tokensGoRoundWallsByDefault_andTheGmSetsThatApartFromWhetherWallsStopThem() {
+        assertThat(mapOf(player).wallsRouteTokens()).isTrue();
+
+        BoardEvent off = maps.setWallsStopTokens(gm, sessionId, mapId, new MapWallsStopCommand(null, false));
+
+        assertThat(off.map().wallsRouteTokens()).isFalse();
+        assertThat(off.map().wallsStopTokens()).isTrue();
+        assertThat(mapOf(player).wallsRouteTokens()).isFalse();
+        maps.setWallsStopTokens(gm, sessionId, mapId, new MapWallsStopCommand(false, null));
+        assertThat(mapOf(gm)).extracting(MapBoardDto::wallsStopTokens, MapBoardDto::wallsRouteTokens)
+                .containsExactly(false, false);
+    }
+
+    @Test
     void aPlayersTokenStopsInTheLastSquareBeforeTheWall() {
         wallAt210(WallKind.WALL);
 
@@ -263,7 +277,7 @@ class WallsStopTokensTests {
     void onAMapWithoutTheOption_theTokenGoesThroughWalls() {
         wallAt210(WallKind.WALL);
 
-        BoardEvent event = maps.setWallsStopTokens(gm, sessionId, mapId, new MapWallsStopCommand(false));
+        BoardEvent event = maps.setWallsStopTokens(gm, sessionId, mapId, new MapWallsStopCommand(false, null));
 
         assertThat(event.map().wallsStopTokens()).isFalse();
         assertThat(mapOf(player).wallsStopTokens()).isFalse();
@@ -272,12 +286,12 @@ class WallsStopTokensTests {
 
     @Test
     void onlyTheGmSetsWhetherWallsStopTokens_andSaysWhich() {
-        refused(() -> maps.setWallsStopTokens(player, sessionId, mapId, new MapWallsStopCommand(false)),
+        refused(() -> maps.setWallsStopTokens(player, sessionId, mapId, new MapWallsStopCommand(false, null)),
                 HttpStatus.FORBIDDEN, "game master");
-        refused(() -> maps.setWallsStopTokens(gm, sessionId, mapId, new MapWallsStopCommand(null)),
-                HttpStatus.BAD_REQUEST, "Whether walls stop tokens is required");
+        refused(() -> maps.setWallsStopTokens(gm, sessionId, mapId, new MapWallsStopCommand(null, null)),
+                HttpStatus.BAD_REQUEST, "Whether walls stop tokens, or whether tokens go round them, is required");
         refused(() -> maps.setWallsStopTokens(gm, sessionId, mapId, null), HttpStatus.BAD_REQUEST,
-                "Whether walls stop tokens is required");
+                "Whether walls stop tokens, or whether tokens go round them, is required");
         assertThat(mapOf(gm).wallsStopTokens()).isTrue();
     }
 
@@ -301,6 +315,21 @@ class WallsStopTokensTests {
             assertThat(move(player, 385, 105, true, new BoardPoint(105, 385), new BoardPoint(385, 385)).token())
                     .extracting(TokenDto::x, TokenDto::y).containsExactly(385.0, 105.0);
             assertThat(dropped(player, 105, 105)).extracting(TokenDto::x).isEqualTo(245.0);
+        }
+
+        @Test
+        void aWayRoundAKnownWallStopsBeforeOneThePlayerHasNotSeen() {
+            // The player goes round the short wall below, as their client works the way out from the walls they know;
+            // a wall on that way is one they have not seen.
+            tokenCommands.setVision(gm, sessionId, mapId, Dtos.setVision(pc, 1));
+            maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, false));
+            shortWall();
+            UUID unseen = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(0, 350, 700, 350, WallKind.WALL))
+                    .getFirst().wall().id();
+            assertThat(mapOf(player).walls()).noneMatch(w -> w.id().equals(unseen));
+
+            assertThat(move(player, 385, 105, true, new BoardPoint(105, 385), new BoardPoint(385, 385)).token())
+                    .extracting(TokenDto::x, TokenDto::y).containsExactly(105.0, 315.0);
         }
 
         @Test

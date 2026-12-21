@@ -55,7 +55,7 @@ describe('BackgroundRendering', () => {
     expect(last).toEqual(expected());
   });
 
-  it('stops when cancelled, and says so', async () => {
+  it('stops when canceled, and says so', async () => {
     vi.stubGlobal('Worker', undefined);
     let calls = 0;
     const whole = await new BackgroundRendering().region(

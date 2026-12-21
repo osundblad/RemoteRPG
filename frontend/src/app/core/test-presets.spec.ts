@@ -3,7 +3,7 @@ import { DEFAULT_TESTS } from './models';
 import { sameTestRules, TEST_PRESETS, testPresetOf } from './test-presets';
 
 describe('test presets', () => {
-  it.each(TEST_PRESETS.map((p) => [p.name, p] as const))('recognises %s', (_name, preset) => {
+  it.each(TEST_PRESETS.map((p) => [p.name, p] as const))('recognizes %s', (_name, preset) => {
     expect(testPresetOf(structuredClone(preset.rules))).toBe(preset);
   });
 
@@ -14,7 +14,7 @@ describe('test presets', () => {
     );
   });
 
-  it('recognises the defaults, and rules changed in any way as none of them', () => {
+  it('recognizes the defaults, and rules changed in any way as none of them', () => {
     expect(testPresetOf(DEFAULT_TESTS)?.id).toBe('d100');
     const dod = TEST_PRESETS.find((p) => p.id === 'dod1987')!.rules;
 

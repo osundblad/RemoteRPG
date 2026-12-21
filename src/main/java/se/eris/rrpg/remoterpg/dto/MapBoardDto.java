@@ -26,6 +26,7 @@ public record MapBoardDto(UUID id, String name, UUID mapImageId, boolean fogEnab
                           boolean dark, String ambientLight, int ambientSight, boolean bakedLighting, boolean hatching,
                           String hatchingColor, SquareScale scale, TokenSnap tokenSnap, int highestAbove,
                           int deepestBelow, GridShape gridShape, boolean wallsStopTokens,
+                          boolean wallsRouteTokens,
                           List<TokenDto> tokens, List<StrokeDto> strokes, List<WallDto> walls,
                           List<NoteDto> notes, List<MapObjectDto> objects, FogDto fog, List<GlowDto> glows,
                           List<FloorDto> floors, CombatDto combat, List<CombatLogLine> combatLog) {

@@ -171,7 +171,7 @@ export function roofHeights(
 }
 
 /**
- * Which way the roof slopes at each pixel: towards the lower of its neighbours above, right, below and left (above
+ * Which way the roof slopes at each pixel: towards the lower of its neighbors above, right, below and left (above
  * and below first, so a hip runs along the diagonal between the two); None outside. Off the picture, {@code beyond}
  * says how high the roof is (0, outside, unless a gable's wing runs on there).
  */

@@ -114,7 +114,7 @@ export const INITIATIVE_PRESETS: readonly InitiativePreset[] = [
     id: 'mythras',
     name: 'Mythras',
     rules: { ...DEFAULT_INITIATIVE, formula: 'd10 + ceil(($DEX + $INT) / 2)', withoutSheet: 'd10' },
-    note: 'Reads DEX and INT; take off the armour penalty by hand, or in a derived value.',
+    note: 'Reads DEX and INT; take off the armor penalty by hand, or in a derived value.',
   },
   {
     id: 'wfrp4e',

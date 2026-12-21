@@ -158,7 +158,7 @@ public class CampaignDiscord {
     }
 
     /**
-     * Posts a message about the campaign's planned sessions which the GM waits for (one planned, moved or cancelled);
+     * Posts a message about the campaign's planned sessions which the GM waits for (one planned, moved or canceled);
      * never fails: the outcome says whether it was posted, and why not.
      */
     public CompletableFuture<DiscordPosts.Outcome> postSchedule(UUID sessionId, String content) {

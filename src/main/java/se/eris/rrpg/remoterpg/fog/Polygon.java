@@ -11,8 +11,8 @@ final class Polygon {
     private Polygon() {
     }
 
-    /** The mean of the corners, {x, y}: the centre of a convex polygon, such as an object's outline. */
-    static double @NonNull [] centre(double[] polygon) {
+    /** The mean of the corners, {x, y}: the center of a convex polygon, such as an object's outline. */
+    static double @NonNull [] center(double[] polygon) {
         int corners = polygon.length / 2;
         double cx = 0;
         double cy = 0;

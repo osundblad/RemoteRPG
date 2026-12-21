@@ -42,7 +42,7 @@ function sameWall(a: WallTime, b: WallTime): boolean {
 /**
  * GM: plans a session, or changes or cancels one, from the board's People box or the game's row on the home page:
  * its date, start and length in the campaign's clock (which the GM may change), and a line for the players. With a
- * Discord channel, a tick posts it there, ticked for a new session, a new time and a cancelling, and not for a new note
+ * Discord channel, a tick posts it there, ticked for a new session, a new time and a canceling, and not for a new note
  * or length alone. A new session is suggested a week (or the last gap) after the last one. Says when a change is near
  * enough that players' Google calendars may not catch up, and what came of posting it.
  */
@@ -54,7 +54,7 @@ function sameWall(a: WallTime, b: WallTime): boolean {
       [heading]="session() ? 'Change the session' : 'Plan the next session'"
       width="30rem"
       [closeOnBackdrop]="false"
-      (cancelled)="closed.emit()"
+      (canceled)="closed.emit()"
     >
       <div class="fields">
         <label>
@@ -269,7 +269,7 @@ export class PlanSessionDialog {
     () =>
       this.session()?.minutes ??
       this.schedule()
-        .sessions.filter((s) => !s.cancelled)
+        .sessions.filter((s) => !s.canceled)
         .at(-1)?.minutes ??
       DEFAULT_MINUTES,
   );
@@ -372,7 +372,7 @@ export class PlanSessionDialog {
     const post = this.schedule().discord === 'CONNECTED' && (this.postChosen() ?? true);
     await this.run(
       this.api.cancel(this.participantId(), session.id, post),
-      'Session cancelled',
+      'Session canceled',
       null,
     );
   }

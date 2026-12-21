@@ -91,7 +91,7 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
     }
 
     /**
-     * Deserialisation entry point: a message that leaves out the door thickness, the token snap, the safety card, the
+     * Deserialization entry point: a message that leaves out the door thickness, the token snap, the safety card, the
      * in-game time, the players' freeze or the tools (an older client) is accepted and falls back to the defaults,
      * instead of being rejected for a missing value; a tool of no known name is left out.
      */

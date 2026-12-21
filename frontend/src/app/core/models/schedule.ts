@@ -11,10 +11,10 @@ export interface PlannedSession {
   /** Its start before it was last moved. */
   movedFrom: string | null;
   /** Kept, marked so, until its start has passed. */
-  cancelled: boolean;
-  /** Grows when its time changes or it is cancelled: a downloaded copy with a smaller one is out of date. */
+  canceled: boolean;
+  /** Grows when its time changes or it is canceled: a downloaded copy with a smaller one is out of date. */
   sequence: number;
-  /** When it was planned, or its time last changed, or it was cancelled. */
+  /** When it was planned, or its time last changed, or it was canceled. */
   changedAt: string;
   /** The names of the players who can't make it. */
   absent: string[];
@@ -45,7 +45,7 @@ export type ScheduleChannel = 'NONE' | 'CONNECTED' | 'STOPPED';
 export interface Schedule {
   /** The campaign's clock: the time zone of its session planned last; null when it has none yet. */
   timeZone: string | null;
-  /** The sessions not over yet (and the cancelled ones not started yet), the earliest first. */
+  /** The sessions not over yet (and the canceled ones not started yet), the earliest first. */
   sessions: PlannedSession[];
   /** The starts of its last sessions, the latest first, from which the next is suggested. */
   previousSlots: string[];

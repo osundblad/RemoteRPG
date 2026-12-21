@@ -46,7 +46,7 @@ final class TestImages {
     static byte[] pngOfSize(int width, int height) {
         ByteBuffer header = ByteBuffer.allocate(17);
         header.put("IHDR".getBytes(StandardCharsets.US_ASCII)).putInt(width).putInt(height)
-                .put((byte) 8).put((byte) 0).put((byte) 0).put((byte) 0).put((byte) 0); // 8-bit grey
+                .put((byte) 8).put((byte) 0).put((byte) 0).put((byte) 0).put((byte) 0); // 8-bit gray
         CRC32 crc = new CRC32();
         crc.update(header.array());
         return ByteBuffer.allocate(8 + 4 + 17 + 4)

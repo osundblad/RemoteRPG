@@ -44,7 +44,7 @@
   history.replaceState(null, '', location.pathname); // the result is not left in the address bar or history
   const nonce = takeNonce();
   if (!match) {
-    location.replace('/'); // cancelled on Telegram's page
+    location.replace('/'); // canceled on Telegram's page
     return;
   }
   if (!nonce) {

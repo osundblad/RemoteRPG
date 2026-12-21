@@ -12,7 +12,7 @@ export abstract class BoardView {
   abstract viewCenter(): { x: number; y: number };
   /** The part of the map in the window, in map coordinates; null before the board is drawn. */
   abstract viewRect(): Rect | null;
-  /** Centres the board's view on a point, keeping the zoom. */
+  /** Centers the board's view on a point, keeping the zoom. */
   abstract centerOn(x: number, y: number): void;
   /** The area covered by everything on the shown map, for Fit to content. */
   abstract contentBounds(): Bounds | null;

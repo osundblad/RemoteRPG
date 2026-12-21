@@ -131,18 +131,18 @@ export function arcBack(
   const chord = right.x - left.x;
   const angle = Math.max(1e-3, bend * (Math.PI / 2));
   const radius = chord / (2 * Math.sin(angle / 2));
-  // The arc's middle lies behind the chord by its sagitta; its centre lies in front, towards the seat.
+  // The arc's middle lies behind the chord by its sagitta; its center lies in front, towards the seat.
   const sagitta = radius * (1 - Math.cos(angle / 2));
-  const centre = { x: (left.x + right.x) / 2, y: left.y - sagitta + radius };
+  const center = { x: (left.x + right.x) / 2, y: left.y - sagitta + radius };
   const point = (t: number) => {
     const a = -Math.PI / 2 + (t - 0.5) * angle;
-    return { x: centre.x + Math.cos(a) * radius, y: centre.y + Math.sin(a) * radius };
+    return { x: center.x + Math.cos(a) * radius, y: center.y + Math.sin(a) * radius };
   };
   const rail = Array.from({ length: 17 }, (_, i) => point(i / 16));
   const spindles = Array.from({ length: count }, (_, i) => {
     const at = point((i + 0.5) / count);
-    const len = Math.hypot(centre.x - at.x, centre.y - at.y) || 1;
-    return { at, inward: { x: (centre.x - at.x) / len, y: (centre.y - at.y) / len } };
+    const len = Math.hypot(center.x - at.x, center.y - at.y) || 1;
+    return { at, inward: { x: (center.x - at.x) / len, y: (center.y - at.y) / len } };
   });
   return { rail, spindles };
 }

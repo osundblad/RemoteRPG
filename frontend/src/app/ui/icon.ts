@@ -56,7 +56,7 @@ export class Icon {
 
   protected readonly def = computed<IconDef>(() => ICONS[this.name()]);
 
-  /** Paths normalised to objects, so a bare string shorthand and the full form render the same way. */
+  /** Paths normalized to objects, so a bare string shorthand and the full form render the same way. */
   protected readonly paths = computed<IconPath[]>(() =>
     (this.def().paths ?? []).map((p) => (typeof p === 'string' ? { d: p } : p)),
   );
