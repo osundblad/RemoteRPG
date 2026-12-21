@@ -24,7 +24,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * deploy.sh and connected.sh, run as on the server but with a stand-in for docker that records what it is asked and
  * answers the app's management endpoint as each test says: a deploy waits while somebody has a board open (asked
  * before the build and again before the restart), goes on with --force or when the server cannot be asked, and
- * docker-compose.yaml puts that endpoint where connected.sh asks it, and only there.
+ * docker-compose.yaml puts that endpoint where connected.sh asks it, and only there. deploy-production.sh, run as on
+ * the owner's machine with a stand-in for ssh, tags what the server deployed from what it knows itself.
  */
 class DeployScriptTests {
 
@@ -46,6 +47,18 @@ class DeployScriptTests {
             exit 0
             """;
 
+    /**
+     * The stand-in for ssh: records its arguments, prints what the test put in ssh-says, runs what it put in
+     * ssh-meanwhile, and exits as ssh-exit says.
+     */
+    private static final String FAKE_SSH = """
+            #!/bin/sh
+            printf '%s\\n' "$*" >> "$FAKE_DIR/ssh.log"
+            if [ -f "$FAKE_DIR/ssh-says" ]; then cat "$FAKE_DIR/ssh-says"; fi
+            if [ -f "$FAKE_DIR/ssh-meanwhile" ]; then sh "$FAKE_DIR/ssh-meanwhile"; fi
+            exit "$(cat "$FAKE_DIR/ssh-exit" 2>/dev/null || echo 0)"
+            """;
+
     @TempDir
     Path dir;
     private Path fake;
@@ -56,11 +69,14 @@ class DeployScriptTests {
         fake = Files.createDirectories(dir.resolve("fake"));
         Path bin = Files.createDirectories(dir.resolve("bin"));
         Files.writeString(bin.resolve("docker"), FAKE_DOCKER);
-        bin.resolve("docker").toFile().setExecutable(true);
+        // The stand-ins must run, or the real docker and ssh would be found next on PATH
+        assertThat(bin.resolve("docker").toFile().setExecutable(true)).isTrue();
+        Files.writeString(bin.resolve("ssh"), FAKE_SSH);
+        assertThat(bin.resolve("ssh").toFile().setExecutable(true)).isTrue();
         // An empty git configuration, so that the tests run the same whatever the computer's own says
         Files.writeString(dir.resolve("gitconfig"), "");
         work = Files.createDirectories(dir.resolve("work"));
-        for (String file : List.of("deploy.sh", "connected.sh", "Caddyfile")) {
+        for (String file : List.of("deploy.sh", "deploy-production.sh", "connected.sh", "Caddyfile")) {
             Files.copy(Path.of(file), work.resolve(file), StandardCopyOption.COPY_ATTRIBUTES);
         }
     }
@@ -180,7 +196,9 @@ class DeployScriptTests {
             assertThat(run.exit()).as(run.err()).isZero();
             assertThat(builtAndStarted()).containsExactly("build", "up -d");
             assertThat(run.out()).contains("Nobody is connected").contains("Deployed ");
-            assertThat(run("git", "ls-remote", "--tags", "origin").out()).contains("refs/tags/deployed-");
+            // The server writes nothing to the repository: deploy-production.sh tags what it deployed
+            assertThat(run("git", "tag", "--list").out()).isEmpty();
+            assertThat(run("git", "ls-remote", "--tags", "origin").out()).isEmpty();
         }
 
         @Test
@@ -226,6 +244,191 @@ class DeployScriptTests {
             assertThat(run.exit()).as(run.err()).isZero();
             assertThat(run.out()).contains("Could not ask the server who is connected");
             assertThat(builtAndStarted()).containsExactly("build", "up -d");
+        }
+    }
+
+    /** deploy-production.sh on the owner's machine: deploys over ssh and tags, from here, what main was on GitHub. */
+    @Nested
+    class DeployProduction {
+
+        @BeforeEach
+        void mainAsPushed() throws Exception {
+            run("git", "init", "-q", "--bare", "-b", "main", dir.resolve("origin.git").toString());
+            git("init", "-q", "-b", "main");
+            git("add", ".");
+            git("commit", "-q", "-m", "What runs");
+            git("remote", "add", "origin", dir.resolve("origin.git").toString());
+            git("push", "-q", "origin", "main");
+        }
+
+        private String main() throws Exception {
+            return run("git", "ls-remote", "origin", "refs/heads/main").out().split("\t")[0];
+        }
+
+        private String tags() throws Exception {
+            return run("git", "ls-remote", "--tags", "origin").out();
+        }
+
+        /** What ssh is asked to run, after the options that keep the session from forwarding anything. */
+        private static final String SSH = "-n -T -a -x -S none -o ClearAllForwardings=yes -o ForwardAgent=no"
+                + " -o Tunnel=no -o PermitLocalCommand=no -o BatchMode=yes -o KbdInteractiveAuthentication=no"
+                + " -o PasswordAuthentication=no -o UpdateHostKeys=no"
+                + " -- myserver cd '/srv/app' && git pull -q --ff-only && ./deploy.sh ";
+
+        private List<String> ssh() throws IOException {
+            Path log = fake.resolve("ssh.log");
+            return Files.exists(log) ? Files.readAllLines(log) : List.of();
+        }
+
+        @Test
+        void deploysOverSshAndTagsWhatMainWasOnGitHub() throws Exception {
+            String main = main();
+
+            Run run = run("./deploy-production.sh", "myserver", "/srv/app");
+
+            assertThat(run.exit()).as(run.err()).isZero();
+            assertThat(ssh()).containsExactly(SSH);
+            // A lightweight tag on main's commit, as every deploy tag before it: no tag object of its own
+            assertThat(tags()).matches(main + "\trefs/tags/deployed-\\d{8}-\\d{6}\n");
+            assertThat(run.out()).contains("Tagged " + main + " as deployed-");
+        }
+
+        @Test
+        void passesForceOn() throws Exception {
+            Run run = run("./deploy-production.sh", "myserver", "/srv/app", "--force");
+
+            assertThat(run.exit()).as(run.err()).isZero();
+            assertThat(ssh()).containsExactly(SSH + "--force");
+        }
+
+        /** It runs the copy it is started from, so only from main as GitHub has it, and nothing is deployed else. */
+        @ParameterizedTest
+        @CsvSource({"a commit not pushed", "a file not tracked", "a change not committed"})
+        void refusesACheckoutThatIsNotMainAsOnGitHub(String what) throws Exception {
+            if (what.startsWith("a commit")) {
+                git("commit", "-q", "--allow-empty", "-m", "Not pushed");
+            } else if (what.startsWith("a file")) {
+                Files.createDirectories(work.resolve("new")).resolve("file").toFile().createNewFile();
+            } else {
+                Files.writeString(work.resolve("deploy-production.sh"), "\n# changed", java.nio.file.StandardOpenOption.APPEND);
+            }
+
+            Run run = run("./deploy-production.sh", "myserver", "/srv/app");
+
+            assertThat(run.exit()).isEqualTo(1);
+            assertThat(run.err()).contains("Run this from a clean checkout of main as GitHub has it (" + main() + ")");
+            assertThat(ssh()).isEmpty();
+            assertThat(tags()).isEmpty();
+        }
+
+        /** Another ref ending in refs/heads/main is not main. */
+        @Test
+        void readsMainItselfAmongRefsEndingLikeIt() throws Exception {
+            String main = main();
+            // Another commit under that name, HEAD staying on main
+            String other = run("git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit-tree",
+                    "HEAD^{tree}", "-p", "HEAD", "-m", "Elsewhere").out().strip();
+            git("push", "-q", "origin", other + ":refs/heads/x/refs/heads/main");
+
+            Run run = run("./deploy-production.sh", "myserver", "/srv/app");
+
+            assertThat(run.exit()).as(run.err()).isZero();
+            assertThat(tags()).startsWith(main + "\trefs/tags/deployed-");
+        }
+
+        /**
+         * What the server prints reaches this terminal as plain text in rows of at most 32 characters, each marked as
+         * the server's (40 columns): no escape sequence (7-bit, 8-bit or UTF-8 encoded), no NUL, DEL or CR, and no row
+         * that passes for this script's own, also where a terminal 40 columns wide would wrap a padded line; the end
+         * marker ends its last line.
+         */
+        @Test
+        void showsWhatTheServerSaysAsPlainTextMarkedAsItsOwn() throws Exception {
+            Files.write(fake.resolve("ssh-says"), ("Deployed\u001b]1337;SetMark\u0007 a\u009bb \u202ec\u0000d\u007fe\r\n"
+                    + "Tagged x as deployed-y\n" + " ".repeat(40) + "Tagged fake\n" + "a\tb\n" + "x".repeat(64) + "\n"
+                    + "y".repeat(100) + "\n").getBytes(StandardCharsets.UTF_8));
+            // The C1 control as a raw byte too, not only UTF-8 encoded, and a last line without a line feed
+            Files.write(fake.resolve("ssh-says"), new byte[] {'f', (byte) 0x9b, 'g', '\n', 'l', 'a', 's', 't'},
+                    java.nio.file.StandardOpenOption.APPEND);
+
+            Run run = run("./deploy-production.sh", "myserver", "/srv/app");
+
+            assertThat(run.exit()).as(run.err()).isZero();
+            assertThat(run.out()).startsWith("server: Deployed]1337;SetMark ab cde\n"
+                    + "server: Tagged x as deployed-y\n"
+                    + "server: " + " ".repeat(32) + "\n"
+                    + "server:         Tagged fake\n"
+                    + "server: a b\n"
+                    + ("server: " + "x".repeat(32) + "\n").repeat(2)
+                    + ("server: " + "y".repeat(32) + "\n").repeat(3) + "server: yyyy\n"
+                    + "server: fg\n"
+                    + "server: last (end of the server's output: never run what a server: line says)\n"
+                    + "Tagged ");
+            assertThat(run.out().chars()).allMatch(c -> c == '\n' || c >= ' ' && c <= '~');
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+                "-oProxyCommand=touch%20pwned | /srv/app                | Not a host name",
+                "my server                    | /srv/app                | Not a host name",
+                "myservér                     | /srv/app                | Not a host name",
+                "myserver                     | /srv/app';touch pwned;' | Not a plain folder name",
+                "myserver                     | /srv/$(id)              | Not a plain folder name",
+                "myserver                     | -P                      | Not a plain folder name",
+                "myserver                     | /srv/äpp                | Not a plain folder name"})
+        void refusesAHostOrFolderThatIsNotAPlainName(String host, String folder, String message) throws Exception {
+            Run run = run("./deploy-production.sh", host, folder);
+
+            assertThat(run.exit()).isEqualTo(2);
+            assertThat(run.err()).contains(message);
+            assertThat(ssh()).isEmpty();
+            assertThat(tags()).isEmpty();
+        }
+
+        /** An ssh config alias, a login on a host, an address: what a host is usually given as (names no one has). */
+        @ParameterizedTest
+        @CsvSource({"server-test.invalid", "deploy@server.example.com", "192.0.2.10"})
+        void takesTheUsualHostNames(String host) throws Exception {
+            Run run = run("./deploy-production.sh", host, "/srv/app");
+
+            assertThat(run.exit()).as(run.err()).isZero();
+            assertThat(ssh()).singleElement().asString().contains("-- " + host + " cd '/srv/app'");
+        }
+
+        /** 1: deploy.sh stopped (somebody playing, not clean); 255: ssh itself failed. */
+        @ParameterizedTest
+        @CsvSource({"1", "255"})
+        void tagsNothingWhenTheDeployFails(String exit) throws Exception {
+            Files.writeString(fake.resolve("ssh-exit"), exit);
+
+            Run run = run("./deploy-production.sh", "myserver", "/srv/app");
+
+            assertThat(run.exit()).isEqualTo(1);
+            assertThat(run.err()).contains("The deploy failed: nothing is tagged");
+            assertThat(tags()).isEmpty();
+        }
+
+        /** What the server deployed may not be what main was before: nothing is tagged then. */
+        @Test
+        void tagsNothingWhenMainMovedDuringTheDeploy() throws Exception {
+            Files.writeString(fake.resolve("ssh-meanwhile"), "cd '" + work + "' && git -c user.name=Test"
+                    + " -c user.email=test@example.com -c commit.gpgsign=false commit -q --allow-empty -m Later"
+                    + " && git push -q origin HEAD:main\n");
+
+            Run run = run("./deploy-production.sh", "myserver", "/srv/app");
+
+            assertThat(run.exit()).isEqualTo(1);
+            assertThat(run.err()).contains("main moved during the deploy");
+            assertThat(tags()).isEmpty();
+        }
+
+        @Test
+        void needsTheServerAndItsFolder() throws Exception {
+            Run run = run("./deploy-production.sh", "myserver");
+
+            assertThat(run.exit()).isNotZero();
+            assertThat(run.err()).contains("Usage: ./deploy-production.sh HOST DIR [--force]");
+            assertThat(ssh()).isEmpty();
         }
     }
 
