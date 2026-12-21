@@ -66,16 +66,19 @@ lets them.
   .conditions.ref_name.include, .conditions.ref_name.exclude, [.rules[].type], .bypass_actors,
   .current_user_can_bypass]'` gives "signed commits", `branch`, `active`, `["~ALL"]`, `[]`, `["required_signatures"]`,
   `[]` and `never`; it takes any signature GitHub verifies,
-  its own included, so what decides is the check below); a third, "lowercase branch names", refuses to create a branch
-  whose name holds anything but `a-z`, `0-9`, `.`, `_`, `/` and `-` (`gh api repos/osundblad/RemoteRPG/rulesets/30147469
-  --jq '[.name, .target, .enforcement, .conditions.ref_name.include, .conditions.ref_name.exclude, [.rules[].type],
-  .bypass_actors, .current_user_can_bypass]'` gives "lowercase branch names", `branch`, `active`,
-  `["refs/heads/**/*[!a-z0-9._/-]*","refs/heads/*[!a-z0-9._/-]*"]`, `[]`, `["creation"]`, `[]` and `never`), so that
-  no two branches differ only in case and none such as `MAIN/x` exists, which on this Mac's disk would stop every
-  fetch and every reading of MAIN (below); auto-merge is
-  turned off for the repository (Settings › General, "Allow auto-merge") and stays off, since it would merge without the
-  checks before merging (below). A push straight to `main`, should the ruleset ever be lifted or bypassed, is
-  reviewed the same way before it is pushed, with its commit messages as the description.
+  its own included, so what decides is the check below); a third, "lowercase branch names", refuses to create, or rename
+  a branch to, a name with anything but `a-z`, `0-9`, `.`, `_`, `-` and `/` in any of its parts, or the name `head` or
+  one starting `head/` (`gh api repos/osundblad/RemoteRPG/rulesets/30147469 --jq '[.name, .target, .enforcement,
+  (.conditions.ref_name.include | join(" ")), .conditions.ref_name.exclude, [.rules[].type], .bypass_actors,
+  .current_user_can_bypass]'` gives "lowercase branch names", `branch`, `active`, the patterns
+  `refs/heads/*[!a-z0-9._-]*` `refs/heads/*[!a-z0-9._-]*/**` `refs/heads/**/*[!a-z0-9._-]*`
+  `refs/heads/**/*[!a-z0-9._-]*/**` `refs/heads/head` `refs/heads/head/**` `refs/heads/*[!a-z0-9._-]*/**/*`
+  `refs/heads/**/*[!a-z0-9._-]*/**/*` `refs/heads/head/**/*` joined by spaces, `[]`, `["creation"]`, `[]` and `never`;
+  GitHub matches `*` within one part of the name, hence a pattern for each depth), so that no two branches differ only
+  in case and none such as `MAIN/x` or `head` exists, which on this Mac's disk would stop every fetch and every reading
+  of MAIN (below); auto-merge is turned off for the repository (Settings › General, "Allow auto-merge") and stays off,
+  since it would merge without the checks before merging (below). A push straight to `main`, should the ruleset ever be
+  lifted or bypassed, is reviewed the same way before it is pushed, with its commit messages as the description.
 - A command in this section that fails, prints an error, or prints nothing where it should print something counts
   against the change (as a difference, a finding, a blocked merge), never as nothing found.
 - When: the pull request's code is done and its checks pass. Anything changed after the review, the fixes included,
@@ -230,8 +233,10 @@ lets them.
   parents), and, what decides, this prints the two lines `CLEAN` and `exit 0` and nothing else, its error output
   included (`F` is the fingerprint of the owner's signing key, `ssh-keygen -lf ~/.ssh/git_signing.pub`, the only key
   in the file `git config gpg.ssh.allowedSignersFile` names, and `M` is `main` as GitHub gives it, read and checked as
-  MAIN is above; the check also makes sure that `~/.ssh/git_signing.pub` is F, that the allowed signers file holds F
-  alone, and that ssh-agent holds no copy of the key, which would sign without the passphrase):
+  MAIN is above; the check also makes sure that `~/.ssh/git_signing.pub` is F, that the allowed signers file holds one
+  key, F, and nothing else but blank lines and comments, and that ssh-agent, which must answer, lists no key with
+  fingerprint F, as a copy there would sign without the passphrase; a locked agent hides its keys, so the key is never
+  added to one):
 
   ```
   { S=SHA; F='SHA256:RRB0l/50NtEkqrGtXgYHWeNpCTwJ69GkQST4q7/W3tw'; n=0
@@ -242,11 +247,13 @@ lets them.
   D=$(printf '%s\n' "$B" | LC_ALL=C tr A-Z a-z | LC_ALL=C sort | uniq -d) &&
   [ "$M" = "$(git rev-parse -q --verify refs/remotes/origin/main)" ] && [ -z "$R$D" ] ||
     { echo "error: main is not GitHub's"; n=1; M=x; }
-  K=$(cut -d' ' -f2 ~/.ssh/git_signing.pub) && [ -n "$K" ] &&
-    [ "$(ssh-keygen -lf ~/.ssh/git_signing.pub | cut -d' ' -f2)" = "$F" ] &&
+  [ "$(ssh-keygen -lf ~/.ssh/git_signing.pub | cut -d' ' -f2)" = "$F" ] &&
     W=$(git config gpg.ssh.allowedSignersFile) && [ -n "$W" ] &&
-    [ "$(awk '{ print $3, $4 }' "$W" | ssh-keygen -lf - | cut -d' ' -f2)" = "$F" ] &&
-    ! ssh-add -L 2>/dev/null | grep -qF "$K" || { echo "error: the signing key is not as these rules say"; n=1; }
+    E=$(grep -vE '^[[:space:]]*(#|$)' "$W") && [ "$(printf '%s\n' "$E" | wc -l | tr -d ' ')" = 1 ] &&
+    [ "$(printf '%s\n' "$E" | awk '{ for (i = 2; i < NF; i++) if ($i ~ /^(ssh-|ecdsa-|sk-)/) {
+      print $i, $(i + 1); exit } }' | ssh-keygen -lf - | cut -d' ' -f2)" = "$F" ] &&
+    { G=$(ssh-add -l 2>/dev/null); [ $? -le 1 ]; } && ! printf '%s\n' "$G" | grep -qF -e "$F" ||
+    { echo "error: the signing key is not as these rules say"; n=1; }
   S=$(printf '%s\n' "$S" | awk 'length($0) == 40 && /^[0-9a-f]+$/ { s = $0 } END { if (NR == 1) print s }')
   [ -n "$S" ] && git rev-parse --verify -q "$S^{commit}" >/dev/null || { echo "error: no such commit"; n=1; S=x; }
   L=$(git rev-list $M..$S) && [ -n "$L" ] || { echo "error: no commits"; n=1; }

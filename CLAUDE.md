@@ -92,10 +92,10 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
 - Everything reaches `main` through a pull request: the repository's ruleset "main via PRs" blocks pushing to it,
   force pushes and deleting it, for everyone, and requires the CI's checks, the `security-review` status and a branch
   up to date with `main`, and the ruleset "signed commits" refuses an unverified commit on any branch, and "lowercase
-  branch names" a new branch named with anything but lowercase ASCII letters, digits, `.`, `_`, `/` and `-`; auto-merge
-  is off for the repository and stays off. Should a push to `main` ever be made anyway, it gets the same review first,
-  of what it pushes (its diff against `main` as GitHub has it, read as `SecurityReviewers.md` says, never by the short
-  name `origin/main`).
+  branch names" a new or renamed branch named with anything but lowercase ASCII letters, digits, `.`, `_`, `/` and `-`,
+  or named `head`; auto-merge is off for the repository and stays off. Should a push to `main` ever be made anyway, it
+  gets the same review first, of what it pushes (its diff against `main` as GitHub has it, read as
+  `SecurityReviewers.md` says, never by the short name `origin/main`).
 
 ## Database migrations
 
