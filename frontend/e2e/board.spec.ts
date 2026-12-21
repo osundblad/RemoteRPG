@@ -328,7 +328,7 @@ test('the board opens the help in one tab of its own, whose Board closes it and 
   await page.getByRole('link', { name: 'Help', exact: true }).click();
   const help = await opened;
   await expect(help.getByRole('heading', { name: "I'm a player" })).toBeVisible();
-  expect(await help.evaluate(() => window.opener)).toBeNull(); // no handle on the board, as rel="noopener" gave
+  expect(await help.evaluate(() => window.opener === null)).toBe(true); // no handle on the board, as rel="noopener" gave
   // Another link of the board's goes to the same help tab, not a new one.
   await page
     .getByRole('region', { name: 'Getting started' })
@@ -336,7 +336,7 @@ test('the board opens the help in one tab of its own, whose Board closes it and 
     .click();
   await expect(help).toHaveURL(/#\/guide$/);
   expect(context.pages()).toHaveLength(2);
-  expect(await help.evaluate(() => window.opener)).toBeNull();
+  expect(await help.evaluate(() => window.opener === null)).toBe(true);
 
   // Its way back is Board, which closes the tab rather than opening a second board in it.
   const board = help.getByRole('button', { name: 'Back to the board (closes this tab)' }).first();

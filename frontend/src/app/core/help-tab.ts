@@ -20,7 +20,9 @@ export function inHelpTab(): boolean {
  */
 @Directive({
   selector: 'a[appHelpTab]',
-  host: { '[attr.target]': 'name', '(click)': 'open($event)' },
+  // rel="noopener" for the clicks left to the browser (with a modifier key, or should one get past the script): a
+  // named target, unlike _blank, would otherwise give the tab a handle on the board. window.open does not read it.
+  host: { rel: 'noopener', '[attr.target]': 'name', '(click)': 'open($event)' },
 })
 export class HelpTabLink {
   private readonly link = inject<ElementRef<HTMLAnchorElement>>(ElementRef);
@@ -42,8 +44,13 @@ export class HelpTabLink {
     // The help tab gets no handle on the board, as rel="noopener" gave none: a page that ever came to be shown in it
     // cannot send the board elsewhere. Done after opening, not with the noopener feature, which would open a tab the
     // board cannot find again by its name (and give no tab back); a tab a script opened may still close itself.
-    if (tab) {
-      tab.opener = null;
+    try {
+      if (tab) {
+        tab.opener = null;
+      }
+    } catch {
+      // The tab was reused while another site's page was still shown in it, whose opener cannot be set from here;
+      // it is on its way to the help page, which the board opened with no handle on it the first time.
     }
   }
 }

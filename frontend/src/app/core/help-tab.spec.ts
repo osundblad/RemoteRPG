@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, ErrorHandler } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HELP_TAB, HelpTabLink, inHelpTab } from './help-tab';
@@ -9,13 +9,19 @@ import { HELP_TAB, HelpTabLink, inHelpTab } from './help-tab';
 })
 class Host {}
 
-/** The link, rendered, and a stand-in for window.open that records what it is asked. */
-function render(): { link: HTMLAnchorElement; open: ReturnType<typeof vi.fn> } {
+/** The link, rendered, a stand-in for window.open that records what it is asked, and the errors the app got. */
+function render(): { link: HTMLAnchorElement; open: ReturnType<typeof vi.fn>; errors: unknown[] } {
+  const errors: unknown[] = [];
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: ErrorHandler, useValue: { handleError: (e: unknown) => errors.push(e) } },
+    ],
+  });
   const open = vi.fn();
   vi.spyOn(window, 'open').mockImplementation(open);
   const fixture = TestBed.createComponent(Host);
   fixture.detectChanges();
-  return { link: (fixture.nativeElement as HTMLElement).querySelector('a')!, open };
+  return { link: (fixture.nativeElement as HTMLElement).querySelector('a')!, open, errors };
 }
 
 /** Clicks the link as described and says whether the browser was left to follow it. */
@@ -36,7 +42,7 @@ describe('HelpTabLink', () => {
     expect(link.href).toMatch(/#\/help#safety-tools$/);
   });
 
-  it('leaves the help tab no handle on the board, as rel="noopener" did, while it can still be found by its name', () => {
+  it('leaves the help tab no handle on the board, as rel="noopener" did, while it keeps its name', () => {
     const tab = { opener: window as Window | null } as unknown as Window; // a new tab starts with the board as opener
     const { link, open } = render();
     open.mockReturnValue(tab);
@@ -48,9 +54,32 @@ describe('HelpTabLink', () => {
   });
 
   it('opens nothing more when the browser gives no tab back (a blocked pop-up)', () => {
-    const { link, open } = render();
+    const { link, open, errors } = render();
     open.mockReturnValue(null);
-    expect(() => click(link)).not.toThrow();
+    click(link);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(errors).toEqual([]);
+  });
+
+  it("goes on quietly when the reused tab still shows another site's page, whose opener cannot be set", () => {
+    const tab = {} as Window;
+    Object.defineProperty(tab, 'opener', {
+      set: () => {
+        throw new DOMException(
+          'Blocked a frame from accessing a cross-origin frame.',
+          'SecurityError',
+        );
+      },
+    });
+    const { link, open, errors } = render();
+    open.mockReturnValue(tab);
+    click(link);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(errors).toEqual([]);
+  });
+
+  it('marks the link noopener for the clicks left to the browser, which a named target would give a handle', () => {
+    expect(render().link.getAttribute('rel')).toBe('noopener');
   });
 
   it('names the help tab as its target, so the browser reuses it should the click go past the script', () => {
