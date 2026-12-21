@@ -84,7 +84,7 @@ describe('FloorEditor', () => {
     );
   });
 
-  it('loses a corner put on the line between its neighbours', () => {
+  it('loses a corner put on the line between its neighbors', () => {
     t.drag([140, 140], [70, 70]);
     expect(t.callbacks.changeFloor).toHaveBeenLastCalledWith('f1', [0, 0, 140, 0, 0, 140]);
   });

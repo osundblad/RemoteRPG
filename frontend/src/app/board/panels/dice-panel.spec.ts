@@ -154,7 +154,7 @@ describe('DicePanel', () => {
     );
   });
 
-  it('strikes out a die dropped and colours the outcome of a test', () => {
+  it('strikes out a die dropped and colors the outcome of a test', () => {
     const { el } = setup([
       roll({
         notation: '2d20kh1 >= 15',

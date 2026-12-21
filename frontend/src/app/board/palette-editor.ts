@@ -69,7 +69,7 @@ export class PaletteEditor {
   /** Names the palette for screen readers, e.g. "Wall palette"; the color inputs and reset button are named after it. */
   readonly name = input.required<string>();
   readonly colors = input.required<readonly string[]>();
-  /** What reset restores; the reset button is greyed out while the colors already match. */
+  /** What reset restores; the reset button is grayed out while the colors already match. */
   readonly defaults = input.required<readonly string[]>();
   readonly resetTitle = input('Back to the default colors');
   /** Id of an element describing the palette, such as an info tooltip. */

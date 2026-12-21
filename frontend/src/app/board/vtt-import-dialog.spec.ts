@@ -48,7 +48,7 @@ describe('VttImportDialog', () => {
     expect(confirmed[0]).toEqual({ obstacles: false, lights: false, color: '#123456' });
   });
 
-  it('imports nothing when cancelled', () => {
+  it('imports nothing when canceled', () => {
     const { press, confirmed, cancelled } = setup();
     press('Cancel');
     expect(cancelled()).toBe(1);

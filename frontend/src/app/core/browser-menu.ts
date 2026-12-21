@@ -54,7 +54,7 @@ export function keepsBrowserMenu(event: MouseEvent, selected: boolean): boolean 
 /**
  * Keeps the browser's context menu shut everywhere in the app but where {@link keepsBrowserMenu} keeps it, so that a
  * right-click does what the app gives it (the board's menu, the rings, a roll) or nothing. Where the menu is kept
- * shut, the press of the right button is cancelled too, so that it does not select the word under the pointer (as on
+ * shut, the press of the right button is canceled too, so that it does not select the word under the pointer (as on
  * a Mac). Elements that handle the right-click themselves still do, before this. Returns what takes it off again.
  */
 export function guardBrowserMenu(doc: Document): () => void {
@@ -67,7 +67,7 @@ export function guardBrowserMenu(doc: Document): () => void {
     }
     const selected = selectedAt(doc, event, true);
     selectedOnPress = selected;
-    // Only the right button's press is cancelled: a Ctrl+left press may start a drag.
+    // Only the right button's press is canceled: a Ctrl+left press may start a drag.
     if (event.button === 2 && !keepsBrowserMenu(event, selected)) {
       event.preventDefault();
     }

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { hideUi, markUi } from './picture';
 
 describe('hideUi', () => {
-  it('hides what is labelled UI, deep down too, and shows it again; the rest stays as it was', () => {
+  it('hides what is labeled UI, deep down too, and shows it again; the rest stays as it was', () => {
     const root = new Container();
     const layer = new Container();
     const token = new Container();

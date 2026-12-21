@@ -365,7 +365,7 @@ describe('templateShape', () => {
   const far = (p: { x: number; y: number }, from: { x: number; y: number }) =>
     Math.hypot(p.x - from.x, p.y - from.y) / S;
 
-  it('is a circle round its centre, as far out as its size', () => {
+  it('is a circle round its center, as far out as its size', () => {
     const shape = templateShape(
       { shape: 'CIRCLE', origin: at(10, 10), toward: at(10, 10), size: 3 },
       EACH,
@@ -878,7 +878,7 @@ describe('on a hex map', () => {
       expect(area.keys.has('12,9')).toBe(true);
     });
 
-    it('is drawn as the hexagon the ruler counts within, its corners the way the neighbours lie', () => {
+    it('is drawn as the hexagon the ruler counts within, its corners the way the neighbors lie', () => {
       const pointy = templateShape(
         { shape: 'CIRCLE', origin: middle(5, 5), toward: middle(5, 5), size: 2 },
         POINTY,

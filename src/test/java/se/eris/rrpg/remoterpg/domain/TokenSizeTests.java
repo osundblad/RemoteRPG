@@ -43,7 +43,7 @@ class TokenSizeTests {
         assertThat(looked).containsExactly(new double[]{105, 35});
     }
 
-    /** A 2×2 token centred on the corner at (140, 70) covers the squares from (70, 0) to (210, 140). */
+    /** A 2×2 token centered on the corner at (140, 70) covers the squares from (70, 0) to (210, 140). */
     @Test
     void aBigTokenIsLookedAtInTheCentreOfEachOfItsSquares() {
         List<double[]> looked = new ArrayList<>();

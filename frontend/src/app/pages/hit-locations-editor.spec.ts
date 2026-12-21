@@ -358,7 +358,7 @@ describe('HitLocationsEditor', () => {
     );
   });
 
-  it('drops the changes of a cancelled dialog', async () => {
+  it('drops the changes of a canceled dialog', async () => {
     const { root, click, names, button } = create();
     await click('Edit table Humanoid');
     await click('Remove Head');
@@ -634,7 +634,7 @@ describe('HitLocationsEditor', () => {
       });
     });
 
-    it('adds no table when its dialog is cancelled', async () => {
+    it('adds no table when its dialog is canceled', async () => {
       const { root, click, button } = create();
       await click('Add table');
       await click('Cancel');

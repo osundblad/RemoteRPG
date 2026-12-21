@@ -39,12 +39,12 @@ describe('PaletteEditor', () => {
     );
   });
 
-  it('greys out the reset while the colors are the defaults, whatever their case', () => {
+  it('grays out the reset while the colors are the defaults, whatever their case', () => {
     expect(create('Wall palette', ['#000000', '#8B8680', '#C19A49']).reset.disabled).toBe(true);
     expect(create('Wall palette', ['#000000', '#8b8680']).reset.disabled).toBe(false);
   });
 
-  it('greys out the reset for defaults written in capitals too', () => {
+  it('grays out the reset for defaults written in capitals too', () => {
     const { fixture, reset } = create('Wall palette', [...defaults]);
     fixture.componentRef.setInput('defaults', ['#000000', '#8B8680', '#C19A49']);
     fixture.detectChanges();

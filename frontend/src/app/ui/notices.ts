@@ -28,8 +28,8 @@ export interface Notice {
 }
 
 /**
- * The part of the window the notices are centred in, in pixels from the window's edges: set by a page whose sides are
- * covered, as the board's are by its panels. Without one they are centred near the top of the window.
+ * The part of the window the notices are centered in, in pixels from the window's edges: set by a page whose sides are
+ * covered, as the board's are by its panels. Without one they are centered near the top of the window.
  */
 export interface NoticeArea {
   readonly top: number;
@@ -63,7 +63,7 @@ export class NoticeService {
   /** The notices shown, oldest first. */
   readonly notices = this.shown.asReadonly();
   private readonly placed = signal<NoticeArea | null>(null);
-  /** Where the notices are centred, or null for near the top of the window. */
+  /** Where the notices are centered, or null for near the top of the window. */
   readonly area = this.placed.asReadonly();
 
   private readonly timers = new Map<number, ReturnType<typeof setTimeout>[]>();
@@ -146,7 +146,7 @@ export class NoticeService {
     }
   }
 
-  /** Centres the notices in this part of the window, or near the top of it again (null). */
+  /** Centers the notices in this part of the window, or near the top of it again (null). */
   setArea(area: NoticeArea | null): void {
     this.placed.set(area);
   }

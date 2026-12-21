@@ -107,7 +107,7 @@ async function boardOf(page: Page) {
 
 /**
  * The part of the board's canvas that the panels, lying over its sides, leave in sight: what the view is fitted and
- * centred in (see view-maths.ts, visibleArea), and where clicks reach the board.
+ * centered in (see view-maths.ts, visibleArea), and where clicks reach the board.
  */
 async function visibleBoard(page: Page) {
   const box = (await page.locator('.canvas canvas').boundingBox())!;
@@ -121,7 +121,7 @@ async function visibleBoard(page: Page) {
 }
 
 /**
- * Selects a token (or, in the Objects section, an object) and centres the page's view on it, by double-clicking it in
+ * Selects a token (or, in the Objects section, an object) and centers the page's view on it, by double-clicking it in
  * the list, and gives where it is on the screen: the middle of the board's canvas. New tokens and objects go to the
  * map's areas for them, not where anyone looks.
  */
@@ -132,7 +132,7 @@ async function centreOn(page: Page, label: string, section = 'PCs/NPCs') {
     await gettingStarted.click();
   }
   await show(page, section);
-  // At a person's pace: the first click may open the token's sheet, and the board is centred in the room that leaves.
+  // At a person's pace: the first click may open the token's sheet, and the board is centered in the room that leaves.
   await page.getByRole('button', { name: `Select ${label}`, exact: true }).dblclick({ delay: 150 });
   // The canvas has no DOM to wait on; give the view a moment to move and draw.
   await page.waitForTimeout(500);
@@ -141,7 +141,7 @@ async function centreOn(page: Page, label: string, section = 'PCs/NPCs') {
 }
 
 /**
- * Selects a token by clicking it on the board, centring the view on it first (which selects it too, so it is let go of
+ * Selects a token by clicking it on the board, centering the view on it first (which selects it too, so it is let go of
  * with a click on the board beside it), until its legend shows that it is selected. On a slow computer (CI's) the view
  * may still be moving, or a token just added not be drawn yet, when the first click lands; a click selects and never
  * deselects a token, so trying again is safe.
@@ -158,7 +158,7 @@ async function selectOnBoard(page: Page, label: string, legend: string) {
 
 /**
  * Fits the board of the first map in the page's view ("Fit view"), which sets a known scale (95% of what fits the
- * board in the part of the canvas in sight, see view-maths.ts), then centres the view on a token: gives the function from a point on the
+ * board in the part of the canvas in sight, see view-maths.ts), then centers the view on a token: gives the function from a point on the
  * board to where it is on the screen. The panels on both sides lie over the canvas, so only the part between them is
  * clickable; points near the token are.
  */
@@ -297,7 +297,7 @@ test('the Getting started card leaves the PCs the GM adds in sight', async ({ pa
   await page.getByRole('button', { name: 'Add to board' }).click();
   await expect.poll(async () => (await boardOf(page)).tokens.length).toBe(1);
 
-  // Where the new PC is on the screen, with the board fitted and centred in sight (see viewAround).
+  // Where the new PC is on the screen, with the board fitted and centered in sight (see viewAround).
   await show(page, 'Play');
   await page.getByRole('button', { name: 'Fit view' }).click();
   await page.waitForTimeout(300);
@@ -500,7 +500,7 @@ test('GM and player share a board and the player moves their own token', async (
   const box = await visibleBoard(player);
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
-  // The GM has a tab bar above the board that the player may not have, so the centres differ.
+  // The GM has a tab bar above the board that the player may not have, so the centers differ.
   const gmBox = await visibleBoard(gm);
   const gx = gmBox.x + gmBox.width / 2;
   const gy = gmBox.y + gmBox.height / 2;
@@ -665,7 +665,7 @@ test('GM and player share a board and the player moves their own token', async (
   await drawLine();
   await expect.poll(async () => (await boardOf(gm)).strokes.length).toBe(2);
 
-  // Clearing asks for confirmation first; cancelling keeps the drawing.
+  // Clearing asks for confirmation first; canceling keeps the drawing.
   await clearPlayers.click();
   await expect(player.getByRole('dialog')).toContainText('Clear player drawings?');
   await player.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
@@ -1008,7 +1008,7 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
     gm.getByText('Set size can only grow the board; Fit to content also shrinks it.'),
   ).toBeVisible();
 
-  // By default the centre stays in place and the board grows on all sides; an odd number of new squares puts the
+  // By default the center stays in place and the board grows on all sides; an odd number of new squares puts the
   // extra one at the bottom. The corner moves, not the content.
   await width.fill('40');
   await height.fill('25');
@@ -1454,7 +1454,7 @@ test('the GM drags an object, also under the fog of war', async ({ page }) => {
   await expect(list).toHaveText([/chest/, /table/]);
   await expect.poll(stack).toEqual(['table', 'chest']);
 
-  // Holding R makes the whole object a rotate handle: grabbed right of its centre and swept to below it with Alt held
+  // Holding R makes the whole object a rotate handle: grabbed right of its center and swept to below it with Alt held
   // (15° steps), it turns a quarter clockwise.
   const chest = async () =>
     (await snapshotOf(page)).maps[0].objects.find((o: { name: string }) => o.name === 'chest');
@@ -1506,7 +1506,7 @@ test('tokens are turned like objects', async ({ page }) => {
   const before = await goblin();
   expect(before.rotation).toBe(0);
 
-  // Holding R makes the whole token a rotate handle: grabbed right of its centre and swept to below it with Alt held
+  // Holding R makes the whole token a rotate handle: grabbed right of its center and swept to below it with Alt held
   // (15° steps), it turns a quarter clockwise and stays put.
   const { x: cx, y: cy } = await centreOn(page, 'Goblin');
   await page.mouse.move(cx + 4, cy);
@@ -1587,7 +1587,7 @@ test('a window over the board keeps the pointer from the tokens beneath it', asy
   await page.mouse.click(at.x, at.y);
   await page.keyboard.up('ControlOrMeta');
   const figure = page.getByRole('dialog', { name: 'Hit points of Goblin' });
-  // Once the sheet is in: the figure grows with it and centres on the token again, so its title bar moves.
+  // Once the sheet is in: the figure grows with it and centers on the token again, so its title bar moves.
   await expect(figure).toContainText('No max hit points');
   const title = (await figure.locator('header').boundingBox())!;
   await drag(page, { x: title.x + 30, y: title.y + title.height / 2 }, { x: at.x, y: at.y - 40 });
@@ -1976,7 +1976,7 @@ test('Alt lands dragged tokens on half squares and snaps dragged objects, held f
   expect(offGrid((await goblin()).x, 35)).toBe(0);
   expect(offGrid((await goblin()).y, 35)).toBe(0);
 
-  // A 2 by 1 object snaps with its edges on grid lines or halfway between them, so its centre is on half squares.
+  // A 2 by 1 object snaps with its edges on grid lines or halfway between them, so its center is on half squares.
   await show(page, 'Objects');
   await page.getByRole('button', { name: 'New object' }).click();
   await page

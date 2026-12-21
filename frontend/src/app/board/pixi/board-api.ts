@@ -163,10 +163,10 @@ export interface BoardCallbacks {
   /** A booklet was clicked: open its window (reader for players, editor for the GM). */
   openNote(id: string): void;
 
-  /** A Shift+click on a PC or NPC: open its states menu at {@code x}, {@code y} (the token's centre, canvas pixels). */
+  /** A Shift+click on a PC or NPC: open its states menu at {@code x}, {@code y} (the token's center, canvas pixels). */
   openStates(tokenId: string, x: number, y: number): void;
 
-  /** A Ctrl+click (Cmd+click on a Mac) on a PC or NPC: show its hit points at its centre (canvas pixels). */
+  /** A Ctrl+click (Cmd+click on a Mac) on a PC or NPC: show its hit points at its center (canvas pixels). */
   openHitPoints(tokenId: string, x: number, y: number): void;
 
   /** A player pressed a PC they would move but for the GM's pause of the players' moves: they are told why not. */
@@ -179,8 +179,8 @@ export interface BoardCallbacks {
   openTokenMenu(tokenId: string, x: number, y: number): void;
 
   /**
-   * The pointer entered a PC or NPC (its id, centre and on-screen radius, canvas pixels) or left it (null), to list
-   * its states; {@code badge} is the badge under it (its key, as in {@code tokenBadges}, centre and radius), to tell what
+   * The pointer entered a PC or NPC (its id, center and on-screen radius, canvas pixels) or left it (null), to list
+   * its states; {@code badge} is the badge under it (its key, as in {@code tokenBadges}, center and radius), to tell what
    * that means.
    */
   hoverToken(

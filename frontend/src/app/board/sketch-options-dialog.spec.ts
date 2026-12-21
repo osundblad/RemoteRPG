@@ -52,7 +52,7 @@ describe('SketchOptionsDialog', () => {
     expect(rememberedSketchOptions()).toEqual(chosen);
   });
 
-  it('draws nothing and remembers nothing when cancelled', () => {
+  it('draws nothing and remembers nothing when canceled', () => {
     const { input, button, drawn, cancelled } = setup();
     input('hatching').click();
     button('Cancel').click();

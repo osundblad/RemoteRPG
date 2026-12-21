@@ -15,7 +15,7 @@ const KINDS = STATUE_TEMPLATES.map((t) => t.id);
 const STATUES = STATUE_TEMPLATES.filter((t) => !t.scatter).map((t) => t.id);
 const SEEDS = Array.from({ length: 30 }, (_, i) => i * 7919 + 3);
 
-/** How far a point of a placed part is from the figure's centre, in figure units. */
+/** How far a point of a placed part is from the figure's center, in figure units. */
 const distance = (placed: Placed, x: number, y: number) => {
   const p = apply(placed.transform, { x, y });
   return Math.hypot(p.x - FIGURE_CENTRE.x, p.y - FIGURE_CENTRE.y);
@@ -133,7 +133,7 @@ describe('composeStatue', () => {
   });
 
   it.each(KINDS)('keeps what a %s holds inside the picture, without a plinth too', (kind) => {
-    // Without a plinth the figure is 95% of the square picture: its edges are 100 / 0.95 figure units from the centre
+    // Without a plinth the figure is 95% of the square picture: its edges are 100 / 0.95 figure units from the center
     // across and down.
     const edge = 100 / 0.95;
     for (const seed of SEEDS) {

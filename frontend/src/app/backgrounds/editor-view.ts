@@ -4,7 +4,7 @@ import type { View } from '../ui/pan-zoom';
 
 /**
  * What the background editor shows fitted, in board pixels: the map with a margin round it (where a lake may run past
- * its edge), widened to the canvas's shape and centred on the map. {@code perPixel} is how many board pixels a canvas
+ * its edge), widened to the canvas's shape and centered on the map. {@code perPixel} is how many board pixels a canvas
  * pixel stands for, fitted.
  */
 export interface EditorFrame {

@@ -130,7 +130,7 @@ export class ObjectRenderer {
   }
 
   /**
-   * Draws the item into the preview canvas, fitted and centred, over a grid of the board's squares so its size shows.
+   * Draws the item into the preview canvas, fitted and centered, over a grid of the board's squares so its size shows.
    * A darkness, which has no picture, is drawn as the dark disc the board shows; the picture over the tokens, if any,
    * is drawn over the one beneath them. With {@code frame}, that part of its plan is shown instead, the object where it
    * is in it. A sample {@code token} (where it is from the object's middle) stands between its two pictures, the one

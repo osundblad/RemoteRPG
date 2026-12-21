@@ -180,7 +180,7 @@ public final class Visibility {
     }
 
     /**
-     * The stretches of walls in view between neighbouring rays. No wall endpoint lies strictly between two neighbouring
+     * The stretches of walls in view between neighboring rays. No wall endpoint lies strictly between two neighboring
      * rays, so the nearest wall stays the same across the gap: when both rays hit the same wall, the stretch of its face
      * between the two hits is in view.
      */
@@ -300,7 +300,7 @@ public final class Visibility {
             to = Math.PI;
         } else {
             double[] mean = Polygon.centre(outline);
-            // A convex area seen from outside spans less than half a turn: measure the corners from its centre.
+            // A convex area seen from outside spans less than half a turn: measure the corners from its center.
             centre = Math.atan2(mean[1] - oy, mean[0] - ox);
             from = 0;
             to = 0;

@@ -44,7 +44,7 @@ export class BackgroundRendering {
   private readonly pool = new RenderPool();
 
   /**
-   * Renders a region, handing on the rows as they are done; stops early once {@code cancelled} answers true. Resolves
+   * Renders a region, handing on the rows as they are done; stops early once {@code canceled} answers true. Resolves
    * to whether it rendered the whole region.
    */
   async region(

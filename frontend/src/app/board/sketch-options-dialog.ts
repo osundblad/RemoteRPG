@@ -37,7 +37,7 @@ import { rememberedSketchOptions, rememberSketchOptions, SketchOptions } from '.
         </label>
       </fieldset>
       <p class="hint">
-        Pencil: grey, grainy graphite, lighter where the hand is quick. Pen: dark ink lines of a
+        Pencil: gray, grainy graphite, lighter where the hand is quick. Pen: dark ink lines of a
         steady width.
       </p>
       <label class="field check">

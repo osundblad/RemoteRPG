@@ -35,7 +35,7 @@ describe('materials', () => {
   );
 
   it.each(MATERIALS.filter((m) => m.group === 'ground').map((m) => m.id))(
-    '%s has no hard steps across neighbouring pixels on average',
+    '%s has no hard steps across neighboring pixels on average',
     (id) => {
       let total = 0;
       const n = 300;

@@ -564,7 +564,7 @@ let nextKey = 0;
       >
         <p class="hint modal-hint">
           A cell takes a number, the same for every NPC, or dice such as 3T6 or 2T6+3, rolled for
-          each. Greyed cells hold formulas or tables: change those in the text.
+          each. Grayed cells hold formulas or tables: change those in the text.
         </p>
         <app-character-sheet-form
           [draft]="e.draft"

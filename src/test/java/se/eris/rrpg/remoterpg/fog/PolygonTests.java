@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The centre and the sides of a polygon given as a flat list of corners. */
+/** The center and the sides of a polygon given as a flat list of corners. */
 class PolygonTests {
 
     private static final double[] TRIANGLE = {0, 0, 90, 0, 0, 30};

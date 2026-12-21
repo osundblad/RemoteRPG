@@ -104,7 +104,7 @@ describe('hexes', () => {
     }
   });
 
-  it.each(SHAPES)('on %s neighbours are a step and a hex width apart', (shape) => {
+  it.each(SHAPES)('on %s neighbors are a step and a hex width apart', (shape) => {
     const hex: Hex = { q: 2, r: -3 };
     const middle = hexCentre(shape, hex);
     expect(hexAt(shape, middle.x, middle.y)).toEqual(hex);

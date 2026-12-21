@@ -25,7 +25,7 @@ export function namesSentence(names: readonly string[]): string {
 /**
  * A game's planned sessions, on its row of the home page and in the board's People box, for everybody in it: the next
  * one in their own clock (the game's beside it when that differs), marked when it was moved, with the GM's note and who
- * can't make it; a cancelled one until its time has passed; the ones after it. A player says they can't make it; the
+ * can't make it; a canceled one until its time has passed; the ones after it. A player says they can't make it; the
  * GM plans, changes and cancels them (the plan dialog). "Add to calendar" subscribes their calendar to their feed, or
  * downloads just the one session; once a calendar has fetched the feed, it says it is in their calendar, and when the
  * session changed since Google's calendar last looked, that it may still show the old time.
@@ -36,7 +36,7 @@ export function namesSentence(names: readonly string[]): string {
   template: `
     @for (cancelled of cancelledOnes(); track cancelled.id) {
       <p class="cancelled">
-        <span class="mark">Cancelled:</span> {{ when(cancelled) }}
+        <span class="mark">Canceled:</span> {{ when(cancelled) }}
         @if (!next()) {
           · no new date yet
         }

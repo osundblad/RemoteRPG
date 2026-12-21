@@ -112,7 +112,7 @@ it('keeps the plus of a damage that is only a bonus', () => {
   );
 });
 
-describe('the bundled armour rustningar', () => {
+describe('the bundled armor rustningar', () => {
   function armour(): GearInput[] {
     const ignored: string[] = [];
     const read = gearFromYaml(armorYaml, ignored);

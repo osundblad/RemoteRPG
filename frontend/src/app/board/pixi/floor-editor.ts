@@ -216,7 +216,7 @@ export class FloorEditor {
     if (drag && id) {
       const moved = drag.press === null;
       this.floors.preview(id, null);
-      // A corner put on the line between its neighbours is none any more.
+      // A corner put on the line between its neighbors is none any more.
       const points = tidied(drag.points);
       if (moved && (!isFloor(points) || crossesItself(points))) {
         this.board.callbacks.floorRefused('The sides of a floor may not cross.');

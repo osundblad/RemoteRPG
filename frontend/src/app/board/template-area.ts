@@ -407,7 +407,7 @@ export function heading(template: Pick<Template, 'origin' | 'toward'>): { ux: nu
 }
 
 /**
- * An area's real shape, as the points round its edge in board pixels: a circle round its centre (from a PC or NPC,
+ * An area's real shape, as the points round its edge in board pixels: a circle round its center (from a PC or NPC,
  * round its middle, as far beyond its edge as its size), a cone from its point at the campaign's angle, a square from
  * corner to corner, a line area a square wide from its point; a line of fire, its two ends. It is the outline drawn; where tokens are not put on the squares,
  * a PC or NPC is inside when it overlaps it ({@link tokensTouched}).
@@ -506,7 +506,7 @@ export function tokensInside<T extends Pick<Token, 'id' | 'x' | 'y' | 'size'>>(
 }
 
 /**
- * How far a circle reaches from its centre, in squares: its size, and from a PC or NPC half the token's squares across
+ * How far a circle reaches from its center, in squares: its size, and from a PC or NPC half the token's squares across
  * besides, as it reaches its size beyond the token's edge.
  */
 function radius(template: Template): number {
@@ -522,7 +522,7 @@ function measuredStraight(diagonals: Diagonals): boolean {
   return diagonals !== 'ALTERNATE';
 }
 
-/** Points along an arc round {@code centre}, {@code steps} apart, both ends included unless it goes all the way round. */
+/** Points along an arc round {@code center}, {@code steps} apart, both ends included unless it goes all the way round. */
 function arc(
   centre: BoardPoint,
   radius: number,
@@ -1014,8 +1014,8 @@ function asSquares(hexes: readonly Hex[]): GridSquare[] {
 }
 
 /**
- * A circle's real shape on hexes: the hexagon the ruler counts within {@code reach} pixels of its centre, its corners
- * the way the hexes' neighbours lie.
+ * A circle's real shape on hexes: the hexagon the ruler counts within {@code reach} pixels of its center, its corners
+ * the way the hexes' neighbors lie.
  */
 function hexRing(centre: BoardPoint, reach: number, grid: 'HEX_FLAT' | 'HEX_POINTY'): BoardPoint[] {
   const first = grid === 'HEX_FLAT' ? Math.PI / 6 : 0;
@@ -1041,7 +1041,7 @@ const HEX_SAMPLES: readonly BoardPoint[] = (() => {
   return points;
 })();
 
-/** Whether at least half of the hex round {@code centre} is inside a shape, tried at points spread evenly over it. */
+/** Whether at least half of the hex round {@code center} is inside a shape, tried at points spread evenly over it. */
 function hexCovered(
   grid: 'HEX_FLAT' | 'HEX_POINTY',
   centre: BoardPoint,

@@ -21,7 +21,7 @@ describe('growthForAnchor', () => {
     });
   });
 
-  it('splits them around a centred anchor, the odd one going right or down', () => {
+  it('splits them around a centered anchor, the odd one going right or down', () => {
     expect(growthForAnchor(3, 4, { column: 1, row: 1 })).toEqual({
       left: 1,
       top: 2,

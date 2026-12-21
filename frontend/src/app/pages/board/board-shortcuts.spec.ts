@@ -794,7 +794,7 @@ describe('BoardShortcuts', () => {
     expect(TestBed.inject(NoticeService).notices()).toEqual([]);
   });
 
-  it('centres the map on the selected PC/NPC, or else object, with C, as a double-click on its row does', () => {
+  it('centers the map on the selected PC/NPC, or else object, with C, as a double-click on its row does', () => {
     const { shortcuts, selection, actions } = setup({ seesAsGm: false });
     const press = () => {
       const event = key('keydown', { key: 'c' });

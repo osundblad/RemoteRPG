@@ -1,7 +1,7 @@
 /**
  * The look shared by all statue parts, carved stone rather than ink: each shape stands out by the soft shadow it casts
  * to the bottom right and by the light catching its top-left edge, with only a thin slate line at its edge; the stone
- * has a fine grain and a coarser mottling; hollows are shaded blue-grey, carved grooves have a dark depth and a lit lip. Parts are drawn in grey: the statue generator tints them to their material.
+ * has a fine grain and a coarser mottling; hollows are shaded blue-grey, carved grooves have a dark depth and a lit lip. Parts are drawn in gray: the statue generator tints them to their material.
  */
 
 /** The darkest line: a deep slate, never black. */
@@ -18,7 +18,7 @@ function wobble(d, seed, amount) {
   );
 }
 
-/** A grey of lightness t (0 black, 1 white), a touch cool. */
+/** A gray of lightness t (0 black, 1 white), a touch cool. */
 function grey(t) {
   const v = Math.round(255 * t);
   return `rgb(${v},${v},${Math.min(255, v + 3)})`;
@@ -137,7 +137,7 @@ export function part({ id, width, height, shapes: raw, halo = false, seed = 3 })
       `<path d="${s.d}"${rule} fill="none" stroke="${INK}" stroke-width="${s.thin ? 0.6 : 0.9}" stroke-opacity="0.55" stroke-linejoin="round"/>`,
     );
   });
-  // Drawn at twice its size in units, so browsers that rasterise SVG images at their own size keep it sharp.
+  // Drawn at twice its size in units, so browsers that rasterize SVG images at their own size keep it sharp.
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width * 2}" height="${height * 2}">` +
     `<defs>${defs.join('')}</defs>${body.join('')}</svg>\n`

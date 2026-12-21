@@ -49,7 +49,7 @@ import static se.eris.rrpg.remoterpg.service.Errors.notFound;
  * posted there by itself). Everybody in the campaign sees them in their own time, and has them in their calendar
  * through their feed ({@link CalendarFeeds}). A change reaches the boards at once ({@link ScheduleChanged}).
  * <p>
- * A session moved keeps the start it had, shown until that has passed; a cancelled one stays, marked so, until its
+ * A session moved keeps the start it had, shown until that has passed; a canceled one stays, marked so, until its
  * start has passed. The campaign's clock is the time zone of the session planned last.
  */
 @Service
@@ -67,7 +67,7 @@ public class SessionSchedule {
     static final String TOO_MANY = "A campaign plans at most " + MAX_AHEAD + " sessions ahead";
     static final String NOT_A_ZONE = "Unknown time zone";
     static final String NOT_PLANNED = "No such session";
-    static final String CANCELLED = "That session is cancelled: plan a new one";
+    static final String CANCELLED = "That session is canceled: plan a new one";
     static final String OVER = "That session is over";
     static final String GM_ONLY = "Only the Game Master plans sessions";
     static final String PLAYERS_ONLY = "Only players say whether they can make it";
@@ -242,7 +242,7 @@ public class SessionSchedule {
         return new Plan(start, request.minutes(), zone, note.isEmpty() ? null : note);
     }
 
-    /** One of the member's campaign's sessions that is neither cancelled nor over. */
+    /** One of the member's campaign's sessions that is neither canceled nor over. */
     private PlannedSession ahead(Memberships.Member member, UUID plannedId, Instant now) {
         PlannedSession session = planned.findById(plannedId)
                 .filter(found -> found.getSessionId().equals(member.sessionId()))

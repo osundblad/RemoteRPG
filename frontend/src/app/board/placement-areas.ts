@@ -100,7 +100,7 @@ export function tokenKind(type: TokenType): PlacementKind {
   return type === 'PC' ? 'pc' : 'npc';
 }
 
-/** The squares a token stands on (its footprint), around its centre. */
+/** The squares a token stands on (its footprint), around its center. */
 export function tokenRect(token: Pick<Token, 'x' | 'y' | 'size'>): Rect {
   const width = footprintSquares(sizeOf(token)) * SQUARE_PX;
   return { x: token.x - width / 2, y: token.y - width / 2, width, height: width };
@@ -112,7 +112,7 @@ export function tokenFootprint(size: number | null | undefined): Footprint {
   return { width: across, height: across };
 }
 
-/** The box an object covers, turned as it is, around its centre. */
+/** The box an object covers, turned as it is, around its center. */
 export function objectRect(o: Pick<MapObject, 'x' | 'y' | 'width' | 'height' | 'rotation'>): Rect {
   const turn = (o.rotation * Math.PI) / 180;
   const cos = Math.abs(Math.cos(turn));
@@ -129,7 +129,7 @@ export interface Footprint {
 }
 
 /**
- * Where to put new things in an area: for each, the centre of the first free place, filling the area's rows from the
+ * Where to put new things in an area: for each, the center of the first free place, filling the area's rows from the
  * top, left to right, a square at a time. Nothing lands on what is there ({@code occupied}) or on what was placed
  * before it. A full area spills over into the rows next to it, towards the middle of the board (below an area in the
  * top half, above one in the bottom half), as far as the board goes; past that, what is left goes to the area's corner.

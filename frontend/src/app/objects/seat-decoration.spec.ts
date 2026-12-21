@@ -223,7 +223,7 @@ describe("a seat's decoration", () => {
 });
 
 describe('the gems of a seat', () => {
-  it('match a cloth by its hue; white, grey and black match none', () => {
+  it('match a cloth by its hue; white, gray and black match none', () => {
     const [ruby, emerald, sapphire, amethyst, topaz] = JEWELS;
     expect(matchingJewel('#a03030')).toBe(ruby);
     expect(matchingJewel('#2f6b3d')).toBe(emerald);

@@ -47,7 +47,7 @@ export interface TurnOf {
 interface Slice {
   state: CampaignState & { id: string };
   path: string;
-  /** Where the slice's icon goes, from the centre. */
+  /** Where the slice's icon goes, from the center. */
   x: number;
   y: number;
   /** The middle of the slice, in degrees clockwise from the top. */
@@ -277,7 +277,7 @@ export class StateMenu implements OnDestroy {
   /** The states the token is in now. */
   readonly tokenStates = input.required<readonly TokenState[]>();
   readonly tokenLabel = input('');
-  /** Where the token's centre is, in viewport pixels. */
+  /** Where the token's center is, in viewport pixels. */
   readonly x = input.required<number>();
   readonly y = input.required<number>();
   /** Whether the map tracks turns, so states can be set for a number of them. */
@@ -305,7 +305,7 @@ export class StateMenu implements OnDestroy {
   private hoverTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly sliceElements = viewChildren<ElementRef<SVGPathElement>>('slice');
 
-  /** Centred on the token, and moved so that the whole menu is in the window, even for a token near its edge. */
+  /** Centered on the token, and moved so that the whole menu is in the window, even for a token near its edge. */
   protected readonly position = computed(() =>
     placeInViewport(
       { width: this.size, height: this.size },
@@ -364,7 +364,7 @@ export class StateMenu implements OnDestroy {
       : `${slice.state.name}, ${slice.turnsLeft} ${slice.turnsLeft === 1 ? 'turn' : 'turns'} left`;
   }
 
-  /** The turn numbers sit on an arc outside the slice, centred on it. */
+  /** The turn numbers sit on an arc outside the slice, centered on it. */
   protected turnPosition(slice: Slice, index: number): { x: number; y: number } {
     const spread = ((TURN_BUTTON + 2) / TURNS_RADIUS) * (180 / Math.PI);
     const angle = slice.angle + (index - (MENU_TURNS.length - 1) / 2) * spread;

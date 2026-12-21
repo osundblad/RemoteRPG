@@ -431,7 +431,7 @@ class SessionScheduleTests {
                     "📅 Next session: **<t:" + at + ":F>** (<t:" + at + ":R>). Chapter 3.",
                     "📅 Session moved: now **<t:" + later + ":F>** (<t:" + later + ":R>), not <t:" + at + ":f>.",
                     "📅 Next session: **<t:" + later + ":F>** (<t:" + later + ":R>). Snacks.",
-                    "📅 The session of <t:" + later + ":F> is cancelled. No new date yet.");
+                    "📅 The session of <t:" + later + ":F> is canceled. No new date yet.");
             assertThat(schedule.of(gm).discord()).isEqualTo("CONNECTED");
         }
 
@@ -622,7 +622,7 @@ class SessionScheduleTests {
 
             String calendar = feeds.render(key(feedAddress(gm)), "Thunderbird");
 
-            assertThat(calendar).contains("STATUS:CANCELLED", "SUMMARY:Cancelled: The Haunted Keep", "SEQUENCE:1");
+            assertThat(calendar).contains("STATUS:CANCELLED", "SUMMARY:Canceled: The Haunted Keep", "SEQUENCE:1");
         }
 
         @Test

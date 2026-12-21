@@ -655,7 +655,7 @@ describe('TokenLayer', () => {
     const view = tokens.views.get('orc')!;
 
     clockAt(1000);
-    tokens.startDrag('orc', view.container, press(150, 200)); // 10 right of and 10 above its centre
+    tokens.startDrag('orc', view.container, press(150, 200)); // 10 right of and 10 above its center
     tokens.dragTo(new Point(250, 300), false);
     expect(view.container.position).toMatchObject({ x: 240, y: 310 });
     clockAt(1020);
@@ -903,7 +903,7 @@ describe('TokenLayer', () => {
       const view = tokens.views.get('orc')!;
       const spot = view.badgeSpots[0];
       const out = Math.hypot(spot.x, spot.y);
-      // Further out from the centre than the badge's own centre: off the disc, still on the badge.
+      // Further out from the center than the badge's own center: off the disc, still on the badge.
       const tip = { x: (spot.x * (out + 6)) / out, y: (spot.y * (out + 6)) / out };
       expect(view.container.hitArea!.contains(tip.x, tip.y)).toBe(true);
       expect(view.container.hitArea!.contains(0, 0)).toBe(true);
@@ -992,7 +992,7 @@ describe('TokenLayer', () => {
     expect(tokens.names.children).toContain(tokens.views.get('orc')!.name);
   });
 
-  it("draws the selected token's name, not its neighbours', over it", () => {
+  it("draws the selected token's name, not its neighbors', over it", () => {
     const { tokens, board } = layer();
     tokens.sync(renderState({ tokens: [orc, alice] }), null, null);
     board.viewer.selectedId = 'alice';

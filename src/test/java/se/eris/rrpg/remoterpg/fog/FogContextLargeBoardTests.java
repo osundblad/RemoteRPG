@@ -34,7 +34,7 @@ class FogContextLargeBoardTests {
         return new WallDto(UUID.randomUUID(), 900, y, 970, y, WallKind.DOOR, false, false, null);
     }
 
-    /** A door 32 px above explored territory, which starts with the cell from y 1081 (its centre at 1104.5). */
+    /** A door 32 px above explored territory, which starts with the cell from y 1081 (its center at 1104.5). */
     @Test
     void aDoorACellPastExploredTerritoryStaysUnknown() {
         FogGrid explored = exploredFrom(1082, LARGE);
@@ -59,7 +59,7 @@ class FogContextLargeBoardTests {
     }
 
     /**
-     * A closed door at y 1100 seen from above: the cell it runs through (1081 to 1128) has its centre behind it, in
+     * A closed door at y 1100 seen from above: the cell it runs through (1081 to 1128) has its center behind it, in
      * its own shadow, and so do the points a base cell to either side; that a PC looked at it makes it known.
      */
     @Test

@@ -459,7 +459,7 @@ export class BoardPointer {
         this.callbacks.addWall(wallKindOfTool(tool), from.x, from.y, to.x, to.y),
       );
     } else if (e.button === 0 && tool === 'circle-wall' && isGm) {
-      // Shift as the second point is clicked makes it an ellipse, fitting the box from the centre to that point
+      // Shift as the second point is clicked makes it an ellipse, fitting the box from the center to that point
       this.segments.place(e, WALL_SNAP / 2, false, (centre, edge) => {
         const ring = e.shiftKey ? ellipseOf(centre, edge) : circleOf(centre, edge);
         if (ring.length) {

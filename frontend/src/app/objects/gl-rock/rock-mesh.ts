@@ -79,7 +79,7 @@ interface Sphere {
   positions: Vec3[];
   cells: [number, number, number][];
   normals: Vec3[];
-  /** Each position's neighbours along the faces. */
+  /** Each position's neighbors along the faces. */
   neighbours: number[][];
 }
 
@@ -144,8 +144,8 @@ function project(n: Vec3, r0: Vec3, p: Vec3): Vec3 {
 }
 
 /**
- * Scrapes the rock at the position {@code at}: from there out, over its neighbours, every position is projected onto
- * the plane {@code strength} inside it, as long as it lands within the scrape's reach of the plane's centre. (As in
+ * Scrapes the rock at the position {@code at}: from there out, over its neighbors, every position is projected onto
+ * the plane {@code strength} inside it, as long as it lands within the scrape's reach of the plane's center. (As in
  * gl-rock, the squared distance is compared with the radius.)
  */
 function scrape(

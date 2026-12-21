@@ -67,7 +67,7 @@ describe('perlin', () => {
     expect(values).not.toEqual(others);
   });
 
-  it('hashes neighbouring lattice points and seeds differently', () => {
+  it('hashes neighboring lattice points and seeds differently', () => {
     const hashes = new Set([hash(0, 0, 1), hash(1, 0, 1), hash(0, 1, 1), hash(0, 0, 2)]);
     expect(hashes.size).toBe(4);
   });
@@ -107,8 +107,8 @@ describe('cellular', () => {
     expect(cellular(75, 55, 10, 0, 0).cellX).not.toBe(centre.cellX);
   });
 
-  it('names the second nearest cell: the neighbour across the nearest border', () => {
-    // Without jitter the feature points sit on the cell centres: just right of a centre, the next cell right is second.
+  it('names the second nearest cell: the neighbor across the nearest border', () => {
+    // Without jitter the feature points sit on the cell centers: just right of a center, the next cell right is second.
     const c = cellular(56, 55, 10, 7, 0);
     expect(c).toMatchObject({ cellX: 5, cellY: 5, cell2X: 6, cell2Y: 5 });
     for (let i = 0; i < 300; i++) {
@@ -119,7 +119,7 @@ describe('cellular', () => {
     }
   });
 
-  it('lays the feature points on the cell centres without jitter', () => {
+  it('lays the feature points on the cell centers without jitter', () => {
     const c = cellular(55, 55, 10, 7, 0);
     expect(c.f1).toBeCloseTo(0);
     expect(c.f2).toBeCloseTo(1);
@@ -175,7 +175,7 @@ describe('cellular3', () => {
     expect(cells.size).toBeGreaterThan(45);
   });
 
-  it('lays the feature points on the cell centres without jitter', () => {
+  it('lays the feature points on the cell centers without jitter', () => {
     expect(cellular3(4.5, -2.5, 0.5, 3, 0).f1).toBeCloseTo(0, 9);
   });
 });

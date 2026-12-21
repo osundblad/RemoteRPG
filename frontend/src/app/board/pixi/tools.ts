@@ -64,7 +64,7 @@ export function ctrlSnapTarget(tool: Tool): 'line' | 'wall' {
 
 /**
  * Tools whose segments are placed click by click from an anchor: walls and lines as chains, doors one at a time,
- * circle walls from the centre to a point on the edge, and rectangle rooms from one corner to the other.
+ * circle walls from the center to a point on the edge, and rectangle rooms from one corner to the other.
  */
 export function isChainTool(tool: Tool): boolean {
   return (

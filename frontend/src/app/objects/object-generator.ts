@@ -131,7 +131,7 @@ export type PicturePart = 'ground' | 'overhead';
 
 /**
  * A map wall that belongs to the object, such as a house's wall, door or window: from (x1, y1) to (x2, y2) in squares
- * from the object's centre, right and down, before it is turned. {@code open} is whether a door or window starts open.
+ * from the object's center, right and down, before it is turned. {@code open} is whether a door or window starts open.
  */
 export interface ObjectWall {
   x1: number;

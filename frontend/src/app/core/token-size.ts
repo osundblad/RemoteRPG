@@ -15,8 +15,8 @@ export function footprintSquares(size: number): number {
 }
 
 /**
- * The centre of each square of the footprint of a token of this size centred at (x, y), {@code square} pixels wide:
- * the token's own centre for one of a square. On hexes the middles of the hexes it would take where it would land
+ * The center of each square of the footprint of a token of this size centered at (x, y), {@code square} pixels wide:
+ * the token's own center for one of a square. On hexes the middles of the hexes it would take where it would land
  * ({@link hexFootprint}), moved along with it when it is not on them. What the players' fog looks at, as the server
  * does.
  */

@@ -131,7 +131,7 @@ export function arcBack(
   const chord = right.x - left.x;
   const angle = Math.max(1e-3, bend * (Math.PI / 2));
   const radius = chord / (2 * Math.sin(angle / 2));
-  // The arc's middle lies behind the chord by its sagitta; its centre lies in front, towards the seat.
+  // The arc's middle lies behind the chord by its sagitta; its center lies in front, towards the seat.
   const sagitta = radius * (1 - Math.cos(angle / 2));
   const centre = { x: (left.x + right.x) / 2, y: left.y - sagitta + radius };
   const point = (t: number) => {

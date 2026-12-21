@@ -134,14 +134,14 @@ export function nearestLineEnd(
   return best;
 }
 
-/** The ring of wall segments a circle wall from {@code centre} through {@code edge} is built from. */
+/** The ring of wall segments a circle wall from {@code center} through {@code edge} is built from. */
 export function circleOf(centre: Point2, edge: Point2): Segment[] {
   const radius = Math.hypot(edge.x - centre.x, edge.y - centre.y);
   return circleSegments(centre.x, centre.y, radius, CIRCLE_SEGMENT_LENGTH);
 }
 
 /**
- * The ring of wall segments of an ellipse wall (the circle wall with Shift) around {@code centre}, fitting the box from
+ * The ring of wall segments of an ellipse wall (the circle wall with Shift) around {@code center}, fitting the box from
  * it to {@code corner}: its radii are how far the corner is across and down. Empty when it is flat.
  */
 export function ellipseOf(centre: Point2, corner: Point2): Segment[] {

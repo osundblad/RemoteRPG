@@ -1014,7 +1014,7 @@ describe('PixiBoard', () => {
       const { board, app, callbacks } = await boardOnM1({ tokens: [orc] });
       board.setRotateHeld(true);
 
-      // Grabbed straight above the token's centre, then turned a quarter round to its right.
+      // Grabbed straight above the token's center, then turned a quarter round to its right.
       tokensOf(board).views.get('orc')!.container.emit('pointerdown', pointer(140, 150));
       app.stage.emit('globalpointermove', pointer(200, 210));
       expect(callbacks.moveToken).toHaveBeenLastCalledWith('orc', 140, 210, 90, false, 'm1');

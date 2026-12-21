@@ -35,7 +35,7 @@ class ReachTests {
         FogGrid known = FogGrid.empty(0, 0, 14_000, 14_000);
         known.addPolygon(new double[]{0, 0, 300, 0, 300, 400, 0, 400}, 200, 200, 1_000);
         assertThat(known.cell()).isEqualTo(47);
-        assertThat(known.at(290, 200)).isFalse(); // the cell from 282 to 329 has its centre beyond 300
+        assertThat(known.at(290, 200)).isFalse(); // the cell from 282 to 329 has its center beyond 300
 
         double[] cut = Reach.cut(SQUARE, 200, 200, 1_000, known);
 

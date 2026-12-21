@@ -1,7 +1,7 @@
 #!/bin/sh
 # Deploys the checkout as it is, uncommitted changes included, to stage: production's Compose stack on this computer,
 # under its own project name, so with containers and volumes of its own (see README, "Stage"). Unlike deploy.sh it takes
-# any branch and tags nothing; the image is labelled with the commit, and "-dirty" when there were uncommitted changes.
+# any branch and tags nothing; the image is labeled with the commit, and "-dirty" when there were uncommitted changes.
 # Usage: ./deploy-stage.sh [env file, default .env.stage]
 set -eu
 cd "$(dirname "$0")"

@@ -320,7 +320,7 @@ describe('MapPanel', () => {
     expect(button.disabled).toBe(true);
   });
 
-  it('grows on all sides by default, keeping the centre in place', () => {
+  it('grows on all sides by default, keeping the center in place', () => {
     const { emitted, width, height, button, type } = setup(map());
     type(width, '40');
     type(height, '25');
@@ -358,7 +358,7 @@ describe('MapPanel', () => {
     const { el, anchor } = setup(map());
     const pressed = () =>
       [...el.querySelectorAll('.anchor button.active')].map((b) => b.getAttribute('aria-label'));
-    expect(pressed()).toEqual(['Keep centre in place']);
+    expect(pressed()).toEqual(['Keep center in place']);
     anchor('top left');
     expect(pressed()).toEqual(['Keep top left in place']);
     expect(
@@ -366,7 +366,7 @@ describe('MapPanel', () => {
     ).toBe('true');
   });
 
-  it('grows away from the chosen anchor, splitting whole squares around the centre', () => {
+  it('grows away from the chosen anchor, splitting whole squares around the center', () => {
     const { emitted, width, height, button, type, anchor } = setup(map());
     type(width, '33');
     type(height, '24');
@@ -799,7 +799,7 @@ describe('MapPanel', () => {
     fixture.componentRef.setInput('map', { ...map(), hatching: true });
     fixture.detectChanges();
     expect(box.checked).toBe(true);
-    // Not greyed with the grid: the hatching has nothing to do with it.
+    // Not grayed with the grid: the hatching has nothing to do with it.
     fixture.componentRef.setInput('map', { ...map(), hatching: true, showGrid: false });
     fixture.detectChanges();
     expect(box.disabled).toBe(false);
@@ -830,7 +830,7 @@ describe('MapPanel', () => {
     back()!.click();
     expect(picked).toEqual(['#3a2f25', null]);
 
-    // Greyed out while the hatching is off.
+    // Grayed out while the hatching is off.
     fixture.componentRef.setInput('map', { ...map(), hatching: false, hatchingColor: '#3a2f25' });
     fixture.detectChanges();
     expect(swatch.disabled).toBe(true);

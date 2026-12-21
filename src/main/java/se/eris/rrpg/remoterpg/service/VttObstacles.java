@@ -22,7 +22,7 @@ final class VttObstacles {
     /** See-through: drawn as nothing. */
     static final String COLOR = VttLights.COLOR;
     private static final String NAME = "Obstacle";
-    /** How far, in pixels, a point may be from the line between its neighbours for it not to be a corner. */
+    /** How far, in pixels, a point may be from the line between its neighbors for it not to be a corner. */
     private static final double STRAIGHT = 0.5;
     /** How far, as a part of the radius (or a pixel, if that is more), a disc's corners may be from its edge. */
     private static final double UNEVEN = 0.05;
@@ -33,7 +33,7 @@ final class VttObstacles {
     /** The most, in radians, from one corner of a disc to the next. */
     private static final double DISC_STEP = Math.toRadians(50);
 
-    /** A rectangle or a disc: its centre in board pixels, its size in squares, and how it is turned, in degrees. */
+    /** A rectangle or a disc: its center in board pixels, its size in squares, and how it is turned, in degrees. */
     record Shape(double x, double y, double width, double height, double rotation, boolean round) {
     }
 
@@ -119,7 +119,7 @@ final class VttObstacles {
                 rotation < 0 ? rotation + 360 : rotation, false);
     }
 
-    /** Corners all round a centre, in order, about as far from it and not far apart. */
+    /** Corners all round a center, in order, about as far from it and not far apart. */
     private static @Nullable Shape disc(List<double[]> c) {
         double area = 0;
         double x = 0;

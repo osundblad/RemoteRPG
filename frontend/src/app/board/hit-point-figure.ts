@@ -34,7 +34,7 @@ export const MAX_DAMAGE_BOXES = 50;
 /** Damage boxes come in groups of this many, and a group is never split over two lines. */
 export const DAMAGE_BOX_GROUP = 5;
 const TOTAL = 'total';
-/** How far from the token's centre the figure opens, in pixels. */
+/** How far from the token's center the figure opens, in pixels. */
 const TOKEN_GAP = 32;
 /** How long a hit location roll in the Dice log may take to come back before the figure gives up on it, in ms. */
 const ROLL_WAIT_MS = 5000;
@@ -44,7 +44,7 @@ const UINT32_VALUES = 2 ** 32;
 
 /**
  * A roll of a die with {@code sides} sides, from 1 to sides, made in the browser, every face as likely. A random value
- * in the last, partial run of {@code sides} values is drawn again: taken modulo sides, it would favour the low faces.
+ * in the last, partial run of {@code sides} values is drawn again: taken modulo sides, it would favor the low faces.
  * A die that is no whole number from 1 to 2^32 is refused, as none of its runs would be whole and it would be drawn for
  * ever (the server keeps hit dice from 2 to 100).
  */

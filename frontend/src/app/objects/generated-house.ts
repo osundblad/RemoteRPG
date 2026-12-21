@@ -94,7 +94,7 @@ export function floorPlan(house: HouseShape): FloorPlan {
 /**
  * The house's walls as map walls along the middle of the walls drawn, meeting at the corners: plain walls, broken by
  * the door (closed; a ruin's is gone), the windows (open) and the fallen stretches. In squares from the picture's
- * centre.
+ * center.
  */
 export function mapWalls(house: HouseShape, plan: FloorPlan): ObjectWall[] {
   const { length, breadth, margin, condition } = house;

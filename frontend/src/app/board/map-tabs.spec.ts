@@ -178,7 +178,7 @@ describe('MapTabs', () => {
       expect(files).toEqual([file]);
     });
 
-    it('asks how to take a Universal VTT file before handing it on, and drops it when cancelled', () => {
+    it('asks how to take a Universal VTT file before handing it on, and drops it when canceled', () => {
       const { fixture, root } = create(true);
       const imports: { file: File }[] = [];
       fixture.componentInstance.importVtt.subscribe((i) => imports.push(i));

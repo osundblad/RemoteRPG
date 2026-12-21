@@ -370,7 +370,7 @@ export class BoardActions {
     this.selection.selectToken(token?.id ?? null);
   }
 
-  /** Centres the board's view on a token. */
+  /** Centers the board's view on a token. */
   centerToken(token: Token): void {
     this.view().centerOn(token.x, token.y);
   }
@@ -489,7 +489,7 @@ export class BoardActions {
     this.selection.selectObjects(objectIds, add);
   }
 
-  /** Centres the board's view on an object. */
+  /** Centers the board's view on an object. */
   centerObject(object: MapObject): void {
     this.view().centerOn(object.x, object.y);
   }

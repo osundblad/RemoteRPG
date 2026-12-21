@@ -15,7 +15,7 @@ export const HEX_RADIUS = HEX_WIDTH / Math.sqrt(3);
 /** From one row of pointy-top hexes to the next (between columns, for flat-top ones). */
 export const HEX_ROW = 1.5 * HEX_RADIUS;
 
-/** How much shorter than its circle's radius a hex's middle must be from a token's centre to be under it. */
+/** How much shorter than its circle's radius a hex's middle must be from a token's center to be under it. */
 const FOOTPRINT_SLACK = 0.5;
 
 /** A hex, by its axial coordinates. */

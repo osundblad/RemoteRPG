@@ -780,7 +780,7 @@ function courses(
       const a = Math.max(u0, u);
       const b = Math.min(u1, u + width);
       u += width;
-      // The piece's lower edge sits a little out of line with its neighbours'.
+      // The piece's lower edge sits a little out of line with its neighbors'.
       const sag = between(rand, -0.06, 0.06) * step;
       const low = backSlope ? v + sag : top + sag;
       const high = backSlope ? top : v;

@@ -73,7 +73,7 @@ public record IntRange(Integer from, Integer to) {
 
     /**
      * Things with ranges that do not overlap each other (a range table's rows, or the ranges themselves), sorted by
-     * where their ranges start, so that the one a new range overlaps is found from its one neighbour (the one starting
+     * where their ranges start, so that the one a new range overlaps is found from its one neighbor (the one starting
      * last at or before where the new range ends), and the one holding a value from the one starting last at or before
      * it: checking a table of n rows takes n log n steps rather than n squared, which matters for a table of hundreds
      * of thousands of rows.

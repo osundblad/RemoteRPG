@@ -29,7 +29,7 @@ interface Task {
 /**
  * Workers that render background designs a band of rows at a time, side by side, off the page's thread. Started when
  * first needed; one queue of bands for all of them, so a new render and a finished picture share them. A render that
- * is cancelled sends no more of its bands; should a worker fail, the pool stops ({@link broken}) and the page renders
+ * is canceled sends no more of its bands; should a worker fail, the pool stops ({@link broken}) and the page renders
  * on its own thread instead.
  */
 export class RenderPool {
@@ -55,7 +55,7 @@ export class RenderPool {
 
   /**
    * Renders a region's rows in bands across the workers, handing each band on as it comes (not always in order).
-   * Resolves to whether every band was rendered: false once {@code cancelled} answers true, or a worker failed.
+   * Resolves to whether every band was rendered: false once {@code canceled} answers true, or a worker failed.
    */
   render(
     design: BackgroundDesign,
@@ -136,7 +136,7 @@ export class RenderPool {
     return worker;
   }
 
-  /** Gives waiting bands to idle workers; a cancelled render's bands are dropped. */
+  /** Gives waiting bands to idle workers; a canceled render's bands are dropped. */
   private pump(): void {
     while (this.idle.length > 0 && this.queue.length > 0) {
       const task = this.queue.shift()!;

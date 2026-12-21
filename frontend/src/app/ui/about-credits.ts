@@ -1,7 +1,7 @@
 import { Component, input } from '@angular/core';
 import { Icon } from './icon';
 
-/** An open-source project RemoteRPG is made with: its name, where it lives, and its licence. */
+/** An open-source project RemoteRPG is made with: its name, where it lives, and its license. */
 export interface Project {
   name: string;
   url: string;
@@ -53,7 +53,7 @@ export const OPEN_SOURCE: readonly Project[] = [
 ];
 
 /**
- * Who made RemoteRPG, where its source code is (on GitHub), and the open-source projects it is made with, each a link in a new tab with its licence: the
+ * Who made RemoteRPG, where its source code is (on GitHub), and the open-source projects it is made with, each a link in a new tab with its license: the
  * About page and the About dialog on the board show it. What is projected follows the thanks, in the same paragraph
  * (where to read more, as links that suit the page or the dialog).
  */

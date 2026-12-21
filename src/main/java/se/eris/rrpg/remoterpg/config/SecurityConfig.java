@@ -51,7 +51,7 @@ class SecurityConfig {
     static final String SIGN_IN_REFUSED_URL = "/#/?denied";
 
     /**
-     * Where the app may load things from: only from itself, so that even text that got past the markdown sanitiser
+     * Where the app may load things from: only from itself, so that even text that got past the markdown sanitizer
      * could not run a script, load a remote image or post a form elsewhere. Styles may be inline (Angular adds
      * component styles that way); images may also be data: and blob: URLs (icons, uploaded previews, Pixi textures).
      * The app may not be framed. Signing in (Google, Discord, Telegram) is a navigation, which the policy does not

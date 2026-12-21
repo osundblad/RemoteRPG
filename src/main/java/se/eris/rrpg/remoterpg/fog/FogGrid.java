@@ -18,11 +18,11 @@ public final class FogGrid {
     public static final int BASE_CELL = 14;
     static final int MAX_CELLS = 100_000;
     /**
-     * How far from a polygon's edges a cell's centre must be to count as inside it alone, in {@link #BASE_CELL base
+     * How far from a polygon's edges a cell's center must be to count as inside it alone, in {@link #BASE_CELL base
      * cells} (world pixels), whatever the size of this grid's cells.
      */
     static final double WELL_INSIDE = 0.75;
-    /** How far a point of a base cell can be from its centre, as a token's own base cell's centre can be from it. */
+    /** How far a point of a base cell can be from its center, as a token's own base cell's center can be from it. */
     private static final double OWN_CELL = BASE_CELL / Math.sqrt(2);
 
     private final int originX;
@@ -73,13 +73,13 @@ public final class FogGrid {
      * cell of the old grid that it overlaps is set: with the same size and a shift of a whole number of cells each new
      * cell is one old cell, so that is exact, and otherwise a cell only partly set is left out.
      * <p>
-     * When the cells shrink, a set old cell says only that its centre was seen: a wall may run through it, with the
+     * When the cells shrink, a set old cell says only that its center was seen: a wall may run through it, with the
      * part beyond the wall unseen, and a passage narrower than a cell may run between two set cells without any of it
-     * seen. So a new cell is then set only when it holds the centre of a set old cell, its own centre is as close to
-     * that one as a point of a base cell is to the base cell's centre, and every old cell it overlaps is set too (so it
-     * reaches into no cell nobody saw). A cell set on a grid of larger cells by {@link #addPolygon} has its centre in
-     * view, so from such a grid the new centre lies no further behind a wall than a token's own base cell's centre
-     * can. A grid that grew from base cells holds centres less than 5 px behind a wall; one made smaller time after
+     * seen. So a new cell is then set only when it holds the center of a set old cell, its own center is as close to
+     * that one as a point of a base cell is to the base cell's center, and every old cell it overlaps is set too (so it
+     * reaches into no cell nobody saw). A cell set on a grid of larger cells by {@link #addPolygon} has its center in
+     * view, so from such a grid the new center lies no further behind a wall than a token's own base cell's center
+     * can. A grid that grew from base cells holds centers less than 5 px behind a wall; one made smaller time after
      * time may hold some a little further behind, each time adding at most half of what its cells lost.
      */
     public FogGrid movedTo(int newOriginX, int newOriginY, int width, int height) {
@@ -161,14 +161,14 @@ public final class FogGrid {
     }
 
     /**
-     * Sets every cell whose centre lies inside both the polygon and the circle around the origin. Inside the polygon
-     * means what {@link Visibility#contains} says, worked out a row at a time: where the row's centre line crosses the
-     * polygon's edges, sorted, and a cell is inside when an odd number of crossings lie beyond its centre. That is the
+     * Sets every cell whose center lies inside both the polygon and the circle around the origin. Inside the polygon
+     * means what {@link Visibility#contains} says, worked out a row at a time: where the row's center line crosses the
+     * polygon's edges, sorted, and a cell is inside when an odd number of crossings lie beyond its center. That is the
      * same test, but for a whole row at once instead of every edge for every cell.
      * <p>
      * On a grid of base cells the cell the eye stands in is set too, for a token sees the square it stands on even when
-     * it is pressed against a wall (its centre is then never further behind the wall than a point of a base cell is
-     * from its centre). On a grid of larger cells it is not: there every set cell's centre is in view, so that cells
+     * it is pressed against a wall (its center is then never further behind the wall than a point of a base cell is
+     * from its centre). On a grid of larger cells it is not: there every set cell's center is in view, so that cells
      * made smaller ({@link #movedTo}) start from seen points.
      */
     public void addPolygon(double[] polygon, double ox, double oy, double radius) {
@@ -180,7 +180,7 @@ public final class FogGrid {
         for (int row = minRow; row <= maxRow; row++) {
             double cy = originY + (row + 0.5) * cell;
             int count = crossings(polygon, cy, crossings);
-            int passed = 0; // the crossings at or before the cell's centre
+            int passed = 0; // the crossings at or before the cell's center
             for (int col = minCol; col <= maxCol; col++) {
                 double cx = originX + (col + 0.5) * cell;
                 while (passed < count && crossings[passed] <= cx) {
@@ -199,9 +199,9 @@ public final class FogGrid {
     }
 
     /**
-     * Whether a cell well inside the polygon is set: one whose centre is at least {@value #WELL_INSIDE} base cells (world
+     * Whether a cell well inside the polygon is set: one whose center is at least {@value #WELL_INSIDE} base cells (world
      * pixels, whatever the size of the cells) from every edge. A cell closer to it may be set for what is beyond the edge, as walls run through the middle of cells and a
-     * token sees the cell it stands in. A polygon too thin to have such a cell is asked by the cells whose centres are in
+     * token sees the cell it stands in. A polygon too thin to have such a cell is asked by the cells whose centers are in
      * it, and one too small for that by those its corners are in.
      */
     public boolean touches(double[] polygon) {

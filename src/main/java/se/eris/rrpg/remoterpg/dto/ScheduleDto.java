@@ -7,7 +7,7 @@ import java.util.List;
  * A campaign's planned sessions as one of its members sees them (on their row of the home page, or on the board).
  *
  * @param timeZone      the campaign's clock: the time zone of its session planned last; null when it has none yet
- * @param sessions      the sessions not over yet (and the cancelled ones not started yet), the earliest first
+ * @param sessions      the sessions not over yet (and the canceled ones not started yet), the earliest first
  * @param previousSlots the starts of its last sessions, the latest first (at most two; a moved one's start before it
  *                      moved), from which the next one is suggested a week (or the same gap) on
  * @param gm            whether the one asking may plan, move and cancel them

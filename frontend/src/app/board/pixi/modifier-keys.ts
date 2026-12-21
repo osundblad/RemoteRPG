@@ -54,7 +54,7 @@ export class ModifierKeys {
     if (this.events.altChanged(e.altKey)) {
       this.altUsed = true;
     }
-    // Firefox on Windows and Linux opens its menu bar when Alt is released, unless the release is cancelled.
+    // Firefox on Windows and Linux opens its menu bar when Alt is released, unless the release is canceled.
     if (this.altUsed) {
       e.preventDefault();
       if (e.type === 'keyup') {

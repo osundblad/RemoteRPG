@@ -409,7 +409,7 @@ public record CampaignArchive(
      * Missing from archives made before maps had objects. {@code blocksVision} is missing from archives made before
      * objects could block the view; those objects did not. {@code round} is missing from archives made before round
      * objects; those objects were rectangles. {@code color} is missing from archives made before objects had one;
-     * those objects were grey. {@code description} is missing from archives made before objects had one.
+     * those objects were gray. {@code description} is missing from archives made before objects had one.
      * {@code visionLimit} is null for objects that are not darkness, and missing from archives made before darkness.
      * {@code opacity} is missing from archives made before objects had one; those objects were solid.
      * {@code overheadImageId} is null for objects without an overhead picture, and missing from archives made before

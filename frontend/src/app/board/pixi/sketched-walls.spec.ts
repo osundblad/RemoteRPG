@@ -182,7 +182,7 @@ describe('sketchedWalls', () => {
     const purple = inColor([door], SECRET_COLOR);
     // The door's four sides and the diamond's four.
     expect(purple).toHaveLength(8);
-    // The diamond: four lines wholly near the door's centre (35, 0); the outline's long sides reach its ends.
+    // The diamond: four lines wholly near the door's center (35, 0); the outline's long sides reach its ends.
     const nearCentre = (l: PencilLine) =>
       l.points.every((v, k) => Math.abs(v - (k % 2 === 0 ? 35 : 0)) < 8);
     expect(purple.filter(nearCentre)).toHaveLength(4);

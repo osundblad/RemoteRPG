@@ -52,7 +52,7 @@ const shapeOf = (s: Settings) =>
   ['round', 'octagon'].includes(text(s, 'shape')) ? text(s, 'shape') : 'rectangle';
 const rimOf = (s: Settings) =>
   ['small', 'concrete'].includes(text(s, 'rim')) ? text(s, 'rim') : 'large';
-/** Concrete is its own grey; stones are the chosen stone. */
+/** Concrete is its own gray; stones are the chosen stone. */
 const stoneOf = (s: Settings) =>
   rimOf(s) === 'concrete'
     ? CONCRETE

@@ -801,11 +801,11 @@ export type StepState = 'todo' | 'done' | 'skipped';
 export class GettingStarted {
   private readonly settings = inject(SettingsService);
   private readonly memory = inject(GettingStartedMemory);
-  /** How to centre the map on a PC/NPC or object, with the key set on the settings page (none when it is unset). */
+  /** How to center the map on a PC/NPC or object, with the key set on the settings page (none when it is unset). */
   protected readonly centering = computed(() => {
     const key = this.settings.shortcuts().center;
     const press = key ? `, or select it and press ${keyLabel(key)},` : '';
-    return `Double-click a PC/NPC or object in its list${press} to centre the map on it.`;
+    return `Double-click a PC/NPC or object in its list${press} to center the map on it.`;
   });
   /** The key of the player view, as " (P)", or nothing when it is unset. */
   protected readonly playerViewKey = computed(() => {

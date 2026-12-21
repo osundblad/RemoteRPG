@@ -44,7 +44,7 @@ public class MapObject {
     /** As {@code #rrggbb} or, see-through, {@code #rrggbbaa}; the object is drawn in it when it has no image. */
     private String color = DEFAULT_COLOR;
 
-    /** The centre of the object, in board pixels. */
+    /** The center of the object, in board pixels. */
     private double x;
 
     private double y;
@@ -120,7 +120,7 @@ public class MapObject {
     /** Corners of the polygon that stands in for a round object's edge. */
     static final int ROUND_CORNERS = 24;
 
-    /** The corners of a rectangle as fractions of its width and height from its centre (see {@link ObjectFrame}). */
+    /** The corners of a rectangle as fractions of its width and height from its center (see {@link ObjectFrame}). */
     private static final double[][] RECTANGLE = {{-0.5, -0.5}, {0.5, -0.5}, {0.5, 0.5}, {-0.5, 0.5}};
 
     /**
@@ -131,7 +131,7 @@ public class MapObject {
         return outline(x, y, width, height, rotation, round, squareSize);
     }
 
-    /** {@link #outline(double)} for an object with the given centre, size (in squares), rotation and shape. */
+    /** {@link #outline(double)} for an object with the given center, size (in squares), rotation and shape. */
     public static double[] outline(double x, double y, double width, double height, double rotation, boolean round,
                                    double squareSize) {
         if (round) {

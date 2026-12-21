@@ -11,7 +11,7 @@ export interface Bounds {
   maxY: number;
 }
 
-/** Which part of the board stays put when it grows: 0 = left/top, 1 = centre, 2 = right/bottom. */
+/** Which part of the board stays put when it grows: 0 = left/top, 1 = center, 2 = right/bottom. */
 export type AnchorPart = 0 | 1 | 2;
 
 export interface Anchor {
@@ -23,7 +23,7 @@ export const NO_GROWTH: BoardGrowth = { left: 0, top: 0, right: 0, bottom: 0 };
 
 /**
  * Splits the added squares over the sides so the anchored part of the board stays put. With the anchor in the
- * centre an odd number cannot be split evenly: the extra square goes right (or down).
+ * center an odd number cannot be split evenly: the extra square goes right (or down).
  */
 export function growthForAnchor(addColumns: number, addRows: number, anchor: Anchor): BoardGrowth {
   const [left, right] = split(addColumns, anchor.column);

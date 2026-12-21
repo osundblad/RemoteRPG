@@ -68,7 +68,7 @@ public class ObjectImportService {
 
     /**
      * A wall of an object: from ({@code x1}, {@code y1}) to ({@code x2}, {@code y2}) in squares from the object's
-     * centre, right and down, within the object. {@code open} is for a door or window: whether it starts open.
+     * center, right and down, within the object. {@code open} is for a door or window: whether it starts open.
      * {@code color} ({@code #rrggbb}), {@code thickness} and {@code cap} (its ends) are how it is drawn; without them,
      * in the default color, thin and with round ends, as an archive made before they were there.
      */
@@ -263,7 +263,7 @@ public class ObjectImportService {
     }
 
     /**
-     * A wall coordinate in squares from the object's centre, as a fraction of its {@code size} (in squares); it must
+     * A wall coordinate in squares from the object's center, as a fraction of its {@code size} (in squares); it must
      * lie within the object.
      */
     private static double across(MapObject object, Double squares, double size) {
@@ -287,7 +287,7 @@ public class ObjectImportService {
 
     /**
      * Places the objects in rows of at most {@value #ROW_SQUARES} squares, left to right with a little space between
-     * them: the whole block centred on ({@code x}, {@code y}), or with its rows starting at ({@code x}, {@code y}), the
+     * them: the whole block centered on ({@code x}, {@code y}), or with its rows starting at ({@code x}, {@code y}), the
      * block's top left corner ({@code fromCorner}). The object generator page reckons how large the block is the same
      * way, to find room for it (blockSize in placement-areas.ts).
      */

@@ -62,7 +62,7 @@ describe('RetryingPicture', () => {
     expect(img().getAttribute('src')).toBe('blob:copy-1');
   });
 
-  it('honours the wait a 429 asks for while it tries again', async () => {
+  it('honors the wait a 429 asks for while it tries again', async () => {
     fetch
       .mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '8' } }))
       .mockResolvedValueOnce(new Response('picture'));

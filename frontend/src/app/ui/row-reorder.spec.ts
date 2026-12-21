@@ -196,7 +196,7 @@ describe('ReorderRow and ReorderHandle', () => {
   /** Lets the focus move to the handle in the moved row's new place. */
   const settle = () => new Promise((resolve) => setTimeout(resolve));
 
-  it('gives each row a labelled handle', () => {
+  it('gives each row a labeled handle', () => {
     const handles = [...setup().root.querySelectorAll('[data-reorder-handle]')];
     expect(handles.map((h) => h.getAttribute('aria-label'))).toEqual([
       'Move a',

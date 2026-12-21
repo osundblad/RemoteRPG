@@ -104,7 +104,7 @@ export const MAX_CIRCLE_SEGMENTS = 64;
 /**
  * A closed ring of segments around (cx, cy) at {@code radius}, about {@code segmentLength} long each: a multiple of 4
  * between {@link MIN_CIRCLE_SEGMENTS} and {@link MAX_CIRCLE_SEGMENTS}, starting due east, so the ring is symmetric
- * across the grid lines through its centre. Neighbours share their end points exactly.
+ * across the grid lines through its center. Neighbors share their end points exactly.
  */
 export function circleSegments(
   cx: number,
@@ -156,7 +156,7 @@ export function ellipseSegments(
 
 /**
  * The four sides of the rectangle with opposite corners {@code a} and {@code b}, clockwise from the top left, each
- * sharing its ends with its neighbours; empty when it is narrower than {@code minSide} either way.
+ * sharing its ends with its neighbors; empty when it is narrower than {@code minSide} either way.
  */
 export function rectangleSegments(
   a: { x: number; y: number },
@@ -697,7 +697,7 @@ export function initials(label: string): string {
   return (words[0][0] + words[1][0]).toUpperCase();
 }
 
-/** The nearest point on the half-square grid (square centres, corners and edge midpoints), squares starting at 0. */
+/** The nearest point on the half-square grid (square centers, corners and edge midpoints), squares starting at 0. */
 export function snapToHalfSquares(x: number, y: number, square: number): { x: number; y: number } {
   const half = square / 2;
   return { x: Math.round(x / half) * half, y: Math.round(y / half) * half };
@@ -751,8 +751,8 @@ export function tokenDrop(
 }
 
 /**
- * The next whole multiple of {@code step} degrees clockwise ({@code direction} 1) or anticlockwise (-1), so a turn
- * from 12° goes to 15° and then 30°, or back to 0°. Not normalised to 0..360.
+ * The next whole multiple of {@code step} degrees clockwise ({@code direction} 1) or counterclockwise (-1), so a turn
+ * from 12° goes to 15° and then 30°, or back to 0°. Not normalized to 0..360.
  */
 export function nextRotationStep(rotation: number, direction: 1 | -1, step: number): number {
   const steps = rotation / step;
@@ -767,9 +767,9 @@ export function nextRotationStep(rotation: number, direction: 1 | -1, step: numb
 }
 
 /**
- * Where an object centred near (x, y) lands when snapped to the grid. Turned by a quarter turn or not at all, its
+ * Where an object centered near (x, y) lands when snapped to the grid. Turned by a quarter turn or not at all, its
  * nearest edges are put on grid lines or halfway between them, so a 2 by 1 table covers whole or half squares; turned
- * any other way, its centre snaps to half squares. {@code width} and {@code height} are in squares, {@code rotation}
+ * any other way, its center snaps to half squares. {@code width} and {@code height} are in squares, {@code rotation}
  * in degrees.
  */
 export function snapObjectCentre(
@@ -796,7 +796,7 @@ export function snapObjectCentre(
 
 /** An object's place, size and form, as {@link insideObject} needs them. */
 export interface ObjectFootprint {
-  /** The centre, in board pixels. */
+  /** The center, in board pixels. */
   x: number;
   y: number;
   /** In squares, before rotation; a round object is {@code width} across. */
@@ -808,7 +808,7 @@ export interface ObjectFootprint {
 }
 
 /**
- * Whether the board point (px, py) lies on an object: in its rectangle, turned about its centre, or in its disc when
+ * Whether the board point (px, py) lies on an object: in its rectangle, turned about its center, or in its disc when
  * it is round. Points on the edge count. {@code square} is the size of a square in board pixels.
  */
 export function insideObject(

@@ -37,7 +37,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 /**
- * The image library (see AccessControl.md): uploading and labelling (who may is the web layer's check, see
+ * The image library (see AccessControl.md): uploading and labeling (who may is the web layer's check, see
  * AuthorizationTests), browsing by name and labels, and using an image in a campaign, which copies it there.
  */
 @ApplicationTest

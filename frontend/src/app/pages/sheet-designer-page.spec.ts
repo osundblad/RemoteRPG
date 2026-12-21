@@ -205,7 +205,7 @@ describe('SheetDesignerPage', () => {
     };
 
     expect(edge()!.getAttribute('aria-valuenow')).toBe('960');
-    // The sheet is centred and grows on both sides: 100 pixels to the right is 200 wider.
+    // The sheet is centered and grows on both sides: 100 pixels to the right is 200 wider.
     pointer('pointerdown', 500);
     pointer('pointermove', 600);
     pointer('pointerup', 600);
@@ -647,7 +647,7 @@ describe('SheetDesignerPage', () => {
     expect(page.draft().children).toHaveLength(8);
   });
 
-  it('measures the frame again when the work area changes width, as the sheet centred in it moves', async () => {
+  it('measures the frame again when the work area changes width, as the sheet centered in it moves', async () => {
     let resized: (() => void) | null = null;
     vi.stubGlobal(
       'ResizeObserver',

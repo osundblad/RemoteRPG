@@ -167,7 +167,7 @@ export interface MapObject {
   description: string | null;
   /** Null for a plain shape without an image. */
   imageId: string | null;
-  /** The centre, in map pixels. */
+  /** The center, in map pixels. */
   x: number;
   y: number;
   /** Size in board squares before rotation; fractions allowed. */
@@ -375,7 +375,7 @@ export interface BoardGrowth {
 export type WallKind = 'WALL' | 'DOOR' | 'SECRET_DOOR' | 'WINDOW';
 
 /**
- * How thick a wall is drawn, centred on its line: thin is 5 pixels (as every wall was before walls had a thickness),
+ * How thick a wall is drawn, centered on its line: thin is 5 pixels (as every wall was before walls had a thickness),
  * medium and thick as wide as the campaign sets them. Only the look: it blocks sight along its line.
  */
 export type WallThickness = 'THIN' | 'MEDIUM' | 'THICK';
@@ -536,7 +536,7 @@ export interface UpdateNoteCommand {
 }
 
 /**
- * GM only: places an object on the map, centred at (x, y), width by height squares. A round object is a disc width
+ * GM only: places an object on the map, centered at (x, y), width by height squares. A round object is a disc width
  * squares across; the height is then ignored. Without an image it is a plain shape in its color.
  */
 export interface AddObjectCommand {

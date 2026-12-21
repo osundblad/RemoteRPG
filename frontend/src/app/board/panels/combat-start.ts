@@ -233,7 +233,7 @@ export class CombatStart {
   readonly rules = input.required<InitiativeRules>();
   /** The tokens in the fight already: then this adds to it rather than starting one. */
   readonly inFight = input<readonly string[] | null>(null);
-  /** Cancelled, or sent. */
+  /** Canceled, or sent. */
   readonly closed = output();
 
   private readonly commands = inject(CombatCommands);

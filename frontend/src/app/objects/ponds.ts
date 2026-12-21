@@ -496,7 +496,7 @@ function bubbles(pool: Pool): void {
   }
 }
 
-/** A stone on the bank or in the water: where, how big, its shape and grey, and whether it lies in the liquid. */
+/** A stone on the bank or in the water: where, how big, its shape and gray, and whether it lies in the liquid. */
 export interface Stone {
   x: number;
   y: number;

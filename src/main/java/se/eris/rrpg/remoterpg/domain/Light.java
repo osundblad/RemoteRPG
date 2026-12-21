@@ -10,7 +10,7 @@ import lombok.With;
  *
  * <p>A light a token carries may burn out in in-game time (see {@link GameTime}): a torch burns for an hour. While lit,
  * {@code outAt} is when it goes out; while not lit, {@code left} is how long it has left to burn, 0 when it burnt out.
- * Going out unticks {@code lit}, so its reach and colour stay for the next one.
+ * Going out unticks {@code lit}, so its reach and color stay for the next one.
  *
  * @param burnsFor how long it burns from new, in seconds of in-game time; null when it burns for ever (the GM's)
  * @param outAt    while lit and burning down: the in-game time it goes out, in seconds from Day 1 at 00:00

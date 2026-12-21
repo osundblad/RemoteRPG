@@ -18,7 +18,7 @@ export type TreePart = 'whole' | 'trunk' | 'crown';
 
 export interface Tree {
   ctx: CanvasRenderingContext2D;
-  /** The centre, both across and down. */
+  /** The center, both across and down. */
   c: number;
   /** The radius of the crown. */
   r: number;

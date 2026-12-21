@@ -7,9 +7,9 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
 
 ## Tests
 
-- Every code change comes with tests in the same change: new behaviour, bug fixes (a test that fails without the
-  fix) and changed behaviour (update the tests that describe it). Say in the summary what is not covered and why.
-- Backend: JUnit 6 (Jupiter) with AssertJ; `@ParameterizedTest` and `@Nested` where they fit. Behaviour through the
+- Every code change comes with tests in the same change: new behavior, bug fixes (a test that fails without the
+  fix) and changed behavior (update the tests that describe it). Say in the summary what is not covered and why.
+- Backend: JUnit 6 (Jupiter) with AssertJ; `@ParameterizedTest` and `@Nested` where they fit. Behavior through the
   services in the Spring tests (Testcontainers, a fresh database per run), pure logic in plain unit tests (Mockito for
   collaborators where a Spring test would touch shared data). Run `./mvnw test` (needs Docker).
 - Frontend: Vitest specs next to the code (`*.spec.ts`). Run `cd frontend && npx ng test --watch=false`.
@@ -30,6 +30,10 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
   frontend passes `npx prettier --check .`.
 - Comments say what something is or why, in plain sentences, as in the existing code (Javadoc and TSDoc on public
   types and members).
+- US English wherever possible (color, center, gray, canceled, labeled, license, behavior, armor): docs, UI text,
+  messages, comments and test names. Names the code or stored data already depends on stay as they are: identifiers,
+  CSS classes, JSON fields and stored keys (e.g. `cancelled`, `grey`, `.labelled`), Flyway migrations, standard
+  values (`aria-labelledby`, iCalendar `CANCELLED`) and proper names.
 - Signals and computed values in Angular components; components are standalone.
 - Development-only code (e.g. the reused Postgres container and the "stable" data keeper in
   `DevContainersConfiguration`) lives in the test sources, so it never reaches the production jar.

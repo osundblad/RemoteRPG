@@ -505,7 +505,7 @@ describe('CampaignCreaturesEditor', () => {
     ]);
   });
 
-  it('greys the cells whose value is a formula in Edit sheet, and keeps what the campaign does not track', async () => {
+  it('grays the cells whose value is a formula in Edit sheet, and keeps what the campaign does not track', async () => {
     const untracked = { ...hitPoints, enabled: false, totalHpUsed: false };
     const formula: Creature = {
       ...orc,

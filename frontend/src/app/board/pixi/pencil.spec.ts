@@ -58,7 +58,7 @@ describe("the paper's tooth", () => {
   });
 });
 
-describe("the paper's fibres, as ink feels them", () => {
+describe("the paper's fibers, as ink feels them", () => {
   it('soften the tooth: from 0 to 1 still, but changing little from one pixel to the next', () => {
     const fibres = fibreTile();
     const rough = toothTile();

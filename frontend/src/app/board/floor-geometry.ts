@@ -75,7 +75,7 @@ const cross = (a: Point2, b: Point2, c: Point2) =>
   (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 
 /**
- * The polygon without corners that are none: the same one twice, one on the straight line between its neighbours, and
+ * The polygon without corners that are none: the same one twice, one on the straight line between its neighbors, and
  * the tip of a line drawn out and back again.
  */
 export function tidied(polygon: readonly Point2[]): Point2[] {
@@ -85,7 +85,7 @@ export function tidied(polygon: readonly Point2[]): Point2[] {
       const before = points[(i + points.length - 1) % points.length];
       const after = points[(i + 1) % points.length];
       const length = Math.hypot(after.x - before.x, after.y - before.y);
-      // How far the corner is off the line between its neighbours; one between the same point twice is a tip.
+      // How far the corner is off the line between its neighbors; one between the same point twice is a tip.
       return (
         !same(before, p) &&
         length >= SAME_POINT &&
@@ -98,7 +98,7 @@ export function tidied(polygon: readonly Point2[]): Point2[] {
     if (points.length <= 3) {
       return [];
     }
-    // One at a time: a corner left out may make its neighbour one.
+    // One at a time: a corner left out may make its neighbor one.
     const first = points.findIndex((p) => !kept.includes(p));
     points = points.filter((_, i) => i !== first);
   }

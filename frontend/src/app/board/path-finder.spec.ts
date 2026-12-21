@@ -11,7 +11,7 @@ import { firstWallHit } from './wall-stop';
 const SQUARE = 70;
 const BOUNDS = { x: 0, y: 0, width: 1400, height: 1400 };
 
-/** The options for a token of one square snapped to square centres, with "each diagonal counts one". */
+/** The options for a token of one square snapped to square centers, with "each diagonal counts one". */
 function options(more: Partial<WayOptions> = {}): WayOptions {
   const shape = more.shape ?? 'SQUARES';
   const size = more.size ?? 1;
@@ -26,7 +26,7 @@ function options(more: Partial<WayOptions> = {}): WayOptions {
   };
 }
 
-/** The centre of square (column, row). */
+/** The center of square (column, row). */
 function centre(column: number, row: number): BoardPoint {
   return { x: column * SQUARE + SQUARE / 2, y: row * SQUARE + SQUARE / 2 };
 }

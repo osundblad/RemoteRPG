@@ -566,7 +566,7 @@ describe('GeneratorProjectPage', () => {
       ]);
     });
     describe('by labels', () => {
-      /** The lists of tables and forms, a table and two forms labelled. */
+      /** The lists of tables and forms, a table and two forms labeled. */
       const labelled = () => ({
         ...lists(),
         texts: vi.fn(() =>
@@ -1096,7 +1096,7 @@ describe('GeneratorProjectPage', () => {
       expect(unloadAsks()).toBe(false);
     });
 
-    it("counts a change to the project's name and description, until it is saved or cancelled", async () => {
+    it("counts a change to the project's name and description, until it is saved or canceled", async () => {
       const updateProject = vi.fn((_: string, changes: Partial<GeneratorProject>) =>
         of({ ...project, ...changes }),
       );
@@ -1241,7 +1241,7 @@ describe('GeneratorProjectPage', () => {
       expect(told()).toContain('success: Added direction.');
     });
 
-    it('uploads nothing when cancelled', async () => {
+    it('uploads nothing when canceled', async () => {
       const { root, api, settle } = await uploadUndecided();
 
       dialogButton(root, 'Cancel').click();

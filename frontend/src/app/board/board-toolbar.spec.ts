@@ -1321,7 +1321,7 @@ describe('BoardToolbar', () => {
   describe('Draw section', () => {
     beforeEach(() => localStorage.setItem('rrpg.toolbarSection', 'Draw'));
 
-    it('greys out the clear buttons when there is nothing they could clear', () => {
+    it('grays out the clear buttons when there is nothing they could clear', () => {
       const none = create(true, false, { all: false, players: false }).buttons;
       expect(labelled(none, 'Clear player drawings')?.disabled).toBe(true);
       expect(labelled(none, 'Clear all drawings')?.disabled).toBe(true);

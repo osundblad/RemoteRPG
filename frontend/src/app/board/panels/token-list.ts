@@ -666,7 +666,7 @@ const NPC_FILTER_TEXTS: Readonly<
         display: flex;
         flex-direction: column;
       }
-      /* Centred over the eye buttons, the last in a GM's rows of NPCs. */
+      /* Centered over the eye buttons, the last in a GM's rows of NPCs. */
       .reveal-filter {
         --action: calc(14px + 2 * var(--space-xs) + 2px);
         display: inline-flex;
@@ -849,7 +849,7 @@ export class TokenList {
   protected readonly centerTitle = centerTitle;
   protected readonly centerKeys = centerKeys;
   private readonly settings = inject(SettingsService);
-  /** The key that centres the map on the selected token, as set on the settings page. */
+  /** The key that centers the map on the selected token, as set on the settings page. */
   protected readonly centerKey = computed(() => this.settings.shortcuts().center);
 
   /** Lets the list grow into the free height of the column before it scrolls, instead of stopping at 14rem. */
@@ -884,7 +884,7 @@ export class TokenList {
   readonly showStateTurns = input(true);
   /** The token types the viewer may add: both for the GM, PC for a player when the GM allows it. */
   readonly newTypes = input<readonly TokenType[]>([]);
-  /** Shows the Copy from map button (GM); it is greyed out unless {@link canCopy}. */
+  /** Shows the Copy from map button (GM); it is grayed out unless {@link canCopy}. */
   readonly offerCopy = input(false);
   /** Whether other maps have tokens that could be copied onto this one. */
   readonly canCopy = input(false);
@@ -925,7 +925,7 @@ export class TokenList {
   readonly mapId = input<string | null>(null);
 
   /**
-   * Picks (selects), centres on and removes tokens; for the GM also shows an NPC to the players or hides it again,
+   * Picks (selects), centers on and removes tokens; for the GM also shows an NPC to the players or hides it again,
    * activates the vision of a PC that has none, and runs the turns (New turn, and correcting the counter, which leaves
    * who has acted alone). Marks a token as having acted (the GM any token, a player those they control), loads the
    * sheets the stat/skill search needs and adds the experience of a + (add 1) or - (add -1) by the shown skill.

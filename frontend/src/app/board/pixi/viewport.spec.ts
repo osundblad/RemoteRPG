@@ -19,7 +19,7 @@ describe('Viewport', () => {
     expect(view.board).toEqual({ x: -70, y: 0, width: 1470, height: 1050 });
   });
 
-  it('fits the whole board in the window, centred, with a margin', () => {
+  it('fits the whole board in the window, centered, with a margin', () => {
     const { view } = boardOfTwentyByFifteen();
 
     view.resetView();
@@ -62,7 +62,7 @@ describe('Viewport', () => {
       expect(centre.y).toBeCloseTo(300);
     });
 
-    it('centres in the part in sight, says that is the view, and adds things there', () => {
+    it('centers in the part in sight, says that is the view, and adds things there', () => {
       const { view } = covered();
 
       view.applyView(350, 200, 2);
@@ -84,7 +84,7 @@ describe('Viewport', () => {
       view.setCovered({ left: 0, right: 400 });
 
       expect(world.position).toEqual(before);
-      // The centre in sight moved 150 screen pixels to the left: 75 board pixels at twice the size.
+      // The center in sight moved 150 screen pixels to the left: 75 board pixels at twice the size.
       expect(view.getView().centerX).toBeCloseTo(275);
     });
   });

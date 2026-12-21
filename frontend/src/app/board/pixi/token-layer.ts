@@ -81,7 +81,7 @@ const WOUND_BADGE_COLOR = 0x9b1c1c;
 const STATE_BADGE_FIRST_ANGLE = 145;
 const STATE_BADGE_STEP = 40;
 /**
- * The least distance of the badges from a token's centre, less their 2 pixels out: those of a ½ token sit just off its
+ * The least distance of the badges from a token's center, less their 2 pixels out: those of a ½ token sit just off its
  * disc, rather than on top of each other.
  */
 const MIN_BADGE_RING = 21;
@@ -126,13 +126,13 @@ export interface TokenView {
   badges: Container;
   badgesSignature: string;
   /**
-   * Where each badge is, from the token's centre: the key of what it shows ({@link TokenBadge}), or null for the one
+   * Where each badge is, from the token's center: the key of what it shows ({@link TokenBadge}), or null for the one
    * counting the rest. They take the pointer along with the disc, to tell what they mean.
    */
   badgeSpots: BadgeSpot[];
 }
 
-/** A badge's place on a token, from its centre, and the key of what it shows (null: the one counting the rest). */
+/** A badge's place on a token, from its center, and the key of what it shows (null: the one counting the rest). */
 export interface BadgeSpot {
   key: string | null;
   x: number;
@@ -158,13 +158,13 @@ export interface TokenEvents {
 export class TokenLayer {
   readonly layer = new Container();
   /**
-   * The tokens' names, above every token, so a name is never drawn under a neighbour's disc or faded name: the faded
+   * The tokens' names, above every token, so a name is never drawn under a neighbor's disc or faded name: the faded
    * ones first, the shown ones over them, whose black outline hides the faint letters behind. They take no presses.
    */
   readonly names = new Container();
   /**
    * The selected token and the one being dragged, each with its name over it: above every other token and name, so a
-   * neighbour's name is not drawn over them. Back in {@link layer} and {@link names} once neither.
+   * neighbor's name is not drawn over them. Back in {@link layer} and {@link names} once neither.
    */
   readonly front = new Container();
   /**
@@ -256,7 +256,7 @@ export class TokenLayer {
       view.token = token;
       this.showHeight(view);
       // The game master sees every token, but dims the ones the players cannot see: as the server tells, those of
-      // which not the centre of a single square (or hex) of their footprint is in view.
+      // which not the center of a single square (or hex) of their footprint is in view.
       view.container.alpha =
         state.isGm &&
         token.type === 'NPC' &&
@@ -505,8 +505,8 @@ export class TokenLayer {
   }
 
   /**
-   * The pointer is over a token: tells its centre and size on the screen, to list its states; over one of its badges,
-   * also which, and its centre and size on the screen, to tell what it means.
+   * The pointer is over a token: tells its center and size on the screen, to list its states; over one of its badges,
+   * also which, and its center and size on the screen, to tell what it means.
    */
   hover(id: string): void {
     const view = this.views.get(id);
@@ -530,7 +530,7 @@ export class TokenLayer {
     this.board.callbacks.hoverToken(id, centre.x, centre.y, view.radius * scale, badge);
   }
 
-  /** The badge under the pointer, from the token's centre; null when none is (or the one counting the rest is). */
+  /** The badge under the pointer, from the token's center; null when none is (or the one counting the rest is). */
   private badgeAt(view: TokenView, local: { x: number; y: number }): string | null {
     const spot = view.badgeSpots.find(
       (b) => Math.hypot(local.x - b.x, local.y - b.y) <= STATE_BADGE_RADIUS,
@@ -1092,7 +1092,7 @@ export class TokenLayer {
         fontWeight: '600',
         fill: 0xffffff,
         stroke: { color: 0x000000, width: 4 },
-        // A long name goes on to a next line between words, centred, rather than running far to the sides.
+        // A long name goes on to a next line between words, centered, rather than running far to the sides.
         wordWrap: true,
         wordWrapWidth: TOKEN_NAME_WRAP_WIDTH,
         align: 'center',

@@ -116,8 +116,8 @@ export const WALL_BUTTONS: readonly ToolButton[] = [
     tool: 'circle-wall',
     label: 'Circle wall',
     icon: 'circle-wall',
-    title: `Circle wall: click the centre, then a point on the edge; hold Shift for an ellipse, whose second point is a corner of the box it fits in. Press Escape or your end-wall key (Space by default) to cancel (hold Alt for free placement, Ctrl to snap to the end of a wall). The ring is made of wall segments that can be erased on their own, e.g. for a doorway`,
-    hint: 'click the centre, then a point on the edge; Shift for an ellipse.',
+    title: `Circle wall: click the center, then a point on the edge; hold Shift for an ellipse, whose second point is a corner of the box it fits in. Press Escape or your end-wall key (Space by default) to cancel (hold Alt for free placement, Ctrl to snap to the end of a wall). The ring is made of wall segments that can be erased on their own, e.g. for a doorway`,
+    hint: 'click the center, then a point on the edge; Shift for an ellipse.',
   },
   {
     tool: 'door',
@@ -249,8 +249,8 @@ export const TEMPLATE_BUTTONS: readonly ToolButton[] = [
     label: 'Circle',
     icon: 'area-circle',
     title:
-      'Circle: drag from its centre, on a corner of the grid, out to its radius. Pressed on a PC or NPC, it is round its middle and reaches its size beyond its edge',
-    hint: 'drag from the centre to the radius.',
+      'Circle: drag from its center, on a corner of the grid, out to its radius. Pressed on a PC or NPC, it is round its middle and reaches its size beyond its edge',
+    hint: 'drag from the center to the radius.',
   },
   {
     tool: 'cone-area',
@@ -338,7 +338,7 @@ export const HEX_TEMPLATE_BUTTONS: readonly ToolButton[] = TEMPLATE_BUTTONS.filt
       return {
         ...button,
         title:
-          "Circle: drag from its centre, in a hex's middle or where hexes meet, out to its radius; it takes the hexes the ruler counts within it. Pressed on a PC or NPC, it reaches its size beyond the hexes it stands on",
+          "Circle: drag from its center, in a hex's middle or where hexes meet, out to its radius; it takes the hexes the ruler counts within it. Pressed on a PC or NPC, it reaches its size beyond the hexes it stands on",
       };
     case 'cone-area':
       return {

@@ -154,7 +154,7 @@ function spans(from: number, to: number, gaps: { from: number; to: number }[]): 
 // ---- the map's walls ----
 
 /**
- * The building's walls as map walls, in squares from the picture's centre: along the middle of each wall drawn (an
+ * The building's walls as map walls, in squares from the picture's center: along the middle of each wall drawn (an
  * outer wall's middle lies half its thickness inside the footprint, so the corners are moved to meet), plain walls
  * broken by doors (closed), windows (open), secret doors and gaps, and round each hearth (but along the outer walls,
  * which it stands against). With {@code outerOnly}, only the outer walls, unbroken, for a building seen from outside.

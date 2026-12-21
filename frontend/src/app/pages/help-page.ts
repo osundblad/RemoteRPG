@@ -148,7 +148,7 @@ export const WIDE_HELP = '(min-width: 1000px)';
 })
 export class HelpPage {
   protected readonly guide = helpGuide(usage);
-  /** Sanitised by {@link usageHtml}; {@link helpGuide} only adds tags, addresses, boxes and attributes to it. */
+  /** Sanitized by {@link usageHtml}; {@link helpGuide} only adds tags, addresses, boxes and attributes to it. */
   protected readonly html = inject(DomSanitizer).bypassSecurityTrustHtml(this.guide.html);
 
   private readonly media = typeof matchMedia === 'function' ? matchMedia(WIDE_HELP) : null;

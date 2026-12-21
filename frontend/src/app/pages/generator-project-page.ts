@@ -172,8 +172,8 @@ function tableNameIn(text: string): string {
                       [attr.aria-pressed]="chosen"
                       [title]="
                         chosen
-                          ? 'Stop showing only what is labelled ' + label.name
-                          : 'Show only what is labelled ' + label.name
+                          ? 'Stop showing only what is labeled ' + label.name
+                          : 'Show only what is labeled ' + label.name
                       "
                       (click)="toggleLabel(label.name)"
                     >

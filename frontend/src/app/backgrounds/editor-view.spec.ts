@@ -15,11 +15,11 @@ describe("the background editor's view", () => {
     expect(apronOf(350, 280)).toBe(140);
   });
 
-  it('shows the map and its margin fitted, widened to the canvas and centred on the map', () => {
+  it('shows the map and its margin fitted, widened to the canvas and centered on the map', () => {
     // A map of 30 by 20 squares (2100 by 1400), its margin 315: 2730 by 2030 on a canvas of 1000 by 500.
     const frame = editorFrame(2100, 1400, 1000, 500);
     expect(frame.perPixel).toBeCloseTo(2030 / 500, 9);
-    // Centred: the map's middle at the canvas's middle.
+    // Centered: the map's middle at the canvas's middle.
     const middle = boardPoint(frame, FITTED, 500, 250);
     expect(middle.x).toBeCloseTo(1050, 9);
     expect(middle.y).toBeCloseTo(700, 9);

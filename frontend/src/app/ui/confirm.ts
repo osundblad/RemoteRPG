@@ -30,7 +30,7 @@ export class ConfirmService {
 
   /**
    * Shows the question and resolves to true when the user confirms, false when they cancel (with Cancel, Escape or a
-   * click outside). A question still open is cancelled by a new one.
+   * click outside). A question still open is canceled by a new one.
    */
   ask(question: Confirmation): Promise<boolean> {
     this.answer(false);
@@ -47,7 +47,7 @@ export class ConfirmService {
 
 /**
  * Shows the questions of {@link ConfirmService}; placed once, in the app's root. A question still open when the user
- * goes to another page (with the browser's Back, say) is cancelled, as it is about the page being left; a route guard
+ * goes to another page (with the browser's Back, say) is canceled, as it is about the page being left; a route guard
  * asks its own after that.
  */
 @Component({

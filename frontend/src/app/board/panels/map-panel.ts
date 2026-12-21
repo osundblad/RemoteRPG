@@ -818,7 +818,7 @@ const ANCHOR_CELLS: readonly AnchorCell[] = [
   { column: 1, row: 0, label: 'top' },
   { column: 2, row: 0, label: 'top right' },
   { column: 0, row: 1, label: 'left' },
-  { column: 1, row: 1, label: 'centre' },
+  { column: 1, row: 1, label: 'center' },
   { column: 2, row: 1, label: 'right' },
   { column: 0, row: 2, label: 'bottom left' },
   { column: 1, row: 2, label: 'bottom' },

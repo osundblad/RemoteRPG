@@ -18,7 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * A picture in the server-wide image library, uploaded by an admin and labelled. Campaigns never point at it: a game
+ * A picture in the server-wide image library, uploaded by an admin and labeled. Campaigns never point at it: a game
  * master using it gets a copy among the campaign's own images (see {@link StoredImage#getLibraryImageId()}).
  */
 @Entity

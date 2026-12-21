@@ -119,7 +119,7 @@ class SheetLayoutCheckTests {
                         "The sheet has no part hp:" + "h".repeat(41)),
                 argumentSet("a part placed twice", layout(part("stats").build(), part("stats").id("q").build()),
                         "A sheet layout places stats twice"),
-                argumentSet("a stat placed twice, spelt apart",
+                argumentSet("a stat placed twice, spelled apart",
                         layout(part("stat:STR").build(), part("stat: str").id("q").build()),
                         "A sheet layout places stat: str twice"),
                 argumentSet("a text without text", layout(text(null).build()),

@@ -24,7 +24,7 @@ interface SavePicker {
 /**
  * Saves {@code text} as a YAML file through the browser's Save dialog, where the user picks the folder and the name
  * ({@code fileName} offered); where the browser has no such dialog (Firefox, Safari) or refuses to open it, it is
- * downloaded as by {@link downloadText} instead. Cancelling the dialog saves nothing. Call it from a click before
+ * downloaded as by {@link downloadText} instead. Canceling the dialog saves nothing. Call it from a click before
  * anything is awaited: the dialog only opens in answer to one. It fails when the chosen file cannot be written.
  */
 export async function saveYaml(fileName: string, text: string): Promise<void> {

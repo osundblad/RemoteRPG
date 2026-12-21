@@ -40,7 +40,7 @@ export const CLOTH: Record<string, { label: string; color: string }> = {
   navy: { label: 'Navy', color: '#2c3955' },
   purple: { label: 'Purple', color: '#573e60' },
   brown: { label: 'Brown', color: '#6a4a33' },
-  grey: { label: 'Grey', color: '#6d6862' },
+  grey: { label: 'Gray', color: '#6d6862' },
   cream: { label: 'Cream', color: '#d4c8ab' },
   black: { label: 'Black', color: '#2b2826' },
 };
@@ -106,7 +106,7 @@ export interface Carpet {
   heap?: boolean;
   /**
    * How thick and fluffy its pile is, from 0 (a flat weave) to 1 (thick wool): its folds and creases softer, its weave
-   * a soft fluff, the light on it gentler with a faint sheen on its slopes, and its edge fraying into fibres.
+   * a soft fluff, the light on it gentler with a faint sheen on its slopes, and its edge fraying into fibers.
    */
   pile?: number;
   seed: number;
@@ -178,7 +178,7 @@ export interface Strand {
 
 /**
  * The fringe's strands along the two short ends: many thin ones close together, each rooted under the cloth's edge
- * and bent its own way, often across its neighbours, of lengths of their own; none reaching past the picture. The more
+ * and bent its own way, often across its neighbors, of lengths of their own; none reaching past the picture. The more
  * worn the carpet ({@link Carpet.ragged}), the more strands are missing and the more are broken short.
  */
 export function fringeStrands(c: Carpet, body: CarpetBody): Strand[] {

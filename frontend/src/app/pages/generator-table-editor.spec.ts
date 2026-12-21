@@ -117,8 +117,8 @@ describe('GeneratorTableEditor', () => {
     const name = root.querySelector('input[aria-label="Table name"]') as HTMLInputElement;
     expect(name.value).toBe('magic items');
     expect(root.querySelector('details.sub summary')?.textContent?.trim()).toBe('magic weapons');
-    type('input[aria-label="Table name"]', ' magic armour ');
-    expect(changes[0]?.name).toBe(' magic armour ');
+    type('input[aria-label="Table name"]', ' magic armor ');
+    expect(changes[0]?.name).toBe(' magic armor ');
   });
 
   it('marks results and names the server would refuse', () => {

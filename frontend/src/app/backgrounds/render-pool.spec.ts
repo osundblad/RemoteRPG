@@ -68,7 +68,7 @@ describe('RenderPool', () => {
     expect(FakeWorker.started).toBe(3);
   });
 
-  it('sends no more bands of a render that is cancelled, and says it is not whole', async () => {
+  it('sends no more bands of a render that is canceled, and says it is not whole', async () => {
     const workers = pool(1);
     let cancelled = false;
     let bands = 0;

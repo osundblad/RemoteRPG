@@ -160,7 +160,7 @@ function render(
         continue;
       }
       const h = height[i];
-      // The slope, from the neighbours' heights, gives the surface's normal; the light falls on it.
+      // The slope, from the neighbors' heights, gives the surface's normal; the light falls on it.
       const hx = height[y * n + Math.min(n - 1, x + 1)] - height[y * n + Math.max(0, x - 1)];
       const hy = height[Math.min(n - 1, y + 1) * n + x] - height[Math.max(0, y - 1) * n + x];
       let nx = -hx * steep;
@@ -219,7 +219,7 @@ export interface Sample {
   cover: number;
   cell: number;
   pick: number;
-  /** The pick of the neighbouring clump across the nearest border, and how much of its color shows here (0 to 0.5). */
+  /** The pick of the neighboring clump across the nearest border, and how much of its color shows here (0 to 0.5). */
   pick2: number;
   blend: number;
 }
@@ -227,7 +227,7 @@ export interface Sample {
 const NONE: Sample = { height: 0, cover: 0, cell: 0, pick: 0, pick2: 0, blend: 0 };
 
 /**
- * A clump's pick of the colors, the same over the whole clump, and its neighbour's across the nearest border: the
+ * A clump's pick of the colors, the same over the whole clump, and its neighbor's across the nearest border: the
  * colors blend near the border, half and half on it, so a clump turned another color has no hard edge.
  */
 function picksOf(cells: Cells, seed: number): Pick<Sample, 'pick' | 'pick2' | 'blend'> {

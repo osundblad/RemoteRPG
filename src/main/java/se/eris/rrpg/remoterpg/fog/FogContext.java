@@ -34,7 +34,7 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
     /**
      * PC tokens are always known to the players. NPC tokens only once the GM has revealed them, and with fog of war
      * on only while the middle of a square or hex of their footprint (see {@link TokenSize#anyCellCentre}) is in the
-     * visible area: for a token of one square or hex, its own centre.
+     * visible area: for a token of one square or hex, its own center.
      */
     public boolean tokenVisible(TokenType type, boolean revealed, double x, double y, double size) {
         if (type == TokenType.PC) {
@@ -44,9 +44,9 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
     }
 
     /**
-     * An object is known once the GM has revealed it, and with fog of war on only while its centre lies in explored
+     * An object is known once the GM has revealed it, and with fog of war on only while its center lies in explored
      * territory. Like the map itself, it stays known when the PCs look away. The PCs see only a little way into
-     * darkness, so its centre often stays unexplored: darkness is also known once explored territory touches its edge.
+     * darkness, so its center often stays unexplored: darkness is also known once explored territory touches its edge.
      */
     public boolean objectVisible(MapObjectDto object) {
         if (!object.revealed()) {
@@ -116,12 +116,12 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
 
     /**
      * What the players know about a wall, or null when they know nothing. Without fog they know everything. With
-     * fog, a door or window (including a revealed secret door) is known once its centre has been explored or a PC has
-     * looked at the {@link SeenWalls#PIECE piece} of it at its centre, and a plain
+     * fog, a door or window (including a revealed secret door) is known once its center has been explored or a PC has
+     * looked at the {@link SeenWalls#PIECE piece} of it at its center, and a plain
      * wall once a PC has looked at it: a wall that only touches the explored area, like the side of a passage behind a
      * closed secret door, stays unknown. Only the seen part of a wall is sent, from the first to the last seen
      * {@link SeenWalls#PIECE piece}, so a long wall does not give away how far it runs. A still hidden secret door,
-     * or a revealed one whose centre is still unexplored, is shown as a plain wall once looked at, so a gap in the
+     * or a revealed one whose center is still unexplored, is shown as a plain wall once looked at, so a gap in the
      * line never gives it away; it looks like the wall it lies in, one of the map's {@code walls} (see
      * {@link WallDto#asPlainWallAmong}), so neither does its color, nor the hatching along it.
      */
@@ -142,7 +142,7 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
 
     private boolean centreExplored(WallDto wall) {
         // A closed door blocks the view, so the cell it runs through is often in its own shadow: also look a base cell
-        // (in world pixels, whatever the size of the cells) to either side of its centre, and at whether a PC has
+        // (in world pixels, whatever the size of the cells) to either side of its center, and at whether a PC has
         // looked at the door there, which tells it on a large board's coarser cells too.
         double cx = (wall.x1() + wall.x2()) / 2;
         double cy = (wall.y1() + wall.y2()) / 2;

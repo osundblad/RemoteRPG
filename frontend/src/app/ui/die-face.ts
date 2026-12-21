@@ -24,7 +24,7 @@ const SHAPES: Record<number, { outline: string; faces?: string; textY: number }>
   },
 };
 
-/** A regular pentagon, point up, centred in the box. */
+/** A regular pentagon, point up, centered in the box. */
 function pentagon(): string {
   return Array.from({ length: 5 }, (_, i) => {
     const angle = -Math.PI / 2 + (i * 2 * Math.PI) / 5;

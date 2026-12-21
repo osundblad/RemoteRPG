@@ -56,7 +56,7 @@ describe('UploadKindDialog', () => {
     expect(cancelled()).toBe(1);
   });
 
-  it('can be cancelled', () => {
+  it('can be canceled', () => {
     const { button, cancelled, chosen } = render();
 
     button('Cancel').click();

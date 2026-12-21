@@ -236,7 +236,7 @@ export class BoardCanvas implements OnDestroy {
   /** The GM editing the map's placement areas: the areas to show and drag; null the rest of the time. */
   readonly placementAreas = input<PlacementAreas | null>(null);
   /**
-   * How far the panels lie over the board from its left and right edges: the board is fitted and centred in the part
+   * How far the panels lie over the board from its left and right edges: the board is fitted and centered in the part
    * they leave in sight, and the page's notices sit in the middle of it.
    */
   readonly covered = input<Covered>(UNCOVERED);
@@ -322,9 +322,9 @@ export class BoardCanvas implements OnDestroy {
   /** A GM takes away another's area template with the × on its plate. */
   readonly templateCleared = output<{ mapId: string; participantId: string; shown: boolean }>();
   readonly noteHovered = output<NoteHover>();
-  /** Shift+click on a PC or NPC: show its states menu, centred on the token (viewport coordinates). */
+  /** Shift+click on a PC or NPC: show its states menu, centered on the token (viewport coordinates). */
   readonly statesRequested = output<{ tokenId: string; clientX: number; clientY: number }>();
-  /** Ctrl/Cmd+click on a PC or NPC: show its hit points, centred on the token (viewport coordinates). */
+  /** Ctrl/Cmd+click on a PC or NPC: show its hit points, centered on the token (viewport coordinates). */
   readonly hitPointsRequested = output<{ tokenId: string; clientX: number; clientY: number }>();
   /** A player pressed one of their PCs while the GM has paused the players' moves. */
   readonly movesPaused = output<void>();
@@ -587,7 +587,7 @@ export class BoardCanvas implements OnDestroy {
     return this.pixi?.pointerOnBoard() ?? null;
   }
 
-  /** Centre of the visible area in map coordinates; where new tokens should appear. */
+  /** Center of the visible area in map coordinates; where new tokens should appear. */
   viewCenter(): { x: number; y: number } {
     return this.pixi?.viewCenter() ?? { x: 100, y: 100 };
   }
@@ -649,7 +649,7 @@ export class BoardCanvas implements OnDestroy {
     return this.pixi?.isBusy() ?? false;
   }
 
-  /** The current view (map centre and zoom), for sharing the GM's view with players. */
+  /** The current view (map center and zoom), for sharing the GM's view with players. */
   getView(): { centerX: number; centerY: number; scale: number } | null {
     return this.pixi?.getView() ?? null;
   }

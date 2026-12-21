@@ -57,7 +57,7 @@ describe('usageHtml', () => {
     expect(link.hasAttribute('target')).toBe(false);
   });
 
-  it('sanitises as any Markdown is', () => {
+  it('sanitizes as any Markdown is', () => {
     const doc = html('<script>alert(1)</script>\n\n<button>Click</button>\n\n**bold**');
     expect(doc.querySelector('script, button')).toBeNull();
     expect(doc.querySelector('strong')?.textContent).toBe('bold');

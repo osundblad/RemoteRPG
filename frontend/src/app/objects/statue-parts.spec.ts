@@ -56,7 +56,7 @@ import wing from '../../../public/statue-parts/wing.svg' with { loader: 'text' }
 import { PartPoint, STATUE_PARTS, statuePart } from './statue-parts';
 import { STATUE_TEMPLATES } from './statue-templates';
 
-/** The pictures in public/statue-parts; a part added to the catalogue needs its file added here too. */
+/** The pictures in public/statue-parts; a part added to the catalog needs its file added here too. */
 const FILES: Record<string, string | Uint8Array> = {
   'arm-plate-forward.svg': armPlateForward,
   'arm-plate-in.svg': armPlateIn,

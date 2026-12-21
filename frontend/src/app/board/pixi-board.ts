@@ -453,7 +453,7 @@ export class PixiBoard {
     return p ? { x: p.x, y: p.y } : null;
   }
 
-  /** Centre of the visible area in map coordinates; where newly added tokens appear. */
+  /** Center of the visible area in map coordinates; where newly added tokens appear. */
   viewCenter(): { x: number; y: number } {
     return this.view.viewCenter();
   }
@@ -469,7 +469,7 @@ export class PixiBoard {
     return state ? contentBoundsOf(state) : null;
   }
 
-  /** The current view: the map point at the centre of the window and the zoom. */
+  /** The current view: the map point at the center of the window and the zoom. */
   getView(): { centerX: number; centerY: number; scale: number } {
     return this.view.getView();
   }
@@ -617,14 +617,14 @@ export class PixiBoard {
   }
 
   /**
-   * Says how far the panels lie over the board from its left and right edges, so that what is centred or fitted from
+   * Says how far the panels lie over the board from its left and right edges, so that what is centered or fitted from
    * now on is so in the part they leave in sight. The map stays where it is.
    */
   setCovered(covered: Covered): void {
     this.view.setCovered(covered);
   }
 
-  /** Moves and zooms the view so that {@code (centerX, centerY)} sits at the centre of the part in sight. */
+  /** Moves and zooms the view so that {@code (centerX, centerY)} sits at the center of the part in sight. */
   applyView(centerX: number, centerY: number, scale: number): void {
     this.view.applyView(centerX, centerY, scale);
   }

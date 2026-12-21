@@ -21,7 +21,7 @@ import java.util.UUID;
 
 /**
  * A session of a campaign that its GMs planned: when it starts and how long it lasts, in the time zone it was planned
- * in, with a note for the players. Kept when it moves (with the start it had) or is cancelled (marked so) until its
+ * in, with a note for the players. Kept when it moves (with the start it had) or is canceled (marked so) until its
  * start has passed, so everybody sees what changed, and for a while after it has ended, for the calendars that show
  * it. Gone with its campaign. (Its {@code sessionId} is the campaign's, as everywhere.)
  */
@@ -55,17 +55,17 @@ public class PlannedSession {
     /** Its start before it was last moved; null when it was never moved. */
     private @Nullable Instant movedFrom;
 
-    /** When it was cancelled; null while it is on. */
+    /** When it was canceled; null while it is on. */
     private @Nullable Instant cancelledAt;
 
-    /** Its iCalendar SEQUENCE: raised whenever its time changes or it is cancelled. */
+    /** Its iCalendar SEQUENCE: raised whenever its time changes or it is canceled. */
     @Column(nullable = false)
     private int sequence;
 
     @Column(nullable = false)
     private Instant createdAt;
 
-    /** When it was planned, or its time last changed, or it was cancelled: what calendars have to catch up with. */
+    /** When it was planned, or its time last changed, or it was canceled: what calendars have to catch up with. */
     @Column(nullable = false)
     private Instant changedAt;
 
@@ -107,7 +107,7 @@ public class PlannedSession {
         return startsAt.plus(minutes, ChronoUnit.MINUTES);
     }
 
-    /** Whether it was cancelled. */
+    /** Whether it was canceled. */
     public boolean cancelled() {
         return cancelledAt != null;
     }

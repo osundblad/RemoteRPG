@@ -68,7 +68,7 @@ describe('rollDie', () => {
     expect([...faces].sort((a, b) => a - b)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
   });
 
-  it('draws again from the last, partial run of values, which would favour the low faces', () => {
+  it('draws again from the last, partial run of values, which would favor the low faces', () => {
     // 2^32 leaves 4 over when split into runs of 6: the last 4 values are drawn again.
     const values = [2 ** 32 - 1, 2 ** 32 - 4, 2 ** 32 - 5];
     const random = vi.spyOn(crypto, 'getRandomValues').mockImplementation((array) => {

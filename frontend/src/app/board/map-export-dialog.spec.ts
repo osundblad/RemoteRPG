@@ -120,7 +120,7 @@ describe('MapExportDialog', () => {
     );
   });
 
-  it('exports nothing when cancelled', () => {
+  it('exports nothing when canceled', () => {
     const { press, confirmed, cancelled } = setup();
     press('Cancel');
     expect(cancelled()).toBe(1);

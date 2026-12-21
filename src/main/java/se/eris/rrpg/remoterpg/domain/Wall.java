@@ -43,7 +43,7 @@ public class Wall {
     /** The color the GM drew it in ({@code #rrggbb}); null for the default look. */
     private @Nullable String color;
 
-    /** How thick it is drawn, centred on its line; only the look (see {@link WallThickness}). */
+    /** How thick it is drawn, centered on its line; only the look (see {@link WallThickness}). */
     private WallThickness thickness = WallThickness.THIN;
 
     /** How its free ends are drawn; only the look (see {@link WallCap}). */

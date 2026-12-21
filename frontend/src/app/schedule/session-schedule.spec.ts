@@ -92,7 +92,7 @@ describe('SessionSchedule', () => {
       expect(text()).toContain("Bo and Cy can't make it.");
     });
 
-    it('marks a moved one, and a cancelled one until its time', () => {
+    it('marks a moved one, and a canceled one until its time', () => {
       const { root } = create(
         schedule({
           sessions: [
@@ -103,7 +103,7 @@ describe('SessionSchedule', () => {
       );
 
       expect(root.querySelector('.cancelled')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-        'Cancelled: Wed 16 Dec, 19:00',
+        'Canceled: Wed 16 Dec, 19:00',
       );
       expect(root.querySelector('.moved')?.textContent?.trim()).toBe('· moved from Thu 17 Dec');
     });
@@ -123,7 +123,7 @@ describe('SessionSchedule', () => {
       expect(root.querySelector('.moved')?.textContent?.trim()).toBe('· moved from 19:00');
     });
 
-    it('says when a cancelled one has no new date', () => {
+    it('says when a canceled one has no new date', () => {
       const { root } = create(schedule({ sessions: [plannedSession({ cancelled: true })] }));
 
       expect(root.querySelector('.cancelled')?.textContent).toContain('no new date yet');

@@ -86,7 +86,7 @@ class IcsCalendarTests {
         void aCancelledEventSaysSoInItsTitleToo() {
             List<String> lines = unfolded(IcsCalendar.single(event("The Keep", null, true)));
 
-            assertThat(lines).contains("STATUS:CANCELLED", "SUMMARY:Cancelled: The Keep");
+            assertThat(lines).contains("STATUS:CANCELLED", "SUMMARY:Canceled: The Keep");
             assertThat(lines).noneMatch(line -> line.startsWith("DESCRIPTION"));
         }
 

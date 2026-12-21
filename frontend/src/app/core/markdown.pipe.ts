@@ -50,7 +50,7 @@ export function localPicture(src: string): boolean {
 }
 
 /**
- * A sanitiser of its own, so the hook below applies to markdown only. Links open in a new tab, without telling the
+ * A sanitizer of its own, so the hook below applies to markdown only. Links open in a new tab, without telling the
  * page they open where they came from: one in a player's note must not replace the game (with a fake sign-in page,
  * say), nor reach back to it.
  */
@@ -72,8 +72,8 @@ export function markdownHtml(source: string | null | undefined): string {
 }
 
 /**
- * Renders markdown to sanitised HTML for binding with [innerHTML]. The output is cleaned by DOMPurify (see
- * {@link markdownHtml}), so it is safe to trust past Angular's own sanitiser (which would otherwise strip some valid
+ * Renders markdown to sanitized HTML for binding with [innerHTML]. The output is cleaned by DOMPurify (see
+ * {@link markdownHtml}), so it is safe to trust past Angular's own sanitizer (which would otherwise strip some valid
  * formatting).
  */
 @Pipe({ name: 'markdown' })

@@ -702,7 +702,7 @@ const GEAR_SECTIONS = [
       .held-field {
         border-style: dashed;
       }
-      /* A derived value keeps its place in the layout, greyed: it is worked out, not typed. */
+      /* A derived value keeps its place in the layout, grayed: it is worked out, not typed. */
       .derived {
         opacity: 0.6;
       }

@@ -32,7 +32,7 @@ describe('tokenNameScale', () => {
 
 describe('arrangeNames', () => {
   const namesShown = (boxes: readonly NameBox[]) => arrangeNames(boxes).shown;
-  /** A name 60 wide and 16 high, centred under a token at {@code x}, {@code y}. */
+  /** A name 60 wide and 16 high, centered under a token at {@code x}, {@code y}. */
   const name = (id: string, x: number, y = 0): NameBox => ({
     id,
     left: x - 30,
@@ -67,7 +67,7 @@ describe('arrangeNames', () => {
       name(`t${i}`, (i % 20) * 45, Math.floor(i / 20) * 70),
     );
     const shown = namesShown(boxes);
-    // In each row every other name, 90 apart, clears its neighbours.
+    // In each row every other name, 90 apart, clears its neighbors.
     expect(shown.size).toBe(200);
     expect(shown.has('t0') && shown.has('t2') && !shown.has('t1')).toBe(true);
   });

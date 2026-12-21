@@ -1,10 +1,10 @@
 /**
  * The parts statues are put together from: pictures in public/statue-parts (SVG drawn by tools/statue-parts, or any
  * PNG or WebP painted for it), and where each one attaches. Every part faces down (south) and is lit from the top left;
- * a part that takes the statue's material is drawn in greys (white for lit stone, black for ink).
+ * a part that takes the statue's material is drawn in grays (white for lit stone, black for ink).
  *
  * Coordinates are in a part's own units: figure parts (bodies, arms, shoulders, wings) share one 200 by 200 space with
- * the figure's centre at (100, 100), so they fit together as drawn; heads and held things have small boxes of their own.
+ * the figure's center at (100, 100), so they fit together as drawn; heads and held things have small boxes of their own.
  */
 
 /** A point in a part's units. */
@@ -31,7 +31,7 @@ export interface StatuePart {
   snap?: readonly [number, number];
 }
 
-/** The figure's centre in the figure parts' shared space. */
+/** The figure's center in the figure parts' shared space. */
 export const FIGURE_CENTRE: PartPoint = { x: 100, y: 100 };
 /** The width of the figure parts' shared space, in units. */
 export const FIGURE_UNITS = 200;

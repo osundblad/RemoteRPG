@@ -207,14 +207,14 @@ describe('sheet files', () => {
         '    02: 3',
         '    7:',
         '      hp: lots',
-        '      armour: 2',
+        '      armor: 2',
         '    Head: 5',
       ].join('\n'),
     );
     expect(read).toMatchObject({
       ok: true,
       sheet: { hp: { locations: { '1': 4, '2': 3, Head: 5 } } },
-      ignored: ['location 7 armour', 'location 7 lots'],
+      ignored: ['location 7 armor', 'location 7 lots'],
     });
   });
 
@@ -787,12 +787,12 @@ describe('resources in sheet files', () => {
 
   it('takes an own maximum away when it is left empty, and leaves out what it cannot use', () => {
     const read = sheetFromYaml(
-      'resources:\n  Slots: { max: , current: 1000, colour: blue }\n  Luck: lots\n  Ki: { max: -1 }\n  Arrows:\n',
+      'resources:\n  Slots: { max: , current: 1000, color: blue }\n  Luck: lots\n  Ki: { max: -1 }\n  Arrows:\n',
     );
     expect(read.ok && read.sheet.resources).toBeUndefined();
     expect(read.ok && read.sheet.resourceMax).toEqual({ Slots: null });
     expect(read.ok && read.ignored).toEqual([
-      'Slots colour',
+      'Slots color',
       'Slots current 1000',
       'Luck lots',
       'Ki max -1',

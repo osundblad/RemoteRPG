@@ -127,7 +127,7 @@ class Canopy {
     this.top[k] = Math.max(this.top[k], p.y);
   }
 
-  /** How far below the canopy the point lies; the highest of it and its neighbours counts, so hollows are shaded. */
+  /** How far below the canopy the point lies; the highest of it and its neighbors counts, so hollows are shaded. */
   depth(p: Vec3): number {
     const n = this.cells;
     const k = this.cell(p.x, p.z);
@@ -149,7 +149,7 @@ class Canopy {
 
 /** Draws a tree of {@code kind}, grown from its seed as one of the kind's species, from above (see {@link drawGrown}). */
 export function grownTree(tree: Tree, kind: GrownKind): void {
-  // A dead tree's wood is weathered grey.
+  // A dead tree's wood is weathered gray.
   const wood = kind === 'dead' ? mixColors(tree.scheme.bark, '#8f887c', 0.4) : tree.scheme.bark;
   drawGrown(tree, speciesOf(kind, tree.seed), wood);
 }

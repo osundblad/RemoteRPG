@@ -39,7 +39,7 @@ function recorder() {
 
 describe('wall shapes', () => {
   describe('doorRectangle', () => {
-    it('is as thick as asked, centred on the segment, and pulled in at both ends', () => {
+    it('is as thick as asked, centered on the segment, and pulled in at both ends', () => {
       expect(doorRectangle(0, 0, 100, 0, 16)).toEqual([6, 8, 94, 8, 94, -8, 6, -8]);
     });
 

@@ -99,7 +99,7 @@ describe('BoardObjects', () => {
       expect(selection.selectedObjectId()).toBe(copies[1]);
     });
 
-    it('are copied bottom first and pasted arranged as they were, centred on a point by whole squares', () => {
+    it('are copied bottom first and pasted arranged as they were, centered on a point by whole squares', () => {
       const { objects, selection, store, undo, maps } = withObjects();
       const left = { ...chest, x: 105, y: 105 };
       const right = { ...lamp, x: 245, y: 105 };

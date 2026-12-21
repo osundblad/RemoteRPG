@@ -61,7 +61,7 @@ class ObjectWallsTests {
 
     /**
      * A house 4 by 3 squares: its back wall along the top, a closed door and an open window in its front wall, in
-     * squares from its centre.
+     * squares from its center.
      */
     private static final String HOUSE = """
             [{"name":"House","width":4,"height":3,"walls":[

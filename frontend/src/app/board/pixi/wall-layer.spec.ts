@@ -100,14 +100,14 @@ describe('WallLayer', () => {
     expect(walls.layer.bounds.width).toBeGreaterThan(0);
   });
 
-  it('draws a wall as thick as it is, centred on its line: thin 5, medium and thick as the campaign sets them', () => {
+  it('draws a wall as thick as it is, centered on its line: thin 5, medium and thick as the campaign sets them', () => {
     const { walls } = layer();
     const height = (thickness: 'THIN' | 'MEDIUM' | 'THICK', state = {}) => {
       walls.sync(
         renderState({ walls: [wall({ id: 'w', y1: 100, y2: 100, thickness })], ...state }),
       );
       const bounds = walls.layer.bounds;
-      // Centred on the line at y = 100.
+      // Centered on the line at y = 100.
       expect(bounds.y + bounds.height / 2).toBeCloseTo(100, 0);
       return bounds.height;
     };

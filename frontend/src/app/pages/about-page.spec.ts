@@ -47,7 +47,7 @@ describe('AboutPage', () => {
     expect(render().querySelector('.artwork')?.textContent?.trim()).toBe(ARTWORK_CREDIT);
   });
 
-  it('lists the open-source projects, each a link in a new tab with its licence, and nothing more', () => {
+  it('lists the open-source projects, each a link in a new tab with its license, and nothing more', () => {
     const el = render();
     const items = [...el.querySelectorAll('.projects li')];
     expect(items).toHaveLength(OPEN_SOURCE.length);
@@ -59,7 +59,7 @@ describe('AboutPage', () => {
       expect(link.target).toBe('_blank');
       expect(link.rel).toBe('noopener');
       expect(item.querySelector('.licence')?.textContent?.trim()).toBe(OPEN_SOURCE[i].licence);
-      // Only its name and licence: no description.
+      // Only its name and license: no description.
       expect(item.children).toHaveLength(2);
     });
     expect(items.map((i) => i.querySelector('a')?.textContent?.trim())).toEqual(

@@ -6,7 +6,7 @@ export const GM_DARKNESS_ALPHA = 0.4;
 /**
  * How opaque an object is drawn. Players see objects with their own opacity. The game master sees darkness at most
  * {@link GM_DARKNESS_ALPHA}, and dims what the players cannot see to half: an object that is not revealed, or one
- * whose centre is unexplored. The PCs see only a little way into darkness, so its centre often stays unexplored: for
+ * whose center is unexplored. The PCs see only a little way into darkness, so its center often stays unexplored: for
  * darkness only being revealed counts.
  */
 export function objectAlpha(object: MapObject, isGm: boolean, centreExplored: boolean): number {

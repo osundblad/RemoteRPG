@@ -116,7 +116,7 @@ export type SignInProvider = 'GOOGLE' | 'DISCORD' | 'TELEGRAM';
 export type ServerRole = 'PENDING' | 'USER' | 'ADMIN' | 'SUPERADMIN';
 
 /**
- * Where the GM lets tokens be put down on a map, for everyone: anywhere, on half squares (square centres, corners and
+ * Where the GM lets tokens be put down on a map, for everyone: anywhere, on half squares (square centers, corners and
  * edge midpoints) or in the middle of squares.
  */
 export type TokenSnap = 'FREE' | 'HALF' | 'GRID';

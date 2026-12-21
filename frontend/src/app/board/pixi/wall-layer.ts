@@ -26,7 +26,7 @@ export class WallLayer {
   readonly layer = new Graphics();
   /**
    * What the walls were last drawn from. The board's state is never changed in place, so the same walls array means
-   * the same walls: comparing it is enough, where serialising every wall on each render (as often as every 40 ms
+   * the same walls: comparing it is enough, where serializing every wall on each render (as often as every 40 ms
    * while someone drags) was not cheap on a map of many walls.
    */
   private wallsDrawn: {
@@ -86,17 +86,17 @@ export class WallLayer {
 
   /**
    * Walls, doors and secret doors in the color the GM drew them in: a wall as a solid line as thick as it is (thin,
-   * medium or thick, centred on its line; see {@link wallWidth}), walls alike (color, thickness and ends) that meet end
+   * medium or thick, centered on its line; see {@link wallWidth}), walls alike (color, thickness and ends) that meet end
    * to end drawn as one line round their corners, its free ends flat, round or square as the walls' ends are (see
    * {@link wallStrokeEnds}) but cut flat where a door or window ends (see {@link strokeWallRun}); a door as a
    * rectangle in that opening, a little apart from the walls
    * (filled when closed, a faint fill with a solid outline when open) and a secret door as a dashed line while
-   * hidden; once revealed, as a door marked with a purple dashed outline and a centre diamond. A window is a thin
+   * hidden; once revealed, as a door marked with a purple dashed outline and a center diamond. A window is a thin
    * rectangle: pale glass with a pane line when open, filled with shutter slats when closed. Walls drawn before
    * colors existed keep the old look: red for the GM and brown for players, doors orange when closed and green when
    * open, hidden secret doors purple. The game master gets all of them and can click a door to open or close it, or
    * a hidden secret door to reveal it. With fog of war on, players receive the walls they have explored and the
-   * doors (also revealed secret doors) whose centre they have seen; a secret door they have not found arrives as a
+   * doors (also revealed secret doors) whose center they have seen; a secret door they have not found arrives as a
    * plain wall.
    *
    * Returns whether the walls were drawn anew, so what the wall eraser would take can be shown anew too.
@@ -189,7 +189,7 @@ export class WallLayer {
         g.poly(corners).fill({ color, alpha: wall.color && wall.doorOpen ? 0.25 : 0.9 });
         if (secret) {
           // A revealed secret door keeps the open/closed fill, but a purple dashed outline and a purple diamond
-          // at its centre set it apart from an ordinary door, for everybody.
+          // at its center set it apart from an ordinary door, for everybody.
           secretDoorMark(g, corners, state.doorThickness);
         } else {
           g.poly(corners).stroke({ width: 2, color, alpha: 0.95 });

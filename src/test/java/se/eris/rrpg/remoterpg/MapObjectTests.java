@@ -534,7 +534,7 @@ class MapObjectTests {
     }
 
     /**
-     * Darkness three squares across, centred at (385, 245), so it covers x 280-490 and y 140-350. A PC at (105, 245)
+     * Darkness three squares across, centered at (385, 245), so it covers x 280-490 and y 140-350. A PC at (105, 245)
      * sees eight squares; revealed NPCs show what the players see right now.
      */
     @Nested

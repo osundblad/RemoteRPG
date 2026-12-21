@@ -235,7 +235,7 @@ describe('CharacterSheetForm', () => {
       expect(labels(node('hp'))).toEqual(['Max HP of Chest']);
     });
 
-    it('shows a derived value placed on its own, greyed and not edited', () => {
+    it('shows a derived value placed on its own, grayed and not edited', () => {
       const { node } = laidOut(column([part('value:Move', { id: 'mv' })], { id: 'sheet' }), {
         sheet: {
           characterId: 'c1',

@@ -103,7 +103,7 @@ function fence(u: number, v: number, hw: number, seed: number, out: Rgb): number
   return cover;
 }
 
-/** A dry stone wall: stones of greys and browns laid without mortar, dark between, lit from the top left. */
+/** A dry stone wall: stones of grays and browns laid without mortar, dark between, lit from the top left. */
 function stoneWall(u: number, v: number, hw: number, seed: number, out: Rgb): number {
   const edge = hw * (0.88 + 0.16 * fbm(u, 0, 40, seed + 1, 2));
   const across = Math.abs(v);
@@ -130,7 +130,7 @@ function stoneWall(u: number, v: number, hw: number, seed: number, out: Rgb): nu
  * dark rim of bark, darker towards it; each log a little thicker or thinner and a little off the line.
  */
 function palisade(u: number, v: number, hw: number, seed: number, out: Rgb): number {
-  // Logs a diameter apart, a little closer, so they touch; the one nearest and its neighbours may cover the pixel.
+  // Logs a diameter apart, a little closer, so they touch; the one nearest and its neighbors may cover the pixel.
   const spacing = Math.max(4, hw * 1.9);
   const nearest = Math.round(u / spacing);
   let cover = 0;

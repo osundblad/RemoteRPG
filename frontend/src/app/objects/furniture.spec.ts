@@ -452,7 +452,7 @@ describe('a carpet', () => {
       const flat = (grain: number, leather = true) =>
         cushion({ unevenness: 0, puff: 0, grain, leather });
       expect(apart(flat(0), 1)).toBeGreaterThan(apart(flat(0, false), 1) * 5);
-      // Larger pebbles: neighbouring pixels more alike, as on one pebble, than pixels two apart.
+      // Larger pebbles: neighboring pixels more alike, as on one pebble, than pixels two apart.
       const alike = (grain: number) => apart(flat(grain), 1) / apart(flat(grain), 2);
       expect(alike(1)).toBeLessThan(alike(0) - 0.1);
       expect(carpetPixels(cushion(), 80, 80)).toEqual(carpetPixels(cushion(), 80, 80));
@@ -1047,7 +1047,7 @@ describe('a messy cloth', () => {
   });
 
   describe('fluffy', () => {
-    it("frays its edge into fibres: more of its outline's pixels partly there", () => {
+    it("frays its edge into fibers: more of its outline's pixels partly there", () => {
       const fraying = (pile: number) => {
         const c = blanket({ pile, crumple: 0 });
         const p = carpetPixels(c, c.width, c.height);

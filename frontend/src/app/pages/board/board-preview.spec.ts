@@ -224,7 +224,7 @@ describe('previewStart', () => {
     });
   });
 
-  it('honours a board that does not start at the origin', () => {
+  it('honors a board that does not start at the origin', () => {
     const shifted = board({ originX: -10 * S, originY: -5 * S });
     expect(previewStart(shifted, rect(0, 0, 5 * S, 5 * S))).toEqual({ x: 2.5 * S, y: 2.5 * S });
   });

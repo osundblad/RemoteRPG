@@ -13,7 +13,7 @@ export interface WallWidths {
   thick: number;
 }
 
-/** How wide a wall of this thickness is drawn, centred on its line, in map pixels; missing is thin. */
+/** How wide a wall of this thickness is drawn, centered on its line, in map pixels; missing is thin. */
 export function wallWidth(thickness: WallThickness | undefined, widths: WallWidths): number {
   return thickness === 'MEDIUM'
     ? widths.medium
@@ -87,7 +87,7 @@ export function dashedLine(g: Graphics, x1: number, y1: number, x2: number, y2: 
 }
 
 /**
- * The four corners of a door drawn as a rectangle: centred on the segment, as thick as {@code thickness}, and trimmed
+ * The four corners of a door drawn as a rectangle: centered on the segment, as thick as {@code thickness}, and trimmed
  * at each end by {@code inset} (one for both ends, or the first end's and the second's), {@link DOOR_END_INSET} unless
  * said, so it sits in the wall's opening apart from the walls (purely cosmetic; vision and exploration still use the
  * full segment). Returned flat as [x0,y0, x1,y1, x2,y2, x3,y3] for {@link Graphics.poly}.
@@ -128,7 +128,7 @@ function dashedRectangle(g: Graphics, c: number[]): void {
 
 /**
  * Marks a (revealed) secret door so it stands apart from an ordinary door: a thick purple dashed outline around
- * the given door rectangle and a small purple diamond at its centre. Both are in {@link SECRET_COLOR}, independent
+ * the given door rectangle and a small purple diamond at its center. Both are in {@link SECRET_COLOR}, independent
  * of the door's open/closed fill, so the "secret" cue reads at any zoom. Caller has already filled the body.
  */
 export function secretDoorMark(g: Graphics, corners: number[], thickness: number): void {

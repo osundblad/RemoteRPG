@@ -518,7 +518,7 @@ export class BoardShortcuts {
   }
 
   /**
-   * Runs a shortcut action, honouring the same permissions as the toolbar; {@code shift} whether Shift was held.
+   * Runs a shortcut action, honoring the same permissions as the toolbar; {@code shift} whether Shift was held.
    * Returns whether it did anything.
    */
   private dispatch(action: ActionId, shift: boolean, held = false): boolean {
@@ -675,7 +675,7 @@ export class BoardShortcuts {
         return true;
       }
       case 'center': {
-        // The keyboard's double-click on a row: the map centred on what is selected, PC/NPC first.
+        // The keyboard's double-click on a row: the map centered on what is selected, PC/NPC first.
         const token = this.selection.selectedToken();
         if (token) {
           this.actions.centerToken(token);

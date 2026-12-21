@@ -355,7 +355,7 @@ async function visibleBoard(page) {
 }
 
 /**
- * Fits the Dyson hatching map's board, which is just its rooms, in the part of the canvas in sight (Fit view: centred,
+ * Fits the Dyson hatching map's board, which is just its rooms, in the part of the canvas in sight (Fit view: centered,
  * at 95% of what fits, see view-maths.ts fittedView), with Move in hand, and gives the function from a point on the
  * board to where it is on the screen. Done anew for each picture, as the panels and the player view change the view.
  */

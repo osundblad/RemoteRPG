@@ -4,7 +4,7 @@ import { FIGURE_CENTRE, FIGURE_UNITS, PartPoint, statuePart } from './statue-par
 /**
  * What each kind of statue is made of: slots that each hold one of a few parts, attached to a joint of another slot's
  * part, varied a little by the seed. {@link composeStatue} turns a kind, its settings and a seed into the parts to
- * draw and where, in the figure parts' units (the figure's centre at (100, 100), 200 across).
+ * draw and where, in the figure parts' units (the figure's center at (100, 100), 200 across).
  */
 
 /** One place in a statue that holds a part. */
@@ -483,11 +483,11 @@ export interface StatueOptions {
   settings?: Readonly<Record<string, string>>;
   /** "kept", "weathered" or "ruined": a ruined statue has lost its head or has its weapon snapped, or both. */
   condition?: string;
-  /** How far from the centre pieces may fall, in figure units: inside the picture. */
+  /** How far from the center pieces may fall, in figure units: inside the picture. */
   bound?: number;
 }
 
-/** The radius of a part around its centre when it lies on its own, in its units, as drawn (about two thirds of its box). */
+/** The radius of a part around its center when it lies on its own, in its units, as drawn (about two thirds of its box). */
 const pieceRadius = (width: number, height: number) => Math.hypot(width, height) * 0.33;
 
 /**
@@ -565,7 +565,7 @@ export function composeStatue(kind: string, options: StatueOptions, seed: number
       const socket =
         holderPart && slot.socket ? statuePart(holderPart).sockets?.[slot.socket] : undefined;
       if (!holderTransform || !socket) {
-        // A slot whose holder lacks the joint is left out; the catalogue tests keep this from happening.
+        // A slot whose holder lacks the joint is left out; the catalog tests keep this from happening.
         continue;
       }
       at = apply(holderTransform, socket);

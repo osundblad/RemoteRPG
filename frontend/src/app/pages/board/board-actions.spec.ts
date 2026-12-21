@@ -152,7 +152,7 @@ describe('BoardActions', () => {
     expect(commands.setElevationLimits).toHaveBeenCalledExactlyOnceWith({ highestAbove: 2 });
   });
 
-  it("selects through the page's selection and centres, shows sheets and confirms through its view", () => {
+  it("selects through the page's selection and centers, shows sheets and confirms through its view", () => {
     const { actions, selection, view } = setup();
     const gus = { id: 'g', displayName: 'Gus' } as Participant;
 

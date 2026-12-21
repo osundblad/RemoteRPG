@@ -23,7 +23,7 @@ export function headingSlug(text: string): string {
 export type LinkResolver = (href: string) => string | null;
 
 /**
- * The guide (or the terms of use, or a step-by-step guide) as HTML: sanitised as any Markdown is, its headings given
+ * The guide (or the terms of use, or a step-by-step guide) as HTML: sanitized as any Markdown is, its headings given
  * ids for the links between sections, links to other files of the source left as plain text unless {@link resolveLink}
  * knows where they lead in the app, links to other sites opened in a new tab, and email links kept as they are.
  */

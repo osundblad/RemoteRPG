@@ -29,7 +29,7 @@ export class ObjectCommands {
   /**
    * GM only: a hidden copy of the object, one square right of and below it, on top; it shows the same picture. With
    * {@code copyId} the copy gets that id, so it can be selected before the server says it is there. With
-   * {@code place}, the copy's centre goes there instead, and the original may be on another map of the campaign
+   * {@code place}, the copy's center goes there instead, and the original may be on another map of the campaign
    * ({@code fromMapId}): pasting.
    */
   duplicateObject(

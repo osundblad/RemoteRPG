@@ -85,7 +85,7 @@ describe('telegram-login.js', () => {
     expect(page.replacedWith).toEqual([]);
   });
 
-  it("goes home and forgets the nonce when the sign-in was cancelled on Telegram's page", async () => {
+  it("goes home and forgets the nonce when the sign-in was canceled on Telegram's page", async () => {
     const page = await run('', 'tab-nonce');
 
     expect(page.posted).toBeNull();

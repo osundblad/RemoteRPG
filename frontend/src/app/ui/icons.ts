@@ -439,7 +439,7 @@ export const ICONS = {
   'room-wall': {
     paths: [{ d: 'M4.5 4.5h15v15h-15z', width: 2.75 }],
   },
-  /** A thick ring around its centre point: a round wall. */
+  /** A thick ring around its center point: a round wall. */
   'circle-wall': {
     paths: [{ d: 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0', width: 2.75 }],
     circles: [{ cx: 12, cy: 12, r: 1, fill: 'currentColor' }],

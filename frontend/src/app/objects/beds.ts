@@ -47,7 +47,7 @@ export const FRAMED: readonly BedKind[] = ['singleBed', 'doubleBed', 'fourPoster
 /** The pelts a fur throw may be, by their colors: chosen, or by the seed. */
 export const FUR_COLORS: Record<string, { label: string; color: string }> = {
   brown: { label: 'Brown', color: '#6b4f36' },
-  grey: { label: 'Grey', color: '#8a7a68' },
+  grey: { label: 'Gray', color: '#8a7a68' },
   cream: { label: 'Cream', color: '#d9d2c4' },
   dark: { label: 'Dark', color: '#3a302a' },
   fox: { label: 'Fox red', color: '#a0622f' },
@@ -696,8 +696,8 @@ export const hairLength = (furLength: number) =>
 /**
  * The hairs of a pelt laid flat in the box, its neck at the top, as long as the fur length says (see
  * {@link hairLength}): each rooted in the pelt and lying as an animal's coat lies, from the neck down the back, out over the flanks and along the legs, parted along the spine; at the rim they
- * turn outwards, so the pelt's edge is soft and shaggy. Each is bent a little at its middle, neighbours alike, so the
- * hairs curl in locks; neighbours are alike in shade too, in tufts, and the pelt is lit from the top left. The messier
+ * turn outwards, so the pelt's edge is soft and shaggy. Each is bent a little at its middle, neighbors alike, so the
+ * hairs curl in locks; neighbors are alike in shade too, in tufts, and the pelt is lit from the top left. The messier
  * the bed, the more the coat is ruffled; the more worn, the thinner it is, bald in patches at the end. The hairs lie in
  * the order they come, the first lowest; those at the rim lie lower.
  */

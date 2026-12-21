@@ -20,7 +20,7 @@ import {
 
 /**
  * The tools that place segments click by click: straight lines and walls as chains, doors and windows one at a time,
- * circle walls from the centre to a point on the edge (with Shift an ellipse, to a corner of its box), and rectangle
+ * circle walls from the center to a point on the edge (with Shift an ellipse, to a corner of its box), and rectangle
  * rooms from one corner to the other. What is to come is shown in the preview, from the last point to the pointer.
  */
 export class SegmentTool {

@@ -2,7 +2,7 @@ import { Credit } from '../core/credits';
 
 /**
  * The projects the object generator's objects are ported from, credited in the generator page's About dialog (their
- * licence notices are kept in the ported files, ez-tree/, gl-rock/ and voronoi.ts).
+ * license notices are kept in the ported files, ez-tree/, gl-rock/ and voronoi.ts).
  */
 export const GENERATOR_CREDITS: readonly Credit[] = [
   {

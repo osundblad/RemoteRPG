@@ -100,7 +100,7 @@ export function toothTile(seed = 11): Float32Array {
 let tooth: Float32Array | null = null;
 
 /**
- * The paper's fibres as a pen's ink feels them, 0 to 1 over a tile that repeats without a seam: the tooth (see {@link
+ * The paper's fibers as a pen's ink feels them, 0 to 1 over a tile that repeats without a seam: the tooth (see {@link
  * toothTile}) blurred over a few pixels, so the ink's edge wanders in and out smoothly rather than pixel by pixel.
  */
 export function fibreTile(seed = 11): Float32Array {
@@ -214,7 +214,7 @@ const SKIP_WAVE = 3;
 const INK_DARKNESS = 0.96;
 /** How much wider, at most, a pen's line is where it lands and lifts, the ink pooling while the nib rests there. */
 const INK_BLOB = 0.25;
-/** How far a pen's ink bleeds into the paper's fibres at a line's edge, either way, in pixels of the sheet. */
+/** How far a pen's ink bleeds into the paper's fibers at a line's edge, either way, in pixels of the sheet. */
 const INK_BLEED = 0.3;
 
 /**
@@ -382,7 +382,7 @@ export class PencilSheet {
 
   /**
    * One dab of a pen's ink, round, at (cx, cy) with radius r: all the paper it covers gets as dark as ink is (it does
-   * not add up, as graphite does: ink on ink stays ink), its edge moved a little in or out by the paper's fibres (see
+   * not add up, as graphite does: ink on ink stays ink), its edge moved a little in or out by the paper's fibers (see
    * {@link fibreTile}), and not past the planes {@code cut} (a flat end).
    */
   private ink(cx: number, cy: number, r: number, cut: readonly CapPlane[] = []): void {

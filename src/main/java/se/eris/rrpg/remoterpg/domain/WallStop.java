@@ -10,11 +10,11 @@ import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 
 /**
  * Where a token dragged across walls stops, on a map whose walls stop the players' tokens
- * ({@link GameMap#isWallsStopTokens()}). The token's centre goes in a straight line from where it is to where it was
+ * ({@link GameMap#isWallsStopTokens()}). The token's center goes in a straight line from where it is to where it was
  * let go; at the first wall on the way it stops at the last spot its map's {@link TokenSnap} lets it land on before that
  * wall, or, where tokens go anywhere, its own radius short of it. A move is never refused: at worst the token stays
  * where it is. A way that comes within {@link #TOUCH} of a wall meets it, so a player's token never comes to rest on a
- * wall, nor slips past one at a corner; only a token whose centre is on a wall already (as the GM may put it) may
+ * wall, nor slips past one at a corner; only a token whose center is on a wall already (as the GM may put it) may
  * leave it either way.
  */
 public final class WallStop {
@@ -30,7 +30,7 @@ public final class WallStop {
 
     /**
      * How near a wall, in board pixels, counts as on it: a way that comes this near meets the wall, and a token whose
-     * centre is this near one may leave it either way. Far more than the rounding of the sums, far less than anything
+     * center is this near one may leave it either way. Far more than the rounding of the sums, far less than anything
      * seen.
      */
     static final double TOUCH = 0.001;

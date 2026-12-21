@@ -20,7 +20,7 @@ function setup(inputs: Record<string, unknown>) {
 }
 
 describe('UprightSlider', () => {
-  it('slides freely from 0 to 1 by default, named and labelled', () => {
+  it('slides freely from 0 to 1 by default, named and labeled', () => {
     const { input } = setup({ value: 0.25 });
     expect(input.type).toBe('range');
     expect(input.name).toBe('mess');

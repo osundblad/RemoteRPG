@@ -31,6 +31,6 @@ import { SupportNav } from './support-nav';
   ],
 })
 export class TermsPage {
-  /** Sanitised by {@link usageHtml}, which only adds ids, targets and plain text to what DOMPurify kept. */
+  /** Sanitized by {@link usageHtml}, which only adds ids, targets and plain text to what DOMPurify kept. */
   protected readonly html = inject(DomSanitizer).bypassSecurityTrustHtml(usageHtml(terms));
 }

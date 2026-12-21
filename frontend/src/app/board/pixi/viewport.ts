@@ -24,7 +24,7 @@ const DEFAULT_WORLD: WorldRect = { x: 0, y: 0, width: 2100, height: 1400 };
  * The view of the board: the zoom and position of the world container, which everything on the board is drawn in,
  * and how pans, pinches, the mouse wheel and resizes change them. It also knows the board's extent, to keep points
  * on it, and converts between screen (canvas pixels) and board coordinates. The panels lie over the canvas's sides, so
- * the view is centred and fitted in the part they leave in sight (see {@link setCovered}).
+ * the view is centered and fitted in the part they leave in sight (see {@link setCovered}).
  */
 export class Viewport {
   /** The board's top left corner and size, in board pixels. */
@@ -89,7 +89,7 @@ export class Viewport {
 
   /**
    * Says how far the panels lie over the canvas from its left and right edges. The map stays where it is on the
-   * screen; only what is centred or fitted from now on is, in the part left in sight.
+   * screen; only what is centered or fitted from now on is, in the part left in sight.
    */
   setCovered(covered: Covered): void {
     this.covered = covered;
@@ -100,7 +100,7 @@ export class Viewport {
     return visibleArea(this.app.screen.width, this.app.screen.height, this.covered);
   }
 
-  /** Centre of the visible area in map coordinates; where newly added tokens appear. */
+  /** Center of the visible area in map coordinates; where newly added tokens appear. */
   viewCenter(): { x: number; y: number } {
     const p = this.world.toLocal(this.visibleCentre());
     return { x: Math.round(this.clampX(p.x)), y: Math.round(this.clampY(p.y)) };
@@ -120,8 +120,8 @@ export class Viewport {
   }
 
   /**
-   * The current view: the map point at the centre of the part in sight and the zoom. Shared with players, who see it
-   * centred in theirs, whatever panels they have open.
+   * The current view: the map point at the center of the part in sight and the zoom. Shared with players, who see it
+   * centered in theirs, whatever panels they have open.
    */
   getView(): { centerX: number; centerY: number; scale: number } {
     const p = this.world.toLocal(this.visibleCentre());
@@ -146,7 +146,7 @@ export class Viewport {
     return true;
   }
 
-  /** Moves and zooms the view so that {@code (centerX, centerY)} sits at the centre of the part in sight. */
+  /** Moves and zooms the view so that {@code (centerX, centerY)} sits at the center of the part in sight. */
   applyView(centerX: number, centerY: number, scale: number): void {
     const area = this.visibleArea();
     if (area.width === 0 || area.height === 0) {

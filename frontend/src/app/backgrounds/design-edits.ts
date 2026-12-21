@@ -117,7 +117,7 @@ export function moveHandle(
 /**
  * The feature with a point put into its curve on span {@code span}, {@code t} of the way along it: in Bézier mode the
  * span is cut in two without changing the shape; smooth, the new point is where the curve ran, which bends its
- * neighbours a little. As it was when it has as many points as it may.
+ * neighbors a little. As it was when it has as many points as it may.
  */
 export function insertPoint(feature: Feature, span: number, t: number): Feature {
   const points = feature.curve.points;
@@ -128,7 +128,7 @@ export function insertPoint(feature: Feature, span: number, t: number): Feature 
   const at = Math.min(1, Math.max(0, t));
   const next = (span + 1) % points.length;
   const [left, right] = split(spans[span], at);
-  // A width of its own where its neighbours have one, eased between theirs as the renderer eases it.
+  // A width of its own where its neighbors have one, eased between theirs as the renderer eases it.
   const width =
     points[span].width !== undefined || points[next].width !== undefined ? { width: left.w3 } : {};
   if (feature.curve.mode === 'smooth') {

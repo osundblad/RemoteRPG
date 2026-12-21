@@ -673,10 +673,10 @@ class FogOfWarTests {
 
     @Test
     void aDoorIsOnlyKnownOnceItsCentreHasBeenSeen() {
-        // The PC at (210,210) sees 420 px. This door's upper end is in sight, its centre (210,780) is not.
+        // The PC at (210,210) sees 420 px. This door's upper end is in sight, its center (210,780) is not.
         UUID longDoor = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(210, 560, 210, 1000, WallKind.DOOR)).getFirst()
                 .wall().id();
-        // This one's centre (210,480) is within sight.
+        // This one's center (210,480) is within sight.
         UUID shortDoor = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(210, 400, 210, 560, WallKind.DOOR)).getFirst()
                 .wall().id();
 
@@ -841,7 +841,7 @@ class FogOfWarTests {
     @Test
     void aSecretDoorSeenAsAWallTurnsIntoADoorWhenFoundAndExplored() {
         settings(true, false);
-        // The PC at (210,210) sees 420 px: the upper end is in sight, the centre (250,780) is not.
+        // The PC at (210,210) sees 420 px: the upper end is in sight, the center (250,780) is not.
         BoardEvent added = wallCommands.addWall(gm, sessionId, mapId,
                 Dtos.addWall(250, 560, 250, 1000, WallKind.SECRET_DOOR)).getFirst();
         wallCommands.recalculateFog(gm, sessionId, mapId);
@@ -849,7 +849,7 @@ class FogOfWarTests {
         UUID secret = added.wall().id();
         assertThat(filter.forPlayers(added).wall().kind()).isEqualTo(WallKind.WALL);
 
-        // Found while its centre is still unexplored, it keeps looking like a wall to the players.
+        // Found while its center is still unexplored, it keeps looking like a wall to the players.
         BoardEvent revealed = wallCommands.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(secret));
         assertThat(filter.forPlayers(revealed).wall().kind()).isEqualTo(WallKind.WALL);
 

@@ -5,7 +5,7 @@ import org.jspecify.annotations.NonNull;
 import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 
 /**
- * Where an object lies on the board: its centre (board pixels), its rotation (degrees clockwise) and its size
+ * Where an object lies on the board: its center (board pixels), its rotation (degrees clockwise) and its size
  * (squares, before turning). The walls of an object are placed in its frame: a point is known by where it lies
  * across the object's width and height, so the walls follow when the object is moved, turned or resized.
  */
@@ -17,7 +17,7 @@ public record ObjectFrame(double x, double y, double rotation, double width, dou
     }
 
     /**
-     * The board point as fractions of the object's width and height from its centre, along its sides: (0.5, 0) is the
+     * The board point as fractions of the object's width and height from its center, along its sides: (0.5, 0) is the
      * middle of its right side before turning, wherever it is turned.
      */
     public double @NonNull [] toObject(double boardX, double boardY) {
@@ -29,7 +29,7 @@ public record ObjectFrame(double x, double y, double rotation, double width, dou
         return new double[]{(dx * cos + dy * sin) / (width * SQUARE), (-dx * sin + dy * cos) / (height * SQUARE)};
     }
 
-    /** The board point at fractions of the object's width and height from its centre (see {@link #toObject}). */
+    /** The board point at fractions of the object's width and height from its center (see {@link #toObject}). */
     public double[] toBoard(double alongWidth, double alongHeight) {
         return toBoard(alongWidth, alongHeight, SQUARE);
     }

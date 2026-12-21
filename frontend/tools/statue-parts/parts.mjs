@@ -2,7 +2,7 @@ import { dome } from './style.mjs';
 
 /**
  * The statue parts, drawn as shapes in the shared style (see style.mjs). Every part faces down (south) and is lit from
- * the top left. Figure parts (bodies, arms, shoulders, wings) share one 200 by 200 space with the figure's centre at
+ * the top left. Figure parts (bodies, arms, shoulders, wings) share one 200 by 200 space with the figure's center at
  * (100, 100); heads and held things have small boxes of their own. Where each part attaches, and its joints, are in
  * src/app/objects/statue-parts.ts, in the same units.
  */

@@ -65,7 +65,7 @@ describe('roofHoles', () => {
     const [hole] = roofHoles(length, breadth, eave, 3);
     const c = extent(hole);
     const radii = hole.map((p) => Math.hypot(p.x - c.x, p.y - c.y));
-    // Neighbouring points of a ragged edge differ in reach by more than a smooth curve's would.
+    // Neighboring points of a ragged edge differ in reach by more than a smooth curve's would.
     const jumps = radii.slice(1).map((r, i) => Math.abs(r - radii[i]));
     expect(Math.max(...jumps)).toBeGreaterThan(PX_PER_SQUARE * 0.02);
   });

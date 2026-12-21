@@ -475,7 +475,7 @@ describe('geometry', () => {
     expect(snapObjectCentre(80, 80, 0.5, 0.5, 0, 70)).toEqual({ x: 87.5, y: 87.5 });
   });
 
-  it('snaps the centre of an object turned at an angle to half squares', () => {
+  it('snaps the center of an object turned at an angle to half squares', () => {
     expect(snapObjectCentre(50, 20, 2, 1, 45, 70)).toEqual({ x: 35, y: 35 });
   });
 
@@ -504,7 +504,7 @@ describe('geometry', () => {
 
   describe('insideObject', () => {
     const square = 70;
-    // A 4 by 2 squares house centred on (700, 350): 280 by 140 pixels.
+    // A 4 by 2 squares house centered on (700, 350): 280 by 140 pixels.
     const house = { x: 700, y: 350, width: 4, height: 2, rotation: 0, round: false };
 
     it('is the rectangle, edges included, when not turned', () => {
