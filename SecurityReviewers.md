@@ -255,26 +255,27 @@ lets them.
   parents without a conflict, as Update branch makes it. The key, made on 2026-12-21, has always needed a passphrase,
   which the owner types for each signature and which neither ssh-agent nor the keychain keeps. The key before it
   (`SHA256:wOkYPujrDQC1K2+4V5PYEHkI/cSdi2hRSPs4Rb9HkFo`), which had none until that day, was retired then: it is in
-  neither `allowed_signers` nor the account's signing keys, so a copy of it signs nothing that passes, and a commit
-  signed with it counts only once signed again with the new key. So a signature shows a commit made with the owner's
-  key, by the owner or by something running as them that used or caught the passphrase as the owner typed it, and
-  says nothing of where its content came from. The owner's commit, wherever these
-  rules speak of one (pictures too), is one that passes this check, and a commit reviewed before it is pushed is checked
-  the same way, with SHA the sha `git rev-parse HEAD` gave, read once as the review starts (another session may commit
-  in that checkout meanwhile); the owner's word in the session adds to it and never stands in for it (a commit's date
-  proves nothing: an unsigned one of the owner's is signed again, by a rebase here, before it counts, and only on the
-  owner's word in the session, the owner naming the commits by sha, the rebase run on the same base in a worktree of its
-  own, as many new commits as old ones, paired in order, each new commit's tree the same as its old one's (`[ "$(git
-  rev-parse "OLD^{tree}")" = "$(git rev-parse "NEW^{tree}")" ]` for each pair), and `git range-diff` showing that their
-  messages and authors are unchanged too; neither alone is enough, as range-diff takes two commits that differ only in a
-  binary file for equal and leaves out dates and committer). A commit taken from someone else (a cherry-pick, a
-  suggestion accepted from a review comment, a pull request taken over, which signing them here, by a rebase say, does
-  not make the owner's) is someone else's, whatever the check gives; when in doubt, the owner says in the session that
-  every commit is theirs. It then runs in a worktree of its own (`git worktree add --detach DIR SHA`), never where the
-  agents start: that keeps the agents' configuration apart, not the code, which still runs with all the owner's rights.
-  A fork's pull request, a dependency update (its code is the packages' authors') and anything with someone else's
-  commit run in the CI only, or in a throwaway container that gets a copy of the change and none of the owner's files,
-  tokens or keys; the white hacker proves a finding in them from the code, or reports it as a suspicion.
+  neither `allowed_signers` nor the account's signing keys, so a copy of it signs nothing that passes this check (GitHub
+  keeps commits it verified before the key left the account), and a commit signed with it counts as unsigned: it is
+  signed again only as an unsigned one of the owner's is (below). So a signature shows a commit made with the owner's
+  key, by the owner or by anything running as them (which can catch or guess the passphrase, or change what checks it)
+  or holding the key file and its passphrase, and says nothing of where its content came from. The owner's commit,
+  wherever these rules speak of one (pictures too), is one that passes this check, and a commit reviewed before it is
+  pushed is checked the same way, with SHA the sha `git rev-parse HEAD` gave, read once as the review starts (another
+  session may commit in that checkout meanwhile); the owner's word in the session adds to it and never stands in for it
+  (a commit's date proves nothing: an unsigned one of the owner's is signed again, by a rebase here, before it counts,
+  and only on the owner's word in the session, the owner naming the commits by sha, the rebase run on the same base in a
+  worktree of its own, as many new commits as old ones, paired in order, each new commit's tree the same as its old
+  one's (`[ "$(git rev-parse "OLD^{tree}")" = "$(git rev-parse "NEW^{tree}")" ]` for each pair), and `git range-diff`
+  showing that their messages and authors are unchanged too; neither alone is enough, as range-diff takes two commits
+  that differ only in a binary file for equal and leaves out dates and committer). A commit taken from someone else (a
+  cherry-pick, a suggestion accepted from a review comment, a pull request taken over, which signing them here, by a
+  rebase say, does not make the owner's) is someone else's, whatever the check gives; when in doubt, the owner says in
+  the session that every commit is theirs. It then runs in a worktree of its own (`git worktree add --detach DIR SHA`),
+  never where the agents start: that keeps the agents' configuration apart, not the code, which still runs with all the
+  owner's rights. A fork's pull request, a dependency update (its code is the packages' authors') and anything with
+  someone else's commit run in the CI only, or in a throwaway container that gets a copy of the change and none of the
+  owner's files, tokens or keys; the white hacker proves a finding in them from the code, or reports it as a suspicion.
 - The two run in parallel; neither sees the other's report. The white hacker runs nothing of the change (no build, no
   test, no `npm`, no Docker) until the security expert has read the whole diff and found nothing in it that does more
   than it says when it runs: not only the build files (`pom.xml`, `mvnw` and `.mvn/`, `frontend/package.json` and its
