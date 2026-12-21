@@ -228,15 +228,21 @@ export class PlayTools {
    * What Move does and how the board is moved about: the Play hint's few words, said again here as pinned Play leaves
    * the hint out.
    */
-  protected readonly moveTitle = computed(() =>
-    [
+  protected readonly moveTitle = computed(() => {
+    const waypointKey = this.settings.shortcuts().endWall;
+    return [
       `Move tokens. ${(isHexes(this.gridShape()) ? HEX_SNAP_HINTS : SNAP_HINTS)[this.tokenSnap()]}${this.isGm() ? ' Map › Grid sets where tokens land on this map.' : ''}`,
+      !this.touchScreen && waypointKey
+        ? `While dragging a token: ${keyLabel(waypointKey)} sets a waypoint, Backspace takes it back, Esc cancels.`
+        : '',
       `${this.pingOnHold() ? 'Hold or Alt+click' : 'Alt+click'} to ping${
         this.isGm() ? '; add Shift to pull everyone there' : ''
       }.`,
       this.touchScreen
         ? 'Pinch with two fingers to zoom, and drag the background to pan.'
-        : 'Scroll to zoom; drag the background (or use the right mouse button) to pan. Ctrl+Z (Cmd+Z on a Mac) undoes what you did last.',
-    ].join(' '),
-  );
+        : 'Scroll to zoom; drag the background (or use the right mouse button) to pan. Ctrl+Z (Cmd+Z on a Mac) undoes what you did last, Ctrl+Shift+Z redoes it.',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  });
 }

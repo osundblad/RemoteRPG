@@ -1,5 +1,14 @@
 import { DestroyRef, inject, Injectable } from '@angular/core';
-import { Placement, UndoHistory, UndoStep, WallStyleBefore } from '../../board/undo-history';
+import {
+  Added,
+  AddedKind,
+  addedLabel,
+  Placement,
+  Replay,
+  UndoHistory,
+  UndoStep,
+  WallStyleBefore,
+} from '../../board/undo-history';
 import { BoardStore } from '../../core/board.store';
 import { DrawingCommands, StrokePlace } from '../../core/commands/drawing-commands';
 import { FloorCommands } from '../../core/commands/floor-commands';
@@ -7,7 +16,8 @@ import { ObjectCommands } from '../../core/commands/object-commands';
 import { TableCommands } from '../../core/commands/table-commands';
 import { TokenCommands } from '../../core/commands/token-commands';
 import { WallCommands, WallPlace, WallStyleChange } from '../../core/commands/wall-commands';
-import { Floor } from '../../core/models';
+import { Floor, MapState } from '../../core/models';
+import { NoteCommands } from '../../core/commands/note-commands';
 import { NoticeService } from '../../ui/notices';
 
 /** Erasing that goes on within this many milliseconds is one undo step, as one sweep of the eraser. */
@@ -15,13 +25,15 @@ const ERASE_GROUP_MS = 1_000;
 
 /**
  * What was done here that can be undone (moves and turns, deletions, drawings and walls), for Ctrl+Z (Cmd+Z on a
- * Mac) to undo, and the notice that offers to undo a deletion (one at a time). Provided by the board page.
+ * Mac) to undo and Ctrl+Shift+Z (Cmd+Shift+Z) to redo, and the notice that offers to undo a deletion (one at a time).
+ * Provided by the board page.
  */
 @Injectable()
 export class BoardUndo {
   private readonly store = inject(BoardStore);
   private readonly drawingCommands = inject(DrawingCommands);
   private readonly floorCommands = inject(FloorCommands);
+  private readonly noteCommands = inject(NoteCommands);
   private readonly objectCommands = inject(ObjectCommands);
   private readonly tableCommands = inject(TableCommands);
   private readonly tokenCommands = inject(TokenCommands);
@@ -55,12 +67,36 @@ export class BoardUndo {
 
   /** Undoes the newest step done on the shown map that can still be undone; true when there was one. */
   undoLast(): boolean {
+    return this.step('undo');
+  }
+
+  /** Redoes what was undone last on the shown map, if it can still be done again; true when there was one. */
+  redoLast(): boolean {
+    return this.step('redo');
+  }
+
+  /**
+   * Undoes or redoes the newest step on the shown map that can still be done, skipping those with nothing left to
+   * do, and keeps the step that goes back again (redoes what it undid, or undoes what it redid).
+   */
+  private step(way: 'undo' | 'redo'): boolean {
     const mapId = this.store.activeMap()?.id;
     if (!mapId) {
       return false;
     }
-    for (let step = this.history.undo(mapId); step; step = this.history.undo(mapId)) {
-      if (this.undo(step)) {
+    const take = () => (way === 'undo' ? this.history.undo(mapId) : this.history.redo(mapId));
+    for (let step = take(); step; step = take()) {
+      const done = this.apply(step);
+      if (done) {
+        if (done.back && way === 'undo') {
+          this.history.undone(done.back);
+        } else if (done.back) {
+          this.history.redone(done.back);
+        }
+        if (done.back && done.notice) {
+          // What a notice told of, done or undone: say so, with the way back.
+          this.showNotice({ step: done.back, ...done.notice });
+        }
         return true;
       }
     }
@@ -68,10 +104,13 @@ export class BoardUndo {
   }
 
   /**
-   * Undoes one step: puts a moved thing back, asks the server to put back what was deleted, or erases drawings and
-   * walls made here. False when there is nothing left of it to undo (a moved token deleted since, say).
+   * Does one step: puts a moved thing back, asks the server to put back what was deleted, erases drawings and walls
+   * made here, or deletes again what was put back. Gives the step that goes back again, read off the map before it is
+   * changed (null when it cannot be done again), or null when there is nothing left of it to do (a moved token
+   * deleted since, say). With {@code notice}, what to tell of it, offering the step back: taking away what was added,
+   * putting back what a notice said was deleted, and doing either again.
    */
-  private undo(step: UndoStep): boolean {
+  private apply(step: UndoStep): Applied | null {
     if (this.undoNotice?.step === step) {
       this.dropNotice();
     }
@@ -79,25 +118,53 @@ export class BoardUndo {
     switch (step.kind) {
       case 'restore':
         this.tableCommands.restoreDeleted(step.undoId);
-        return true;
+        if (!step.again?.length) {
+          return { back: null };
+        }
+        return {
+          back: {
+            kind: 'delete-again',
+            mapId: step.mapId,
+            label: step.label,
+            again: step.again,
+            told: step.told,
+          },
+          ...(step.told ? { notice: { text: `Undone: ${step.label}`, action: 'Redo' } } : {}),
+        };
+      case 'delete-again': {
+        const undoId = crypto.randomUUID();
+        step.again.forEach((send) => send(undoId));
+        return {
+          back: {
+            kind: 'restore',
+            mapId: step.mapId,
+            undoId,
+            label: step.label,
+            again: step.again,
+            told: step.told,
+          },
+          ...(step.told ? { notice: { text: step.label, action: 'Undo' } } : {}),
+        };
+      }
       case 'move': {
         if (!map || map.id !== this.store.activeMap()?.id) {
-          return false;
+          return null;
         }
-        let undone = false;
+        const back: Placement[] = [];
         let locked = 0;
         for (const p of step.placements) {
-          if (p.kind === 'token' && map.tokens.some((t) => t.id === p.id)) {
+          const token = p.kind === 'token' ? map.tokens.find((t) => t.id === p.id) : undefined;
+          if (token) {
+            back.push({ ...p, x: token.x, y: token.y, rotation: token.rotation });
             this.tokenCommands.moveToken(p.id, p.x, p.y, p.rotation, true);
-            undone = true;
             continue;
           }
           const object = p.kind === 'object' ? map.objects.find((o) => o.id === p.id) : undefined;
           if (object?.locked) {
             locked++; // the server would refuse it
           } else if (object) {
+            back.push({ ...p, x: object.x, y: object.y, rotation: object.rotation });
             this.objectCommands.moveObject(p.id, p.x, p.y, p.rotation, true);
-            undone = true;
           }
         }
         if (locked) {
@@ -110,39 +177,72 @@ export class BoardUndo {
                 : `${locked} of the objects are locked in place, so they were not moved back.`,
           );
         }
-        return undone || locked > 0;
+        if (!back.length && !locked) {
+          return null;
+        }
+        return { back: back.length ? { kind: 'move', mapId: step.mapId, placements: back } : null };
       }
       case 'erase-strokes': {
         const left = step.ids.filter((id) => map?.strokes.some((s) => s.id === id));
-        left.forEach((id) => this.drawingCommands.eraseStroke(id));
-        return left.length > 0;
+        return this.takeAway(step.mapId, left, (id, undoId) =>
+          this.drawingCommands.eraseStroke(id, undoId),
+        );
       }
       case 'remove-walls': {
         const left = step.ids.filter((id) => map?.walls.some((w) => w.id === id));
-        left.forEach((id) => this.wallCommands.removeWall(id));
-        if (step.undoId) {
-          this.tableCommands.restoreDeleted(step.undoId); // the walls a door cut, whole again
-          return true;
+        if (!step.undoId) {
+          return this.takeAway(step.mapId, left, (id, undoId) =>
+            this.wallCommands.removeWall(id, undoId),
+          );
         }
-        return left.length > 0;
+        // A door: taken away, and the walls it cut whole again; redone, it is added again and cuts them again.
+        left.forEach((id) => this.wallCommands.removeWall(id));
+        this.tableCommands.restoreDeleted(step.undoId);
+        return {
+          back: step.addAgain
+            ? { kind: 'add-again', mapId: step.mapId, addAgain: step.addAgain }
+            : null,
+        };
       }
+      case 'add-again': {
+        const back = step.addAgain();
+        return back ? { back } : null;
+      }
+      case 'take-added':
+        return map && map.id === this.store.activeMap()?.id ? this.takeAdded(map, step) : null;
+      case 'restore-added':
+        this.tableCommands.restoreDeleted(step.undoId);
+        return {
+          back: { kind: 'take-added', mapId: step.mapId, things: step.things },
+          notice: { text: `Undone: ${step.label} removed`, action: 'Undo' },
+        };
       case 'remove-objects': {
         const left = step.ids.filter((id) => map?.objects.some((o) => o.id === id));
-        left.forEach((id) => this.objectCommands.removeObject(id));
-        return left.length > 0;
+        return this.takeAway(step.mapId, left, (id, undoId) =>
+          this.objectCommands.removeObject(id, undoId),
+        );
       }
       case 'remove-floors': {
         const left = step.ids.filter((id) => map?.floors?.some((f) => f.id === id));
-        left.forEach((id) => this.floorCommands.removeFloor(id));
-        return left.length > 0;
+        return this.takeAway(step.mapId, left, (id, undoId) =>
+          this.floorCommands.removeFloor(id, undoId),
+        );
       }
       case 'wall-style': {
         // Those still there, each group that looked alike as it did.
         const groups = new Map<string, { ids: string[]; change: WallStyleChange }>();
+        const back: WallStyleBefore[] = [];
         for (const wall of step.walls) {
-          if (!map?.walls.some((w) => w.id === wall.id)) {
+          const now = map?.walls.find((w) => w.id === wall.id);
+          if (!now) {
             continue;
           }
+          back.push({
+            id: now.id,
+            thickness: now.thickness ?? 'THIN',
+            cap: now.cap ?? 'ROUND',
+            color: now.color ?? '',
+          });
           const key = `${wall.thickness}/${wall.cap}/${wall.color}`;
           const group = groups.get(key) ?? {
             ids: [],
@@ -152,104 +252,243 @@ export class BoardUndo {
           groups.set(key, group);
         }
         groups.forEach(({ ids, change }) => this.wallCommands.styleWalls(ids, change));
-        return groups.size > 0;
+        return back.length
+          ? { back: { kind: 'wall-style', mapId: step.mapId, walls: back } }
+          : null;
       }
       case 'stroke-style': {
         // Those still there, each in one go: a drawing's look is its color and width.
-        const left = step.strokes.filter((was) => map?.strokes.some((s) => s.id === was.id));
-        left.forEach(({ id, color, width }) =>
-          this.drawingCommands.styleStrokes([id], { color, width }),
-        );
-        return left.length > 0;
+        const back: { id: string; color: string; width: number }[] = [];
+        for (const { id, color, width } of step.strokes) {
+          const now = map?.strokes.find((s) => s.id === id);
+          if (now) {
+            back.push({ id, color: now.color, width: now.width });
+            this.drawingCommands.styleStrokes([id], { color, width });
+          }
+        }
+        return back.length
+          ? { back: { kind: 'stroke-style', mapId: step.mapId, strokes: back } }
+          : null;
       }
       case 'stroke-move': {
         const left = step.ids.filter((id) => map?.strokes.some((s) => s.id === id));
-        if (left.length) {
-          this.drawingCommands.moveStrokes(left, -step.dx, -step.dy);
+        if (!left.length) {
+          return null;
         }
-        return left.length > 0;
+        this.drawingCommands.moveStrokes(left, -step.dx, -step.dy);
+        return { back: { ...step, ids: left, dx: -step.dx, dy: -step.dy } };
       }
       case 'stroke-place': {
-        const left = step.strokes.filter((place) => map?.strokes.some((s) => s.id === place.id));
-        if (left.length) {
-          this.drawingCommands.placeStrokes(left);
+        const back: StrokePlace[] = [];
+        const left = step.strokes.filter((place) => {
+          const now = map?.strokes.find((s) => s.id === place.id);
+          if (now) {
+            back.push({ id: now.id, points: [...now.points] });
+          }
+          return !!now;
+        });
+        if (!left.length) {
+          return null;
         }
-        return left.length > 0;
+        this.drawingCommands.placeStrokes(left);
+        return { back: { kind: 'stroke-place', mapId: step.mapId, strokes: back } };
       }
       case 'wall-place': {
-        const left = step.walls.filter((place) => map?.walls.some((w) => w.id === place.id));
-        if (left.length) {
-          this.wallCommands.placeWalls(left);
+        const back: WallPlace[] = [];
+        const left = step.walls.filter((place) => {
+          const now = map?.walls.find((w) => w.id === place.id);
+          if (now) {
+            back.push({ id: now.id, x1: now.x1, y1: now.y1, x2: now.x2, y2: now.y2 });
+          }
+          return !!now;
+        });
+        if (!left.length) {
+          return null;
         }
-        return left.length > 0;
+        this.wallCommands.placeWalls(left);
+        return { back: { kind: 'wall-place', mapId: step.mapId, walls: back } };
       }
       case 'wall-move': {
         const left = step.ids.filter((id) => map?.walls.some((w) => w.id === id));
-        if (left.length) {
-          this.wallCommands.moveWalls(left, -step.dx, -step.dy);
+        if (!left.length) {
+          return null;
         }
-        return left.length > 0;
+        this.wallCommands.moveWalls(left, -step.dx, -step.dy);
+        return { back: { ...step, ids: left, dx: -step.dx, dy: -step.dy } };
       }
-      case 'elevation':
-        if (!map?.tokens.some((t) => t.id === step.tokenId)) {
-          return false;
+      case 'elevation': {
+        const token = map?.tokens.find((t) => t.id === step.tokenId);
+        if (!token) {
+          return null;
         }
         this.tokenCommands.setTokenElevation(step.tokenId, step.before, step.mapId);
-        return true;
+        return { back: { ...step, before: token.elevation ?? 0 } };
+      }
       case 'floor-edit': {
         const now = map?.floors?.find((f) => f.id === step.floor.id);
         if (!now) {
-          return false;
+          return null;
         }
         // Its place in the stack is as it is now: restacking is not undone.
         this.floorCommands.updateFloor({ ...step.floor, stackOrder: now.stackOrder });
-        return true;
+        return { back: { kind: 'floor-edit', mapId: step.mapId, floor: now } };
       }
     }
   }
 
   /**
-   * Something was deleted with {@code undoId} on the shown map: Ctrl+Z, or the notice's Undo, asks the server to put
-   * it back. Or on {@code mapId}, where it can be undone once that is shown.
+   * Takes away the PCs/NPCs, objects or notes added (those still there) under a new undo id, so that redoing it has
+   * the server put them back as they were. Those used since are left, saying why: a PC/NPC in the fight (taking it
+   * away would take it out of the turn order, which putting it back does not mend) and a PC/NPC or object not where it
+   * landed (moved by someone else: one's own moves are newer steps, undone first). A note is moved by the GM alone,
+   * and its moves are no steps of their own, so it goes wherever it is.
    */
-  deleted(undoId: string, text: string, mapId = this.store.activeMap()?.id): void {
+  private takeAdded(
+    map: MapState,
+    step: Extract<UndoStep, { kind: 'take-added' }>,
+  ): Applied | null {
+    const there: Record<AddedKind, readonly { id: string; x: number; y: number; name: string }[]> =
+      {
+        token: map.tokens.map((t) => ({ ...t, name: t.label })),
+        object: map.objects.map((o) => ({ ...o, name: o.name || 'Object' })),
+        note: map.notes.map((n) => ({ ...n, name: n.title.trim() || 'Note' })),
+      };
+    const fighting = new Set(map.combat?.entries.flatMap((e) => e.tokenIds) ?? []);
+    const left: { thing: Added; name: string; used: boolean }[] = [];
+    for (const thing of step.things) {
+      const now = there[thing.of].find((t) => t.id === thing.id);
+      if (now) {
+        const moved = thing.of !== 'note' && (now.x !== thing.x || now.y !== thing.y);
+        const used = moved || fighting.has(thing.id);
+        left.push({ thing, name: now.name, used });
+      }
+    }
+    if (!left.length) {
+      return null;
+    }
+    const used = left.filter((l) => l.used);
+    if (used.length) {
+      this.store.showError(
+        usedSince(
+          used.some((u) => u.thing.of === 'token'),
+          used.map((u) => u.name),
+        ),
+      );
+    }
+    const free = left.filter((l) => !l.used);
+    if (!free.length) {
+      return { back: null };
+    }
+    const label = addedLabel(free.map((f) => f.name));
+    const things = free.map((f) => f.thing);
+    const undoId = crypto.randomUUID();
+    things.forEach(({ of, id }) =>
+      of === 'token'
+        ? this.tokenCommands.removeToken(id, undoId)
+        : of === 'object'
+          ? this.objectCommands.removeObject(id, undoId)
+          : this.noteCommands.removeNote(id, undoId),
+    );
+    return {
+      back: { kind: 'restore-added', mapId: step.mapId, label, undoId, things },
+      notice: { text: `${label} removed`, action: 'Redo' },
+    };
+  }
+
+  /**
+   * Takes away what was made here ({@code ids}, those still there) with {@code remove}, under a new undo id, so that
+   * redoing it has the server put it back as it was; null when none is left.
+   */
+  private takeAway(
+    mapId: string,
+    ids: string[],
+    remove: (id: string, undoId: string) => void,
+  ): { back: UndoStep } | null {
+    if (!ids.length) {
+      return null;
+    }
+    const send: Replay = (undoId) => ids.forEach((id) => remove(id, undoId));
+    const undoId = crypto.randomUUID();
+    send(undoId);
+    return { back: { kind: 'restore', mapId, undoId, label: '', again: [send] } };
+  }
+
+  /**
+   * Something was deleted with {@code undoId} on the shown map: Ctrl+Z, or the notice's Undo, asks the server to put
+   * it back, and Ctrl+Shift+Z then sends the deletion again ({@code again}, under a new undo id). Or on
+   * {@code mapId}, where it can be undone once that is shown.
+   */
+  deleted(
+    undoId: string,
+    text: string,
+    again: Replay | null,
+    mapId = this.store.activeMap()?.id,
+  ): void {
     if (!mapId) {
       return;
     }
-    const step: UndoStep = { kind: 'restore', mapId, undoId, label: text };
+    const step: UndoStep = {
+      kind: 'restore',
+      mapId,
+      undoId,
+      label: text,
+      told: true,
+      ...(again ? { again: [again] } : {}),
+    };
     this.history.push(step);
     this.showNotice({ step, text });
   }
 
   /**
-   * Something of the campaign's on no map (a handout) was deleted, kept by the server under {@code undoId}: the notice
-   * offers to put it back, Ctrl+Z (which undoes what was done on the map shown) does not.
+   * Something of the campaign's on no map (a handout, a clock) was deleted, kept by the server under {@code undoId}:
+   * the notice offers to put it back, and then to delete it again ({@code again}, under a new undo id), and so on;
+   * Ctrl+Z (which undoes what was done on the map shown) does not.
    */
-  deletedOffMap(undoId: string, text: string): void {
+  deletedOffMap(undoId: string, text: string, again: Replay | null = null): void {
     this.showNotice({
-      step: { kind: 'restore', mapId: '', undoId, label: text },
+      step: {
+        kind: 'restore',
+        mapId: '',
+        undoId,
+        label: text,
+        told: true,
+        ...(again ? { again: [again] } : {}),
+      },
       text,
       noticeOnly: true,
     });
   }
 
-  /** Offers Undo for the step in a notice, in place of the one offered before. */
+  /** Offers to do the step (Undo, or Redo) in a notice, in place of the one offered before. */
   private showNotice({
     step,
     text,
     noticeOnly,
+    action = 'Undo',
   }: {
     step: UndoStep;
     text: string;
     noticeOnly?: boolean;
+    action?: 'Undo' | 'Redo';
   }): void {
     this.dropNotice();
     const id = this.notices.info(text, {
-      label: 'Undo',
+      label: action,
       run: () => {
         this.undoNotice = null;
-        if (noticeOnly || this.history.take(step)) {
-          this.undo(step);
+        const way = noticeOnly ? null : this.history.take(step);
+        if (noticeOnly || way) {
+          const done = this.apply(step);
+          const back = done?.back;
+          if (back && way === 'undo') {
+            this.history.undone(back);
+          } else if (back && way === 'redo') {
+            this.history.redone(back);
+          }
+          if (back && done.notice) {
+            // The same card offers the way back again.
+            this.showNotice({ step: back, ...done.notice, noticeOnly });
+          }
         }
       },
     });
@@ -264,10 +503,11 @@ export class BoardUndo {
   }
 
   /**
-   * The undo id for an erase: the one of the erase just before it while the eraser keeps going (within a second, on
-   * the same map), so a whole sweep of the eraser is undone at once.
+   * Erases with {@code send}, under the undo id of the erase just before it while the eraser keeps going (within a
+   * second, on the same map), so a whole sweep of the eraser is undone at once, and redone at once by sending each of
+   * its erases again.
    */
-  eraseUndoId(): string {
+  erase(send: Replay): void {
     const mapId = this.store.activeMap()?.id ?? '';
     const now = Date.now();
     const last = this.lastErase;
@@ -277,25 +517,66 @@ export class BoardUndo {
       last.at = now;
     }
     const undoId = this.lastErase!.undoId;
-    this.history.push({ kind: 'restore', mapId, undoId, label: 'Erased' });
-    return undoId;
+    this.history.push({ kind: 'restore', mapId, undoId, label: 'Erased', again: [send] });
+    send(undoId);
   }
 
   /**
-   * Drawings, walls, floors or objects made here, with the ids made for them, so Ctrl+Z can erase them again; with
-   * {@code undoId}, what the server put aside as they were made (the walls a door cut) is put back too.
+   * Drawings, walls, floors or objects made here, with the ids made for them, so Ctrl+Z can erase them again (the
+   * server keeping them, for Ctrl+Shift+Z to put back).
    */
   rememberAdded(
     kind: 'erase-strokes' | 'remove-walls' | 'remove-floors' | 'remove-objects',
     ids: string[],
     mapId = this.store.activeMap()?.id,
-    undoId: string | null = null,
   ): void {
     if (mapId) {
-      this.history.push(
-        kind === 'remove-walls' && undoId ? { kind, mapId, ids, undoId } : { kind, mapId, ids },
-      );
+      this.history.push({ kind, mapId, ids });
     }
+  }
+
+  /**
+   * PCs/NPCs or objects are about to be added on {@code mapId} (the shown map by default): gives the request id to send
+   * with each command that adds them, so that Ctrl+Z takes away what they added, as one step, and Ctrl+Shift+Z puts it
+   * back (a {@link RecordAdding}).
+   */
+  adding(mapId = this.store.activeMap()?.id): (of: 'token' | 'object') => string | undefined {
+    if (!mapId) {
+      return () => undefined;
+    }
+    const step: Extract<UndoStep, { kind: 'take-added' }> = {
+      kind: 'take-added',
+      mapId,
+      things: [],
+    };
+    // Kept now, in the order things were done; it is filled in as the server says what was added.
+    this.history.push(step);
+    return (of) =>
+      this.store.whenAdded((things) => step.things.push(...things.map((t) => ({ ...t, of }))));
+  }
+
+  /**
+   * PCs/NPCs, objects or notes were added on {@code mapId} (the shown map by default) with these ids and places, as
+   * one step that Ctrl+Z takes away (see {@link adding}).
+   */
+  added(things: Added[], mapId = this.store.activeMap()?.id): void {
+    if (mapId && things.length) {
+      this.history.push({ kind: 'take-added', mapId, things: [...things] });
+    }
+  }
+
+  /**
+   * Adds a door, secret door or window on the shown map with {@code add}, which sends it with new ids and gives them,
+   * and the undo id under which the server puts aside the walls it cuts: Ctrl+Z takes it away and puts those walls
+   * back whole, Ctrl+Shift+Z adds it again the same way.
+   */
+  addDoor(add: () => { ids: string[]; undoId: string }): void {
+    const mapId = this.store.activeMap()?.id;
+    if (!mapId) {
+      return;
+    }
+    const added = (): UndoStep => ({ kind: 'remove-walls', mapId, ...add(), addAgain: added });
+    this.history.push(added());
   }
 
   /** The look of walls on the shown map was changed, from how they looked: Ctrl+Z makes them look so again. */
@@ -371,4 +652,19 @@ export class BoardUndo {
       this.history.push({ kind: 'floor-edit', mapId, floor: before });
     }
   }
+}
+
+/** Why added things were not taken away: used since they were added (see {@code BoardUndo.takeAdded}). */
+function usedSince(tokens: boolean, names: string[]): string {
+  const how = tokens ? 'used' : 'moved';
+  const instead = tokens ? ' Delete it from its row instead.' : '';
+  return names.length === 1
+    ? `${names[0]} has been ${how} since it was added, so it was not removed.${instead}`
+    : `${names.length} of them have been ${how} since they were added, so they were not removed.${instead.replace('it from its row', 'them from their rows')}`;
+}
+
+/** What doing a step did: the step that goes back again, and what to tell of it, if anything (see {@code apply}). */
+interface Applied {
+  back: UndoStep | null;
+  notice?: { text: string; action: 'Undo' | 'Redo' };
 }

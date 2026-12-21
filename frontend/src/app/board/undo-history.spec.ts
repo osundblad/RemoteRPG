@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Placement, UndoHistory, UndoStep } from './undo-history';
+import { addedLabel, Placement, UndoHistory, UndoStep } from './undo-history';
 
 const at = (x: number, y: number, extra: Partial<Placement> = {}): Placement => ({
   kind: 'token',
@@ -91,10 +91,110 @@ describe('UndoHistory', () => {
     history.push(deleted);
     history.push({ kind: 'erase-strokes', mapId: 'm1', ids: ['s1'] });
 
-    expect(history.take(deleted)).toBe(true);
-    expect(history.take(deleted)).toBe(false);
+    expect(history.take(deleted)).toBe('undo');
+    expect(history.take(deleted)).toBeNull();
     expect(history.undo('m1')).toMatchObject({ kind: 'erase-strokes' });
     expect(history.undo('m1')).toBeNull();
+  });
+
+  it('gives up a step to redo out of turn too, saying it was one to redo', () => {
+    const history = new UndoHistory();
+    const removed: UndoStep = {
+      kind: 'restore-added',
+      mapId: 'm1',
+      label: 'Orc',
+      undoId: 'u1',
+      things: [],
+    };
+    history.undone(removed);
+
+    expect(history.take(removed)).toBe('redo');
+    expect(history.redo('m1')).toBeNull();
+  });
+
+  it.each([
+    [[], ''],
+    [['Orc'], 'Orc'],
+    [['Orc 1', 'Orc 2', 'Orc 3'], 'Orc 1\u20133'],
+    [['Big orc 5', 'Big orc 6'], 'Big orc 5\u20136'],
+    [['Orc 1', 'Orc 3'], 'Orc 1 and Orc 3'],
+    [['Orc 1', 'Rat 2'], 'Orc 1 and Rat 2'],
+    [['Orc', 'Goblin', 'Rat'], 'Orc and 2 more'],
+  ])('names %j added together as "%s"', (names, label) => {
+    expect(addedLabel(names)).toBe(label);
+  });
+
+  describe('redo', () => {
+    const drawn = (id: string, mapId = 'm1'): UndoStep => ({
+      kind: 'erase-strokes',
+      mapId,
+      ids: [id],
+    });
+
+    it('redoes the newest undone first, on the map asked for', () => {
+      const history = new UndoHistory();
+      history.undone(drawn('a'));
+      history.undone(drawn('b'));
+      history.undone(drawn('x', 'm2'));
+
+      expect(history.redo('m1')).toEqual(drawn('b'));
+      expect(history.redo('m1')).toEqual(drawn('a'));
+      expect(history.redo('m1')).toBeNull();
+      expect(history.redo('m2')).toEqual(drawn('x', 'm2'));
+    });
+
+    it('lets go of what can be redone on a map when something new is done there, not when it is redone', () => {
+      const history = new UndoHistory();
+      history.undone(drawn('a'));
+      history.undone(drawn('b'));
+      history.undone(drawn('x', 'm2'));
+
+      history.redone(drawn('c'));
+      expect(history.undo('m1')).toEqual(drawn('c'));
+      history.push(drawn('d'));
+      expect(history.redo('m1')).toBeNull();
+      expect(history.redo('m2')).toEqual(drawn('x', 'm2'));
+
+      history.undone(drawn('e'));
+      history.moving(at(0, 0));
+      history.moved(at(70, 0)); // a drag is something new too
+      expect(history.redo('m1')).toBeNull();
+    });
+
+    it('keeps the commands of each deletion of a sweep, in order, to send them again', () => {
+      const history = new UndoHistory();
+      const first = () => undefined;
+      const second = () => undefined;
+      history.push({
+        kind: 'restore',
+        mapId: 'm1',
+        undoId: 'sweep',
+        label: 'Erased',
+        again: [first],
+      });
+      history.push({
+        kind: 'restore',
+        mapId: 'm1',
+        undoId: 'sweep',
+        label: 'Erased',
+        again: [second],
+      });
+      history.push({ kind: 'restore', mapId: 'm1', undoId: 'sweep', label: 'Erased' });
+
+      expect(history.undo('m1')).toMatchObject({ undoId: 'sweep', again: [first, second] });
+    });
+
+    it('keeps the last 30 steps to redo', () => {
+      const history = new UndoHistory();
+      for (let i = 0; i < 35; i++) {
+        history.undone(drawn(`s${i}`));
+      }
+      let kept = 0;
+      for (let step = history.redo('m1'); step; step = history.redo('m1')) {
+        kept++;
+      }
+      expect(kept).toBe(30);
+    });
   });
 
   it('keeps the last 30 steps', () => {

@@ -86,6 +86,11 @@ export class MapCommands {
     this.store.sendToMap('token-snap', { tokenSnap });
   }
 
+  /** Whether walls stop the tokens the players drag across them on the shown map. */
+  setWallsStopTokens(wallsStopTokens: boolean): void {
+    this.store.sendToMap('walls-stop-tokens', { wallsStopTokens });
+  }
+
   /**
    * How far above and below the ground the PCs/NPCs on the map (the shown one unless named) may go, in squares, for
    * everybody; a limit left out stays as it is, so one sent right after the other does not undo it. The server moves

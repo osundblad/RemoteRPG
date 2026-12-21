@@ -37,7 +37,6 @@ import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
             tipId="turns-info"
             label="About turns"
             text="Counts the turns on this map and marks the PCs and NPCs that have acted. New turn clears the marks. Turning it on starts at Turn 1."
-            (click)="$event.preventDefault()"
         /></span>
       </label>
       <label class="field check">
@@ -54,7 +53,6 @@ import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
             tipId="states-rule-info"
             label="About states"
             text="Shows the PCs' and NPCs' states (stunned, prone, ...) on this map. Shift+click a PC or NPC to set them. The list of states is edited on the Campaign page."
-            (click)="$event.preventDefault()"
         /></span>
       </label>
       <label class="field check">
@@ -72,7 +70,6 @@ import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
             tipId="state-turns-info"
             label="About turns left"
             text="The players see which states their PCs and NPCs are in, but not how many turns they have left."
-            (click)="$event.preventDefault()"
         /></span>
       </label>
     </app-sheet-section>

@@ -14,8 +14,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import se.eris.rrpg.remoterpg.dto.AddedDto;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
-import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.SetMapRequest;
 import se.eris.rrpg.remoterpg.dto.VttDocument;
 import se.eris.rrpg.remoterpg.dto.VttImported;
@@ -77,11 +77,12 @@ public class MapFileController {
      * GM only: puts the objects of an archive from the object generator page on the map, hidden, around
      * ({@code x}, {@code y}) in board pixels, or from there as the block's top left corner ({@code fromCorner}: the
      * map's objects placement area), with their images in the image library. Returns how
-     * many were added; everybody gets them as they would one added on the board.
+     * many were added, and their ids and places (for the GM's undo); everybody gets them as they would one added on the
+     * board.
      */
     @PostMapping(value = "/sessions/{sessionId}/maps/{mapId}/objects/import",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public @NonNull Map<String, Integer> importObjects(@PathVariable UUID sessionId, @PathVariable UUID mapId,
+    public @NonNull ObjectsImported importObjects(@PathVariable UUID sessionId, @PathVariable UUID mapId,
                                                        @RequestParam("file") MultipartFile file,
                                                        @RequestParam(value = "x", defaultValue = "0") double x,
                                                        @RequestParam(value = "y", defaultValue = "0") double y,
@@ -95,7 +96,8 @@ public class MapFileController {
         }
         events.forEach(publisher.to(sessionId));
         // The walls that come with the objects have events of their own.
-        return Map.of("added", (int) events.stream().filter(e -> e.type() == EventType.OBJECT_ADDED).count());
+        List<AddedDto.Thing> objects = AddedDto.things(events);
+        return new ObjectsImported(objects.size(), objects);
     }
 
     /**
@@ -147,6 +149,10 @@ public class MapFileController {
         }
         made.result().events().forEach(publisher.to(sessionId));
         return new NewVttMap(made.mapId(), made.result().imported());
+    }
+
+    /** The objects an archive put on a map: how many, and each one's id and place. */
+    public record ObjectsImported(int added, List<AddedDto.Thing> objects) {
     }
 
     /** A map made of a Universal VTT file: its id, and what the import added. */

@@ -21,6 +21,7 @@ import {
   Glow,
   MapState,
   Measure,
+  OthersDrag,
   PlacedTemplate,
   PlacementArea,
   SessionInfo,
@@ -59,6 +60,8 @@ export interface TokenMove {
   done: boolean;
   /** The map it was moved on; the one shown when left out. */
   mapId?: string;
+  /** The spots a drag goes by on its way there, in order; missing or empty for straight there. */
+  waypoints?: readonly { x: number; y: number }[];
 }
 
 export interface StrokeDraft {
@@ -241,8 +244,11 @@ export class BoardCanvas implements OnDestroy {
   readonly measureColor = input('#ffffff');
   /** Whether the viewer's measures are a game master's (by the real role), shown to the players only when asked. */
   readonly measuresPrivate = input(false);
-  /** The tokens others are dragging, by id: where each drag started, for the distance it went to show. */
-  readonly othersDrags = input<ReadonlyMap<string, { x: number; y: number }>>(new Map());
+  /**
+   * The tokens others are dragging, by id: where each drag started and the waypoints it goes by, for the way it took
+   * and the distance it went to show.
+   */
+  readonly othersDrags = input<ReadonlyMap<string, OthersDrag>>(new Map());
   /** A placement area moved or resized by the GM, in board pixels. */
   readonly placementAreaChanged = output<{ kind: PlacementKind; area: PlacementArea }>();
 
@@ -442,6 +448,7 @@ export class BoardCanvas implements OnDestroy {
         mediumWallThickness: settings.mediumWallThickness ?? DEFAULT_WALL_WIDTHS.medium,
         thickWallThickness: settings.thickWallThickness ?? DEFAULT_WALL_WIDTHS.thick,
         tokenSnap: tokenSnapOf(map, settings),
+        wallsStopTokens: !!map.wallsStopTokens,
         gridShape: map.gridShape ?? 'SQUARES',
         square: squareOf(map, settings.distances),
         diagonals: distancesOf(settings.distances).diagonals,
@@ -679,6 +686,24 @@ export class BoardCanvas implements OnDestroy {
     this.pixi?.dropMyTemplate();
   }
 
+  /** Esc: the viewer's token drag under way ends with the token back where it started. Whether there was one. */
+  cancelTokenDrag(): boolean {
+    return this.pixi?.cancelTokenDrag() ?? false;
+  }
+
+  /**
+   * The waypoint key: where the viewer's dragged token would land now becomes a spot its way goes by. Whether a token
+   * is dragged.
+   */
+  addTokenWaypoint(): boolean {
+    return this.pixi?.addTokenWaypoint() ?? false;
+  }
+
+  /** Backspace: the last waypoint of the viewer's token drag is taken back. Whether there was one. */
+  removeTokenWaypoint(): boolean {
+    return this.pixi?.removeTokenWaypoint() ?? false;
+  }
+
   /** Takes the viewer's measure away (Escape). Whether there was one. */
   clearMeasure(): boolean {
     return this.pixi?.clearMeasure() ?? false;
@@ -704,8 +729,16 @@ export class BoardCanvas implements OnDestroy {
     let pixi: PixiBoard;
     try {
       pixi = await PixiBoard.create(this.host().nativeElement, {
-        moveToken: (tokenId, x, y, rotation, done, mapId) =>
-          this.tokenMoved.emit({ tokenId, x, y, rotation, done, ...onMap(mapId) }),
+        moveToken: (tokenId, x, y, rotation, done, mapId, waypoints) =>
+          this.tokenMoved.emit({
+            tokenId,
+            x,
+            y,
+            rotation,
+            done,
+            ...onMap(mapId),
+            ...(waypoints?.length ? { waypoints: [...waypoints] } : {}),
+          }),
         addStroke: (points) =>
           this.strokeDrawn.emit({ color: this.penColor(), width: this.penWidth(), points }),
         eraseStroke: (id) => this.strokeErased.emit(id),

@@ -95,6 +95,7 @@ export function boardActionsDouble(): BoardActionsDouble {
     setHatchingColor: vi.fn(),
     setScale: vi.fn(),
     setTokenSnap: vi.fn(),
+    setWallsStopTokens: vi.fn(),
     setGridShape: vi.fn(),
     setElevationLimits: vi.fn(),
     setGridColor: vi.fn(),

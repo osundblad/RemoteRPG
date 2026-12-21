@@ -1,6 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { Client, IMessage, ReconnectionTimeMode, StompSubscription } from '@stomp/stompjs';
-import { BoardEvent, ServerError } from './models';
+import { AddedReply, BoardEvent, ServerError } from './models';
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected';
 
@@ -12,6 +12,8 @@ export interface SocketHandlers {
   onConnected(): void;
   onEvent(event: BoardEvent, source: EventSource): void;
   onError(error: ServerError): void;
+  /** The server says what a command sent with a request id added (see {@link BoardSocketService.send}). */
+  onAdded?(reply: AddedReply): void;
   /**
    * The server refused the connection or a subscription (STOMP ERROR frame), or closed the connection because the
    * participant was removed from the game; the client keeps reconnecting until the caller disconnects.
@@ -71,6 +73,10 @@ export class BoardSocketService {
         client.subscribe('/user/queue/errors', (message: IMessage) =>
           handlers.onError(JSON.parse(message.body) as ServerError),
         ),
+        // What this tab added, with the ids the server made, for its undo.
+        client.subscribe('/user/queue/added', (message: IMessage) =>
+          handlers.onAdded?.(JSON.parse(message.body) as AddedReply),
+        ),
         // The GM's shared view arrives privately, only for the player who asked to follow it.
         client.subscribe('/user/queue/gm-view', (message: IMessage) =>
           handlers.onEvent(JSON.parse(message.body) as BoardEvent, 'private'),
@@ -119,15 +125,22 @@ export class BoardSocketService {
     }
   }
 
-  /** Sends a command to {@code /app/session/{id}/{path}}; false when it was dropped, as nothing is sent offline. */
-  send(path: string, body: unknown = {}): boolean {
+  /**
+   * Sends a command to {@code /app/session/{id}/{path}}; false when it was dropped, as nothing is sent offline. With a
+   * {@code requestId}, a command that adds PCs, NPCs or objects is answered with what it added (see
+   * {@link SocketHandlers.onAdded}).
+   */
+  send(path: string, body: unknown = {}, requestId?: string): boolean {
     if (!this.client?.connected || !this.sessionId) {
       return false;
     }
     this.client.publish({
       destination: `/app/session/${this.sessionId}/${path}`,
       body: JSON.stringify(body),
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        ...(requestId ? { 'request-id': requestId } : {}),
+      },
     });
     return true;
   }

@@ -226,7 +226,13 @@ describe('BoardTools', () => {
     tools.clearDrawings();
 
     const undoId = store.clearMyStrokes.mock.calls[0][0];
-    expect(undo.deleted).toHaveBeenCalledWith(undoId, 'Your drawings cleared');
+    expect(undo.deleted).toHaveBeenCalledWith(
+      undoId,
+      'Your drawings cleared',
+      expect.any(Function),
+    );
+    undo.deleted.mock.calls[0][2]('again'); // redone
+    expect(store.clearMyStrokes).toHaveBeenLastCalledWith('again');
     expect(store.clearStrokes).not.toHaveBeenCalled();
     expect(tools.confirmClear()).toBeNull();
   });

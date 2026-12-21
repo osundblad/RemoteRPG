@@ -161,7 +161,15 @@ export class BoardTokens {
         rotation: token.rotation ?? 0,
       });
     }
-    this.tokenCommands.moveToken(move.tokenId, move.x, move.y, move.rotation, move.done, mapId);
+    this.tokenCommands.moveToken(
+      move.tokenId,
+      move.x,
+      move.y,
+      move.rotation,
+      move.done,
+      mapId,
+      move.waypoints,
+    );
     if (mapId && move.done) {
       this.undo.moved({
         kind: 'token',
@@ -226,6 +234,7 @@ export class BoardTokens {
         return [];
       }
     }
+    const next = this.undo.adding(map?.id);
     labels.forEach((label, i) => {
       this.tokenCommands.addToken(
         {
@@ -242,6 +251,7 @@ export class BoardTokens {
           size: token.size ?? null,
         },
         map?.id,
+        next('token'),
       );
     });
     this.placing.announce(tokenKind(token.type), labels, spots);
@@ -328,7 +338,13 @@ export class BoardTokens {
       );
     }
     const center = this.view().viewCenter();
-    this.tokenCommands.copyTokens(ids, center.x, center.y, positions);
+    this.tokenCommands.copyTokens(
+      ids,
+      center.x,
+      center.y,
+      positions,
+      this.undo.adding(map.id)('token'),
+    );
   }
 
   editToken(tokenId: string, label: string): void {
@@ -549,9 +565,10 @@ export class BoardTokens {
     if (!token) {
       return;
     }
+    const send = (undoId: string) => this.tokenCommands.removeToken(token.id, undoId);
     const undoId = crypto.randomUUID();
-    this.tokenCommands.removeToken(token.id, undoId);
-    this.undo.deleted(undoId, `${token.label} deleted`);
+    send(undoId);
+    this.undo.deleted(undoId, `${token.label} deleted`, send);
     if (this.selection.selectedId() === token.id) {
       this.selection.selectedId.set(null);
     }

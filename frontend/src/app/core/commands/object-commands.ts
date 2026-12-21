@@ -2,7 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { CampaignApiService } from '../campaign-api.service';
 import { withMap, withObjectOrder, withObjectPlacement } from '../board-state';
-import { AddObjectCommand, MapObject, UpdateObjectCommand } from '../models';
+import { AddedThing, AddObjectCommand, MapObject, UpdateObjectCommand } from '../models';
 import { BoardStore } from '../board.store';
 
 /**
@@ -14,9 +14,16 @@ export class ObjectCommands {
   private readonly store = inject(BoardStore);
   private readonly campaignApi = inject(CampaignApiService);
 
-  /** GM only: places a picture on the shown map, or on the map given (e.g. the one shown when it began to upload). */
-  addObject(command: AddObjectCommand, mapId = this.store.activeMap()?.id): void {
-    this.store.sendToMap('object/add', command, mapId);
+  /**
+   * GM only: places a picture on the shown map, or on the map given (e.g. the one shown when it began to upload). With
+   * a {@code requestId} ({@link BoardStore.whenAdded}), the server says what it added.
+   */
+  addObject(
+    command: AddObjectCommand,
+    mapId = this.store.activeMap()?.id,
+    requestId?: string,
+  ): void {
+    this.store.sendToMap('object/add', command, mapId, requestId);
   }
 
   /**
@@ -102,7 +109,7 @@ export class ObjectCommands {
 
   /**
    * GM: puts the objects of a zip from the object generator page on the shown map, or on the map given, around (x, y),
-   * or in rows from there as their top left corner ({@code fromCorner}). Gives how many objects were added.
+   * or in rows from there as their top left corner ({@code fromCorner}). Gives the objects added, with their places.
    */
   async importObjects(
     file: File,
@@ -110,10 +117,10 @@ export class ObjectCommands {
     y: number,
     fromCorner = false,
     mapId = this.store.requireMapId(),
-  ): Promise<number> {
+  ): Promise<AddedThing[]> {
     const sessionId = this.store.requireSessionId();
     return (
       await firstValueFrom(this.campaignApi.importObjects(sessionId, mapId, file, x, y, fromCorner))
-    ).added;
+    ).objects;
   }
 }

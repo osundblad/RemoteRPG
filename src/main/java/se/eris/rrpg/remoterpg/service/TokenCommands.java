@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.domain.TokenSize;
 import se.eris.rrpg.remoterpg.domain.BoardPoint;
 import se.eris.rrpg.remoterpg.domain.GridPlacement;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
+import se.eris.rrpg.remoterpg.domain.WallStop;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TokenWeapon;
 import se.eris.rrpg.remoterpg.domain.TokenWound;
@@ -35,6 +36,7 @@ import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
+import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
@@ -76,10 +78,13 @@ public class TokenCommands {
     private final CombatTracker combats;
     /** The in-game time, which the lights tokens carry burn down in. */
     private final TimeKeeper time;
+    /** The walls, which stop the players' tokens on the maps that say so. */
+    private final WallRepository walls;
 
     public TokenCommands(BoardAccess access, TokenRepository tokens, GameSessionRepository sessions, FogService fog,
                          CharacterSheets sheets, UndoStash undo, DragSnapshots drags, TokenCache tokenCache,
-                         MapRoom room, CombatTracker combats, TimeKeeper time) {
+                         MapRoom room, CombatTracker combats, TimeKeeper time, WallRepository walls) {
+        this.walls = walls;
         this.combats = combats;
         this.time = time;
         this.tokenCache = tokenCache;
@@ -228,6 +233,7 @@ public class TokenCommands {
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
         requireRotation(cmd.rotation());
+        List<BoardPoint> waypoints = waypoints(cmd.waypoints());
         Token token = token(mapId, cmd.tokenId());
         access.requireNotFrozen(actor, sessionId);
         if (!actor.isGm() && !access.mayPlace(actor, sessionId, token)) {
@@ -237,6 +243,9 @@ public class TokenCommands {
         // Only where it lands is snapped: a position under way is relayed as it is, so the drag glides for everybody.
         TokenSnap snap = cmd.done() ? snapOf(map) : TokenSnap.FREE;
         BoardPoint at = landing(snap, map, cmd.x(), cmd.y(), token.getSize());
+        if (cmd.done() && !actor.isGm() && map.isWallsStopTokens()) {
+            at = stoppedByWalls(map, snap, token.getSize(), new BoardPoint(token.getX(), token.getY()), waypoints, at);
+        }
         double x = at.x();
         double y = at.y();
         if (cmd.done()) {
@@ -258,7 +267,25 @@ public class TokenCommands {
             // The rest of the drag is relayed from this, without the database (see DragSnapshots).
             drags.remember(actor, sessionId, mapId, token.getId(), checked);
         }
-        return BoardEvent.tokenMoved(mapId, checked.placed(x, y, rotation), cmd.done());
+        // Only a player's way is shown to the others: the GM's may go through what the players have not seen.
+        return BoardEvent.tokenMoved(mapId, checked.placed(x, y, rotation), cmd.done(),
+                cmd.done() || actor.isGm() ? null : waypoints);
+    }
+
+    /**
+     * Where a player's token of {@code size} dragged by {@code waypoints} to {@code to} stops at the walls in its way,
+     * from where it was ({@code from}), each leg straight (see {@link WallStop#stopAlong}): every wall counts, also those the player has not seen,
+     * so no wall is passed in the dark. Each waypoint lands as the token would.
+     */
+    private @NonNull BoardPoint stoppedByWalls(GameMap map, TokenSnap snap, double size, BoardPoint from,
+                                               List<BoardPoint> waypoints, BoardPoint to) {
+        List<BoardPoint> path = new ArrayList<>();
+        waypoints.forEach(w -> path.add(landing(snap, map, w.x(), w.y(), size)));
+        path.add(to);
+        BoardPoint at = WallStop.stopAlong(map.getGridShape(), snap, size, from, path,
+                WallStop.stopping(walls.findByMapIdOrderByCreatedAt(map.getId())),
+                p -> new BoardPoint(onBoard(p.x()), onBoard(p.y())));
+        return new BoardPoint(onBoard(at.x()), onBoard(at.y()));
     }
 
     /**
@@ -332,7 +359,12 @@ public class TokenCommands {
             // A new size moves its footprint and where its vision starts, which the players may not while frozen.
             access.requireNotFrozen(actor, sessionId);
             BoardPoint grown = TokenSize.resized(map.getGridShape(), token.getX(), token.getY(), token.getSize(), size);
-            BoardPoint at = landing(snapOf(map), map, grown.x(), grown.y(), size);
+            TokenSnap snap = snapOf(map);
+            BoardPoint at = landing(snap, map, grown.x(), grown.y(), size);
+            // A new size moves its centre too: a player's goes there as a drag would, stopped by the walls in its way.
+            if (!actor.isGm() && map.isWallsStopTokens()) {
+                at = stoppedByWalls(map, snap, size, new BoardPoint(token.getX(), token.getY()), List.of(), at);
+            }
             token.setX(at.x());
             token.setY(at.y());
             token.setSize(size);

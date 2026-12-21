@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import se.eris.rrpg.remoterpg.domain.BoardPoint;
 import se.eris.rrpg.remoterpg.domain.Clock;
 import se.eris.rrpg.remoterpg.domain.GameTime;
 import se.eris.rrpg.remoterpg.domain.Light;
@@ -12,6 +13,7 @@ import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.repository.MapPlayRepository;
 import se.eris.rrpg.remoterpg.repository.PlayRepository;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -56,6 +58,8 @@ public final class BoardValidation {
 
     /** The most points of one sweep of the eraser that erases parts of drawings; a longer one is sent in pieces. */
     static final int MAX_ERASE_POINTS = 256;
+    /** The most waypoints one drag of a token goes by. */
+    static final int MAX_WAYPOINTS = 32;
 
     /** The farthest that eraser reaches, in map pixels. */
     static final double MAX_ERASE_RADIUS = 1_000;
@@ -383,6 +387,27 @@ public final class BoardValidation {
         if (!Double.isFinite(value) || Math.abs(value) > MAX_COORDINATE) {
             throw Errors.badRequest("Coordinate out of range");
         }
+    }
+
+    /**
+     * The waypoints of a drag, checked: none for null, refused when there are more than {@link #MAX_WAYPOINTS}, one is
+     * missing or one lies out of range.
+     */
+    static @NonNull List<BoardPoint> waypoints(@Nullable List<BoardPoint> waypoints) {
+        if (waypoints == null) {
+            return List.of();
+        }
+        if (waypoints.size() > MAX_WAYPOINTS) {
+            throw Errors.badRequest("A drag may go by at most " + MAX_WAYPOINTS + " waypoints");
+        }
+        for (BoardPoint point : waypoints) {
+            if (point == null) {
+                throw Errors.badRequest("Waypoint is required");
+            }
+            requireCoordinate(point.x());
+            requireCoordinate(point.y());
+        }
+        return List.copyOf(waypoints);
     }
 
     /** Refuses a height above or below the ground of more than {@link #MAX_ELEVATION} squares. */

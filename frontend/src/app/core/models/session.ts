@@ -203,3 +203,19 @@ export interface ServerError {
   status: number;
   message: string;
 }
+
+/** A PC, NPC or object added: its id, and where it landed, in board pixels. */
+export interface AddedThing {
+  id: string;
+  x: number;
+  y: number;
+}
+
+/**
+ * What a command to add PCs, NPCs or objects added, told only to the tab that sent it, under the request id it sent
+ * with it, so that tab can take them away again to undo adding them.
+ */
+export interface AddedReply {
+  requestId: string;
+  things: AddedThing[];
+}

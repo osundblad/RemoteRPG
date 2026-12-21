@@ -58,12 +58,14 @@ describe('BoardObjects', () => {
   });
 
   it("imports a zip's objects in rows from the corner of the objects area", async () => {
-    const { objects, store } = setup();
+    const { objects, store, undo } = setup();
     const file = new File(['x'], 'Forest.objects.zip');
 
     await objects.importObjects(file);
 
-    expect(store.importObjects).toHaveBeenCalledWith(file, 15 * 70, 18 * 70, true);
+    expect(store.importObjects).toHaveBeenCalledWith(file, 15 * 70, 18 * 70, true, 'm1');
+    // Ctrl+Z takes them away again.
+    expect(undo.added).toHaveBeenCalledWith([{ of: 'object', id: 'o1', x: 1085, y: 1295 }], 'm1');
   });
 
   describe('several objects', () => {
@@ -227,12 +229,17 @@ describe('BoardObjects', () => {
     });
 
     it('lets go of the deleted ones, keeping the others selected', () => {
-      const { objects, selection, store } = withObjects();
+      const { objects, selection, store, undo } = withObjects();
       selection.selectObjects(['chest', 'rug', 'lamp']);
       objects.removeObjects([lamp]);
-      expect(store['removeObject']).toHaveBeenCalledWith('lamp', expect.any(String));
+      const undoId = store['removeObject'].mock.calls[0][1];
+      expect(store['removeObject']).toHaveBeenCalledWith('lamp', undoId);
+      expect(undo.deleted).toHaveBeenCalledWith(undoId, 'lamp deleted', expect.any(Function));
       expect([...selection.selectedObjectIds()]).toEqual(['chest', 'rug']);
       expect(selection.selectedObjectId()).toBe('rug');
+
+      undo.deleted.mock.calls[0][2]('again'); // redone
+      expect(store['removeObject']).toHaveBeenLastCalledWith('lamp', 'again');
     });
   });
 });

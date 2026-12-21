@@ -337,6 +337,11 @@ export interface MapInfo {
    */
   tokenSnap?: TokenSnap | null;
   /**
+   * Walls, closed doors and windows stop the tokens the players drag across them (missing: no, as on the maps from
+   * before the option); the server stops them, at every wall, also those a player has not seen. Never the GM's.
+   */
+  wallsStopTokens?: boolean;
+  /**
    * How far above the ground the PCs/NPCs on this map may go, in squares of where their feet are (missing: 0, not
    * at all); the server keeps the players within it, not the GM.
    */
@@ -443,6 +448,16 @@ export interface FogUpdate {
   /** Missing from an older server, as {@link hiddenFloorIds}. */
   revealedFloors?: Floor[];
   hiddenFloorIds?: string[];
+}
+
+/**
+ * A token someone else is dragging, as the viewer sees it: where it stood when the drag started, and the waypoints the
+ * drag goes by (a player's; none for the GM's), in order.
+ */
+export interface OthersDrag {
+  x: number;
+  y: number;
+  waypoints?: readonly { x: number; y: number }[];
 }
 
 /** A map with everything on it. */

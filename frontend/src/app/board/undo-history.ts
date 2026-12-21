@@ -1,4 +1,4 @@
-import { Floor, WallCap, WallThickness } from '../core/models';
+import { AddedThing, Floor, WallCap, WallThickness } from '../core/models';
 import type { WallPlace } from '../core/commands/wall-commands';
 import type { StrokePlace } from '../core/commands/drawing-commands';
 
@@ -13,17 +13,94 @@ export interface Placement {
 }
 
 /**
+ * A deletion sent again, under a new undo id, to redo it once it was undone: the same command as at first. The server
+ * puts back what it deleted with its own ids, so sending the same command again deletes it again.
+ */
+export type Replay = (undoId: string) => void;
+
+/** What an add put on a map: PCs/NPCs, objects or notes. */
+export type AddedKind = 'token' | 'object' | 'note';
+
+/** A PC/NPC, object or note added, and where it landed. */
+export interface Added extends AddedThing {
+  of: AddedKind;
+}
+
+/**
+ * Starts the undo step of what is about to be added on {@code mapId}: gives the request id to send with each command
+ * that adds a PC/NPC or object, so that what it added joins the step.
+ */
+export type RecordAdding = (mapId: string) => (of: 'token' | 'object') => string | undefined;
+
+/** A name with a number at its end ("Orc 3"): the name before the number, and the number. */
+const NUMBERED = /^(.*\S)\s+(\d+)$/;
+
+/**
+ * How a notice names things added together: one by its name, a run of numbered ones as "Orc 1–6", two as "Orc and
+ * Goblin", and more as "Orc and 2 more".
+ */
+export function addedLabel(names: readonly string[]): string {
+  if (names.length <= 1) {
+    return names[0] ?? '';
+  }
+  const numbered = names.map((name) => NUMBERED.exec(name));
+  const base = numbered[0]?.[1];
+  const first = Number(numbered[0]?.[2]);
+  if (base && numbered.every((m, i) => m?.[1] === base && Number(m[2]) === first + i)) {
+    return `${base} ${first}\u2013${first + names.length - 1}`;
+  }
+  return names.length === 2
+    ? `${names[0]} and ${names[1]}`
+    : `${names[0]} and ${names.length - 1} more`;
+}
+
+/**
  * Something done on a map that can be undone: a move or turn (put the things back where they stood: one, or several
  * objects dragged together), a deletion the server keeps under an undo id (ask it to put that back), drawings, walls
- * and floors made here (erase them again), or a floor changed (as it was before).
+ * and floors made here (erase them again), or a floor changed (as it was before). Undoing one gives the step that
+ * does it again, to redo (see {@code BoardUndo}), which is one of these too.
  */
 export type UndoStep =
+  /**
+   * With {@code again}, the deletion's commands in the order sent, to redo it once it is put back; {@code told}: its
+   * notice said it was deleted ({@code label}), so putting it back and deleting it again are told too.
+   */
+  | {
+      kind: 'restore';
+      mapId: string;
+      undoId: string;
+      label: string;
+      again?: Replay[];
+      told?: boolean;
+    }
+  /** An undone deletion, to delete again: its commands sent again under a new undo id. */
+  | { kind: 'delete-again'; mapId: string; label: string; again: Replay[]; told?: boolean }
   | { kind: 'move'; mapId: string; placements: Placement[] }
-  | { kind: 'restore'; mapId: string; undoId: string; label: string }
   | { kind: 'erase-strokes'; mapId: string; ids: string[] }
-  /** Walls made here, and with {@code undoId} the walls a door cut, which the server puts back. */
-  | { kind: 'remove-walls'; mapId: string; ids: string[]; undoId?: string }
+  /**
+   * Walls made here, and with {@code undoId} the walls a door cut, which the server puts back; with {@code addAgain}
+   * the door added again (cutting those walls again), which gives the step that undoes that.
+   */
+  | {
+      kind: 'remove-walls';
+      mapId: string;
+      ids: string[];
+      undoId?: string;
+      addAgain?: () => UndoStep | null;
+    }
+  /** Walls (a door) to add again, to redo taking it away: {@code addAgain} gives the step that undoes that. */
+  | { kind: 'add-again'; mapId: string; addAgain: () => UndoStep | null }
   | { kind: 'remove-floors'; mapId: string; ids: string[] }
+  /**
+   * PCs/NPCs, objects or notes added here, with where each landed, to take away again; {@code things} fills in as the
+   * server says what it added.
+   */
+  | { kind: 'take-added'; mapId: string; things: Added[] }
+  /**
+   * Added things taken away (named {@code label}), which the server keeps under {@code undoId}, to put back (redo
+   * adding them).
+   */
+  | { kind: 'restore-added'; mapId: string; label: string; undoId: string; things: Added[] }
   /** Objects pasted here, to take away again. */
   | { kind: 'remove-objects'; mapId: string; ids: string[] }
   | { kind: 'floor-edit'; mapId: string; floor: Floor }
@@ -50,19 +127,22 @@ export interface WallStyleBefore {
   color: string;
 }
 
-/** How many steps can be undone. */
+/** How many steps can be undone, and how many redone. */
 const KEPT = 30;
 
 const keyOf = (p: Pick<Placement, 'kind' | 'id'>) => `${p.kind}/${p.id}`;
 
 /**
- * What was done in this tab that can be undone, newest last, to undo one by one (Ctrl+Z) on the map shown. A drag
- * sends many moves; only where the thing stood when the drag began is kept, once the drag ends somewhere else.
+ * What was done in this tab that can be undone, newest last, to undo one by one (Ctrl+Z) on the map shown, and what
+ * was undone, to redo one by one (Ctrl+Shift+Z). A drag sends many moves; only where the thing stood when the drag
+ * began is kept, once the drag ends somewhere else. Doing something new on a map lets go of what can be redone there.
  */
 export class UndoHistory {
   /** Where each thing being dragged stood when its drag began. */
   private readonly started = new Map<string, Placement>();
   private readonly steps: UndoStep[] = [];
+  /** The steps that redo what was undone, the newest undone last. */
+  private readonly redoSteps: UndoStep[] = [];
 
   /** A move is about to be applied: remembers where the thing stood, the first time in its drag. */
   moving(before: Placement): void {
@@ -92,37 +172,81 @@ export class UndoHistory {
   }
 
   /**
-   * Keeps a step to undo. A further deletion under the undo id of the newest step joins it, as the server keeps them
-   * together.
+   * Keeps a step to undo, of something new done on its map, which lets go of what could be redone there. A further
+   * deletion under the undo id of the newest step joins it, as the server keeps them together, and so do the commands
+   * to send it again.
    */
   push(step: UndoStep): void {
+    this.dropRedo(step.mapId);
     const last = this.steps.at(-1);
     if (last?.kind === 'restore' && step.kind === 'restore' && last.undoId === step.undoId) {
+      if (step.again?.length) {
+        last.again = [...(last.again ?? []), ...step.again];
+      }
       return;
     }
-    this.steps.push(step);
-    if (this.steps.length > KEPT) {
-      this.steps.shift();
-    }
+    this.keep(this.steps, step);
   }
 
   /** Takes the newest step done on {@code mapId}, to undo it, or null when there is none. */
   undo(mapId: string): UndoStep | null {
-    for (let i = this.steps.length - 1; i >= 0; i--) {
-      if (this.steps[i].mapId === mapId) {
-        return this.steps.splice(i, 1)[0];
+    return this.takeNewest(this.steps, mapId);
+  }
+
+  /**
+   * Takes a step to do it out of turn (its notice's button), saying whether it was one to undo or to redo; null when
+   * it is no longer here.
+   */
+  take(step: UndoStep): 'undo' | 'redo' | null {
+    for (const [steps, way] of [
+      [this.steps, 'undo'],
+      [this.redoSteps, 'redo'],
+    ] as const) {
+      const i = steps.indexOf(step);
+      if (i >= 0) {
+        steps.splice(i, 1);
+        return way;
       }
     }
     return null;
   }
 
-  /** Takes a step to undo it out of turn (its notice's Undo button); false when it is no longer here. */
-  take(step: UndoStep): boolean {
-    const i = this.steps.indexOf(step);
-    if (i < 0) {
-      return false;
+  /** Keeps the step that redoes what was just undone. */
+  undone(redo: UndoStep): void {
+    this.keep(this.redoSteps, redo);
+  }
+
+  /** Takes the step that redoes what was undone last on {@code mapId}, or null when there is none. */
+  redo(mapId: string): UndoStep | null {
+    return this.takeNewest(this.redoSteps, mapId);
+  }
+
+  /** Keeps the step that undoes what was just redone, leaving what can still be redone as it is. */
+  redone(undo: UndoStep): void {
+    this.keep(this.steps, undo);
+  }
+
+  private dropRedo(mapId: string): void {
+    for (let i = this.redoSteps.length - 1; i >= 0; i--) {
+      if (this.redoSteps[i].mapId === mapId) {
+        this.redoSteps.splice(i, 1);
+      }
     }
-    this.steps.splice(i, 1);
-    return true;
+  }
+
+  private keep(steps: UndoStep[], step: UndoStep): void {
+    steps.push(step);
+    if (steps.length > KEPT) {
+      steps.shift();
+    }
+  }
+
+  private takeNewest(steps: UndoStep[], mapId: string): UndoStep | null {
+    for (let i = steps.length - 1; i >= 0; i--) {
+      if (steps[i].mapId === mapId) {
+        return steps.splice(i, 1)[0];
+      }
+    }
+    return null;
   }
 }

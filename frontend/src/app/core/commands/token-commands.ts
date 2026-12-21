@@ -11,22 +11,27 @@ import { BoardStore } from '../board.store';
 export class TokenCommands {
   private readonly store = inject(BoardStore);
 
-  /** Adds a token to the shown map, or to the map given (e.g. the one shown when its picture began to upload). */
-  addToken(command: AddTokenCommand, mapId = this.store.activeMap()?.id): void {
-    this.store.sendToMap('token/add', command, mapId);
+  /**
+   * Adds a token to the shown map, or to the map given (e.g. the one shown when its picture began to upload). With a
+   * {@code requestId} ({@link BoardStore.whenAdded}), the server says what it added.
+   */
+  addToken(command: AddTokenCommand, mapId = this.store.activeMap()?.id, requestId?: string): void {
+    this.store.sendToMap('token/add', command, mapId, requestId);
   }
 
   /**
    * GM only: copies tokens from other maps onto the shown one, as the same characters: each to its place in
-   * {@code positions} (in the order of the ids), or side by side from (x, y) without them.
+   * {@code positions} (in the order of the ids), or side by side from (x, y) without them. With a {@code requestId}
+   * ({@link BoardStore.whenAdded}), the server says what it added.
    */
   copyTokens(
     tokenIds: string[],
     x: number,
     y: number,
     positions: { x: number; y: number }[] | null = null,
+    requestId?: string,
   ): void {
-    this.store.sendToMap('token/copy', { tokenIds, x, y, positions });
+    this.store.sendToMap('token/copy', { tokenIds, x, y, positions }, undefined, requestId);
   }
 
   assignOwner(tokenId: string, ownerParticipantId: string | null): void {
@@ -77,7 +82,8 @@ export class TokenCommands {
    * Only where it ends up goes into the {@link BoardStore.board}: the board canvas shows a token being dragged or turned under
    * the pointer by itself, and putting each step into the board (as often as every 40 ms) had the page and the whole
    * board drawn again for every one of them. It goes to {@code mapId}, the shown map unless given: a drag ended by
-   * showing another map is settled on the map it was on.
+   * showing another map is settled on the map it was on. {@code waypoints} are the spots a drag goes by on its way, in
+   * order: where walls stop the players' tokens, the server stops each leg as it would a straight drag.
    */
   moveToken(
     tokenId: string,
@@ -86,6 +92,7 @@ export class TokenCommands {
     rotation: number,
     done: boolean,
     mapId = this.store.activeMap()?.id,
+    waypoints: readonly { x: number; y: number }[] = [],
   ): void {
     if (!mapId) {
       return;
@@ -93,7 +100,8 @@ export class TokenCommands {
     if (done) {
       this.store.updateBoard((board) => withTokenPosition(board, mapId, tokenId, x, y, rotation));
     }
-    this.store.markLocalDrag(tokenId, done);
-    this.store.sendToMap('token/move', { tokenId, x, y, rotation, done }, mapId);
+    this.store.markLocalDrag(tokenId, done, { x, y });
+    const way = waypoints.length ? { waypoints: waypoints.map((w) => ({ x: w.x, y: w.y })) } : {};
+    this.store.sendToMap('token/move', { tokenId, x, y, rotation, done, ...way }, mapId);
   }
 }

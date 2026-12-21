@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import se.eris.rrpg.remoterpg.domain.BoardPoint;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
@@ -28,6 +29,7 @@ import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
+import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -60,6 +62,8 @@ class DragSnapshotsTests {
     NoteCommands noteCommands;
     @Autowired
     DragSnapshots drags;
+    @Autowired
+    PlayerFilter playerFilter;
     @Autowired
     BoardEventPublisher publisher;
     @Autowired
@@ -218,5 +222,28 @@ class DragSnapshotsTests {
                 HttpStatus.FORBIDDEN, "your own PC token");
         assertThat(drags.relayToken(gm, sessionId, UUID.randomUUID(), gmStep)).isNull();
         assertThat(drags.relayToken(gm, sessionId, mapId, gmStep)).isNotNull();
+    }
+
+    @Test
+    void aPlayersWaypointsGoWithEachStep_toThePlayersToo_theGmsStayTheGms() {
+        List<BoardPoint> waypoints = List.of(new BoardPoint(100, 300));
+        BoardEvent first = tokenCommands.moveToken(alice, sessionId, mapId,
+                new MoveTokenCommand(pc, 110, 100, null, false, waypoints));
+        publisher.publish(sessionId, first);
+
+        BoardEvent relayed = drags.relayToken(alice, sessionId, mapId,
+                new MoveTokenCommand(pc, 120, 100, null, false, waypoints));
+
+        assertThat(relayed.waypoints()).isEqualTo(waypoints);
+        assertThat(playerFilter.forPlayers(relayed).waypoints()).isEqualTo(waypoints);
+        refused(() -> drags.relayToken(alice, sessionId, mapId, new MoveTokenCommand(pc, 130, 100, null, false,
+                List.of(new BoardPoint(Double.NaN, 0)))), HttpStatus.BAD_REQUEST, "Coordinate out of range");
+
+        UUID goblin = tokenCommands.addToken(gm, sessionId, mapId,
+                Dtos.addToken(TokenType.NPC, "Goblin", null, 300, 100, "#00ff00", null, null)).token().id();
+        publisher.publish(sessionId, tokenCommands.moveToken(gm, sessionId, mapId,
+                new MoveTokenCommand(goblin, 310, 100, null, false, waypoints)));
+        assertThat(drags.relayToken(gm, sessionId, mapId,
+                new MoveTokenCommand(goblin, 320, 100, null, false, waypoints)).waypoints()).isNull();
     }
 }

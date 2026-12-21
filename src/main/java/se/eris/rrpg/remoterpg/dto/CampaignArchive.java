@@ -262,7 +262,8 @@ public record CampaignArchive(
      * {@code highestAbove} and {@code deepestBelow} are how far above and below the ground the PCs and NPCs may go on
      * the map, in squares; missing from archives made before maps had them, whose maps keep everybody on the ground.
      * {@code gridShape} is whether the map's grid is squares or hexes; missing from archives made before hexes, whose
-     * maps have squares.
+     * maps have squares. {@code wallsStopTokens} is whether walls stop the tokens the players drag across them; missing
+     * from archives made before the option, whose maps let them through.
      */
     public record MapEntry(
             UUID id,
@@ -311,7 +312,8 @@ public record CampaignArchive(
             TokenSnap tokenSnap,
             Integer highestAbove,
             Integer deepestBelow,
-            GridShape gridShape) {
+            GridShape gridShape,
+            Boolean wallsStopTokens) {
 
         /** The map with these tokens, hidden, and without what the PCs have seen and done on it, or a fight. */
         public @NonNull MapEntry fresh(List<TokenEntry> tokens) {
@@ -320,7 +322,7 @@ public record CampaignArchive(
                     createdAt, tokens, walls, strokes, notes, null, objects, backgroundColor, defaultVisionRadius,
                     turnsEnabled, null, statesEnabled, stateTurnsGmOnly, pcArea, npcArea, objectArea, dark,
                     ambientLight, bakedLighting, ambientSight, floors, null, hatching, hatchingColor,
-                    backgroundDesign, scale, tokenSnap, highestAbove, deepestBelow, gridShape);
+                    backgroundDesign, scale, tokenSnap, highestAbove, deepestBelow, gridShape, wallsStopTokens);
         }
     }
 

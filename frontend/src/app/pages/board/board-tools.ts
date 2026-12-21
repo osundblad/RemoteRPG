@@ -286,18 +286,19 @@ export class BoardTools {
 
   clearDrawings(): void {
     const undoId = crypto.randomUUID();
+    const clear = (send: (undoId: string) => void, text: string) => {
+      send(undoId);
+      this.undo.deleted(undoId, text, send);
+    };
     switch (this.confirmClear()) {
       case 'all':
-        this.drawingCommands.clearStrokes(undoId);
-        this.undo.deleted(undoId, 'All drawings cleared');
+        clear((u) => this.drawingCommands.clearStrokes(u), 'All drawings cleared');
         break;
       case 'mine':
-        this.drawingCommands.clearMyStrokes(undoId);
-        this.undo.deleted(undoId, 'Your drawings cleared');
+        clear((u) => this.drawingCommands.clearMyStrokes(u), 'Your drawings cleared');
         break;
       default:
-        this.drawingCommands.clearPlayerStrokes(undoId);
-        this.undo.deleted(undoId, 'Player drawings cleared');
+        clear((u) => this.drawingCommands.clearPlayerStrokes(u), 'Player drawings cleared');
     }
     this.confirmClear.set(null);
   }

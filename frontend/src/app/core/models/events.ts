@@ -185,6 +185,8 @@ interface MapEventOf<T extends string> extends EventOf<T> {
 /** A token was added, moved or changed: as it is now. */
 export interface TokenEvent extends MapEventOf<'TOKEN_ADDED' | 'TOKEN_MOVED' | 'TOKEN_UPDATED'> {
   token: Token;
+  /** A step of a player's drag under way: the waypoints it goes by, in order; null or missing for none. */
+  waypoints?: { x: number; y: number }[] | null;
 }
 
 export interface TokenRemoved extends MapEventOf<'TOKEN_REMOVED'> {

@@ -284,13 +284,13 @@ class InboundGuardTests {
 
         @ParameterizedTest
         @ValueSource(strings = {"/user/queue/errors", "/user/queue/gm-view", "/user/queue/roll",
-                "/user/queue/handout", "/user/queue/sheet"})
+                "/user/queue/handout", "/user/queue/sheet", "/user/queue/added"})
         void theirOwnQueuesAreOpenToEverybody(String queue) {
             assertThat(allowed(queue, player)).isTrue();
             assertThat(allowed(queue, gm)).isTrue();
         }
 
-        /** Only the five names, as they are written: none other, however near, and no name with wildcards in it. */
+        /** Only the six names, as they are written: none other, however near, and no name with wildcards in it. */
         @ParameterizedTest
         @ValueSource(strings = {"/user/queue/", "/user/queue/other", "/user/queue/errors/more", "/user/queue/ROLL",
                 "/user/queue/roll ", "/user/queue/*", "/user/queue/**", "/user/queue/roll*", "/user/queue/r?ll",

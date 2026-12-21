@@ -1665,6 +1665,180 @@ test('Shift with the eraser key takes out only the stretch of a wall between cro
     .toEqual([leftArm.id]);
 });
 
+test('Ctrl+Z takes away the NPCs just added as one step, saying so, and the notice puts them back with their ids', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await createGame(page, 'Undo adds campaign');
+  await expectConnected(page);
+  // A wall drawn first, as the step before the add.
+  const box = await visibleBoard(page);
+  await show(page, 'Walls');
+  await page.getByRole('button', { name: 'Wall', exact: true }).click();
+  await page.waitForTimeout(500);
+  // On the left of the board, clear of the Getting started card.
+  await page.mouse.click(box.x + 60, box.y + box.height / 2);
+  await page.mouse.click(box.x + 300, box.y + box.height / 2);
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await boardOf(page)).walls.length).toBe(1);
+  const card = page.getByRole('region', { name: 'Getting started' });
+  await card.getByRole('button', { name: '+ NPC' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Orc [1-3]');
+  await page.getByRole('button', { name: 'Add to board' }).click();
+  const tokens = async () =>
+    (await boardOf(page)).tokens
+      .map((t: { id: string; label: string }) => `${t.label}:${t.id}`)
+      .sort();
+  await expect.poll(tokens).toHaveLength(3);
+  const added = await tokens();
+  await dismissGettingStarted(page);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+
+  // Ctrl+Z undoes the add, not the wall before it.
+  await page.waitForTimeout(500);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(tokens).toEqual([]);
+  expect((await boardOf(page)).walls).toHaveLength(1);
+  const notice = page.locator('app-notice-card').filter({ hasText: /^Orc 1\u20133 removed/ });
+  await expect(notice).toBeVisible();
+
+  await notice.getByRole('button', { name: 'Redo' }).click();
+  await expect.poll(tokens).toEqual(added);
+  await expect(notice).toHaveCount(0);
+  // The same card offers the way back again.
+  await expect(
+    page.locator('app-notice-card').filter({ hasText: 'Undone: Orc 1\u20133 removed' }),
+  ).toBeVisible();
+
+  // Taken away again, and put back with Ctrl+Shift+Z.
+  await page.waitForTimeout(500);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(tokens).toEqual([]);
+  await page.waitForTimeout(500);
+  await page.keyboard.press('ControlOrMeta+Shift+Z');
+  await expect.poll(tokens).toEqual(added);
+});
+
+test('Ctrl+Shift+Z redoes what Ctrl+Z undid: walls drawn, a door, an erase and a deletion, with their own ids', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await createGame(page, 'Redo campaign');
+  await expectConnected(page);
+  await dismissGettingStarted(page);
+  const box = await visibleBoard(page);
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  const walls = async () =>
+    (await boardOf(page)).walls
+      .map((w: { id: string; kind: string }) => `${w.kind}:${w.id}`)
+      .sort();
+  // The page first gets the server's events for what was just done: a step on something it does not have yet is
+  // skipped, as one on something gone since.
+  const undo = async () => {
+    await page.waitForTimeout(500);
+    await page.keyboard.press('ControlOrMeta+z');
+  };
+  const redo = async () => {
+    await page.waitForTimeout(500);
+    await page.keyboard.press('ControlOrMeta+Shift+Z');
+  };
+
+  // A wall drawn, undone and redone: the server puts the same wall back.
+  await show(page, 'Walls');
+  await page.getByRole('button', { name: 'Wall', exact: true }).click();
+  await page.waitForTimeout(500);
+  await page.mouse.click(cx - 150, cy);
+  await page.mouse.click(cx + 150, cy);
+  await page.keyboard.press('Escape');
+  await expect.poll(walls).toHaveLength(1);
+  const drawn = await walls();
+  await undo();
+  await expect.poll(walls).toEqual([]);
+  await redo();
+  await expect.poll(walls).toEqual(drawn);
+  await redo(); // nothing more to redo
+  await undo();
+  await expect.poll(walls).toEqual([]);
+  await redo();
+  await expect.poll(walls).toEqual(drawn);
+
+  // A door along it cuts it; undone, the wall is whole again; redone, the door cuts it again.
+  await page.getByRole('button', { name: 'Door', exact: true }).click();
+  await page.waitForTimeout(300);
+  await page.mouse.click(cx - 35, cy);
+  await page.mouse.click(cx + 35, cy);
+  await page.keyboard.press('Escape');
+  await expect.poll(walls).toHaveLength(3);
+  await undo();
+  await expect.poll(walls).toEqual(drawn);
+  await redo();
+  await expect
+    .poll(async () => (await walls()).filter((w: string) => w.startsWith('DOOR')).length)
+    .toBe(1);
+  await expect.poll(walls).toHaveLength(3);
+  const cut = await walls();
+
+  // The eraser takes a piece; undone, it is back; redone, it goes again.
+  await page.waitForTimeout(500);
+  await page.keyboard.down('Space');
+  await page.mouse.move(cx - 110, cy + 2);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.keyboard.up('Space');
+  await expect.poll(walls).toHaveLength(2);
+  const erased = await walls();
+  await undo();
+  await expect.poll(walls).toEqual(cut);
+  await redo();
+  await expect.poll(walls).toEqual(erased);
+
+  // A PC deleted: Ctrl+Z brings it back, Ctrl+Shift+Z deletes it again, Ctrl+Z brings the same PC back once more.
+  await show(page, 'PCs/NPCs');
+  const newPc = page.getByRole('button', { name: 'New PC' });
+  if ((await newPc.getAttribute('aria-pressed')) !== 'true') {
+    await newPc.click();
+  }
+  await page.getByLabel('Name', { exact: true }).fill('Alice');
+  await page.getByRole('button', { name: 'Add to board' }).click();
+  await expect.poll(async () => (await boardOf(page)).tokens.length).toBe(1);
+  const [alice] = (await boardOf(page)).tokens;
+  await page.getByRole('button', { name: 'Select Alice' }).hover();
+  await page.getByRole('button', { name: 'Delete Alice' }).click();
+  await expect.poll(async () => (await boardOf(page)).tokens.length).toBe(0);
+  await undo();
+  await expect.poll(async () => (await boardOf(page)).tokens.length).toBe(1);
+  await redo();
+  await expect.poll(async () => (await boardOf(page)).tokens.length).toBe(0);
+  await undo();
+  await expect
+    .poll(async () => (await boardOf(page)).tokens.map((t: { id: string }) => t.id))
+    .toEqual([alice.id]);
+
+  // The notice goes back and forth too: deleted, Undo, Redo, Undo.
+  const card = page.locator('app-notice-card');
+  await page.getByRole('button', { name: 'Select Alice' }).hover();
+  await page.getByRole('button', { name: 'Delete Alice' }).click();
+  await expect.poll(async () => (await boardOf(page)).tokens.length).toBe(0);
+  await card
+    .filter({ hasText: /^Alice deleted/ })
+    .getByRole('button', { name: 'Undo' })
+    .click();
+  await expect.poll(async () => (await boardOf(page)).tokens.length).toBe(1);
+  await card
+    .filter({ hasText: 'Undone: Alice deleted' })
+    .getByRole('button', { name: 'Redo' })
+    .click();
+  await expect.poll(async () => (await boardOf(page)).tokens.length).toBe(0);
+  await card
+    .filter({ hasText: /^Alice deleted/ })
+    .getByRole('button', { name: 'Undo' })
+    .click();
+  await expect
+    .poll(async () => (await boardOf(page)).tokens.map((t: { id: string }) => t.id))
+    .toEqual([alice.id]);
+});
+
 test('an object needs no image: it is a plain shape', async ({ page }) => {
   await page.goto('/');
   await createGame(page, 'Object campaign');
@@ -2246,4 +2420,97 @@ test('the GM imports a DD2VTT file with the + after the map tabs, as a new hidde
     ['Map 1', 0],
     ['Cellar', 2],
   ]);
+});
+
+test("walls stop the tokens players drag across them, not the GM's; Escape puts a dragged token back; waypoints go round", async ({
+  browser,
+}) => {
+  const gmContext = await browser.newContext();
+  const playerContext = await browser.newContext();
+  const gm = await gmContext.newPage();
+  const player = await playerContext.newPage();
+  await gm.goto('/');
+  await createGame(gm, 'Walls campaign');
+  await expectConnected(gm);
+  const joinCode = await joinCodeOf(gm);
+  await player.goto(`/#/join/${joinCode}`);
+  await joinAs(player, 'Alice');
+  await expectConnected(player);
+
+  await show(gm, 'PCs/NPCs');
+  await gm.getByRole('button', { name: 'New PC' }).click();
+  await gm.getByLabel('Name', { exact: true }).fill('Alice');
+  await gm.getByRole('button', { name: 'Add to board' }).click();
+  await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(1);
+  await dismissGettingStarted(gm);
+  const alice = async () => (await boardOf(gm)).tokens[0];
+  const start = await alice();
+
+  // A new map has walls stop the players' tokens. The GM draws a wall three squares right of Alice.
+  expect((await snapshotOf(gm)).maps[0].wallsStopTokens).toBe(true);
+  const nearGm = await viewAround(gm, 'Alice');
+  await show(gm, 'Walls');
+  await gm.getByRole('button', { name: 'Wall', exact: true }).click();
+  await gm.waitForTimeout(500);
+  const wallFrom = nearGm(start.x + 210, start.y - 140);
+  const wallTo = nearGm(start.x + 210, start.y + 280);
+  await gm.mouse.click(wallFrom.x, wallFrom.y);
+  await gm.mouse.click(wallTo.x, wallTo.y);
+  await gm.keyboard.press('Escape');
+  await expect.poll(async () => (await boardOf(player)).walls.length).toBe(1);
+  const [wall] = (await boardOf(gm)).walls;
+  expect(wall.x1).toBeGreaterThan(start.x);
+
+  // Alice's player drags her well past it: she stops her radius short of the wall, never beyond it.
+  const nearHer = await viewAround(player, 'Alice');
+  await drag(player, nearHer(start.x, start.y), nearHer(wall.x1 + 210, start.y));
+  await expect.poll(async () => (await alice()).x).toBeGreaterThan(start.x + 70);
+  await player.waitForTimeout(300);
+  const stopped = await alice();
+  expect(stopped.x).toBeLessThan(wall.x1);
+  expect(stopped.x).toBeGreaterThan(wall.x1 - 40);
+
+  // Escape during a drag puts her back where the drag started, for everybody.
+  const from = nearHer(stopped.x, stopped.y);
+  await player.mouse.move(from.x, from.y);
+  await player.mouse.down();
+  await player.mouse.move(from.x, from.y + 120, { steps: 8 });
+  await player.keyboard.press('Escape');
+  await player.mouse.up();
+  await player.waitForTimeout(300);
+  expect(await alice()).toMatchObject({ x: stopped.x, y: stopped.y });
+
+  // Space sets waypoints while dragging: below the wall's end, then past the wall, then up to her row again. The
+  // server checks each leg, and none meets the wall. Backspace takes back one set by mistake.
+  const below = Math.max(wall.y1, wall.y2) + 70;
+  const beyond = wall.x1 + 105;
+  const way = [
+    nearHer(stopped.x, below),
+    nearHer(stopped.x + 35, below + 70),
+    nearHer(beyond, below),
+    nearHer(beyond, stopped.y),
+  ];
+  await player.mouse.move(from.x, from.y);
+  await player.mouse.down();
+  await player.mouse.move(way[0].x, way[0].y, { steps: 8 });
+  await player.keyboard.press('Space');
+  await player.mouse.move(way[1].x, way[1].y, { steps: 4 });
+  await player.keyboard.press('Space');
+  await player.keyboard.press('Backspace');
+  await player.mouse.move(way[2].x, way[2].y, { steps: 8 });
+  await player.keyboard.press('Space');
+  await player.mouse.move(way[3].x, way[3].y, { steps: 8 });
+  await player.mouse.up();
+  await expect.poll(async () => (await alice()).x).toBeGreaterThan(wall.x1);
+  const round = await alice();
+  expect(Math.abs(round.y - stopped.y)).toBeLessThan(10);
+
+  // The GM, the Move tool back in hand, drags her back through it.
+  const nearGmAgain = await viewAround(gm, 'Alice');
+  await gm.getByRole('button', { name: 'Move', exact: true }).click();
+  await drag(gm, nearGmAgain(round.x, round.y), nearGmAgain(wall.x1 - 105, round.y));
+  await expect.poll(async () => (await alice()).x).toBeLessThan(wall.x1);
+
+  await gmContext.close();
+  await playerContext.close();
 });

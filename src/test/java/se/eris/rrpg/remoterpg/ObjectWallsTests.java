@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockMultipartFile;
 import se.eris.rrpg.remoterpg.domain.MapObject;
+import se.eris.rrpg.remoterpg.dto.AddedDto;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallCap;
@@ -168,11 +169,16 @@ class ObjectWallsTests {
     }
 
     @Test
-    void theImportAnswersHowManyObjectsWereAdded_notCountingTheirWalls() throws IOException {
+    void theImportAnswersHowManyObjectsWereAddedWithTheirIdsAndPlaces_notCountingTheirWalls() throws IOException {
         MockMultipartFile file = new MockMultipartFile("file", "Village.objects.zip", "application/zip",
                 ObjectsArchives.of(HOUSE));
 
-        assertThat(controller.importObjects(sessionId, mapId, file, 700, 700, true, gm)).containsEntry("added", 1);
+        MapFileController.ObjectsImported imported = controller.importObjects(sessionId, mapId, file, 700, 700, true,
+                gm);
+        assertThat(imported.added()).isEqualTo(1);
+        assertThat(imported.objects()).containsExactlyElementsOf(
+                objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId).stream()
+                        .map(o -> new AddedDto.Thing(o.getId(), o.getX(), o.getY())).toList());
         assertThat(walls.findByMapIdOrderByCreatedAt(mapId)).hasSize(3);
     }
 

@@ -87,7 +87,7 @@ describe('BoardNotes', () => {
 
   it('saves what a window changes, and deletes from it at once', () => {
     const { fixture, notesOf, windows } = create();
-    const deleted: { undoId: string; label: string }[] = [];
+    const deleted: { undoId: string; label: string; again: (undoId: string) => void }[] = [];
     fixture.componentInstance.deleted.subscribe((d) => deleted.push(d));
     notesOf.open('a');
     const [a] = windows();
@@ -103,7 +103,9 @@ describe('BoardNotes', () => {
 
     a.deleteRequested.emit();
     expect(removeNote).toHaveBeenCalledWith('a', expect.any(String));
-    expect(deleted).toEqual([{ undoId: removeNote.mock.calls[0][1], label: 'Altar' }]);
+    expect(deleted).toEqual([
+      { undoId: removeNote.mock.calls[0][1], label: 'Altar', again: expect.any(Function) },
+    ]);
     expect(windows()).toEqual([]);
   });
 
@@ -127,7 +129,7 @@ describe('BoardNotes', () => {
 
   it('deletes a note from the list at once, under an undo id the page is told of, and closes its window', () => {
     const { fixture, notesOf, root, windows } = create([note('a', 'Altar'), note('b', '  ')]);
-    const deleted: { undoId: string; label: string }[] = [];
+    const deleted: { undoId: string; label: string; again: (undoId: string) => void }[] = [];
     fixture.componentInstance.deleted.subscribe((d) => deleted.push(d));
     notesOf.open('a');
     windows();
@@ -140,7 +142,9 @@ describe('BoardNotes', () => {
     expect(flushNoteUpdate.mock.invocationCallOrder[0]).toBeLessThan(
       removeNote.mock.invocationCallOrder[0],
     );
-    expect(deleted).toEqual([{ undoId: removeNote.mock.calls[0][1], label: 'Altar' }]);
+    expect(deleted).toEqual([
+      { undoId: removeNote.mock.calls[0][1], label: 'Altar', again: expect.any(Function) },
+    ]);
     expect(windows()).toEqual([]);
 
     notesOf.delete('b');
@@ -149,6 +153,9 @@ describe('BoardNotes', () => {
 
     notesOf.delete('gone');
     expect(removeNote).toHaveBeenCalledTimes(2);
+
+    deleted[0].again('again'); // redone
+    expect(removeNote).toHaveBeenLastCalledWith('a', 'again');
   });
 
   it('reveals and hides a note keeping what it says', () => {

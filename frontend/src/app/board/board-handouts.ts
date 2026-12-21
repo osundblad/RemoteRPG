@@ -135,8 +135,11 @@ export class BoardHandouts {
   /** How far the panels lie over the board, to open a player's window in the middle of what is in sight. */
   readonly covered = input<CoveredSides>({ left: 0, right: 0 });
 
-  /** A handout was deleted, kept by the server under {@code undoId} for the page to offer to put back. */
-  readonly deleted = output<{ undoId: string; label: string }>();
+  /**
+   * A handout was deleted, kept by the server under {@code undoId} for the page to offer to put back, and {@code again}
+   * to delete it again under a new undo id.
+   */
+  readonly deleted = output<{ undoId: string; label: string; again: (undoId: string) => void }>();
 
   /** GM: how many players saw a handout opened ("Letter opened for 3 players"), told in passing. */
   private readonly notices = inject(NoticeService);
@@ -284,7 +287,11 @@ export class BoardHandouts {
     const undoId = crypto.randomUUID();
     this.close(id);
     this.commands.remove(id, undoId);
-    this.deleted.emit({ undoId, label: handout.title.trim() || 'Handout' });
+    this.deleted.emit({
+      undoId,
+      label: handout.title.trim() || 'Handout',
+      again: (again) => this.commands.remove(id, again),
+    });
   }
 
   protected save(id: string, edit: HandoutEdit): void {

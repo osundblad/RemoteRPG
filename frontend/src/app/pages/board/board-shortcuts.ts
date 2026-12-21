@@ -58,6 +58,9 @@ export interface ShortcutTarget {
     | 'setRotateHeld'
     | 'pointerOnBoard'
     | 'viewCenter'
+    | 'cancelTokenDrag'
+    | 'addTokenWaypoint'
+    | 'removeTokenWaypoint'
     | 'clearMeasure'
     | 'clearTemplate'
     | 'measureStarts'
@@ -122,6 +125,11 @@ export class BoardShortcuts {
    * pressed (a hold that measured gives the tool back, a tap keeps the ruler), and the physical key, as for the eraser.
    */
   private heldRuler: { previous: Tool; starts: number; code?: string } | null = null;
+  /**
+   * The physical end-line key, pressed for something other than the held eraser (a waypoint of a token's drag, say),
+   * until it is released: its release is kept from clicking a focused button, as Space would.
+   */
+  private endKey: string | null = null;
 
   constructor(private readonly board: ShortcutTarget) {}
 
@@ -161,16 +169,18 @@ export class BoardShortcuts {
       }
       return;
     }
-    // Ctrl+Z (Cmd+Z on a Mac) undoes what was done last on the shown map, outside text fields and dialogs.
+    // Ctrl+Z (Cmd+Z on a Mac) undoes what was done last on the shown map, outside text fields and dialogs, and
+    // Ctrl+Shift+Z or Ctrl+Y (Cmd+Shift+Z, Cmd+Y) redoes what was undone last, as in the sheet designer.
+    const undoKey = event.key.toLowerCase();
+    const redoY = undoKey === 'y' && !event.shiftKey;
     if (
       (event.ctrlKey || event.metaKey) &&
-      !event.shiftKey &&
       !event.altKey &&
-      event.key.toLowerCase() === 'z' &&
+      (undoKey === 'z' || redoY) &&
       !anyModalOpen() &&
       !isTyping(event.target)
     ) {
-      if (this.undo.undoLast()) {
+      if (event.shiftKey || redoY ? this.undo.redoLast() : this.undo.undoLast()) {
         event.preventDefault();
       }
       return;
@@ -210,6 +220,11 @@ export class BoardShortcuts {
     if (isTyping(event.target)) {
       return;
     }
+    // Backspace takes back the last waypoint of a token being dragged.
+    if (event.key === 'Backspace' && this.board.canvas().removeTokenWaypoint()) {
+      event.preventDefault();
+      return;
+    }
     // Enter closes the floor being drawn, and Backspace takes back its last corner. Delete (or Backspace) takes away the
     // corner pressed last of the floor being edited.
     if (event.key === 'Enter' && this.board.canvas().finishFloor()) {
@@ -231,12 +246,14 @@ export class BoardShortcuts {
       event.preventDefault();
       return;
     }
-    // Escape first stops lining up the grid, then takes the viewer's measure away (with a shape in hand, their area
+    // Escape first stops lining up the grid, then a token's drag (back where it started, waypoints and all), then takes the viewer's measure away (with a shape in hand, their area
     // template before it), then ends wall, line and floor drawing, regardless of the configured shortcut, then editing the placement areas, and
     // then lets go of the objects or the floor selected.
     if (event.key === 'Escape') {
       if (this.lineUp.state()) {
         this.lineUp.cancel();
+        event.preventDefault();
+      } else if (this.board.canvas().cancelTokenDrag()) {
         event.preventDefault();
       } else if (templateShapeOf(this.board.tool()) && this.board.canvas().clearTemplate()) {
         event.preventDefault();
@@ -281,6 +298,9 @@ export class BoardShortcuts {
       if (action === 'ruler' && this.heldRuler) {
         this.heldRuler.code = event.code;
       }
+      if (action === 'endWall' && !this.heldEraser) {
+        this.endKey = event.code;
+      }
       event.preventDefault();
     }
   }
@@ -306,11 +326,15 @@ export class BoardShortcuts {
   }
 
   /**
-   * Releasing the end-line key goes back from the held eraser (and stops a focused button being clicked by Space);
-   * releasing the turn key hides the rotate handle.
+   * Releasing the end-line key goes back from the held eraser; either way it stops a focused button being clicked by
+   * Space. Releasing the turn key hides the rotate handle.
    */
   onKeyup(event: KeyboardEvent): void {
     const action = this.actionFor(event);
+    if (this.endKey !== null && event.code === this.endKey) {
+      event.preventDefault();
+      this.endKey = null;
+    }
     if (this.heldEraser && (action === 'endWall' || event.code === this.heldEraser.code)) {
       event.preventDefault();
       this.releaseHeldEraser();
@@ -326,6 +350,7 @@ export class BoardShortcuts {
 
   /** A key released outside the window never reaches us, so leaving the window releases the held keys too. */
   releaseHeldKeys(): void {
+    this.endKey = null;
     this.releaseHeldEraser();
     this.releaseHeldRuler();
     this.board.canvas().setRotateHeld(false);
@@ -546,6 +571,10 @@ export class BoardShortcuts {
         }
         return false;
       case 'endWall': {
+        // While a token is dragged, sets a waypoint of its way.
+        if (this.board.canvas().addTokenWaypoint()) {
+          return true;
+        }
         // Closes the floor being drawn.
         if (this.board.canvas().finishFloor()) {
           return true;

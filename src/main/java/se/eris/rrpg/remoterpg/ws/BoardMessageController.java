@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.ws;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import se.eris.rrpg.remoterpg.dto.AddedDto;
 import se.eris.rrpg.remoterpg.dto.AwayCommand;
 import se.eris.rrpg.remoterpg.dto.HandCommand;
 import se.eris.rrpg.remoterpg.dto.HeartbeatCommand;
@@ -15,8 +16,10 @@ import se.eris.rrpg.remoterpg.dto.MapScaleCommand;
 import se.eris.rrpg.remoterpg.dto.MapElevationLimitsCommand;
 import se.eris.rrpg.remoterpg.dto.MapGridCommand;
 import se.eris.rrpg.remoterpg.dto.MapTokenSnapCommand;
+import se.eris.rrpg.remoterpg.dto.MapWallsStopCommand;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.messaging.converter.MessageConversionException;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
 import org.springframework.messaging.handler.annotation.Header;
@@ -150,6 +153,11 @@ public class BoardMessageController {
 
     private static final Logger log = LoggerFactory.getLogger(BoardMessageController.class);
 
+    /** The header of a command to add something, whose id the reply on {@link #ADDED_QUEUE} names. */
+    static final String REQUEST_ID_HEADER = "request-id";
+    /** Where the tab that added PCs, NPCs or objects is told their ids (see {@link AddedDto}). */
+    static final String ADDED_QUEUE = "/queue/added";
+
     private final TokenCommands tokenCommands;
     private final BoardSettings boardSettings;
     private final TurnTracker turnTracker;
@@ -226,17 +234,33 @@ public class BoardMessageController {
         this.publisher = publisher;
     }
 
+    /**
+     * Adds a PC or NPC; with a {@value #REQUEST_ID_HEADER} header, the tab that sent it is told the new token's id (see
+     * {@link AddedDto}), to undo adding it.
+     */
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/add")
-    public void addToken(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                         @Payload AddTokenCommand cmd, ParticipantPrincipal actor) {
-        publisher.publish(sessionId, tokenCommands.addToken(actor, sessionId, mapId, cmd));
+    @SendToUser(destinations = ADDED_QUEUE, broadcast = false)
+    public @Nullable AddedDto addToken(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                       @Payload AddTokenCommand cmd,
+                                       @Header(name = REQUEST_ID_HEADER, required = false) @Nullable String requestId,
+                                       ParticipantPrincipal actor) {
+        UUID request = requestId(requestId);
+        BoardEvent added = tokenCommands.addToken(actor, sessionId, mapId, cmd);
+        publisher.publish(sessionId, added);
+        return request == null ? null : AddedDto.of(request, List.of(added));
     }
 
+    /** Copies tokens from other maps; with a request id, as {@link #addToken}, the tab is told the copies' ids. */
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/copy")
-    public void copyTokens(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                           @Payload CopyTokensCommand cmd, ParticipantPrincipal actor) {
-        tokenCommands.copyTokens(actor, sessionId, mapId, cmd)
-                .forEach(publisher.to(sessionId));
+    @SendToUser(destinations = ADDED_QUEUE, broadcast = false)
+    public @Nullable AddedDto copyTokens(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                         @Payload CopyTokensCommand cmd,
+                                         @Header(name = REQUEST_ID_HEADER, required = false) @Nullable String requestId,
+                                         ParticipantPrincipal actor) {
+        UUID request = requestId(requestId);
+        List<BoardEvent> events = tokenCommands.copyTokens(actor, sessionId, mapId, cmd);
+        events.forEach(publisher.to(sessionId));
+        return request == null ? null : AddedDto.of(request, events);
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/move")
@@ -431,10 +455,17 @@ public class BoardMessageController {
         publisher.publish(sessionId, clockCommands.remove(actor, sessionId, cmd));
     }
 
+    /** Adds an object; with a request id, as {@link #addToken}, the tab is told the new object's id. */
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/add")
-    public void addObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
-                          @Payload AddObjectCommand cmd, ParticipantPrincipal actor) {
-        publisher.publish(sessionId, objectCommands.addObject(actor, sessionId, mapId, cmd));
+    @SendToUser(destinations = ADDED_QUEUE, broadcast = false)
+    public @Nullable AddedDto addObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                        @Payload AddObjectCommand cmd,
+                                        @Header(name = REQUEST_ID_HEADER, required = false) @Nullable String requestId,
+                                        ParticipantPrincipal actor) {
+        UUID request = requestId(requestId);
+        BoardEvent added = objectCommands.addObject(actor, sessionId, mapId, cmd);
+        publisher.publish(sessionId, added);
+        return request == null ? null : AddedDto.of(request, List.of(added));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/move")
@@ -636,6 +667,21 @@ public class BoardMessageController {
         return cmd == null ? null : cmd.undoId();
     }
 
+    /**
+     * The request id of a command to add something, read before it is carried out: one that is no id makes the command
+     * invalid (a 400, as a body that cannot be read), not the server's fault.
+     */
+    static @Nullable UUID requestId(@Nullable String header) {
+        if (header == null) {
+            return null;
+        }
+        try {
+            return UUID.fromString(header);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid command");
+        }
+    }
+
     // ---- maps ----
 
     @MessageMapping("/session/{sessionId}/maps/add")
@@ -702,6 +748,12 @@ public class BoardMessageController {
     public void setTokenSnap(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                              @Payload MapTokenSnapCommand cmd, ParticipantPrincipal actor) {
         publisher.publish(sessionId, maps.setTokenSnap(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/walls-stop-tokens")
+    public void setWallsStopTokens(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                   @Payload MapWallsStopCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, maps.setWallsStopTokens(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/grid-color")

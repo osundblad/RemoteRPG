@@ -52,6 +52,8 @@ export interface Viewer {
   thickWallThickness: number;
   /** GM option: where tokens may be put down. */
   tokenSnap: TokenSnap;
+  /** GM option: walls stop the tokens the viewer drags across them (never the GM's). */
+  wallsStop: boolean;
   /** GM option: whether the map's grid is squares or hexes. */
   gridShape: GridShape;
   /** The selected token or object (ids never clash); of several objects, the primary one. */

@@ -98,7 +98,7 @@ class MemoryAfterDeletionTests {
         assertThat(safetyCards.visibleTo(gm, sessionId)).isEmpty();
         assertThat(dice.visibleTo(gm, sessionId, false)).isEmpty();
         assertThatThrownBy(() -> undo.restore(gm, sessionId, new RestoreCommand(undoId)))
-                .hasMessageContaining("Too late to undo that");
+                .hasMessageContaining("Too late to bring that back");
     }
 
     @Test

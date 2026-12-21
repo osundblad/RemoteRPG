@@ -159,7 +159,6 @@ function storeOpen(open: readonly Fold[]): void {
                       : ''
               }}</span>
               <app-info-tip
-                (click)="$event.preventDefault()"
                 tipId="discord-info"
                 label="About Discord"
                 text="Connect your group's Discord channel and the game posts there: the session starting (Announce on Discord in the board's People box), handouts you open for all the players, and the turns of players away from the board."
@@ -229,7 +228,6 @@ function storeOpen(open: readonly Fold[]): void {
                   <summary class="heading">
                     <h4>Attributes</h4>
                     <app-info-tip
-                      (click)="$event.preventDefault()"
                       tipId="attributes-info"
                       label="About attributes"
                       text="What each PC and NPC sheet can say besides its stats, such as a race: text or a number, with the values allowed if you list them. Set on the sheet, shown where the sheet layout puts it, and read by derived value formulas by key."
@@ -245,7 +243,6 @@ function storeOpen(open: readonly Fold[]): void {
                   <summary class="heading">
                     <h4>Derived values</h4>
                     <app-info-tip
-                      (click)="$event.preventDefault()"
                       tipId="derived-values-info"
                       label="About derived values"
                       text="Values every PC and NPC sheet shows, worked out from its stats, such as a damage bonus. A formula can roll the tables of the campaign's table projects; sheet text can show a value with {name}."
@@ -261,7 +258,6 @@ function storeOpen(open: readonly Fold[]): void {
                   <summary class="heading">
                     <h4>Resources</h4>
                     <app-info-tip
-                      (click)="$event.preventDefault()"
                       tipId="resources-info"
                       label="About resources"
                       text="What PC and NPC sheets spend and get back, such as magic points, spell slots, arrows or Bennies, with − and + on the sheet and in the PC/NPC list. The campaign's rests bring them back: the GM gives one from the turn bar."
@@ -277,7 +273,6 @@ function storeOpen(open: readonly Fold[]): void {
                   <summary class="heading">
                     <h4>Skills</h4>
                     <app-info-tip
-                      (click)="$event.preventDefault()"
                       tipId="skills-info"
                       label="About skills"
                       text="The skills every downloaded sheet file lists, also those a PC or NPC has no value in, in this order. Groups go into the files as comments above their skills. Sheets keep their values by skill name: taking a skill off the list leaves it on the sheets, renaming one renames it on them."
@@ -293,7 +288,6 @@ function storeOpen(open: readonly Fold[]): void {
                   <summary class="heading">
                     <h4>Stats</h4>
                     <app-info-tip
-                      (click)="$event.preventDefault()"
                       tipId="stats-info"
                       label="About stats"
                       text="The stats every character sheet has a value for. Sheet files name them by their abbreviation; select a PC or NPC on the board to see, download or upload its sheet."
@@ -311,7 +305,6 @@ function storeOpen(open: readonly Fold[]): void {
               <summary class="heading">
                 <h3>Distances</h3>
                 <app-info-tip
-                  (click)="$event.preventDefault()"
                   tipId="distances-info"
                   label="About distances"
                   text="How long a square of the board is in the game, and how diagonal steps count, for the ruler (T) and the distance a dragged PC or NPC went. Distances stay stored in squares: changing them changes no vision or light."
@@ -323,7 +316,6 @@ function storeOpen(open: readonly Fold[]): void {
               <summary class="heading">
                 <h3>Gear</h3>
                 <app-info-tip
-                  (click)="$event.preventDefault()"
                   tipId="gear-info"
                   label="About gear"
                   text="Armor, items and effects that change armor points (with armor points switched on under Hit points), stats and skills while they are on. PCs and NPCs get their own copies from this library on their sheets, where they are turned on and off; changing the library leaves those copies as they are."
@@ -339,7 +331,6 @@ function storeOpen(open: readonly Fold[]): void {
               <summary class="heading">
                 <h3>Hit points</h3>
                 <app-info-tip
-                  (click)="$event.preventDefault()"
                   tipId="hit-locations-info"
                   label="About hit points"
                   text="Whether PCs and NPCs have Total HP, and their hit locations: a roll of the die picks the location that is hit (RuneQuest style). Total HP without hit locations is D&amp;D style."
@@ -355,7 +346,6 @@ function storeOpen(open: readonly Fold[]): void {
               <summary class="heading">
                 <h3>Initiative</h3>
                 <app-info-tip
-                  (click)="$event.preventDefault()"
                   tipId="initiative-info"
                   label="About initiative"
                   text="Who acts when in a fight: the GM starts one on a map, every PC and NPC in it gets a value, rolled or typed, and has its turn in their order. A preset fills in a game's rules: D&amp;D, Drakar och Demoner, RuneQuest's strike ranks and more."
@@ -371,7 +361,6 @@ function storeOpen(open: readonly Fold[]): void {
               <summary class="heading">
                 <h3>Sheet layout</h3>
                 <app-info-tip
-                  (click)="$event.preventDefault()"
                   tipId="sheet-layout-info"
                   label="About the sheet layout"
                   text="Where the parts of every PC and NPC sheet go: stats, skills and each skill group, hit points, gear and weapons, side by side in rows or one below the other. The sheet window over the board shows the rows side by side; the narrow Sheet section wraps them."
@@ -392,7 +381,6 @@ function storeOpen(open: readonly Fold[]): void {
               <summary class="heading">
                 <h3>States</h3>
                 <app-info-tip
-                  (click)="$event.preventDefault()"
                   tipId="states-info"
                   label="About states"
                   text="Shift+click a PC or NPC on the board to set its states, on maps with Track states switched on in the Map panel. States with Turns can be set for a number of turns, which New turn counts down. A PC or NPC in a state without May act is marked as having acted, every turn it is in it."
@@ -404,7 +392,6 @@ function storeOpen(open: readonly Fold[]): void {
               <summary class="heading">
                 <h3>Tests</h3>
                 <app-info-tip
-                  (click)="$event.preventDefault()"
                   tipId="tests-info"
                   label="About tests"
                   text="How a click on a skill, a stat or a weapon on a sheet is rolled and judged: d100 under the skill, d20 plus the bonus, and the levels beyond success and failure, such as a critical or a fumble. A preset fills in a game's rules: RuneQuest, Drakar och Demoner, Dragonbane, D&amp;D and more."
@@ -416,7 +403,6 @@ function storeOpen(open: readonly Fold[]): void {
               <summary class="heading">
                 <h3>Time</h3>
                 <app-info-tip
-                  (click)="$event.preventDefault()"
                   tipId="time-info"
                   label="About in-game time"
                   text="The day and hour in the game, shown in the board's top bar while the GM keeps it. The GM moves it on there; rounds, turns outside fights and rests move it on as long as they take. Lights PCs and NPCs carry can burn for a while and go out."
@@ -434,7 +420,6 @@ function storeOpen(open: readonly Fold[]): void {
           <summary class="heading">
             <h2>Creatures</h2>
             <app-info-tip
-              (click)="$event.preventDefault()"
               tipId="creatures-info"
               label="About creatures"
               text="NPCs kept with their sheet and look, to add again from + NPC on the board: typing a creature's name there, or picking it from the book, adds it with its sheet, numbered on from those on the map. Each NPC gets its own copy, which changing the creature leaves as it is. Only the GM sees them."
@@ -446,7 +431,6 @@ function storeOpen(open: readonly Fold[]): void {
           <summary class="heading">
             <h2>Table projects</h2>
             <app-info-tip
-              (click)="$event.preventDefault()"
               tipId="table-projects-info"
               label="About table projects"
               text="Random-table projects linked to the campaign: derived values roll their tables, and their NPC forms are offered under Creatures and in + NPC, rolled anew for each NPC, and their hit location tables under Hit points. Linking a project lets every GM of the campaign roll it. A campaign file doesn't carry the links: link the projects again after importing one."

@@ -27,6 +27,7 @@ import { setTabParticipant } from '../core/tab-login';
 import { BoardPage } from './board-page';
 import { NoticeService } from '../ui/notices';
 import { NOTICE_GAP } from './board/board-notice-area';
+import { BoardUndo } from './board/board-undo';
 import { PANEL_WIDTHS, RESIZER_WIDTH } from './board/panel-layout';
 import { GM_PING_COLOR, pingColor } from '../board/ping-color';
 
@@ -134,6 +135,9 @@ class FakeCanvas {
   readonly showView = vi.fn();
   readonly showPing = vi.fn();
   readonly showMeasure = vi.fn();
+  readonly cancelTokenDrag = vi.fn(() => false);
+  readonly addTokenWaypoint = vi.fn(() => false);
+  readonly removeTokenWaypoint = vi.fn(() => false);
   readonly clearMeasure = vi.fn(() => false);
   readonly measureStarts = vi.fn(() => 0);
   readonly keepMeasureOnToolChange = vi.fn();
@@ -847,6 +851,10 @@ describe('BoardPage wiring', () => {
 
     expect(socket.sent.at(-1)).toBe('map/m1/note/add');
     expect(canvas.tool()).toBe('select');
+
+    // Ctrl+Z takes it away again.
+    expect(fixture.debugElement.injector.get(BoardUndo).undoLast()).toBe(true);
+    expect(socket.sent.at(-1)).toBe('map/m1/note/remove');
   });
 
   it("shows the title of the note under the pointer as the board's tooltip", async () => {

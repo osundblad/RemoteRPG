@@ -4,11 +4,14 @@ import type { Stroke, Wall } from '../../core/models';
 
 describe('BoardCommands', () => {
   it('erases parts of drawings under the undo id of the sweep', () => {
-    const { commands, store } = setup();
+    const { commands, store, undo } = setup();
 
     commands.eraseAlong({ path: [0, 0, 10, 10], radius: 8 });
 
     expect(store.eraseAlong).toHaveBeenCalledWith([0, 0, 10, 10], 8, 'u1');
+    // Redone, the same erase is sent again under the undo id given.
+    undo.erase.mock.calls[0][0]('u2');
+    expect(store.eraseAlong).toHaveBeenLastCalledWith([0, 0, 10, 10], 8, 'u2');
   });
 
   it('erases parts of walls under the undo id of the sweep', () => {
@@ -29,21 +32,17 @@ describe('BoardCommands', () => {
     const [door, wall] = store.addWall.mock.calls;
     expect(door[0]).toBe('DOOR');
     expect(door[7]).toEqual(expect.any(String));
-    expect(undo.rememberAdded).toHaveBeenNthCalledWith(
-      1,
-      'remove-walls',
-      [door[6]],
-      undefined,
-      door[7],
-    );
+    expect(undo.addDoor.mock.results[0].value).toEqual({ ids: [door[6]], undoId: door[7] });
     expect(wall[7]).toBeNull();
-    expect(undo.rememberAdded).toHaveBeenNthCalledWith(
-      2,
-      'remove-walls',
-      [wall[6]],
-      undefined,
-      null,
-    );
+    expect(undo.rememberAdded).toHaveBeenCalledExactlyOnceWith('remove-walls', [wall[6]]);
+
+    // Redone, the door is sent again, with new ids.
+    const again = undo.addDoor.mock.calls[0][0]();
+    const redone = store.addWall.mock.calls[2];
+    expect(redone.slice(0, 6)).toEqual(door.slice(0, 6));
+    expect(again).toEqual({ ids: [redone[6]], undoId: redone[7] });
+    expect(redone[6]).not.toBe(door[6]);
+    expect(redone[7]).not.toBe(door[7]);
   });
 
   describe('drawings selected with the line select tool', () => {
@@ -110,9 +109,22 @@ describe('BoardCommands', () => {
         ['a', undoId],
         ['b', undoId],
       ]);
-      expect(undo.deleted).toHaveBeenCalledExactlyOnceWith(undoId, '2 drawings deleted');
+      expect(undo.deleted).toHaveBeenCalledExactlyOnceWith(
+        undoId,
+        '2 drawings deleted',
+        expect.any(Function),
+      );
+      undo.deleted.mock.calls[0][2]('again'); // redone
+      expect(store.eraseStroke.mock.calls.slice(2)).toEqual([
+        ['a', 'again'],
+        ['b', 'again'],
+      ]);
       commands.deleteStrokes([line('c')]);
-      expect(undo.deleted).toHaveBeenLastCalledWith(expect.any(String), 'Drawing deleted');
+      expect(undo.deleted).toHaveBeenLastCalledWith(
+        expect.any(String),
+        'Drawing deleted',
+        expect.any(Function),
+      );
       commands.deleteStrokes([]);
       expect(undo.deleted).toHaveBeenCalledTimes(2);
     });
@@ -218,9 +230,22 @@ describe('BoardCommands', () => {
         ['a', undoId],
         ['b', undoId],
       ]);
-      expect(undo.deleted).toHaveBeenCalledExactlyOnceWith(undoId, '2 walls deleted');
+      expect(undo.deleted).toHaveBeenCalledExactlyOnceWith(
+        undoId,
+        '2 walls deleted',
+        expect.any(Function),
+      );
+      undo.deleted.mock.calls[0][2]('again'); // redone
+      expect(store.removeWall.mock.calls.slice(2)).toEqual([
+        ['a', 'again'],
+        ['b', 'again'],
+      ]);
       commands.deleteWalls([wall('c')]);
-      expect(undo.deleted).toHaveBeenLastCalledWith(expect.any(String), 'Wall deleted');
+      expect(undo.deleted).toHaveBeenLastCalledWith(
+        expect.any(String),
+        'Wall deleted',
+        expect.any(Function),
+      );
       commands.deleteWalls([]);
       expect(undo.deleted).toHaveBeenCalledTimes(2);
     });
@@ -240,7 +265,7 @@ describe('BoardCommands', () => {
 
       tokens.moveToken({ tokenId: 'pip', x: 200, y: 300, rotation: 0, done: true, mapId: 'm1' });
 
-      expect(moveToken).toHaveBeenCalledWith('pip', 200, 300, 0, true, 'm1');
+      expect(moveToken).toHaveBeenCalledWith('pip', 200, 300, 0, true, 'm1', undefined);
       expect(undo.moving).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'pip', mapId: 'm1', x: 105 }),
       );
@@ -271,7 +296,16 @@ describe('BoardCommands', () => {
       expect(undo.moving).not.toHaveBeenCalled();
 
       tokens.moveToken({ tokenId: 'pip', x: 1, y: 2, rotation: 0, done: true });
-      expect(moveToken).toHaveBeenCalledWith('pip', 1, 2, 0, true, 'm1');
+      expect(moveToken).toHaveBeenCalledWith('pip', 1, 2, 0, true, 'm1', undefined);
+    });
+
+    it('sends the waypoints of a drag on with its move', () => {
+      const { tokens, moveToken } = withMoves();
+      const waypoints = [{ x: 70, y: 140 }];
+
+      tokens.moveToken({ tokenId: 'pip', x: 1, y: 2, rotation: 0, done: true, waypoints });
+
+      expect(moveToken).toHaveBeenCalledWith('pip', 1, 2, 0, true, 'm1', waypoints);
     });
   });
 });

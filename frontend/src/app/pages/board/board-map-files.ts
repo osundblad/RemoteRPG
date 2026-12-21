@@ -48,15 +48,16 @@ export class BoardMapFiles {
   async uploadMap(file: File): Promise<void> {
     const map = this.store.activeMap();
     const undoId = crypto.randomUUID();
+    let imageId: string;
     try {
-      await this.mapCommands.setMapImage(file, map?.id, undoId);
+      imageId = await this.mapCommands.setMapImage(file, map?.id, undoId);
     } catch {
       this.store.showError(
         'Could not upload the map. Use a PNG, JPEG, GIF or WebP image under 100 MB.',
       );
       return;
     }
-    this.undo.deleted(undoId, pictureChanged(map), map?.id);
+    this.undo.deleted(undoId, pictureChanged(map), this.pictureAgain(imageId), map?.id);
   }
 
   /** Offers a map as a file for download; whether that worked (the reason is shown when not). */
@@ -170,7 +171,7 @@ export class BoardMapFiles {
       this.store.showError('Could not set the background from the chosen image.');
       return;
     }
-    this.undo.deleted(undoId, pictureChanged(map), map?.id);
+    this.undo.deleted(undoId, pictureChanged(map), this.pictureAgain(imageId), map?.id);
   }
 
   /** Removes the shown map's picture, with Undo. */
@@ -183,7 +184,22 @@ export class BoardMapFiles {
       this.store.showError('Could not remove the background.');
       return;
     }
-    this.undo.deleted(undoId, 'Map picture removed', map?.id);
+    const again = (undoId: string) =>
+      void this.mapCommands
+        .clearMapImage(undoId)
+        .catch(() => this.store.showError('Could not remove the background.'));
+    this.undo.deleted(undoId, 'Map picture removed', again, map?.id);
+  }
+
+  /**
+   * Makes {@code imageId} the shown map's picture again, under a new undo id, to redo a change of the picture without
+   * uploading it again (Ctrl+Shift+Z works on the map shown, the one the change was made on).
+   */
+  private pictureAgain(imageId: string): (undoId: string) => void {
+    return (undoId) =>
+      void this.mapCommands
+        .setMapImageFromExisting(imageId, undoId)
+        .catch(() => this.store.showError('Could not set the background again.'));
   }
 }
 

@@ -73,7 +73,7 @@ export function setupBoardCommands() {
     addObject: vi.fn(),
     copyTokens: vi.fn(),
     setPlacementAreas: vi.fn(),
-    importObjects: vi.fn(() => Promise.resolve(1)),
+    importObjects: vi.fn(() => Promise.resolve([{ id: 'o1', x: 1085, y: 1295 }])),
     removeToken: vi.fn(),
     updateToken: vi.fn(),
     // Shown here at once, as the store does.
@@ -118,8 +118,14 @@ export function setupBoardCommands() {
     deleted: vi.fn(),
     moving: vi.fn(),
     moved: vi.fn(),
-    eraseUndoId: vi.fn(() => 'u1'),
+    /** Erases at once under the undo id u1, as if the sweep had begun with it. */
+    erase: vi.fn((send: (undoId: string) => void) => send('u1')),
     rememberAdded: vi.fn(),
+    /** Starts a step for what is added: each command to add a PC/NPC or object gets "r-token" or "r-object". */
+    adding: vi.fn(() => (of: string) => `r-${of}`),
+    added: vi.fn(),
+    /** Adds the door at once, as the real one does. */
+    addDoor: vi.fn((add: () => { ids: string[]; undoId: string }) => add()),
     wallsStyled: vi.fn(),
     wallsMoved: vi.fn(),
     wallsPlaced: vi.fn(),

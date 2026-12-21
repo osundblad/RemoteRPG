@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import {
+  AddedThing,
   BoardSnapshot,
   CampaignSkill,
   CampaignStat,
@@ -130,7 +131,7 @@ export class CampaignApiService {
   /**
    * GM: imports an objects zip from the object generator page onto the map, the objects placed hidden around
    * ({@code x}, {@code y}) in board pixels, or from there as their top left corner ({@code fromCorner}). Returns how
-   * many were added; they arrive over the board's connection.
+   * many were added, and each one's id and place; they arrive over the board's connection.
    */
   importObjects(
     sessionId: string,
@@ -139,10 +140,10 @@ export class CampaignApiService {
     x: number,
     y: number,
     fromCorner = false,
-  ): Observable<{ added: number }> {
+  ): Observable<{ added: number; objects: AddedThing[] }> {
     const body = new FormData();
     body.append('file', file);
-    return this.http.post<{ added: number }>(
+    return this.http.post<{ added: number; objects: AddedThing[] }>(
       `/api/sessions/${sessionId}/maps/${mapId}/objects/import`,
       body,
       {

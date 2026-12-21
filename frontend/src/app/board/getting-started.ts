@@ -601,7 +601,8 @@ export type StepState = 'todo' | 'done' | 'skipped';
           </button>
         </ng-template>
         <p class="more">
-          Scroll to zoom, drag the background to pan, and Ctrl+Z (Cmd+Z on a Mac) undoes.
+          Scroll to zoom, drag the background to pan, and Ctrl+Z (Cmd+Z on a Mac) undoes,
+          Ctrl+Shift+Z redoes.
           {{ centering() }} More tools (walls, notes, handouts, sheets ...) turn on with the
           <strong>+</strong> below the icons on either side. <strong>Help</strong> at the top right
           explains everything else, and the

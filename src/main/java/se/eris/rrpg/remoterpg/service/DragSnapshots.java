@@ -4,6 +4,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import se.eris.rrpg.remoterpg.domain.BoardPoint;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
@@ -13,6 +14,7 @@ import se.eris.rrpg.remoterpg.dto.NoteDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -21,6 +23,7 @@ import java.util.function.LongSupplier;
 import static se.eris.rrpg.remoterpg.service.BoardValidation.requireCoordinate;
 import static se.eris.rrpg.remoterpg.service.BoardValidation.requireRotation;
 import static se.eris.rrpg.remoterpg.service.BoardValidation.rotation;
+import static se.eris.rrpg.remoterpg.service.BoardValidation.waypoints;
 
 /**
  * The positions a drag sends while it is under way are only relayed, never stored. The first one is checked by the
@@ -72,8 +75,11 @@ public class DragSnapshots {
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
         requireRotation(cmd.rotation());
+        List<BoardPoint> waypoints = waypoints(cmd.waypoints());
         double turned = cmd.rotation() == null ? token.rotation() : rotation(cmd.rotation());
-        return BoardEvent.tokenMoved(mapId, token.placed(cmd.x(), cmd.y(), turned), false);
+        // As the move command has it: only a player's way is shown to the others.
+        return BoardEvent.tokenMoved(mapId, token.placed(cmd.x(), cmd.y(), turned), false,
+                actor.isGm() ? null : waypoints);
     }
 
     /**

@@ -219,7 +219,8 @@ class MapArchive {
                 map.getTokenSnap(),
                 map.getHighestAbove(),
                 map.getDeepestBelow(),
-                map.getGridShape());
+                map.getGridShape(),
+                map.isWallsStopTokens());
     }
 
     /** Writes the pictures' files to the archive, one at a time, so a large campaign is never in memory all at once. */
@@ -356,6 +357,7 @@ class MapArchive {
         map.setHighestAbove(BoardValidation.elevationLimitOrNone(entry.highestAbove(), "Highest above the ground"));
         map.setDeepestBelow(BoardValidation.elevationLimitOrNone(entry.deepestBelow(), "Deepest below the ground"));
         map.setGridShape(entry.gridShape() == null ? GridShape.SQUARES : entry.gridShape());
+        map.setWallsStopTokens(Boolean.TRUE.equals(entry.wallsStopTokens()));
         map.setAmbientSight(entry.ambientSight() == null ? GameMap.DEFAULT_AMBIENT_SIGHT
                 : MapService.ambientSight(entry.ambientSight()));
         map.setFogEnabled(entry.fogEnabled());

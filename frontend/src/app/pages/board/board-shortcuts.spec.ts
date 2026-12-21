@@ -80,7 +80,7 @@ describe('BoardShortcuts', () => {
       copiedStrokes: signal<readonly Stroke[]>([]),
       copyStrokes: vi.fn(() => strokeSelection.selectedStrokes().length > 0),
     };
-    const undo = { undoLast: vi.fn(() => true) };
+    const undo = { undoLast: vi.fn(() => true), redoLast: vi.fn(() => true) };
     const floors = {
       selected: signal<Floor | null>(null),
       selectedId: signal<string | null>(null),
@@ -113,6 +113,9 @@ describe('BoardShortcuts', () => {
       setRotateHeld: vi.fn(),
       pointerOnBoard: vi.fn<() => { x: number; y: number } | null>(() => ({ x: 400, y: 300 })),
       viewCenter: vi.fn(() => ({ x: 100, y: 100 })),
+      cancelTokenDrag: vi.fn(() => false),
+      addTokenWaypoint: vi.fn(() => false),
+      removeTokenWaypoint: vi.fn(() => false),
       clearMeasure: vi.fn(() => false),
       clearTemplate: vi.fn(() => false),
       measureStarts: vi.fn(() => 0),
@@ -168,6 +171,46 @@ describe('BoardShortcuts', () => {
     const cmdZ = key('keydown', { key: 'Z', metaKey: true });
     shortcuts.onKeydown(cmdZ);
     expect(cmdZ.defaultPrevented).toBe(false);
+    expect(undo.redoLast).not.toHaveBeenCalled();
+  });
+
+  it('redoes with Ctrl+Shift+Z, Cmd+Shift+Z, Ctrl+Y or Cmd+Y, and lets the browser have it when there is nothing to redo', () => {
+    const { shortcuts, undo } = setup();
+    const ctrlShiftZ = key('keydown', { key: 'Z', ctrlKey: true, shiftKey: true });
+    shortcuts.onKeydown(ctrlShiftZ);
+    expect(undo.redoLast).toHaveBeenCalledTimes(1);
+    expect(ctrlShiftZ.defaultPrevented).toBe(true);
+
+    undo.redoLast.mockReturnValue(false);
+    const cmdShiftZ = key('keydown', { key: 'z', metaKey: true, shiftKey: true });
+    shortcuts.onKeydown(cmdShiftZ);
+    expect(undo.redoLast).toHaveBeenCalledTimes(2);
+    expect(cmdShiftZ.defaultPrevented).toBe(false);
+    expect(undo.undoLast).not.toHaveBeenCalled();
+
+    // Ctrl+Y (Cmd+Y on a Mac) redoes too; with Shift it is left alone.
+    undo.redoLast.mockReturnValue(true);
+    const ctrlY = key('keydown', { key: 'y', ctrlKey: true });
+    shortcuts.onKeydown(ctrlY);
+    expect(ctrlY.defaultPrevented).toBe(true);
+    const cmdY = key('keydown', { key: 'Y', metaKey: true });
+    shortcuts.onKeydown(cmdY);
+    expect(cmdY.defaultPrevented).toBe(true);
+    expect(undo.redoLast).toHaveBeenCalledTimes(4);
+    const ctrlShiftY = key('keydown', { key: 'Y', ctrlKey: true, shiftKey: true });
+    shortcuts.onKeydown(ctrlShiftY);
+    expect(ctrlShiftY.defaultPrevented).toBe(false);
+    expect(undo.redoLast).toHaveBeenCalledTimes(4);
+    expect(undo.undoLast).not.toHaveBeenCalled();
+
+    // Typing, the text field has it.
+    const typed = key('keydown', { key: 'Z', ctrlKey: true, shiftKey: true });
+    Object.defineProperty(typed, 'target', { value: document.createElement('textarea') });
+    shortcuts.onKeydown(typed);
+    const typedY = key('keydown', { key: 'y', ctrlKey: true });
+    Object.defineProperty(typedY, 'target', { value: document.createElement('input') });
+    shortcuts.onKeydown(typedY);
+    expect(undo.redoLast).toHaveBeenCalledTimes(4);
   });
 
   it.each([
@@ -517,6 +560,64 @@ describe('BoardShortcuts', () => {
       expect(press(shortcuts, { key: 'Escape' })).toBe(true);
       expect(wallSelection.selectWall).toHaveBeenCalledExactlyOnceWith(null, false);
       expect(commands.deleteWalls).not.toHaveBeenCalled();
+    });
+  });
+
+  it('puts a token being dragged back with Escape before anything else, its measure staying', () => {
+    const { shortcuts, canvas } = setup();
+    canvas.cancelTokenDrag.mockReturnValueOnce(true);
+    canvas.clearMeasure.mockReturnValue(true);
+
+    const escape = key('keydown', { key: 'Escape' });
+    shortcuts.onKeydown(escape);
+    expect(escape.defaultPrevented).toBe(true);
+    expect(canvas.clearMeasure).not.toHaveBeenCalled();
+
+    shortcuts.onKeydown(key('keydown', { key: 'Escape' }));
+    expect(canvas.clearMeasure).toHaveBeenCalledTimes(1);
+  });
+
+  describe('while a token is dragged', () => {
+    it('sets a waypoint with the end-line key (Space), ending nothing else, and keeps its release from a button', () => {
+      const { shortcuts, canvas, tool } = setup();
+      tool.set('pen');
+      canvas.addTokenWaypoint.mockReturnValue(true);
+
+      const space = key('keydown', { key: ' ', code: 'Space' });
+      shortcuts.onKeydown(space);
+      const release = key('keyup', { key: ' ', code: 'Space' });
+      shortcuts.onKeyup(release);
+
+      expect(space.defaultPrevented).toBe(true);
+      expect(canvas.addTokenWaypoint).toHaveBeenCalledTimes(1);
+      expect(canvas.finishFloor).not.toHaveBeenCalled();
+      expect(canvas.endWallChain).not.toHaveBeenCalled();
+      expect(tool()).toBe('pen'); // no eraser held
+      expect(release.defaultPrevented).toBe(true);
+    });
+
+    it('takes the last waypoint back with Backspace, before a floor corner or what is selected', () => {
+      const { shortcuts, canvas } = setup();
+      canvas.removeTokenWaypoint.mockReturnValueOnce(true);
+      canvas.deleteFloorCorner.mockReturnValue(true);
+
+      const backspace = key('keydown', { key: 'Backspace' });
+      shortcuts.onKeydown(backspace);
+
+      expect(backspace.defaultPrevented).toBe(true);
+      expect(canvas.deleteFloorCorner).not.toHaveBeenCalled();
+      shortcuts.onKeydown(key('keydown', { key: 'Backspace' }));
+      expect(canvas.deleteFloorCorner).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the end-line key to the rest when no token is dragged', () => {
+      const { shortcuts, canvas } = setup();
+
+      shortcuts.onKeydown(key('keydown', { key: ' ', code: 'Space' }));
+
+      expect(canvas.addTokenWaypoint).toHaveBeenCalledTimes(1);
+      expect(canvas.finishFloor).toHaveBeenCalledTimes(1);
+      expect(canvas.endWallChain).toHaveBeenCalledTimes(1);
     });
   });
 

@@ -251,6 +251,11 @@ export class BoardActions {
     this.mapCommands.setTokenSnap(tokenSnap);
   }
 
+  /** Whether walls stop the tokens the players drag across them on the shown map. */
+  setWallsStopTokens(wallsStopTokens: boolean): void {
+    this.mapCommands.setWallsStopTokens(wallsStopTokens);
+  }
+
   /**
    * Gives the shown map room above and below the ground, in squares, for everybody (a limit left out stays as it is);
    * those moved into the new limits are told of, with Undo.

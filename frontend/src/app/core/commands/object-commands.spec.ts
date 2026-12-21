@@ -99,19 +99,23 @@ describe('ObjectCommands', () => {
     ]);
   });
 
-  it('imports the objects of a file onto the map shown, saying how many it added', async () => {
-    const importObjects = vi.fn(() => of({ added: 3 }));
+  it('imports the objects of a file onto the map shown, giving those it added, with their places', async () => {
+    const objects = [
+      { id: 'o1', x: 70, y: 140 },
+      { id: 'o2', x: 140, y: 140 },
+    ];
+    const importObjects = vi.fn(() => of({ added: 2, objects }));
     await boardSession({ api: { importObjects } });
     const file = new File(['zip'], 'objects.zip');
 
     const added = await TestBed.inject(ObjectCommands).importObjects(file, 70, 140, true);
 
-    expect(added).toBe(3);
+    expect(added).toEqual(objects);
     expect(importObjects).toHaveBeenCalledWith('s1', 'm1', file, 70, 140, true);
   });
 
   it('imports the objects onto the map given, whichever is shown', async () => {
-    const importObjects = vi.fn(() => of({ added: 1 }));
+    const importObjects = vi.fn(() => of({ added: 0, objects: [] }));
     await boardSession({ api: { importObjects } });
     const file = new File(['zip'], 'objects.zip');
 
