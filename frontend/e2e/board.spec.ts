@@ -287,6 +287,111 @@ test('a new campaign starts with Draw alone, and the GM turns on more tools with
   await expect(page.getByRole('heading', { name: 'Join a game' })).toBeVisible();
 });
 
+test('the Getting started card leaves the PCs the GM adds in sight', async ({ page }) => {
+  await page.goto('/');
+  await createGame(page, 'Card and PCs');
+  await expectConnected(page);
+  const card = page.getByRole('region', { name: 'Getting started' });
+  await card.getByRole('button', { name: '+ PC' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Alice');
+  await page.getByRole('button', { name: 'Add to board' }).click();
+  await expect.poll(async () => (await boardOf(page)).tokens.length).toBe(1);
+
+  // Where the new PC is on the screen, with the board fitted and centred in sight (see viewAround).
+  await show(page, 'Play');
+  await page.getByRole('button', { name: 'Fit view' }).click();
+  await page.waitForTimeout(300);
+  const box = await visibleBoard(page);
+  const map = (await snapshotOf(page)).maps[0];
+  const scale = Math.min(box.width / map.worldWidth, box.height / map.worldHeight) * 0.95;
+  const pc = {
+    x: box.x + box.width / 2 + (map.tokens[0].x - (map.originX + map.worldWidth / 2)) * scale,
+    y: box.y + box.height / 2 + (map.tokens[0].y - (map.originY + map.worldHeight / 2)) * scale,
+  };
+  const over = (await card.boundingBox())!;
+  const covered =
+    pc.x >= over.x && pc.x <= over.x + over.width && pc.y >= over.y && pc.y <= over.y + over.height;
+  expect(covered, `the PC at ${JSON.stringify(pc)}, the card at ${JSON.stringify(over)}`).toBe(
+    false,
+  );
+});
+
+test('the board opens the help in one tab of its own, whose Board closes it and shows the game again', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/');
+  await createGame(page, 'Help tab');
+  await expectConnected(page);
+
+  const opened = context.waitForEvent('page');
+  await page.getByRole('link', { name: 'Help', exact: true }).click();
+  const help = await opened;
+  await expect(help.getByRole('heading', { name: "I'm a player" })).toBeVisible();
+  expect(await help.evaluate(() => window.opener === null)).toBe(true); // no handle on the board, as rel="noopener" gave
+  // Another link of the board's goes to the same help tab, not a new one.
+  await page
+    .getByRole('region', { name: 'Getting started' })
+    .getByRole('link', { name: 'step-by-step guides' })
+    .click();
+  await expect(help).toHaveURL(/#\/guide$/);
+  expect(context.pages()).toHaveLength(2);
+  expect(await help.evaluate(() => window.opener === null)).toBe(true);
+
+  // Its way back is Board, which closes the tab rather than opening a second board in it.
+  const board = help.getByRole('button', { name: 'Back to the board (closes this tab)' }).first();
+  await expect(board).toHaveText('Board');
+  await expect(help.getByRole('link', { name: 'Back to the home page' })).toHaveCount(0);
+  const closed = help.waitForEvent('close');
+  // The click closes the tab, which may happen before Playwright has finished the click: only then is its error
+  // expected.
+  await board.click().catch((error: unknown) => {
+    if (!help.isClosed()) {
+      throw error;
+    }
+  });
+  await closed;
+  expect(context.pages()).toEqual([page]);
+  await expectConnected(page);
+});
+
+test('a GM alone tries the board on their own from the Getting started card, then gets ready for players', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await createGame(page, 'On my own');
+  await expectConnected(page);
+  const card = page.getByRole('region', { name: 'Getting started' });
+  const explore = card.getByRole('button', { name: /Try it on my own/ });
+  await expect(explore).toHaveAttribute('aria-expanded', 'false');
+  await expect(explore).toContainText('0 of 3');
+  await expect(card.getByText('Invite the players')).toHaveCount(0);
+
+  await explore.click();
+  // Walls is on in this campaign (all tools were ticked): Open Walls shows its section.
+  await card.getByRole('button', { name: 'Open Walls' }).click();
+  await expect(page.getByRole('button', { name: 'Walls section', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  // The player view hides the card; back in the GM view, it has ticked that step.
+  await card.getByRole('button', { name: 'Open Player view' }).click();
+  await expect(card).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back to GM view' }).click();
+  await expect(explore).toContainText('1 of 3');
+  await expect(card.getByRole('button', { name: 'See it as your players, done' })).toBeVisible();
+
+  // Skipping the map leaves the PCs and NPCs; Ready for players then shows the steps for inviting them.
+  await card.locator('[data-step="map"]').getByRole('button', { name: 'Skip' }).click();
+  await expect(card.getByRole('button', { name: 'Put a map on the board, skipped' })).toBeVisible();
+  await card.getByRole('button', { name: 'Ready for players' }).click();
+  await expect(card.getByText('Invite the players')).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Open People' })).toBeFocused();
+  await card.getByRole('button', { name: 'Not yet' }).click();
+  await expect(card.getByRole('button', { name: 'Ready for players' })).toBeFocused();
+});
+
 test('GM and player share a board and the player moves their own token', async ({ browser }) => {
   const gmContext = await browser.newContext();
   const playerContext = await browser.newContext();
@@ -1110,7 +1215,7 @@ test('the GM batch-adds NPCs by range, edits a token, and copies tokens between 
   await expect(gm.getByText('Edit Orc 2 (NPC)')).toBeVisible();
   await gm.getByLabel('Name', { exact: true }).fill('Orc boss');
   await gm.getByLabel('Name', { exact: true }).blur();
-  await gm.getByRole('button', { name: 'Done' }).click();
+  await gm.getByRole('button', { name: 'Done', exact: true }).click();
   await gm.getByRole('button', { name: 'Edit sheet', exact: true }).click();
   await gm
     .getByRole('group', { name: 'Edit sheet' })
@@ -1589,6 +1694,8 @@ test('the GM lays floors, by rectangle and corner by corner, and the players get
   await joinAs(player, 'Alice');
   await expectConnected(player);
   const floors = async (page: Page) => (await snapshotOf(page)).maps[0].floors;
+  // The floors are laid where the card lies, in the top right corner of the board.
+  await dismissGettingStarted(gm);
 
   await show(gm, 'Floors');
   const canvas = await visibleBoard(gm);

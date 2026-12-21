@@ -369,6 +369,85 @@ describe('ImageSelector, from the image library', () => {
   });
 });
 
+describe('ImageSelector, from the sample pictures', () => {
+  const sample = (key: string, name: string, type: 'TOKEN' | 'BACKGROUND') => ({
+    key,
+    name,
+    type,
+    contentType: 'image/webp',
+    width: 4,
+    height: 4,
+  });
+  const dwarf = sample('dwarf-fighter', 'Dwarf fighter', 'TOKEN');
+  const river = sample('river-crossing', 'River crossing', 'BACKGROUND');
+  const copy: ImageInfo = {
+    id: 'copy2',
+    name: 'Dwarf fighter',
+    folder: 'Samples',
+    type: 'TOKEN',
+    contentType: 'image/webp',
+    createdAt: '',
+  };
+
+  /** A token's selector with the library open, which offers the token samples above the library's pictures. */
+  async function opened(useSamplePicture: () => Promise<ImageInfo>) {
+    TestBed.configureTestingModule({
+      providers: [
+        ...provideBoardStore({ useSamplePicture }),
+        ...provideApi({
+          libraryLabels: () => of([]),
+          libraryImages: () => of({ images: [], more: false }),
+          libraryImageUrl: () => '',
+          samplePictures: () => of([dwarf, river]),
+          samplePictureUrl: (key: string) => `/samples/${key}`,
+        }),
+      ],
+    });
+    const fixture = TestBed.createComponent(ImageSelector);
+    fixture.componentRef.setInput('imageType', 'TOKEN');
+    fixture.componentRef.setInput('title', 'Image');
+    const chosen: ImageInfo[] = [];
+    fixture.componentInstance.imageChosen.subscribe((i) => chosen.push(i));
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Library...')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { fixture, el, chosen };
+  }
+
+  it('offers the samples for its use, copies the chosen one into the campaign and chooses that copy', async () => {
+    const useSamplePicture = vi.fn(async () => copy);
+    const { fixture, el, chosen } = await opened(useSamplePicture);
+    expect(el.querySelector('button[aria-label="Choose River crossing"]')).toBeNull();
+
+    (el.querySelector('button[aria-label="Choose Dwarf fighter"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(useSamplePicture).toHaveBeenCalledWith(dwarf, 'TOKEN');
+    expect(chosen).toEqual([copy]);
+    expect(el.querySelector('app-library-picker')).toBeNull();
+    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Image: Dwarf fighter');
+  });
+
+  it('says so when the copy could not be made', async () => {
+    const { fixture, el, chosen } = await opened(async () => {
+      throw new Error('full');
+    });
+
+    (el.querySelector('button[aria-label="Choose Dwarf fighter"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(chosen).toEqual([]);
+    expect(el.querySelector('.problem')?.textContent?.trim()).toBe(
+      'Could not use the chosen picture.',
+    );
+  });
+});
+
 describe('ImageSelector, with a source of its parent', () => {
   @Component({
     imports: [ImageSelector],

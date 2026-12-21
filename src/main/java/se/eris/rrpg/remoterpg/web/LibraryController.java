@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.NonNull;
+import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -23,11 +24,14 @@ import se.eris.rrpg.remoterpg.dto.LibraryImageDto;
 import se.eris.rrpg.remoterpg.dto.LibraryLabelDto;
 import se.eris.rrpg.remoterpg.dto.LibraryPage;
 import se.eris.rrpg.remoterpg.dto.RenameImageRequest;
+import se.eris.rrpg.remoterpg.dto.SamplePictureDto;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.LibraryService;
+import se.eris.rrpg.remoterpg.service.SamplePictures;
 import se.eris.rrpg.remoterpg.service.Thumbnails;
 
 import java.security.Principal;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
@@ -43,13 +47,15 @@ public class LibraryController {
     private final Authorization authorization;
     private final UserAccess users;
     private final Thumbnails thumbnails;
+    private final SamplePictures samples;
 
     public LibraryController(LibraryService library, Authorization authorization, UserAccess users,
-                             Thumbnails thumbnails) {
+                             Thumbnails thumbnails, SamplePictures samples) {
         this.library = library;
         this.authorization = authorization;
         this.users = users;
         this.thumbnails = thumbnails;
+        this.samples = samples;
     }
 
     /** What the caller may do with the library. */
@@ -71,6 +77,22 @@ public class LibraryController {
     public ResponseEntity<byte[]> image(@PathVariable UUID imageId, @RequestParam(required = false) Integer size) {
         return ImageResponses.of(imageId, library.contentType(imageId), () -> library.image(imageId).getData(), size,
                 thumbnails);
+    }
+
+    /** The sample pictures that come with the app, shown next to the library's own. */
+    @GetMapping("/samples")
+    public List<SamplePictureDto> samples() {
+        return samples.list();
+    }
+
+    /** A sample picture's bytes, which change only with a new version of the app. */
+    @GetMapping("/samples/{key}")
+    public ResponseEntity<byte[]> sample(@PathVariable String key) {
+        byte[] data = samples.data(key);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("image/webp"))
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(1)).cachePrivate())
+                .body(data);
     }
 
     @GetMapping("/labels")

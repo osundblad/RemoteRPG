@@ -2,11 +2,12 @@ import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { LibraryApiService } from '../library-api.service';
 import { CampaignApiService } from '../campaign-api.service';
-import { ImageInfo, ImageType, LibraryImage } from '../models';
+import { ImageInfo, ImageType, LibraryImage, SamplePicture } from '../models';
 import { BoardStore } from '../board.store';
 
 /**
- * The campaign's pictures: uploading them, copying them from the image library, and listing them by use.
+ * The campaign's pictures: uploading them, copying them from the image library or the sample pictures, and listing
+ * them by use.
  */
 @Injectable({ providedIn: 'root' })
 export class CampaignImages {
@@ -70,6 +71,22 @@ export class CampaignImages {
       folder: 'Library',
       type,
       contentType: image.contentType,
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  /** The campaign's copy of a sample picture for this use, as the campaign picture it is (in the folder Samples). */
+  async useSamplePicture(sample: SamplePicture, type: ImageType): Promise<ImageInfo> {
+    const sessionId = this.store.requireSessionId();
+    const { imageId } = await firstValueFrom(
+      this.libraryApi.useSamplePicture(sessionId, sample.key, type),
+    );
+    return {
+      id: imageId,
+      name: sample.name,
+      folder: 'Samples',
+      type,
+      contentType: sample.contentType,
       createdAt: new Date().toISOString(),
     };
   }

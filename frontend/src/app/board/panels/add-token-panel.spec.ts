@@ -347,6 +347,23 @@ describe('AddTokenPanel', () => {
     root.remove();
   });
 
+  it('says in the NPC form, and only there, that new NPCs start hidden until their eye is clicked', () => {
+    const fixture = TestBed.createComponent(AddTokenPanel);
+    fixture.componentRef.setInput('isGm', true);
+    fixture.componentRef.setInput('players', [alice]);
+    const root = fixture.nativeElement as HTMLElement;
+    const hint =
+      'New NPCs are hidden from the players until you click the crossed-out eye on their row.';
+
+    fixture.componentRef.setInput('start', { mode: 'NPC' });
+    fixture.detectChanges();
+    expect(root.textContent?.replace(/\s+/g, ' ')).toContain(hint);
+
+    fixture.componentRef.setInput('start', { mode: 'PC' });
+    fixture.detectChanges();
+    expect(root.textContent?.replace(/\s+/g, ' ')).not.toContain(hint);
+  });
+
   it('shows no import box for players', () => {
     const fixture = TestBed.createComponent(AddTokenPanel);
     fixture.componentRef.setInput('isGm', false);
@@ -628,7 +645,7 @@ describe('AddTokenPanel', () => {
       expect(root.querySelector('.segment.picked')!.textContent!.trim()).toBe('2');
       expect((root.querySelector('textarea') as HTMLTextAreaElement).value).toBe('Smelly');
       expect(root.textContent).toContain(
-        'The players see the description once the NPC is revealed.',
+        'New NPCs are hidden from the players until you click the crossed-out eye on their row.',
       );
       expect(root.textContent).toContain('Left out: LUCK.');
       expect(library.rollForms).not.toHaveBeenCalled(); // no dice: nothing to roll on the server

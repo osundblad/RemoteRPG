@@ -11,6 +11,7 @@ import {
   viewChildren,
 } from '@angular/core';
 import { AppVersionService } from '../core/app-version';
+import { HelpTabLink } from '../core/help-tab';
 import { ConnectionState } from '../core/board-socket.service';
 import { isHexes } from '../core/hexes';
 import {
@@ -72,6 +73,7 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
   selector: 'app-board-header',
   imports: [
     Icon,
+    HelpTabLink,
     ConfirmDialog,
     CopyButton,
     PeoplePanel,
@@ -228,8 +230,7 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
               #cardItem
               role="menuitem"
               href="#/help#safety-tools"
-              target="_blank"
-              rel="noopener"
+              appHelpTab
               (click)="cardOpen.set(false)"
             >
               <app-icon name="help" [size]="16" /> How the safety card works
@@ -338,19 +339,18 @@ export const SAFETY_CHOICES: readonly { kind: SafetyCardKind; label: string; sub
     <a
       class="small labelled page help"
       href="#/help"
-      target="_blank"
-      rel="noopener"
+      appHelpTab
       aria-label="Help"
-      title="Help: how everything works (opens in a new tab, so the game stays open here)"
+      title="Help: how everything works (opens in a tab of its own, so the game stays open here)"
     >
       <app-icon name="help" [size]="16" />
       <span class="word">Help</span>
     </a>
-    <!-- Over the board, so the game stays as it is; its links open in a new tab for the same reason. -->
+    <!-- Over the board, so the game stays as it is; its link opens the help tab for the same reason. -->
     @if (aboutOpen()) {
       <app-modal heading="About RemoteRPG" width="40rem" (cancelled)="closeAbout()">
         <app-about-credits class="two-columns" [headingLevel]="3">
-          <a href="#/help" target="_blank" rel="noopener">The help</a> tells how everything works.
+          <a href="#/help" appHelpTab>The help</a> tells how everything works.
         </app-about-credits>
         <div class="about-buttons">
           <button type="button" (click)="closeAbout()">Close</button>

@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { THUMBNAIL_SIZE } from '../core/api-urls';
 import { CampaignImages } from '../core/commands/campaign-images';
-import { ImageInfo, ImageType, ImageUrlBuilder, LibraryImage } from '../core/models';
+import { ImageInfo, ImageType, ImageUrlBuilder, LibraryImage, SamplePicture } from '../core/models';
 import { LibraryPicker } from '../library/library-picker';
 import { Icon } from '../ui/icon';
 import { ConfirmDialog } from './confirm-dialog';
@@ -80,12 +80,14 @@ import { RetryingPicture } from '../ui/retrying-picture';
     />
     @if (pickingFromLibrary()) {
       <app-library-picker
+        [samples]="imageType()"
         (picked)="fromLibrary($event)"
+        (pickedSample)="fromSample($event)"
         (cancelled)="pickingFromLibrary.set(false)"
       />
     }
     @if (libraryError()) {
-      <p class="problem">Could not use the library picture.</p>
+      <p class="problem">Could not use the chosen picture.</p>
     }
     <app-confirm-dialog
       [open]="confirmingClear()"
@@ -424,14 +426,24 @@ export class ImageSelector {
    * Uses a picture from the image library: the campaign gets its copy (made the first time), which is then chosen as
    * any campaign image would be.
    */
-  protected async fromLibrary(picture: LibraryImage): Promise<void> {
+  protected fromLibrary(picture: LibraryImage): Promise<void> {
+    return this.useCopy(() => this.campaignImages.useLibraryImage(picture, this.imageType()));
+  }
+
+  /** A sample picture that comes with the app chosen in the library: used as {@link fromLibrary} uses a library one. */
+  protected fromSample(sample: SamplePicture): Promise<void> {
+    return this.useCopy(() => this.campaignImages.useSamplePicture(sample, this.imageType()));
+  }
+
+  /** Makes the campaign's copy of a picture chosen in the library ({@code copy}) and chooses it. */
+  private async useCopy(copy: () => Promise<ImageInfo>): Promise<void> {
     this.pickingFromLibrary.set(false);
     this.usingLibrary.set(true);
     this.libraryError.set(false);
     // What it was picked for (a map, a form): when that changes while the copy is made, it is not chosen for the new one.
     const context = this.resetKey() ?? this.lastKey;
     try {
-      const image = await this.campaignImages.useLibraryImage(picture, this.imageType());
+      const image = await copy();
       if (this.loaded && !this.images().some((i) => i.id === image.id)) {
         this.images.update((all) => [image, ...all]);
       }

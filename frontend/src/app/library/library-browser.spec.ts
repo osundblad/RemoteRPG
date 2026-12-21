@@ -4,11 +4,24 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
 
-import { LibraryImage, LibraryLabel } from '../core/models';
-import { LibraryBrowser, noMatch } from './library-browser';
+import { LibraryImage, LibraryLabel, SamplePicture } from '../core/models';
+import { LibraryBrowser, noMatch, SampleChoice } from './library-browser';
+import { SAMPLES_FOLDED_KEY } from './sample-pictures';
 
 const LION: LibraryLabel = { id: 'l1', name: 'lion', count: 2 };
 const STATUE: LibraryLabel = { id: 'l2', name: 'statue', count: 1 };
+
+const sample = (key: string, name: string, type: 'TOKEN' | 'BACKGROUND'): SamplePicture => ({
+  key,
+  name,
+  type,
+  contentType: 'image/webp',
+  width: 4,
+  height: 4,
+});
+const RIVER = sample('river-crossing', 'River crossing', 'BACKGROUND');
+const DWARF = sample('dwarf-fighter', 'Dwarf fighter', 'TOKEN');
+const WIZARD = sample('wizard', 'Wizard', 'TOKEN');
 
 const image = (id: string, name: string, labels: LibraryLabel[] = []): LibraryImage => ({
   id,
@@ -28,6 +41,10 @@ function setup(
     labels?: LibraryLabel[];
     /** The library finds nothing, for any search. */
     empty?: boolean;
+    /** The sample pictures that come with the app (none unless given), or that they could not be loaded. */
+    samples?: SamplePicture[] | 'failing';
+    /** Which of them to show. */
+    sampleChoice?: SampleChoice;
   } = {},
 ) {
   const api = {
@@ -52,13 +69,24 @@ function setup(
     renameLabel: vi.fn((id: string, name: string) => of({ id, name, count: 2 })),
     deleteLabel: vi.fn(() => of(undefined)),
     deleteUnusedLabels: vi.fn(() => of(1)),
+    samplePictures: vi.fn(() =>
+      options.samples === 'failing'
+        ? throwError(() => new Error('down'))
+        : of(options.samples ?? []),
+    ),
+    samplePictureUrl: (key: string) => `/samples/${key}`,
   };
   TestBed.configureTestingModule({ providers: [...provideApi(api)] });
   const fixture = TestBed.createComponent(LibraryBrowser);
   fixture.componentRef.setInput('canEdit', !!options.canEdit);
   fixture.componentRef.setInput('pick', !!options.pick);
+  if (options.sampleChoice) {
+    fixture.componentRef.setInput('samples', options.sampleChoice);
+  }
   const picked: LibraryImage[] = [];
   fixture.componentInstance.picked.subscribe((i) => picked.push(i));
+  const pickedSamples: SamplePicture[] = [];
+  fixture.componentInstance.pickedSample.subscribe((s) => pickedSamples.push(s));
   const el: HTMLElement = fixture.nativeElement;
   const settle = async () => {
     fixture.detectChanges();
@@ -100,6 +128,7 @@ function setup(
     el,
     api,
     picked,
+    pickedSamples,
     settle,
     button,
     names,
@@ -311,6 +340,123 @@ describe('LibraryBrowser', () => {
     expect(el.querySelector('button[aria-label^="Select "]')).toBeNull();
     expect(el.querySelector('button[aria-label="New label"]')).toBeNull();
     expect(el.querySelector('a.download')).toBeNull();
+  });
+
+  describe('sample pictures', () => {
+    const sampleNames = (el: HTMLElement) =>
+      [...el.querySelectorAll('app-sample-pictures .name')].map((n) => n.textContent?.trim());
+    const emptyText = (el: HTMLElement) =>
+      el.querySelector('.empty')?.textContent?.replace(/\s+/g, ' ').trim();
+    afterEach(() => localStorage.clear());
+
+    it('shows all of them above the library when browsing, each to download', async () => {
+      const { el, settle, names } = setup({ samples: [DWARF, RIVER, WIZARD] });
+      await settle();
+
+      expect(sampleNames(el)).toEqual(['Dwarf fighter', 'River crossing', 'Wizard']);
+      expect(el.querySelector('app-sample-pictures summary')?.textContent).toContain('(3)');
+      const link = el.querySelector<HTMLAnchorElement>('app-sample-pictures a.download')!;
+      expect(link.getAttribute('href')).toBe('/samples/dwarf-fighter');
+      expect(link.getAttribute('download')).toBe('Dwarf fighter');
+      // The library's own pictures follow, as before.
+      expect(names()).toEqual(['Dwarf fighter', 'River crossing', 'Wizard', 'Stone lion', 'Lion']);
+    });
+
+    it('offers only those for the use when picking, and chooses one with a click', async () => {
+      const { el, settle, pickedSamples, picked } = setup({
+        pick: true,
+        samples: [DWARF, RIVER, WIZARD],
+        sampleChoice: 'TOKEN',
+      });
+      await settle();
+
+      expect(sampleNames(el)).toEqual(['Dwarf fighter', 'Wizard']);
+      expect(el.querySelector('app-sample-pictures a.download')).toBeNull();
+      (el.querySelector('button[aria-label="Choose Wizard"]') as HTMLButtonElement).click();
+
+      expect(pickedSamples).toEqual([WIZARD]);
+      expect(picked).toEqual([]);
+    });
+
+    it('shows none when asked for none, or for a use none is for', async () => {
+      const none = setup({ pick: true, samples: [DWARF, RIVER], sampleChoice: 'none' });
+      await none.settle();
+      expect(none.el.querySelector('app-sample-pictures')).toBeNull();
+      TestBed.resetTestingModule();
+
+      const handout = setup({ pick: true, samples: [DWARF, RIVER], sampleChoice: 'HANDOUT' });
+      await handout.settle();
+      expect(handout.el.querySelector('app-sample-pictures')).toBeNull();
+    });
+
+    it('are found by the name typed, and are hidden while a label is chosen', async () => {
+      const { el, settle, button } = setup({ samples: [DWARF, RIVER, WIZARD] });
+      await settle();
+      const search = el.querySelector('input[name="libraryName"]') as HTMLInputElement;
+      search.value = ' RIVER ';
+      search.dispatchEvent(new Event('input'));
+      await settle();
+      expect(sampleNames(el)).toEqual(['River crossing']);
+
+      search.value = '';
+      search.dispatchEvent(new Event('input'));
+      button('lion').click();
+      await settle();
+      expect(el.querySelector('app-sample-pictures')).toBeNull();
+    });
+
+    it('fold away, and stay folded the next time', async () => {
+      const first = setup({ samples: [DWARF] });
+      await first.settle();
+      const details = first.el.querySelector('app-sample-pictures details') as HTMLDetailsElement;
+      expect(details.open).toBe(true);
+      details.open = false;
+      details.dispatchEvent(new Event('toggle'));
+      expect(localStorage.getItem(SAMPLES_FOLDED_KEY)).toBe('true');
+      TestBed.resetTestingModule();
+
+      const next = setup({ samples: [DWARF] });
+      await next.settle();
+      expect(
+        (next.el.querySelector('app-sample-pictures details') as HTMLDetailsElement).open,
+      ).toBe(false);
+    });
+
+    it('make an empty library say it has no other pictures', async () => {
+      const picking = setup({
+        pick: true,
+        empty: true,
+        samples: [RIVER],
+        sampleChoice: 'BACKGROUND',
+      });
+      await picking.settle();
+      expect(emptyText(picking.el)).toBe(
+        'The library has no other pictures yet. Choose a sample above, or close this and upload a picture of your own.',
+      );
+      TestBed.resetTestingModule();
+
+      const browsing = setup({ empty: true, samples: [RIVER] });
+      await browsing.settle();
+      expect(emptyText(browsing.el)).toBe(
+        'The library has no other pictures yet: an admin adds them.',
+      );
+      TestBed.resetTestingModule();
+
+      const admin = setup({ canEdit: true, empty: true, samples: [RIVER] });
+      await admin.settle();
+      expect(emptyText(admin.el)).toMatch(
+        /^The library has no pictures of its own yet\. Upload pictures/,
+      );
+    });
+
+    it('leave the library as it is when they could not be loaded', async () => {
+      const { el, settle, names } = setup({ samples: 'failing' });
+      await settle();
+
+      expect(el.querySelector('app-sample-pictures')).toBeNull();
+      expect(el.querySelector('.problem')).toBeNull();
+      expect(names()).toEqual(['Stone lion', 'Lion']);
+    });
   });
 
   describe('for an admin', () => {

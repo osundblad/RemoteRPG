@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { boardSession } from '../../../testing/board-session';
-import { LibraryImage } from '../models';
+import { LibraryImage, SamplePicture } from '../models';
 import { CampaignImages } from './campaign-images';
 
 describe('CampaignImages', () => {
@@ -41,6 +41,32 @@ describe('CampaignImages', () => {
       type: 'OBJECT',
       contentType: 'image/webp',
       createdAt: '2026-11-21T08:00:00.000Z',
+    });
+  });
+
+  it('describes a sample picture used in the campaign as the campaign picture it now is', async () => {
+    vi.setSystemTime(new Date('2026-12-20T08:00:00Z'));
+    const useSamplePicture = vi.fn(() => of({ imageId: 'img-8' }));
+    await boardSession({ api: { useSamplePicture } });
+    const sample: SamplePicture = {
+      key: 'river-crossing',
+      name: 'River crossing',
+      type: 'BACKGROUND',
+      contentType: 'image/webp',
+      width: 1536,
+      height: 1024,
+    };
+
+    const used = await TestBed.inject(CampaignImages).useSamplePicture(sample, 'BACKGROUND');
+
+    expect(useSamplePicture).toHaveBeenCalledWith('s1', 'river-crossing', 'BACKGROUND');
+    expect(used).toEqual({
+      id: 'img-8',
+      name: 'River crossing',
+      folder: 'Samples',
+      type: 'BACKGROUND',
+      contentType: 'image/webp',
+      createdAt: '2026-12-20T08:00:00.000Z',
     });
   });
 

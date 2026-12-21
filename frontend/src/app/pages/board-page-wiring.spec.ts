@@ -10,6 +10,8 @@ import { BoardHeader } from '../board/board-header';
 import { BoardToolbar } from '../board/board-toolbar';
 import { JoinNotices } from '../board/join-notices';
 import { GettingStarted, gettingStartedDismissed } from '../board/getting-started';
+import { GettingStartedMemory } from '../board/getting-started-memory';
+import { ToolDefaults } from '../core/tool-defaults';
 import { MapTabs } from '../board/map-tabs';
 import { SidePanel } from '../board/panels/side-panel';
 import { floor } from '../../testing/pixi-board';
@@ -677,7 +679,7 @@ describe('BoardPage wiring', () => {
 
   it('sends the GM from the getting-started card to PCs/NPCs, naming the players without a PC', async () => {
     const { child } = await setup();
-    expect(child(GettingStarted).waitingForPc()).toEqual(['Cara']); // the one PC has no player
+    expect(child(GettingStarted).waitingPlayers()).toEqual([{ id: 'p-cara', name: 'Cara' }]); // the one PC has no player
     const shown = vi.spyOn(child(SidePanel), 'showSection').mockImplementation(() => undefined);
 
     child(GettingStarted).pcsSection.emit();
@@ -686,7 +688,106 @@ describe('BoardPage wiring', () => {
     TestBed.resetTestingModule();
     const pc = { ...snapshot.maps[0].tokens[0], ownerParticipantId: 'p-cara' };
     const given = await setup({}, { tokens: [pc] });
-    expect(given.child(GettingStarted).waitingForPc()).toEqual([]);
+    expect(given.child(GettingStarted).waitingPlayers()).toEqual([]);
+  });
+
+  it('opens the new NPC form from the getting-started card, whose NPC step is done once an NPC is on a map', async () => {
+    const { child } = await setup();
+    expect(snapshot.maps[0].tokens.map((t) => t.type)).toEqual(['PC']);
+    expect(child(GettingStarted).hasNpcs()).toBe(false);
+    const opened = vi.spyOn(child(SidePanel), 'newNpc').mockImplementation(() => undefined);
+
+    child(GettingStarted).addNpc.emit();
+
+    expect(opened).toHaveBeenCalledOnce();
+    TestBed.resetTestingModule();
+    const npc = { ...snapshot.maps[0].tokens[0], id: 't-orc', type: 'NPC' as const, label: 'Orc' };
+    const withNpc = await setup({}, { tokens: [npc] });
+    expect(withNpc.child(GettingStarted).hasNpcs()).toBe(true);
+    expect(withNpc.child(GettingStarted).hasPcs()).toBe(false);
+  });
+
+  it('turns a tool on from the getting-started card for this campaign only, with a notice, and shows its section', async () => {
+    const drawOnly = { ...snapshot, settings: { ...snapshot.settings, tools: ['DRAW'] } };
+    const { fixture, child, socket } = await setup({ board: () => of(drawOnly) });
+    const defaults = vi.spyOn(TestBed.inject(ToolDefaults), 'add');
+    const toolbar = child(BoardToolbar);
+    const shown = vi.spyOn(toolbar.dock, 'show');
+
+    child(GettingStarted).openTool.emit('WALLS');
+    fixture.detectChanges();
+
+    expect(socket.bodies).toContainEqual(['settings', { tools: { WALLS: true } }]);
+    expect(told()).toContain('info: Walls turned on for this campaign.');
+    expect(defaults).not.toHaveBeenCalled(); // never the GM's new campaigns
+    expect(shown).toHaveBeenLastCalledWith('Walls'); // shown once the campaign has the tool
+    expect(child(GettingStarted).tools()).not.toContain('WALLS');
+
+    const settings = () => socket.sent.filter((d) => d === 'settings').length;
+    const sent = settings();
+    child(GettingStarted).openTool.emit('DRAW'); // on already: only shown
+    fixture.detectChanges();
+    expect(settings()).toBe(sent);
+    expect(toolbar.dock.shown()).toBe('Draw');
+    expect(shown).toHaveBeenLastCalledWith('Draw');
+  });
+
+  it('sends the GM from the getting-started card to the Fog of war switch and the player view', async () => {
+    const { fixture, child } = await setup();
+    const fog = vi.spyOn(child(SidePanel), 'showFog').mockImplementation(() => undefined);
+
+    child(GettingStarted).fogSection.emit();
+    expect(fog).toHaveBeenCalledOnce();
+
+    child(GettingStarted).playerView.emit();
+    fixture.detectChanges();
+    expect(TestBed.inject(BoardStore).viewAsPlayers()).toBe(true);
+  });
+
+  it('notes the player view however it is opened, and keeps the card shut once every step was done', async () => {
+    const { fixture, root, child } = await setup();
+    const memory = TestBed.inject(GettingStartedMemory);
+    expect(memory.record().triedPlayerView).toBe(false);
+
+    child(BoardHeader).viewAsPlayersChange.emit(true); // the top bar's Player view, the card hidden meanwhile
+    fixture.detectChanges();
+    expect(root.querySelector('app-getting-started')).toBeNull();
+    expect(memory.record().triedPlayerView).toBe(true);
+    expect(JSON.parse(localStorage.getItem('rrpg.gettingStarted.s1')!).triedPlayerView).toBe(true);
+
+    child(BoardHeader).viewAsPlayersChange.emit(false);
+    memory.update({ allSet: true });
+    fixture.detectChanges();
+    expect(root.querySelector('app-getting-started')).not.toBeNull(); // All set: it stays for this visit
+
+    TestBed.resetTestingModule();
+    const again = await setup();
+    expect(again.root.querySelector('app-getting-started')).toBeNull();
+  });
+
+  it('tells the getting-started card about walls, fog, notes and handouts, and the tools on', async () => {
+    const wall = {
+      id: 'w1',
+      x1: 0,
+      y1: 0,
+      x2: 70,
+      y2: 0,
+      kind: 'WALL',
+      open: false,
+      color: '#000000',
+    };
+    const { child } = await setup({}, { walls: [wall], fogEnabled: true });
+    const card = child(GettingStarted);
+    expect(card.wallsOnMap()).toBe(true);
+    expect(card.fogOn()).toBe(true);
+    expect(card.hasNotesOrHandouts()).toBe(false);
+    expect(card.tools()).toContain('DRAW');
+
+    TestBed.resetTestingModule();
+    const note = { id: 'n1', x: 0, y: 0, title: 'Here', text: '', revealed: false };
+    const noted = await setup({}, { notes: [note] });
+    expect(noted.child(GettingStarted).hasNotesOrHandouts()).toBe(true);
+    expect(noted.child(GettingStarted).wallsOnMap()).toBe(false);
   });
 
   it('offers the getting-started card on a map with something on it too, its first step ticked', async () => {

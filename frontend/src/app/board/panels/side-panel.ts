@@ -561,11 +561,26 @@ export class SidePanel {
     afterNextRender(() => this.background()?.reveal(), { injector: this.injector });
   }
 
+  private readonly rules = viewChild(MapRulesPanel);
+
+  /** Shows the Map section with its Fog of war switch in view and focused (Getting started's Walls and fog of war). */
+  showFog(): void {
+    this.dock.show('Map');
+    afterNextRender(() => this.rules()?.revealFog(), { injector: this.injector });
+  }
+
   /** Shows the PCs/NPCs section with the new PC form open, as + PC does; for {@code owner}, when given. */
   newPc(owner?: string): void {
     this.dock.show('Tokens');
     this.actions.pickToken(null);
     this.newTokenStart.set(owner ? { mode: 'PC', owner } : { mode: 'PC' });
+  }
+
+  /** Shows the PCs/NPCs section with the new NPC form open, as + NPC does, but never closing it when already open. */
+  newNpc(): void {
+    this.dock.show('Tokens');
+    this.actions.pickToken(null);
+    this.newTokenStart.set({ mode: 'NPC' });
   }
 
   /** Opens the token form for the pressed button, or closes it when that button was already pressed. */

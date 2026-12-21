@@ -1,4 +1,13 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  Injector,
+  input,
+  signal,
+} from '@angular/core';
 import { MapInfo, MapLight, MAX_VISION_RADIUS, Token } from '../../core/models';
 import { lengthText } from '../distances';
 import { readNumberField } from '../../core/number-field';
@@ -326,6 +335,26 @@ export class MapRulesPanel {
   }
 
   protected readonly checkedOf = checkedOf;
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+
+  /**
+   * Shows the Fog of war switch to someone sent to it (Getting started's Walls and fog of war): in view and focused, on
+   * its heading's line, folded or not.
+   */
+  revealFog(): void {
+    afterNextRender(
+      () => {
+        const fog = this.host.nativeElement.querySelector<HTMLElement>(
+          '[aria-label="Fog of war"][role="group"]',
+        );
+        fog?.scrollIntoView?.({ block: 'nearest' });
+        fog?.querySelector<HTMLInputElement>('input[aria-label="Fog of war"]')?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
 
   protected changeFog(update: Partial<{ fogEnabled: boolean; autoRecalculateFog: boolean }>): void {
     const map = this.map();

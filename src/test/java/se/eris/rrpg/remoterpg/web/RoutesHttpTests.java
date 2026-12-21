@@ -143,6 +143,8 @@ class RoutesHttpTests {
             "GET /api/library/images",
             "GET /api/library/images/{imageId}",
             "GET /api/library/labels",
+            "GET /api/library/samples",
+            "GET /api/library/samples/{key}",
             "PATCH /api/library/images/{imageId}",
             "PATCH /api/library/labels/{labelId}",
             "POST /api/library/images",
@@ -212,6 +214,7 @@ class RoutesHttpTests {
             "POST /api/sessions/{sessionId}/images",
             "POST /api/sessions/{sessionId}/images/floor-texture",
             "POST /api/sessions/{sessionId}/images/from-library",
+            "POST /api/sessions/{sessionId}/images/from-sample",
             "POST /api/sessions/{sessionId}/join-code",
             "POST /api/sessions/{sessionId}/maps/import",
             "POST /api/sessions/{sessionId}/maps/vtt/import",
@@ -348,7 +351,7 @@ class RoutesHttpTests {
     @Test
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
-        assertThat(ROUTES).hasSize(158).containsAll(OPEN);
+        assertThat(ROUTES).hasSize(161).containsAll(OPEN);
     }
 
     /**

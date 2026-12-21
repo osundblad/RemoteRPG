@@ -1,10 +1,11 @@
-import { Component, signal } from '@angular/core';
+import { ApplicationRef, Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardStore } from '../../testing/board-store';
+import { HELP_TAB } from '../core/help-tab';
 import { SessionInfo } from '../core/models';
 import { setTabParticipant } from '../core/tab-login';
-import { SupportNav, SupportPage } from './support-nav';
+import { CLOSE_WAIT_MS, SupportNav, SupportPage } from './support-nav';
 
 @Component({
   imports: [SupportNav],
@@ -48,7 +49,14 @@ function back(root: HTMLElement): [string | undefined, string | null, string | n
 }
 
 describe('SupportNav', () => {
-  afterEach(() => setTabParticipant(null));
+  afterEach(() => {
+    setTabParticipant(null);
+    window.name = '';
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    // The stand-in for a closing tab, defined on the window itself over the one it inherits
+    delete (window as { closed?: boolean }).closed;
+  });
 
   it('links to each support page, with what it is for, in the order of the home page', () => {
     const links = [...render().querySelectorAll('nav a')];
@@ -97,5 +105,54 @@ describe('SupportNav', () => {
     expect(back(render('help', true, true))).toEqual(['Board', 'Back to board', '#/board']);
     TestBed.resetTestingModule();
     expect(render('help').querySelector('app-support-nav')?.classList).not.toContain('end');
+  });
+
+  describe('in the help tab the board opened', () => {
+    /** The bar in the help tab, rendered with the tab's name set as the board's link sets it. */
+    function renderInHelpTab(inCampaign: boolean, end = false): HTMLElement {
+      window.name = HELP_TAB;
+      return render('help', inCampaign, end);
+    }
+
+    it('offers Board, which closes the tab, instead of a link that would open a second board or leave the game', () => {
+      for (const inCampaign of [false, true]) {
+        for (const end of [false, true]) {
+          TestBed.resetTestingModule();
+          const root = renderInHelpTab(inCampaign, end);
+          expect(root.querySelector('a.back')).toBeNull();
+          const button = root.querySelector('button.back');
+          expect(button?.textContent?.trim()).toBe('Board');
+          expect(button?.getAttribute('aria-label')).toBe('Back to the board (closes this tab)');
+          expect(button?.getAttribute('title')).toBe(
+            'Your game is still open in the tab you came from; this closes the help.',
+          );
+        }
+      }
+    });
+
+    it('closes the tab, and says where the game is when the browser keeps it open', () => {
+      vi.useFakeTimers();
+      const close = vi.spyOn(window, 'close').mockImplementation(() => undefined);
+      const root = renderInHelpTab(true);
+      (root.querySelector('button.back') as HTMLButtonElement).click();
+      expect(close).toHaveBeenCalledOnce();
+      vi.advanceTimersByTime(CLOSE_WAIT_MS);
+      TestBed.inject(ApplicationRef).tick();
+      expect(root.querySelector('button.back')).toBeNull();
+      expect(root.querySelector('[role="status"]')?.textContent?.trim()).toBe(
+        'Your game is open in the tab you came from. You can close this one.',
+      );
+    });
+
+    it('says nothing more while the browser is closing the tab', () => {
+      vi.useFakeTimers();
+      vi.spyOn(window, 'close').mockImplementation(() => undefined);
+      Object.defineProperty(window, 'closed', { configurable: true, get: () => true });
+      const root = renderInHelpTab(false);
+      (root.querySelector('button.back') as HTMLButtonElement).click();
+      vi.advanceTimersByTime(CLOSE_WAIT_MS);
+      TestBed.inject(ApplicationRef).tick();
+      expect(root.querySelector('[role="status"]')).toBeNull();
+    });
   });
 });

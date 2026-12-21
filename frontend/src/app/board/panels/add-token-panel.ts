@@ -374,8 +374,11 @@ export interface NewTokenStart {
         </label>
         @if ((creature() || form()) && !description().trim()) {
           <p class="hint">Left empty, each NPC has the description its form rolls.</p>
-        } @else if (creature()) {
-          <p class="hint">The players see the description once the NPC is revealed.</p>
+        }
+        @if (isGm() && type() === 'NPC') {
+          <p class="hint">
+            New NPCs are hidden from the players until you click the crossed-out eye on their row.
+          </p>
         }
         <app-image-color-selector
           imageType="TOKEN"
