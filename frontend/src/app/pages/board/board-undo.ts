@@ -1,5 +1,8 @@
 import { DestroyRef, inject, Injectable } from '@angular/core';
 import {
+  Added,
+  AddedKind,
+  addedLabel,
   Placement,
   Replay,
   UndoHistory,
@@ -13,7 +16,8 @@ import { ObjectCommands } from '../../core/commands/object-commands';
 import { TableCommands } from '../../core/commands/table-commands';
 import { TokenCommands } from '../../core/commands/token-commands';
 import { WallCommands, WallPlace, WallStyleChange } from '../../core/commands/wall-commands';
-import { Floor } from '../../core/models';
+import { Floor, MapState } from '../../core/models';
+import { NoteCommands } from '../../core/commands/note-commands';
 import { NoticeService } from '../../ui/notices';
 
 /** Erasing that goes on within this many milliseconds is one undo step, as one sweep of the eraser. */
@@ -29,6 +33,7 @@ export class BoardUndo {
   private readonly store = inject(BoardStore);
   private readonly drawingCommands = inject(DrawingCommands);
   private readonly floorCommands = inject(FloorCommands);
+  private readonly noteCommands = inject(NoteCommands);
   private readonly objectCommands = inject(ObjectCommands);
   private readonly tableCommands = inject(TableCommands);
   private readonly tokenCommands = inject(TokenCommands);
@@ -88,6 +93,10 @@ export class BoardUndo {
         } else if (done.back) {
           this.history.redone(done.back);
         }
+        if (done.back && done.removed) {
+          // Taking away what was added deletes it: say so, with the way back.
+          this.showNotice({ step: done.back, text: done.removed, action: 'Redo' });
+        }
         return true;
       }
     }
@@ -98,9 +107,9 @@ export class BoardUndo {
    * Does one step: puts a moved thing back, asks the server to put back what was deleted, erases drawings and walls
    * made here, or deletes again what was put back. Gives the step that goes back again, read off the map before it is
    * changed (null when it cannot be done again), or null when there is nothing left of it to do (a moved token
-   * deleted since, say).
+   * deleted since, say). Taking away what was added also gives the notice that says so ({@code removed}).
    */
-  private apply(step: UndoStep): { back: UndoStep | null } | null {
+  private apply(step: UndoStep): { back: UndoStep | null; removed?: string } | null {
     if (this.undoNotice?.step === step) {
       this.dropNotice();
     }
@@ -187,6 +196,13 @@ export class BoardUndo {
       case 'add-again': {
         const back = step.addAgain();
         return back ? { back } : null;
+      }
+      case 'take-added':
+        return map && map.id === this.store.activeMap()?.id ? this.takeAdded(map, step) : null;
+      case 'restore-added': {
+        this.tableCommands.restoreDeleted(step.undoId);
+        const { undoId: _, ...added } = step;
+        return { back: { ...added, kind: 'take-added' } };
       }
       case 'remove-objects': {
         const left = step.ids.filter((id) => map?.objects.some((o) => o.id === id));
@@ -309,6 +325,65 @@ export class BoardUndo {
   }
 
   /**
+   * Takes away the PCs/NPCs, objects or notes added (those still there) under a new undo id, so that redoing it has
+   * the server put them back as they were. Those used since are left, saying why: a PC/NPC in the fight (taking it
+   * away would take it out of the turn order, which putting it back does not mend) and a PC/NPC or object not where it
+   * landed (moved by someone else: one's own moves are newer steps, undone first). A note is moved by the GM alone,
+   * and its moves are no steps of their own, so it goes wherever it is.
+   */
+  private takeAdded(
+    map: MapState,
+    step: Extract<UndoStep, { kind: 'take-added' }>,
+  ): { back: UndoStep | null; removed?: string } | null {
+    const there: Record<AddedKind, readonly { id: string; x: number; y: number; name: string }[]> =
+      {
+        token: map.tokens.map((t) => ({ ...t, name: t.label })),
+        object: map.objects.map((o) => ({ ...o, name: o.name || 'Object' })),
+        note: map.notes.map((n) => ({ ...n, name: n.title.trim() || 'Note' })),
+      };
+    const fighting = new Set(map.combat?.entries.flatMap((e) => e.tokenIds) ?? []);
+    const left: { thing: Added; name: string; used: boolean }[] = [];
+    for (const thing of step.things) {
+      const now = there[thing.of].find((t) => t.id === thing.id);
+      if (now) {
+        const moved = thing.of !== 'note' && (now.x !== thing.x || now.y !== thing.y);
+        const used = moved || fighting.has(thing.id);
+        left.push({ thing, name: now.name, used });
+      }
+    }
+    if (!left.length) {
+      return null;
+    }
+    const used = left.filter((l) => l.used);
+    if (used.length) {
+      this.store.showError(
+        usedSince(
+          used.some((u) => u.thing.of === 'token'),
+          used.map((u) => u.name),
+        ),
+      );
+    }
+    const free = left.filter((l) => !l.used);
+    if (!free.length) {
+      return { back: null };
+    }
+    const label = addedLabel(free.map((f) => f.name));
+    const things = free.map((f) => f.thing);
+    const undoId = crypto.randomUUID();
+    things.forEach(({ of, id }) =>
+      of === 'token'
+        ? this.tokenCommands.removeToken(id, undoId)
+        : of === 'object'
+          ? this.objectCommands.removeObject(id, undoId)
+          : this.noteCommands.removeNote(id, undoId),
+    );
+    return {
+      back: { kind: 'restore-added', mapId: step.mapId, undoId, things },
+      removed: `${label} removed`,
+    };
+  }
+
+  /**
    * Takes away what was made here ({@code ids}, those still there) with {@code remove}, under a new undo id, so that
    * redoing it has the server put it back as it was; null when none is left.
    */
@@ -363,25 +438,30 @@ export class BoardUndo {
     });
   }
 
-  /** Offers Undo for the step in a notice, in place of the one offered before. */
+  /** Offers to do the step (Undo, or Redo) in a notice, in place of the one offered before. */
   private showNotice({
     step,
     text,
     noticeOnly,
+    action = 'Undo',
   }: {
     step: UndoStep;
     text: string;
     noticeOnly?: boolean;
+    action?: 'Undo' | 'Redo';
   }): void {
     this.dropNotice();
     const id = this.notices.info(text, {
-      label: 'Undo',
+      label: action,
       run: () => {
         this.undoNotice = null;
-        if (noticeOnly || this.history.take(step)) {
+        const way = noticeOnly ? null : this.history.take(step);
+        if (noticeOnly || way) {
           const back = this.apply(step)?.back;
-          if (back && !noticeOnly) {
+          if (back && way === 'undo') {
             this.history.undone(back);
+          } else if (back && way === 'redo') {
+            this.history.redone(back);
           }
         }
       },
@@ -426,6 +506,36 @@ export class BoardUndo {
   ): void {
     if (mapId) {
       this.history.push({ kind, mapId, ids });
+    }
+  }
+
+  /**
+   * PCs/NPCs or objects are about to be added on {@code mapId} (the shown map by default): gives the request id to send
+   * with each command that adds them, so that Ctrl+Z takes away what they added, as one step, and Ctrl+Shift+Z puts it
+   * back (a {@link RecordAdding}).
+   */
+  adding(mapId = this.store.activeMap()?.id): (of: 'token' | 'object') => string | undefined {
+    if (!mapId) {
+      return () => undefined;
+    }
+    const step: Extract<UndoStep, { kind: 'take-added' }> = {
+      kind: 'take-added',
+      mapId,
+      things: [],
+    };
+    // Kept now, in the order things were done; it is filled in as the server says what was added.
+    this.history.push(step);
+    return (of) =>
+      this.store.whenAdded((things) => step.things.push(...things.map((t) => ({ ...t, of }))));
+  }
+
+  /**
+   * PCs/NPCs, objects or notes were added on {@code mapId} (the shown map by default) with these ids and places, as
+   * one step that Ctrl+Z takes away (see {@link adding}).
+   */
+  added(things: Added[], mapId = this.store.activeMap()?.id): void {
+    if (mapId && things.length) {
+      this.history.push({ kind: 'take-added', mapId, things: [...things] });
     }
   }
 
@@ -516,4 +626,13 @@ export class BoardUndo {
       this.history.push({ kind: 'floor-edit', mapId, floor: before });
     }
   }
+}
+
+/** Why added things were not taken away: used since they were added (see {@code BoardUndo.takeAdded}). */
+function usedSince(tokens: boolean, names: string[]): string {
+  const how = tokens ? 'used' : 'moved';
+  const instead = tokens ? ' Delete it from its row instead.' : '';
+  return names.length === 1
+    ? `${names[0]} has been ${how} since it was added, so it was not removed.${instead}`
+    : `${names.length} of them have been ${how} since they were added, so they were not removed.${instead.replace('it from its row', 'them from their rows')}`;
 }

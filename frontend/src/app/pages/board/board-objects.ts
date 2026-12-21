@@ -77,6 +77,7 @@ export class BoardObjects {
         return;
       }
     }
+    const next = this.undo.adding(mapId);
     names.forEach((name, i) => {
       this.objectCommands.addObject(
         {
@@ -91,6 +92,7 @@ export class BoardObjects {
           description: object.description ?? null,
         },
         mapId,
+        next('object'),
       );
     });
     this.placing.announce('object', names, spots);
@@ -104,16 +106,21 @@ export class BoardObjects {
     const map = this.store.activeMap();
     const area = map ? placementAreas(map).object : null;
     try {
-      if (area) {
-        const added = await this.objectCommands.importObjects(file, area.x, area.y, true);
+      if (area && map) {
+        const added = await this.objectCommands.importObjects(file, area.x, area.y, true, map.id);
+        this.undo.added(
+          added.map((o) => ({ ...o, of: 'object' as const })),
+          map.id,
+        );
         this.placing.announce(
           'object',
-          Array.from({ length: added }, () => null),
+          added.map(() => null),
           [{ x: area.x + area.width / 2, y: area.y + area.height / 2 }],
         );
       } else {
         const center = this.view().viewCenter();
-        await this.objectCommands.importObjects(file, center.x, center.y);
+        const added = await this.objectCommands.importObjects(file, center.x, center.y);
+        this.undo.added(added.map((o) => ({ ...o, of: 'object' as const })));
       }
     } catch (e) {
       this.store.showError(uploadFailure('objects', e));

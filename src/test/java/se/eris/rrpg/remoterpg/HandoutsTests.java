@@ -309,7 +309,7 @@ class HandoutsTests {
             undo.restore(gm, sessionId, new RestoreCommand(undoId));
 
             refused(() -> undo.restore(gm, sessionId, new RestoreCommand(undoId)), HttpStatus.NOT_FOUND,
-                    "Too late to undo that");
+                    "Too late to bring that back");
         }
 
         @Test

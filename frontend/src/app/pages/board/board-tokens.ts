@@ -226,6 +226,7 @@ export class BoardTokens {
         return [];
       }
     }
+    const next = this.undo.adding(map?.id);
     labels.forEach((label, i) => {
       this.tokenCommands.addToken(
         {
@@ -242,6 +243,7 @@ export class BoardTokens {
           size: token.size ?? null,
         },
         map?.id,
+        next('token'),
       );
     });
     this.placing.announce(tokenKind(token.type), labels, spots);
@@ -328,7 +330,13 @@ export class BoardTokens {
       );
     }
     const center = this.view().viewCenter();
-    this.tokenCommands.copyTokens(ids, center.x, center.y, positions);
+    this.tokenCommands.copyTokens(
+      ids,
+      center.x,
+      center.y,
+      positions,
+      this.undo.adding(map.id)('token'),
+    );
   }
 
   editToken(tokenId: string, label: string): void {

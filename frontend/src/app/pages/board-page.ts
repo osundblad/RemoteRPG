@@ -1101,6 +1101,7 @@ export class BoardPage implements BoardView {
   protected placeNote(pos: { x: number; y: number }): void {
     const id = crypto.randomUUID();
     this.noteCommands.addNote({ id, title: '', x: pos.x, y: pos.y });
+    this.undo.added([{ of: 'note', id, x: pos.x, y: pos.y }]);
     this.notes()?.placed(id);
     // Go back to the move tool so the new note can be dragged or clicked right away.
     this.tools.tool.set('select');

@@ -18,6 +18,7 @@ import { TableCommands } from './commands/table-commands';
 import { TokenCommands } from './commands/token-commands';
 import { WallCommands } from './commands/wall-commands';
 import {
+  AddedReply,
   BoardEvent,
   BoardSnapshot,
   MapInfo,
@@ -68,16 +69,18 @@ function setup(board: () => Observable<BoardSnapshot>, me: SessionInfo = gm) {
     state,
     sent: [] as string[],
     bodies: [] as unknown[],
+    requestIds: [] as (string | undefined)[],
     connect: (_s: string, _p: string, _gm: boolean, h: SocketHandlers) => (handlers = h),
     disconnect: () => undefined,
     /** Set to drop what is sent, as the real socket does while offline. */
     offline: false,
-    send(destination: string, body?: unknown) {
+    send(destination: string, body?: unknown, requestId?: string) {
       if (this.offline) {
         return false;
       }
       this.sent.push(destination);
       this.bodies.push(body);
+      this.requestIds.push(requestId);
       return true;
     },
   };
@@ -99,7 +102,10 @@ function setup(board: () => Observable<BoardSnapshot>, me: SessionInfo = gm) {
   const error = (message: string) => handlers.onError({ status: 400, message });
   /** The server refused the board itself, e.g. as the viewer's campaign login was logged out. */
   const refused = (message: string) => handlers.onRefused(message);
+  /** The server says what a command sent with a request id added. */
+  const added = (reply: AddedReply) => handlers.onAdded!(reply);
   return {
+    added,
     store,
     api,
     socket,
@@ -154,6 +160,50 @@ describe('BoardStore', () => {
         'map/m2/token/update',
         'map/m1/token/add',
       ]);
+    });
+  });
+
+  describe('adding with a request id', () => {
+    it('sends it with the add, and hands what the server says it added to what waits for it, once', async () => {
+      const { store, socket, connected, objectCommands, tokenCommands, added } = setup(() =>
+        of(snapshot('m1')),
+      );
+      await connected();
+      const got = vi.fn();
+
+      const requestId = store.whenAdded(got);
+      tokenCommands.addToken({ label: 'Orc' } as never, undefined, requestId);
+      tokenCommands.copyTokens(['t1'], 0, 0, null, 'r-copy');
+      objectCommands.addObject({ name: 'Chair' } as never, 'm1', 'r-object');
+      expect(socket.sent.slice(-3)).toEqual([
+        'map/m1/token/add',
+        'map/m1/token/copy',
+        'map/m1/object/add',
+      ]);
+      expect(socket.requestIds.slice(-3)).toEqual([requestId, 'r-copy', 'r-object']);
+
+      added({ requestId: crypto.randomUUID(), things: [] }); // someone else's
+      added({ requestId, things: [{ id: 'orc', x: 105, y: 35 }] });
+      added({ requestId, things: [{ id: 'again', x: 0, y: 0 }] });
+      expect(got).toHaveBeenCalledExactlyOnceWith([{ id: 'orc', x: 105, y: 35 }]);
+    });
+
+    it('lets go of the oldest that wait past 100, as a refused add is never answered', async () => {
+      const { store, connected, added } = setup(() => of(snapshot('m1')));
+      await connected();
+      const oldest = vi.fn();
+      const newest = vi.fn();
+
+      const first = store.whenAdded(oldest);
+      for (let i = 0; i < 99; i++) {
+        store.whenAdded(vi.fn());
+      }
+      const last = store.whenAdded(newest);
+      added({ requestId: first, things: [] });
+      added({ requestId: last, things: [] });
+
+      expect(oldest).not.toHaveBeenCalled();
+      expect(newest).toHaveBeenCalledOnce();
     });
   });
 

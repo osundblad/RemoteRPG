@@ -250,6 +250,79 @@ class BoardRealtimeTests {
     }
 
     @Test
+    void theTabThatAddsTokensOrObjectsWithARequestIdIsToldTheirIds_andNoOtherTab() throws Exception {
+        Client gm = new Client();
+        JsonNode created = gm.post("/api/sessions", "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");
+        UUID sessionId = UUID.fromString(created.get("sessionId").asString());
+        UUID mapId = gm.firstMapId(sessionId);
+        StompSession firstTab = gm.connect();
+        StompSession secondTab = gm.connect();
+        BlockingQueue<JsonNode> events = subscribe(firstTab, "/topic/session/" + sessionId + "/board/gm");
+        BlockingQueue<JsonNode> firstAdded = subscribe(firstTab, "/user/queue/added");
+        BlockingQueue<JsonNode> secondAdded = subscribe(secondTab, "/user/queue/added");
+        BlockingQueue<JsonNode> firstErrors = subscribe(firstTab, "/user/queue/errors");
+        String map = "/app/session/" + sessionId + "/map/" + mapId;
+        String orc = "{\"type\":\"NPC\",\"label\":\"Orc\",\"x\":105,\"y\":105,\"color\":\"#ff0000\"}";
+
+        // Without a request id, nobody is told: the first reply is the one asked for below.
+        firstTab.send(map + "/token/add", json.readTree(orc));
+        assertThat(next(events).get("type").asString()).isEqualTo("TOKEN_ADDED");
+        UUID request = UUID.randomUUID();
+        firstTab.send(withRequestId(map + "/token/add", request), json.readTree(orc));
+        JsonNode token = next(events);
+        assertThat(token.get("type").asString()).isEqualTo("TOKEN_ADDED");
+        JsonNode reply = next(firstAdded);
+        assertThat(reply.get("requestId").asString()).isEqualTo(request.toString());
+        assertThat(reply.get("things")).hasSize(1);
+        assertThat(reply.get("things").get(0).get("id").asString()).isEqualTo(token.get("token").get("id").asString());
+        assertThat(reply.get("things").get(0).get("x").asDouble()).isEqualTo(token.get("token").get("x").asDouble());
+        assertThat(reply.get("things").get(0).get("y").asDouble()).isEqualTo(token.get("token").get("y").asDouble());
+
+        // Copies from another map: all of them in one reply.
+        firstTab.send("/app/session/" + sessionId + "/maps/add", json.readTree("{\"name\":\"Cellar\"}"));
+        JsonNode mapAdded = next(events);
+        assertThat(mapAdded.get("type").asString()).isEqualTo("MAP_ADDED");
+        UUID cellar = UUID.fromString(mapAdded.get("mapId").asString());
+        UUID copying = UUID.randomUUID();
+        firstTab.send(withRequestId("/app/session/" + sessionId + "/map/" + cellar + "/token/copy", copying),
+                json.readTree("{\"tokenIds\":[\"" + token.get("token").get("id").asString() + "\"],"
+                        + "\"x\":210,\"y\":210}"));
+        JsonNode copied = next(firstAdded);
+        assertThat(copied.get("requestId").asString()).isEqualTo(copying.toString());
+        assertThat(copied.get("things")).hasSize(1);
+        assertThat(copied.get("things").get(0).get("id").asString())
+                .isNotEqualTo(token.get("token").get("id").asString());
+
+        // An object, from the second tab: the second tab is told, and the first one's next reply is its own.
+        UUID crate = UUID.randomUUID();
+        secondTab.send(withRequestId(map + "/object/add", crate), json.readTree(
+                "{\"name\":\"Crate\",\"x\":300,\"y\":300,\"width\":1,\"height\":1,\"round\":false}"));
+        JsonNode object = next(secondAdded);
+        assertThat(object.get("requestId").asString()).isEqualTo(crate.toString());
+        assertThat(object.get("things")).hasSize(1);
+        UUID last = UUID.randomUUID();
+        firstTab.send(withRequestId(map + "/token/add", last), json.readTree(orc));
+        assertThat(next(firstAdded).get("requestId").asString()).isEqualTo(last.toString());
+
+        // A request id that is no id: the command is refused.
+        StompHeaders bad = new StompHeaders();
+        bad.setDestination(map + "/token/add");
+        bad.add("request-id", "not an id");
+        firstTab.send(bad, json.readTree(orc));
+        assertThat(next(firstErrors).get("status").asInt()).isEqualTo(400);
+        firstTab.disconnect();
+        secondTab.disconnect();
+    }
+
+    /** Headers for a command to {@code destination} with the request id whose reply names what it added. */
+    private static StompHeaders withRequestId(String destination, UUID requestId) {
+        StompHeaders headers = new StompHeaders();
+        headers.setDestination(destination);
+        headers.add("request-id", requestId.toString());
+        return headers;
+    }
+
+    @Test
     void gmAndPlayerShareTheBoard() throws Exception {
         Client gm = new Client();
         JsonNode created = gm.post("/api/sessions", "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");

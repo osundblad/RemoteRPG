@@ -8,6 +8,7 @@ import { MapCommands } from '../../core/commands/map-commands';
 import { MapState, PlacementArea } from '../../core/models';
 import { NoticeService } from '../../ui/notices';
 import { lazyBoardView } from './board-view';
+import { BoardUndo } from './board-undo';
 
 /** What a placement area is called in the notice, for one thing and for several. */
 const AREA_WORDS: Record<PlacementKind, { one: string; many: string }> = {
@@ -52,6 +53,7 @@ const AREA_FIELDS = {
 export class BoardPlacing {
   private readonly store = inject(BoardStore);
   private readonly adder = inject(AddToMap);
+  private readonly undo = inject(BoardUndo);
   private readonly mapCommands = inject(MapCommands);
   private readonly view = lazyBoardView();
   private readonly notices = inject(NoticeService);
@@ -142,7 +144,7 @@ export class BoardPlacing {
       added?.placed.forEach(({ kind, names, spots }) => this.announce(kind, names, spots));
       return added;
     };
-    const adding = this.adder.addBringing(texts, projectId);
+    const adding = this.adder.addBringing(texts, projectId, (mapId) => this.undo.adding(mapId));
     return adding instanceof Promise ? adding.then(announce) : announce(adding);
   }
 }

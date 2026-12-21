@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Placement, UndoHistory, UndoStep } from './undo-history';
+import { addedLabel, Placement, UndoHistory, UndoStep } from './undo-history';
 
 const at = (x: number, y: number, extra: Partial<Placement> = {}): Placement => ({
   kind: 'token',
@@ -91,10 +91,31 @@ describe('UndoHistory', () => {
     history.push(deleted);
     history.push({ kind: 'erase-strokes', mapId: 'm1', ids: ['s1'] });
 
-    expect(history.take(deleted)).toBe(true);
-    expect(history.take(deleted)).toBe(false);
+    expect(history.take(deleted)).toBe('undo');
+    expect(history.take(deleted)).toBeNull();
     expect(history.undo('m1')).toMatchObject({ kind: 'erase-strokes' });
     expect(history.undo('m1')).toBeNull();
+  });
+
+  it('gives up a step to redo out of turn too, saying it was one to redo', () => {
+    const history = new UndoHistory();
+    const removed: UndoStep = { kind: 'restore-added', mapId: 'm1', undoId: 'u1', things: [] };
+    history.undone(removed);
+
+    expect(history.take(removed)).toBe('redo');
+    expect(history.redo('m1')).toBeNull();
+  });
+
+  it.each([
+    [[], ''],
+    [['Orc'], 'Orc'],
+    [['Orc 1', 'Orc 2', 'Orc 3'], 'Orc 1\u20133'],
+    [['Big orc 5', 'Big orc 6'], 'Big orc 5\u20136'],
+    [['Orc 1', 'Orc 3'], 'Orc 1 and Orc 3'],
+    [['Orc 1', 'Rat 2'], 'Orc 1 and Rat 2'],
+    [['Orc', 'Goblin', 'Rat'], 'Orc and 2 more'],
+  ])('names %j added together as "%s"', (names, label) => {
+    expect(addedLabel(names)).toBe(label);
   });
 
   describe('redo', () => {

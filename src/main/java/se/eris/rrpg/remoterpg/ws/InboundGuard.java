@@ -82,7 +82,7 @@ public class InboundGuard implements ExecutorChannelInterceptor {
      * subscribed to as it stands.
      */
     static final Set<String> USER_QUEUES = Set.of("/user/queue/errors", "/user/queue/gm-view", "/user/queue/roll",
-            "/user/queue/handout", "/user/queue/sheet");
+            "/user/queue/handout", "/user/queue/sheet", "/user/queue/added");
     static final String APP_PREFIX = "/app/";
     /** The commands of STOMP that the app's client sends; heart-beats come as frames without a command. */
     static final Set<StompCommand> FROM_CLIENTS = EnumSet.of(StompCommand.CONNECT, StompCommand.STOMP,

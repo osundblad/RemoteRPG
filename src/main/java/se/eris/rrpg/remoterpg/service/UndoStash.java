@@ -407,7 +407,7 @@ public class UndoStash {
     }
 
     private static RuntimeException tooLate() {
-        return Errors.notFound("Too late to undo that: it is no longer kept");
+        return Errors.notFound("Too late to bring that back: it is no longer kept");
     }
 
     /** Forgets what has been kept too long, and the oldest of what has grown too large. */

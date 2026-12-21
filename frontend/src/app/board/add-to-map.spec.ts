@@ -115,6 +115,7 @@ describe('AddToMap', () => {
           description: 'Set',
         },
         'm1',
+        undefined,
       ],
       [
         expect.objectContaining({
@@ -125,8 +126,33 @@ describe('AddToMap', () => {
           description: null,
         }),
         'm1',
+        undefined,
       ],
     ]);
+  });
+
+  it('makes what it adds one step to undo when asked to, each command sending its request id', () => {
+    const { adder, store } = setup();
+    const record = vi.fn(() => (of: 'token' | 'object') => `r-${of}`);
+
+    adder.add(
+      [made('NPC', 'type: NPC\nname: Grak\n'), made('OBJECT', 'type: Object\nname: Chest\n')],
+      record,
+    );
+
+    expect(record).toHaveBeenCalledExactlyOnceWith('m1');
+    expect(store.addToken).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'm1', 'r-token');
+    expect(store.addObject).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'm1', 'r-object');
+  });
+
+  it('starts no step to undo when nothing could be read', () => {
+    const { adder, store } = setup();
+    const record = vi.fn(() => () => 'r');
+
+    adder.add([made('NPC', 'type: NPC\nname: "Grak\n')], record);
+
+    expect(record).not.toHaveBeenCalled();
+    expect(store.addToken).not.toHaveBeenCalled();
   });
 
   it('adds one per number of a range in the name of an NPC or object, and cuts long names', () => {

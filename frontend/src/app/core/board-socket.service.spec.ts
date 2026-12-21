@@ -31,6 +31,30 @@ describe('BoardSocketService', () => {
 
   afterEach(() => vi.restoreAllMocks());
 
+  it('sends a request id with a command when there is one, and hands on what the server says it added', () => {
+    const publish = vi.spyOn(lastClient, 'publish').mockImplementation(() => undefined);
+    vi.spyOn(lastClient, 'connected', 'get').mockReturnValue(true);
+    const subscribe = vi
+      .spyOn(lastClient, 'subscribe')
+      .mockImplementation((destination) => ({ id: destination, unsubscribe: () => undefined }));
+    lastClient.onConnect({} as never);
+
+    expect(service.send('map/m1/token/add', { label: 'Orc' }, 'r1')).toBe(true);
+    expect(service.send('map/m1/token/move', {})).toBe(true);
+    expect(publish.mock.calls.map(([p]) => p.headers)).toEqual([
+      { 'content-type': 'application/json', 'request-id': 'r1' },
+      { 'content-type': 'application/json' },
+    ]);
+
+    const onAdded = vi.fn();
+    handlers.onAdded = onAdded;
+    const added = subscribe.mock.calls.find(
+      ([destination]) => destination === '/user/queue/added',
+    )!;
+    added[1]({ body: '{"requestId":"r1","things":[{"id":"orc","x":1,"y":2}]}' } as never);
+    expect(onAdded).toHaveBeenCalledWith({ requestId: 'r1', things: [{ id: 'orc', x: 1, y: 2 }] });
+  });
+
   it('reports a removal from the game as refused', () => {
     lastClient.onWebSocketClose({
       code: REMOVED_CLOSE_CODE,

@@ -205,10 +205,10 @@ class UndoTests {
             tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(orc, undoId));
             restore(gm, undoId);
 
-            refused(() -> restore(gm, undoId), HttpStatus.NOT_FOUND, "Too late to undo");
+            refused(() -> restore(gm, undoId), HttpStatus.NOT_FOUND, "Too late to bring that back");
 
             tokenCommands.removeToken(gm, sessionId, mapId, Dtos.removeToken(orc));
-            refused(() -> restore(gm, UUID.randomUUID()), HttpStatus.NOT_FOUND, "Too late to undo");
+            refused(() -> restore(gm, UUID.randomUUID()), HttpStatus.NOT_FOUND, "Too late to bring that back");
         }
     }
 
@@ -317,7 +317,7 @@ class UndoTests {
             assertThat(back.states()).extracting(TokenStateDto::stateId).containsExactly(prone.id());
             assertThat(characterSheets.get(gm, sessionId, pc).stats()).extracting(CharacterSheetDto.StatValue::value)
                     .containsExactly(14);
-            refused(() -> restore(gm, undoId), HttpStatus.NOT_FOUND, "Too late to undo");
+            refused(() -> restore(gm, undoId), HttpStatus.NOT_FOUND, "Too late to bring that back");
         }
     }
 

@@ -82,11 +82,18 @@ describe('BoardTokens', () => {
   });
 
   it("puts new NPCs on free squares of the map's NPC area, and new PCs in its PC area", async () => {
-    const { tokens, store } = setup();
+    const { tokens, store, undo } = setup();
 
     await tokens.addToken({ ...newNpc, image: null });
     await tokens.addToken({ ...newNpc, type: 'PC', label: 'Aria', image: null });
 
+    // Each add is one step to undo, on the map they went onto, which each command's request id joins.
+    expect(undo.adding.mock.calls).toEqual([['m1'], ['m1']]);
+    expect(store.addToken.mock.calls.map(([, , requestId]) => requestId)).toEqual([
+      'r-token',
+      'r-token',
+      'r-token',
+    ]);
     // The NPC area is the bottom two rows; Pip stands on its second square.
     expect(store.addToken.mock.calls.map(([t]) => [t.label, t.x, t.y])).toEqual([
       ['Orc 1', 35, 18 * 70 + 35],
@@ -110,10 +117,16 @@ describe('BoardTokens', () => {
 
     tokens.importTokens(['rat', 'aria']);
 
-    expect(store.copyTokens).toHaveBeenCalledWith(['rat', 'aria'], 400, 300, [
-      { x: 35, y: 18 * 70 + 35 },
-      { x: 35, y: 35 },
-    ]);
+    expect(store.copyTokens).toHaveBeenCalledWith(
+      ['rat', 'aria'],
+      400,
+      300,
+      [
+        { x: 35, y: 18 * 70 + 35 },
+        { x: 35, y: 35 },
+      ],
+      'r-token',
+    );
   });
 
   it('numbers NPCs on from those of the map and those added lately, keeping a lone one as named', async () => {
@@ -263,10 +276,16 @@ describe('BoardTokens', () => {
 
     tokens.importTokens(['ogre', 'rat']);
 
-    expect(store.copyTokens).toHaveBeenCalledWith(['ogre', 'rat'], 400, 300, [
-      { x: 210, y: 19 * 70 },
-      { x: 35, y: 18 * 70 + 35 },
-    ]);
+    expect(store.copyTokens).toHaveBeenCalledWith(
+      ['ogre', 'rat'],
+      400,
+      300,
+      [
+        { x: 210, y: 19 * 70 },
+        { x: 35, y: 18 * 70 + 35 },
+      ],
+      'r-token',
+    );
   });
 
   it('sends a new size with the rest of the token as it is', () => {

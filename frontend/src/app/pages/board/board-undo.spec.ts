@@ -3,7 +3,7 @@ import { provideBoardStore } from '../../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { floor } from '../../../testing/pixi-board';
-import { Floor, MapState } from '../../core/models';
+import { AddedThing, Floor, MapState, Token } from '../../core/models';
 import { NOTICE_ACTION_MS } from '../../core/notice-time';
 import { NoticeService } from '../../ui/notices';
 import { BoardUndo } from './board-undo';
@@ -34,8 +34,17 @@ describe('BoardUndo', () => {
       placeStrokes: vi.fn(),
       removeFloor: vi.fn(),
       removeObject: vi.fn(),
+      removeToken: vi.fn(),
+      removeNote: vi.fn(),
       updateFloor: vi.fn(),
       showError: vi.fn(),
+      /** What waits for the server to say what was added, by request id (r1, r2, ...). */
+      waiting: new Map<string, (things: AddedThing[]) => void>(),
+      whenAdded: vi.fn(function (this: { waiting: Map<string, unknown> }, then) {
+        const requestId = `r${store.waiting.size + 1}`;
+        store.waiting.set(requestId, then);
+        return requestId;
+      }),
     };
     TestBed.configureTestingModule({
       providers: [BoardUndo, ...provideBoardStore(store)],
@@ -50,6 +59,11 @@ describe('BoardUndo', () => {
       .find((n) => n.action?.label === 'Undo');
   /** Presses the Undo notice's button. */
   const undoFromNotice = () => TestBed.inject(NoticeService).act(offer()!.id);
+  /** The Redo notice shown, if any. */
+  const redoOffer = () =>
+    TestBed.inject(NoticeService)
+      .notices()
+      .find((n) => n.action?.label === 'Redo');
 
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
@@ -557,6 +571,170 @@ describe('BoardUndo', () => {
       undo.undoLast();
       map.update((m) => ({ ...m, id: 'm2' }));
       expect(undo.redoLast()).toBe(false); // what was undone on m1 waits for m1
+    });
+  });
+
+  describe('adds', () => {
+    const orc = (n: number, fields: Partial<Token> = {}) =>
+      ({ id: `orc${n}`, label: `Orc ${n}`, x: 70 * n + 35, y: 35, ...fields }) as Token;
+
+    /** Sets up with Orc 1 to Orc 3 on the map, added in one go, which the server has said. */
+    function withOrcs() {
+      const made = setup();
+      made.map.update(
+        (m) => ({ ...m, tokens: [orc(1), orc(2), orc(3)], notes: [] }) as unknown as MapState,
+      );
+      const next = made.undo.adding('m1');
+      const requests = [next('token'), next('token'), next('token')];
+      requests.forEach((r, i) =>
+        made.store.waiting.get(r!)!([{ id: `orc${i + 1}`, x: 70 * (i + 1) + 35, y: 35 }]),
+      );
+      return made;
+    }
+
+    it('takes away PCs/NPCs added together as one step, saying so, and the notice puts them back', () => {
+      const { undo, store } = withOrcs();
+      expect(store.whenAdded).toHaveBeenCalledTimes(3);
+
+      expect(undo.undoLast()).toBe(true);
+      expect(store.removeToken.mock.calls.map(([id]) => id)).toEqual(['orc1', 'orc2', 'orc3']);
+      const undoId = store.removeToken.mock.calls[0][1];
+      expect(store.removeToken.mock.calls.every(([, u]) => u === undoId)).toBe(true);
+      expect(redoOffer()?.text).toBe('Orc 1\u20133 removed');
+
+      TestBed.inject(NoticeService).act(redoOffer()!.id);
+      expect(store.restoreDeleted).toHaveBeenCalledExactlyOnceWith(undoId);
+      expect(redoOffer()).toBeUndefined();
+      expect(undo.redoLast()).toBe(false); // already redone
+
+      // Back again, they can be taken away again, under a new undo id.
+      expect(undo.undoLast()).toBe(true);
+      expect(store.removeToken).toHaveBeenCalledTimes(6);
+      expect(store.removeToken.mock.calls[3][1]).not.toBe(undoId);
+    });
+
+    it('puts back what was taken away with Ctrl+Shift+Z too, without a notice, and takes it away again', () => {
+      const { undo, store } = withOrcs();
+      undo.undoLast();
+      const undoId = store.removeToken.mock.calls[0][1];
+
+      expect(undo.redoLast()).toBe(true);
+      expect(store.restoreDeleted).toHaveBeenCalledExactlyOnceWith(undoId);
+      expect(redoOffer()).toBeUndefined(); // the notice went with what it offered
+
+      expect(undo.undoLast()).toBe(true);
+      expect(store.removeToken).toHaveBeenCalledTimes(6);
+      expect(redoOffer()?.text).toBe('Orc 1\u20133 removed');
+    });
+
+    it('passes over adds the server has not told of yet, or that are gone, to undo the step before', () => {
+      const { undo, store, map } = setup();
+      undo.deleted('u1', 'Rat deleted', null);
+      undo.adding('m1')('token'); // never answered, as when it was refused
+      undo.added([{ of: 'token', id: 'gone', x: 0, y: 0 }]);
+      map.update((m) => ({ ...m, notes: [] }) as unknown as MapState);
+
+      expect(undo.undoLast()).toBe(true);
+      expect(store.removeToken).not.toHaveBeenCalled();
+      expect(store.restoreDeleted).toHaveBeenCalledWith('u1');
+    });
+
+    it('leaves PCs/NPCs in the fight or moved since, saying why, and takes away the rest', () => {
+      const { undo, store, map } = withOrcs();
+      map.update(
+        (m) =>
+          ({
+            ...m,
+            tokens: [orc(1, { x: 500 }), orc(2), orc(3)],
+            combat: { entries: [{ id: 'e1', tokenIds: ['orc2'], label: null, value: 12 }] },
+          }) as unknown as MapState,
+      );
+
+      expect(undo.undoLast()).toBe(true);
+      expect(store.showError).toHaveBeenCalledWith(
+        '2 of them have been used since they were added, so they were not removed. Delete them from their rows instead.',
+      );
+      expect(store.removeToken.mock.calls.map(([id]) => id)).toEqual(['orc3']);
+      expect(redoOffer()?.text).toBe('Orc 3 removed');
+    });
+
+    it('uses up a step of which everything was used since, saying why, rather than undo an older one', () => {
+      const { undo, store, map } = setup();
+      undo.deleted('u1', 'Rat deleted', null);
+      map.update(
+        (m) =>
+          ({
+            ...m,
+            tokens: [orc(1)],
+            notes: [],
+            combat: { entries: [{ id: 'e1', tokenIds: ['orc1'], label: null, value: 3 }] },
+          }) as unknown as MapState,
+      );
+      undo.added([{ of: 'token', id: 'orc1', x: 105, y: 35 }]);
+
+      expect(undo.undoLast()).toBe(true);
+      expect(store.showError).toHaveBeenCalledWith(
+        'Orc 1 has been used since it was added, so it was not removed. Delete it from its row instead.',
+      );
+      expect(store.removeToken).not.toHaveBeenCalled();
+      expect(store.restoreDeleted).not.toHaveBeenCalled();
+      expect(redoOffer()).toBeUndefined();
+      expect(undo.redoLast()).toBe(false);
+
+      // The next Ctrl+Z goes on to the step before.
+      expect(undo.undoLast()).toBe(true);
+      expect(store.restoreDeleted).toHaveBeenCalledWith('u1');
+    });
+
+    it('takes away objects and notes added in the same way; an object moved since is left, saying why, a note not', () => {
+      const { undo, store, map } = setup();
+      map.update(
+        (m) =>
+          ({
+            ...m,
+            objects: [{ id: 'chest', name: 'Chest', x: 70, y: 70 }],
+            notes: [{ id: 'n1', title: '', x: 140, y: 140 }],
+          }) as unknown as MapState,
+      );
+      undo.added([
+        { of: 'object', id: 'chest', x: 70, y: 70 },
+        { of: 'note', id: 'n1', x: 140, y: 140 },
+      ]);
+
+      expect(undo.undoLast()).toBe(true);
+      const undoId = store.removeObject.mock.calls[0][1];
+      expect(store.removeObject).toHaveBeenCalledExactlyOnceWith('chest', undoId);
+      expect(store.removeNote).toHaveBeenCalledExactlyOnceWith('n1', undoId);
+      expect(redoOffer()?.text).toBe('Chest and Note removed');
+
+      undo.redoLast();
+      map.update(
+        (m) =>
+          ({
+            ...m,
+            objects: [{ id: 'chest', name: 'Chest', x: 75, y: 70 }],
+            notes: [{ id: 'n1', title: 'Trap', x: 300, y: 300 }],
+          }) as unknown as MapState,
+      );
+      expect(undo.undoLast()).toBe(true);
+      expect(store.showError).toHaveBeenCalledWith(
+        'Chest has been moved since it was added, so it was not removed.',
+      );
+      expect(store.removeNote).toHaveBeenCalledTimes(2); // moved by the GM, as only the GM moves notes
+      expect(store.removeObject).toHaveBeenCalledTimes(1);
+      expect(redoOffer()?.text).toBe('Trap removed');
+    });
+
+    it('keeps the step of an add on the map it went onto, and lets go of what could be redone there', () => {
+      const { undo, store, map } = setup();
+      undo.deleted('u1', 'Rat deleted', () => undefined);
+      undo.undoLast(); // can be redone now
+      undo.added([{ of: 'token', id: 'pip', x: 0, y: 0 }], 'm2');
+
+      expect(undo.redoLast()).toBe(true); // the add went onto m2: m1's redo stays
+      map.update((m) => ({ ...m, id: 'm2', notes: [] }) as unknown as MapState);
+      expect(undo.undoLast()).toBe(true);
+      expect(store.removeToken).toHaveBeenCalledWith('pip', expect.any(String));
     });
   });
 });

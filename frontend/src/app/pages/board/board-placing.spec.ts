@@ -99,7 +99,7 @@ describe('BoardPlacing', () => {
   });
 
   it('adds what a form made, and tells where it went when that is out of view', async () => {
-    const { placing, store } = setup();
+    const { placing, store, undo } = setup();
     const bringing = vi.spyOn(TestBed.inject(AddToMap), 'addBringing');
     const texts = [
       { kind: 'NPC', text: 'type: NPC\nname: Grak\n', fallbackName: 'orc' },
@@ -108,11 +108,13 @@ describe('BoardPlacing', () => {
 
     const added = await placing.addMade(texts, 'p1');
     // With the hit location tables they name, from the project they were rolled on too.
-    expect(bringing).toHaveBeenCalledWith(texts, 'p1');
+    expect(bringing).toHaveBeenCalledWith(texts, 'p1', expect.any(Function));
 
     expect(added?.names).toEqual(['Grak', 'Chest']);
-    expect(store.addToken).toHaveBeenCalledTimes(1);
-    expect(store.addObject).toHaveBeenCalledTimes(1);
+    // One step to undo, on the map they went onto.
+    expect(undo.adding).toHaveBeenCalledExactlyOnceWith('m1');
+    expect(store.addToken).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'm1', 'r-token');
+    expect(store.addObject).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'm1', 'r-object');
     expect(placedNotice()?.text).toBe('1 new NPC and 1 new object are in their placement areas.');
   });
 

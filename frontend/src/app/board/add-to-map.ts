@@ -11,6 +11,7 @@ import { expandRange, isRange } from '../core/range-names';
 import { SettingsService } from '../core/settings.service';
 import { sheetFromYaml } from '../core/sheet-yaml';
 import { Spot } from './free-spots';
+import { RecordAdding } from './undo-history';
 import {
   areaSpots,
   objectRect,
@@ -91,7 +92,7 @@ export class AddToMap {
    * {@code projectId}, the project they were rolled from, also when the campaign does not link it. At once when there
    * is nothing to copy; null while no map is loaded, without copying anything.
    */
-  addBringing(texts: readonly MadeText[], projectId?: string): Adding {
+  addBringing(texts: readonly MadeText[], projectId?: string, record?: RecordAdding): Adding {
     if (!this.store.activeMap()) {
       return null;
     }
@@ -99,23 +100,29 @@ export class AddToMap {
       const read = kind === 'OBJECT' ? null : sheetFromYaml(text);
       return read?.ok && read.sheet.hp.table ? [read.sheet.hp.table] : [];
     });
-    return this.bodies.needs(names) ? this.addBrought(texts, names, projectId) : this.add(texts);
+    return this.bodies.needs(names)
+      ? this.addBrought(texts, names, projectId, record)
+      : this.add(texts, record);
   }
 
   private async addBrought(
     texts: readonly MadeText[],
     names: readonly string[],
     projectId: string | undefined,
+    record: RecordAdding | undefined,
   ): Promise<AddedToMap | null> {
     const brought = await this.bodies.bring(names, projectId);
-    const added = this.add(texts);
+    const added = this.add(texts, record);
     return !added || brought === NOTHING_BROUGHT
       ? added
       : { ...added, tables: broughtParts(brought, this.store.board()?.hitPoints) };
   }
 
-  /** Adds them all, or null while no map is loaded. What cannot be read is left out, and said. */
-  add(texts: readonly MadeText[]): AddedToMap | null {
+  /**
+   * Adds them all, or null while no map is loaded. What cannot be read is left out, and said. With {@code record}
+   * (on the board), adding them is a step that Ctrl+Z undoes.
+   */
+  add(texts: readonly MadeText[], record?: RecordAdding): AddedToMap | null {
     const map = this.store.activeMap();
     if (!map) {
       return null;
@@ -140,6 +147,7 @@ export class AddToMap {
     });
 
     this.nameAll(map, tokens, objects);
+    const next = tokens.length || objects.length ? record?.(map.id) : undefined;
     const areas = placementAreas(map);
     const occupied = map.tokens.map(tokenRect);
     for (const type of ['PC', 'NPC'] as const) {
@@ -153,7 +161,7 @@ export class AddToMap {
       // the areas may overlap
       occupied.push(...spots.map((spot, i) => tokenRect({ ...spot, size: ofType[i].size ?? 1 })));
       ofType.forEach(({ asGiven: _, ...token }, i) =>
-        this.tokenCommands.addToken({ ...token, ...spots[i] }, map.id),
+        this.tokenCommands.addToken({ ...token, ...spots[i] }, map.id, next?.('token')),
       );
       added.counts[type] = ofType.length;
       const names = ofType.map((t) => t.label);
@@ -162,7 +170,7 @@ export class AddToMap {
     }
     const spots = areaSpots(areas.object, map, objects, map.objects.map(objectRect));
     objects.forEach(({ asGiven: _, ...object }, i) =>
-      this.objectCommands.addObject({ ...object, ...spots[i] }, map.id),
+      this.objectCommands.addObject({ ...object, ...spots[i] }, map.id, next?.('object')),
     );
     added.counts.OBJECT = objects.length;
     const names = objects.map((o) => o.name);

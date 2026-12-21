@@ -310,7 +310,7 @@ class UndoStashTests {
 
         clock.now = clock.now.plus(Duration.ofMinutes(31));
 
-        refused(() -> take(stash, undoId, session, gm), HttpStatus.NOT_FOUND, "Too late to undo");
+        refused(() -> take(stash, undoId, session, gm), HttpStatus.NOT_FOUND, "Too late to bring that back");
     }
 
     @Test
@@ -327,7 +327,7 @@ class UndoStashTests {
         }
         stash.entry(otherCampaigns, UUID.randomUUID(), map, gm);
 
-        refused(() -> take(stash, oldest, session, gm), HttpStatus.NOT_FOUND, "Too late to undo");
+        refused(() -> take(stash, oldest, session, gm), HttpStatus.NOT_FOUND, "Too late to bring that back");
         assertThat(take(stash, middle, session, gm)).isNotNull();
         assertThat(take(stash, newest, session, gm)).isNotNull();
     }
@@ -341,7 +341,7 @@ class UndoStashTests {
         refused(() -> take(stash, undoId, session, UUID.randomUUID()),
                 HttpStatus.FORBIDDEN, "Only the one who deleted it");
         assertThat(take(stash, undoId, session, gm)).isNotNull();
-        refused(() -> take(stash, undoId, session, gm), HttpStatus.NOT_FOUND, "Too late to undo");
+        refused(() -> take(stash, undoId, session, gm), HttpStatus.NOT_FOUND, "Too late to bring that back");
     }
 
     @Test

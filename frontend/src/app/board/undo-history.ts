@@ -1,4 +1,4 @@
-import { Floor, WallCap, WallThickness } from '../core/models';
+import { AddedThing, Floor, WallCap, WallThickness } from '../core/models';
 import type { WallPlace } from '../core/commands/wall-commands';
 import type { StrokePlace } from '../core/commands/drawing-commands';
 
@@ -17,6 +17,42 @@ export interface Placement {
  * puts back what it deleted with its own ids, so sending the same command again deletes it again.
  */
 export type Replay = (undoId: string) => void;
+
+/** What an add put on a map: PCs/NPCs, objects or notes. */
+export type AddedKind = 'token' | 'object' | 'note';
+
+/** A PC/NPC, object or note added, and where it landed. */
+export interface Added extends AddedThing {
+  of: AddedKind;
+}
+
+/**
+ * Starts the undo step of what is about to be added on {@code mapId}: gives the request id to send with each command
+ * that adds a PC/NPC or object, so that what it added joins the step.
+ */
+export type RecordAdding = (mapId: string) => (of: 'token' | 'object') => string | undefined;
+
+/** A name with a number at its end ("Orc 3"): the name before the number, and the number. */
+const NUMBERED = /^(.*\S)\s+(\d+)$/;
+
+/**
+ * How a notice names things added together: one by its name, a run of numbered ones as "Orc 1–6", two as "Orc and
+ * Goblin", and more as "Orc and 2 more".
+ */
+export function addedLabel(names: readonly string[]): string {
+  if (names.length <= 1) {
+    return names[0] ?? '';
+  }
+  const numbered = names.map((name) => NUMBERED.exec(name));
+  const base = numbered[0]?.[1];
+  const first = Number(numbered[0]?.[2]);
+  if (base && numbered.every((m, i) => m?.[1] === base && Number(m[2]) === first + i)) {
+    return `${base} ${first}\u2013${first + names.length - 1}`;
+  }
+  return names.length === 2
+    ? `${names[0]} and ${names[1]}`
+    : `${names[0]} and ${names.length - 1} more`;
+}
 
 /**
  * Something done on a map that can be undone: a move or turn (put the things back where they stood: one, or several
@@ -45,6 +81,13 @@ export type UndoStep =
   /** Walls (a door) to add again, to redo taking it away: {@code addAgain} gives the step that undoes that. */
   | { kind: 'add-again'; mapId: string; addAgain: () => UndoStep | null }
   | { kind: 'remove-floors'; mapId: string; ids: string[] }
+  /**
+   * PCs/NPCs, objects or notes added here, with where each landed, to take away again; {@code things} fills in as the
+   * server says what it added.
+   */
+  | { kind: 'take-added'; mapId: string; things: Added[] }
+  /** Added things taken away, which the server keeps under {@code undoId}, to put back (redo adding them). */
+  | { kind: 'restore-added'; mapId: string; undoId: string; things: Added[] }
   /** Objects pasted here, to take away again. */
   | { kind: 'remove-objects'; mapId: string; ids: string[] }
   | { kind: 'floor-edit'; mapId: string; floor: Floor }
@@ -137,14 +180,22 @@ export class UndoHistory {
     return this.takeNewest(this.steps, mapId);
   }
 
-  /** Takes a step to undo it out of turn (its notice's Undo button); false when it is no longer here. */
-  take(step: UndoStep): boolean {
-    const i = this.steps.indexOf(step);
-    if (i < 0) {
-      return false;
+  /**
+   * Takes a step to do it out of turn (its notice's button), saying whether it was one to undo or to redo; null when
+   * it is no longer here.
+   */
+  take(step: UndoStep): 'undo' | 'redo' | null {
+    for (const [steps, way] of [
+      [this.steps, 'undo'],
+      [this.redoSteps, 'redo'],
+    ] as const) {
+      const i = steps.indexOf(step);
+      if (i >= 0) {
+        steps.splice(i, 1);
+        return way;
+      }
     }
-    this.steps.splice(i, 1);
-    return true;
+    return null;
   }
 
   /** Keeps the step that redoes what was just undone. */

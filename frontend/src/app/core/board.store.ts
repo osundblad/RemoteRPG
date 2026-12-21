@@ -20,6 +20,8 @@ import { mergeRolls } from './rolls';
 import { setTabParticipant } from './tab-login';
 import { NoticeService } from '../ui/notices';
 import {
+  AddedReply,
+  AddedThing,
   BoardEvent,
   CharacterSheet,
   GmView,
@@ -58,6 +60,9 @@ const LIVE_ROLLS_KEPT = 20;
 /** Said when a change could not be sent: the connection is down. */
 const NOT_SENT = 'Not connected: that change was not saved. Make it again once the board is back.';
 
+/** How many commands to add things may wait for their answer (see {@link BoardStore.whenAdded}). */
+const MAX_WAITING_FOR_ADDED = 100;
+
 /**
  * The board of the campaign this tab is in, as the server last told it: the session, the maps and what is on them,
  * the people, rolls and sheets. It keeps the connection, loads the board, applies what the server sends, and holds
@@ -70,6 +75,8 @@ export class BoardStore {
   private readonly campaignApi = inject(CampaignApiService);
   private readonly sheetApi = inject(SheetApiService);
   private readonly socket = inject(BoardSocketService);
+  /** What waits for the answer to a command to add things, by its request id, oldest first. */
+  private readonly waitingForAdded = new Map<string, (things: AddedThing[]) => void>();
   private readonly rejoinKeys = inject(RejoinKeysService);
   private readonly notices = inject(NoticeService);
 
@@ -311,6 +318,7 @@ export class BoardStore {
       },
       onEvent: (event, source) => this.onEvent(event, source),
       onError: (error) => this.onServerError(error),
+      onAdded: (reply) => this.onAdded(reply),
       onRefused: (message) => void this.onRefused(info.sessionId, message),
       onRoleChanged: () => void this.onRoleChanged(info.sessionId),
     });
@@ -1076,16 +1084,42 @@ export class BoardStore {
    * Sends a command, or says it was not saved when the connection is down: the board may already show the change, and
    * the snapshot loaded on reconnecting puts it back as the server has it.
    */
-  send(path: string, body?: unknown): void {
-    if (!this.socket.send(path, body)) {
+  /** Sends a command; with a {@code requestId} (see {@link whenAdded}), one that adds things is answered. */
+  send(path: string, body?: unknown, requestId?: string): void {
+    if (!this.socket.send(path, body, requestId)) {
       this.showError(NOT_SENT);
     }
   }
 
-  sendToMap(path: string, body: unknown = {}, mapId = this.activeMap()?.id): void {
+  sendToMap(
+    path: string,
+    body: unknown = {},
+    mapId = this.activeMap()?.id,
+    requestId?: string,
+  ): void {
     if (mapId) {
-      this.send(`map/${mapId}/${path}`, body);
+      this.send(`map/${mapId}/${path}`, body, requestId);
     }
+  }
+
+  /**
+   * A request id to send with a command that adds PCs, NPCs or objects: {@code then} gets what it added, with the ids
+   * the server made, once the server says. A command refused is never answered; the oldest waiting are let go of
+   * past {@link MAX_WAITING_FOR_ADDED}.
+   */
+  whenAdded(then: (things: AddedThing[]) => void): string {
+    const requestId = crypto.randomUUID();
+    this.waitingForAdded.set(requestId, then);
+    if (this.waitingForAdded.size > MAX_WAITING_FOR_ADDED) {
+      this.waitingForAdded.delete(this.waitingForAdded.keys().next().value!);
+    }
+    return requestId;
+  }
+
+  private onAdded(reply: AddedReply): void {
+    const then = this.waitingForAdded.get(reply.requestId);
+    this.waitingForAdded.delete(reply.requestId);
+    then?.(reply.things);
   }
 
   requireMapId(): string {

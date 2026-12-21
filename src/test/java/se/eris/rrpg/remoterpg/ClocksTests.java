@@ -305,7 +305,7 @@ class ClocksTests {
 
             assertThat(filter.forPlayers(removed)).isNull();
             refused(() -> undo.restore(gm, sessionId, new RestoreCommand(undoId)), HttpStatus.NOT_FOUND,
-                    "Too late to undo that");
+                    "Too late to bring that back");
         }
     }
 

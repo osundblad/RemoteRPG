@@ -443,7 +443,7 @@ class FloorTests {
             floors.deleteTexture(gm, sessionId, texture);
 
             assertThatThrownBy(() -> undo.restore(gm, sessionId, new RestoreCommand(undoId)))
-                    .hasMessageContaining("Too late to undo that");
+                    .hasMessageContaining("Too late to bring that back");
         }
 
         @Test

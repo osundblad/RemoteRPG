@@ -58,12 +58,14 @@ describe('BoardObjects', () => {
   });
 
   it("imports a zip's objects in rows from the corner of the objects area", async () => {
-    const { objects, store } = setup();
+    const { objects, store, undo } = setup();
     const file = new File(['x'], 'Forest.objects.zip');
 
     await objects.importObjects(file);
 
-    expect(store.importObjects).toHaveBeenCalledWith(file, 15 * 70, 18 * 70, true);
+    expect(store.importObjects).toHaveBeenCalledWith(file, 15 * 70, 18 * 70, true, 'm1');
+    // Ctrl+Z takes them away again.
+    expect(undo.added).toHaveBeenCalledWith([{ of: 'object', id: 'o1', x: 1085, y: 1295 }], 'm1');
   });
 
   describe('several objects', () => {

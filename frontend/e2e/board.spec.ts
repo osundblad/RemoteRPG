@@ -1665,6 +1665,56 @@ test('Shift with the eraser key takes out only the stretch of a wall between cro
     .toEqual([leftArm.id]);
 });
 
+test('Ctrl+Z takes away the NPCs just added as one step, saying so, and the notice puts them back with their ids', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await createGame(page, 'Undo adds campaign');
+  await expectConnected(page);
+  // A wall drawn first, as the step before the add.
+  const box = await visibleBoard(page);
+  await show(page, 'Walls');
+  await page.getByRole('button', { name: 'Wall', exact: true }).click();
+  await page.waitForTimeout(500);
+  // On the left of the board, clear of the Getting started card.
+  await page.mouse.click(box.x + 60, box.y + box.height / 2);
+  await page.mouse.click(box.x + 300, box.y + box.height / 2);
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await boardOf(page)).walls.length).toBe(1);
+  const card = page.getByRole('region', { name: 'Getting started' });
+  await card.getByRole('button', { name: '+ NPC' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Orc [1-3]');
+  await page.getByRole('button', { name: 'Add to board' }).click();
+  const tokens = async () =>
+    (await boardOf(page)).tokens
+      .map((t: { id: string; label: string }) => `${t.label}:${t.id}`)
+      .sort();
+  await expect.poll(tokens).toHaveLength(3);
+  const added = await tokens();
+  await dismissGettingStarted(page);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+
+  // Ctrl+Z undoes the add, not the wall before it.
+  await page.waitForTimeout(500);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(tokens).toEqual([]);
+  expect((await boardOf(page)).walls).toHaveLength(1);
+  const notice = page.locator('app-notice-card').filter({ hasText: 'Orc 1\u20133 removed' });
+  await expect(notice).toBeVisible();
+
+  await notice.getByRole('button', { name: 'Redo' }).click();
+  await expect.poll(tokens).toEqual(added);
+  await expect(notice).toHaveCount(0);
+
+  // Taken away again, and put back with Ctrl+Shift+Z.
+  await page.waitForTimeout(500);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(tokens).toEqual([]);
+  await page.waitForTimeout(500);
+  await page.keyboard.press('ControlOrMeta+Shift+Z');
+  await expect.poll(tokens).toEqual(added);
+});
+
 test('Ctrl+Shift+Z redoes what Ctrl+Z undid: walls drawn, a door, an erase and a deletion, with their own ids', async ({
   page,
 }) => {
