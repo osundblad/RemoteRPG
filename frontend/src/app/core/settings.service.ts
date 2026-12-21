@@ -47,7 +47,11 @@ export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
   { id: 'gmView', label: 'Show GM view', audience: 'player' },
   { id: 'walls', label: 'Wall tools (the one used last)', audience: 'gm' },
   { id: 'floors', label: 'Floor tools (the one used last)', audience: 'gm' },
-  { id: 'endWall', label: 'End line, wall or floor / hold to erase', audience: 'all' },
+  {
+    id: 'endWall',
+    label: 'End line, wall or floor / hold to erase / waypoint while dragging a token',
+    audience: 'all',
+  },
   {
     id: 'rotateLeft',
     label: 'Turn object left 15° (selected walls too; Shift: a quarter turn)',

@@ -127,6 +127,17 @@ describe('PixiBoard', () => {
       expect(board.cancelTokenDrag()).toBe(true);
       expect(cancel).toHaveBeenCalledOnce();
     });
+
+    it('set and take back the waypoints of the drag under way', async () => {
+      const { board } = await makeBoard();
+      const add = vi.spyOn(tokensOf(board), 'addWaypoint').mockReturnValue(true);
+      const remove = vi.spyOn(tokensOf(board), 'removeWaypoint').mockReturnValue(false);
+
+      expect(board.addTokenWaypoint()).toBe(true);
+      expect(board.removeTokenWaypoint()).toBe(false);
+      expect(add).toHaveBeenCalledOnce();
+      expect(remove).toHaveBeenCalledOnce();
+    });
   });
 
   it('puts its canvas in the host, and fits a new map in the window', async () => {
@@ -1809,14 +1820,38 @@ describe('PixiBoard', () => {
       tokensOf(board).views.get('orc')!.container.emit('pointerdown', pointer(140, 210));
       app.stage.emit('globalpointermove', pointer(350, 210));
       expect(moves()).toEqual([
-        { from: { x: 140, y: 210 }, at: { x: 350, y: 210 }, lands: { x: 350, y: 210 }, size: 1 },
+        {
+          from: { x: 140, y: 210 },
+          via: [],
+          at: { x: 350, y: 210 },
+          lands: { x: 350, y: 210 },
+          size: 1,
+        },
       ]);
       app.stage.emit('pointerup', pointer(350, 210));
       expect(moves()).toEqual([]);
 
       board.render({ ...state, othersDrags: new Map([['orc', { x: 0, y: 0 }]]) });
       expect(moves()).toEqual([
-        { from: { x: 0, y: 0 }, at: { x: 140, y: 210 }, lands: { x: 140, y: 210 }, size: 1 },
+        {
+          from: { x: 0, y: 0 },
+          via: [],
+          at: { x: 140, y: 210 },
+          lands: { x: 140, y: 210 },
+          size: 1,
+        },
+      ]);
+      // A player's drag shows the waypoints it goes by.
+      const waypoints = [{ x: 70, y: 70 }];
+      board.render({ ...state, othersDrags: new Map([['orc', { x: 0, y: 0, waypoints }]]) });
+      expect(moves()).toEqual([
+        {
+          from: { x: 0, y: 0 },
+          via: waypoints,
+          at: { x: 140, y: 210 },
+          lands: { x: 140, y: 210 },
+          size: 1,
+        },
       ]);
       board.render({ ...state, othersDrags: new Map([['gone', { x: 0, y: 0 }]]) });
       expect(moves()).toEqual([]);

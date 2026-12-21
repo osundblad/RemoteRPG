@@ -304,6 +304,20 @@ describe('BoardToolbar', () => {
       }
     });
 
+    it('says in the Move tooltip how to set waypoints while dragging, with the end-line key as set', () => {
+      const settings = TestBed.inject(SettingsService);
+      const { fixture } = create(false, false);
+      const root = fixture.nativeElement as HTMLElement;
+      expect(moveButton(root).title).toContain(
+        'While dragging a token: Space sets a waypoint, Backspace takes it back, Esc cancels.',
+      );
+
+      settings.setShortcut('endWall', 'x');
+      fixture.detectChanges();
+      expect(moveButton(root).title).toContain('While dragging a token: X sets a waypoint');
+      settings.setShortcut('endWall', ' ');
+    });
+
     it('has move distances as a setting under the tools, Off at first, picked there and remembered', () => {
       for (const isGm of [true, false]) {
         // One settings service for both: as at first, for each.

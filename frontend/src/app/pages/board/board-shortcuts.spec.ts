@@ -114,6 +114,8 @@ describe('BoardShortcuts', () => {
       pointerOnBoard: vi.fn<() => { x: number; y: number } | null>(() => ({ x: 400, y: 300 })),
       viewCenter: vi.fn(() => ({ x: 100, y: 100 })),
       cancelTokenDrag: vi.fn(() => false),
+      addTokenWaypoint: vi.fn(() => false),
+      removeTokenWaypoint: vi.fn(() => false),
       clearMeasure: vi.fn(() => false),
       clearTemplate: vi.fn(() => false),
       measureStarts: vi.fn(() => 0),
@@ -533,6 +535,50 @@ describe('BoardShortcuts', () => {
 
     shortcuts.onKeydown(key('keydown', { key: 'Escape' }));
     expect(canvas.clearMeasure).toHaveBeenCalledTimes(1);
+  });
+
+  describe('while a token is dragged', () => {
+    it('sets a waypoint with the end-line key (Space), ending nothing else, and keeps its release from a button', () => {
+      const { shortcuts, canvas, tool } = setup();
+      tool.set('pen');
+      canvas.addTokenWaypoint.mockReturnValue(true);
+
+      const space = key('keydown', { key: ' ', code: 'Space' });
+      shortcuts.onKeydown(space);
+      const release = key('keyup', { key: ' ', code: 'Space' });
+      shortcuts.onKeyup(release);
+
+      expect(space.defaultPrevented).toBe(true);
+      expect(canvas.addTokenWaypoint).toHaveBeenCalledTimes(1);
+      expect(canvas.finishFloor).not.toHaveBeenCalled();
+      expect(canvas.endWallChain).not.toHaveBeenCalled();
+      expect(tool()).toBe('pen'); // no eraser held
+      expect(release.defaultPrevented).toBe(true);
+    });
+
+    it('takes the last waypoint back with Backspace, before a floor corner or what is selected', () => {
+      const { shortcuts, canvas } = setup();
+      canvas.removeTokenWaypoint.mockReturnValueOnce(true);
+      canvas.deleteFloorCorner.mockReturnValue(true);
+
+      const backspace = key('keydown', { key: 'Backspace' });
+      shortcuts.onKeydown(backspace);
+
+      expect(backspace.defaultPrevented).toBe(true);
+      expect(canvas.deleteFloorCorner).not.toHaveBeenCalled();
+      shortcuts.onKeydown(key('keydown', { key: 'Backspace' }));
+      expect(canvas.deleteFloorCorner).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the end-line key to the rest when no token is dragged', () => {
+      const { shortcuts, canvas } = setup();
+
+      shortcuts.onKeydown(key('keydown', { key: ' ', code: 'Space' }));
+
+      expect(canvas.addTokenWaypoint).toHaveBeenCalledTimes(1);
+      expect(canvas.finishFloor).toHaveBeenCalledTimes(1);
+      expect(canvas.endWallChain).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('takes the measure away with Escape before anything else', () => {

@@ -29,6 +29,7 @@ import {
   AreaTemplate,
   Ping,
   MapState,
+  OthersDrag,
   Participant,
   Roll,
   SafetyCard,
@@ -175,10 +176,11 @@ export class BoardStore {
   readonly incomingTemplate: Observable<{ mapId: string; template: AreaTemplate }> =
     this.templates.asObservable();
   /**
-   * The tokens others are dragging now, by id: where each stood when its drag started, so the distance it went shows
-   * to everybody who sees the drag. A drag goes from here with its drop, or after {@link OTHERS_DRAG_MS} without a step.
+   * The tokens others are dragging now, by id: where each stood when its drag started, and the waypoints a player's
+   * drag goes by, so the way it takes and the distance it went show to everybody who sees the drag. A drag goes from
+   * here with its drop, or after {@link OTHERS_DRAG_MS} without a step.
    */
-  readonly othersDrags = signal<ReadonlyMap<string, { x: number; y: number }>>(new Map());
+  readonly othersDrags = signal<ReadonlyMap<string, OthersDrag>>(new Map());
   private readonly othersDragTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   /**
@@ -845,7 +847,8 @@ export class BoardStore {
 
   /**
    * A token moved by someone else (this tab's own steps do not come here, see takesMove): the first step of a drag
-   * remembers where the token stood before it, the drop forgets it. See {@link othersDrags}.
+   * remembers where the token stood before it, each step the waypoints it goes by, the drop forgets it. See
+   * {@link othersDrags}.
    */
   private noteOthersDrag(event: BoardEvent, board: BoardState | null): void {
     if (event.type !== 'TOKEN_MOVED') {
@@ -861,12 +864,19 @@ export class BoardStore {
       id,
       setTimeout(() => this.forgetOthersDrag(id), OTHERS_DRAG_MS),
     );
-    if (this.othersDrags().has(id)) {
+    const waypoints = event.waypoints ?? [];
+    const known = this.othersDrags().get(id);
+    if (known) {
+      if (!sameWay(known.waypoints ?? [], waypoints)) {
+        this.othersDrags.update((drags) => new Map(drags).set(id, { ...known, waypoints }));
+      }
       return;
     }
     const token = board?.maps.find((m) => m.id === event.mapId)?.tokens.find((t) => t.id === id);
     if (token) {
-      this.othersDrags.update((drags) => new Map(drags).set(id, { x: token.x, y: token.y }));
+      this.othersDrags.update((drags) =>
+        new Map(drags).set(id, { x: token.x, y: token.y, waypoints }),
+      );
     }
   }
 
@@ -1182,4 +1192,12 @@ function saveViewAsPlayers(sessionId: string, on: boolean): void {
   } else {
     remove(VIEW_AS_PLAYERS_KEY, 'session');
   }
+}
+
+/** Whether two ways go by the same spots, in the same order. */
+function sameWay(
+  a: readonly { x: number; y: number }[],
+  b: readonly { x: number; y: number }[],
+): boolean {
+  return a.length === b.length && a.every((p, i) => p.x === b[i].x && p.y === b[i].y);
 }

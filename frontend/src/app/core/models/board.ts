@@ -450,6 +450,16 @@ export interface FogUpdate {
   hiddenFloorIds?: string[];
 }
 
+/**
+ * A token someone else is dragging, as the viewer sees it: where it stood when the drag started, and the waypoints the
+ * drag goes by (a player's; none for the GM's), in order.
+ */
+export interface OthersDrag {
+  x: number;
+  y: number;
+  waypoints?: readonly { x: number; y: number }[];
+}
+
 /** A map with everything on it. */
 export interface MapState extends MapInfo {
   tokens: Token[];

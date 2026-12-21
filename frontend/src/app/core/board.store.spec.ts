@@ -1231,20 +1231,50 @@ describe('BoardStore', () => {
 
       step(70, false);
       step(140, false);
-      expect(store.othersDrags()).toEqual(new Map([['t1', { x: 0, y: 0 }]]));
+      expect(store.othersDrags()).toEqual(new Map([['t1', { x: 0, y: 0, waypoints: [] }]]));
 
       step(210, true);
       expect(store.othersDrags().size).toBe(0);
 
       // A drag whose drop never comes goes after a while without a step.
       step(280, false);
-      expect(store.othersDrags().get('t1')).toEqual({ x: 210, y: 0 });
+      expect(store.othersDrags().get('t1')).toEqual({ x: 210, y: 0, waypoints: [] });
       vi.advanceTimersByTime(OTHERS_DRAG_MS - 1);
       step(350, false);
       vi.advanceTimersByTime(OTHERS_DRAG_MS - 1);
-      expect(store.othersDrags().get('t1')).toEqual({ x: 210, y: 0 });
+      expect(store.othersDrags().get('t1')).toEqual({ x: 210, y: 0, waypoints: [] });
       vi.advanceTimersByTime(1);
       expect(store.othersDrags().size).toBe(0);
+    });
+
+    it('keeps the waypoints of the drag others make as each step says them', async () => {
+      const { store, connected, event } = setup(withPieces);
+      await connected();
+      const step = (x: number, waypoints?: { x: number; y: number }[] | null) =>
+        event({
+          type: 'TOKEN_MOVED',
+          mapId: 'm1',
+          token: { id: 't1', x, y: 0 } as Token,
+          settled: false,
+          waypoints,
+        });
+
+      step(70, [{ x: 70, y: 70 }]);
+      expect(store.othersDrags().get('t1')).toEqual({ x: 0, y: 0, waypoints: [{ x: 70, y: 70 }] });
+      const kept = store.othersDrags();
+      step(140, [{ x: 70, y: 70 }]);
+      expect(store.othersDrags()).toBe(kept); // the same way: nothing to draw anew
+
+      step(210, [
+        { x: 70, y: 70 },
+        { x: 140, y: 70 },
+      ]);
+      expect(store.othersDrags().get('t1')?.waypoints).toEqual([
+        { x: 70, y: 70 },
+        { x: 140, y: 70 },
+      ]);
+      step(280, null);
+      expect(store.othersDrags().get('t1')).toEqual({ x: 0, y: 0, waypoints: [] });
     });
 
     it("does not take its own drag for another's, nor a token it does not know", async () => {

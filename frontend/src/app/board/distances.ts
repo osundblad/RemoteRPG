@@ -351,3 +351,45 @@ export function movedSquares(
   const [a, b] = placeEnds({ ...from, free: false }, { ...to, free: false }, square, shape);
   return measureSquares(a, b, diagonals, square, 0, shape);
 }
+
+/**
+ * How far a token of {@code size} went along a way of legs, from {@code points[0]} by each point in turn: the total
+ * after each leg, as {@link movedSquares} counts each, but with "alternate" diagonals counted across the whole way, so
+ * a diagonal leg after one with a single diagonal step starts on a long step (1, 2, 1... goes on). Empty for fewer than
+ * two points.
+ */
+export function pathSquares(
+  points: readonly BoardPoint[],
+  diagonals: Diagonals,
+  square: number,
+  shape: GridShape = 'SQUARES',
+  size = 1,
+): number[] {
+  const totals: number[] = [];
+  if (diagonals !== 'ALTERNATE' || isHexes(shape)) {
+    let total = 0;
+    for (let i = 1; i < points.length; i++) {
+      total += movedSquares(points[i - 1], points[i], diagonals, square, shape, size);
+      totals.push(total);
+    }
+    return totals;
+  }
+  let straight = 0;
+  let diagonal = 0;
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = placeEnds(
+      { ...points[i - 1], free: false },
+      { ...points[i], free: false },
+      square,
+      shape,
+    );
+    const across = Math.abs(b.x - a.x) / square;
+    const down = Math.abs(b.y - a.y) / square;
+    // Rounded as a single leg is (see flatSquares), so a whole diagonal but for the pixels counts as one.
+    const steps = Math.round(Math.min(across, down) * 100) / 100;
+    straight += Math.max(across, down) - steps;
+    diagonal += steps;
+    totals.push(straight + diagonal + Math.floor(diagonal / 2));
+  }
+  return totals;
+}

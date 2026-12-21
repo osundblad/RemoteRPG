@@ -1,9 +1,11 @@
 package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import se.eris.rrpg.remoterpg.domain.BoardPoint;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
@@ -14,6 +16,7 @@ import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MapTokenSnapCommand;
 import se.eris.rrpg.remoterpg.dto.MapWallsStopCommand;
+import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -25,6 +28,9 @@ import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.WallCommands;
 
+import tools.jackson.databind.json.JsonMapper;
+
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,6 +58,8 @@ class WallsStopTokensTests {
     MapService maps;
     @Autowired
     FogService fog;
+    @Autowired
+    JsonMapper jsonMapper;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -163,5 +171,93 @@ class WallsStopTokensTests {
         refused(() -> maps.setWallsStopTokens(gm, sessionId, mapId, null), HttpStatus.BAD_REQUEST,
                 "Whether walls stop tokens is required");
         assertThat(mapOf(gm).wallsStopTokens()).isTrue();
+    }
+
+    @Nested
+    class Waypoints {
+
+        /** A wall from the top of the board down to y = 280, the bottom of the fourth row. */
+        private void shortWall() {
+            wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(210, 0, 210, 280, WallKind.WALL));
+        }
+
+        private BoardEvent move(ParticipantPrincipal who, double x, double y, boolean done, BoardPoint... waypoints) {
+            return tokenCommands.moveToken(who, sessionId, mapId,
+                    new MoveTokenCommand(pc, x, y, null, done, List.of(waypoints)));
+        }
+
+        @Test
+        void aPlayersTokenGoesRoundAWallByWaypoints_whereStraightOnItStops() {
+            shortWall();
+
+            assertThat(move(player, 385, 105, true, new BoardPoint(105, 385), new BoardPoint(385, 385)).token())
+                    .extracting(TokenDto::x, TokenDto::y).containsExactly(385.0, 105.0);
+            assertThat(dropped(player, 105, 105)).extracting(TokenDto::x).isEqualTo(245.0);
+        }
+
+        @Test
+        void aWaypointPastAWallStopsTheTokenAtTheWall_onTheLegThatMeetsIt() {
+            wallAt210(WallKind.WALL);
+
+            assertThat(move(player, 385, 385, true, new BoardPoint(385, 105)).token())
+                    .extracting(TokenDto::x, TokenDto::y).containsExactly(175.0, 105.0);
+        }
+
+        @Test
+        void eachWaypointLandsAsTheTokenWould() {
+            shortWall();
+
+            // Straight from (105, 280) to (385, 280) would touch the wall's end; landed in the middle of their squares,
+            // the waypoints are at y = 315, and that leg passes under it.
+            assertThat(move(player, 385, 105, true, new BoardPoint(105, 280), new BoardPoint(385, 280)).token())
+                    .extracting(TokenDto::x).isEqualTo(385.0);
+        }
+
+        @Test
+        void theGmsWaypointsChangeNothingWhereTheTokenLands() {
+            wallAt210(WallKind.WALL);
+
+            assertThat(move(gm, 385, 385, true, new BoardPoint(385, 105)).token())
+                    .extracting(TokenDto::x, TokenDto::y).containsExactly(385.0, 385.0);
+        }
+
+        @Test
+        void aStepOfAPlayersDragSaysItsWaypoints_theGmsKeepsThemToItself() {
+            BoardEvent players = move(player, 300, 300, false, new BoardPoint(105, 300));
+            BoardEvent gms = move(gm, 310, 300, false, new BoardPoint(105, 300));
+            BoardEvent drop = move(player, 385, 385, true, new BoardPoint(105, 385));
+
+            assertThat(players.waypoints()).containsExactly(new BoardPoint(105, 300));
+            assertThat(gms.waypoints()).isNull();
+            assertThat(drop.waypoints()).isNull();
+            assertThat(move(player, 300, 300, false).waypoints()).isNull();
+        }
+
+        @Test
+        void aMoveAsTheBrowserSendsItReadsItsWaypoints_andOneWithoutThemGoesStraight() {
+            String json = "{\"tokenId\":\"" + pc + "\",\"x\":385,\"y\":105,\"rotation\":0,\"done\":true,"
+                    + "\"waypoints\":[{\"x\":105,\"y\":385},{\"x\":385,\"y\":385}]}";
+
+            MoveTokenCommand read = json(json);
+
+            assertThat(read.waypoints()).containsExactly(new BoardPoint(105, 385), new BoardPoint(385, 385));
+            assertThat(json("{\"tokenId\":\"" + pc + "\",\"x\":1,\"y\":2,\"done\":false}").waypoints()).isNull();
+        }
+
+        private MoveTokenCommand json(String text) {
+            return jsonMapper.readValue(text, MoveTokenCommand.class);
+        }
+
+        @Test
+        void tooManyWaypoints_orOneOutOfRange_isRefused() {
+            BoardPoint[] many = new BoardPoint[33];
+            java.util.Arrays.fill(many, new BoardPoint(105, 105));
+            refused(() -> move(player, 105, 105, true, many), HttpStatus.BAD_REQUEST, "at most 32 waypoints");
+            refused(() -> move(player, 105, 105, true, new BoardPoint(105, 1e9)), HttpStatus.BAD_REQUEST,
+                    "Coordinate out of range");
+            refused(() -> tokenCommands.moveToken(player, sessionId, mapId,
+                            new MoveTokenCommand(pc, 105, 105, null, true, java.util.Arrays.asList((BoardPoint) null))),
+                    HttpStatus.BAD_REQUEST, "Waypoint is required");
+        }
     }
 }

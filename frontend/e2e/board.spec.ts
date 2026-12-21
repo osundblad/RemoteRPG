@@ -2248,7 +2248,7 @@ test('the GM imports a DD2VTT file with the + after the map tabs, as a new hidde
   ]);
 });
 
-test("walls stop the tokens players drag across them, not the GM's; Escape puts a dragged token back", async ({
+test("walls stop the tokens players drag across them, not the GM's; Escape puts a dragged token back; waypoints go round", async ({
   browser,
 }) => {
   const gmContext = await browser.newContext();
@@ -2306,11 +2306,36 @@ test("walls stop the tokens players drag across them, not the GM's; Escape puts 
   await player.waitForTimeout(300);
   expect(await alice()).toMatchObject({ x: stopped.x, y: stopped.y });
 
-  // The GM, the Move tool back in hand, drags her through.
+  // Space sets waypoints while dragging: below the wall's end, then past the wall, then up to her row again. The
+  // server checks each leg, and none meets the wall. Backspace takes back one set by mistake.
+  const below = Math.max(wall.y1, wall.y2) + 70;
+  const beyond = wall.x1 + 105;
+  const way = [
+    nearHer(stopped.x, below),
+    nearHer(stopped.x + 35, below + 70),
+    nearHer(beyond, below),
+    nearHer(beyond, stopped.y),
+  ];
+  await player.mouse.move(from.x, from.y);
+  await player.mouse.down();
+  await player.mouse.move(way[0].x, way[0].y, { steps: 8 });
+  await player.keyboard.press('Space');
+  await player.mouse.move(way[1].x, way[1].y, { steps: 4 });
+  await player.keyboard.press('Space');
+  await player.keyboard.press('Backspace');
+  await player.mouse.move(way[2].x, way[2].y, { steps: 8 });
+  await player.keyboard.press('Space');
+  await player.mouse.move(way[3].x, way[3].y, { steps: 8 });
+  await player.mouse.up();
+  await expect.poll(async () => (await alice()).x).toBeGreaterThan(wall.x1);
+  const round = await alice();
+  expect(Math.abs(round.y - stopped.y)).toBeLessThan(10);
+
+  // The GM, the Move tool back in hand, drags her back through it.
   const nearGmAgain = await viewAround(gm, 'Alice');
   await gm.getByRole('button', { name: 'Move', exact: true }).click();
-  await drag(gm, nearGmAgain(stopped.x, stopped.y), nearGmAgain(wall.x1 + 105, stopped.y));
-  await expect.poll(async () => (await alice()).x).toBeGreaterThan(wall.x1);
+  await drag(gm, nearGmAgain(round.x, round.y), nearGmAgain(wall.x1 - 105, round.y));
+  await expect.poll(async () => (await alice()).x).toBeLessThan(wall.x1);
 
   await gmContext.close();
   await playerContext.close();

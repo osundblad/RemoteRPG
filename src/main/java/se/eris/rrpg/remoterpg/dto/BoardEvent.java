@@ -3,6 +3,8 @@ package se.eris.rrpg.remoterpg.dto;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Builder;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+import se.eris.rrpg.remoterpg.domain.BoardPoint;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.Resource;
 import se.eris.rrpg.remoterpg.domain.Rest;
@@ -40,7 +42,7 @@ import java.util.UUID;
  * hidden from them or deleted that they knew ({@code playersKnew}).
  * {@code signals} are who said they are away and whose hands are up, and {@code safetyCard} a safety card played or
  * got, which never says who played it. {@code lightsOut} are the lights tokens carried that burnt out as the in-game
- * time moved on, on any of the campaign's maps.
+ * time moved on, on any of the campaign's maps. {@code waypoints} are those of a player's drag of a token under way.
  */
 @Builder
 public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenId, boolean settled, StrokeDto stroke,
@@ -60,7 +62,7 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                          SheetLayoutNode sheetPanelLayout, HandoutDto handout, UUID handoutId,
                          List<Resource> resources, List<Rest> rests, TableSignalsDto signals,
                          SafetyCardDto safetyCard, ClockDto clock, UUID clockId, List<LightOutDto> lightsOut,
-                         @JsonIgnore boolean playersKnew, @JsonIgnore List<Private> privately) {
+                         List<BoardPoint> waypoints, @JsonIgnore boolean playersKnew, @JsonIgnore List<Private> privately) {
 
     /**
      * What one player gets of an event privately, on their own queue ({@code /user/queue/handout}), besides what goes
@@ -79,7 +81,17 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
     }
 
     public static @NonNull BoardEvent tokenMoved(UUID mapId, TokenDto token, boolean settled) {
-        return of(EventType.TOKEN_MOVED, mapId).settled(settled).token(token).build();
+        return tokenMoved(mapId, token, settled, null);
+    }
+
+    /**
+     * The token moved; a step of a player's drag under way says the waypoints it goes by too (null or empty: none), so
+     * the others see the way it takes.
+     */
+    public static @NonNull BoardEvent tokenMoved(UUID mapId, TokenDto token, boolean settled,
+                                                 @Nullable List<BoardPoint> waypoints) {
+        return of(EventType.TOKEN_MOVED, mapId).settled(settled).token(token)
+                .waypoints(waypoints == null || waypoints.isEmpty() ? null : waypoints).build();
     }
 
     /** The token changed; the players lose it if they can no longer see it. */

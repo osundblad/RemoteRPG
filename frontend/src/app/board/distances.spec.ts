@@ -9,6 +9,7 @@ import {
   lengthText,
   measureSquares,
   movedSquares,
+  pathSquares,
   placeEnds,
   RulerEnd,
   rulerEnd,
@@ -356,6 +357,44 @@ describe('distances', () => {
         movedSquares({ x: a.x + 8, y: a.y }, { x: b.x, y: b.y - 9 }, 'ALTERNATE', 70, 'HEX_POINTY'),
       ).toBe(3);
       expect(movedSquares(a, { x: a.x + 20, y: a.y }, 'ALTERNATE', 70, 'HEX_POINTY')).toBe(0);
+    });
+  });
+
+  describe('pathSquares', () => {
+    const at = (col: number, row: number) => ({ x: col * 70 + 35, y: row * 70 + 35 });
+
+    it('gives the total after each leg', () => {
+      expect(pathSquares([at(0, 0), at(3, 0), at(3, 3)], 'EACH_COUNTS_ONE', 70)).toEqual([3, 6]);
+      expect(pathSquares([at(0, 0), at(1, 1), at(2, 2)], 'EACH_COUNTS_ONE', 70)).toEqual([1, 2]);
+      const [first, second] = pathSquares([at(0, 0), at(1, 1), at(2, 2)], 'TRUE_DISTANCE', 70);
+      expect(first).toBeCloseTo(Math.SQRT2);
+      expect(second).toBeCloseTo(2 * Math.SQRT2);
+    });
+
+    it('goes on counting alternate diagonals from one leg to the next', () => {
+      // One diagonal step a leg: 1, then 2, as two steps of a single leg would count.
+      expect(pathSquares([at(0, 0), at(1, 1), at(2, 2)], 'ALTERNATE', 70)).toEqual([1, 3]);
+      expect(pathSquares([at(0, 0), at(1, 1), at(3, 1), at(4, 2)], 'ALTERNATE', 70)).toEqual([
+        1, 3, 5,
+      ]);
+      expect(pathSquares([at(0, 0), at(3, 0), at(3, 3)], 'ALTERNATE', 70)).toEqual([3, 6]);
+    });
+
+    it('counts hexes leg by leg on hexes', () => {
+      const shape = 'HEX_POINTY';
+      const a = hexCentre(shape, hexAt(shape, 300, 300));
+      const b = hexCentre(shape, hexAt(shape, 500, 300));
+      const c = hexCentre(shape, hexAt(shape, 500, 500));
+      const legs = [
+        movedSquares(a, b, 'ALTERNATE', 70, shape),
+        movedSquares(b, c, 'ALTERNATE', 70, shape),
+      ];
+      expect(pathSquares([a, b, c], 'ALTERNATE', 70, shape)).toEqual([legs[0], legs[0] + legs[1]]);
+    });
+
+    it('has no legs for fewer than two points', () => {
+      expect(pathSquares([], 'ALTERNATE', 70)).toEqual([]);
+      expect(pathSquares([at(0, 0)], 'ALTERNATE', 70)).toEqual([]);
     });
   });
 });

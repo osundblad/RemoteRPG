@@ -5,7 +5,7 @@ import { Token, Wall } from '../../core/models';
 import { hexAt, hexCentre, nearestHexCorner } from '../../core/hexes';
 import { FogMask } from '../fog-mask';
 import type { Viewer } from './board-context';
-import { TokenEvents, TokenLayer } from './token-layer';
+import { MAX_WAYPOINTS, TokenEvents, TokenLayer } from './token-layer';
 import { hideExpectedErrors, JSDOM_PICTURE_ERRORS } from '../../../testing/expected-errors';
 
 /** A token layer on a board where the screen shows the board at its natural size from its top left corner. */
@@ -169,7 +169,13 @@ describe('TokenLayer', () => {
       expect(tokens.landing.getLocalBounds().width).toBeGreaterThan(2 * 70 - 3);
       // Its drag's distance knows its size, to outline where it started.
       expect(tokens.moves(new Map(), 'OWN')).toEqual([
-        { from: { x: 140, y: 140 }, at: { x: 200, y: 230 }, lands: { x: 210, y: 210 }, size: 2 },
+        {
+          from: { x: 140, y: 140 },
+          via: [],
+          at: { x: 200, y: 230 },
+          lands: { x: 210, y: 210 },
+          size: 2,
+        },
       ]);
       tokens.endDrag();
       expect(callbacks.moveToken).toHaveBeenLastCalledWith('ogre', 210, 210, 0, true, 'm1');
@@ -276,6 +282,112 @@ describe('TokenLayer', () => {
       expect(callbacks.moveToken).toHaveBeenLastCalledWith('hero', 105, 105, 0, true, 'm1');
       tokens.endDrag(); // the release that follows does nothing more
       expect(callbacks.moveToken).toHaveBeenCalledTimes(2);
+    });
+
+    describe('waypoints', () => {
+      /** A wall from the top of the board down to y = 280, the bottom of the fourth row. */
+      const short: Wall = { ...wall, y2: 280 };
+      const drag = (tokens: TokenLayer) =>
+        tokens.startDrag('hero', tokens.views.get('hero')!.container, press(105, 105));
+      const via = (tokens: TokenLayer) => tokens.moves(new Map(), 'OWN')[0].via;
+
+      it('take the token round the end of a wall, each leg from the waypoint before, all sent with the drop', () => {
+        const { tokens, callbacks } = walled({ wallsStop: true }, [short]);
+        drag(tokens);
+        tokens.dragTo(new Point(385, 105), false);
+        expect(tokens.blocked()?.stop).toEqual({ x: 175, y: 105 }); // straight on, the wall stops it
+
+        tokens.dragTo(new Point(100, 390), false);
+        expect(tokens.addWaypoint()).toBe(true);
+        tokens.dragTo(new Point(390, 390), false);
+        expect(tokens.addWaypoint()).toBe(true);
+        tokens.dragTo(new Point(385, 105), false);
+
+        expect(tokens.blocked()).toBeNull();
+        expect(via(tokens)).toEqual([
+          { x: 105, y: 385 },
+          { x: 385, y: 385 },
+        ]);
+        tokens.endDrag();
+        expect(callbacks.moveToken).toHaveBeenLastCalledWith('hero', 385, 105, 0, true, 'm1', [
+          { x: 105, y: 385 },
+          { x: 385, y: 385 },
+        ]);
+      });
+
+      it('go with the steps sent while the drag is under way', () => {
+        vi.spyOn(performance, 'now').mockReturnValue(1000);
+        const { tokens, callbacks } = walled({ wallsStop: true });
+        drag(tokens);
+        tokens.dragTo(new Point(105, 300), false);
+        vi.spyOn(performance, 'now').mockReturnValue(2000);
+
+        tokens.addWaypoint();
+
+        expect(callbacks.moveToken).toHaveBeenLastCalledWith('hero', 105, 300, 0, false, 'm1', [
+          { x: 105, y: 315 },
+        ]);
+      });
+
+      it('set where a wall stops the token, the spot it would land on', () => {
+        const { tokens } = walled({ wallsStop: true });
+        drag(tokens);
+        tokens.dragTo(new Point(385, 105), false);
+
+        tokens.addWaypoint();
+
+        expect(via(tokens)).toEqual([{ x: 175, y: 105 }]);
+      });
+
+      it('are taken back one by one, the leg under way starting from the one before again', () => {
+        const { tokens, callbacks } = walled({ wallsStop: true }, [short]);
+        expect(tokens.removeWaypoint()).toBe(false); // no drag
+        drag(tokens);
+        expect(tokens.removeWaypoint()).toBe(false); // none to take back
+        tokens.dragTo(new Point(100, 390), false);
+        tokens.addWaypoint();
+        tokens.dragTo(new Point(390, 390), false);
+        tokens.addWaypoint();
+        // From (105, 385) the way to (385, 315) passes under the wall's end; from where the token started it does not.
+        tokens.dragTo(new Point(385, 315), false);
+
+        expect(tokens.removeWaypoint()).toBe(true);
+        expect(via(tokens)).toEqual([{ x: 105, y: 385 }]);
+        expect(tokens.blocked()).toBeNull();
+        expect(tokens.removeWaypoint()).toBe(true);
+        expect(via(tokens)).toEqual([]);
+        const stop = tokens.blocked()!.stop;
+        expect(stop.x).toBeLessThan(210);
+        tokens.endDrag();
+        expect(callbacks.moveToken).toHaveBeenLastCalledWith('hero', stop.x, stop.y, 0, true, 'm1');
+      });
+
+      it('add nothing where the way already is, or past the most a drag goes by, and none without a drag', () => {
+        const { tokens } = walled({ wallsStop: false });
+        expect(tokens.addWaypoint()).toBe(false);
+        drag(tokens);
+        expect(tokens.addWaypoint()).toBe(true); // where it started
+        expect(via(tokens)).toEqual([]);
+
+        for (let i = 1; i <= MAX_WAYPOINTS + 1; i++) {
+          tokens.dragTo(new Point(105 + 70 * (i % 2), 105 + 70 * i), false);
+          tokens.addWaypoint();
+          tokens.addWaypoint(); // the same spot again
+        }
+
+        expect(via(tokens)).toHaveLength(MAX_WAYPOINTS);
+      });
+
+      it('are dropped with the drag on Esc, the token sent back straight', () => {
+        const { tokens, callbacks } = walled({ wallsStop: true });
+        drag(tokens);
+        tokens.dragTo(new Point(105, 300), false);
+        tokens.addWaypoint();
+
+        tokens.cancelDragBack();
+
+        expect(callbacks.moveToken).toHaveBeenLastCalledWith('hero', 105, 105, 0, true, 'm1');
+      });
     });
 
     it('sends nothing on Esc when the others were shown none of the way', () => {

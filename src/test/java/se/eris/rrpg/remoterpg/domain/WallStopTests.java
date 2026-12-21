@@ -149,4 +149,43 @@ class WallStopTests {
             assertThat(WallStop.stopping(List.of(open, closed))).containsExactly(closed.segment());
         }
     }
+
+    @Nested
+    class AlongWaypoints {
+
+        /** A wall from the top of the board down to y = 280, the bottom of the fourth row. */
+        private static final List<Segment> SHORT_WALL = List.of(new Segment(210, 0, 210, 280));
+
+        private static BoardPoint along(double fromX, double fromY, List<Segment> walls, double... path) {
+            List<BoardPoint> points = new java.util.ArrayList<>();
+            for (int i = 0; i < path.length; i += 2) {
+                points.add(new BoardPoint(path[i], path[i + 1]));
+            }
+            return WallStop.stopAlong(GridShape.SQUARES, TokenSnap.GRID, 1, new BoardPoint(fromX, fromY), points,
+                    walls);
+        }
+
+        @Test
+        void aWayRoundTheEndOfAWallGetsPastIt_whereStraightOnStops() {
+            assertThat(along(105, 105, SHORT_WALL, 105, 385, 385, 385, 385, 105)).isEqualTo(new BoardPoint(385, 105));
+            assertThat(along(105, 105, SHORT_WALL, 385, 105)).isEqualTo(new BoardPoint(175, 105));
+        }
+
+        @Test
+        void theFirstLegAWallStopsEndsTheWay() {
+            assertThat(along(105, 105, WALL, 105, 385, 385, 385, 385, 105)).isEqualTo(new BoardPoint(175, 385));
+        }
+
+        @Test
+        void eachLegStartsWhereTheOneBeforeEnded() {
+            // From (385, 105), past the wall, the last leg goes on to the right without meeting it.
+            assertThat(along(105, 105, SHORT_WALL, 105, 385, 385, 385, 385, 105, 595, 105))
+                    .isEqualTo(new BoardPoint(595, 105));
+        }
+
+        @Test
+        void noWayLeavesTheTokenWhereItIs() {
+            assertThat(along(105, 105, WALL)).isEqualTo(new BoardPoint(105, 105));
+        }
+    }
 }

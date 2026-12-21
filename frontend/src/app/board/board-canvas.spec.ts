@@ -2,7 +2,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MapState, SessionInfo, SessionSettings } from '../core/models';
-import { BoardCanvas, TokenHover } from './board-canvas';
+import { BoardCanvas, TokenHover, TokenMove } from './board-canvas';
 import { PixiBoard, RenderState, TOKEN_IMAGE_SIZE } from './pixi-board';
 
 /** The board drawn by a stand-in for Pixi (which needs WebGL): what the canvas asks it to draw, or to clear. */
@@ -34,6 +34,8 @@ function fakePixi() {
     getView: vi.fn(() => ({ centerX: 0, centerY: 0, scale: 1 })),
     showMeasure: vi.fn(),
     cancelTokenDrag: vi.fn(() => true),
+    addTokenWaypoint: vi.fn(() => true),
+    removeTokenWaypoint: vi.fn(() => false),
     clearMeasure: vi.fn(() => true),
     measureStarts: vi.fn(() => 3),
     keepMeasureOnToolChange: vi.fn(),
@@ -321,6 +323,33 @@ describe('BoardCanvas', () => {
     await fixture.whenStable();
 
     expect(last()).toBe(true);
+  });
+
+  it("sends a token's moves on with the waypoints of its drag, and hands the board the waypoint keys", async () => {
+    const { fixture, pixi } = await render();
+    const moves: TokenMove[] = [];
+    fixture.componentInstance.tokenMoved.subscribe((m) => moves.push(m));
+    const callbacks = vi.mocked(PixiBoard.create).mock.calls[0][1];
+
+    callbacks.moveToken('orc', 210, 70, 0, true, 'm1', [{ x: 70, y: 140 }]);
+    callbacks.moveToken('orc', 280, 70, 0, false, 'm1');
+
+    expect(moves).toEqual([
+      {
+        tokenId: 'orc',
+        x: 210,
+        y: 70,
+        rotation: 0,
+        done: true,
+        mapId: 'm1',
+        waypoints: [{ x: 70, y: 140 }],
+      },
+      { tokenId: 'orc', x: 280, y: 70, rotation: 0, done: false, mapId: 'm1' },
+    ]);
+    expect(fixture.componentInstance.addTokenWaypoint()).toBe(true);
+    expect(fixture.componentInstance.removeTokenWaypoint()).toBe(false);
+    expect(pixi.addTokenWaypoint).toHaveBeenCalledOnce();
+    expect(pixi.removeTokenWaypoint).toHaveBeenCalledOnce();
   });
 
   it('tells which PC/NPC the pointer is on, and which of its badges, as squares in the viewport', async () => {

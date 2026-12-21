@@ -587,6 +587,19 @@ export class PixiBoard {
     return this.tokens.cancelDragBack();
   }
 
+  /**
+   * The waypoint key: where the viewer's dragged token would land now becomes a spot its way goes by. Whether a token
+   * is dragged.
+   */
+  addTokenWaypoint(): boolean {
+    return this.tokens.addWaypoint();
+  }
+
+  /** Backspace: the last waypoint of the viewer's token drag is taken back. Whether there was one. */
+  removeTokenWaypoint(): boolean {
+    return this.tokens.removeWaypoint();
+  }
+
   /** Takes the viewer's measure away, under way or let go of (Escape). Whether there was one. */
   clearMeasure(): boolean {
     return this.pointer.clearMeasure();

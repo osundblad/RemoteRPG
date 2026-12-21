@@ -7,6 +7,7 @@ import {
   GridShape,
   MapObject,
   Note,
+  OthersDrag,
   PlacedTemplate,
   PlacementArea,
   SquareScale,
@@ -46,7 +47,10 @@ export interface ObjectPlacement {
  * {@link BoardContext.mapId} has it: the map shown, or null while none is.
  */
 export interface BoardCallbacks {
-  /** A token dragged or turned; rotation in degrees, clockwise. */
+  /**
+   * A token dragged or turned; rotation in degrees, clockwise. {@code waypoints} are the spots a drag goes by on its
+   * way there, in order (missing or empty: straight there).
+   */
   moveToken(
     id: string,
     x: number,
@@ -54,6 +58,7 @@ export interface BoardCallbacks {
     rotation: number,
     done: boolean,
     mapId: string | null,
+    waypoints?: readonly { x: number; y: number }[],
   ): void;
 
   addStroke(points: number[]): void;
@@ -318,8 +323,11 @@ export interface RenderState {
   measureColor: string;
   /** Whether the viewer's measures are a game master's (by the real role): the players see them once shown. */
   measuresPrivate: boolean;
-  /** The tokens others are dragging, by id: where each drag started, for the distance it went to show. */
-  othersDrags: ReadonlyMap<string, { x: number; y: number }>;
+  /**
+   * The tokens others are dragging, by id: where each drag started and the waypoints it goes by, for the way it took
+   * and the distance it went to show.
+   */
+  othersDrags: ReadonlyMap<string, OthersDrag>;
   /** Whether the map tracks turns, so tokens that have acted are dimmed and ticked. */
   turnsEnabled: boolean;
   /** Whether the map shows the PCs' and NPCs' states, as badges on the tokens. */

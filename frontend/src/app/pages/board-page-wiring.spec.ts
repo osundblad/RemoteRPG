@@ -135,6 +135,8 @@ class FakeCanvas {
   readonly showPing = vi.fn();
   readonly showMeasure = vi.fn();
   readonly cancelTokenDrag = vi.fn(() => false);
+  readonly addTokenWaypoint = vi.fn(() => false);
+  readonly removeTokenWaypoint = vi.fn(() => false);
   readonly clearMeasure = vi.fn(() => false);
   readonly measureStarts = vi.fn(() => 0);
   readonly keepMeasureOnToolChange = vi.fn();

@@ -352,6 +352,32 @@ describe('MeasureLayer', () => {
       ]);
     });
 
+    it('by waypoints, draws its way by them, each leg its length, and the whole way above it', () => {
+      const { measures, setContext } = layer({
+        diagonals: 'ALTERNATE',
+        moves: [
+          {
+            from: { x: 35, y: 35 },
+            via: [{ x: 105, y: 105 }],
+            at: { x: 175, y: 175 },
+            lands: { x: 175, y: 175 },
+          },
+        ],
+      });
+
+      measures.draw();
+
+      // A diagonal step each leg: the second counts two, as alternate diagonals go on across the legs.
+      expect(plates(measures)).toEqual([['15 ft', '3 squares', '10 ft this leg'], ['5 ft']]);
+
+      setContext({
+        ...CONTEXT,
+        moves: [{ from: { x: 35, y: 35 }, at: { x: 175, y: 35 }, lands: { x: 175, y: 35 } }],
+      });
+      measures.draw();
+      expect(plates(measures)).toEqual([['10 ft', '2 squares']]);
+    });
+
     it('says nothing while it is still in the square it started in, and nothing once no drag is left', () => {
       const { measures, setContext } = layer({
         moves: [{ from: { x: 35, y: 35 }, at: { x: 60, y: 50 }, lands: { x: 60, y: 50 } }],

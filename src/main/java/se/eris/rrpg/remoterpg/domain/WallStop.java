@@ -65,6 +65,24 @@ public final class WallStop {
     }
 
     /**
+     * Where a token of {@code size} going from {@code from} by each spot of {@code path} in turn (where it lands,
+     * already snapped, the waypoints first and where it was let go last) stops: each leg goes straight, as
+     * {@link #stop} has it, and the first leg a wall stops ends the way there. The last spot when no wall is in the way;
+     * {@code from} when the path is empty.
+     */
+    public static @NonNull BoardPoint stopAlong(GridShape shape, TokenSnap snap, double size, BoardPoint from,
+                                                List<BoardPoint> path, List<Segment> walls) {
+        BoardPoint at = from;
+        for (BoardPoint next : path) {
+            if (firstHit(at, next, walls) >= 0) {
+                return stop(shape, snap, size, at, next, walls);
+            }
+            at = next;
+        }
+        return at;
+    }
+
+    /**
      * How far along the way from {@code from} to {@code to} (0 to 1) it first meets one of {@code walls}, touching
      * counted (a wall's end, or a wall through {@code to}) but not a wall through {@code from}; -1 when it meets none. A
      * way along a wall's line meets it nowhere.
