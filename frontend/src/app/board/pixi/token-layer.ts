@@ -9,7 +9,7 @@ import {
   Texture,
 } from 'pixi.js';
 import { lightLow } from '../../core/game-time';
-import { Token } from '../../core/models';
+import { OthersDrag, Token } from '../../core/models';
 import type { MoveDistances } from '../../core/settings.service';
 import { hexCorners, hexFootprint, isHexes } from '../../core/hexes';
 import { footprintCentres, footprintSquares, sizeOf } from '../../core/token-size';
@@ -18,6 +18,8 @@ import type { SquareScale } from '../../core/models/distances';
 import { elevationMark, elevationOf } from '../elevation';
 import { FogMask } from '../fog-mask';
 import { initials, parseColor, tokenDrop } from '../geometry';
+import { stopsTokens, wallStop, WallStopped } from '../wall-stop';
+import type { BoardPoint } from '../distances';
 import { badgeIcon, badgesSignature, TokenBadge, tokenBadges } from '../state-badges';
 import {
   NameBox,
@@ -34,7 +36,7 @@ import {
   SELECTION_COLOR,
   tokenRadius,
 } from './board-context';
-import type { TokenMoveLine } from './measure-layer';
+import type { BlockedDrag, TokenMoveLine } from './measure-layer';
 import { markUi } from './picture';
 import type { Press } from './ping-hold';
 import type { Turnable } from './turning';
@@ -67,6 +69,8 @@ const LIGHT_BADGE_COLOR = 0xd97706;
  * rim.
  */
 const MAX_STATE_BADGES = 4;
+/** The most waypoints one drag goes by, as the server takes them. */
+export const MAX_WAYPOINTS = 32;
 const STATE_BADGE_RADIUS = 9;
 const STATE_ICON_SIZE = 12;
 const STATE_BADGE_COLOR = 0x5b2a86;
@@ -188,6 +192,13 @@ export class TokenLayer {
     states: boolean;
     /** Positions of it went to the others, who show it there until where it ends is sent. */
     sent: boolean;
+    /** Where a wall in its way stops it, on a map whose walls stop the viewer's tokens; null while none is. */
+    blocked: WallStopped | null;
+    /**
+     * The spots it goes by on its way, in order, each where the token would have landed when it was set: the drag goes
+     * on from the last, as a new straight leg.
+     */
+    waypoints: BoardPoint[];
   } | null = null;
 
   constructor(
@@ -529,6 +540,8 @@ export class TokenLayer {
       alt: false,
       states: e.shiftKey,
       sent: false,
+      blocked: null,
+      waypoints: [],
     };
     this.raise(this.board.viewer.selectedId); // to the front
     this.board.requestRender();
@@ -547,7 +560,7 @@ export class TokenLayer {
     if (!view) {
       return;
     }
-    const { view: boardView, callbacks } = this.board;
+    const { view: boardView } = this.board;
     const pointer = boardView.toBoard(screen);
     const x = Math.round(boardView.clampX(pointer.x + this.drag.offset.x));
     const y = Math.round(boardView.clampY(pointer.y + this.drag.offset.y));
@@ -555,6 +568,8 @@ export class TokenLayer {
     this.drag.alt = alt;
     if (x === this.drag.x && y === this.drag.y) {
       if (altChanged) {
+        this.drag.blocked = this.wallStopOf(this.drag);
+        this.placeDragged(view.container);
         this.showLanding();
         this.board.requestRender();
       }
@@ -562,16 +577,129 @@ export class TokenLayer {
     }
     this.drag.x = x;
     this.drag.y = y;
-    view.container.position.set(x, y);
+    this.drag.blocked = this.wallStopOf(this.drag);
+    const at = this.placeDragged(view.container);
     this.showLanding();
     this.arrangeNames();
     this.board.requestRender();
+    this.sendStep(view, at);
+  }
+
+  /**
+   * A step of the drag under way goes to the others, where the token is shown and with the waypoints it goes by, unless
+   * one went less than {@link DRAG_SEND_INTERVAL_MS} ago.
+   */
+  private sendStep(view: TokenView, at: BoardPoint): void {
+    const drag = this.drag!;
     const now = performance.now();
-    if (now - this.drag.lastSent >= DRAG_SEND_INTERVAL_MS) {
-      this.drag.lastSent = now;
-      this.drag.sent = true;
-      callbacks.moveToken(this.drag.id, x, y, view.token.rotation ?? 0, false, this.board.mapId());
+    if (now - drag.lastSent < DRAG_SEND_INTERVAL_MS) {
+      return;
     }
+    drag.lastSent = now;
+    drag.sent = true;
+    this.board.callbacks.moveToken(
+      drag.id,
+      at.x,
+      at.y,
+      view.token.rotation ?? 0,
+      false,
+      this.board.mapId(),
+      ...wayOf(drag),
+    );
+  }
+
+  /**
+   * The waypoint key while a token is dragged: where the token would land now becomes a spot its way goes by, and the
+   * drag goes on from there as a new leg. False when no token is dragged; true, with nothing added, when the token
+   * would land where the way is already, or the way has {@link MAX_WAYPOINTS} spots.
+   */
+  addWaypoint(): boolean {
+    const drag = this.drag;
+    const view = drag ? this.views.get(drag.id) : undefined;
+    if (!drag || !view) {
+      return false;
+    }
+    const spot = this.landingOf(drag);
+    const last = drag.waypoints.at(-1) ?? { x: drag.startX, y: drag.startY };
+    if ((spot.x === last.x && spot.y === last.y) || drag.waypoints.length >= MAX_WAYPOINTS) {
+      return true;
+    }
+    drag.waypoints.push({ x: spot.x, y: spot.y });
+    this.wayChanged(view);
+    return true;
+  }
+
+  /** Backspace while a token is dragged: the last waypoint is taken back. False when there is none to take back. */
+  removeWaypoint(): boolean {
+    const drag = this.drag;
+    const view = drag ? this.views.get(drag.id) : undefined;
+    if (!drag || !view || !drag.waypoints.length) {
+      return false;
+    }
+    drag.waypoints.pop();
+    this.wayChanged(view);
+    return true;
+  }
+
+  /** The waypoints of the drag changed: the leg under way starts elsewhere, so a wall may stop it, or no longer. */
+  private wayChanged(view: TokenView): void {
+    const drag = this.drag!;
+    drag.blocked = this.wallStopOf(drag);
+    const at = this.placeDragged(view.container);
+    this.showLanding();
+    this.board.requestRender();
+    this.sendStep(view, at);
+  }
+
+  /**
+   * Puts the dragged token where the pointer has it, or, stopped by a wall, where it stops, so nobody sees it pass the
+   * wall; returns where that is.
+   */
+  private placeDragged(container: Container): { x: number; y: number } {
+    const drag = this.drag!;
+    const at = drag.blocked?.stop ?? { x: drag.x, y: drag.y };
+    container.position.set(at.x, at.y);
+    return at;
+  }
+
+  /**
+   * The viewer's drag stopped by a wall: where the token stops, where the wall is, and where the pointer has it;
+   * null when there is no drag, or nothing stops it.
+   */
+  blocked(): BlockedDrag | null {
+    const drag = this.drag;
+    return drag?.blocked
+      ? { ...drag.blocked, pointer: { x: drag.x, y: drag.y }, size: this.sizeOf(drag.id) }
+      : null;
+  }
+
+  /**
+   * Esc: the drag under way ends with the token back where it started, as told to the others who were shown any of the
+   * way. False when no token is dragged.
+   */
+  cancelDragBack(): boolean {
+    const drag = this.drag;
+    if (!drag) {
+      return false;
+    }
+    this.drag = null;
+    const view = this.views.get(drag.id);
+    view?.container.position.set(drag.startX, drag.startY);
+    if (drag.sent) {
+      this.board.callbacks.moveToken(
+        drag.id,
+        drag.startX,
+        drag.startY,
+        view?.token.rotation ?? 0,
+        true,
+        this.board.mapId(),
+      );
+    }
+    this.showLanding();
+    this.raise(this.board.viewer.selectedId);
+    this.arrangeNames();
+    this.board.requestRender();
+    return true;
   }
 
   /**
@@ -585,7 +713,14 @@ export class TokenLayer {
     const drag = this.drag;
     const { id, x, y, states, sent } = drag;
     const view = this.views.get(id);
-    if (states && !sent && view && x === view.token.x && y === view.token.y) {
+    if (
+      states &&
+      !sent &&
+      !drag.waypoints.length &&
+      view &&
+      x === view.token.x &&
+      y === view.token.y
+    ) {
       const centre = this.board.view.toScreen(view.container.position);
       this.board.callbacks.openStates(id, centre.x, centre.y);
     } else {
@@ -599,6 +734,7 @@ export class TokenLayer {
         view?.token.rotation ?? 0,
         true,
         this.board.mapId(),
+        ...wayOf(drag),
       );
     }
     this.drag = null;
@@ -621,7 +757,15 @@ export class TokenLayer {
     }
     const rotation = this.views.get(drag.id)?.token.rotation ?? 0;
     const spot = this.landingOf(drag);
-    this.board.callbacks.moveToken(drag.id, spot.x, spot.y, rotation, true, this.board.mapId());
+    this.board.callbacks.moveToken(
+      drag.id,
+      spot.x,
+      spot.y,
+      rotation,
+      true,
+      this.board.mapId(),
+      ...wayOf(drag),
+    );
   }
 
   /**
@@ -630,10 +774,7 @@ export class TokenLayer {
    * where their tokens are now. None for a token no longer shown. {@code shown} is the viewer's choice: none, only
    * their own drag, or all of them.
    */
-  moves(
-    othersDrags: ReadonlyMap<string, { x: number; y: number }>,
-    shown: MoveDistances,
-  ): TokenMoveLine[] {
+  moves(othersDrags: ReadonlyMap<string, OthersDrag>, shown: MoveDistances): TokenMoveLine[] {
     const moves: TokenMoveLine[] = [];
     if (shown === 'NONE') {
       return moves;
@@ -643,7 +784,8 @@ export class TokenLayer {
     if (drag && dragged) {
       moves.push({
         from: { x: drag.startX, y: drag.startY },
-        at: { x: drag.x, y: drag.y },
+        via: drag.waypoints,
+        at: drag.blocked?.stop ?? { x: drag.x, y: drag.y },
         lands: this.landingOf(drag),
         size: sizeOf(dragged.token),
       });
@@ -655,7 +797,14 @@ export class TokenLayer {
       const view = this.views.get(id);
       if (view && id !== drag?.id) {
         const at = { x: view.token.x, y: view.token.y };
-        moves.push({ from, at, lands: at, size: sizeOf(view.token) });
+        const start = { x: from.x, y: from.y };
+        moves.push({
+          from: start,
+          via: from.waypoints ?? [],
+          at,
+          lands: at,
+          size: sizeOf(view.token),
+        });
       }
     }
     return moves;
@@ -668,30 +817,66 @@ export class TokenLayer {
   }
 
   /**
-   * Where the dragged token lands: where the GM's token snap lets it, from where the pointer has it; where tokens go
-   * anywhere, on the nearest half square while Alt is held, like walls and lines. Kept on the board.
+   * Where the dragged token lands: where the GM's token snap lets it, from where the pointer has it (see
+   * {@link placeAt}), or, stopped by a wall, where it stops.
    */
-  private landingOf(drag: { id: string; x: number; y: number; alt: boolean }): {
-    x: number;
-    y: number;
-  } {
-    const token = this.views.get(drag.id)?.token;
-    const size = token ? sizeOf(token) : 1;
+  private landingOf(drag: NonNullable<TokenLayer['drag']>): { x: number; y: number } {
+    return drag.blocked?.stop ?? this.placeAt(drag.x, drag.y, drag);
+  }
+
+  /**
+   * Where the dragged token put down at (x, y) lands: where the GM's token snap lets it; where tokens go anywhere, on the
+   * nearest half square while Alt is held, like walls and lines. Kept on the board.
+   */
+  private placeAt(x: number, y: number, drag: { id: string; alt: boolean }): BoardPoint {
     const { viewer, view } = this.board;
     const spot = tokenDrop(
-      drag.x,
-      drag.y,
+      x,
+      y,
       viewer.tokenSnap,
       drag.alt,
       GRID_SIZE,
-      size,
+      this.sizeOf(drag.id),
       viewer.gridShape,
     );
-    const x = view.clampX(spot.x);
-    const y = view.clampY(spot.y);
+    const at = { x: view.clampX(spot.x), y: view.clampY(spot.y) };
     // A hex's middle or corner is no whole pixel: kept exact, it is where the server puts the token too.
     const onHexes = isHexes(viewer.gridShape) && (viewer.tokenSnap !== 'FREE' || drag.alt);
-    return onHexes ? { x, y } : { x: Math.round(x), y: Math.round(y) };
+    return onHexes ? at : { x: Math.round(at.x), y: Math.round(at.y) };
+  }
+
+  /** The size of the token with this id, in squares across; 1 for one no longer shown. */
+  private sizeOf(id: string): number {
+    const token = this.views.get(id)?.token;
+    return token ? sizeOf(token) : 1;
+  }
+
+  /**
+   * Where a wall the viewer knows of stops the drag, on a map whose walls stop the viewer's tokens (never the GM's): as
+   * the server stops it (see {@link wallStop}), which goes by every wall, so a wall in the dark may stop it sooner.
+   * Null when nothing stops it.
+   */
+  private wallStopOf(drag: NonNullable<TokenLayer['drag']>): WallStopped | null {
+    if (!this.board.viewer.wallsStop) {
+      return null;
+    }
+    const walls = (this.board.state()?.walls ?? []).filter(stopsTokens);
+    if (!walls.length) {
+      return null;
+    }
+    const snapping = this.board.viewer.tokenSnap !== 'FREE' || drag.alt;
+    const stopped = wallStop(
+      drag.waypoints.at(-1) ?? { x: drag.startX, y: drag.startY },
+      this.placeAt(drag.x, drag.y, drag),
+      walls,
+      snapping ? (x, y) => this.placeAt(x, y, drag) : null,
+      (this.sizeOf(drag.id) * GRID_SIZE) / 2,
+      GRID_SIZE / 10,
+    );
+    // Where tokens land anywhere it stops on a whole pixel, as they land; a spot of the placement is one already.
+    return stopped && !snapping
+      ? { ...stopped, stop: { x: Math.round(stopped.stop.x), y: Math.round(stopped.stop.y) } }
+      : stopped;
   }
 
   /** Puts the landing ring where the dragged token will land while tokens snap, and hides it otherwise. */
@@ -1109,4 +1294,9 @@ function insetHex(corners: readonly { x: number; y: number }[]): number[] {
     const keep = away > 0 ? (away - 1.5) / away : 1;
     return [middle.x + (c.x - middle.x) * keep, middle.y + (c.y - middle.y) * keep];
   });
+}
+
+/** The waypoints a move of the drag sends: a copy, or nothing at all for a straight drag, whose moves say no more. */
+function wayOf(drag: { waypoints: readonly BoardPoint[] }): [BoardPoint[]] | [] {
+  return drag.waypoints.length ? [[...drag.waypoints]] : [];
 }

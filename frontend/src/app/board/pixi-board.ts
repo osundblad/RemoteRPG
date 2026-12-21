@@ -108,6 +108,7 @@ export class PixiBoard {
     mediumWallThickness: DEFAULT_WALL_WIDTHS.medium,
     thickWallThickness: DEFAULT_WALL_WIDTHS.thick,
     tokenSnap: 'FREE',
+    wallsStop: false,
     gridShape: 'SQUARES',
     selectedId: null,
     selectedObjectIds: new Set(),
@@ -581,6 +582,24 @@ export class PixiBoard {
     this.pointer.dropTemplate();
   }
 
+  /** Esc: the viewer's token drag under way ends with the token back where it started. Whether there was one. */
+  cancelTokenDrag(): boolean {
+    return this.tokens.cancelDragBack();
+  }
+
+  /**
+   * The waypoint key: where the viewer's dragged token would land now becomes a spot its way goes by. Whether a token
+   * is dragged.
+   */
+  addTokenWaypoint(): boolean {
+    return this.tokens.addWaypoint();
+  }
+
+  /** Backspace: the last waypoint of the viewer's token drag is taken back. Whether there was one. */
+  removeTokenWaypoint(): boolean {
+    return this.tokens.removeWaypoint();
+  }
+
   /** Takes the viewer's measure away, under way or let go of (Escape). Whether there was one. */
   clearMeasure(): boolean {
     return this.pointer.clearMeasure();
@@ -730,6 +749,7 @@ export class PixiBoard {
     viewer.mediumWallThickness = state.mediumWallThickness;
     viewer.thickWallThickness = state.thickWallThickness;
     viewer.tokenSnap = state.tokenSnap;
+    viewer.wallsStop = !state.isGm && state.wallsStopTokens;
     viewer.gridShape = state.gridShape;
     viewer.myParticipantId = state.myParticipantId;
     if (state.mapId !== this.mapId) {
@@ -960,6 +980,7 @@ export class PixiBoard {
       shape: state.gridShape,
       private: state.measuresPrivate,
       moves: this.tokens.moves(state.othersDrags, this.viewer.moveDistances),
+      blocked: this.tokens.blocked(),
     };
   }
 

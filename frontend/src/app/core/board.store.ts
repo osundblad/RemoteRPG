@@ -31,6 +31,7 @@ import {
   AreaTemplate,
   Ping,
   MapState,
+  OthersDrag,
   Participant,
   Roll,
   SafetyCard,
@@ -41,6 +42,8 @@ import {
 
 /** How long incoming in-flight updates of a token are ignored after the local user stopped dragging it. */
 const DRAG_GRACE_MS = 3000;
+/** How far, in board pixels, the server may put a token from where this tab let it go before a wall is said to have stopped it. */
+const STOPPED_DISTANCE = 0.5;
 /**
  * How long a drag by someone else is remembered without a step of it (its start, for the distance it went to show):
  * they may hold the token still a while, but one whose drop never comes (they left) goes.
@@ -180,10 +183,11 @@ export class BoardStore {
   readonly incomingTemplate: Observable<{ mapId: string; template: AreaTemplate }> =
     this.templates.asObservable();
   /**
-   * The tokens others are dragging now, by id: where each stood when its drag started, so the distance it went shows
-   * to everybody who sees the drag. A drag goes from here with its drop, or after {@link OTHERS_DRAG_MS} without a step.
+   * The tokens others are dragging now, by id: where each stood when its drag started, and the waypoints a player's
+   * drag goes by, so the way it takes and the distance it went show to everybody who sees the drag. A drag goes from
+   * here with its drop, or after {@link OTHERS_DRAG_MS} without a step.
    */
-  readonly othersDrags = signal<ReadonlyMap<string, { x: number; y: number }>>(new Map());
+  readonly othersDrags = signal<ReadonlyMap<string, OthersDrag>>(new Map());
   private readonly othersDragTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   /**
@@ -261,6 +265,8 @@ export class BoardStore {
     string,
     { timer: ReturnType<typeof setTimeout>; settling: number }
   >();
+  /** Where this tab last let a token go, until the server says where it put it: a wall may have stopped it sooner. */
+  private readonly sentDrops = new Map<string, { x: number; y: number }>();
 
   /** How often the browser tells the server it is still here, so others see a live presence indicator. */
   private static readonly PING_INTERVAL_MS = 5000;
@@ -810,6 +816,9 @@ export class BoardStore {
     if (moved && !this.takesMove(moved, event.settled)) {
       return;
     }
+    if (event.type === 'TOKEN_MOVED' && event.settled) {
+      this.tellIfStopped(event.mapId, event.token);
+    }
     if (event.type === 'MAP_ADDED' && this.seesAsGm() && this.askedForMap()) {
       this.showMap(event.map.id); // this GM wants to work on the map they just added
     }
@@ -846,7 +855,8 @@ export class BoardStore {
 
   /**
    * A token moved by someone else (this tab's own steps do not come here, see takesMove): the first step of a drag
-   * remembers where the token stood before it, the drop forgets it. See {@link othersDrags}.
+   * remembers where the token stood before it, each step the waypoints it goes by, the drop forgets it. See
+   * {@link othersDrags}.
    */
   private noteOthersDrag(event: BoardEvent, board: BoardState | null): void {
     if (event.type !== 'TOKEN_MOVED') {
@@ -862,12 +872,19 @@ export class BoardStore {
       id,
       setTimeout(() => this.forgetOthersDrag(id), OTHERS_DRAG_MS),
     );
-    if (this.othersDrags().has(id)) {
+    const waypoints = event.waypoints ?? [];
+    const known = this.othersDrags().get(id);
+    if (known) {
+      if (!sameWay(known.waypoints ?? [], waypoints)) {
+        this.othersDrags.update((drags) => new Map(drags).set(id, { ...known, waypoints }));
+      }
       return;
     }
     const token = board?.maps.find((m) => m.id === event.mapId)?.tokens.find((t) => t.id === id);
     if (token) {
-      this.othersDrags.update((drags) => new Map(drags).set(id, { x: token.x, y: token.y }));
+      this.othersDrags.update((drags) =>
+        new Map(drags).set(id, { x: token.x, y: token.y, waypoints }),
+      );
     }
   }
 
@@ -969,15 +986,42 @@ export class BoardStore {
    * This tab moves a token, object or note: a step of a drag, or with {@code done} a settled move (a drop, a turn) the
    * server keeps and sends back to everybody.
    */
-  markLocalDrag(id: string, done: boolean): void {
+  markLocalDrag(id: string, done: boolean, at?: { x: number; y: number }): void {
     const drag = this.localDrags.get(id);
     if (drag) {
       clearTimeout(drag.timer);
     }
+    if (done && at) {
+      this.sentDrops.set(id, at);
+    }
     this.localDrags.set(id, {
       settling: (drag?.settling ?? 0) + (done ? 1 : 0),
-      timer: setTimeout(() => this.localDrags.delete(id), done ? DRAG_GRACE_MS : DRAG_GRACE_MS * 3),
+      timer: setTimeout(
+        () => {
+          this.localDrags.delete(id);
+          this.sentDrops.delete(id);
+        },
+        done ? DRAG_GRACE_MS : DRAG_GRACE_MS * 3,
+      ),
     });
+  }
+
+  /**
+   * The server put a token this tab let go somewhere else than it was let go: on a map whose walls stop the players'
+   * tokens, a wall the player has not seen stopped it, which is told (where the drag showed the stop, nothing is).
+   */
+  private tellIfStopped(mapId: string | null, token: { id: string; x: number; y: number }): void {
+    const sent = this.sentDrops.get(token.id);
+    this.sentDrops.delete(token.id);
+    const map = this.board()?.maps.find((m) => m.id === mapId);
+    if (
+      sent &&
+      map?.wallsStopTokens &&
+      !this.seesAsGm() &&
+      Math.hypot(sent.x - token.x, sent.y - token.y) > STOPPED_DISTANCE
+    ) {
+      this.notices.info('Stopped at a wall.');
+    }
   }
 
   /**
@@ -1182,4 +1226,12 @@ function saveViewAsPlayers(sessionId: string, on: boolean): void {
   } else {
     remove(VIEW_AS_PLAYERS_KEY, 'session');
   }
+}
+
+/** Whether two ways go by the same spots, in the same order. */
+function sameWay(
+  a: readonly { x: number; y: number }[],
+  b: readonly { x: number; y: number }[],
+): boolean {
+  return a.length === b.length && a.every((p, i) => p.x === b[i].x && p.y === b[i].y);
 }

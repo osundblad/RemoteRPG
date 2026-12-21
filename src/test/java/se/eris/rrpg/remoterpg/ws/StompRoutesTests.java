@@ -267,6 +267,7 @@ class StompRoutesTests {
             new Command(MAP + "/grid-color", "{\"color\":\"#123456\"}", event("MAP_UPDATED")),
             new Command(MAP + "/scale", "{\"scale\":{\"size\":1,\"unit\":\"km\"}}", event("MAP_UPDATED")),
             new Command(MAP + "/token-snap", "{\"tokenSnap\":\"GRID\"}", event("MAP_UPDATED")),
+            new Command(MAP + "/walls-stop-tokens", "{\"wallsStopTokens\":false}", event("MAP_UPDATED")),
             new Command(MAP + "/elevation-limits", "{\"highestAbove\":4,\"deepestBelow\":2}", event("MAP_UPDATED")),
             new Command(MAP + "/grid-shape", "{\"gridShape\":\"HEX_FLAT\"}", event("MAP_UPDATED")),
             new Command(MAP + "/background-color", "{\"color\":\"#654321\"}", event("MAP_UPDATED")),
@@ -352,7 +353,7 @@ class StompRoutesTests {
             "object/duplicate", "object/reorder", "object/remove", "floor/add", "floor/update", "floor/reorder",
             "floor/remove", "wall/add", "wall/add-many", "wall/toggle", "wall/reveal", "wall/hide", "wall/erase-piece",
             "wall/erase-parts", "wall/style", "wall/move", "wall/place", "wall/remove", "stroke/clear", "maps/add", "maps/reorder", "rename", "reveal", "grid", "hatching", "hatching-color",
-            "grid-color", "scale", "token-snap", "elevation-limits", "grid-shape", "background-color", "default-vision", "placement-areas", "turns", "turn/next", "turn/set",
+            "grid-color", "scale", "token-snap", "walls-stop-tokens", "elevation-limits", "grid-shape", "background-color", "default-vision", "placement-areas", "turns", "turn/next", "turn/set",
             "states", "image-scale", "image-offset", "grid-opacity", "size", "fit-to-picture", "fog-settings", "remove",
             "participant/{participantId}/remove", "participant/{participantId}/role",
             "participant/{participantId}/owner", "gm-view/publish", "reveal-roll", "combat/start", "combat/end", "combat/begin",
@@ -455,7 +456,7 @@ class StompRoutesTests {
     void everyDestinationIsKnown_noneLost() {
         assertThat(destinations()).containsExactlyInAnyOrderElementsOf(COMMANDS.stream()
                 .map(Command::destination).toList());
-        assertThat(COMMANDS).hasSize(120);
+        assertThat(COMMANDS).hasSize(121);
         assertThat(GM_ONLY).allSatisfy(command -> assertThat(COMMANDS).map(StompRoutesTests::shortName)
                 .contains(command));
     }

@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.dto.MapScaleCommand;
 import se.eris.rrpg.remoterpg.dto.MapTokenSnapCommand;
+import se.eris.rrpg.remoterpg.dto.MapWallsStopCommand;
 import se.eris.rrpg.remoterpg.domain.SquareScale;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -264,6 +265,20 @@ public class MapService {
             throw Errors.badRequest("Token placement is required");
         }
         map.setTokenSnap(cmd.tokenSnap());
+        return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    /**
+     * Sets whether walls, closed doors and windows stop the tokens the players drag across them on the map. Tokens
+     * already beyond a wall stay where they are.
+     */
+    public BoardEvent setWallsStopTokens(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                         @Nullable MapWallsStopCommand cmd) {
+        GameMap map = access.gmMap(actor, sessionId, mapId);
+        if (cmd == null || cmd.wallsStopTokens() == null) {
+            throw Errors.badRequest("Whether walls stop tokens is required");
+        }
+        map.setWallsStopTokens(cmd.wallsStopTokens());
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 

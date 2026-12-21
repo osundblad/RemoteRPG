@@ -13,7 +13,8 @@ import java.util.UUID;
  * placement areas are null where the map uses the default one, {@code scale} where the map's squares are as long as
  * the campaign's, and {@code tokenSnap} where tokens are put down as the campaign's {@link SessionSettings#tokenSnap()}
  * says. {@code highestAbove} and {@code deepestBelow} are how far above and below the ground the PCs and NPCs may go
- * on it, in squares. {@code gridShape} is whether its grid is squares or hexes.
+ * on it, in squares. {@code gridShape} is whether its grid is squares or hexes. {@code wallsStopTokens} is whether walls
+ * stop the tokens the players drag across them.
  */
 public record MapDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, boolean autoRecalculateFog,
                      boolean revealed, int originX, int originY, int worldWidth, int worldHeight,
@@ -24,7 +25,7 @@ public record MapDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, 
                      AreaDto pcArea, AreaDto npcArea, AreaDto objectArea, boolean dark, String ambientLight,
                      int ambientSight, boolean bakedLighting, boolean hatching, String hatchingColor,
                      SquareScale scale, TokenSnap tokenSnap, int highestAbove, int deepestBelow,
-                     GridShape gridShape) {
+                     GridShape gridShape, boolean wallsStopTokens) {
 
     public static @NonNull MapDto from(GameMap m) {
         return new MapDto(m.getId(), m.getName(), m.getMapImageId(), m.isFogEnabled(), m.isAutoRecalculateFog(),
@@ -36,6 +37,6 @@ public record MapDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, 
                 AreaDto.from(m.getPcArea()), AreaDto.from(m.getNpcArea()), AreaDto.from(m.getObjectArea()),
                 m.isDark(), m.getAmbientLight(), m.getAmbientSight(), m.isBakedLighting(), m.isHatching(),
                 m.getHatchingColor(), m.getScale(), m.getTokenSnap(), m.getHighestAbove(), m.getDeepestBelow(),
-                m.getGridShape());
+                m.getGridShape(), m.isWallsStopTokens());
     }
 }

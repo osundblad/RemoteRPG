@@ -162,7 +162,7 @@ public class PlayerFilter {
             return switch (event.type()) {
                 case TOKEN_ADDED -> BoardEvent.tokenAdded(mapId, shown);
                 case TOKEN_UPDATED -> BoardEvent.tokenUpdated(mapId, shown);
-                default -> BoardEvent.tokenMoved(mapId, shown, event.settled());
+                default -> BoardEvent.tokenMoved(mapId, shown, event.settled(), event.waypoints());
             };
         }
         boolean knew = event.type() != EventType.TOKEN_UPDATED || event.playersKnew();

@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.dto.MapScaleCommand;
 import se.eris.rrpg.remoterpg.dto.MapElevationLimitsCommand;
 import se.eris.rrpg.remoterpg.dto.MapGridCommand;
 import se.eris.rrpg.remoterpg.dto.MapTokenSnapCommand;
+import se.eris.rrpg.remoterpg.dto.MapWallsStopCommand;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -747,6 +748,12 @@ public class BoardMessageController {
     public void setTokenSnap(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                              @Payload MapTokenSnapCommand cmd, ParticipantPrincipal actor) {
         publisher.publish(sessionId, maps.setTokenSnap(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/walls-stop-tokens")
+    public void setWallsStopTokens(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                   @Payload MapWallsStopCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, maps.setWallsStopTokens(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/grid-color")

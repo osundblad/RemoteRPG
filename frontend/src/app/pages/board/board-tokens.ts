@@ -161,7 +161,15 @@ export class BoardTokens {
         rotation: token.rotation ?? 0,
       });
     }
-    this.tokenCommands.moveToken(move.tokenId, move.x, move.y, move.rotation, move.done, mapId);
+    this.tokenCommands.moveToken(
+      move.tokenId,
+      move.x,
+      move.y,
+      move.rotation,
+      move.done,
+      mapId,
+      move.waypoints,
+    );
     if (mapId && move.done) {
       this.undo.moved({
         kind: 'token',

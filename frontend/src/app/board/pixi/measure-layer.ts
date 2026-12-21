@@ -1,6 +1,13 @@
 import { Container, Graphics, Point } from 'pixi.js';
 import type { Diagonals, GridShape, SquareScale } from '../../core/models';
-import { BoardPoint, distanceLabel, measureSquares, movedSquares } from '../distances';
+import {
+  BoardPoint,
+  distanceLabel,
+  lengthText,
+  measureSquares,
+  pathSquares,
+  squaresText,
+} from '../distances';
 import { riseText } from '../elevation';
 import { parseColor } from '../geometry';
 import { RenderScheduler } from '../render-scheduler';
@@ -8,6 +15,7 @@ import type { MeasureLine } from './board-api';
 import { GRID_SIZE, tokenRadius } from './board-context';
 import { eyeOf, Plate, PlatePart } from './plate';
 import { Viewport } from './viewport';
+import { dashedLine } from './wall-shapes';
 
 /** How long a measure stays once let go of, unless taken away sooner (by its measurer's next press, say). */
 export const ENDED_MEASURE_MS = 10_000;
@@ -20,6 +28,12 @@ const CASING = 0x111111;
 /** How far (screen pixels) the plate lies beyond the end of its line. */
 const PLATE_GAP = 14;
 const MOVE_COLOR = 0xffffff;
+/** The cross where a wall stops a dragged token. */
+const STOP_COLOR = 0xef4444;
+/** Half the width of that cross, in screen pixels. */
+const STOP_MARK = 6;
+/** How wide the dot at a waypoint of a token's drag is, in screen pixels. */
+const WAYPOINT_DOT = 3.5;
 
 /** A measure on a map, as it is shown: whose it is, where it goes, and whether it ended and is shown to everybody. */
 export interface MeasureShown {
@@ -34,9 +48,14 @@ export interface MeasureShown {
   name: string;
 }
 
-/** A token being dragged: where the drag started, where the token is now, and where it would land. */
+/**
+ * A token being dragged: where the drag started, the waypoints it goes by, where the token is now, and where it would
+ * land.
+ */
 export interface TokenMoveLine {
   from: BoardPoint;
+  /** The spots the drag goes by on its way, in order (missing: none). */
+  via?: readonly BoardPoint[];
   at: BoardPoint;
   lands: BoardPoint;
   /** The token's size in squares across (missing: 1): one of more than a square shows its outline where it started. */
@@ -53,6 +72,17 @@ export interface MeasureContext {
   private: boolean;
   /** The tokens being dragged, by the viewer or by others as the viewer sees them. */
   moves: readonly TokenMoveLine[];
+  /** The viewer's drag stopped by a wall; missing or null while none is. */
+  blocked?: BlockedDrag | null;
+}
+
+/** A token the viewer drags stopped by a wall: where it stops, where the wall is, and where the pointer has it. */
+export interface BlockedDrag {
+  stop: BoardPoint;
+  wall: BoardPoint;
+  pointer: BoardPoint;
+  /** The token's size in squares across, for its radius. */
+  size: number;
 }
 
 interface MeasureView extends MeasureShown {
@@ -64,6 +94,8 @@ interface MeasureView extends MeasureShown {
 interface MoveView {
   graphics: Graphics;
   plate: Plate;
+  /** At each waypoint, how long the leg that ends there is. */
+  legs: Plate[];
 }
 
 /**
@@ -77,6 +109,10 @@ export class MeasureLayer {
   readonly layer = new Container();
   private readonly measures = new Map<string, MeasureView>();
   private readonly moves: MoveView[] = [];
+  /** A drag stopped by a wall: a dashed line on to the pointer, the wall marked where it meets it. */
+  private readonly stopLine = new Graphics();
+  /** "Stops here", under a token a wall stops. */
+  private readonly stopPlate = new Plate(null, null, false);
   /** The dot where a measure pressed now would start, while the ruler is in hand; drawn under the measures. */
   private readonly aimDot = new Graphics();
   private aim: { at: BoardPoint; color: string; radius: number } | null = null;
@@ -217,6 +253,7 @@ export class MeasureLayer {
       }
     }
     this.drawMoves(context);
+    this.drawStop(context);
     this.drawAim(context);
   }
 
@@ -300,36 +337,41 @@ export class MeasureLayer {
 
   /**
    * How far each token being dragged went: a dot where it started (the outline of one of more than a square, which
-   * has no one square it stood in), a thin line to it, and a plate above it.
+   * has no one square it stood in), a thin line by its waypoints to it, and a plate above it with the whole way's
+   * length, the leg under way's under it; at each waypoint a dot and a small plate with the length of the leg that ends
+   * there.
    */
   private drawMoves(context: MeasureContext | null): void {
     const moves = context?.moves ?? [];
     let used = 0;
     for (const move of moves) {
-      const squares = movedSquares(
-        move.from,
-        move.lands,
+      const via = move.via ?? [];
+      const totals = pathSquares(
+        [move.from, ...via, move.lands],
         context!.diagonals,
         GRID_SIZE,
         context!.shape,
         move.size,
       );
-      if (squares === 0) {
+      const squares = totals.at(-1) ?? 0;
+      if (squares === 0 && via.length === 0) {
         continue; // still in the square it started in: nothing to say
       }
       const view = this.moveView(used++);
-      const a = this.view.toScreen(new Point(move.from.x, move.from.y));
-      const b = this.view.toScreen(new Point(move.at.x, move.at.y));
+      const points = [move.from, ...via, move.at].map((p) =>
+        this.view.toScreen(new Point(p.x, p.y)),
+      );
+      const [a, b] = [points[0], points[points.length - 1]];
       const size = move.size ?? 1;
       const radius = tokenRadius(size) * this.view.scale;
-      view.graphics
-        .clear()
-        .moveTo(a.x, a.y)
-        .lineTo(b.x, b.y)
-        .stroke({ width: 4, color: CASING, alpha: 0.4, cap: 'round' })
-        .moveTo(a.x, a.y)
-        .lineTo(b.x, b.y)
-        .stroke({ width: 2, color: MOVE_COLOR, alpha: 0.9, cap: 'round' });
+      const way = () => {
+        view.graphics.moveTo(a.x, a.y);
+        points.slice(1).forEach((p) => view.graphics.lineTo(p.x, p.y));
+        return view.graphics;
+      };
+      view.graphics.clear();
+      way().stroke({ width: 4, color: CASING, alpha: 0.4, cap: 'round', join: 'round' });
+      way().stroke({ width: 2, color: MOVE_COLOR, alpha: 0.9, cap: 'round', join: 'round' });
       if (size > 1) {
         view.graphics
           .circle(a.x, a.y, radius)
@@ -342,9 +384,30 @@ export class MeasureLayer {
           .fill(MOVE_COLOR)
           .stroke({ width: 2, color: CASING, alpha: 0.7 });
       }
+      const legText = (leg: number) =>
+        lengthText(leg, context!.square) ?? squaresText(leg, context!.shape);
+      via.forEach((_, i) => {
+        const p = points[i + 1];
+        view.graphics
+          .circle(p.x, p.y, WAYPOINT_DOT)
+          .fill(MOVE_COLOR)
+          .stroke({ width: 2, color: CASING, alpha: 0.7 });
+        const plate = this.legPlate(view, i);
+        plate.update(
+          { length: legText(totals[i] - (totals[i - 1] ?? 0)), squares: null },
+          { name: '', eye: 'none' },
+        );
+        plate.placeAt(p.x, p.y - WAYPOINT_DOT - 4, 0.5, 1);
+        plate.container.visible = true;
+      });
+      for (let i = via.length; i < view.legs.length; i++) {
+        view.legs[i].container.visible = false;
+      }
+      const leg = squares - (totals.at(-2) ?? 0);
       view.plate.update(distanceLabel(squares, context!.square, context!.shape), {
         name: '',
         eye: 'none',
+        detail: via.length ? `${legText(leg)} this leg` : '',
       });
       view.plate.placeAt(b.x, b.y - radius - 6, 0.5, 1);
       view.graphics.visible = true;
@@ -353,14 +416,63 @@ export class MeasureLayer {
     for (let i = used; i < this.moves.length; i++) {
       this.moves[i].graphics.visible = false;
       this.moves[i].plate.container.visible = false;
+      this.moves[i].legs.forEach((plate) => (plate.container.visible = false));
     }
+  }
+
+  /** The plate of the leg ending at the waypoint of this index, made the first time one is needed. */
+  private legPlate(view: MoveView, index: number): Plate {
+    let plate = view.legs[index];
+    if (!plate) {
+      plate = new Plate(null, null, false);
+      this.layer.addChild(plate.container);
+      view.legs.push(plate);
+    }
+    return plate;
+  }
+
+  /**
+   * The viewer's drag a wall stops, whatever distances they show, as it says where the token lands: a dashed line from
+   * the token on to the pointer, a red cross where it meets the wall, and "Stops here" under the token.
+   */
+  private drawStop(context: MeasureContext | null): void {
+    const blocked = context?.blocked;
+    this.stopLine.visible = !!blocked;
+    this.stopPlate.container.visible = !!blocked;
+    if (!blocked) {
+      return;
+    }
+    if (!this.stopLine.parent) {
+      // Over the rest, and only once a wall first stops a drag: the measures keep their places among the children.
+      this.stopLine.eventMode = 'none';
+      this.layer.addChild(this.stopLine, this.stopPlate.container);
+    }
+    const stop = this.view.toScreen(new Point(blocked.stop.x, blocked.stop.y));
+    const wall = this.view.toScreen(new Point(blocked.wall.x, blocked.wall.y));
+    const pointer = this.view.toScreen(new Point(blocked.pointer.x, blocked.pointer.y));
+    const line = this.stopLine.clear();
+    dashedLine(line, stop.x, stop.y, pointer.x, pointer.y);
+    line.stroke({ width: 4, color: CASING, alpha: 0.4, cap: 'round' });
+    dashedLine(line, stop.x, stop.y, pointer.x, pointer.y);
+    line.stroke({ width: 2, color: MOVE_COLOR, alpha: 0.9, cap: 'round' });
+    const cross = () =>
+      line
+        .moveTo(wall.x - STOP_MARK, wall.y - STOP_MARK)
+        .lineTo(wall.x + STOP_MARK, wall.y + STOP_MARK)
+        .moveTo(wall.x + STOP_MARK, wall.y - STOP_MARK)
+        .lineTo(wall.x - STOP_MARK, wall.y + STOP_MARK);
+    cross().stroke({ width: 6, color: CASING, alpha: 0.7, cap: 'round' });
+    cross().stroke({ width: 3, color: STOP_COLOR, cap: 'round' });
+    this.stopPlate.update({ length: 'Stops here', squares: null }, { name: '', eye: 'none' });
+    const radius = tokenRadius(blocked.size) * this.view.scale;
+    this.stopPlate.placeAt(stop.x, stop.y + radius + 6, 0.5, 0);
   }
 
   private moveView(index: number): MoveView {
     let view = this.moves[index];
     if (!view) {
       // See-through: it follows a token being dragged, and presses are for the tokens under it.
-      view = { graphics: new Graphics(), plate: new Plate(null, null, false) };
+      view = { graphics: new Graphics(), plate: new Plate(null, null, false), legs: [] };
       view.graphics.eventMode = 'none';
       this.layer.addChild(view.graphics, view.plate.container);
       this.moves.push(view);

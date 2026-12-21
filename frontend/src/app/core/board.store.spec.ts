@@ -1194,6 +1194,61 @@ describe('BoardStore', () => {
       expect(store.activeMap()?.tokens[0]).toMatchObject({ x: 30, y: 40 });
     });
 
+    it('tells a player whose token a wall stopped sooner than where they let it go, on a map whose walls stop them', async () => {
+      const player: SessionInfo = { ...gm, participantId: 'p-bo', role: 'PLAYER' };
+      const walled = () => {
+        const board = snapshot('m1');
+        board.maps[0] = {
+          ...board.maps[0],
+          tokens: [{ id: 't1', x: 105, y: 105, rotation: 0 } as Token],
+          wallsStopTokens: true,
+        };
+        return of(board);
+      };
+      const { connected, event, tokenCommands } = setup(walled, player);
+      await connected();
+      const notices = TestBed.inject(NoticeService);
+      const dropped = (sentX: number, putX: number) => {
+        tokenCommands.moveToken('t1', sentX, 105, 0, true);
+        event({
+          type: 'TOKEN_MOVED',
+          mapId: 'm1',
+          token: { id: 't1', x: putX, y: 105 } as Token,
+          settled: true,
+        });
+      };
+
+      dropped(175, 175); // the drag showed the stop already
+      expect(notices.notices()).toEqual([]);
+
+      dropped(385, 175); // a wall the player did not know of
+      expect(notices.notices().map((n) => n.text)).toEqual(['Stopped at a wall.']);
+
+      // Others' moves say nothing.
+      event({
+        type: 'TOKEN_MOVED',
+        mapId: 'm1',
+        token: { id: 't1', x: 0, y: 0 } as Token,
+        settled: true,
+      });
+      expect(notices.notices()).toHaveLength(1);
+    });
+
+    it('tells nothing of where the server put a token where walls stop no token', async () => {
+      const { connected, event, tokenCommands } = setup(withPieces);
+      await connected();
+
+      tokenCommands.moveToken('t1', 385, 105, 0, true);
+      event({
+        type: 'TOKEN_MOVED',
+        mapId: 'm1',
+        token: { id: 't1', x: 175, y: 105 } as Token,
+        settled: true,
+      });
+
+      expect(TestBed.inject(NoticeService).notices()).toEqual([]);
+    });
+
     it('keeps a later turn made here when the echo of an earlier drop comes back after it', async () => {
       const { store, connected, event, objectCommands } = setup(withPieces);
       await connected();
@@ -1226,20 +1281,50 @@ describe('BoardStore', () => {
 
       step(70, false);
       step(140, false);
-      expect(store.othersDrags()).toEqual(new Map([['t1', { x: 0, y: 0 }]]));
+      expect(store.othersDrags()).toEqual(new Map([['t1', { x: 0, y: 0, waypoints: [] }]]));
 
       step(210, true);
       expect(store.othersDrags().size).toBe(0);
 
       // A drag whose drop never comes goes after a while without a step.
       step(280, false);
-      expect(store.othersDrags().get('t1')).toEqual({ x: 210, y: 0 });
+      expect(store.othersDrags().get('t1')).toEqual({ x: 210, y: 0, waypoints: [] });
       vi.advanceTimersByTime(OTHERS_DRAG_MS - 1);
       step(350, false);
       vi.advanceTimersByTime(OTHERS_DRAG_MS - 1);
-      expect(store.othersDrags().get('t1')).toEqual({ x: 210, y: 0 });
+      expect(store.othersDrags().get('t1')).toEqual({ x: 210, y: 0, waypoints: [] });
       vi.advanceTimersByTime(1);
       expect(store.othersDrags().size).toBe(0);
+    });
+
+    it('keeps the waypoints of the drag others make as each step says them', async () => {
+      const { store, connected, event } = setup(withPieces);
+      await connected();
+      const step = (x: number, waypoints?: { x: number; y: number }[] | null) =>
+        event({
+          type: 'TOKEN_MOVED',
+          mapId: 'm1',
+          token: { id: 't1', x, y: 0 } as Token,
+          settled: false,
+          waypoints,
+        });
+
+      step(70, [{ x: 70, y: 70 }]);
+      expect(store.othersDrags().get('t1')).toEqual({ x: 0, y: 0, waypoints: [{ x: 70, y: 70 }] });
+      const kept = store.othersDrags();
+      step(140, [{ x: 70, y: 70 }]);
+      expect(store.othersDrags()).toBe(kept); // the same way: nothing to draw anew
+
+      step(210, [
+        { x: 70, y: 70 },
+        { x: 140, y: 70 },
+      ]);
+      expect(store.othersDrags().get('t1')?.waypoints).toEqual([
+        { x: 70, y: 70 },
+        { x: 140, y: 70 },
+      ]);
+      step(280, null);
+      expect(store.othersDrags().get('t1')).toEqual({ x: 0, y: 0, waypoints: [] });
     });
 
     it("does not take its own drag for another's, nor a token it does not know", async () => {

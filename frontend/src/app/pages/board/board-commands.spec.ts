@@ -265,7 +265,7 @@ describe('BoardCommands', () => {
 
       tokens.moveToken({ tokenId: 'pip', x: 200, y: 300, rotation: 0, done: true, mapId: 'm1' });
 
-      expect(moveToken).toHaveBeenCalledWith('pip', 200, 300, 0, true, 'm1');
+      expect(moveToken).toHaveBeenCalledWith('pip', 200, 300, 0, true, 'm1', undefined);
       expect(undo.moving).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'pip', mapId: 'm1', x: 105 }),
       );
@@ -296,7 +296,16 @@ describe('BoardCommands', () => {
       expect(undo.moving).not.toHaveBeenCalled();
 
       tokens.moveToken({ tokenId: 'pip', x: 1, y: 2, rotation: 0, done: true });
-      expect(moveToken).toHaveBeenCalledWith('pip', 1, 2, 0, true, 'm1');
+      expect(moveToken).toHaveBeenCalledWith('pip', 1, 2, 0, true, 'm1', undefined);
+    });
+
+    it('sends the waypoints of a drag on with its move', () => {
+      const { tokens, moveToken } = withMoves();
+      const waypoints = [{ x: 70, y: 140 }];
+
+      tokens.moveToken({ tokenId: 'pip', x: 1, y: 2, rotation: 0, done: true, waypoints });
+
+      expect(moveToken).toHaveBeenCalledWith('pip', 1, 2, 0, true, 'm1', waypoints);
     });
   });
 });

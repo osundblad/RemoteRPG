@@ -108,6 +108,12 @@ public class GameMap {
      */
     private int highestAbove;
 
+    /**
+     * GM option: walls, closed doors and windows stop the tokens the players drag across them (see {@link WallStop});
+     * on for a new map, off for those from before the option.
+     */
+    private boolean wallsStopTokens;
+
     /** GM option: how far below the ground the PCs and NPCs on this map may go, in squares; 0 keeps them above it. */
     private int deepestBelow;
 
@@ -155,6 +161,7 @@ public class GameMap {
         this.sortOrder = sortOrder;
         this.revealed = revealed;
         this.createdAt = Instant.now();
+        this.wallsStopTokens = true;
     }
 
     /** How bright a {@code #rrggbb} color looks, from 0 (black) to 1 (white). */

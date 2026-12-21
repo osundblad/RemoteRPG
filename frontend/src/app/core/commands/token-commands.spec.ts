@@ -92,6 +92,32 @@ describe('TokenCommands', () => {
     ]);
   });
 
+  it('sends the waypoints a drag goes by, when it has some', async () => {
+    const { sent } = await boardSession();
+    const tokens = TestBed.inject(TokenCommands);
+
+    tokens.moveToken('orc', 210, 140, 0, true, 'm1', [{ x: 70, y: 140 }]);
+    tokens.moveToken('orc', 280, 140, 0, true, 'm1', []);
+
+    expect(sent).toEqual([
+      {
+        destination: 'map/m1/token/move',
+        body: {
+          tokenId: 'orc',
+          x: 210,
+          y: 140,
+          rotation: 0,
+          done: true,
+          waypoints: [{ x: 70, y: 140 }],
+        },
+      },
+      {
+        destination: 'map/m1/token/move',
+        body: { tokenId: 'orc', x: 280, y: 140, rotation: 0, done: true },
+      },
+    ]);
+  });
+
   it('shows a new height here at once, and sends it only when asked to', async () => {
     const { sent, store } = await boardSession();
     const tokens = TestBed.inject(TokenCommands);
