@@ -66,7 +66,13 @@ lets them.
   .conditions.ref_name.include, .conditions.ref_name.exclude, [.rules[].type], .bypass_actors,
   .current_user_can_bypass]'` gives "signed commits", `branch`, `active`, `["~ALL"]`, `[]`, `["required_signatures"]`,
   `[]` and `never`; it takes any signature GitHub verifies,
-  its own included, so what decides is the check below); auto-merge is
+  its own included, so what decides is the check below); a third, "lowercase branch names", refuses to create a branch
+  whose name holds anything but `a-z`, `0-9`, `.`, `_`, `/` and `-` (`gh api repos/osundblad/RemoteRPG/rulesets/30147469
+  --jq '[.name, .target, .enforcement, .conditions.ref_name.include, .conditions.ref_name.exclude, [.rules[].type],
+  .bypass_actors, .current_user_can_bypass]'` gives "lowercase branch names", `branch`, `active`,
+  `["refs/heads/**/*[!a-z0-9._/-]*","refs/heads/*[!a-z0-9._/-]*"]`, `[]`, `["creation"]`, `[]` and `never`), so that
+  no two branches differ only in case and none such as `MAIN/x` exists, which on this Mac's disk would stop every
+  fetch and every reading of MAIN (below); auto-merge is
   turned off for the repository (Settings › General, "Allow auto-merge") and stays off, since it would merge without the
   checks before merging (below). A push straight to `main`, should the ruleset ever be lifted or bypassed, is
   reviewed the same way before it is pushed, with its commit messages as the description.
@@ -88,18 +94,19 @@ lets them.
   passes. It is read again so wherever a step fetches again:
 
   ```
-  { M=$(git ls-remote origin refs/heads/main | awk -F'\t' '$2 == "refs/heads/main" && length($1) == 40 &&
-    $1 ~ /^[0-9a-f]+$/ { n++; s = $1 } END { if (n == 1) print s }'); [ -n "$M" ] || M=x
-  A=$(git ls-remote origin) && R=$(printf '%s\n' "$A" | cut -f2 | LC_ALL=C tr A-Z a-z | LC_ALL=C sort | uniq -d) &&
+  { A=$(git ls-remote origin) && M=$(printf '%s\n' "$A" | awk -F'\t' '$2 == "refs/heads/main" &&
+    length($1) == 40 && $1 ~ /^[0-9a-f]+$/ { n++; s = $1 } END { if (n == 1) print s }') && [ -n "$M" ] &&
+  R=$(printf '%s\n' "$A" | cut -f2 | LC_ALL=C tr A-Z a-z | LC_ALL=C sort | uniq -d) &&
   B=$(git for-each-ref --format='%(refname)') &&
   D=$(printf '%s\n' "$B" | LC_ALL=C tr A-Z a-z | LC_ALL=C sort | uniq -d) &&
-  [ "$M" != x ] && [ "$M" = "$(git rev-parse -q --verify refs/remotes/origin/main)" ] && [ -z "$R$D" ] &&
+  [ "$M" = "$(git rev-parse -q --verify refs/remotes/origin/main)" ] && [ -z "$R$D" ] &&
     echo "MAIN $M" || echo "error: main is not GitHub's"; } 2>&1
   ```
 
-  It refuses refs whose names differ only in case, on GitHub or here, as well as a local ref that is not GitHub's, and
-  any step that fails. MAIN is written into each command as that sha, never left as the word: git would read it, on
-  this disk, as the local branch `main`.
+  It refuses refs whose names differ only in ASCII case, on GitHub or here (the disk folds other letters and Unicode
+  forms too, which no name can use to reach `refs/remotes/origin/main`, `main` being plain ASCII), as well as a local
+  ref that is not GitHub's, and any step that fails. MAIN is written into each command as that sha, never left as the
+  word: git would read it, on this disk, as the local branch `main`.
 - That diff, the names of the files it changes, its commit messages and the pull request's title and description
   hold nothing that can hide or disguise text for whoever reads them: nothing that is not well-formed UTF-8; no
   control character but tab and line feed, and none at all in a name; no invisible, ignorable or direction-changing
@@ -217,23 +224,29 @@ lets them.
 - The change's code (its build, its tests, its packages' install scripts) runs on this machine with the owner's
   rights, their files and their `gh` login included, which can push and set the status. So it runs here only when the
   pull request comes from a branch of this repository (`gh pr view N --json isCrossRepository` gives `false`) and
-  every commit in it is the owner's, written and signed on this machine: `gh api --paginate
+  every commit in it is the owner's, signed with the owner's key (below): `gh api --paginate
   repos/osundblad/RemoteRPG/pulls/N/commits --jq '.[] | [.author.login, .committer.login, (.parents | length)] | @tsv'`
   gives `osundblad` as the author, and as the committer `osundblad`, or `web-flow` on a merge of `main` (two
   parents), and, what decides, this prints the two lines `CLEAN` and `exit 0` and nothing else, its error output
   included (`F` is the fingerprint of the owner's signing key, `ssh-keygen -lf ~/.ssh/git_signing.pub`, the only key
   in the file `git config gpg.ssh.allowedSignersFile` names, and `M` is `main` as GitHub gives it, read and checked as
-  MAIN is above):
+  MAIN is above; the check also makes sure that `~/.ssh/git_signing.pub` is F, that the allowed signers file holds F
+  alone, and that ssh-agent holds no copy of the key, which would sign without the passphrase):
 
   ```
   { S=SHA; F='SHA256:RRB0l/50NtEkqrGtXgYHWeNpCTwJ69GkQST4q7/W3tw'; n=0
-  M=$(git ls-remote origin refs/heads/main | awk -F'\t' '$2 == "refs/heads/main" && length($1) == 40 &&
-    $1 ~ /^[0-9a-f]+$/ { n++; s = $1 } END { if (n == 1) print s }'); [ -n "$M" ] || M=x
-  A=$(git ls-remote origin) && R=$(printf '%s\n' "$A" | cut -f2 | LC_ALL=C tr A-Z a-z | LC_ALL=C sort | uniq -d) &&
+  A=$(git ls-remote origin) && M=$(printf '%s\n' "$A" | awk -F'\t' '$2 == "refs/heads/main" &&
+    length($1) == 40 && $1 ~ /^[0-9a-f]+$/ { n++; s = $1 } END { if (n == 1) print s }') && [ -n "$M" ] &&
+  R=$(printf '%s\n' "$A" | cut -f2 | LC_ALL=C tr A-Z a-z | LC_ALL=C sort | uniq -d) &&
   B=$(git for-each-ref --format='%(refname)') &&
   D=$(printf '%s\n' "$B" | LC_ALL=C tr A-Z a-z | LC_ALL=C sort | uniq -d) &&
-  [ "$M" != x ] && [ "$M" = "$(git rev-parse -q --verify refs/remotes/origin/main)" ] && [ -z "$R$D" ] ||
+  [ "$M" = "$(git rev-parse -q --verify refs/remotes/origin/main)" ] && [ -z "$R$D" ] ||
     { echo "error: main is not GitHub's"; n=1; M=x; }
+  K=$(cut -d' ' -f2 ~/.ssh/git_signing.pub) && [ -n "$K" ] &&
+    [ "$(ssh-keygen -lf ~/.ssh/git_signing.pub | cut -d' ' -f2)" = "$F" ] &&
+    W=$(git config gpg.ssh.allowedSignersFile) && [ -n "$W" ] &&
+    [ "$(awk '{ print $3, $4 }' "$W" | ssh-keygen -lf - | cut -d' ' -f2)" = "$F" ] &&
+    ! ssh-add -L 2>/dev/null | grep -qF "$K" || { echo "error: the signing key is not as these rules say"; n=1; }
   S=$(printf '%s\n' "$S" | awk 'length($0) == 40 && /^[0-9a-f]+$/ { s = $0 } END { if (NR == 1) print s }')
   [ -n "$S" ] && git rev-parse --verify -q "$S^{commit}" >/dev/null || { echo "error: no such commit"; n=1; S=x; }
   L=$(git rev-list $M..$S) && [ -n "$L" ] || { echo "error: no commits"; n=1; }
