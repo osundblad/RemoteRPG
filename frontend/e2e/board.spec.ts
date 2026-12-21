@@ -347,6 +347,43 @@ test('the board opens the help in one tab of its own, whose Board closes it and 
   await expectConnected(page);
 });
 
+test('a GM alone tries the board on their own from the Getting started card, then gets ready for players', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await createGame(page, 'On my own');
+  await expectConnected(page);
+  const card = page.getByRole('region', { name: 'Getting started' });
+  const explore = card.getByRole('button', { name: /Try it on my own/ });
+  await expect(explore).toHaveAttribute('aria-expanded', 'false');
+  await expect(explore).toContainText('0 of 3');
+  await expect(card.getByText('Invite the players')).toHaveCount(0);
+
+  await explore.click();
+  // Walls is on in this campaign (all tools were ticked): Open Walls shows its section.
+  await card.getByRole('button', { name: 'Open Walls' }).click();
+  await expect(page.getByRole('button', { name: 'Walls section', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  // The player view hides the card; back in the GM view, it has ticked that step.
+  await card.getByRole('button', { name: 'Open Player view' }).click();
+  await expect(card).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back to GM view' }).click();
+  await expect(explore).toContainText('1 of 3');
+  await expect(card.getByRole('button', { name: 'See it as your players, done' })).toBeVisible();
+
+  // Skipping the map leaves the PCs and NPCs; Ready for players then shows the steps for inviting them.
+  await card.locator('[data-step="map"]').getByRole('button', { name: 'Skip' }).click();
+  await expect(card.getByRole('button', { name: 'Put a map on the board, skipped' })).toBeVisible();
+  await card.getByRole('button', { name: 'Ready for players' }).click();
+  await expect(card.getByText('Invite the players')).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Open People' })).toBeFocused();
+  await card.getByRole('button', { name: 'Not yet' }).click();
+  await expect(card.getByRole('button', { name: 'Ready for players' })).toBeFocused();
+});
+
 test('GM and player share a board and the player moves their own token', async ({ browser }) => {
   const gmContext = await browser.newContext();
   const playerContext = await browser.newContext();
@@ -1170,7 +1207,7 @@ test('the GM batch-adds NPCs by range, edits a token, and copies tokens between 
   await expect(gm.getByText('Edit Orc 2 (NPC)')).toBeVisible();
   await gm.getByLabel('Name', { exact: true }).fill('Orc boss');
   await gm.getByLabel('Name', { exact: true }).blur();
-  await gm.getByRole('button', { name: 'Done' }).click();
+  await gm.getByRole('button', { name: 'Done', exact: true }).click();
   await gm.getByRole('button', { name: 'Edit sheet', exact: true }).click();
   await gm
     .getByRole('group', { name: 'Edit sheet' })

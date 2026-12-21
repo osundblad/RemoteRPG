@@ -44,7 +44,12 @@ import {
   GettingStarted,
   gettingStartedDismissed,
   mapIsEmpty,
+  WaitingPlayer,
 } from '../board/getting-started';
+import { GettingStartedMemory } from '../board/getting-started-memory';
+import { BoardTool, TOOL_INFO } from '../core/board-tools';
+import { ToolSwitch } from '../core/tool-switch';
+import type { ToolSection } from '../board/board-toolbar';
 import { SidePanel } from '../board/panels/side-panel';
 import { StateMenu } from '../board/state-menu';
 import { ObjectMenu } from '../board/object-menu';
@@ -456,9 +461,16 @@ interface SheetSource {
             [invited]="playersJoined()"
             [hasPcs]="campaignHasPcs()"
             [hasNpcs]="campaignHasNpcs()"
-            [waitingForPc]="playersWithoutPc()"
+            [waitingPlayers]="playersWithoutPc()"
+            [wallsOnMap]="(store.activeMap()?.walls?.length ?? 0) > 0"
+            [fogOn]="store.activeMap()?.fogEnabled ?? false"
+            [hasNotesOrHandouts]="campaignHasNotesOrHandouts()"
+            [tools]="toolSwitch.tools()"
             [peopleOpen]="header()?.peopleShown() ?? false"
             (mapSection)="sidePanel()?.showBackground()"
+            (fogSection)="sidePanel()?.showFog()"
+            (openTool)="openTool($event)"
+            (playerView)="store.setViewAsPlayers(true)"
             (addPc)="sidePanel()?.newPc()"
             (addNpc)="sidePanel()?.newNpc()"
             (people)="header()?.togglePeopleFromCard()"
@@ -834,21 +846,32 @@ export class BoardPage implements BoardView {
       ?.toBlob((picture) => picture && this.sketch.set({ picture, name }), 'image/png');
   }
 
+  /** What the getting-started card remembers of the campaign in this browser (see GettingStartedMemory). */
+  private readonly gettingStartedMemory = inject(GettingStartedMemory);
+  /** Turns tools on for the campaign, for the getting-started card's Turn on buttons. */
+  protected readonly toolSwitch = inject(ToolSwitch);
   /** Whether the GM has put the getting-started card away for good in this browser. */
   private readonly gettingStartedDismissed = signal(gettingStartedDismissed());
   /** Whether the GM has closed the getting-started card, until the board is opened again. */
   protected readonly gettingStartedClosed = signal(false);
   /**
    * The getting-started card: for the GM (not in the player view), each time the campaign's board is opened, whatever
-   * is on its maps, until closed for this visit or put away for good in this browser.
+   * is on its maps, until closed for this visit or put away for good in this browser; not once every step of the
+   * campaign was done when the board was opened.
    */
   protected readonly showGettingStarted = computed(
     () =>
       this.store.seesAsGm() &&
       !this.gettingStartedClosed() &&
       !this.gettingStartedDismissed() &&
+      !this.gettingStartedMemory.allSetWhenOpened() &&
       !!this.store.activeMap(),
   );
+  /** Whether the campaign has a note on any map, or a handout: the card's Notes and handouts is done. */
+  protected readonly campaignHasNotesOrHandouts = computed(() => {
+    const board = this.store.board();
+    return !!board?.handouts?.length || (board?.maps ?? []).some((m) => m.notes.length > 0);
+  });
   /** Whether the map shown has something on it: the card's first step is done. */
   protected readonly activeMapReady = computed(() => {
     const map = this.store.activeMap();
@@ -863,8 +886,8 @@ export class BoardPage implements BoardView {
   protected readonly campaignHasNpcs = computed(() =>
     (this.store.board()?.maps ?? []).some((m) => m.tokens.some((t) => t.type === 'NPC')),
   );
-  /** The names of the players who have joined and control no PC on any map, as Controlled by lists the players. */
-  protected readonly playersWithoutPc = computed(() => {
+  /** The players who have joined and control no PC on any map, named as Controlled by lists them. */
+  protected readonly playersWithoutPc = computed((): WaitingPlayer[] => {
     const board = this.store.board();
     const owners = new Set(
       (board?.maps ?? []).flatMap((m) =>
@@ -873,8 +896,19 @@ export class BoardPage implements BoardView {
     );
     return (board?.participants ?? [])
       .filter((p) => p.role === 'PLAYER' && !owners.has(p.id))
-      .map((p) => p.displayName);
+      .map((p) => ({ id: p.id, name: p.displayName }));
   });
+
+  /**
+   * The getting-started card's Turn on or Open: the tool turned on for this campaign when it is off (never for the
+   * GM's new campaigns), with a notice, and its section shown.
+   */
+  protected openTool(tool: BoardTool): void {
+    if (!this.toolSwitch.has(tool)) {
+      this.toolSwitch.needed([tool], 'this campaign');
+    }
+    this.toolbar()?.dock.show(TOOL_INFO[tool].label as ToolSection);
+  }
 
   protected dismissGettingStarted(): void {
     dismissGettingStarted();
@@ -911,6 +945,22 @@ export class BoardPage implements BoardView {
   });
 
   constructor() {
+    // The getting-started card's memory follows the campaign shown, and notes the player view however it is opened,
+    // also while the card is not shown (it is hidden in the player view).
+    effect(() => {
+      const sessionId = this.store.me()?.sessionId;
+      if (sessionId) {
+        untracked(() => this.gettingStartedMemory.open(sessionId));
+      }
+    });
+    effect(() => {
+      if (
+        this.store.viewAsPlayers() &&
+        !untracked(this.gettingStartedMemory.record).triedPlayerView
+      ) {
+        this.gettingStartedMemory.update({ triedPlayerView: true });
+      }
+    });
     placeNoticesOverBoard(this.boardBody, this.boardTop, this.layout.covered);
     effect(() => {
       // Another tool picked stops lining up the grid.

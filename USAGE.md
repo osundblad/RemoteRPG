@@ -67,12 +67,15 @@ New here? Pick your path. Each step links to the part of the reference below tha
 7. **Play.** Move the NPCs, show the players new maps and lift the fog as they explore, and roll in **Dice**.
    ([Maps](#maps), [Fog of war](#fog-of-war), [Rolling dice](#rolling-dice))
 
-The **Getting started** card walks you through steps 2 to 6, ticking each as it is done. It opens each time you open
-your campaign as its GM; its X closes it until the next time, and **Got it, don't show this again** puts it away for
-good in this browser. A new campaign starts with few
-tools on the board (Draw only, until you choose your own): turn on the rest as you need them with the **+** below the
-icons on either side ([Tools on the board](#tools-on-the-board-gm)). To learn the rest one topic at a time, with
-pictures, follow the [step-by-step guides](#/guide).
+The **Getting started** card walks you through steps 2 to 6, ticking each as it is done. Want to look around before
+anyone joins? Unfold **Try it on my own** on the card: walls and fog of war, notes and handouts, and the board as your
+players will see it, none of it needing players. **Ready for players** shows the steps for inviting them, and they show
+by themselves once someone joins. A step your game does without (no map, no NPCs, a player who plays no PC) has
+**Skip**. The card opens each time you open your campaign as its GM until every step is done or skipped; its X closes it
+until the next time, and **Got it, don't show this again** puts it away for good in this browser. A new campaign starts
+with few tools on the board (Draw only, until you choose your own): turn on the rest as you need them with the **+**
+below the icons on either side ([Tools on the board](#tools-on-the-board-gm)). To learn the rest one topic at a time,
+with pictures, follow the [step-by-step guides](#/guide).
 
 ## Playing
 
@@ -103,18 +106,32 @@ pictures, follow the [step-by-step guides](#/guide).
    them (at most 10 per player), and they may delete their own PCs.
 
 Each time the GM opens the campaign, a **Getting started** card in the top right corner of the board (clear of the new
-PCs, which start in the top left corner) shows these steps, each saying where it is done with a button that opens that
-place: put a map on the board (**Open the Map section** opens that section with **Background** unfolded), add the PCs
-(**+ PC**), add the NPCs if the game starts with any (**+ NPC**, saying that new NPCs are hidden from the players until
-their crossed-out eye is clicked), invite the players (**Open People** opens and closes the top bar's People box, the
-**People** button marked meanwhile), and give each PC to its player (**Open PCs/NPCs**; the step names the players still
-without a PC, and waits until players have joined). A step gets a tick once it is done (the map has something on it, the
-campaign has PCs, the campaign has NPCs, players have joined, every player who has joined controls a PC), and then keeps
-only its title: click a done step's title (marked with an arrow) to show its text and button again, and again to fold
-them away; a step that is no longer done shows its text by itself. Drag the card by its title bar to move it, over the
-side panels too (it goes back to its corner when it opens the Map section); its **X** closes it until the board is
-opened again, and **Got it, don't show this again** puts it away for good in this browser. It is not shown in the player
-view.
+PCs, which start in the top left corner) shows the steps to a game, each saying where it is done with a button that
+opens that place: put a map on the board (**Open the Map section** opens that section with **Background** unfolded), add
+the PCs (**+ PC**), and add the NPCs if the game starts with any (**+ NPC**, saying that new NPCs are hidden from the
+players until their crossed-out eye is clicked). Below them, **Try it on my own** folds out three things to try before
+anyone joins, none needing players: walls and fog of war (**Turn on Walls** or **Open Walls**, and **Open the Map
+section** at its **Fog of war** switch; ticked once the map shown has a wall, door or window and fog of war on, and
+saying which of the two is still to do), notes and handouts (**Turn on** or **Open** for **Notes** and **Handouts**;
+ticked once the campaign has a note or a handout), and the board as the players see it (**Open Player view**, with the
+amber Preview PC; ticked once you have opened the player view of this campaign in this browser, in any way). Its title
+says how many of the three are done; it stays folded until you unfold it, and the browser remembers which way you left
+it. A tool turned on from the card is turned on for this campaign only, not for your new campaigns, with a notice that
+says so. **Ready for players** then shows the last two steps in its place: invite the players (**Open People** opens and
+closes the top bar's People box, the **People** button marked meanwhile; **Not yet** brings the button back while nobody
+has joined) and give each PC to its player (**Open PCs/NPCs**; the step names the players still without a PC). Both show
+by themselves once a player has joined, however they were invited. **Skip**, on the map and NPC steps and, while players
+are waiting for a PC, on the last step (for those players only: one who joins later brings it back), marks a step this
+game does without: a grey dash instead of its number, and its text says it ticks itself once done, with **Undo skip**; a
+skipped step that is done later gets its tick, and goes back to skipped if it is undone. A step gets a tick once it is
+done (the map has something on it, the campaign has PCs, the campaign has NPCs, players have joined, every player who
+has joined controls a PC), and then keeps only its title: click a done or skipped step's title (marked with an arrow) to
+show its text and button again, and again to fold them away; a step that is no longer done shows its text by itself.
+Once every step is done or skipped (Try it on my own does not count), the card says **All set** and no longer opens by
+itself in this campaign. What the card remembers (skips, Ready for players, the fold, the player view tried) is kept per
+campaign in this browser. Drag the card by its title bar to move it, over the side panels too (it goes back to its
+corner when it opens the Map section); its **X** closes it until the board is opened again, and **Got it, don't show
+this again** puts it away for good in this browser. It is not shown in the player view.
 
 The left and right panels each show one section at a time, picked with the icons along the edge of the window: on the
 left Play, Draw, Walls (GM), Floors (GM), Notes, Handouts, Clocks and Sheet, on the right Map (GM), PCs/NPCs, Objects
@@ -1512,7 +1529,8 @@ the top right of the home page.
 the GM the board exactly as the players get it from the server: only the revealed maps, the fog fully dark, NPCs only
 where the PCs can see them, walls as far as they have been explored and unfound secret doors as plain walls. The map you
 are on stays shown: if it is hidden from the players, as it would look to them, which the strip says. A colored strip
-and border remind you that you are in it; **Back to GM view** in the top bar (or the shortcut again) returns.
+and border remind you that you are in it; **Back to GM view** in the top bar (or the shortcut again) returns. The
+**Getting started** card is hidden meanwhile.
 
 In the player view the GM tools are gone (walls, notes, Update FoW, Map, hidden map tabs) and you get the players'
 controls: you can move every PC token and draw, even while the players' moves are paused; the top bar still shows

@@ -964,6 +964,23 @@ describe('SidePanel rules and map options', () => {
     revealed: true,
   };
 
+  it('shows the Map section with the Fog of war switch in focus, folded or not, for the getting-started card', () => {
+    const { fixture, root } = setup('GM');
+    fixture.componentRef.setInput('map', town);
+    document.body.appendChild(root);
+    clickStrip(fixture, root, section_Objects);
+
+    fixture.componentInstance.showFog();
+    fixture.detectChanges();
+    fixture.detectChanges();
+
+    expect(shownTitle(root)).toBe(section_Map);
+    const fog = root.querySelector('app-map-rules-panel input[aria-label="Fog of war"]');
+    expect(fog).not.toBeNull();
+    expect(document.activeElement).toBe(fog);
+    root.remove();
+  });
+
   it("keeps the shown map's options in the Map section, in the order a GM needs them, and no Rules section: what players may do is in the top bar", () => {
     const { fixture, root } = setup('GM');
     fixture.componentRef.setInput('map', town);

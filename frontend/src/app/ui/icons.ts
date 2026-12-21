@@ -323,6 +323,10 @@ export const ICONS = {
   land: {
     paths: ['M12 3v12', 'M7 10l5 5 5-5', 'M4 20h16'],
   },
+  /** A dash: left out on purpose, e.g. a Getting started step skipped as not needed in this game. */
+  minus: {
+    paths: ['M6 12h12'],
+  },
   /** A tick: done, e.g. a PC or NPC that has acted this turn. */
   check: {
     paths: ['M20 6 9 17l-5-5'],

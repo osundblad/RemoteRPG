@@ -11,8 +11,8 @@ In a few minutes you have a game of your own, and your players are on its board.
 
    ![Game Master tools open on the front page, with a campaign name typed under Create a new game](help/gm-tools.jpg)
 
-3. **Look at the Getting started card.** Until you put it away, it walks you through what comes next: a map, PCs
-   and NPCs, players and a PC for each.
+3. **Look at the Getting started card.** It walks you through a map, PCs and NPCs; **Try it on my own** needs no
+   players; **Ready for players** shows the rest.
 
    The board starts with few tools: Play, Map, PCs/NPCs, Dice and Draw. Turn on more (walls, notes, handouts, sheets
    ...) as your game needs them, with the **+** below the icons on either side.
@@ -34,8 +34,8 @@ In a few minutes you have a game of your own, and your players are on its board.
 
 ## Try it
 
-Open the invite link in a private window, join your own game as a player called "Test", and watch "Test" appear in
-**People**.
+Open the invite link in a private window, join as "Test" and watch "Test" appear in **People**. Close it, then remove
+"Test" there.
 
 ## More in the help
 

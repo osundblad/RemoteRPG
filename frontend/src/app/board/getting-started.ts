@@ -13,12 +13,14 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { BoardTool } from '../core/board-tools';
 import { HelpTabLink } from '../core/help-tab';
 import { MapState } from '../core/models';
 import { keyLabel, SettingsService } from '../core/settings.service';
 import { readString, write } from '../core/storage';
 import { Icon } from '../ui/icon';
 import { VIEWPORT_MARGIN } from '../ui/viewport';
+import { GettingStartedMemory } from './getting-started-memory';
 
 /** Remembers in this browser that the GM has put the getting-started card away for good. */
 const DISMISSED_KEY = 'rrpg.gettingStartedDismissed';
@@ -55,11 +57,29 @@ export function mapIsBlank(map: MapState): boolean {
   return mapIsEmpty(map) && map.tokens.length === 0;
 }
 
+/** A player who has joined and controls no PC yet, as the Controlled by list names them. */
+export interface WaitingPlayer {
+  id: string;
+  name: string;
+}
+
+/** The steps of the card: those to a game, and those of Try it on my own (walls, notes, view). */
+export type StepId = 'map' | 'pcs' | 'npcs' | 'walls' | 'notes' | 'view' | 'invite' | 'give';
+
+/** How a step stands: still to do, done (ticked), or skipped as not needed in this game (a dash). */
+export type StepState = 'todo' | 'done' | 'skipped';
+
 /**
- * A card in the top right corner of the board for the GM, each time the campaign is opened: the five steps to a game
- * (a map, the PCs, the NPCs, the players invited, each player given a PC), each saying where it is done with a button that opens
- * that place, ticked once done (a done step keeps only its title). It is moved by its title bar, the X closes it until
- * the board is opened again, and "Got it" puts it away for good in this browser.
+ * A card in the top right corner of the board for the GM, each time the campaign is opened: the steps to a game, in the
+ * order they are done. A map, the PCs and the NPCs come first; then **Try it on my own**, folded, with what a GM can try
+ * before anyone joins (walls and fog of war, notes and handouts, the player view); then **Ready for players**, which
+ * shows the last two steps (inviting the players, a PC for each) in its place, as does a player joining however they
+ * were invited. Each step says where it is done with a button that opens that place and is ticked once done; a step
+ * this game does without (no map, no NPCs, players who play no PC) can be skipped. A done or skipped step keeps only
+ * its title, which folds its text out again. Once every step of the game is done or skipped the card says so and no
+ * longer opens by itself in the campaign (see {@link GettingStartedMemory}, which keeps all this per campaign in this
+ * browser). It is moved by its title bar, the X closes it until the board is opened again, and "Got it" puts it away
+ * for good in this browser.
  *
  * The host covers the board, or once the card is dragged the whole browser window, side panels and all (without taking
  * their clicks), and lays the card out where it was dragged: the space above and to the left of the card gives way
@@ -104,44 +124,74 @@ export function mapIsBlank(map: MapState): boolean {
       </div>
       <div class="content">
         <ol class="plain-list">
-          <li [class.done]="mapReady()" data-step="1">
-            <ng-container *ngTemplateOutlet="number; context: { n: 1, done: mapReady() }" />
+          <li
+            [class.done]="state().map === 'done'"
+            [class.skipped]="state().map === 'skipped'"
+            data-step="map"
+          >
+            <ng-container *ngTemplateOutlet="mark; context: { n: 1, state: state().map }" />
             <div>
               <ng-container
                 *ngTemplateOutlet="
                   title;
-                  context: { n: 1, text: 'Put a map on the board', done: mapReady() }
+                  context: { id: 'map', text: 'Put a map on the board', state: state().map }
                 "
               />
-              @if (!mapReady() || unfolded().has(1)) {
-                <div class="body" id="getting-started-step-1">
+              @if (shows('map')) {
+                <div class="step-body" id="getting-started-step-map">
                   <p>
                     Map pictures go under <strong>Background</strong> in the Map section:
                     <strong>Upload...</strong> (a picture, or a DD2VTT or RemoteRPG map file),
-                    <strong>Library...</strong> or <strong>Generate...</strong>.
+                    <strong>Library...</strong> (<strong>Samples</strong> has one to start with) or
+                    <strong>Generate...</strong>.
                   </p>
                   <div class="actions">
                     <button
                       type="button"
                       class="small"
-                      [class.primary]="!mapReady()"
+                      [class.primary]="state().map === 'todo'"
                       (click)="openMapSection()"
                     >
                       Open the Map section
                     </button>
+                    @if (state().map === 'todo') {
+                      <ng-container
+                        *ngTemplateOutlet="
+                          skipButton;
+                          context: {
+                            id: 'map',
+                            why: 'No map in this game: mark the step as not needed',
+                          }
+                        "
+                      />
+                    }
                   </div>
+                  @if (state().map === 'skipped') {
+                    <ng-container
+                      *ngTemplateOutlet="
+                        skippedLine;
+                        context: {
+                          id: 'map',
+                          text: 'Skipped. It ticks itself once the map has something on it.',
+                        }
+                      "
+                    />
+                  }
                 </div>
               }
             </div>
           </li>
-          <li [class.done]="hasPcs()" data-step="2">
-            <ng-container *ngTemplateOutlet="number; context: { n: 2, done: hasPcs() }" />
+          <li [class.done]="state().pcs === 'done'" data-step="pcs">
+            <ng-container *ngTemplateOutlet="mark; context: { n: 2, state: state().pcs }" />
             <div>
               <ng-container
-                *ngTemplateOutlet="title; context: { n: 2, text: 'Add the PCs', done: hasPcs() }"
+                *ngTemplateOutlet="
+                  title;
+                  context: { id: 'pcs', text: 'Add the PCs', state: state().pcs }
+                "
               />
-              @if (!hasPcs() || unfolded().has(2)) {
-                <div class="body" id="getting-started-step-2">
+              @if (shows('pcs')) {
+                <div class="step-body" id="getting-started-step-pcs">
                   <p>One for each player; make them before or after the players join.</p>
                   <div class="actions">
                     <button type="button" class="small" (click)="addPc.emit()">+ PC</button>
@@ -150,14 +200,21 @@ export function mapIsBlank(map: MapState): boolean {
               }
             </div>
           </li>
-          <li [class.done]="hasNpcs()" data-step="3">
-            <ng-container *ngTemplateOutlet="number; context: { n: 3, done: hasNpcs() }" />
+          <li
+            [class.done]="state().npcs === 'done'"
+            [class.skipped]="state().npcs === 'skipped'"
+            data-step="npcs"
+          >
+            <ng-container *ngTemplateOutlet="mark; context: { n: 3, state: state().npcs }" />
             <div>
               <ng-container
-                *ngTemplateOutlet="title; context: { n: 3, text: 'Add the NPCs', done: hasNpcs() }"
+                *ngTemplateOutlet="
+                  title;
+                  context: { id: 'npcs', text: 'Add the NPCs', state: state().npcs }
+                "
               />
-              @if (!hasNpcs() || unfolded().has(3)) {
-                <div class="body" id="getting-started-step-3">
+              @if (shows('npcs')) {
+                <div class="step-body" id="getting-started-step-npcs">
                   <p>
                     The monsters and other characters the players meet, if the game starts with any.
                     New NPCs are hidden from the players (dimmed for you): click the crossed-out eye
@@ -166,103 +223,382 @@ export function mapIsBlank(map: MapState): boolean {
                   </p>
                   <div class="actions">
                     <button type="button" class="small" (click)="addNpc.emit()">+ NPC</button>
+                    @if (state().npcs === 'todo') {
+                      <ng-container
+                        *ngTemplateOutlet="
+                          skipButton;
+                          context: {
+                            id: 'npcs',
+                            why: 'No NPCs to start with: mark the step as not needed',
+                          }
+                        "
+                      />
+                    }
                   </div>
+                  @if (state().npcs === 'skipped') {
+                    <ng-container
+                      *ngTemplateOutlet="
+                        skippedLine;
+                        context: {
+                          id: 'npcs',
+                          text: 'Skipped. It ticks itself once the campaign has an NPC.',
+                        }
+                      "
+                    />
+                  }
                 </div>
               }
             </div>
           </li>
-          <li [class.done]="invited()" data-step="4">
-            <ng-container *ngTemplateOutlet="number; context: { n: 4, done: invited() }" />
+          <li class="group" [class.done]="tried() === 3" data-step="explore">
+            <span
+              class="step open"
+              [class.done]="tried() === 3"
+              [class.open]="tried() < 3"
+              aria-hidden="true"
+            >
+              @if (tried() === 3) {
+                <app-icon name="check" [size]="14" />
+              }
+            </span>
             <div>
-              <ng-container
-                *ngTemplateOutlet="
-                  title;
-                  context: { n: 4, text: 'Invite the players', done: invited() }
+              <button
+                type="button"
+                class="step-toggle explore-toggle"
+                [attr.aria-expanded]="record().exploreOpen"
+                aria-controls="getting-started-explore"
+                [title]="
+                  record().exploreOpen
+                    ? 'Fold away what to try on your own'
+                    : 'Show what to try on your own, before anyone joins'
                 "
-              />
-              @if (!invited() || unfolded().has(4)) {
-                <div class="body" id="getting-started-step-4">
+                (click)="toggleExplore()"
+              >
+                <strong class="title" [class.muted]="tried() === 3">Try it on my own</strong>
+                <span class="count">{{ ' · ' + tried() }} of 3</span
+                ><span class="sr-only"> done</span>
+                <app-icon
+                  [name]="record().exploreOpen ? 'chevron-down' : 'chevron-right'"
+                  [size]="14"
+                />
+              </button>
+              @if (record().exploreOpen) {
+                <div class="step-body" id="getting-started-explore">
+                  <p>Nothing here needs players.</p>
+                  <ul class="plain-list sub">
+                    <li [class.done]="state().walls === 'done'" data-step="walls">
+                      <ng-container
+                        *ngTemplateOutlet="mark; context: { n: null, state: state().walls }"
+                      />
+                      <div>
+                        <ng-container
+                          *ngTemplateOutlet="
+                            title;
+                            context: {
+                              id: 'walls',
+                              text: 'Walls and fog of war',
+                              state: state().walls,
+                            }
+                          "
+                        />
+                        @if (shows('walls')) {
+                          <div class="step-body" id="getting-started-step-walls">
+                            <p>
+                              Walls, doors and windows block what the PCs see. Draw them in
+                              <strong>Walls</strong>, then switch on <strong>Fog of war</strong> in
+                              the Map section, below <strong>Background</strong>.
+                            </p>
+                            @if (wallsStillToDo(); as still) {
+                              <p class="waiting">{{ still }}</p>
+                            }
+                            @if (invited() && !fogOn()) {
+                              <p class="waiting">
+                                Players who have joined see the fog as soon as you switch it on.
+                              </p>
+                            }
+                            <div class="actions">
+                              <ng-container
+                                *ngTemplateOutlet="
+                                  toolButton;
+                                  context: { tool: 'WALLS', label: 'Walls' }
+                                "
+                              />
+                              <button type="button" class="small" (click)="openFog()">
+                                Open the Map section
+                              </button>
+                            </div>
+                          </div>
+                        }
+                      </div>
+                    </li>
+                    <li [class.done]="state().notes === 'done'" data-step="notes">
+                      <ng-container
+                        *ngTemplateOutlet="mark; context: { n: null, state: state().notes }"
+                      />
+                      <div>
+                        <ng-container
+                          *ngTemplateOutlet="
+                            title;
+                            context: {
+                              id: 'notes',
+                              text: 'Notes and handouts',
+                              state: state().notes,
+                            }
+                          "
+                        />
+                        @if (shows('notes')) {
+                          <div class="step-body" id="getting-started-step-notes">
+                            <p>
+                              A note sits on a spot of the map, with text for you or for the
+                              players; a handout is a letter, picture or scrap of map you give the
+                              players.
+                            </p>
+                            <div class="actions">
+                              <ng-container
+                                *ngTemplateOutlet="
+                                  toolButton;
+                                  context: { tool: 'NOTES', label: 'Notes' }
+                                "
+                              />
+                              <ng-container
+                                *ngTemplateOutlet="
+                                  toolButton;
+                                  context: { tool: 'HANDOUTS', label: 'Handouts' }
+                                "
+                              />
+                            </div>
+                          </div>
+                        }
+                      </div>
+                    </li>
+                    <li [class.done]="state().view === 'done'" data-step="view">
+                      <ng-container
+                        *ngTemplateOutlet="mark; context: { n: null, state: state().view }"
+                      />
+                      <div>
+                        <ng-container
+                          *ngTemplateOutlet="
+                            title;
+                            context: {
+                              id: 'view',
+                              text: 'See it as your players',
+                              state: state().view,
+                            }
+                          "
+                        />
+                        @if (shows('view')) {
+                          <div class="step-body" id="getting-started-step-view">
+                            <p>
+                              <strong>Player view</strong>{{ playerViewKey() }} in the top bar shows
+                              the board as the players get it: the fog dark, hidden NPCs gone. Drag
+                              the amber Preview PC to see what a PC would see from there. This card
+                              waits until you press <strong>Back to GM view</strong>.
+                            </p>
+                            <div class="actions">
+                              <button type="button" class="small" (click)="playerView.emit()">
+                                Open Player view
+                              </button>
+                            </div>
+                          </div>
+                        }
+                      </div>
+                    </li>
+                  </ul>
                   <p>
-                    The invite link and the invitation code are under <strong>People</strong> in the
-                    top bar. Players join with just a name, no account.
+                    More in the help: <a href="#/help#fog-of-war" appHelpTab>Fog of war</a>,
+                    <a href="#/help#player-view-gm" appHelpTab>Player view</a>,
+                    <a href="#/help#handouts" appHelpTab>Handouts</a>.
                   </p>
-                  <div class="actions">
-                    <button
-                      type="button"
-                      class="small"
-                      [attr.aria-expanded]="peopleOpen()"
-                      (click)="people.emit()"
-                    >
-                      Open People
-                    </button>
-                  </div>
                 </div>
+              } @else if (tried() < 3) {
+                <p>Walls, fog of war, notes, handouts and the players' view. No players needed.</p>
               }
             </div>
           </li>
-          <li [class.done]="allHavePcs()" data-step="5">
-            <ng-container *ngTemplateOutlet="number; context: { n: 5, done: allHavePcs() }" />
-            <div>
-              <ng-container
-                *ngTemplateOutlet="
-                  title;
-                  context: { n: 5, text: 'Give each PC to its player', done: allHavePcs() }
-                "
-              />
-              @if (!invited()) {
-                <p>When players have joined, give each one a PC.</p>
-              } @else if (!allHavePcs()) {
-                <p>
-                  Select a PC, then pick its player under <strong>Controlled by</strong>. The notice
-                  when a player joins offers this too.
-                </p>
-                <p class="waiting">Still without a PC: {{ waitingForPc().join(', ') }}.</p>
-                <div class="actions">
-                  <button type="button" class="small" (click)="pcsSection.emit()">
-                    Open PCs/NPCs
-                  </button>
-                </div>
-              } @else if (unfolded().has(5)) {
-                <div class="body" id="getting-started-step-5">
+          @if (inviteShown()) {
+            <li [class.done]="state().invite === 'done'" data-step="invite">
+              <ng-container *ngTemplateOutlet="mark; context: { n: 4, state: state().invite }" />
+              <div>
+                <ng-container
+                  *ngTemplateOutlet="
+                    title;
+                    context: { id: 'invite', text: 'Invite the players', state: state().invite }
+                  "
+                />
+                @if (shows('invite')) {
+                  <div class="step-body" id="getting-started-step-invite">
+                    <p>
+                      The invite link and the invitation code are under <strong>People</strong> in
+                      the top bar. Players join with just a name, no account.
+                    </p>
+                    <div class="actions">
+                      <button
+                        type="button"
+                        class="small people"
+                        [attr.aria-expanded]="peopleOpen()"
+                        (click)="people.emit()"
+                      >
+                        Open People
+                      </button>
+                      @if (!invited()) {
+                        <button
+                          type="button"
+                          class="link not-yet"
+                          title="Not yet: hide these steps again"
+                          (click)="notYet()"
+                        >
+                          Not yet
+                        </button>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            </li>
+            <li
+              [class.done]="state().give === 'done'"
+              [class.skipped]="state().give === 'skipped'"
+              data-step="give"
+            >
+              <ng-container *ngTemplateOutlet="mark; context: { n: 5, state: state().give }" />
+              <div>
+                <ng-container
+                  *ngTemplateOutlet="
+                    title;
+                    context: { id: 'give', text: 'Give each PC to its player', state: state().give }
+                  "
+                />
+                @if (!invited()) {
+                  <p>When players have joined, give each one a PC.</p>
+                } @else if (state().give === 'todo') {
                   <p>
-                    Every player who has joined has a PC. To change who controls one, select the PC
-                    and pick its player under <strong>Controlled by</strong>.
+                    Select a PC, then pick its player under <strong>Controlled by</strong>. The
+                    notice when a player joins offers this too.
                   </p>
+                  <p class="waiting">Still without a PC: {{ names(stillWaiting()) }}.</p>
                   <div class="actions">
                     <button type="button" class="small" (click)="pcsSection.emit()">
                       Open PCs/NPCs
                     </button>
+                    <ng-container
+                      *ngTemplateOutlet="
+                        skipButton;
+                        context: {
+                          id: 'give',
+                          why: 'These players play no PC: mark the step as not needed',
+                        }
+                      "
+                    />
                   </div>
-                </div>
-              }
-            </div>
-          </li>
+                } @else if (unfolded().has('give')) {
+                  <div class="step-body" id="getting-started-step-give">
+                    @if (state().give === 'skipped') {
+                      <p>Select a PC, then pick its player under <strong>Controlled by</strong>.</p>
+                    } @else {
+                      <p>
+                        Every player who has joined has a PC. To change who controls one, select the
+                        PC and pick its player under <strong>Controlled by</strong>.
+                      </p>
+                    }
+                    <div class="actions">
+                      <button type="button" class="small" (click)="pcsSection.emit()">
+                        Open PCs/NPCs
+                      </button>
+                    </div>
+                    @if (state().give === 'skipped') {
+                      <ng-container
+                        *ngTemplateOutlet="
+                          skippedLine;
+                          context: {
+                            id: 'give',
+                            text:
+                              'Skipped for ' +
+                              names(skippedWaiting()) +
+                              '. It comes back for anyone who joins later.',
+                          }
+                        "
+                      />
+                    }
+                  </div>
+                }
+              </div>
+            </li>
+          } @else {
+            <li class="ready" data-step="invite">
+              <button
+                type="button"
+                class="small ready-button"
+                [class.primary]="gameReady()"
+                (click)="getReady()"
+              >
+                Ready for players
+              </button>
+              <p>Shows how to invite your players; nothing is sent yet.</p>
+            </li>
+          }
         </ol>
-        <ng-template #title let-n="n" let-text="text" let-done="done">
-          @if (done) {
+        <ng-template #title let-id="id" let-text="text" let-state="state">
+          @if (state !== 'todo') {
             <button
               type="button"
               class="step-toggle"
-              [attr.aria-expanded]="unfolded().has(n)"
-              [attr.aria-controls]="'getting-started-step-' + n"
-              [title]="unfolded().has(n) ? 'Hide what this step says' : 'Show what this step says'"
-              (click)="toggle(n)"
+              [attr.aria-label]="text + (state === 'skipped' ? ', skipped' : ', done')"
+              [attr.aria-expanded]="unfolded().has(id)"
+              [attr.aria-controls]="'getting-started-step-' + id"
+              [title]="unfolded().has(id) ? 'Hide what this step says' : 'Show what this step says'"
+              (click)="toggle(id)"
             >
-              <strong class="title">{{ text }}</strong><span class="sr-only">, done</span>
-              <app-icon [name]="unfolded().has(n) ? 'chevron-down' : 'chevron-right'" [size]="14" />
+              <strong class="title muted">{{ text }}</strong>
+              <app-icon
+                [name]="unfolded().has(id) ? 'chevron-down' : 'chevron-right'"
+                [size]="14"
+              />
             </button>
           } @else {
             <strong class="title">{{ text }}</strong>
           }
         </ng-template>
-        <ng-template #number let-n="n" let-done="done">
-          <span class="step" aria-hidden="true">
-            @if (done) {
+        <ng-template #mark let-n="n" let-state="state">
+          <span
+            class="step"
+            [class.sub]="n === null"
+            [class.done]="state === 'done'"
+            [class.skipped]="state === 'skipped'"
+            [class.open]="n === null && state === 'todo'"
+            aria-hidden="true"
+          >
+            @if (state === 'done') {
               <app-icon name="check" [size]="14" />
-            } @else {
+            } @else if (state === 'skipped') {
+              <app-icon name="minus" [size]="14" />
+            } @else if (n !== null) {
               {{ n }}
             }
           </span>
+        </ng-template>
+        <ng-template #skipButton let-id="id" let-why="why">
+          <button type="button" class="link skip" [title]="why" (click)="skip(id)">Skip</button>
+        </ng-template>
+        <ng-template #skippedLine let-id="id" let-text="text">
+          <p class="skipped-line">
+            {{ text }}
+            <button type="button" class="link undo-skip" (click)="undoSkip(id)">Undo skip</button>
+          </p>
+        </ng-template>
+        <ng-template #toolButton let-tool="tool" let-label="label">
+          <button
+            type="button"
+            class="small"
+            [class.primary]="!toolOn(tool)"
+            [title]="
+              toolOn(tool)
+                ? 'Show the ' + label + ' section'
+                : 'Turn ' + label + ' on for this campaign (not for your new campaigns) and show it'
+            "
+            (click)="openTool.emit(tool)"
+          >
+            {{ toolOn(tool) ? 'Open ' + label : 'Turn on ' + label }}
+          </button>
         </ng-template>
         <p class="more">
           Scroll to zoom, drag the background to pan, and Ctrl+Z (Cmd+Z on a Mac) undoes.
@@ -271,6 +607,11 @@ export function mapIsBlank(map: MapState): boolean {
           explains everything else, and the
           <a href="#/guide" appHelpTab>step-by-step guides</a> take it one topic at a time.
         </p>
+        @if (record().allSet) {
+          <p class="all-set" role="status">
+            All set. This card no longer opens by itself in this campaign.
+          </p>
+        }
         <button type="button" class="link" (click)="dismissed.emit()">
           Got it, don't show this again
         </button>
@@ -370,11 +711,48 @@ export function mapIsBlank(map: MapState): boolean {
       flex: 1;
       min-width: 0;
     }
-    li.done .step {
+    .step.done {
       background: var(--success);
     }
-    li.done .title {
+    .step.skipped {
+      background: var(--muted);
+    }
+    /* No number: Try it on my own and its steps, an empty ring until done. */
+    .step.open {
+      background: none;
+      border: 2px solid var(--border-strong);
+    }
+    .step.sub {
+      width: 1.25rem;
+      height: 1.25rem;
+    }
+    .title.muted {
       color: var(--muted);
+    }
+    .count {
+      color: var(--muted);
+      font-size: var(--text-sm);
+    }
+    ul.sub {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+      margin-top: var(--space-sm);
+    }
+    /* In line with the steps' titles, as it stands for steps 4 and 5. */
+    li.ready {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0;
+      padding-left: calc(1.5rem + var(--space-sm));
+    }
+    .actions button.link,
+    .skipped-line button.link {
+      font-size: var(--text-sm);
+    }
+    p.all-set {
+      margin: 0;
+      color: var(--text);
     }
     .step-toggle {
       display: flex;
@@ -421,11 +799,17 @@ export function mapIsBlank(map: MapState): boolean {
 })
 export class GettingStarted {
   private readonly settings = inject(SettingsService);
+  private readonly memory = inject(GettingStartedMemory);
   /** How to centre the map on a PC/NPC or object, with the key set on the settings page (none when it is unset). */
   protected readonly centering = computed(() => {
     const key = this.settings.shortcuts().center;
     const press = key ? `, or select it and press ${keyLabel(key)},` : '';
     return `Double-click a PC/NPC or object in its list${press} to centre the map on it.`;
+  });
+  /** The key of the player view, as " (P)", or nothing when it is unset. */
+  protected readonly playerViewKey = computed(() => {
+    const key = this.settings.shortcuts().playerView;
+    return key ? ` (${keyLabel(key)})` : '';
   });
   /** Whether the map shown has something on it (a picture, walls, drawings ...): the first step is done. */
   readonly mapReady = input(false);
@@ -435,8 +819,16 @@ export class GettingStarted {
   readonly hasPcs = input(false);
   /** Whether the campaign has NPCs, on any map: the NPC step, which not every game needs, is done. */
   readonly hasNpcs = input(false);
-  /** The names of the players who have joined and control no PC yet, as the Controlled by list names them. */
-  readonly waitingForPc = input<readonly string[]>([]);
+  /** The players who have joined and control no PC yet. */
+  readonly waitingPlayers = input<readonly WaitingPlayer[]>([]);
+  /** Whether the map shown has a wall, door or window. */
+  readonly wallsOnMap = input(false);
+  /** Whether the map shown has fog of war on. */
+  readonly fogOn = input(false);
+  /** Whether the campaign has a note on any map, or a handout. */
+  readonly hasNotesOrHandouts = input(false);
+  /** The tools the campaign has on the board, for Turn on or Open. */
+  readonly tools = input<readonly BoardTool[]>([]);
   /**
    * Where the card starts in its corner, in pixels from the top of the board, below the row of notices at the top of
    * the board while that would cover it; null for its own place.
@@ -444,13 +836,15 @@ export class GettingStarted {
   readonly clearTop = input<number | null>(null);
   /** Whether the top bar's People box is open, for the Open People button's state. */
   readonly peopleOpen = input(false);
-  /** Whether every player who has joined has a PC (and some have joined): the last step is done. */
-  protected readonly allHavePcs = computed(
-    () => this.invited() && this.waitingForPc().length === 0,
-  );
 
   /** Asks for the Map section, its Background group unfolded and focused, where a map's picture is put on. */
   readonly mapSection = output<void>();
+  /** Asks for the Map section with its Fog of war switch in view and focused. */
+  readonly fogSection = output<void>();
+  /** Asks for a tool's section, the tool turned on for the campaign first when it is off. */
+  readonly openTool = output<BoardTool>();
+  /** Asks for the player view. */
+  readonly playerView = output<void>();
   /** Asks for the new PC form. */
   readonly addPc = output<void>();
   /** Asks for the new NPC form. */
@@ -464,75 +858,192 @@ export class GettingStarted {
   /** Got it: the card goes away for good. */
   readonly dismissed = output<void>();
 
-  /** The steps done, by number (1 to 5), as the card ticks them. */
-  private readonly done = computed(() => {
-    const done = [
-      this.mapReady(),
-      this.hasPcs(),
-      this.hasNpcs(),
-      this.invited(),
-      this.allHavePcs(),
-    ];
-    return new Set(done.flatMap((d, i) => (d ? [i + 1] : [])));
+  /** What is remembered of the campaign: skips, Ready for players, Try it on my own unfolded, the player view tried. */
+  protected readonly record = this.memory.record;
+  /** The waiting players not skipped: those the last step still asks a PC for. */
+  protected readonly stillWaiting = computed(() => {
+    const skipped = new Set(this.record().skippedPlayers);
+    return this.waitingPlayers().filter((p) => !skipped.has(p.id));
+  });
+  /** The waiting players skipped (they play no PC), named when the skipped last step is unfolded. */
+  protected readonly skippedWaiting = computed(() => {
+    const skipped = new Set(this.record().skippedPlayers);
+    return this.waitingPlayers().filter((p) => skipped.has(p.id));
+  });
+  /** How each step stands. */
+  protected readonly state = computed<Record<StepId, StepState>>(() => {
+    const record = this.record();
+    const of = (done: boolean, skipped = false): StepState =>
+      done ? 'done' : skipped ? 'skipped' : 'todo';
+    const waiting = this.waitingPlayers().length;
+    return {
+      map: of(this.mapReady(), record.skipped.includes('map')),
+      pcs: of(this.hasPcs()),
+      npcs: of(this.hasNpcs(), record.skipped.includes('npcs')),
+      walls: of(this.wallsOnMap() && this.fogOn()),
+      notes: of(this.hasNotesOrHandouts()),
+      view: of(record.triedPlayerView),
+      invite: of(this.invited()),
+      give: of(
+        this.invited() && waiting === 0,
+        this.invited() && waiting > 0 && this.stillWaiting().length === 0,
+      ),
+    };
+  });
+  /** The steps done or skipped: their title folds their text out and in. */
+  private readonly settled = computed(
+    () =>
+      new Set(
+        (Object.entries(this.state()) as [StepId, StepState][])
+          .filter(([, state]) => state !== 'todo')
+          .map(([id]) => id),
+      ),
+  );
+  /** How many of Try it on my own's three steps are done. */
+  protected readonly tried = computed(
+    () => (['walls', 'notes', 'view'] as const).filter((id) => this.state()[id] === 'done').length,
+  );
+  /** Whether the first three steps are done or skipped: Ready for players is the button to press next. */
+  protected readonly gameReady = computed(() => {
+    const state = this.state();
+    return state.map !== 'todo' && state.pcs === 'done' && state.npcs !== 'todo';
+  });
+  /** Whether the steps for inviting the players are shown: Ready for players pressed, or players have joined. */
+  protected readonly inviteShown = computed(() => this.record().ready || this.invited());
+  /** Whether every step of the game is done or skipped (Try it on my own does not count). */
+  private readonly allSetNow = computed(() => {
+    const state = this.state();
+    return this.gameReady() && state.invite === 'done' && state.give !== 'todo';
   });
   /**
-   * The done steps whose text is shown again, by number: a done step's title folds it out and in. Kept for the card's
-   * life only; a step that is no longer done leaves it, so that it is folded once it is done again.
+   * The done or skipped steps whose text is shown again: a settled step's title folds it out and in. Kept for the
+   * card's life only; a step that is no longer done or skipped leaves it, so that it is folded once settled again.
    */
-  protected readonly unfolded = signal<ReadonlySet<number>>(new Set());
+  protected readonly unfolded = signal<ReadonlySet<StepId>>(new Set());
 
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   constructor() {
-    let before = new Set<number>();
+    let before: ReadonlySet<StepId> = new Set();
     effect(() => {
-      const done = this.done();
+      const settled = this.settled();
       const unfolded = untracked(this.unfolded);
-      if ([...unfolded].some((n) => !done.has(n))) {
-        this.unfolded.set(new Set([...unfolded].filter((n) => done.has(n))));
+      if ([...unfolded].some((id) => !settled.has(id))) {
+        this.unfolded.set(new Set([...unfolded].filter((id) => settled.has(id))));
       }
-      // A step done while its own button has the focus (Open People when a player joins) loses that button: the
-      // focus goes to its title instead, rather than to the page.
-      const focused = [...done].find(
-        (n) => !before.has(n) && this.stepOf(document.activeElement) === n,
-      );
-      before = done;
-      if (focused !== undefined) {
-        afterNextRender(
-          () => this.step(focused)?.querySelector<HTMLElement>('.step-toggle')?.focus(),
-          {
-            injector: this.injector,
-          },
-        );
+      // A step done or skipped while its own button has the focus (Open People or Ready for players when a player
+      // joins, Skip) loses that button: the focus goes to its title instead, rather than to the page.
+      const focused = this.stepOf(document.activeElement);
+      const newly = focused && settled.has(focused) && !before.has(focused) ? focused : null;
+      before = settled;
+      if (newly) {
+        this.focusAfterRender(newly, '.step-toggle');
+      }
+    });
+    // A player joining, however they were invited, shows the steps for inviting them, and keeps them shown.
+    effect(() => {
+      if (this.invited() && !untracked(this.record).ready) {
+        this.memory.update({ ready: true });
+      }
+    });
+    effect(() => {
+      if (this.allSetNow() && !untracked(this.record).allSet) {
+        this.memory.update({ allSet: true });
       }
     });
   }
 
-  /** Shows a done step's text and button again, or folds them away, and brings the unfolded text into view. */
-  protected toggle(n: number): void {
+  /** Whether a step's text and buttons are shown: still to do, or unfolded by its title. */
+  protected shows(id: StepId): boolean {
+    return this.state()[id] === 'todo' || this.unfolded().has(id);
+  }
+
+  /** Whether the campaign has the tool on the board. */
+  protected toolOn(tool: BoardTool): boolean {
+    return this.tools().includes(tool);
+  }
+
+  /** What Walls and fog of war still asks for while only half done; null otherwise. */
+  protected readonly wallsStillToDo = computed(() => {
+    if (this.wallsOnMap() && !this.fogOn()) {
+      return 'Still to do: switch on fog of war.';
+    }
+    return this.fogOn() && !this.wallsOnMap() ? 'Still to do: draw walls.' : null;
+  });
+
+  protected names(players: readonly WaitingPlayer[]): string {
+    return players.map((p) => p.name).join(', ');
+  }
+
+  /** Shows a settled step's text and button again, or folds them away, and brings the unfolded text into view. */
+  protected toggle(id: StepId): void {
     const unfolded = new Set(this.unfolded());
-    if (unfolded.delete(n)) {
+    if (unfolded.delete(id)) {
       this.unfolded.set(unfolded);
       return;
     }
-    this.unfolded.set(unfolded.add(n));
+    this.unfolded.set(unfolded.add(id));
     afterNextRender(
-      () => this.step(n)?.querySelector('.body')?.scrollIntoView?.({ block: 'nearest' }),
-      {
-        injector: this.injector,
-      },
+      () => this.step(id)?.querySelector('.step-body')?.scrollIntoView?.({ block: 'nearest' }),
+      { injector: this.injector },
     );
   }
 
-  private step(n: number): HTMLElement | null {
-    return this.host.nativeElement.querySelector<HTMLElement>(`li[data-step="${n}"]`);
+  protected toggleExplore(): void {
+    this.memory.update({ exploreOpen: !this.record().exploreOpen });
   }
 
-  /** The number of the step an element is in, if it is in one of this card's steps. */
-  private stepOf(element: Element | null): number | undefined {
-    const li = element?.closest<HTMLElement>('li[data-step]');
-    return li && this.host.nativeElement.contains(li) ? Number(li.dataset['step']) : undefined;
+  /** Marks a step as not needed in this game; the last step's skip covers the players waiting now, not later ones. */
+  protected skip(id: 'map' | 'npcs' | 'give'): void {
+    const record = this.record();
+    if (id === 'give') {
+      const waiting = this.stillWaiting().map((p) => p.id);
+      this.memory.update({ skippedPlayers: [...new Set([...record.skippedPlayers, ...waiting])] });
+    } else if (!record.skipped.includes(id)) {
+      this.memory.update({ skipped: [...record.skipped, id] });
+    }
+  }
+
+  /** Takes a skip back: the step is to do again, its Skip in focus so that the change is easy to reverse. */
+  protected undoSkip(id: 'map' | 'npcs' | 'give'): void {
+    const record = this.record();
+    if (id === 'give') {
+      const waiting = new Set(this.waitingPlayers().map((p) => p.id));
+      this.memory.update({ skippedPlayers: record.skippedPlayers.filter((p) => !waiting.has(p)) });
+    } else {
+      this.memory.update({ skipped: record.skipped.filter((s) => s !== id) });
+    }
+    this.focusAfterRender(id, '.skip');
+  }
+
+  /** Ready for players: the steps for inviting them take its place, the focus on Open People. */
+  protected getReady(): void {
+    this.memory.update({ ready: true });
+    this.focusAfterRender('invite', '.people');
+  }
+
+  /** Not yet: while nobody has joined, Ready for players comes back in place of the steps for inviting them. */
+  protected notYet(): void {
+    this.memory.update({ ready: false });
+    this.focusAfterRender('invite', '.ready-button');
+  }
+
+  private focusAfterRender(id: StepId, selector: string): void {
+    afterNextRender(() => this.step(id)?.querySelector<HTMLElement>(selector)?.focus(), {
+      injector: this.injector,
+    });
+  }
+
+  private step(id: StepId): HTMLElement | null {
+    return this.host.nativeElement.querySelector<HTMLElement>(`[data-step="${id}"]`);
+  }
+
+  /** The step an element is in, if it is in one of this card's steps (Ready for players stands for inviting). */
+  private stepOf(element: Element | null): StepId | null {
+    const step = element?.closest<HTMLElement>('[data-step]');
+    const id = step && this.host.nativeElement.contains(step) ? step.dataset['step'] : null;
+    return id && id !== 'explore' ? (id as StepId) : null;
   }
 
   protected readonly margin = VIEWPORT_MARGIN;
@@ -583,9 +1094,19 @@ export class GettingStarted {
 
   /** Sends the GM to Map › Background; a card dragged over the side panels goes back to its corner, out of the way. */
   protected openMapSection(): void {
+    this.backToCorner();
+    this.mapSection.emit();
+  }
+
+  /** Sends the GM to the Map section's Fog of war switch, the card back in its corner as for the map. */
+  protected openFog(): void {
+    this.backToCorner();
+    this.fogSection.emit();
+  }
+
+  private backToCorner(): void {
     this.moved.set(false);
     this.x.set(0);
     this.y.set(0);
-    this.mapSection.emit();
   }
 }
