@@ -227,12 +227,17 @@ describe('BoardObjects', () => {
     });
 
     it('lets go of the deleted ones, keeping the others selected', () => {
-      const { objects, selection, store } = withObjects();
+      const { objects, selection, store, undo } = withObjects();
       selection.selectObjects(['chest', 'rug', 'lamp']);
       objects.removeObjects([lamp]);
-      expect(store['removeObject']).toHaveBeenCalledWith('lamp', expect.any(String));
+      const undoId = store['removeObject'].mock.calls[0][1];
+      expect(store['removeObject']).toHaveBeenCalledWith('lamp', undoId);
+      expect(undo.deleted).toHaveBeenCalledWith(undoId, 'lamp deleted', expect.any(Function));
       expect([...selection.selectedObjectIds()]).toEqual(['chest', 'rug']);
       expect(selection.selectedObjectId()).toBe('rug');
+
+      undo.deleted.mock.calls[0][2]('again'); // redone
+      expect(store['removeObject']).toHaveBeenLastCalledWith('lamp', 'again');
     });
   });
 });

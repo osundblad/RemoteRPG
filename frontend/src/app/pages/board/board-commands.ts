@@ -40,23 +40,23 @@ export class BoardCommands {
   }
 
   eraseStroke(strokeId: string): void {
-    this.drawingCommands.eraseStroke(strokeId, this.undo.eraseUndoId());
+    this.undo.erase((undoId) => this.drawingCommands.eraseStroke(strokeId, undoId));
   }
 
   eraseAlong(sweep: EraserSweep): void {
-    this.drawingCommands.eraseAlong(sweep.path, sweep.radius, this.undo.eraseUndoId());
+    this.undo.erase((undoId) => this.drawingCommands.eraseAlong(sweep.path, sweep.radius, undoId));
   }
 
   eraseWall(wallId: string): void {
-    this.wallCommands.removeWall(wallId, this.undo.eraseUndoId());
+    this.undo.erase((undoId) => this.wallCommands.removeWall(wallId, undoId));
   }
 
   eraseWallPiece(wallId: string, x: number, y: number): void {
-    this.wallCommands.eraseWallPiece(wallId, x, y, this.undo.eraseUndoId());
+    this.undo.erase((undoId) => this.wallCommands.eraseWallPiece(wallId, x, y, undoId));
   }
 
   eraseWallParts(parts: readonly WallPart[]): void {
-    this.wallCommands.eraseWallParts(parts, this.undo.eraseUndoId());
+    this.undo.erase((undoId) => this.wallCommands.eraseWallParts(parts, undoId));
   }
 
   /**
@@ -76,21 +76,30 @@ export class BoardCommands {
     thickness: WallThickness = 'THIN',
     cap: WallCap = 'ROUND',
   ): void {
-    const id = crypto.randomUUID();
-    const undoId = wall.kind === 'WALL' ? null : crypto.randomUUID();
-    this.wallCommands.addWall(
-      wall.kind,
-      wall.x1,
-      wall.y1,
-      wall.x2,
-      wall.y2,
-      color,
-      id,
-      undoId,
-      thickness,
-      cap,
-    );
-    this.undo.rememberAdded('remove-walls', [id], undefined, undoId);
+    const add = (undoId: string | null) => {
+      const id = crypto.randomUUID();
+      this.wallCommands.addWall(
+        wall.kind,
+        wall.x1,
+        wall.y1,
+        wall.x2,
+        wall.y2,
+        color,
+        id,
+        undoId,
+        thickness,
+        cap,
+      );
+      return id;
+    };
+    if (wall.kind === 'WALL') {
+      this.undo.rememberAdded('remove-walls', [add(null)]);
+    } else {
+      this.undo.addDoor(() => {
+        const undoId = crypto.randomUUID();
+        return { ids: [add(undoId)], undoId };
+      });
+    }
   }
 
   /**
@@ -242,11 +251,15 @@ export class BoardCommands {
     if (!strokes.length) {
       return;
     }
+    const ids = strokes.map((s) => s.id);
+    const send = (undoId: string) =>
+      ids.forEach((id) => this.drawingCommands.eraseStroke(id, undoId));
     const undoId = crypto.randomUUID();
-    strokes.forEach((s) => this.drawingCommands.eraseStroke(s.id, undoId));
+    send(undoId);
     this.undo.deleted(
       undoId,
       strokes.length === 1 ? 'Drawing deleted' : `${strokes.length} drawings deleted`,
+      send,
     );
   }
 
@@ -255,11 +268,14 @@ export class BoardCommands {
     if (!walls.length) {
       return;
     }
+    const ids = walls.map((w) => w.id);
+    const send = (undoId: string) => ids.forEach((id) => this.wallCommands.removeWall(id, undoId));
     const undoId = crypto.randomUUID();
-    walls.forEach((w) => this.wallCommands.removeWall(w.id, undoId));
+    send(undoId);
     this.undo.deleted(
       undoId,
       walls.length === 1 ? 'Wall deleted' : `${walls.length} walls deleted`,
+      send,
     );
   }
 

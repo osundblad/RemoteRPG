@@ -161,16 +161,16 @@ export class BoardShortcuts {
       }
       return;
     }
-    // Ctrl+Z (Cmd+Z on a Mac) undoes what was done last on the shown map, outside text fields and dialogs.
+    // Ctrl+Z (Cmd+Z on a Mac) undoes what was done last on the shown map, outside text fields and dialogs, and
+    // Ctrl+Shift+Z (Cmd+Shift+Z) redoes what was undone last.
     if (
       (event.ctrlKey || event.metaKey) &&
-      !event.shiftKey &&
       !event.altKey &&
       event.key.toLowerCase() === 'z' &&
       !anyModalOpen() &&
       !isTyping(event.target)
     ) {
-      if (this.undo.undoLast()) {
+      if (event.shiftKey ? this.undo.redoLast() : this.undo.undoLast()) {
         event.preventDefault();
       }
       return;

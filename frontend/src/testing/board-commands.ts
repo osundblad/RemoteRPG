@@ -118,8 +118,11 @@ export function setupBoardCommands() {
     deleted: vi.fn(),
     moving: vi.fn(),
     moved: vi.fn(),
-    eraseUndoId: vi.fn(() => 'u1'),
+    /** Erases at once under the undo id u1, as if the sweep had begun with it. */
+    erase: vi.fn((send: (undoId: string) => void) => send('u1')),
     rememberAdded: vi.fn(),
+    /** Adds the door at once, as the real one does. */
+    addDoor: vi.fn((add: () => { ids: string[]; undoId: string }) => add()),
     wallsStyled: vi.fn(),
     wallsMoved: vi.fn(),
     wallsPlaced: vi.fn(),

@@ -282,7 +282,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                 } @else {
                   Scroll to zoom. Drag the background (or use the right mouse button) to pan. Ctrl+Z
                   (Cmd+Z on a Mac) undoes what you did last: a move, a drawing, a wall or a
-                  deletion.
+                  deletion. Ctrl+Shift+Z redoes it.
                 }
               </p>
             }

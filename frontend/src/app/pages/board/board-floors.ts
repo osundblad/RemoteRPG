@@ -283,9 +283,10 @@ export class BoardFloors {
 
   /** Deletes a floor, which can be undone. */
   remove(floor: Floor): void {
+    const send = (undoId: string) => this.commands.removeFloor(floor.id, undoId);
     const undoId = crypto.randomUUID();
-    this.commands.removeFloor(floor.id, undoId);
-    this.undo.deleted(undoId, `${floor.name} deleted`);
+    send(undoId);
+    this.undo.deleted(undoId, `${floor.name} deleted`, send);
     if (this.selectedId() === floor.id) {
       this.selectedId.set(null);
     }

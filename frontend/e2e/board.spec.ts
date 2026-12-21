@@ -1665,6 +1665,103 @@ test('Shift with the eraser key takes out only the stretch of a wall between cro
     .toEqual([leftArm.id]);
 });
 
+test('Ctrl+Shift+Z redoes what Ctrl+Z undid: walls drawn, a door, an erase and a deletion, with their own ids', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await createGame(page, 'Redo campaign');
+  await expectConnected(page);
+  await dismissGettingStarted(page);
+  const box = await visibleBoard(page);
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  const walls = async () =>
+    (await boardOf(page)).walls
+      .map((w: { id: string; kind: string }) => `${w.kind}:${w.id}`)
+      .sort();
+  // The page first gets the server's events for what was just done: a step on something it does not have yet is
+  // skipped, as one on something gone since.
+  const undo = async () => {
+    await page.waitForTimeout(500);
+    await page.keyboard.press('ControlOrMeta+z');
+  };
+  const redo = async () => {
+    await page.waitForTimeout(500);
+    await page.keyboard.press('ControlOrMeta+Shift+Z');
+  };
+
+  // A wall drawn, undone and redone: the server puts the same wall back.
+  await show(page, 'Walls');
+  await page.getByRole('button', { name: 'Wall', exact: true }).click();
+  await page.waitForTimeout(500);
+  await page.mouse.click(cx - 150, cy);
+  await page.mouse.click(cx + 150, cy);
+  await page.keyboard.press('Escape');
+  await expect.poll(walls).toHaveLength(1);
+  const drawn = await walls();
+  await undo();
+  await expect.poll(walls).toEqual([]);
+  await redo();
+  await expect.poll(walls).toEqual(drawn);
+  await redo(); // nothing more to redo
+  await undo();
+  await expect.poll(walls).toEqual([]);
+  await redo();
+  await expect.poll(walls).toEqual(drawn);
+
+  // A door along it cuts it; undone, the wall is whole again; redone, the door cuts it again.
+  await page.getByRole('button', { name: 'Door', exact: true }).click();
+  await page.waitForTimeout(300);
+  await page.mouse.click(cx - 35, cy);
+  await page.mouse.click(cx + 35, cy);
+  await page.keyboard.press('Escape');
+  await expect.poll(walls).toHaveLength(3);
+  await undo();
+  await expect.poll(walls).toEqual(drawn);
+  await redo();
+  await expect
+    .poll(async () => (await walls()).filter((w: string) => w.startsWith('DOOR')).length)
+    .toBe(1);
+  await expect.poll(walls).toHaveLength(3);
+  const cut = await walls();
+
+  // The eraser takes a piece; undone, it is back; redone, it goes again.
+  await page.waitForTimeout(500);
+  await page.keyboard.down('Space');
+  await page.mouse.move(cx - 110, cy + 2);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.keyboard.up('Space');
+  await expect.poll(walls).toHaveLength(2);
+  const erased = await walls();
+  await undo();
+  await expect.poll(walls).toEqual(cut);
+  await redo();
+  await expect.poll(walls).toEqual(erased);
+
+  // A PC deleted: Ctrl+Z brings it back, Ctrl+Shift+Z deletes it again, Ctrl+Z brings the same PC back once more.
+  await show(page, 'PCs/NPCs');
+  const newPc = page.getByRole('button', { name: 'New PC' });
+  if ((await newPc.getAttribute('aria-pressed')) !== 'true') {
+    await newPc.click();
+  }
+  await page.getByLabel('Name', { exact: true }).fill('Alice');
+  await page.getByRole('button', { name: 'Add to board' }).click();
+  await expect.poll(async () => (await boardOf(page)).tokens.length).toBe(1);
+  const [alice] = (await boardOf(page)).tokens;
+  await page.getByRole('button', { name: 'Select Alice' }).hover();
+  await page.getByRole('button', { name: 'Delete Alice' }).click();
+  await expect.poll(async () => (await boardOf(page)).tokens.length).toBe(0);
+  await undo();
+  await expect.poll(async () => (await boardOf(page)).tokens.length).toBe(1);
+  await redo();
+  await expect.poll(async () => (await boardOf(page)).tokens.length).toBe(0);
+  await undo();
+  await expect
+    .poll(async () => (await boardOf(page)).tokens.map((t: { id: string }) => t.id))
+    .toEqual([alice.id]);
+});
+
 test('an object needs no image: it is a plain shape', async ({ page }) => {
   await page.goto('/');
   await createGame(page, 'Object campaign');

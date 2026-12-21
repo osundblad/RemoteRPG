@@ -288,7 +288,9 @@ describe('BoardTokens', () => {
 
     const undoId = store.removeToken.mock.calls[0][1];
     expect(store.removeToken).toHaveBeenCalledWith('pip', undoId);
-    expect(undo.deleted).toHaveBeenCalledWith(undoId, 'Pip deleted');
+    expect(undo.deleted).toHaveBeenCalledWith(undoId, 'Pip deleted', expect.any(Function));
+    undo.deleted.mock.calls[0][2]('again'); // redone
+    expect(store.removeToken).toHaveBeenLastCalledWith('pip', 'again');
     expect(selection.selectedId()).toBeNull();
   });
 

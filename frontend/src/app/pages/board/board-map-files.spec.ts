@@ -219,13 +219,28 @@ describe('BoardMapFiles', () => {
       ];
       expect(mapId).toBe('m1');
       expect(undoId).toEqual(expect.any(String));
-      expect(undo.deleted).toHaveBeenCalledExactlyOnceWith(undoId, 'Map picture added', 'm1');
+      expect(undo.deleted).toHaveBeenCalledExactlyOnceWith(
+        undoId,
+        'Map picture added',
+        expect.any(Function),
+        'm1',
+      );
+      // Redone, the uploaded picture is made the map's again, not uploaded again.
+      const uploaded = await pictures.setMapImage.mock.results[0].value;
+      undo.deleted.mock.calls[0][2]('again');
+      expect(pictures.setMapImageFromExisting).toHaveBeenCalledExactlyOnceWith(uploaded, 'again');
+      expect(pictures.setMapImage).toHaveBeenCalledOnce();
 
       maps.update(([m1, m2]) => [{ ...m1, mapImageId: 'img-new' }, m2]);
       await mapFiles.uploadMap(file);
       const [, , next] = pictures.setMapImage.mock.calls[1] as unknown as [File, string, string];
       expect(next).not.toBe(undoId);
-      expect(undo.deleted).toHaveBeenLastCalledWith(next, 'Map picture replaced', 'm1');
+      expect(undo.deleted).toHaveBeenLastCalledWith(
+        next,
+        'Map picture replaced',
+        expect.any(Function),
+        'm1',
+      );
     });
 
     it('chooses one the campaign has, with Undo', async () => {
@@ -239,7 +254,14 @@ describe('BoardMapFiles', () => {
         string,
       ];
       expect(imageId).toBe('img-2');
-      expect(undo.deleted).toHaveBeenCalledExactlyOnceWith(undoId, 'Map picture replaced', 'm1');
+      expect(undo.deleted).toHaveBeenCalledExactlyOnceWith(
+        undoId,
+        'Map picture replaced',
+        expect.any(Function),
+        'm1',
+      );
+      undo.deleted.mock.calls[0][2]('again'); // redone
+      expect(pictures.setMapImageFromExisting).toHaveBeenLastCalledWith('img-2', 'again');
     });
 
     it('removes it, with Undo', async () => {
@@ -249,7 +271,14 @@ describe('BoardMapFiles', () => {
 
       const [undoId] = pictures.clearMapImage.mock.calls[0] as unknown as [string];
       expect(undoId).toEqual(expect.any(String));
-      expect(undo.deleted).toHaveBeenCalledExactlyOnceWith(undoId, 'Map picture removed', 'm1');
+      expect(undo.deleted).toHaveBeenCalledExactlyOnceWith(
+        undoId,
+        'Map picture removed',
+        expect.any(Function),
+        'm1',
+      );
+      undo.deleted.mock.calls[0][2]('again'); // redone
+      expect(pictures.clearMapImage).toHaveBeenLastCalledWith('again');
     });
 
     it('offers no Undo for what did not happen, and says why', async () => {

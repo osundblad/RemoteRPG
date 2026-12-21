@@ -80,7 +80,7 @@ describe('BoardShortcuts', () => {
       copiedStrokes: signal<readonly Stroke[]>([]),
       copyStrokes: vi.fn(() => strokeSelection.selectedStrokes().length > 0),
     };
-    const undo = { undoLast: vi.fn(() => true) };
+    const undo = { undoLast: vi.fn(() => true), redoLast: vi.fn(() => true) };
     const floors = {
       selected: signal<Floor | null>(null),
       selectedId: signal<string | null>(null),
@@ -168,6 +168,28 @@ describe('BoardShortcuts', () => {
     const cmdZ = key('keydown', { key: 'Z', metaKey: true });
     shortcuts.onKeydown(cmdZ);
     expect(cmdZ.defaultPrevented).toBe(false);
+    expect(undo.redoLast).not.toHaveBeenCalled();
+  });
+
+  it('redoes with Ctrl+Shift+Z or Cmd+Shift+Z, and lets the browser have it when there is nothing to redo', () => {
+    const { shortcuts, undo } = setup();
+    const ctrlShiftZ = key('keydown', { key: 'Z', ctrlKey: true, shiftKey: true });
+    shortcuts.onKeydown(ctrlShiftZ);
+    expect(undo.redoLast).toHaveBeenCalledTimes(1);
+    expect(ctrlShiftZ.defaultPrevented).toBe(true);
+
+    undo.redoLast.mockReturnValue(false);
+    const cmdShiftZ = key('keydown', { key: 'z', metaKey: true, shiftKey: true });
+    shortcuts.onKeydown(cmdShiftZ);
+    expect(undo.redoLast).toHaveBeenCalledTimes(2);
+    expect(cmdShiftZ.defaultPrevented).toBe(false);
+    expect(undo.undoLast).not.toHaveBeenCalled();
+
+    // Typing, the text field has it.
+    const typed = key('keydown', { key: 'Z', ctrlKey: true, shiftKey: true });
+    Object.defineProperty(typed, 'target', { value: document.createElement('textarea') });
+    shortcuts.onKeydown(typed);
+    expect(undo.redoLast).toHaveBeenCalledTimes(2);
   });
 
   it.each([

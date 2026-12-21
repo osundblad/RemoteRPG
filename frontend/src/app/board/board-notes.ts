@@ -136,8 +136,11 @@ export class BoardNotes {
     this.noteCommands.flushNoteUpdate(id);
   }
 
-  /** A note was deleted, kept by the server under {@code undoId} for the page to offer to put back. */
-  readonly deleted = output<{ undoId: string; label: string }>();
+  /**
+   * A note was deleted, kept by the server under {@code undoId} for the page to offer to put back; {@code again}
+   * deletes it again under another undo id, to redo it.
+   */
+  readonly deleted = output<{ undoId: string; label: string; again: (undoId: string) => void }>();
 
   /**
    * GM: deletes the note at once, with what is still waiting to be sent of its text, and closes its window. The server
@@ -151,6 +154,10 @@ export class BoardNotes {
     const undoId = crypto.randomUUID();
     this.close(id); // sends what is still waiting first, so it comes back with the note
     this.noteCommands.removeNote(id, undoId);
-    this.deleted.emit({ undoId, label: note.title.trim() || 'Untitled note' });
+    this.deleted.emit({
+      undoId,
+      label: note.title.trim() || 'Untitled note',
+      again: (again) => this.noteCommands.removeNote(id, again),
+    });
   }
 }

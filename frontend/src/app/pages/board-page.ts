@@ -587,7 +587,7 @@ interface SheetSource {
       [notes]="store.activeMap()?.notes ?? []"
       [mapId]="store.activeMapId()"
       [isGm]="store.seesAsGm()"
-      (deleted)="undo.deleted($event.undoId, $event.label + ' deleted')"
+      (deleted)="undo.deleted($event.undoId, $event.label + ' deleted', $event.again)"
     />
 
     <app-board-handouts

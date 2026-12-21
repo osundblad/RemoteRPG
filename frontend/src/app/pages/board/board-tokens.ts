@@ -549,9 +549,10 @@ export class BoardTokens {
     if (!token) {
       return;
     }
+    const send = (undoId: string) => this.tokenCommands.removeToken(token.id, undoId);
     const undoId = crypto.randomUUID();
-    this.tokenCommands.removeToken(token.id, undoId);
-    this.undo.deleted(undoId, `${token.label} deleted`);
+    send(undoId);
+    this.undo.deleted(undoId, `${token.label} deleted`, send);
     if (this.selection.selectedId() === token.id) {
       this.selection.selectedId.set(null);
     }

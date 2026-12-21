@@ -97,6 +97,79 @@ describe('UndoHistory', () => {
     expect(history.undo('m1')).toBeNull();
   });
 
+  describe('redo', () => {
+    const drawn = (id: string, mapId = 'm1'): UndoStep => ({
+      kind: 'erase-strokes',
+      mapId,
+      ids: [id],
+    });
+
+    it('redoes the newest undone first, on the map asked for', () => {
+      const history = new UndoHistory();
+      history.undone(drawn('a'));
+      history.undone(drawn('b'));
+      history.undone(drawn('x', 'm2'));
+
+      expect(history.redo('m1')).toEqual(drawn('b'));
+      expect(history.redo('m1')).toEqual(drawn('a'));
+      expect(history.redo('m1')).toBeNull();
+      expect(history.redo('m2')).toEqual(drawn('x', 'm2'));
+    });
+
+    it('lets go of what can be redone on a map when something new is done there, not when it is redone', () => {
+      const history = new UndoHistory();
+      history.undone(drawn('a'));
+      history.undone(drawn('b'));
+      history.undone(drawn('x', 'm2'));
+
+      history.redone(drawn('c'));
+      expect(history.undo('m1')).toEqual(drawn('c'));
+      history.push(drawn('d'));
+      expect(history.redo('m1')).toBeNull();
+      expect(history.redo('m2')).toEqual(drawn('x', 'm2'));
+
+      history.undone(drawn('e'));
+      history.moving(at(0, 0));
+      history.moved(at(70, 0)); // a drag is something new too
+      expect(history.redo('m1')).toBeNull();
+    });
+
+    it('keeps the commands of each deletion of a sweep, in order, to send them again', () => {
+      const history = new UndoHistory();
+      const first = () => undefined;
+      const second = () => undefined;
+      history.push({
+        kind: 'restore',
+        mapId: 'm1',
+        undoId: 'sweep',
+        label: 'Erased',
+        again: [first],
+      });
+      history.push({
+        kind: 'restore',
+        mapId: 'm1',
+        undoId: 'sweep',
+        label: 'Erased',
+        again: [second],
+      });
+      history.push({ kind: 'restore', mapId: 'm1', undoId: 'sweep', label: 'Erased' });
+
+      expect(history.undo('m1')).toMatchObject({ undoId: 'sweep', again: [first, second] });
+    });
+
+    it('keeps the last 30 steps to redo', () => {
+      const history = new UndoHistory();
+      for (let i = 0; i < 35; i++) {
+        history.undone(drawn(`s${i}`));
+      }
+      let kept = 0;
+      for (let step = history.redo('m1'); step; step = history.redo('m1')) {
+        kept++;
+      }
+      expect(kept).toBe(30);
+    });
+  });
+
   it('keeps the last 30 steps', () => {
     const history = new UndoHistory();
     for (let i = 0; i < 35; i++) {

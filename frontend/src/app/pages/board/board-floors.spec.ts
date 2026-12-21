@@ -360,7 +360,13 @@ describe('BoardFloors', () => {
       floors.remove(planks);
       const [id, undoId] = store.removeFloor.mock.calls[0];
       expect(id).toBe('f1');
-      expect(undo.deleted).toHaveBeenCalledWith(undoId, 'Wooden planks deleted');
+      expect(undo.deleted).toHaveBeenCalledWith(
+        undoId,
+        'Wooden planks deleted',
+        expect.any(Function),
+      );
+      undo.deleted.mock.calls[0][2]('again'); // redone
+      expect(store.removeFloor).toHaveBeenLastCalledWith('f1', 'again');
       expect(floors.selectedId()).toBeNull();
     });
 

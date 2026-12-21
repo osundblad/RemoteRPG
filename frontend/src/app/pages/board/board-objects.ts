@@ -139,16 +139,18 @@ export class BoardObjects {
    * (Ctrl+Delete), at once, unasked: the notice's Undo, or Ctrl+Z, brings them back.
    */
   removeObjects(objects: readonly MapObject[]): void {
+    const ids = objects.map((o) => o.id);
+    const send = (undoId: string) =>
+      ids.forEach((id) => this.objectCommands.removeObject(id, undoId));
     const undoId = crypto.randomUUID();
     if (objects.length) {
       this.undo.deleted(
         undoId,
         objects.length === 1 ? `${objects[0].name} deleted` : `${objects.length} objects deleted`,
+        send,
       );
     }
-    for (const object of objects) {
-      this.objectCommands.removeObject(object.id, undoId);
-    }
+    send(undoId);
     const removed = new Set(objects.map((o) => o.id));
     const selected = [...this.selection.selectedObjectIds()];
     if (selected.some((id) => removed.has(id))) {

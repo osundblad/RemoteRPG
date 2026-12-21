@@ -236,7 +236,7 @@ export class PlayTools {
       }.`,
       this.touchScreen
         ? 'Pinch with two fingers to zoom, and drag the background to pan.'
-        : 'Scroll to zoom; drag the background (or use the right mouse button) to pan. Ctrl+Z (Cmd+Z on a Mac) undoes what you did last.',
+        : 'Scroll to zoom; drag the background (or use the right mouse button) to pan. Ctrl+Z (Cmd+Z on a Mac) undoes what you did last, Ctrl+Shift+Z redoes it.',
     ].join(' '),
   );
 }
