@@ -256,6 +256,10 @@ export class BoardActions {
     this.mapCommands.setWallsStopTokens(wallsStopTokens);
   }
 
+  setWallsRouteTokens(wallsRouteTokens: boolean): void {
+    this.mapCommands.setWallsRouteTokens(wallsRouteTokens);
+  }
+
   /**
    * Gives the shown map room above and below the ground, in squares, for everybody (a limit left out stays as it is);
    * those moved into the new limits are told of, with Undo.

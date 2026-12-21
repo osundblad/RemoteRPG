@@ -750,6 +750,31 @@ describe('MapPanel', () => {
     expect(summary()).toBe('Squares · free placement · walls stop players');
   });
 
+  it("has a Players' tokens go round walls checkbox under it while walls stop them, on unless the map says no", () => {
+    const { fixture, el } = setup(map());
+    const box = () => el.querySelector('input[name=walls-route-tokens]') as HTMLInputElement | null;
+    expect(box()).toBeNull(); // walls let the tokens through: nothing to go round
+
+    fixture.componentRef.setInput('map', { ...map(), wallsStopTokens: true });
+    fixture.detectChanges();
+    expect(box()!.closest('label')?.textContent?.trim()).toBe("Players' tokens go round walls");
+    expect(box()!.closest('label')?.title).toBe(
+      'A token dragged past a wall takes the shortest way round the walls the player knows; a closed door still stops it.',
+    );
+    expect(box()!.checked).toBe(true);
+
+    box()!.checked = false;
+    box()!.dispatchEvent(new Event('change'));
+    expect(providedBoardActions().setWallsRouteTokens).toHaveBeenCalledExactlyOnceWith(false);
+    fixture.componentRef.setInput('map', {
+      ...map(),
+      wallsStopTokens: true,
+      wallsRouteTokens: false,
+    });
+    fixture.detectChanges();
+    expect(box()!.checked).toBe(false);
+  });
+
   it('has a Dyson hatching checkbox, off until the map has it, that follows the map and reports changes', () => {
     const { fixture, el } = setup(map());
     const box = el.querySelector('input[name=hatching]') as HTMLInputElement;

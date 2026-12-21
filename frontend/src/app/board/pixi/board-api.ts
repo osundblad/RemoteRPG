@@ -306,6 +306,8 @@ export interface RenderState {
   tokenSnap: TokenSnap;
   /** GM option: walls stop the tokens the players drag across them. */
   wallsStopTokens: boolean;
+  /** GM option: where walls stop the players' tokens, those dragged past one go round the walls they know of. */
+  wallsRouteTokens: boolean;
   /** GM option: whether the map's grid is squares or hexes. */
   gridShape: GridShape;
   /** How long a square of the map is (its own, or else the campaign's), for the ruler and the distance a token moved. */

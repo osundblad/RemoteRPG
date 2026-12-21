@@ -54,6 +54,8 @@ export interface Viewer {
   tokenSnap: TokenSnap;
   /** GM option: walls stop the tokens the viewer drags across them (never the GM's). */
   wallsStop: boolean;
+  /** GM option: where walls stop the viewer's tokens, a token dragged past one goes round the walls the viewer knows. */
+  wallsRoute: boolean;
   /** GM option: whether the map's grid is squares or hexes. */
   gridShape: GridShape;
   /** The selected token or object (ids never clash); of several objects, the primary one. */

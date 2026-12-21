@@ -111,7 +111,7 @@ class KindsTests {
             GameMap read = Kinds.GAME_MAP.toEntity().apply(Stored.of(stored));
             assertThat(MapRules.of(read)).isEqualTo(rules != null && rules.contains("ff8800")
                     ? new MapRules(null, null, null, null, null, "#ff8800", null, null, null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null, null, null, null, null, null)
+                    null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null)
                     : MapRules.DEFAULT);
         }
         GameMapRow snapped = new GameMapRow(row.id(), row.sessionId(), row.name(), row.mapImageId(), row.worldWidth(),

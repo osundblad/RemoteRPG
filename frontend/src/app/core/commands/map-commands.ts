@@ -91,6 +91,11 @@ export class MapCommands {
     this.store.sendToMap('walls-stop-tokens', { wallsStopTokens });
   }
 
+  /** Whether the players' tokens go round the walls that stop them on the shown map. */
+  setWallsRouteTokens(wallsRouteTokens: boolean): void {
+    this.store.sendToMap('walls-stop-tokens', { wallsRouteTokens });
+  }
+
   /**
    * How far above and below the ground the PCs/NPCs on the map (the shown one unless named) may go, in squares, for
    * everybody; a limit left out stays as it is, so one sent right after the other does not undo it. The server moves

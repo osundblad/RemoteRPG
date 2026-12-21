@@ -378,6 +378,29 @@ describe('MeasureLayer', () => {
       expect(plates(measures)).toEqual([['10 ft', '2 squares']]);
     });
 
+    it('draws the bends of a way round walls with no dot or plate, the leg going on to the next waypoint', () => {
+      const { measures } = layer({
+        moves: [
+          {
+            from: { x: 35, y: 35 },
+            via: [
+              { x: 35, y: 175 },
+              { x: 175, y: 175 },
+              { x: 175, y: 35 },
+            ],
+            bends: [0, 2],
+            at: { x: 315, y: 35 },
+            lands: { x: 315, y: 35 },
+          },
+        ],
+      });
+
+      measures.draw();
+
+      // 2 down and 2 across to the waypoint; 2 up and 2 across from it, with no plate at either bend.
+      expect(plates(measures)).toEqual([['40 ft', '8 squares', '20 ft this leg'], ['20 ft']]);
+    });
+
     it('says nothing while it is still in the square it started in, and nothing once no drag is left', () => {
       const { measures, setContext } = layer({
         moves: [{ from: { x: 35, y: 35 }, at: { x: 60, y: 50 }, lands: { x: 60, y: 50 } }],

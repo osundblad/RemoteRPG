@@ -56,6 +56,11 @@ export interface TokenMoveLine {
   from: BoardPoint;
   /** The spots the drag goes by on its way, in order (missing: none). */
   via?: readonly BoardPoint[];
+  /**
+   * Which of {@link via} (by index) are bends of a way round walls, drawn as a plain bend in the line: no dot, and the
+   * leg's length goes on to the next spot the user set (missing: none).
+   */
+  bends?: readonly number[];
   at: BoardPoint;
   lands: BoardPoint;
   /** The token's size in squares across (missing: 1): one of more than a square shows its outline where it started. */
@@ -339,7 +344,7 @@ export class MeasureLayer {
    * How far each token being dragged went: a dot where it started (the outline of one of more than a square, which
    * has no one square it stood in), a thin line by its waypoints to it, and a plate above it with the whole way's
    * length, the leg under way's under it; at each waypoint a dot and a small plate with the length of the leg that ends
-   * there.
+   * there, from the waypoint before (the bends of a way round walls in between have neither).
    */
   private drawMoves(context: MeasureContext | null): void {
     const moves = context?.moves ?? [];
@@ -386,28 +391,35 @@ export class MeasureLayer {
       }
       const legText = (leg: number) =>
         lengthText(leg, context!.square) ?? squaresText(leg, context!.shape);
+      const bends = new Set(move.bends ?? []);
+      let legStart = 0; // the total where the leg under way started
+      let plates = 0;
       via.forEach((_, i) => {
+        if (bends.has(i)) {
+          return;
+        }
         const p = points[i + 1];
         view.graphics
           .circle(p.x, p.y, WAYPOINT_DOT)
           .fill(MOVE_COLOR)
           .stroke({ width: 2, color: CASING, alpha: 0.7 });
-        const plate = this.legPlate(view, i);
+        const plate = this.legPlate(view, plates++);
         plate.update(
-          { length: legText(totals[i] - (totals[i - 1] ?? 0)), squares: null },
+          { length: legText(totals[i] - legStart), squares: null },
           { name: '', eye: 'none' },
         );
         plate.placeAt(p.x, p.y - WAYPOINT_DOT - 4, 0.5, 1);
         plate.container.visible = true;
+        legStart = totals[i];
       });
-      for (let i = via.length; i < view.legs.length; i++) {
+      for (let i = plates; i < view.legs.length; i++) {
         view.legs[i].container.visible = false;
       }
-      const leg = squares - (totals.at(-2) ?? 0);
+      const leg = squares - legStart;
       view.plate.update(distanceLabel(squares, context!.square, context!.shape), {
         name: '',
         eye: 'none',
-        detail: via.length ? `${legText(leg)} this leg` : '',
+        detail: plates ? `${legText(leg)} this leg` : '',
       });
       view.plate.placeAt(b.x, b.y - radius - 6, 0.5, 1);
       view.graphics.visible = true;

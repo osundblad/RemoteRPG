@@ -120,6 +120,20 @@ describe('PixiBoard', () => {
       expect(viewer().wallsStop).toBe(false);
     });
 
+    it("take a player's token round walls where they stop it and the map says so, never the GM's", async () => {
+      const { board } = await makeBoard();
+      const viewer = () => (board as unknown as { viewer: Viewer }).viewer;
+
+      board.render(renderState({ isGm: false, wallsStopTokens: true, wallsRouteTokens: true }));
+      expect(viewer().wallsRoute).toBe(true);
+      board.render(renderState({ isGm: false, wallsStopTokens: true, wallsRouteTokens: false }));
+      expect(viewer().wallsRoute).toBe(false);
+      board.render(renderState({ isGm: false, wallsStopTokens: false, wallsRouteTokens: true }));
+      expect(viewer().wallsRoute).toBe(false);
+      board.render(renderState({ isGm: true, wallsStopTokens: true, wallsRouteTokens: true }));
+      expect(viewer().wallsRoute).toBe(false);
+    });
+
     it('cancel the drag under way with Esc', async () => {
       const { board } = await makeBoard();
       const cancel = vi.spyOn(tokensOf(board), 'cancelDragBack').mockReturnValue(true);
@@ -1823,6 +1837,7 @@ describe('PixiBoard', () => {
         {
           from: { x: 140, y: 210 },
           via: [],
+          bends: [],
           at: { x: 350, y: 210 },
           lands: { x: 350, y: 210 },
           size: 1,

@@ -1,5 +1,9 @@
 package se.eris.rrpg.remoterpg.dto;
 
-/** Whether walls, closed doors and windows stop the tokens the players drag across them on a map. */
-public record MapWallsStopCommand(Boolean wallsStopTokens) {
+/**
+ * How walls treat the tokens the players drag on a map: whether walls, closed doors and windows stop them
+ * ({@code wallsStopTokens}), and whether a token dragged past a wall goes round the walls the player knows of
+ * ({@code wallsRouteTokens}). Null leaves that one as it is; at least one is given.
+ */
+public record MapWallsStopCommand(Boolean wallsStopTokens, Boolean wallsRouteTokens) {
 }

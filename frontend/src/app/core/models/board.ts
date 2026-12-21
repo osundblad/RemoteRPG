@@ -342,6 +342,11 @@ export interface MapInfo {
    */
   wallsStopTokens?: boolean;
   /**
+   * Where walls stop the players' tokens, a token dragged past a wall goes round the walls the player knows of by the
+   * shortest way (missing: yes); a closed door still stops it. The player's own client finds the way.
+   */
+  wallsRouteTokens?: boolean;
+  /**
    * How far above the ground the PCs/NPCs on this map may go, in squares of where their feet are (missing: 0, not
    * at all); the server keeps the players within it, not the GM.
    */

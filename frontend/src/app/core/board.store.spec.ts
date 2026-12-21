@@ -1222,7 +1222,7 @@ describe('BoardStore', () => {
       expect(notices.notices()).toEqual([]);
 
       dropped(385, 175); // a wall the player did not know of
-      expect(notices.notices().map((n) => n.text)).toEqual(['Stopped at a wall.']);
+      expect(notices.notices().map((n) => n.text)).toEqual(['Stopped at a wall on the way.']);
 
       // Others' moves say nothing.
       event({
