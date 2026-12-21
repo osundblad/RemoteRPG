@@ -2247,3 +2247,71 @@ test('the GM imports a DD2VTT file with the + after the map tabs, as a new hidde
     ['Cellar', 2],
   ]);
 });
+
+test("walls stop the tokens players drag across them, not the GM's; Escape puts a dragged token back", async ({
+  browser,
+}) => {
+  const gmContext = await browser.newContext();
+  const playerContext = await browser.newContext();
+  const gm = await gmContext.newPage();
+  const player = await playerContext.newPage();
+  await gm.goto('/');
+  await createGame(gm, 'Walls campaign');
+  await expectConnected(gm);
+  const joinCode = await joinCodeOf(gm);
+  await player.goto(`/#/join/${joinCode}`);
+  await joinAs(player, 'Alice');
+  await expectConnected(player);
+
+  await show(gm, 'PCs/NPCs');
+  await gm.getByRole('button', { name: 'New PC' }).click();
+  await gm.getByLabel('Name', { exact: true }).fill('Alice');
+  await gm.getByRole('button', { name: 'Add to board' }).click();
+  await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(1);
+  await dismissGettingStarted(gm);
+  const alice = async () => (await boardOf(gm)).tokens[0];
+  const start = await alice();
+
+  // A new map has walls stop the players' tokens. The GM draws a wall three squares right of Alice.
+  expect((await snapshotOf(gm)).maps[0].wallsStopTokens).toBe(true);
+  const nearGm = await viewAround(gm, 'Alice');
+  await show(gm, 'Walls');
+  await gm.getByRole('button', { name: 'Wall', exact: true }).click();
+  await gm.waitForTimeout(500);
+  const wallFrom = nearGm(start.x + 210, start.y - 140);
+  const wallTo = nearGm(start.x + 210, start.y + 280);
+  await gm.mouse.click(wallFrom.x, wallFrom.y);
+  await gm.mouse.click(wallTo.x, wallTo.y);
+  await gm.keyboard.press('Escape');
+  await expect.poll(async () => (await boardOf(player)).walls.length).toBe(1);
+  const [wall] = (await boardOf(gm)).walls;
+  expect(wall.x1).toBeGreaterThan(start.x);
+
+  // Alice's player drags her well past it: she stops her radius short of the wall, never beyond it.
+  const nearHer = await viewAround(player, 'Alice');
+  await drag(player, nearHer(start.x, start.y), nearHer(wall.x1 + 210, start.y));
+  await expect.poll(async () => (await alice()).x).toBeGreaterThan(start.x + 70);
+  await player.waitForTimeout(300);
+  const stopped = await alice();
+  expect(stopped.x).toBeLessThan(wall.x1);
+  expect(stopped.x).toBeGreaterThan(wall.x1 - 40);
+
+  // Escape during a drag puts her back where the drag started, for everybody.
+  const from = nearHer(stopped.x, stopped.y);
+  await player.mouse.move(from.x, from.y);
+  await player.mouse.down();
+  await player.mouse.move(from.x, from.y + 120, { steps: 8 });
+  await player.keyboard.press('Escape');
+  await player.mouse.up();
+  await player.waitForTimeout(300);
+  expect(await alice()).toMatchObject({ x: stopped.x, y: stopped.y });
+
+  // The GM, the Move tool back in hand, drags her through.
+  const nearGmAgain = await viewAround(gm, 'Alice');
+  await gm.getByRole('button', { name: 'Move', exact: true }).click();
+  await drag(gm, nearGmAgain(stopped.x, stopped.y), nearGmAgain(wall.x1 + 105, stopped.y));
+  await expect.poll(async () => (await alice()).x).toBeGreaterThan(wall.x1);
+
+  await gmContext.close();
+  await playerContext.close();
+});

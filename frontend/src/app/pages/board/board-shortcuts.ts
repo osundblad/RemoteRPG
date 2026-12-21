@@ -58,6 +58,7 @@ export interface ShortcutTarget {
     | 'setRotateHeld'
     | 'pointerOnBoard'
     | 'viewCenter'
+    | 'cancelTokenDrag'
     | 'clearMeasure'
     | 'clearTemplate'
     | 'measureStarts'
@@ -231,12 +232,14 @@ export class BoardShortcuts {
       event.preventDefault();
       return;
     }
-    // Escape first stops lining up the grid, then takes the viewer's measure away (with a shape in hand, their area
+    // Escape first stops lining up the grid, then a token's drag (back where it started), then takes the viewer's measure away (with a shape in hand, their area
     // template before it), then ends wall, line and floor drawing, regardless of the configured shortcut, then editing the placement areas, and
     // then lets go of the objects or the floor selected.
     if (event.key === 'Escape') {
       if (this.lineUp.state()) {
         this.lineUp.cancel();
+        event.preventDefault();
+      } else if (this.board.canvas().cancelTokenDrag()) {
         event.preventDefault();
       } else if (templateShapeOf(this.board.tool()) && this.board.canvas().clearTemplate()) {
         event.preventDefault();

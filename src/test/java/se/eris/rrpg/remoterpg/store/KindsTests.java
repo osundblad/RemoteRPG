@@ -99,7 +99,10 @@ class KindsTests {
     void aMapGetsTheDefaultOfEachOptionItsJsonLacks_andAnOptionItNoLongerKnowsIsLeftAside() {
         GameMap fresh = new GameMap(campaign, "Map", 0, true);
         GameMapRow row = (GameMapRow) Kinds.GAME_MAP.toStored().apply(fresh).row();
-        assertThat(MapRules.of(fresh)).isEqualTo(MapRules.DEFAULT);
+        // A new map has walls stop the players' tokens; one saved before that option lets them through.
+        assertThat(MapRules.of(fresh)).usingRecursiveComparison().ignoringFields("wallsStopTokens")
+                .isEqualTo(MapRules.DEFAULT);
+        assertThat(MapRules.of(fresh).wallsStopTokens()).isTrue();
 
         for (String rules : new String[]{"{}", "", null, "{\"gridColor\":\"#ff8800\",\"someday\":true}"}) {
             GameMapRow stored = new GameMapRow(row.id(), row.sessionId(), row.name(), row.mapImageId(),
@@ -108,7 +111,7 @@ class KindsTests {
             GameMap read = Kinds.GAME_MAP.toEntity().apply(Stored.of(stored));
             assertThat(MapRules.of(read)).isEqualTo(rules != null && rules.contains("ff8800")
                     ? new MapRules(null, null, null, null, null, "#ff8800", null, null, null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null, null, null, null, null)
+                    null, null, null, null, null, null, null, null, null, null, null, null, null, null, null)
                     : MapRules.DEFAULT);
         }
         GameMapRow snapped = new GameMapRow(row.id(), row.sessionId(), row.name(), row.mapImageId(), row.worldWidth(),

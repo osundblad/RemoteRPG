@@ -33,6 +33,7 @@ function fakePixi() {
     isBusy: vi.fn(() => false),
     getView: vi.fn(() => ({ centerX: 0, centerY: 0, scale: 1 })),
     showMeasure: vi.fn(),
+    cancelTokenDrag: vi.fn(() => true),
     clearMeasure: vi.fn(() => true),
     measureStarts: vi.fn(() => 3),
     keepMeasureOnToolChange: vi.fn(),
@@ -255,6 +256,17 @@ describe('BoardCanvas', () => {
     expect(last().tokenSnap).toBe('HALF');
   });
 
+  it("tells the board whether walls stop the players' tokens on the map", async () => {
+    const { fixture, pixi } = await render();
+    const last = () => pixi.render.mock.calls.at(-1)![0] as RenderState;
+    expect(last().wallsStopTokens).toBe(false);
+
+    fixture.componentRef.setInput('map', { ...map, wallsStopTokens: true } as unknown as MapState);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(last().wallsStopTokens).toBe(true);
+  });
+
   it("tells the board the viewer's measure color, whether theirs are private, and the others' drags", async () => {
     const { fixture, pixi } = await render();
     const last = () => pixi.render.mock.calls.at(-1)![0] as RenderState;
@@ -293,6 +305,7 @@ describe('BoardCanvas', () => {
     canvas.showMeasure('m1', other, '#00ff00', 'Bo');
     expect(pixi.showMeasure).toHaveBeenCalledWith('m1', other, '#00ff00', 'Bo');
     expect(canvas.clearMeasure()).toBe(true);
+    expect(canvas.cancelTokenDrag()).toBe(true);
     expect(canvas.measureStarts()).toBe(3);
     canvas.keepMeasureOnToolChange();
     expect(pixi.keepMeasureOnToolChange).toHaveBeenCalled();

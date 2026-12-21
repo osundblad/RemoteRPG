@@ -43,6 +43,8 @@ import org.jspecify.annotations.NonNull;
  * @param highestAbove        how far above the ground the PCs and NPCs may go, in squares (default 0)
  * @param deepestBelow        how far below the ground they may go, in squares (default 0)
  * @param gridShape           whether the grid is squares or hexes (default {@link GridShape#SQUARES})
+ * @param wallsStopTokens     walls stop the tokens the players drag across them (default false, as for the maps
+ *                            from before the option; a new map has it on, see {@link GameMap})
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX, Integer imageOffsetY,
@@ -52,11 +54,11 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
                        PlacementArea npcArea, PlacementArea objectArea, Boolean dark, String ambientLight,
                        Integer ambientSight, Boolean bakedLighting, Boolean hatching, String hatchingColor,
                        SquareScale scale, TokenSnap tokenSnap, Integer highestAbove, Integer deepestBelow,
-                       GridShape gridShape) {
+                       GridShape gridShape, Boolean wallsStopTokens) {
 
     /** A map's options before the GM changed any. */
     public static final MapRules DEFAULT = new MapRules(null, null, null, null, null, null, null, null, null, null,
-            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     public MapRules {
         showGrid = showGrid == null || showGrid;
@@ -80,6 +82,7 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
         highestAbove = highestAbove == null ? 0 : highestAbove;
         deepestBelow = deepestBelow == null ? 0 : deepestBelow;
         gridShape = gridShape == null ? GridShape.SQUARES : gridShape;
+        wallsStopTokens = wallsStopTokens != null && wallsStopTokens;
     }
 
     /** The options of the map as it is now. */
@@ -89,7 +92,8 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
                 m.isAutoRecalculateFog(), m.getDefaultVisionRadius(), m.isTurnsEnabled(), m.isStatesEnabled(),
                 m.isStateTurnsGmOnly(), m.getPcArea(), m.getNpcArea(), m.getObjectArea(), m.isDark(),
                 m.getAmbientLight(), m.getAmbientSight(), m.isBakedLighting(), m.isHatching(), m.getHatchingColor(),
-                m.getScale(), m.getTokenSnap(), m.getHighestAbove(), m.getDeepestBelow(), m.getGridShape());
+                m.getScale(), m.getTokenSnap(), m.getHighestAbove(), m.getDeepestBelow(), m.getGridShape(),
+                m.isWallsStopTokens());
     }
 
     /** Gives the map these options. */
@@ -121,5 +125,6 @@ public record MapRules(Boolean showGrid, Double imageScale, Integer imageOffsetX
         m.setHighestAbove(highestAbove);
         m.setDeepestBelow(deepestBelow);
         m.setGridShape(gridShape);
+        m.setWallsStopTokens(wallsStopTokens);
     }
 }

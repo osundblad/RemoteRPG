@@ -710,8 +710,9 @@ describe('MapPanel', () => {
 
   it('has a Show grid lines checkbox that follows the map and reports changes', () => {
     const { fixture, el } = setup(map());
-    const box = el.querySelector('app-sheet-section.grid input[type=checkbox]') as HTMLInputElement;
-    expect(box.closest('label')?.textContent?.trim()).toBe('Show grid lines');
+    const box = [
+      ...el.querySelectorAll<HTMLInputElement>('app-sheet-section.grid input[type=checkbox]'),
+    ].find((b) => b.closest('label')?.textContent?.trim() === 'Show grid lines')!;
     expect(box.closest('label')?.title).toBe(
       'Untick when the picture has its own grid; tokens still snap to it.',
     );
@@ -726,6 +727,27 @@ describe('MapPanel', () => {
     fixture.componentRef.setInput('map', { ...map(), showGrid: false });
     fixture.detectChanges();
     expect(box.checked).toBe(false);
+  });
+
+  it("has a Walls stop players' tokens checkbox under the placement, that follows the map and reports changes", () => {
+    const { fixture, el } = setup(map());
+    const box = el.querySelector('input[name=walls-stop-tokens]') as HTMLInputElement;
+    expect(box.closest('label')?.textContent?.trim()).toBe("Walls stop players' tokens");
+    expect(box.closest('label')?.title).toBe(
+      "Players' tokens stop at walls, closed doors and windows when dragged across them. You can always move tokens through.",
+    );
+    expect(box.checked).toBe(false); // a map from before the option
+    const summary = () => el.querySelector('app-sheet-section.grid .summary')?.textContent?.trim();
+    expect(summary()).not.toContain('walls stop players');
+
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    expect(providedBoardActions().setWallsStopTokens).toHaveBeenCalledExactlyOnceWith(true);
+
+    fixture.componentRef.setInput('map', { ...map(), wallsStopTokens: true });
+    fixture.detectChanges();
+    expect(box.checked).toBe(true);
+    expect(summary()).toBe('Squares · free placement · walls stop players');
   });
 
   it('has a Dyson hatching checkbox, off until the map has it, that follows the map and reports changes', () => {

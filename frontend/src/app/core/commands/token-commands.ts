@@ -93,7 +93,7 @@ export class TokenCommands {
     if (done) {
       this.store.updateBoard((board) => withTokenPosition(board, mapId, tokenId, x, y, rotation));
     }
-    this.store.markLocalDrag(tokenId, done);
+    this.store.markLocalDrag(tokenId, done, { x, y });
     this.store.sendToMap('token/move', { tokenId, x, y, rotation, done }, mapId);
   }
 }

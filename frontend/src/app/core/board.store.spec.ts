@@ -1144,6 +1144,61 @@ describe('BoardStore', () => {
       expect(store.activeMap()?.tokens[0]).toMatchObject({ x: 30, y: 40 });
     });
 
+    it('tells a player whose token a wall stopped sooner than where they let it go, on a map whose walls stop them', async () => {
+      const player: SessionInfo = { ...gm, participantId: 'p-bo', role: 'PLAYER' };
+      const walled = () => {
+        const board = snapshot('m1');
+        board.maps[0] = {
+          ...board.maps[0],
+          tokens: [{ id: 't1', x: 105, y: 105, rotation: 0 } as Token],
+          wallsStopTokens: true,
+        };
+        return of(board);
+      };
+      const { connected, event, tokenCommands } = setup(walled, player);
+      await connected();
+      const notices = TestBed.inject(NoticeService);
+      const dropped = (sentX: number, putX: number) => {
+        tokenCommands.moveToken('t1', sentX, 105, 0, true);
+        event({
+          type: 'TOKEN_MOVED',
+          mapId: 'm1',
+          token: { id: 't1', x: putX, y: 105 } as Token,
+          settled: true,
+        });
+      };
+
+      dropped(175, 175); // the drag showed the stop already
+      expect(notices.notices()).toEqual([]);
+
+      dropped(385, 175); // a wall the player did not know of
+      expect(notices.notices().map((n) => n.text)).toEqual(['Stopped at a wall.']);
+
+      // Others' moves say nothing.
+      event({
+        type: 'TOKEN_MOVED',
+        mapId: 'm1',
+        token: { id: 't1', x: 0, y: 0 } as Token,
+        settled: true,
+      });
+      expect(notices.notices()).toHaveLength(1);
+    });
+
+    it('tells nothing of where the server put a token where walls stop no token', async () => {
+      const { connected, event, tokenCommands } = setup(withPieces);
+      await connected();
+
+      tokenCommands.moveToken('t1', 385, 105, 0, true);
+      event({
+        type: 'TOKEN_MOVED',
+        mapId: 'm1',
+        token: { id: 't1', x: 175, y: 105 } as Token,
+        settled: true,
+      });
+
+      expect(TestBed.inject(NoticeService).notices()).toEqual([]);
+    });
+
     it('keeps a later turn made here when the echo of an earlier drop comes back after it', async () => {
       const { store, connected, event, objectCommands } = setup(withPieces);
       await connected();

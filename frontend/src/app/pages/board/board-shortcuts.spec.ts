@@ -113,6 +113,7 @@ describe('BoardShortcuts', () => {
       setRotateHeld: vi.fn(),
       pointerOnBoard: vi.fn<() => { x: number; y: number } | null>(() => ({ x: 400, y: 300 })),
       viewCenter: vi.fn(() => ({ x: 100, y: 100 })),
+      cancelTokenDrag: vi.fn(() => false),
       clearMeasure: vi.fn(() => false),
       clearTemplate: vi.fn(() => false),
       measureStarts: vi.fn(() => 0),
@@ -518,6 +519,20 @@ describe('BoardShortcuts', () => {
       expect(wallSelection.selectWall).toHaveBeenCalledExactlyOnceWith(null, false);
       expect(commands.deleteWalls).not.toHaveBeenCalled();
     });
+  });
+
+  it('puts a token being dragged back with Escape before anything else, its measure staying', () => {
+    const { shortcuts, canvas } = setup();
+    canvas.cancelTokenDrag.mockReturnValueOnce(true);
+    canvas.clearMeasure.mockReturnValue(true);
+
+    const escape = key('keydown', { key: 'Escape' });
+    shortcuts.onKeydown(escape);
+    expect(escape.defaultPrevented).toBe(true);
+    expect(canvas.clearMeasure).not.toHaveBeenCalled();
+
+    shortcuts.onKeydown(key('keydown', { key: 'Escape' }));
+    expect(canvas.clearMeasure).toHaveBeenCalledTimes(1);
   });
 
   it('takes the measure away with Escape before anything else', () => {

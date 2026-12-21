@@ -13,7 +13,7 @@ import {
 } from '../../testing/pixi-board';
 import type { AreaTemplate } from '../core/models';
 import type { BoardCallbacks } from './pixi/board-api';
-import { GRID_SIZE } from './pixi/board-context';
+import { GRID_SIZE, type Viewer } from './pixi/board-context';
 import type { Eraser } from './pixi/eraser';
 import { MeasureLayer, MY_MEASURE } from './pixi/measure-layer';
 import type { Plate } from './pixi/plate';
@@ -105,6 +105,28 @@ describe('PixiBoard', () => {
     boards.splice(0).forEach((board) => board.destroy());
     document.body.innerHTML = '';
     vi.restoreAllMocks();
+  });
+
+  describe("walls stopping the players' tokens", () => {
+    it('stop a player on a map that says so, never the GM', async () => {
+      const { board } = await makeBoard();
+      const viewer = () => (board as unknown as { viewer: Viewer }).viewer;
+
+      board.render(renderState({ isGm: false, wallsStopTokens: true }));
+      expect(viewer().wallsStop).toBe(true);
+      board.render(renderState({ isGm: true, wallsStopTokens: true }));
+      expect(viewer().wallsStop).toBe(false);
+      board.render(renderState({ isGm: false, wallsStopTokens: false }));
+      expect(viewer().wallsStop).toBe(false);
+    });
+
+    it('cancel the drag under way with Esc', async () => {
+      const { board } = await makeBoard();
+      const cancel = vi.spyOn(tokensOf(board), 'cancelDragBack').mockReturnValue(true);
+
+      expect(board.cancelTokenDrag()).toBe(true);
+      expect(cancel).toHaveBeenCalledOnce();
+    });
   });
 
   it('puts its canvas in the host, and fits a new map in the window', async () => {

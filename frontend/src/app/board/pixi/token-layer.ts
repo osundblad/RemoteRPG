@@ -18,6 +18,8 @@ import type { SquareScale } from '../../core/models/distances';
 import { elevationMark, elevationOf } from '../elevation';
 import { FogMask } from '../fog-mask';
 import { initials, parseColor, tokenDrop } from '../geometry';
+import { stopsTokens, wallStop, WallStopped } from '../wall-stop';
+import type { BoardPoint } from '../distances';
 import { badgeIcon, badgesSignature, TokenBadge, tokenBadges } from '../state-badges';
 import {
   NameBox,
@@ -34,7 +36,7 @@ import {
   SELECTION_COLOR,
   tokenRadius,
 } from './board-context';
-import type { TokenMoveLine } from './measure-layer';
+import type { BlockedDrag, TokenMoveLine } from './measure-layer';
 import { markUi } from './picture';
 import type { Press } from './ping-hold';
 import type { Turnable } from './turning';
@@ -188,6 +190,8 @@ export class TokenLayer {
     states: boolean;
     /** Positions of it went to the others, who show it there until where it ends is sent. */
     sent: boolean;
+    /** Where a wall in its way stops it, on a map whose walls stop the viewer's tokens; null while none is. */
+    blocked: WallStopped | null;
   } | null = null;
 
   constructor(
@@ -529,6 +533,7 @@ export class TokenLayer {
       alt: false,
       states: e.shiftKey,
       sent: false,
+      blocked: null,
     };
     this.raise(this.board.viewer.selectedId); // to the front
     this.board.requestRender();
@@ -555,6 +560,8 @@ export class TokenLayer {
     this.drag.alt = alt;
     if (x === this.drag.x && y === this.drag.y) {
       if (altChanged) {
+        this.drag.blocked = this.wallStopOf(this.drag);
+        this.placeDragged(view.container);
         this.showLanding();
         this.board.requestRender();
       }
@@ -562,7 +569,8 @@ export class TokenLayer {
     }
     this.drag.x = x;
     this.drag.y = y;
-    view.container.position.set(x, y);
+    this.drag.blocked = this.wallStopOf(this.drag);
+    const at = this.placeDragged(view.container);
     this.showLanding();
     this.arrangeNames();
     this.board.requestRender();
@@ -570,8 +578,66 @@ export class TokenLayer {
     if (now - this.drag.lastSent >= DRAG_SEND_INTERVAL_MS) {
       this.drag.lastSent = now;
       this.drag.sent = true;
-      callbacks.moveToken(this.drag.id, x, y, view.token.rotation ?? 0, false, this.board.mapId());
+      callbacks.moveToken(
+        this.drag.id,
+        at.x,
+        at.y,
+        view.token.rotation ?? 0,
+        false,
+        this.board.mapId(),
+      );
     }
+  }
+
+  /**
+   * Puts the dragged token where the pointer has it, or, stopped by a wall, where it stops, so nobody sees it pass the
+   * wall; returns where that is.
+   */
+  private placeDragged(container: Container): { x: number; y: number } {
+    const drag = this.drag!;
+    const at = drag.blocked?.stop ?? { x: drag.x, y: drag.y };
+    container.position.set(at.x, at.y);
+    return at;
+  }
+
+  /**
+   * The viewer's drag stopped by a wall: where the token stops, where the wall is, and where the pointer has it;
+   * null when there is no drag, or nothing stops it.
+   */
+  blocked(): BlockedDrag | null {
+    const drag = this.drag;
+    return drag?.blocked
+      ? { ...drag.blocked, pointer: { x: drag.x, y: drag.y }, size: this.sizeOf(drag.id) }
+      : null;
+  }
+
+  /**
+   * Esc: the drag under way ends with the token back where it started, as told to the others who were shown any of the
+   * way. False when no token is dragged.
+   */
+  cancelDragBack(): boolean {
+    const drag = this.drag;
+    if (!drag) {
+      return false;
+    }
+    this.drag = null;
+    const view = this.views.get(drag.id);
+    view?.container.position.set(drag.startX, drag.startY);
+    if (drag.sent) {
+      this.board.callbacks.moveToken(
+        drag.id,
+        drag.startX,
+        drag.startY,
+        view?.token.rotation ?? 0,
+        true,
+        this.board.mapId(),
+      );
+    }
+    this.showLanding();
+    this.raise(this.board.viewer.selectedId);
+    this.arrangeNames();
+    this.board.requestRender();
+    return true;
   }
 
   /**
@@ -643,7 +709,7 @@ export class TokenLayer {
     if (drag && dragged) {
       moves.push({
         from: { x: drag.startX, y: drag.startY },
-        at: { x: drag.x, y: drag.y },
+        at: drag.blocked?.stop ?? { x: drag.x, y: drag.y },
         lands: this.landingOf(drag),
         size: sizeOf(dragged.token),
       });
@@ -668,30 +734,66 @@ export class TokenLayer {
   }
 
   /**
-   * Where the dragged token lands: where the GM's token snap lets it, from where the pointer has it; where tokens go
-   * anywhere, on the nearest half square while Alt is held, like walls and lines. Kept on the board.
+   * Where the dragged token lands: where the GM's token snap lets it, from where the pointer has it (see
+   * {@link placeAt}), or, stopped by a wall, where it stops.
    */
-  private landingOf(drag: { id: string; x: number; y: number; alt: boolean }): {
-    x: number;
-    y: number;
-  } {
-    const token = this.views.get(drag.id)?.token;
-    const size = token ? sizeOf(token) : 1;
+  private landingOf(drag: NonNullable<TokenLayer['drag']>): { x: number; y: number } {
+    return drag.blocked?.stop ?? this.placeAt(drag.x, drag.y, drag);
+  }
+
+  /**
+   * Where the dragged token put down at (x, y) lands: where the GM's token snap lets it; where tokens go anywhere, on the
+   * nearest half square while Alt is held, like walls and lines. Kept on the board.
+   */
+  private placeAt(x: number, y: number, drag: { id: string; alt: boolean }): BoardPoint {
     const { viewer, view } = this.board;
     const spot = tokenDrop(
-      drag.x,
-      drag.y,
+      x,
+      y,
       viewer.tokenSnap,
       drag.alt,
       GRID_SIZE,
-      size,
+      this.sizeOf(drag.id),
       viewer.gridShape,
     );
-    const x = view.clampX(spot.x);
-    const y = view.clampY(spot.y);
+    const at = { x: view.clampX(spot.x), y: view.clampY(spot.y) };
     // A hex's middle or corner is no whole pixel: kept exact, it is where the server puts the token too.
     const onHexes = isHexes(viewer.gridShape) && (viewer.tokenSnap !== 'FREE' || drag.alt);
-    return onHexes ? { x, y } : { x: Math.round(x), y: Math.round(y) };
+    return onHexes ? at : { x: Math.round(at.x), y: Math.round(at.y) };
+  }
+
+  /** The size of the token with this id, in squares across; 1 for one no longer shown. */
+  private sizeOf(id: string): number {
+    const token = this.views.get(id)?.token;
+    return token ? sizeOf(token) : 1;
+  }
+
+  /**
+   * Where a wall the viewer knows of stops the drag, on a map whose walls stop the viewer's tokens (never the GM's): as
+   * the server stops it (see {@link wallStop}), which goes by every wall, so a wall in the dark may stop it sooner.
+   * Null when nothing stops it.
+   */
+  private wallStopOf(drag: NonNullable<TokenLayer['drag']>): WallStopped | null {
+    if (!this.board.viewer.wallsStop) {
+      return null;
+    }
+    const walls = (this.board.state()?.walls ?? []).filter(stopsTokens);
+    if (!walls.length) {
+      return null;
+    }
+    const snapping = this.board.viewer.tokenSnap !== 'FREE' || drag.alt;
+    const stopped = wallStop(
+      { x: drag.startX, y: drag.startY },
+      this.placeAt(drag.x, drag.y, drag),
+      walls,
+      snapping ? (x, y) => this.placeAt(x, y, drag) : null,
+      (this.sizeOf(drag.id) * GRID_SIZE) / 2,
+      GRID_SIZE / 10,
+    );
+    // Where tokens land anywhere it stops on a whole pixel, as they land; a spot of the placement is one already.
+    return stopped && !snapping
+      ? { ...stopped, stop: { x: Math.round(stopped.stop.x), y: Math.round(stopped.stop.y) } }
+      : stopped;
   }
 
   /** Puts the landing ring where the dragged token will land while tokens snap, and hides it otherwise. */

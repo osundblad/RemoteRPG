@@ -442,6 +442,7 @@ export class BoardCanvas implements OnDestroy {
         mediumWallThickness: settings.mediumWallThickness ?? DEFAULT_WALL_WIDTHS.medium,
         thickWallThickness: settings.thickWallThickness ?? DEFAULT_WALL_WIDTHS.thick,
         tokenSnap: tokenSnapOf(map, settings),
+        wallsStopTokens: !!map.wallsStopTokens,
         gridShape: map.gridShape ?? 'SQUARES',
         square: squareOf(map, settings.distances),
         diagonals: distancesOf(settings.distances).diagonals,
@@ -677,6 +678,11 @@ export class BoardCanvas implements OnDestroy {
   /** A game master took the viewer's area template away: it goes, with nothing more said. */
   dropMyTemplate(): void {
     this.pixi?.dropMyTemplate();
+  }
+
+  /** Esc: the viewer's token drag under way ends with the token back where it started. Whether there was one. */
+  cancelTokenDrag(): boolean {
+    return this.pixi?.cancelTokenDrag() ?? false;
   }
 
   /** Takes the viewer's measure away (Escape). Whether there was one. */

@@ -1,7 +1,7 @@
 import { Point } from 'pixi.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeBoard, press, renderState, token } from '../../../testing/pixi-board';
-import { Token } from '../../core/models';
+import { Token, Wall } from '../../core/models';
 import { hexAt, hexCentre, nearestHexCorner } from '../../core/hexes';
 import { FogMask } from '../fog-mask';
 import type { Viewer } from './board-context';
@@ -179,6 +179,111 @@ describe('TokenLayer', () => {
       tokens.dragTo(new Point(150, 228), false);
       expect(tokens.landing.position).toMatchObject({ x: 175, y: 245 });
       expect(tokens.landing.getLocalBounds().width).toBeLessThan(70);
+    });
+  });
+
+  describe("on a map whose walls stop the players' tokens", () => {
+    const hero = token({ id: 'hero', x: 105, y: 105 });
+    const wall: Wall = {
+      id: 'w',
+      x1: 210,
+      y1: 0,
+      x2: 210,
+      y2: 700,
+      kind: 'WALL',
+      doorOpen: false,
+      revealed: false,
+      color: null,
+    };
+    const walled = (viewer: Partial<Viewer>, walls: Wall[] = [wall]) => {
+      const state = renderState({ tokens: [hero], walls: [...walls], wallsStopTokens: true });
+      const made = fakeBoard({ tokenSnap: 'GRID', ...viewer }, state);
+      const events: TokenEvents = { pointerDown: vi.fn(), pointerOver: vi.fn(), lost: vi.fn() };
+      const tokens = new TokenLayer(made.board, events);
+      tokens.sync(state, null, null);
+      return { ...made, tokens };
+    };
+
+    it('keeps the token dragged across a wall before it, sending only where it stops, and says where the wall is', () => {
+      const { tokens, callbacks } = walled({ wallsStop: true });
+      tokens.startDrag('hero', tokens.views.get('hero')!.container, press(105, 105));
+
+      tokens.dragTo(new Point(385, 105), false);
+
+      expect(tokens.views.get('hero')!.container.position).toMatchObject({ x: 175, y: 105 });
+      expect(tokens.landing.position).toMatchObject({ x: 175, y: 105 });
+      expect(callbacks.moveToken).toHaveBeenLastCalledWith('hero', 175, 105, 0, false, 'm1');
+      expect(tokens.blocked()).toEqual({
+        stop: { x: 175, y: 105 },
+        wall: { x: 210, y: 105 },
+        pointer: { x: 385, y: 105 },
+        size: 1,
+      });
+      expect(tokens.moves(new Map(), 'OWN')[0]).toMatchObject({
+        at: { x: 175, y: 105 },
+        lands: { x: 175, y: 105 },
+      });
+
+      tokens.endDrag();
+      expect(callbacks.moveToken).toHaveBeenLastCalledWith('hero', 175, 105, 0, true, 'm1');
+      expect(tokens.blocked()).toBeNull();
+    });
+
+    it('lets the token follow the pointer again once no wall is in the way', () => {
+      const { tokens } = walled({ wallsStop: true });
+      tokens.startDrag('hero', tokens.views.get('hero')!.container, press(105, 105));
+      tokens.dragTo(new Point(385, 105), false);
+
+      tokens.dragTo(new Point(150, 300), false);
+
+      expect(tokens.blocked()).toBeNull();
+      expect(tokens.views.get('hero')!.container.position).toMatchObject({ x: 150, y: 300 });
+    });
+
+    it('stops a token where tokens land anywhere its radius short of the wall', () => {
+      const { tokens, callbacks } = walled({ wallsStop: true, tokenSnap: 'FREE' });
+      tokens.startDrag('hero', tokens.views.get('hero')!.container, press(105, 105));
+      tokens.dragTo(new Point(385, 105), false);
+      tokens.endDrag();
+
+      expect(callbacks.moveToken).toHaveBeenLastCalledWith('hero', 175, 105, 0, true, 'm1');
+    });
+
+    it('lets the GM and an open door through', () => {
+      const gm = walled({ wallsStop: false });
+      gm.tokens.startDrag('hero', gm.tokens.views.get('hero')!.container, press(105, 105));
+      gm.tokens.dragTo(new Point(385, 105), false);
+      expect(gm.tokens.blocked()).toBeNull();
+
+      const door = walled({ wallsStop: true }, [
+        { ...wall, kind: 'DOOR', doorOpen: true },
+      ] as never);
+      door.tokens.startDrag('hero', door.tokens.views.get('hero')!.container, press(105, 105));
+      door.tokens.dragTo(new Point(385, 105), false);
+      door.tokens.endDrag();
+      expect(door.callbacks.moveToken).toHaveBeenLastCalledWith('hero', 385, 105, 0, true, 'm1');
+    });
+
+    it('puts the token back where it started with Esc, telling the others who were shown the way', () => {
+      const { tokens, callbacks } = walled({ wallsStop: true });
+      expect(tokens.cancelDragBack()).toBe(false);
+      tokens.startDrag('hero', tokens.views.get('hero')!.container, press(105, 105));
+      tokens.dragTo(new Point(150, 300), false);
+
+      expect(tokens.cancelDragBack()).toBe(true);
+
+      expect(tokens.views.get('hero')!.container.position).toMatchObject({ x: 105, y: 105 });
+      expect(callbacks.moveToken).toHaveBeenLastCalledWith('hero', 105, 105, 0, true, 'm1');
+      tokens.endDrag(); // the release that follows does nothing more
+      expect(callbacks.moveToken).toHaveBeenCalledTimes(2);
+    });
+
+    it('sends nothing on Esc when the others were shown none of the way', () => {
+      const { tokens, callbacks } = walled({ wallsStop: true });
+      tokens.startDrag('hero', tokens.views.get('hero')!.container, press(105, 105));
+
+      expect(tokens.cancelDragBack()).toBe(true);
+      expect(callbacks.moveToken).not.toHaveBeenCalled();
     });
   });
 

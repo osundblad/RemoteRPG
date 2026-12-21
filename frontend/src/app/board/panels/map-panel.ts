@@ -78,6 +78,18 @@ export const MIN_OPACITY_PERCENT = 5;
             </p>
           }
         </div>
+        <label
+          class="field check"
+          title="Players' tokens stop at walls, closed doors and windows when dragged across them. You can always move tokens through."
+        >
+          <input
+            type="checkbox"
+            name="walls-stop-tokens"
+            [checked]="wallsStop()"
+            (change)="actions.setWallsStopTokens(checkedOf($event))"
+          />
+          Walls stop players' tokens
+        </label>
       }
       <label
         class="field check"
@@ -528,7 +540,12 @@ export class MapPanel {
     () => this.columns() < this.currentColumns() || this.rows() < this.currentRows(),
   );
 
-  /** The grid folded: "Squares · snap to grid", "Hexes, flat top · free placement · no lines". */
+  /** Walls stop the players' tokens on the map. */
+  protected readonly wallsStop = computed(() => !!this.map()?.wallsStopTokens);
+
+  /**
+   * The grid folded: "Squares · snap to grid · walls stop players", "Hexes, flat top · free placement · no lines".
+   */
   protected readonly gridSummary = computed(() => {
     const shape = this.actions.gridShape();
     const kind = !isHexes(shape)
@@ -537,7 +554,11 @@ export class MapPanel {
         ? 'Hexes, pointy top'
         : 'Hexes, flat top';
     const parts = [kind, PLACEMENT_WORDS[this.placementShown()]];
-    return [...parts, ...(this.gridOn() ? [] : ['no lines'])].join(' · ');
+    return [
+      ...parts,
+      ...(this.wallsStop() ? ['walls stop players'] : []),
+      ...(this.gridOn() ? [] : ['no lines']),
+    ].join(' · ');
   });
   /** The size folded: "44 × 18 squares". */
   protected readonly sizeSummary = computed(() =>

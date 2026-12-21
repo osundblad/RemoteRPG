@@ -299,6 +299,8 @@ export interface RenderState {
   thickWallThickness: number;
   /** GM option: where tokens may be put down. */
   tokenSnap: TokenSnap;
+  /** GM option: walls stop the tokens the players drag across them. */
+  wallsStopTokens: boolean;
   /** GM option: whether the map's grid is squares or hexes. */
   gridShape: GridShape;
   /** How long a square of the map is (its own, or else the campaign's), for the ruler and the distance a token moved. */

@@ -8,6 +8,7 @@ import type { MeasureLine } from './board-api';
 import { GRID_SIZE, tokenRadius } from './board-context';
 import { eyeOf, Plate, PlatePart } from './plate';
 import { Viewport } from './viewport';
+import { dashedLine } from './wall-shapes';
 
 /** How long a measure stays once let go of, unless taken away sooner (by its measurer's next press, say). */
 export const ENDED_MEASURE_MS = 10_000;
@@ -20,6 +21,10 @@ const CASING = 0x111111;
 /** How far (screen pixels) the plate lies beyond the end of its line. */
 const PLATE_GAP = 14;
 const MOVE_COLOR = 0xffffff;
+/** The cross where a wall stops a dragged token. */
+const STOP_COLOR = 0xef4444;
+/** Half the width of that cross, in screen pixels. */
+const STOP_MARK = 6;
 
 /** A measure on a map, as it is shown: whose it is, where it goes, and whether it ended and is shown to everybody. */
 export interface MeasureShown {
@@ -53,6 +58,17 @@ export interface MeasureContext {
   private: boolean;
   /** The tokens being dragged, by the viewer or by others as the viewer sees them. */
   moves: readonly TokenMoveLine[];
+  /** The viewer's drag stopped by a wall; missing or null while none is. */
+  blocked?: BlockedDrag | null;
+}
+
+/** A token the viewer drags stopped by a wall: where it stops, where the wall is, and where the pointer has it. */
+export interface BlockedDrag {
+  stop: BoardPoint;
+  wall: BoardPoint;
+  pointer: BoardPoint;
+  /** The token's size in squares across, for its radius. */
+  size: number;
 }
 
 interface MeasureView extends MeasureShown {
@@ -77,6 +93,10 @@ export class MeasureLayer {
   readonly layer = new Container();
   private readonly measures = new Map<string, MeasureView>();
   private readonly moves: MoveView[] = [];
+  /** A drag stopped by a wall: a dashed line on to the pointer, the wall marked where it meets it. */
+  private readonly stopLine = new Graphics();
+  /** "Stops here", under a token a wall stops. */
+  private readonly stopPlate = new Plate(null, null, false);
   /** The dot where a measure pressed now would start, while the ruler is in hand; drawn under the measures. */
   private readonly aimDot = new Graphics();
   private aim: { at: BoardPoint; color: string; radius: number } | null = null;
@@ -217,6 +237,7 @@ export class MeasureLayer {
       }
     }
     this.drawMoves(context);
+    this.drawStop(context);
     this.drawAim(context);
   }
 
@@ -354,6 +375,43 @@ export class MeasureLayer {
       this.moves[i].graphics.visible = false;
       this.moves[i].plate.container.visible = false;
     }
+  }
+
+  /**
+   * The viewer's drag a wall stops, whatever distances they show, as it says where the token lands: a dashed line from
+   * the token on to the pointer, a red cross where it meets the wall, and "Stops here" under the token.
+   */
+  private drawStop(context: MeasureContext | null): void {
+    const blocked = context?.blocked;
+    this.stopLine.visible = !!blocked;
+    this.stopPlate.container.visible = !!blocked;
+    if (!blocked) {
+      return;
+    }
+    if (!this.stopLine.parent) {
+      // Over the rest, and only once a wall first stops a drag: the measures keep their places among the children.
+      this.stopLine.eventMode = 'none';
+      this.layer.addChild(this.stopLine, this.stopPlate.container);
+    }
+    const stop = this.view.toScreen(new Point(blocked.stop.x, blocked.stop.y));
+    const wall = this.view.toScreen(new Point(blocked.wall.x, blocked.wall.y));
+    const pointer = this.view.toScreen(new Point(blocked.pointer.x, blocked.pointer.y));
+    const line = this.stopLine.clear();
+    dashedLine(line, stop.x, stop.y, pointer.x, pointer.y);
+    line.stroke({ width: 4, color: CASING, alpha: 0.4, cap: 'round' });
+    dashedLine(line, stop.x, stop.y, pointer.x, pointer.y);
+    line.stroke({ width: 2, color: MOVE_COLOR, alpha: 0.9, cap: 'round' });
+    const cross = () =>
+      line
+        .moveTo(wall.x - STOP_MARK, wall.y - STOP_MARK)
+        .lineTo(wall.x + STOP_MARK, wall.y + STOP_MARK)
+        .moveTo(wall.x + STOP_MARK, wall.y - STOP_MARK)
+        .lineTo(wall.x - STOP_MARK, wall.y + STOP_MARK);
+    cross().stroke({ width: 6, color: CASING, alpha: 0.7, cap: 'round' });
+    cross().stroke({ width: 3, color: STOP_COLOR, cap: 'round' });
+    this.stopPlate.update({ length: 'Stops here', squares: null }, { name: '', eye: 'none' });
+    const radius = tokenRadius(blocked.size) * this.view.scale;
+    this.stopPlate.placeAt(stop.x, stop.y + radius + 6, 0.5, 0);
   }
 
   private moveView(index: number): MoveView {
