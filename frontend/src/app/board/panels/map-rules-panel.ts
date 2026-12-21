@@ -75,7 +75,6 @@ const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '
             tipId="fog-info"
             label="About fog of war"
             text="Players only see what is within the active vision range of their PCs."
-            (click)="$event.preventDefault()"
         /></span>
       </label>
       <label class="field check">
@@ -93,7 +92,6 @@ const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '
             tipId="auto-fog-info"
             label="About auto update"
             text="Without auto update, moving a PC reveals nothing until you recalculate the field of vision."
-            (click)="$event.preventDefault()"
         /></span>
       </label>
       <label class="field">
@@ -106,7 +104,6 @@ const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '
             tipId="default-vision-info"
             label="About default vision"
             text="The vision a PC on this map gets when you activate its vision. PCs that already see keep their own."
-            (click)="$event.preventDefault()"
         /></span>
         <input
           type="number"
@@ -153,7 +150,6 @@ const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '
             tipId="dark-info"
             label="About dark maps"
             text="With fog of war, the PCs see only what is lit: by objects that give light, lights carried by PCs and NPCs, and within their own dark sight."
-            (click)="$event.preventDefault()"
         /></span>
       </label>
       @if (!m.dark) {
@@ -178,7 +174,6 @@ const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '
               tipId="see-by-info"
               label="About light to see by"
               text="When the ambient light is at least this bright, the PCs see half their vision without any lights."
-              (click)="$event.preventDefault()"
           /></span>
           <input
             type="number"
@@ -207,7 +202,6 @@ const AMBIENT_COLORS = ['#000000', '#141414', '#1c1e2c', '#39456b', '#6b5560', '
               tipId="baked-info"
               label="About pictures already lit"
               text="The picture has its light and shadow painted in: none is drawn over it. Light still decides what the PCs see."
-              (click)="$event.preventDefault()"
           /></span>
         </label>
       }

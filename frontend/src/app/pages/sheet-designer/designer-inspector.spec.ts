@@ -133,17 +133,16 @@ describe('DesignerInspector', () => {
       share: { weight: 1, total: 6 },
     });
     expect(field('Wraps below')?.disabled).toBe(true);
-    const tip = root.querySelector('.share app-info-tip')!;
-    expect(tip.getAttribute('title')).toContain('does not wrap');
-    expect(tip.getAttribute('title')).not.toContain('Wraps below');
+    const tipText = (from: ParentNode) =>
+      from.querySelector('.share app-info-tip .description')?.textContent ?? '';
+    expect(tipText(root)).toContain('does not wrap');
+    expect(tipText(root)).not.toContain('Wraps below');
 
     const wrapping = create(part('stats', { id: 's' }), 'row', {
       share: { weight: 1, total: 6 },
     });
     expect(wrapping.field('Wraps below')?.disabled).toBe(false);
-    expect(wrapping.root.querySelector('.share app-info-tip')?.getAttribute('title')).toContain(
-      'Wraps below',
-    );
+    expect(tipText(wrapping.root)).toContain('Wraps below');
   });
 
   it('keeps typed pixels in bounds, and has no weight in a column, as its tip says', () => {
