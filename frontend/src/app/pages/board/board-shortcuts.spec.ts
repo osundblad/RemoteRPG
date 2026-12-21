@@ -171,7 +171,7 @@ describe('BoardShortcuts', () => {
     expect(undo.redoLast).not.toHaveBeenCalled();
   });
 
-  it('redoes with Ctrl+Shift+Z or Cmd+Shift+Z, and lets the browser have it when there is nothing to redo', () => {
+  it('redoes with Ctrl+Shift+Z, Cmd+Shift+Z, Ctrl+Y or Cmd+Y, and lets the browser have it when there is nothing to redo', () => {
     const { shortcuts, undo } = setup();
     const ctrlShiftZ = key('keydown', { key: 'Z', ctrlKey: true, shiftKey: true });
     shortcuts.onKeydown(ctrlShiftZ);
@@ -185,11 +185,29 @@ describe('BoardShortcuts', () => {
     expect(cmdShiftZ.defaultPrevented).toBe(false);
     expect(undo.undoLast).not.toHaveBeenCalled();
 
+    // Ctrl+Y (Cmd+Y on a Mac) redoes too; with Shift it is left alone.
+    undo.redoLast.mockReturnValue(true);
+    const ctrlY = key('keydown', { key: 'y', ctrlKey: true });
+    shortcuts.onKeydown(ctrlY);
+    expect(ctrlY.defaultPrevented).toBe(true);
+    const cmdY = key('keydown', { key: 'Y', metaKey: true });
+    shortcuts.onKeydown(cmdY);
+    expect(cmdY.defaultPrevented).toBe(true);
+    expect(undo.redoLast).toHaveBeenCalledTimes(4);
+    const ctrlShiftY = key('keydown', { key: 'Y', ctrlKey: true, shiftKey: true });
+    shortcuts.onKeydown(ctrlShiftY);
+    expect(ctrlShiftY.defaultPrevented).toBe(false);
+    expect(undo.redoLast).toHaveBeenCalledTimes(4);
+    expect(undo.undoLast).not.toHaveBeenCalled();
+
     // Typing, the text field has it.
     const typed = key('keydown', { key: 'Z', ctrlKey: true, shiftKey: true });
     Object.defineProperty(typed, 'target', { value: document.createElement('textarea') });
     shortcuts.onKeydown(typed);
-    expect(undo.redoLast).toHaveBeenCalledTimes(2);
+    const typedY = key('keydown', { key: 'y', ctrlKey: true });
+    Object.defineProperty(typedY, 'target', { value: document.createElement('input') });
+    shortcuts.onKeydown(typedY);
+    expect(undo.redoLast).toHaveBeenCalledTimes(4);
   });
 
   it.each([

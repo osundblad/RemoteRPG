@@ -162,15 +162,17 @@ export class BoardShortcuts {
       return;
     }
     // Ctrl+Z (Cmd+Z on a Mac) undoes what was done last on the shown map, outside text fields and dialogs, and
-    // Ctrl+Shift+Z (Cmd+Shift+Z) redoes what was undone last.
+    // Ctrl+Shift+Z or Ctrl+Y (Cmd+Shift+Z, Cmd+Y) redoes what was undone last, as in the sheet designer.
+    const undoKey = event.key.toLowerCase();
+    const redoY = undoKey === 'y' && !event.shiftKey;
     if (
       (event.ctrlKey || event.metaKey) &&
       !event.altKey &&
-      event.key.toLowerCase() === 'z' &&
+      (undoKey === 'z' || redoY) &&
       !anyModalOpen() &&
       !isTyping(event.target)
     ) {
-      if (event.shiftKey ? this.undo.redoLast() : this.undo.undoLast()) {
+      if (event.shiftKey || redoY ? this.undo.redoLast() : this.undo.undoLast()) {
         event.preventDefault();
       }
       return;
