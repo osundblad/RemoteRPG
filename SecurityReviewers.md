@@ -226,7 +226,7 @@ lets them.
   MAIN is above):
 
   ```
-  { S=SHA; F='SHA256:wOkYPujrDQC1K2+4V5PYEHkI/cSdi2hRSPs4Rb9HkFo'; n=0
+  { S=SHA; F='SHA256:RRB0l/50NtEkqrGtXgYHWeNpCTwJ69GkQST4q7/W3tw'; n=0
   M=$(git ls-remote origin refs/heads/main | awk -F'\t' '$2 == "refs/heads/main" && length($1) == 40 &&
     $1 ~ /^[0-9a-f]+$/ { n++; s = $1 } END { if (n == 1) print s }'); [ -n "$M" ] || M=x
   A=$(git ls-remote origin) && R=$(printf '%s\n' "$A" | cut -f2 | LC_ALL=C tr A-Z a-z | LC_ALL=C sort | uniq -d) &&
@@ -252,10 +252,13 @@ lets them.
   never run on a change's), checked here and not by GitHub's `verified`, which takes
   any signing key of the account, a certificate for the owner's address and a Codespaces signature too; or when it
   is a merge of `main` that adds nothing, its second parent on `main` and its tree the one git makes of its two
-  parents without a conflict, as Update branch makes it. The key has needed a passphrase since 2026-12-21, which the
-  owner types for each signature and which neither ssh-agent nor the keychain keeps; before that it had none, and a copy
-  taken then still signs. So a signature shows a commit made with the owner's key, by the owner or by anything running
-  as them or holding such a copy, and says nothing of where its content came from. The owner's commit, wherever these
+  parents without a conflict, as Update branch makes it. The key, made on 2026-12-21, has always needed a passphrase,
+  which the owner types for each signature and which neither ssh-agent nor the keychain keeps. The key before it
+  (`SHA256:wOkYPujrDQC1K2+4V5PYEHkI/cSdi2hRSPs4Rb9HkFo`), which had none until that day, was retired then: it is in
+  neither `allowed_signers` nor the account's signing keys, so a copy of it signs nothing that passes, and a commit
+  signed with it counts only once signed again with the new key. So a signature shows a commit made with the owner's
+  key, by the owner or by something running as them that used or caught the passphrase as the owner typed it, and
+  says nothing of where its content came from. The owner's commit, wherever these
   rules speak of one (pictures too), is one that passes this check, and a commit reviewed before it is pushed is checked
   the same way, with SHA the sha `git rev-parse HEAD` gave, read once as the review starts (another session may commit
   in that checkout meanwhile); the owner's word in the session adds to it and never stands in for it (a commit's date
