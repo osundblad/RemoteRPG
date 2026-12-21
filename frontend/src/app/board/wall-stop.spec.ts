@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Wall } from '../core/models';
 import { tokenDrop } from './geometry';
-import { firstWallHit, stopsTokens, wallStop } from './wall-stop';
+import { MAX_TRIES, firstWallHit, stopsTokens, wallStop } from './wall-stop';
 
 /** A wall down the board at x = 210, the right edge of the third column of squares. */
 const WALL = [{ x1: 210, y1: 0, x2: 210, y2: 700 }];
@@ -39,6 +39,13 @@ describe('firstWallHit', () => {
     expect(firstWallHit({ x: 210, y: 105 }, { x: 385, y: 105 }, WALL)).toBe(-1);
     expect(firstWallHit({ x: 210, y: 35 }, { x: 210, y: 385 }, WALL)).toBe(-1);
     expect(firstWallHit({ x: 105, y: 105 }, { x: 105, y: 105 }, WALL)).toBe(-1);
+  });
+
+  it('still finds a wall from a token stopped a hair from it, however long the way', () => {
+    const long = [{ x1: -100_000, y1: 0, x2: 100_000, y2: 0 }];
+    expect(
+      firstWallHit({ x: 49_930, y: 8.66e-6 }, { x: 49_930, y: -20_000 }, long),
+    ).toBeGreaterThan(0);
   });
 });
 
@@ -78,5 +85,33 @@ describe('wallStop', () => {
       x: 175,
       y: 175,
     });
+  });
+
+  it('stops a shallow way on its own side of the wall where tokens land anywhere', () => {
+    const long = [{ x1: -100_000, y1: 0, x2: 100_000, y2: 0 }];
+    const stopped = wallStop({ x: -99_000, y: 35 }, { x: 99_000, y: -35 }, long, null, 35, 7);
+    expect(stopped?.stop.y).toBeGreaterThan(0);
+  });
+
+  it('tries only a few spots back from the wall, then keeps the token where it was', () => {
+    const fx = -99_925;
+    const fy = -99_925;
+    const tx = fx + 2855 * 70;
+    const ty = fy + 2854 * 70;
+    const walls = [
+      { x1: fx, y1: fy + 0.01, x2: tx, y2: ty + 0.01 },
+      { x1: fx, y1: fy - 0.01, x2: tx, y2: ty - 0.01 },
+      { x1: tx - 140, y1: ty - 1000, x2: tx - 140, y2: 99_990 },
+    ];
+    let tries = 0;
+    const counted = (x: number, y: number) => {
+      tries++;
+      return grid(x, y);
+    };
+    expect(wallStop({ x: fx, y: fy }, { x: tx, y: ty }, walls, counted, 35, 7)?.stop).toEqual({
+      x: fx,
+      y: fy,
+    });
+    expect(tries).toBe(MAX_TRIES);
   });
 });

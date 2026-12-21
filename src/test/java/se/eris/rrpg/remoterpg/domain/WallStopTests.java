@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 
 /**
  * Where a token dragged across walls stops: at the last spot it may land on before the first wall on its straight way,
@@ -82,6 +83,28 @@ class WallStopTests {
         @Test
         void alongAWallsLine_itMeetsNoWall() {
             assertThat(stop(TokenSnap.HALF, 1, 210, 35, 210, 385, WALL)).isEqualTo(new BoardPoint(210, 385));
+        }
+
+        @Test
+        void aTokenStoppedAHairFromAWall_stillCannotCrossIt_howeverLongTheWay() {
+            List<Segment> long_ = List.of(new Segment(-100_000, 0, 100_000, 0));
+            BoardPoint hair = new BoardPoint(49_930, 8.66e-6);
+
+            BoardPoint at = WallStop.stop(GridShape.SQUARES, TokenSnap.FREE, 1, hair, new BoardPoint(49_930, -20_000),
+                    long_);
+
+            assertThat(at).isEqualTo(hair);
+            assertThat(WallStop.firstHit(hair, new BoardPoint(49_930, -20_000), long_)).isPositive();
+        }
+
+        @Test
+        void aShallowWayStopsItOnItsOwnSideOfTheWall() {
+            List<Segment> long_ = List.of(new Segment(-100_000, 0, 100_000, 0));
+
+            BoardPoint at = WallStop.stop(GridShape.SQUARES, TokenSnap.FREE, 1, new BoardPoint(-99_000, 35),
+                    new BoardPoint(99_000, -35), long_);
+
+            assertThat(at.y()).isPositive();
         }
 
         @Test
@@ -187,5 +210,41 @@ class WallStopTests {
         void noWayLeavesTheTokenWhereItIs() {
             assertThat(along(105, 105, WALL)).isEqualTo(new BoardPoint(105, 105));
         }
+    }
+
+    @Test
+    void theStopTriesOnlyAFewSpotsBackFromTheWall_thenTheTokenStaysWhereItWas() {
+        // A way just off the diagonal between two walls a hair either side of it, which no square's middle near it
+        // lies between, and a wall across its end: every spot tried crosses one of the two.
+        double fx = -99_925;
+        double fy = -99_925;
+        double tx = fx + 2855 * SQUARE;
+        double ty = fy + 2854 * SQUARE;
+        List<Segment> walls = List.of(new Segment(fx, fy + 0.01, tx, ty + 0.01), new Segment(fx, fy - 0.01, tx, ty - 0.01),
+                new Segment(tx - 140, ty - 1000, tx - 140, 99_990));
+        int[] looks = {0};
+        List<Segment> counted = new java.util.AbstractList<>() {
+            @Override
+            public Segment get(int index) {
+                return walls.get(index);
+            }
+
+            @Override
+            public int size() {
+                return walls.size();
+            }
+
+            @Override
+            public java.util.Iterator<Segment> iterator() {
+                looks[0]++;
+                return walls.iterator();
+            }
+        };
+
+        BoardPoint at = WallStop.stop(GridShape.SQUARES, TokenSnap.GRID, 1, new BoardPoint(fx, fy),
+                new BoardPoint(tx, ty), counted);
+
+        assertThat(at).isEqualTo(new BoardPoint(fx, fy));
+        assertThat(looks[0]).isLessThanOrEqualTo(WallStop.MAX_TRIES + 1);
     }
 }

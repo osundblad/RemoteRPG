@@ -18,6 +18,7 @@ import se.eris.rrpg.remoterpg.dto.MapTokenSnapCommand;
 import se.eris.rrpg.remoterpg.dto.MapWallsStopCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
@@ -90,6 +91,11 @@ class WallsStopTokensTests {
         return tokenCommands.moveToken(who, sessionId, mapId, Dtos.moveToken(pc, x, y, true)).token();
     }
 
+    private TokenDto resized(double size) {
+        return tokenCommands.updateToken(player, sessionId, mapId, new UpdateTokenCommand(pc, "Hero", "#ff0000", null,
+                size)).token();
+    }
+
     private MapBoardDto mapOf(ParticipantPrincipal who) {
         AwaitFog.done(fog);
         return board(snapshots, who, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
@@ -140,6 +146,43 @@ class WallsStopTokensTests {
         assertThat(mapOf(player).walls()).isEmpty();
 
         assertThat(dropped(player, 1225, 105)).extracting(TokenDto::x).isEqualTo(1015.0);
+    }
+
+    @Test
+    void aPlayersTokenResizedNextToAWallStaysOnItsSide() {
+        wallAt210(WallKind.WALL);
+
+        // Grown to four squares its middle would be on the wall's line; stepped off it and shrunk again, past it.
+        TokenDto grown = resized(4);
+        TokenDto moved = dropped(player, 350, grown.y());
+        TokenDto after = resized(1);
+
+        assertThat(grown.x()).isLessThan(210);
+        assertThat(moved.x()).isLessThan(210);
+        assertThat(after.x()).isLessThan(210);
+    }
+
+    @Test
+    void theGmResizesTokensWhereverTheyLand() {
+        wallAt210(WallKind.WALL);
+
+        assertThat(tokenCommands.updateToken(gm, sessionId, mapId, new UpdateTokenCommand(pc, "Hero", "#ff0000", null,
+                4.0)).token().x()).isEqualTo(210.0);
+    }
+
+    @Test
+    void aPlayersTokenCannotCreepUpToAWallAndSlipThrough() {
+        maps.setTokenSnap(gm, sessionId, mapId, new MapTokenSnapCommand(TokenSnap.FREE));
+        wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(-100_000, 0, 100_000, 0, WallKind.WALL));
+        dropped(gm, -99_000, 35);
+
+        TokenDto first = dropped(player, 99_000, -35);
+        TokenDto second = dropped(player, 99_965, -first.y());
+        TokenDto through = dropped(player, second.x(), -20_000);
+
+        assertThat(first.y()).isPositive();
+        assertThat(second.y()).isPositive();
+        assertThat(through.y()).isPositive();
     }
 
     @Test
