@@ -2448,6 +2448,14 @@ test("walls stop the tokens players drag across them, not the GM's; Escape puts 
 
   // A new map has walls stop the players' tokens. The GM draws a wall three squares right of Alice.
   expect((await snapshotOf(gm)).maps[0].wallsStopTokens).toBe(true);
+  // They also go round the walls their players know of, which the end shows; until then the GM turns that off, so
+  // that a wall stops them.
+  await show(gm, 'Map');
+  await gm.getByRole('button', { name: 'Unfold Grid' }).click();
+  const goRound = gm.getByRole('checkbox', { name: "Players' tokens go round walls" });
+  await expect(goRound).toBeChecked();
+  await goRound.uncheck();
+  await expect.poll(async () => (await snapshotOf(gm)).maps[0].wallsRouteTokens).toBe(false);
   const nearGm = await viewAround(gm, 'Alice');
   await show(gm, 'Walls');
   await gm.getByRole('button', { name: 'Wall', exact: true }).click();
@@ -2510,6 +2518,15 @@ test("walls stop the tokens players drag across them, not the GM's; Escape puts 
   await gm.getByRole('button', { name: 'Move', exact: true }).click();
   await drag(gm, nearGmAgain(round.x, round.y), nearGmAgain(wall.x1 - 105, round.y));
   await expect.poll(async () => (await alice()).x).toBeLessThan(wall.x1);
+
+  // With going round on again, her player drags her straight past the wall, and she takes the way round it.
+  await show(gm, 'Map');
+  await goRound.check();
+  await expect.poll(async () => (await snapshotOf(gm)).maps[0].wallsRouteTokens).toBe(true);
+  const back = await alice();
+  const nearHerAgain = await viewAround(player, 'Alice');
+  await drag(player, nearHerAgain(back.x, back.y), nearHerAgain(wall.x1 + 105, back.y));
+  await expect.poll(async () => (await alice()).x).toBeGreaterThan(wall.x1);
 
   await gmContext.close();
   await playerContext.close();
