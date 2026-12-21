@@ -347,7 +347,7 @@ export const MIN_OPACITY_PERCENT = 5;
       [message]="fitQuestion()"
       confirmLabel="Fit"
       (confirmed)="confirmFit()"
-      (cancelled)="pendingFit.set(null)"
+      (canceled)="pendingFit.set(null)"
     />
   `,
   styles: `

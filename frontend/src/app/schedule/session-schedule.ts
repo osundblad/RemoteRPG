@@ -34,9 +34,9 @@ export function namesSentence(names: readonly string[]): string {
   selector: 'app-session-schedule',
   imports: [Menu, MenuItem, PlanSessionDialog, CalendarAddressDialog],
   template: `
-    @for (cancelled of cancelledOnes(); track cancelled.id) {
+    @for (canceled of canceledOnes(); track canceled.id) {
       <p class="cancelled">
-        <span class="mark">Canceled:</span> {{ when(cancelled) }}
+        <span class="mark">Canceled:</span> {{ when(canceled) }}
         @if (!next()) {
           · no new date yet
         }
@@ -113,7 +113,7 @@ export function namesSentence(names: readonly string[]): string {
           <button type="button" class="link" (click)="download(n)">Download the new time</button>
         </p>
       }
-    } @else if (!cancelledOnes().length) {
+    } @else if (!canceledOnes().length) {
       <p class="none">
         No session planned{{ gm() ? '.' : ' yet.' }}
         @if (gm()) {
@@ -134,7 +134,7 @@ export function namesSentence(names: readonly string[]): string {
         }
       </p>
     }
-    @if (gm() && (next() || cancelledOnes().length)) {
+    @if (gm() && (next() || canceledOnes().length)) {
       <button type="button" class="link plan-another" (click)="planNew()">Plan next session</button>
     }
     @if (planning(); as p) {
@@ -224,10 +224,10 @@ export class SessionSchedule {
 
   protected readonly gm = computed(() => this.schedule().gm && this.canPlan());
   protected readonly player = computed(() => !this.schedule().gm);
-  protected readonly cancelledOnes = computed(() =>
-    this.schedule().sessions.filter((s) => s.cancelled),
+  protected readonly canceledOnes = computed(() =>
+    this.schedule().sessions.filter((s) => s.canceled),
   );
-  private readonly held = computed(() => this.schedule().sessions.filter((s) => !s.cancelled));
+  private readonly held = computed(() => this.schedule().sessions.filter((s) => !s.canceled));
   protected readonly next = computed(() => this.held()[0] ?? null);
   protected readonly later = computed(() => this.held().slice(1));
   /** Whether a calendar has fetched the viewer's feed: then the sessions are in it. */

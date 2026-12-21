@@ -374,7 +374,7 @@ class MapObjectTests {
     }
 
     @Test
-    void anObjectHasAColorThatIsGreyByDefault() {
+    void anObjectHasAColorThatIsGrayByDefault() {
         assertThat(add(100, 100).object().color()).isEqualTo("#808080");
 
         MapObjectDto pillar = objectCommands.addObject(gm, sessionId, mapId,

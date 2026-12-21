@@ -29,7 +29,7 @@ const CAMPAIGN_FIGURE_HINT =
       [heading]="adding() ? 'Add hit location table' : 'Edit hit location table'"
       width="36rem"
       [closeOnBackdrop]="false"
-      (cancelled)="escape()"
+      (canceled)="escape()"
     >
       <app-hit-location-table-editor
         [table]="draft()"
@@ -65,7 +65,7 @@ const CAMPAIGN_FIGURE_HINT =
           <app-icon name="import" [size]="16" /> Upload
         </button>
         <span class="spacer"></span>
-        <button type="button" (click)="cancelled.emit()">Cancel</button>
+        <button type="button" (click)="canceled.emit()">Cancel</button>
         <button type="button" class="primary" [disabled]="!!problem()" (click)="finish()">
           {{ adding() ? 'Add' : 'Done' }}
         </button>
@@ -80,8 +80,8 @@ const CAMPAIGN_FIGURE_HINT =
         '. Close it without them?'
       "
       confirmLabel="Discard changes"
-      (confirmed)="cancelled.emit()"
-      (cancelled)="confirmDiscard.set(false)"
+      (confirmed)="canceled.emit()"
+      (canceled)="confirmDiscard.set(false)"
     />
   `,
   styles: `
@@ -106,7 +106,7 @@ export class HitLocationTableDialog {
   readonly otherNames = input<readonly string[]>([]);
 
   readonly done = output<HitLocationTable>();
-  readonly cancelled = output<void>();
+  readonly canceled = output<void>();
 
   protected readonly figureHint = CAMPAIGN_FIGURE_HINT;
 
@@ -195,7 +195,7 @@ export class HitLocationTableDialog {
     if (this.changed()) {
       this.confirmDiscard.set(true);
     } else {
-      this.cancelled.emit();
+      this.canceled.emit();
     }
   }
 }

@@ -11,7 +11,7 @@ export interface PlannedSession {
   /** Its start before it was last moved. */
   movedFrom: string | null;
   /** Kept, marked so, until its start has passed. */
-  cancelled: boolean;
+  canceled: boolean;
   /** Grows when its time changes or it is canceled: a downloaded copy with a smaller one is out of date. */
   sequence: number;
   /** When it was planned, or its time last changed, or it was canceled. */

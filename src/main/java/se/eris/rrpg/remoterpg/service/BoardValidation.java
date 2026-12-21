@@ -6,10 +6,8 @@ import se.eris.rrpg.remoterpg.domain.BoardPoint;
 import se.eris.rrpg.remoterpg.domain.Clock;
 import se.eris.rrpg.remoterpg.domain.GameTime;
 import se.eris.rrpg.remoterpg.domain.Light;
-import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.SquareScale;
 import se.eris.rrpg.remoterpg.domain.TokenSize;
-import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.repository.MapPlayRepository;
 import se.eris.rrpg.remoterpg.repository.PlayRepository;
 
@@ -421,7 +419,7 @@ public final class BoardValidation {
 
     /** A height above the ground a measure or template sends: none is the ground, more is refused as above. */
     static int elevationOrGround(@Nullable Integer squares) {
-        return squares == null ? 0 : elevation(squares.intValue());
+        return squares == null ? 0 : elevation(squares);
     }
 
     /**

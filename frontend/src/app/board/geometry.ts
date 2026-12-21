@@ -229,7 +229,7 @@ export function turnedPoints(
   }
   const xs = all.filter((_, k) => k % 2 === 0);
   const ys = all.filter((_, k) => k % 2 === 1);
-  const { x: cx, y: cy } = turnCentre(xs, ys, step, pivot);
+  const { x: cx, y: cy } = turnCenter(xs, ys, step, pivot);
   const a = (degrees * Math.PI) / 180;
   const [cos, sin] = [Math.cos(a), Math.sin(a)];
   const keep = (v: number) => Math.round(v * 100) / 100 + 0;
@@ -264,7 +264,7 @@ export function turnedAround<T extends Segment & { id: string }>(
   }
   const xs = walls.flatMap((w) => [w.x1, w.x2]);
   const ys = walls.flatMap((w) => [w.y1, w.y2]);
-  const { x: cx, y: cy } = turnCentre(xs, ys, step, pivot);
+  const { x: cx, y: cy } = turnCenter(xs, ys, step, pivot);
   const a = (degrees * Math.PI) / 180;
   const cos = Math.cos(a);
   const sin = Math.sin(a);
@@ -281,7 +281,7 @@ export function turnedAround<T extends Segment & { id: string }>(
 }
 
 /** The middle of the box round these points, on the nearest multiple of {@code step} or where {@code pivot} puts it. */
-function turnCentre(
+function turnCenter(
   xs: readonly number[],
   ys: readonly number[],
   step: number,
@@ -704,7 +704,7 @@ export function snapToHalfSquares(x: number, y: number, square: number): { x: nu
 }
 
 /** The middle of the square (x, y) lies in, squares starting at 0. */
-export function snapToSquareCentres(
+export function snapToSquareCenters(
   x: number,
   y: number,
   square: number,
@@ -745,7 +745,7 @@ export function tokenDrop(
   if (snap === 'GRID') {
     return footprintSquares(size) % 2 === 0
       ? { x: Math.round(x / square) * square, y: Math.round(y / square) * square }
-      : snapToSquareCentres(x, y, square);
+      : snapToSquareCenters(x, y, square);
   }
   return snap === 'HALF' || alt ? snapToHalfSquares(x, y, square) : { x, y };
 }
@@ -772,7 +772,7 @@ export function nextRotationStep(rotation: number, direction: 1 | -1, step: numb
  * any other way, its center snaps to half squares. {@code width} and {@code height} are in squares, {@code rotation}
  * in degrees.
  */
-export function snapObjectCentre(
+export function snapObjectCenter(
   x: number,
   y: number,
   width: number,

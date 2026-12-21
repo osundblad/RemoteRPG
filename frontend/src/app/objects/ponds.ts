@@ -503,7 +503,7 @@ export interface Stone {
   r: number;
   ry: number;
   turn: number;
-  grey: string;
+  gray: string;
   wet: boolean;
 }
 
@@ -523,7 +523,7 @@ export function placeStones(pool: Pool): Stone[] {
       r: fitted,
       ry: fitted * between(rand, 0.65, 0.95),
       turn: rand() * Math.PI,
-      grey: shade('#8a8680', between(rand, -0.25, 0.15)),
+      gray: shade('#8a8680', between(rand, -0.25, 0.15)),
       wet,
     };
   };
@@ -574,8 +574,8 @@ function stones(pool: Pool): void {
         s.y,
         s.r * 1.1,
       );
-      lit.addColorStop(0, shade(s.grey, 0.4));
-      lit.addColorStop(1, shade(s.grey, -0.3));
+      lit.addColorStop(0, shade(s.gray, 0.4));
+      lit.addColorStop(1, shade(s.gray, -0.3));
       ctx.fillStyle = lit;
       ctx.fill();
     };

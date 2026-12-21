@@ -17,7 +17,7 @@ import {
   insideObject,
   objectBounds,
   parseColor,
-  snapObjectCentre,
+  snapObjectCenter,
   snapToHalfSquares,
 } from '../geometry';
 import { isOnlyLight, objectAlpha, overheadAlpha, seeThrough } from '../object-alpha';
@@ -437,7 +437,7 @@ export class ObjectLayer {
       const { width, height, rotation, round } = view.object;
       target = round
         ? snapToHalfSquares(target.x, target.y, GRID_SIZE)
-        : snapObjectCentre(target.x, target.y, width, height, rotation, GRID_SIZE);
+        : snapObjectCenter(target.x, target.y, width, height, rotation, GRID_SIZE);
     }
     const x = Math.round(boardView.clampX(target.x));
     const y = Math.round(boardView.clampY(target.y));

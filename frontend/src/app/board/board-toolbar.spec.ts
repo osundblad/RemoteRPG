@@ -1162,7 +1162,7 @@ describe('BoardToolbar', () => {
     expect(player.querySelector('.content > .head > .title')?.textContent?.trim()).toBe('Play');
   });
 
-  const labelled = (buttons: HTMLButtonElement[], text: string) =>
+  const labeled = (buttons: HTMLButtonElement[], text: string) =>
     buttons.find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === text);
 
   it('puts the recalculate button last in the row of tools, only for the GM', () => {
@@ -1184,7 +1184,7 @@ describe('BoardToolbar', () => {
   });
 
   it('is hidden without fog of war or with auto update, and asks for a recalculation when pressed', () => {
-    expect(labelled(create(true, false).buttons, 'Update FoW')).toBeUndefined();
+    expect(labeled(create(true, false).buttons, 'Update FoW')).toBeUndefined();
     const auto = create(true, true).fixture;
     auto.componentRef.setInput('autoRecalculateFog', true);
     auto.detectChanges();
@@ -1197,7 +1197,7 @@ describe('BoardToolbar', () => {
     const { fixture, buttons } = create(true, true);
     let requests = 0;
     fixture.componentInstance.recalculateFog.subscribe(() => requests++);
-    labelled(buttons, 'Update FoW')!.click();
+    labeled(buttons, 'Update FoW')!.click();
     expect(requests).toBe(1);
   });
 
@@ -1210,7 +1210,7 @@ describe('BoardToolbar', () => {
       'Update FoW',
       ...TEMPLATE_LABELS,
     ]);
-    expect(labelled(buttons, 'Reset FoW')).toBeUndefined();
+    expect(labeled(buttons, 'Reset FoW')).toBeUndefined();
   });
 
   it('keeps the drawing tools in a section and offers walls, doors and secret doors', () => {
@@ -1239,9 +1239,9 @@ describe('BoardToolbar', () => {
     ]);
 
     const walls = open(fixture, 'Walls');
-    labelled(walls, 'Secret door')!.click();
+    labeled(walls, 'Secret door')!.click();
     expect(fixture.componentInstance.tool()).toBe('secret');
-    labelled(walls, 'Window')!.click();
+    labeled(walls, 'Window')!.click();
     expect(fixture.componentInstance.tool()).toBe('window');
 
     const wallTools = [...content().querySelectorAll('.compact button')];
@@ -1263,12 +1263,12 @@ describe('BoardToolbar', () => {
     (wallTools[0] as HTMLButtonElement).click();
     expect(fixture.componentInstance.tool()).toBe('wall-select');
 
-    labelled(walls, 'Erase walls')!.click();
+    labeled(walls, 'Erase walls')!.click();
     expect(fixture.componentInstance.tool()).toBe('wall-eraser');
-    labelled(walls, 'Erase wall parts')!.click();
+    labeled(walls, 'Erase wall parts')!.click();
     expect(fixture.componentInstance.tool()).toBe('wall-part-eraser');
 
-    labelled(open(fixture, 'Notes'), 'Add note')!.click();
+    labeled(open(fixture, 'Notes'), 'Add note')!.click();
     expect(fixture.componentInstance.tool()).toBe('note');
   });
 
@@ -1282,18 +1282,18 @@ describe('BoardToolbar', () => {
     fixture.componentInstance.tool.set('select');
     fixture.detectChanges();
     expect(caption()).toBe('Pick a tool above; hover one to read what it does.');
-    labelled(draw, 'Line')!.click();
+    labeled(draw, 'Line')!.click();
     fixture.detectChanges();
     expect(caption()).toBe('Line: click to drop connected segments; Escape ends the line.');
 
     const walls = open(fixture, 'Walls');
-    labelled(walls, 'Door')!.click();
+    labeled(walls, 'Door')!.click();
     fixture.detectChanges();
     expect(caption()).toBe('Door: click where it starts and where it ends.');
 
     const notes = open(fixture, 'Notes');
     expect(caption()).toBeUndefined();
-    labelled(notes, 'Add note')!.click();
+    labeled(notes, 'Add note')!.click();
     fixture.detectChanges();
     expect(caption()).toBe(
       'Add note: click the board to drop a note; players see it once you reveal it.',
@@ -1323,11 +1323,11 @@ describe('BoardToolbar', () => {
 
     it('grays out the clear buttons when there is nothing they could clear', () => {
       const none = create(true, false, { all: false, players: false }).buttons;
-      expect(labelled(none, 'Clear player drawings')?.disabled).toBe(true);
-      expect(labelled(none, 'Clear all drawings')?.disabled).toBe(true);
-      expect(labelled(none, 'Clear my drawings')?.disabled).toBe(true);
+      expect(labeled(none, 'Clear player drawings')?.disabled).toBe(true);
+      expect(labeled(none, 'Clear all drawings')?.disabled).toBe(true);
+      expect(labeled(none, 'Clear my drawings')?.disabled).toBe(true);
       expect(
-        labelled(
+        labeled(
           create(false, false, { all: true, players: true, mine: true }).buttons,
           'Clear my drawings',
         )?.disabled,
@@ -1335,15 +1335,15 @@ describe('BoardToolbar', () => {
 
       // Only GM drawings: the player button has nothing to do, the GM button does.
       const gmOnly = create(true, false, { all: true, players: false }).buttons;
-      expect(labelled(gmOnly, 'Clear player drawings')?.disabled).toBe(true);
-      expect(labelled(gmOnly, 'Clear all drawings')?.disabled).toBe(false);
+      expect(labeled(gmOnly, 'Clear player drawings')?.disabled).toBe(true);
+      expect(labeled(gmOnly, 'Clear all drawings')?.disabled).toBe(false);
 
       const mixed = create(true, false, { all: true, players: true }).buttons;
-      expect(labelled(mixed, 'Clear player drawings')?.disabled).toBe(false);
-      expect(labelled(mixed, 'Clear all drawings')?.disabled).toBe(false);
+      expect(labeled(mixed, 'Clear player drawings')?.disabled).toBe(false);
+      expect(labeled(mixed, 'Clear all drawings')?.disabled).toBe(false);
 
       expect(
-        labelled(
+        labeled(
           create(false, false, { all: true, players: false }).buttons,
           'Clear player drawings',
         )?.disabled,
@@ -1357,9 +1357,9 @@ describe('BoardToolbar', () => {
       fixture.componentInstance.clearPlayerDrawings.subscribe(() => asked.push('players'));
       fixture.componentInstance.clearAllDrawings.subscribe(() => asked.push('all'));
 
-      labelled(buttons, 'Clear player drawings')!.click();
-      labelled(buttons, 'Clear all drawings')!.click();
-      labelled(buttons, 'Clear my drawings')!.click();
+      labeled(buttons, 'Clear player drawings')!.click();
+      labeled(buttons, 'Clear all drawings')!.click();
+      labeled(buttons, 'Clear my drawings')!.click();
 
       expect(asked).toEqual(['players', 'all', 'mine']);
     });
@@ -1465,16 +1465,16 @@ describe('BoardToolbar', () => {
     it('takes the last used draw tool when a drawing color is picked, also from the eraser', () => {
       const { fixture, buttons } = create(true, true);
       const root = fixture.nativeElement as HTMLElement;
-      labelled(buttons, 'Grid line')!.click();
+      labeled(buttons, 'Grid line')!.click();
       fixture.detectChanges();
-      labelled(buttons, 'Erase drawings')!.click();
+      labeled(buttons, 'Erase drawings')!.click();
       fixture.detectChanges();
 
       swatches(root)[1].click();
       expect(fixture.componentInstance.tool()).toBe('grid-line');
 
       // A draw tool already in hand is kept.
-      labelled(buttons, 'Line')!.click();
+      labeled(buttons, 'Line')!.click();
       fixture.detectChanges();
       swatches(root)[0].click();
       expect(fixture.componentInstance.tool()).toBe('line');
@@ -1524,8 +1524,7 @@ describe('BoardToolbar', () => {
 
     it('say with every eraser what Shift makes of it', () => {
       const { fixture } = create(true, true);
-      const title = (buttons: HTMLButtonElement[], label: string) =>
-        labelled(buttons, label)!.title;
+      const title = (buttons: HTMLButtonElement[], label: string) => labeled(buttons, label)!.title;
       const draw = open(fixture, 'Draw');
       expect(title(draw, 'Erase drawings')).toContain('hold Shift for Erase parts');
       expect(title(draw, 'Erase parts')).toContain('Hold Shift for Erase drawings');
@@ -1781,9 +1780,9 @@ describe('BoardToolbar', () => {
       wallSwatches()[1].click();
       expect(fixture.componentInstance.tool()).toBe('wall');
 
-      labelled(buttons, 'Door')!.click();
+      labeled(buttons, 'Door')!.click();
       fixture.detectChanges();
-      labelled(buttons, 'Erase walls')!.click();
+      labeled(buttons, 'Erase walls')!.click();
       fixture.detectChanges();
       wallSwatches()[2].click();
       expect(fixture.componentInstance.tool()).toBe('door');

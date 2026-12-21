@@ -281,7 +281,7 @@ const SEARCH_DELAY = 250;
       "
       confirmLabel="Delete"
       (confirmed)="deleteImage()"
-      (cancelled)="imageToDelete.set(null)"
+      (canceled)="imageToDelete.set(null)"
     />
   `,
   styles: `

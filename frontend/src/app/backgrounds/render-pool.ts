@@ -22,7 +22,7 @@ function poolSize(): number {
 /** A band waiting for a worker, or being rendered by one. */
 interface Task {
   job: RenderJob;
-  cancelled: () => boolean;
+  canceled: () => boolean;
   done: (band: RenderedBand | null) => void;
 }
 
@@ -61,7 +61,7 @@ export class RenderPool {
     design: BackgroundDesign,
     region: Region,
     onBand: (band: RenderedBand) => void,
-    cancelled: () => boolean = () => false,
+    canceled: () => boolean = () => false,
   ): Promise<boolean> {
     if (!this.started()) {
       return Promise.resolve(false);
@@ -79,15 +79,15 @@ export class RenderPool {
         const endRow = Math.min(region.rows, firstRow + BAND);
         this.queue.push({
           job: { id: this.nextId++, version, design, region, firstRow, endRow },
-          cancelled,
+          canceled,
           done: (band) => {
-            if (band && !cancelled()) {
+            if (band && !canceled()) {
               onBand(band);
             } else {
               whole = false;
             }
             if (--left === 0) {
-              resolve(whole && !cancelled());
+              resolve(whole && !canceled());
             }
           },
         });
@@ -140,7 +140,7 @@ export class RenderPool {
   private pump(): void {
     while (this.idle.length > 0 && this.queue.length > 0) {
       const task = this.queue.shift()!;
-      if (task.cancelled()) {
+      if (task.canceled()) {
         task.done(null);
         continue;
       }

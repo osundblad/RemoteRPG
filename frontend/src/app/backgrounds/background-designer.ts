@@ -828,7 +828,7 @@ export class BackgroundDesigner {
     pixels: { width: number; height: number },
   ): Promise<void> {
     const run = ++this.run;
-    const cancelled = () => run !== this.run;
+    const canceled = () => run !== this.run;
     const frame = this.frame();
     this.renderedDesign = design;
     const quick = viewRegion(frame, view, pixels.width, pixels.height, QUICK);
@@ -837,7 +837,7 @@ export class BackgroundDesigner {
       design,
       quick,
       (data, first, end) => (coarse = this.layerOf(quick, data, first, end, coarse)),
-      cancelled,
+      canceled,
     );
     if (!quickDone) {
       return;
@@ -858,7 +858,7 @@ export class BackgroundDesigner {
         );
         this.draw();
       },
-      cancelled,
+      canceled,
     );
     if (fullDone) {
       this.base = this.partial;

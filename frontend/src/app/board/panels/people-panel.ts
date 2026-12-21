@@ -216,7 +216,7 @@ import { ConfirmDialog } from '../confirm-dialog';
       "
       confirmLabel="Give it away"
       (confirmed)="confirmHandOver()"
-      (cancelled)="handOver.set(null)"
+      (canceled)="handOver.set(null)"
     />
   `,
   styles: `

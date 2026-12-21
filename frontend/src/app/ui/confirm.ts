@@ -61,7 +61,7 @@ export class ConfirmService {
       [message]="question?.message ?? ''"
       [confirmLabel]="question?.confirmLabel ?? ''"
       (confirmed)="confirm.answer(true)"
-      (cancelled)="confirm.answer(false)"
+      (canceled)="confirm.answer(false)"
     />
   `,
 })

@@ -530,7 +530,7 @@ class ArchiveTests {
     }
 
     @Test
-    void objectsFromArchivesMadeBeforeObjectsHadAColorAreGrey() throws IOException {
+    void objectsFromArchivesMadeBeforeObjectsHadAColorAreGray() throws IOException {
         objectCommands.addObject(gm, sessionId, mapId, new AddObjectCommand("Pillar", null, 140, 175, 1, 1, true, "#aa3300", null));
         byte[] archive = rewrite(export(sessionId), campaign -> {
             campaign.get("maps").forEach(map -> map.get("objects")

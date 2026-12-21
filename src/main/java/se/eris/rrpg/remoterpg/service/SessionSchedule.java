@@ -67,7 +67,7 @@ public class SessionSchedule {
     static final String TOO_MANY = "A campaign plans at most " + MAX_AHEAD + " sessions ahead";
     static final String NOT_A_ZONE = "Unknown time zone";
     static final String NOT_PLANNED = "No such session";
-    static final String CANCELLED = "That session is canceled: plan a new one";
+    static final String CANCELED = "That session is canceled: plan a new one";
     static final String OVER = "That session is over";
     static final String GM_ONLY = "Only the Game Master plans sessions";
     static final String PLAYERS_ONLY = "Only players say whether they can make it";
@@ -127,7 +127,7 @@ public class SessionSchedule {
         Instant now = now();
         Plan plan = checked(request, now);
         long ahead = sessionsOf(List.of(gm.sessionId()), now).getOrDefault(gm.sessionId(), List.of()).stream()
-                .filter(session -> !session.cancelled())
+                .filter(session -> !session.canceled())
                 .count();
         if (ahead >= MAX_AHEAD) {
             throw badRequest(TOO_MANY);
@@ -173,11 +173,11 @@ public class SessionSchedule {
         planned.saveAndFlush(session);
         changed(gm.sessionId());
         Instant next = sessionsOf(List.of(gm.sessionId()), now).getOrDefault(gm.sessionId(), List.of()).stream()
-                .filter(other -> !other.cancelled() && other.getStartsAt().isAfter(session.getStartsAt()))
+                .filter(other -> !other.canceled() && other.getStartsAt().isAfter(session.getStartsAt()))
                 .map(PlannedSession::getStartsAt)
                 .findFirst()
                 .orElse(null);
-        return posted(gm, post, () -> DiscordTexts.sessionCancelled(session.getStartsAt(), next));
+        return posted(gm, post, () -> DiscordTexts.sessionCanceled(session.getStartsAt(), next));
     }
 
     /**
@@ -247,8 +247,8 @@ public class SessionSchedule {
         PlannedSession session = planned.findById(plannedId)
                 .filter(found -> found.getSessionId().equals(member.sessionId()))
                 .orElseThrow(() -> notFound(NOT_PLANNED));
-        if (session.cancelled()) {
-            throw badRequest(CANCELLED);
+        if (session.canceled()) {
+            throw badRequest(CANCELED);
         }
         if (!session.endsAt().isAfter(now)) {
             throw badRequest(OVER);
@@ -276,7 +276,7 @@ public class SessionSchedule {
 
     private @NonNull ScheduleDto scheduleOf(Memberships.Member member, List<PlannedSession> all, Instant now) {
         List<PlannedSession> shown = all.stream()
-                .filter(session -> session.cancelled() ? session.getStartsAt().isAfter(now)
+                .filter(session -> session.canceled() ? session.getStartsAt().isAfter(now)
                         : session.endsAt().isAfter(now))
                 .toList();
         Set<UUID> absentIds = new HashSet<>();
@@ -284,7 +284,7 @@ public class SessionSchedule {
         Map<UUID, Participant> absentees = absentIds.isEmpty() ? Map.of() : participants.findCommitted(absentIds);
         List<PlannedSessionDto> dtos = shown.stream()
                 .map(session -> new PlannedSessionDto(session.getId(), session.getStartsAt(), session.getMinutes(),
-                        session.getTimeZone(), session.getNote(), session.getMovedFrom(), session.cancelled(),
+                        session.getTimeZone(), session.getNote(), session.getMovedFrom(), session.canceled(),
                         session.getSequence(), session.getChangedAt(),
                         session.getAbsent().stream()
                                 .map(absentees::get)
@@ -294,7 +294,7 @@ public class SessionSchedule {
                                 .toList(),
                         session.getAbsent().contains(member.participantId())))
                 .toList();
-        List<PlannedSession> held = all.stream().filter(session -> !session.cancelled()).toList();
+        List<PlannedSession> held = all.stream().filter(session -> !session.canceled()).toList();
         List<Instant> previous = new ArrayList<>(held.stream()
                 .map(session -> session.getMovedFrom() != null ? session.getMovedFrom() : session.getStartsAt())
                 .sorted(Comparator.reverseOrder())

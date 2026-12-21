@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 
@@ -12,11 +13,14 @@ import java.nio.file.Path;
  * have it, on port 18299, open to guests (hosting needs no sign-in), so the campaign can be imported, photographed for
  * the help and changed. It runs until {@code target/tutorial/stop} exists.
  * <p>
- * Not a test: its name matches none of Surefire's patterns, so {@code ./mvnw test} leaves it out. The tutorial's
- * generate.sh starts it with {@code -Dtest=TutorialServer}.
+ * Not a test: its name matches none of Surefire's patterns, so {@code ./mvnw test} leaves it out, and it runs only
+ * when {@code RRPG_TUTORIAL_SERVER=1} is set, so a runner that ignores those patterns (the IDE running every test in
+ * a folder) skips it rather than waiting forever. The tutorial's generate.sh starts it with that variable and
+ * {@code -Dtest=TutorialServer}.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT, properties = "server.port=18299")
 @Import(TestcontainersConfiguration.class)
+@EnabledIfEnvironmentVariable(named = "RRPG_TUTORIAL_SERVER", matches = "1")
 class TutorialServer {
 
     /** Where the stop file is, from the project's folder (the tests' working directory). */

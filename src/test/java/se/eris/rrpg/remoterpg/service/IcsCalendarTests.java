@@ -17,9 +17,9 @@ class IcsCalendarTests {
     private static final Instant START = Instant.parse("2026-12-20T18:00:00Z");
     private static final Instant END = Instant.parse("2026-12-20T21:00:00Z");
 
-    private static IcsCalendar.Event event(String summary, String description, boolean cancelled) {
+    private static IcsCalendar.Event event(String summary, String description, boolean canceled) {
         return new IcsCalendar.Event("abc@remoterpg", STAMP, START, END, 2, summary, description,
-                "https://rpg.example.com", cancelled);
+                "https://rpg.example.com", canceled);
     }
 
     /** The file's lines, unfolded as a calendar reads them. */
@@ -83,7 +83,7 @@ class IcsCalendarTests {
         }
 
         @Test
-        void aCancelledEventSaysSoInItsTitleToo() {
+        void aCanceledEventSaysSoInItsTitleToo() {
             List<String> lines = unfolded(IcsCalendar.single(event("The Keep", null, true)));
 
             assertThat(lines).contains("STATUS:CANCELLED", "SUMMARY:Canceled: The Keep");

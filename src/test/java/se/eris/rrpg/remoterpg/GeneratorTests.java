@@ -1248,9 +1248,9 @@ class GeneratorTests {
         for (String animal : animals) {
             for (String sheet : rolls.rollForm(aliceGm, alice, p.id(), animal + ".yaml",
                     new GeneratorFormRollRequest(10))) {
-                Matcher armour = NATURAL_ARMOUR.matcher(sheet);
-                assertThat(armour.find()).as("the natural armor of %s", animal).isTrue();
-                String ap = armour.group(1).equals("Inget") ? "" : " " + armour.group(1);
+                Matcher armor = NATURAL_ARMOR.matcher(sheet);
+                assertThat(armor.find()).as("the natural armor of %s", animal).isTrue();
+                String ap = armor.group(1).equals("Inget") ? "" : " " + armor.group(1);
                 int total = sheetNumber(sheet, "total");
                 Map<String, Integer> expected = new LinkedHashMap<>();
                 parts.forEach((location, part) -> expected.put(location, humanoid
@@ -1280,7 +1280,7 @@ class GeneratorTests {
             "Bröstkorg", 3, "Höger arm", 1, "Vänster arm", 1, "Huvud", 2);
 
     /** An animal's natural armor as its description gives it from the book: a number or {@code Inget}. */
-    private static final Pattern NATURAL_ARMOUR = Pattern.compile("Naturligt skydd: (\\d+|Inget)\n");
+    private static final Pattern NATURAL_ARMOR = Pattern.compile("Naturligt skydd: (\\d+|Inget)\n");
 
     /** A hit location of a filled-in sheet: its name (group 1), hit points (group 2) and armor, if any (group 3). */
     private static final Pattern LOCATION_WITH_AP = Pattern.compile(

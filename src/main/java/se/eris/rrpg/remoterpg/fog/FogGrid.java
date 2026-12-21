@@ -168,7 +168,7 @@ public final class FogGrid {
      * <p>
      * On a grid of base cells the cell the eye stands in is set too, for a token sees the square it stands on even when
      * it is pressed against a wall (its center is then never further behind the wall than a point of a base cell is
-     * from its centre). On a grid of larger cells it is not: there every set cell's center is in view, so that cells
+     * from its center). On a grid of larger cells it is not: there every set cell's center is in view, so that cells
      * made smaller ({@link #movedTo}) start from seen points.
      */
     public void addPolygon(double[] polygon, double ox, double oy, double radius) {

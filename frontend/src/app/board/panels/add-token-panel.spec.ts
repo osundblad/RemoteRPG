@@ -294,13 +294,13 @@ describe('AddTokenPanel', () => {
     fixture.componentRef.setInput('players', [alice]);
     fixture.componentRef.setInput('start', { mode: 'NPC' });
     fixture.detectChanges();
-    let cancelled = 0;
+    let canceled = 0;
     const added: NewToken[] = [];
-    fixture.componentInstance.cancelled.subscribe(() => cancelled++);
+    fixture.componentInstance.canceled.subscribe(() => canceled++);
     providedBoardActions().addToken.mockImplementation(keepIn(added));
     const root = fixture.nativeElement as HTMLElement;
     [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Cancel')!.click();
-    expect(cancelled).toBe(1);
+    expect(canceled).toBe(1);
     expect(added).toEqual([]);
   });
 

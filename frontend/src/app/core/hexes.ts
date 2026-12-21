@@ -43,7 +43,7 @@ export function hexSteps(a: Hex, b: Hex): number {
 }
 
 /** The six hexes around one. */
-export function hexNeighbours(hex: Hex): Hex[] {
+export function hexNeighbors(hex: Hex): Hex[] {
   const { q, r } = hex;
   return [
     { q: q + 1, r },
@@ -66,7 +66,7 @@ export function hexAt(shape: GridShape, x: number, y: number): Hex {
 }
 
 /** The middle of a hex. */
-export function hexCentre(shape: GridShape, hex: Hex): HexPoint {
+export function hexCenter(shape: GridShape, hex: Hex): HexPoint {
   return pointy(
     shape,
     HEX_WIDTH / 2 + HEX_WIDTH * (hex.q + hex.r / 2),
@@ -133,7 +133,7 @@ export function hexSnapPoint(shape: GridShape, x: number, y: number): HexPoint {
 
 /** The point of a hex map's grid nearest (x, y): the middle, a corner or a side's middle of the hex it is in. */
 export function nearestHexPoint(shape: GridShape, x: number, y: number): HexPoint {
-  const middle = hexCentre(shape, hexAt(shape, x, y));
+  const middle = hexCenter(shape, hexAt(shape, x, y));
   const edge = hexSnapPoint(shape, x, y);
   return squaredTo(edge, x, y) < squaredTo(middle, x, y) ? edge : middle;
 }
@@ -143,8 +143,8 @@ export function nearestHexPoint(shape: GridShape, x: number, y: number): HexPoin
  * side middles stays on them.
  */
 export function hexShift(shape: GridShape, dx: number, dy: number): HexPoint {
-  const origin = hexCentre(shape, { q: 0, r: 0 });
-  const to = hexCentre(shape, hexAt(shape, origin.x + dx, origin.y + dy));
+  const origin = hexCenter(shape, { q: 0, r: 0 });
+  const to = hexCenter(shape, hexAt(shape, origin.x + dx, origin.y + dy));
   return { x: to.x - origin.x + 0, y: to.y - origin.y + 0 };
 }
 
@@ -178,7 +178,7 @@ export function hexSpot(shape: GridShape, x: number, y: number, size: number): H
   if (across(size) % 2 === 0) {
     return nearestHexCorner(shape, x, y);
   }
-  return hexCentre(shape, hexAt(shape, x, y));
+  return hexCenter(shape, hexAt(shape, x, y));
 }
 
 /**
@@ -193,7 +193,7 @@ export function hexFootprint(shape: GridShape, x: number, y: number, size: numbe
   }
   const reach = (n * HEX_WIDTH) / 2 - FOOTPRINT_SLACK;
   return hexesWithin(hexAt(shape, spot.x, spot.y), n).filter(
-    (hex) => squaredTo(hexCentre(shape, hex), spot.x, spot.y) < reach * reach,
+    (hex) => squaredTo(hexCenter(shape, hex), spot.x, spot.y) < reach * reach,
   );
 }
 

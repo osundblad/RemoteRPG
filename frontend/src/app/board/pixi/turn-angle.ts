@@ -6,12 +6,13 @@ export const ROTATE_SNAP_DEGREES = 15;
 /** An angle in degrees as 0 (inclusive) to 360 (exclusive). */
 export function normalizeDegrees(degrees: number): number {
   const normalized = degrees % 360;
+  // + 0 turns -0 (from -360, say) into 0.
   return normalized < 0 ? normalized + 360 : normalized + 0;
 }
 
 /** The direction of {@code pointer} from {@code center}, in degrees clockwise from straight up. */
-export function angleFrom(centre: Point2, pointer: Point2): number {
-  return (Math.atan2(pointer.y - centre.y, pointer.x - centre.x) * 180) / Math.PI + 90;
+export function angleFrom(center: Point2, pointer: Point2): number {
+  return (Math.atan2(pointer.y - center.y, pointer.x - center.x) * 180) / Math.PI + 90;
 }
 
 /**

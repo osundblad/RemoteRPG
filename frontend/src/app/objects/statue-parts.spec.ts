@@ -9,11 +9,11 @@ import armSleeveForward from '../../../public/statue-parts/arm-sleeve-forward.sv
 import armSleeveIn from '../../../public/statue-parts/arm-sleeve-in.svg' with { loader: 'text' };
 import axe from '../../../public/statue-parts/axe.svg' with { loader: 'text' };
 import batWing from '../../../public/statue-parts/bat-wing.svg' with { loader: 'text' };
-import bodyArmour from '../../../public/statue-parts/body-armour.svg' with { loader: 'text' };
+import bodyArmor from '../../../public/statue-parts/body-armour.svg' with { loader: 'text' };
 import bodyRobe from '../../../public/statue-parts/body-robe.svg' with { loader: 'text' };
 import bodyRoyal from '../../../public/statue-parts/body-royal.svg' with { loader: 'text' };
 import book from '../../../public/statue-parts/book.svg' with { loader: 'text' };
-import bustArmour from '../../../public/statue-parts/bust-armour.svg' with { loader: 'text' };
+import bustArmor from '../../../public/statue-parts/bust-armour.svg' with { loader: 'text' };
 import bustBearded from '../../../public/statue-parts/bust-bearded.svg' with { loader: 'text' };
 import bustCurls from '../../../public/statue-parts/bust-curls.svg' with { loader: 'text' };
 import bustToga from '../../../public/statue-parts/bust-toga.svg' with { loader: 'text' };
@@ -64,11 +64,11 @@ const FILES: Record<string, string | Uint8Array> = {
   'arm-sleeve-in.svg': armSleeveIn,
   'axe.svg': axe,
   'bat-wing.svg': batWing,
-  'body-armour.svg': bodyArmour,
+  'body-armour.svg': bodyArmor,
   'body-robe.svg': bodyRobe,
   'body-royal.svg': bodyRoyal,
   'book.svg': book,
-  'bust-armour.svg': bustArmour,
+  'bust-armour.svg': bustArmor,
   'bust-bearded.svg': bustBearded,
   'bust-curls.svg': bustCurls,
   'bust-toga.svg': bustToga,

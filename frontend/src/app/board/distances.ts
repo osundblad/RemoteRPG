@@ -1,4 +1,4 @@
-import { HEX_ROW, HEX_WIDTH, hexAt, hexCentre, hexFootprint, isHexes } from '../core/hexes';
+import { HEX_ROW, HEX_WIDTH, hexAt, hexCenter, hexFootprint, isHexes } from '../core/hexes';
 import { DEFAULT_DISTANCES, Diagonals, Distances, SquareScale } from '../core/models/distances';
 import type { GridShape } from '../core/models/session';
 import { footprintSquares } from '../core/token-size';
@@ -245,7 +245,7 @@ function placeHexEnds(
       end.size !== undefined && end.size > 1
         ? hexFootprint(shape, end.x, end.y, end.size)
         : [hexAt(shape, end.x, end.y)];
-    return hexes.map((hex) => hexCentre(shape, hex));
+    return hexes.map((hex) => hexCenter(shape, hex));
   };
   let best: [BoardPoint, BoardPoint] | null = null;
   let bestSteps = Infinity;

@@ -11,7 +11,7 @@ import { Modal, ModalActions } from '../../ui/modal';
   selector: 'app-change-name-dialog',
   imports: [Modal, ModalActions],
   template: `
-    <app-modal heading="Your name" [closeOnBackdrop]="false" (cancelled)="cancelled.emit()">
+    <app-modal heading="Your name" [closeOnBackdrop]="false" (canceled)="canceled.emit()">
       <form (submit)="$event.preventDefault(); submit(field.value)">
         <label class="field">
           <span>The name the others see, in all your campaigns</span>
@@ -21,7 +21,7 @@ import { Modal, ModalActions } from '../../ui/modal';
           <p class="problem" role="alert">{{ message }}</p>
         }
         <app-modal-actions>
-          <button type="button" (click)="cancelled.emit()">Cancel</button>
+          <button type="button" (click)="canceled.emit()">Cancel</button>
           <button type="submit" class="primary" [disabled]="busy()">Save</button>
         </app-modal-actions>
       </form>
@@ -48,7 +48,7 @@ export class ChangeNameDialog {
   /** The new name, as typed; not sent when it is only spaces. */
   readonly save = output<string>();
   /** Cancel or Escape. */
-  readonly cancelled = output<void>();
+  readonly canceled = output<void>();
 
   private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
 

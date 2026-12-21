@@ -11,11 +11,11 @@ import { Modal, ModalActions } from '../ui/modal';
   imports: [Modal, ModalActions],
   template: `
     @if (open()) {
-      <app-modal [heading]="heading()" (cancelled)="cancelled.emit()">
+      <app-modal [heading]="heading()" (canceled)="canceled.emit()">
         <p>{{ message() }}</p>
         <ng-content />
         <app-modal-actions>
-          <button type="button" #cancel (click)="cancelled.emit()">Cancel</button>
+          <button type="button" #cancel (click)="canceled.emit()">Cancel</button>
           <button type="button" class="danger" (click)="confirmed.emit()">
             {{ confirmLabel() }}
           </button>
@@ -37,7 +37,7 @@ export class ConfirmDialog {
   readonly confirmLabel = input('Confirm');
 
   readonly confirmed = output<void>();
-  readonly cancelled = output<void>();
+  readonly canceled = output<void>();
 
   private readonly cancelButton = viewChild<ElementRef<HTMLButtonElement>>('cancel');
 

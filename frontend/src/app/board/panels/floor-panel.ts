@@ -167,7 +167,7 @@ const FIELDS: readonly LookField[] = [
       </button>
     </div>
     @if (picking()) {
-      <app-library-picker (picked)="fromLibrary($event)" (cancelled)="picking.set(false)" />
+      <app-library-picker (picked)="fromLibrary($event)" (canceled)="picking.set(false)" />
     }
     @if (floors.busy(); as name) {
       <p class="hint" role="status">Getting {{ name }}…</p>

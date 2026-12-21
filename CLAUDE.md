@@ -31,9 +31,10 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
 - Comments say what something is or why, in plain sentences, as in the existing code (Javadoc and TSDoc on public
   types and members).
 - US English wherever possible (color, center, gray, canceled, labeled, license, behavior, armor): docs, UI text,
-  messages, comments and test names. Names the code or stored data already depends on stay as they are: identifiers,
-  CSS classes, JSON fields and stored keys (e.g. `cancelled`, `grey`, `.labelled`), Flyway migrations, standard
-  values (`aria-labelledby`, iCalendar `CANCELLED`) and proper names.
+  messages, comments, test names and names in code. Names stored data already depends on stay as they are: stored
+  keys (e.g. the `grey` color keys), database columns (a renamed field keeps its column with `@Column(name = ...)`,
+  as `PlannedSession.canceledAt`), CSS classes, Flyway migrations, standard values (`aria-labelledby`, iCalendar
+  `CANCELLED`) and proper names.
 - Signals and computed values in Angular components; components are standalone.
 - Development-only code (e.g. the reused Postgres container and the "stable" data keeper in
   `DevContainersConfiguration`) lives in the test sources, so it never reaches the production jar.

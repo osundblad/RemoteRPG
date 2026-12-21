@@ -294,18 +294,18 @@ public final class Visibility {
         int corners = outline.length / 2;
         double from;
         double to;
-        double centre = 0;
+        double center = 0;
         if (originInside) {
             from = -Math.PI;
             to = Math.PI;
         } else {
-            double[] mean = Polygon.centre(outline);
+            double[] mean = Polygon.center(outline);
             // A convex area seen from outside spans less than half a turn: measure the corners from its center.
-            centre = Math.atan2(mean[1] - oy, mean[0] - ox);
+            center = Math.atan2(mean[1] - oy, mean[0] - ox);
             from = 0;
             to = 0;
             for (int corner = 0; corner < corners; corner++) {
-                double a = normalize(Math.atan2(outline[2 * corner + 1] - oy, outline[2 * corner] - ox) - centre);
+                double a = normalize(Math.atan2(outline[2 * corner + 1] - oy, outline[2 * corner] - ox) - center);
                 from = Math.min(from, a);
                 to = Math.max(to, a);
             }
@@ -314,7 +314,7 @@ public final class Visibility {
         double[] angles = new double[steps + 1 + 3 * corners];
         int n = 0;
         for (int i = 0; i <= steps; i++) {
-            angles[n++] = normalize(centre + from + (to - from) * i / steps);
+            angles[n++] = normalize(center + from + (to - from) * i / steps);
         }
         for (int corner = 0; corner < corners; corner++) {
             double a = Math.atan2(outline[2 * corner + 1] - oy, outline[2 * corner] - ox);

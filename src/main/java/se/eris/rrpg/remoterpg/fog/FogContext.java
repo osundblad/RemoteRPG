@@ -40,7 +40,7 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
         if (type == TokenType.PC) {
             return true;
         }
-        return revealed && (!enabled || TokenSize.anyCellCentre(shape, x, y, size, visible::at));
+        return revealed && (!enabled || TokenSize.anyCellCenter(shape, x, y, size, visible::at));
     }
 
     /**
@@ -63,9 +63,9 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
      * pushed a {@link FogGrid#BASE_CELL base cell} (in world pixels, whatever the size of the cells) outwards.
      */
     private boolean edgeExplored(double[] outline) {
-        double[] centre = Polygon.centre(outline);
-        double cx = centre[0];
-        double cy = centre[1];
+        double[] center = Polygon.center(outline);
+        double cx = center[0];
+        double cy = center[1];
         double step = FogGrid.BASE_CELL;
         for (Segment edge : Polygon.edges(outline)) {
             double x1 = edge.x1();
@@ -126,7 +126,7 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
      * {@link WallDto#asPlainWallAmong}), so neither does its color, nor the hatching along it.
      */
     public @Nullable WallDto playerView(WallDto wall, Collection<WallDto> walls) {
-        if (wall.isOpenable() && (!enabled || centreExplored(wall))) {
+        if (wall.isOpenable() && (!enabled || centerExplored(wall))) {
             return wall;
         }
         if (wall.kind() == WallKind.DOOR || wall.kind() == WallKind.WINDOW) {
@@ -140,7 +140,7 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
         return extent == null ? null : plain.between(extent[0], extent[1]);
     }
 
-    private boolean centreExplored(WallDto wall) {
+    private boolean centerExplored(WallDto wall) {
         // A closed door blocks the view, so the cell it runs through is often in its own shadow: also look a base cell
         // (in world pixels, whatever the size of the cells) to either side of its center, and at whether a PC has
         // looked at the door there, which tells it on a large board's coarser cells too.

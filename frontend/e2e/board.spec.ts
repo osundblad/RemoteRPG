@@ -125,7 +125,7 @@ async function visibleBoard(page: Page) {
  * the list, and gives where it is on the screen: the middle of the board's canvas. New tokens and objects go to the
  * map's areas for them, not where anyone looks.
  */
-async function centreOn(page: Page, label: string, section = 'PCs/NPCs') {
+async function centerOn(page: Page, label: string, section = 'PCs/NPCs') {
   // The GM's "Getting started" card lies over the middle of an empty board.
   const gettingStarted = page.getByRole('button', { name: "Got it, don't show this again" });
   if (await gettingStarted.isVisible()) {
@@ -148,7 +148,7 @@ async function centreOn(page: Page, label: string, section = 'PCs/NPCs') {
  */
 async function selectOnBoard(page: Page, label: string, legend: string) {
   await expect(async () => {
-    const at = await centreOn(page, label);
+    const at = await centerOn(page, label);
     await page.mouse.click(at.x, at.y - 150);
     await expect(page.getByTitle(legend, { exact: true })).toBeHidden({ timeout: 1000 });
     await page.mouse.click(at.x, at.y);
@@ -171,10 +171,10 @@ async function viewAround(page: Page, label: string) {
   const map = snapshot.maps[0];
   const token = map.tokens.find((t: { label: string }) => t.label === label);
   const scale = Math.min(box.width / map.worldWidth, box.height / map.worldHeight) * 0.95;
-  const centre = await centreOn(page, label);
+  const center = await centerOn(page, label);
   return (x: number, y: number) => ({
-    x: centre.x + (x - token.x) * scale,
-    y: centre.y + (y - token.y) * scale,
+    x: center.x + (x - token.x) * scale,
+    y: center.y + (y - token.y) * scale,
   });
 }
 
@@ -509,12 +509,12 @@ test('GM and player share a board and the player moves their own token', async (
     (t: { label: string }) => t.label === 'Goblin',
   );
 
-  const atGoblin = await centreOn(player, 'Goblin');
+  const atGoblin = await centerOn(player, 'Goblin');
   await player.mouse.move(atGoblin.x, atGoblin.y);
   await player.mouse.down();
   await player.mouse.move(atGoblin.x + 120, atGoblin.y + 80, { steps: 12 });
   await player.mouse.up();
-  const atAlice = await centreOn(player, 'Alice');
+  const atAlice = await centerOn(player, 'Alice');
   await player.mouse.move(atAlice.x, atAlice.y);
   await player.mouse.down();
   await player.mouse.move(atAlice.x + 120, atAlice.y + 80, { steps: 12 });
@@ -548,7 +548,7 @@ test('GM and player share a board and the player moves their own token', async (
           .ownerParticipantId,
     )
     .not.toBeNull();
-  const atSpare = await centreOn(player, 'Spare');
+  const atSpare = await centerOn(player, 'Spare');
   await player.mouse.move(atSpare.x, atSpare.y);
   await player.mouse.down();
   // To the right: new PCs start in the PC area at the board's left edge.
@@ -575,7 +575,7 @@ test('GM and player share a board and the player moves their own token', async (
   const freeX = async () =>
     (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === 'Free').x;
   const dragFree = async () => {
-    const at = await centreOn(player, 'Free');
+    const at = await centerOn(player, 'Free');
     await player.mouse.move(at.x, at.y);
     await player.mouse.down();
     await player.mouse.move(at.x + 100, at.y - 100, { steps: 10 });
@@ -1425,7 +1425,7 @@ test('the GM drags an object, also under the fog of war', async ({ page }) => {
   await expect.poll(async () => (await object())?.x).toBeDefined();
   const before = await object();
 
-  const atTable = await centreOn(page, 'table', 'Objects');
+  const atTable = await centerOn(page, 'table', 'Objects');
   await drag(page, atTable, { x: atTable.x + 120, y: atTable.y + 80 });
 
   await expect.poll(async () => (await object()).x).toBeGreaterThan(before.x);
@@ -1459,7 +1459,7 @@ test('the GM drags an object, also under the fog of war', async ({ page }) => {
   const chest = async () =>
     (await snapshotOf(page)).maps[0].objects.find((o: { name: string }) => o.name === 'chest');
   const chestBefore = await chest();
-  const { x: cx, y: cy } = await centreOn(page, 'chest', 'Objects');
+  const { x: cx, y: cy } = await centerOn(page, 'chest', 'Objects');
   await page.mouse.move(cx + 12, cy);
   await page.keyboard.down('r');
   await page.mouse.down();
@@ -1508,7 +1508,7 @@ test('tokens are turned like objects', async ({ page }) => {
 
   // Holding R makes the whole token a rotate handle: grabbed right of its center and swept to below it with Alt held
   // (15° steps), it turns a quarter clockwise and stays put.
-  const { x: cx, y: cy } = await centreOn(page, 'Goblin');
+  const { x: cx, y: cy } = await centerOn(page, 'Goblin');
   await page.mouse.move(cx + 4, cy);
   await page.keyboard.down('r');
   await page.mouse.down();
@@ -1577,7 +1577,7 @@ test('a window over the board keeps the pointer from the tokens beneath it', asy
   const tip = page.getByRole('tooltip').filter({ hasText: 'Goblin' });
 
   // On the board, the token shows its tip.
-  const at = await centreOn(page, 'Goblin');
+  const at = await centerOn(page, 'Goblin');
   await page.mouse.move(at.x - 150, at.y);
   await page.mouse.move(at.x, at.y, { steps: 5 });
   await expect(tip).toBeVisible();
@@ -1922,7 +1922,7 @@ test('Alt lands dragged tokens on half squares and snaps dragged objects, held f
   const goblin = async () => (await boardOf(page)).tokens[0];
   await expect.poll(async () => (await goblin())?.x).toBeDefined();
 
-  const { x: cx, y: cy } = await centreOn(page, 'Goblin');
+  const { x: cx, y: cy } = await centerOn(page, 'Goblin');
   const start = await goblin();
 
   // Alt+click without moving pings, and leaves the token where it is.
@@ -1947,7 +1947,7 @@ test('Alt lands dragged tokens on half squares and snaps dragged objects, held f
 
   // Pressed once the drag is under way, too.
   const before = await goblin();
-  const at = await centreOn(page, 'Goblin');
+  const at = await centerOn(page, 'Goblin');
   await page.mouse.move(at.x, at.y);
   await page.mouse.down();
   await page.mouse.move(at.x + 100, at.y + 60, { steps: 6 });
@@ -1967,7 +1967,7 @@ test('Alt lands dragged tokens on half squares and snaps dragged objects, held f
   await expect(placement.getByRole('radio', { name: 'Grid', exact: true })).toBeChecked();
   await show(page, 'Play');
   const placed = await goblin();
-  const there = await centreOn(page, 'Goblin');
+  const there = await centerOn(page, 'Goblin');
   await page.mouse.move(there.x, there.y);
   await page.mouse.down();
   await page.mouse.move(there.x + 97, there.y + 61, { steps: 6 });
@@ -1986,7 +1986,7 @@ test('Alt lands dragged tokens on half squares and snaps dragged objects, held f
   await page.getByRole('button', { name: 'Add to board' }).click();
   const table = async () => (await snapshotOf(page)).maps[0].objects[0];
   await expect.poll(async () => (await table())?.width).toBe(2);
-  const atTable = await centreOn(page, 'table', 'Objects');
+  const atTable = await centerOn(page, 'table', 'Objects');
   await page.mouse.move(atTable.x, atTable.y);
   await page.mouse.down();
   await page.mouse.move(atTable.x + 90, atTable.y + 50, { steps: 6 });
@@ -2023,12 +2023,12 @@ test('pings on another map make its tab blink, and the GM can pull everybody the
   // A drag with Alt held pings nobody; an Alt+click does: the player's tab for that map blinks.
   await dismissGettingStarted(gm);
   const gmBox = await visibleBoard(gm);
-  const gmCentre = { x: gmBox.x + gmBox.width / 2, y: gmBox.y + gmBox.height / 2 };
+  const gmCenter = { x: gmBox.x + gmBox.width / 2, y: gmBox.y + gmBox.height / 2 };
   await gm.keyboard.down('Alt');
-  await drag(gm, gmCentre, { x: gmCentre.x + 60, y: gmCentre.y + 40 });
+  await drag(gm, gmCenter, { x: gmCenter.x + 60, y: gmCenter.y + 40 });
   await player.waitForTimeout(500);
   await expect(player.locator('.tab.pinged')).toHaveCount(0);
-  await gm.mouse.move(gmCentre.x, gmCentre.y);
+  await gm.mouse.move(gmCenter.x, gmCenter.y);
   // Nor does an Alt press held for longer than a click, then let go.
   await gm.mouse.down();
   await gm.waitForTimeout(800);
@@ -2132,7 +2132,7 @@ test("an object's picture over the tokens turns see-through while a token is und
     if (Math.hypot(before.x - middle.x, before.y - middle.y) < 35) {
       break;
     }
-    const at = await centreOn(page, 'House', 'Objects');
+    const at = await centerOn(page, 'House', 'Objects');
     await drag(page, at, {
       x: at.x + step(before.x, middle.x),
       y: at.y + step(before.y, middle.y),
@@ -2147,9 +2147,9 @@ test("an object's picture over the tokens turns see-through while a token is und
   const placed = await house();
   expect(Math.hypot(placed.x - middle.x, placed.y - middle.y)).toBeLessThan(35);
 
-  const centre = await centreOn(page, 'House', 'Objects');
+  const center = await centerOn(page, 'House', 'Objects');
   const roof = () =>
-    page.screenshot({ clip: { x: centre.x - 10, y: centre.y - 10, width: 20, height: 20 } });
+    page.screenshot({ clip: { x: center.x - 10, y: center.y - 10, width: 20, height: 20 } });
   const covered = await roof();
 
   // A PC anywhere on the board is under the roof, which turns see-through so it shows.

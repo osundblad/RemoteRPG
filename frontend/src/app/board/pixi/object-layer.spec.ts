@@ -1,7 +1,7 @@
 import { Container, Point } from 'pixi.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeBoard, mapObject, press, renderState } from '../../../testing/pixi-board';
-import { hexCentre, hexCorners } from '../../core/hexes';
+import { hexCenter, hexCorners } from '../../core/hexes';
 import { FogMask } from '../fog-mask';
 import { OVERHEAD_FADED_ALPHA } from '../object-alpha';
 import type { Viewer } from './board-context';
@@ -196,7 +196,7 @@ describe('ObjectLayer', () => {
     const { objects, callbacks } = layer({ gridShape: 'HEX_POINTY' });
     objects.sync(renderState({ objects: [chest] }), null, null, null);
     const container = drawn(objects, 'chest');
-    const middle = hexCentre('HEX_POINTY', { q: 4, r: 3 });
+    const middle = hexCenter('HEX_POINTY', { q: 4, r: 3 });
     const corner = hexCorners('HEX_POINTY', { q: 4, r: 3 })[0];
 
     objects.startDrag('chest', container, press(420, 140));

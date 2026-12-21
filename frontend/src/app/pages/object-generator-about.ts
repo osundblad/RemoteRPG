@@ -8,7 +8,7 @@ import { Modal, ModalActions } from '../ui/modal';
   selector: 'app-object-generator-about',
   imports: [Modal, ModalActions, RouterLink],
   template: `
-    <app-modal heading="About the object generator" width="52rem" (cancelled)="closed.emit()">
+    <app-modal heading="About the object generator" width="52rem" (canceled)="closed.emit()">
       <p>Some of the objects are made with open-source projects, ported to draw them from above:</p>
       <table class="credits">
         <thead>
@@ -29,7 +29,7 @@ import { Modal, ModalActions } from '../ui/modal';
                 <a class="source" [href]="credit.url" target="_blank" rel="noopener">{{
                   credit.url
                 }}</a>
-                <span class="licence">{{ credit.licence }}</span>
+                <span class="licence">{{ credit.license }}</span>
               </td>
             </tr>
           }

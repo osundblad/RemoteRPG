@@ -93,7 +93,7 @@ public class PastSessions {
                 .filter(f -> actor.isGm() || f.seen())
                 .forEach(f -> happened.add(new Happened(f.startedAt(), true)));
         List<Planned> plannedSessions = planned
-                .findBySessionIdAndCancelledAtIsNullAndStartsAtBetween(sessionId, since,
+                .findBySessionIdAndCanceledAtIsNullAndStartsAtBetween(sessionId, since,
                         now.plus(PastSessionGroups.AROUND)).stream()
                 .map(p -> new Planned(p.getStartsAt(), p.endsAt(), p.getNote()))
                 .toList();

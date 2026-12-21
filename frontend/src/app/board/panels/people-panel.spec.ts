@@ -49,7 +49,7 @@ describe('PeoplePanel', () => {
 
     // Self (Alice) has no dot; the other three do.
     expect(root.querySelectorAll('.dot')).toHaveLength(3);
-    // Gwen and Bob connected (plain), Cara disconnected (grey).
+    // Gwen and Bob connected (plain), Cara disconnected (gray).
     expect(root.querySelectorAll('.dot.offline')).toHaveLength(1);
     expect(root.querySelector('[aria-label="Bob is connected"]')).toBeTruthy();
     expect(root.querySelector('[aria-label="Cara is disconnected"]')).toBeTruthy();

@@ -1,6 +1,6 @@
 import { MapInfo, MapObject, PlacementArea, Token, TokenType } from '../core/models';
 import { clamp } from '../core/clamp';
-import { Hex, hexCentre, hexCorners, hexesIn, hexFootprint, hexSpot } from '../core/hexes';
+import { Hex, hexCenter, hexCorners, hexesIn, hexFootprint, hexSpot } from '../core/hexes';
 import { footprintSquares, sizeOf } from '../core/token-size';
 import { SQUARE_PX } from './board-growth';
 import { Spot } from './free-spots';
@@ -194,7 +194,7 @@ export function areaHexSpots(
     towardsMiddle > 0 ? area.y + area.height + spill : area.y + area.height,
   );
   const searched = { x: area.x, y: top, width: area.width, height: bottom - top };
-  const middles = hexesIn(shape, searched).map((hex) => hexCentre(shape, hex));
+  const middles = hexesIn(shape, searched).map((hex) => hexCenter(shape, hex));
   const corners = [
     ...new Map(
       hexesIn(shape, searched)
@@ -216,7 +216,7 @@ export function areaHexSpots(
     });
   const onBoardAll = (hexes: readonly Hex[]) =>
     hexes.every((hex) => {
-      const c = hexCentre(shape, hex);
+      const c = hexCenter(shape, hex);
       return (
         c.x >= board.originX &&
         c.x <= board.originX + board.worldWidth &&
@@ -224,10 +224,10 @@ export function areaHexSpots(
         c.y <= board.originY + board.worldHeight
       );
     });
-  const centres = sorted(middles);
+  const centers = sorted(middles);
   const meetings = sorted(corners);
   return sizes.map((size) => {
-    const candidates = footprintSquares(size) % 2 === 0 ? meetings : centres;
+    const candidates = footprintSquares(size) % 2 === 0 ? meetings : centers;
     for (const spot of candidates) {
       const hexes = hexFootprint(shape, spot.x, spot.y, size);
       if (onBoardAll(hexes) && hexes.every((hex) => !taken.has(key(hex)))) {

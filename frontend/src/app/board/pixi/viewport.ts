@@ -3,7 +3,7 @@ import { orientationFlipped } from '../orientation';
 import type { Rect } from '../rect';
 import { fingers, PinchStart, pinchView, Point2 } from '../pinch';
 import {
-  centredView,
+  centerdView,
   Covered,
   fittedView,
   MAX_ZOOM,
@@ -102,7 +102,7 @@ export class Viewport {
 
   /** Center of the visible area in map coordinates; where newly added tokens appear. */
   viewCenter(): { x: number; y: number } {
-    const p = this.world.toLocal(this.visibleCentre());
+    const p = this.world.toLocal(this.visibleCenter());
     return { x: Math.round(this.clampX(p.x)), y: Math.round(this.clampY(p.y)) };
   }
 
@@ -124,11 +124,11 @@ export class Viewport {
    * centered in theirs, whatever panels they have open.
    */
   getView(): { centerX: number; centerY: number; scale: number } {
-    const p = this.world.toLocal(this.visibleCentre());
+    const p = this.world.toLocal(this.visibleCenter());
     return { centerX: p.x, centerY: p.y, scale: this.world.scale.x };
   }
 
-  private visibleCentre(): Point {
+  private visibleCenter(): Point {
     const area = this.visibleArea();
     return new Point(area.x + area.width / 2, area.y + area.height / 2);
   }
@@ -152,7 +152,7 @@ export class Viewport {
     if (area.width === 0 || area.height === 0) {
       return;
     }
-    const view = centredView(area.width, area.height, centerX, centerY, scale);
+    const view = centerdView(area.width, area.height, centerX, centerY, scale);
     this.show({ ...view, x: view.x + area.x, y: view.y + area.y });
   }
 

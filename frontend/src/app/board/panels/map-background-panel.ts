@@ -99,7 +99,7 @@ import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
         message="The picture will be removed from this map. The board keeps its size."
         confirmLabel="Remove picture"
         (confirmed)="removePicture()"
-        (cancelled)="confirmingRemove.set(false)"
+        (canceled)="confirmingRemove.set(false)"
       />
       <app-image-selector
         imageType="BACKGROUND"
@@ -133,7 +133,7 @@ import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
           [fileName]="file.name"
           [replacesBlank]="vttReplacesBlank()"
           (confirmed)="importVtt(file, $event)"
-          (cancelled)="vttFile.set(null)"
+          (canceled)="vttFile.set(null)"
         />
       }
       <!-- Lining the picture up with the grid: only there once the map has a picture. -->
@@ -321,7 +321,7 @@ import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';
           [message]="pendingFit() ?? ''"
           confirmLabel="Fit the board"
           (confirmed)="confirmFit()"
-          (cancelled)="pendingFit.set(null)"
+          (canceled)="pendingFit.set(null)"
         />
       }
       <label class="field"

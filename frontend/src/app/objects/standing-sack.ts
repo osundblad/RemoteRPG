@@ -143,11 +143,11 @@ export function standingSack(cut: BagCut): BagShape {
       }
     }
   }
-  return centred(sheets, open ? null : TIE, open ? GRAIN : null);
+  return centerd(sheets, open ? null : TIE, open ? GRAIN : null);
 }
 
 /** The sheets as a shape, moved so its extent is about its middle. */
-function centred(
+function centerd(
   sheets: [number[], number[]],
   tie: number | null,
   contents: number | null,

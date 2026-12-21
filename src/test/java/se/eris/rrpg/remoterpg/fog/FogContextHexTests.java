@@ -16,7 +16,7 @@ class FogContextHexTests {
         GridShape shape = GridShape.HEX_FLAT;
         BoardPoint corner = Hexes.nearestCorner(shape, 400, 400);
         Hexes.Hex seenHex = Hexes.footprint(shape, corner.x(), corner.y(), 2).getFirst();
-        BoardPoint middle = Hexes.centre(shape, seenHex);
+        BoardPoint middle = Hexes.center(shape, seenHex);
 
         assertThat(context(shape, middle).tokenVisible(TokenType.NPC, true, corner.x(), corner.y(), 2)).isTrue();
         assertThat(context(GridShape.SQUARES, middle).tokenVisible(TokenType.NPC, true, corner.x(), corner.y(), 2))

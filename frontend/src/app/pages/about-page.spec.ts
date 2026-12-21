@@ -58,7 +58,7 @@ describe('AboutPage', () => {
       expect(link.getAttribute('href')).toMatch(/^https:\/\//);
       expect(link.target).toBe('_blank');
       expect(link.rel).toBe('noopener');
-      expect(item.querySelector('.licence')?.textContent?.trim()).toBe(OPEN_SOURCE[i].licence);
+      expect(item.querySelector('.licence')?.textContent?.trim()).toBe(OPEN_SOURCE[i].license);
       // Only its name and license: no description.
       expect(item.children).toHaveLength(2);
     });

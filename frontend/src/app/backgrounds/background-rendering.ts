@@ -51,7 +51,7 @@ export class BackgroundRendering {
     design: BackgroundDesign,
     region: Region,
     onRows: RowsDone,
-    cancelled: () => boolean = () => false,
+    canceled: () => boolean = () => false,
   ): Promise<boolean> {
     const pixels = new Uint8ClampedArray(region.columns * region.rows * 4);
     if (this.pool.available) {
@@ -62,13 +62,13 @@ export class BackgroundRendering {
           pixels.set(band.pixels, band.firstRow * region.columns * 4);
           onRows(pixels, band.firstRow, band.endRow);
         },
-        cancelled,
+        canceled,
       );
-      if (whole || cancelled() || !this.pool.broken) {
+      if (whole || canceled() || !this.pool.broken) {
         return whole;
       }
     }
-    return this.onThisThread(design, region, pixels, onRows, cancelled);
+    return this.onThisThread(design, region, pixels, onRows, canceled);
   }
 
   /** Renders a region on the page's thread, a band at a time, pausing between bands. */
@@ -77,7 +77,7 @@ export class BackgroundRendering {
     region: Region,
     pixels: Uint8ClampedArray<ArrayBuffer>,
     onRows: RowsDone,
-    cancelled: () => boolean,
+    canceled: () => boolean,
   ): Promise<boolean> {
     const { x0, y0, columns, rows, step } = region;
     const compiled = this.compiled(design);
@@ -87,7 +87,7 @@ export class BackgroundRendering {
     await inSlices(
       rows,
       (row, end) => {
-        if (stopped || cancelled()) {
+        if (stopped || canceled()) {
           stopped = true;
           return;
         }

@@ -64,7 +64,7 @@ export interface Placement {
  * The view with the board point {@code (centerX, centerY)} at the center of a canvas of {@code width} by
  * {@code height}, at the zoom asked for as far as the limits allow.
  */
-export function centredView(
+export function centerdView(
   width: number,
   height: number,
   centerX: number,

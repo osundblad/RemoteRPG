@@ -2,7 +2,7 @@ import { Point } from 'pixi.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeBoard, press, renderState, token } from '../../../testing/pixi-board';
 import { Token, Wall } from '../../core/models';
-import { hexAt, hexCentre, nearestHexCorner } from '../../core/hexes';
+import { hexAt, hexCenter, nearestHexCorner } from '../../core/hexes';
 import type { BoardPoint } from '../distances';
 import { FogMask } from '../fog-mask';
 import { firstWallHit } from '../wall-stop';
@@ -530,7 +530,7 @@ describe('TokenLayer', () => {
     tokens.startDrag('orc', tokens.views.get('orc')!.container, press(140, 210));
     tokens.dragTo(new Point(150, 228), false);
     expect(tokens.landing.position).toMatchObject(
-      hexCentre('HEX_POINTY', hexAt('HEX_POINTY', 150, 228)),
+      hexCenter('HEX_POINTY', hexAt('HEX_POINTY', 150, 228)),
     );
     expect(tokens.landing.getLocalBounds().width).toBeLessThan(70);
   });

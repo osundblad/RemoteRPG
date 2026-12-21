@@ -11,7 +11,7 @@ import {
 } from 'pixi.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBoard, token, wall } from '../../../testing/pixi-board';
-import { hexCentre } from '../../core/hexes';
+import { hexCenter } from '../../core/hexes';
 import { RenderScheduler } from '../render-scheduler';
 import { LIVE_MEASURE_MS } from './measure-layer';
 import {
@@ -159,15 +159,15 @@ describe('TemplateLayer', () => {
   });
 
   it('on a hex map tints the hexes it covers, says hexes, and catches who stands in them', () => {
-    const centre = hexCentre('HEX_POINTY', { q: 3, r: 3 });
-    const goblinAt = hexCentre('HEX_POINTY', { q: 4, r: 3 });
+    const center = hexCenter('HEX_POINTY', { q: 3, r: 3 });
+    const goblinAt = hexCenter('HEX_POINTY', { q: 4, r: 3 });
     const { templates } = layer({
       rules: { diagonals: 'EACH_COUNTS_ONE', coneDegrees: 53, shape: 'HEX_POINTY' },
       tokens: [token({ id: 'gob', x: goblinAt.x, y: goblinAt.y })],
     });
     templates.set(
       'p-alice',
-      circle({ template: { shape: 'CIRCLE', origin: centre, toward: centre, size: 1 } }),
+      circle({ template: { shape: 'CIRCLE', origin: center, toward: center, size: 1 } }),
     );
 
     templates.draw();

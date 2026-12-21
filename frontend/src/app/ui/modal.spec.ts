@@ -9,14 +9,14 @@ import { anyModalOpen, Modal, ModalActions } from './modal';
     <app-modal
       heading="Edit table"
       [closeOnBackdrop]="closeOnBackdrop()"
-      (cancelled)="cancels = cancels + 1"
+      (canceled)="cancels = cancels + 1"
     >
       <!-- Written first, shown last: the buttons go to the foot wherever they are put. -->
       <app-modal-actions><button type="button" class="done">Done</button></app-modal-actions>
       <p class="body">The content</p>
     </app-modal>
     @if (second()) {
-      <app-modal heading="Second" (cancelled)="secondCancels = secondCancels + 1">
+      <app-modal heading="Second" (canceled)="secondCancels = secondCancels + 1">
         <button type="button" class="inside">Inside</button>
       </app-modal>
     }

@@ -115,13 +115,13 @@ function stoneWall(u: number, v: number, hw: number, seed: number, out: Rgb): nu
   const c = cellular(u, v, size, seed, 0.85);
   const tone = unitHash(c.cellX, c.cellY, seed + 2);
   const warm = unitHash(c.cellX, c.cellY, seed + 3);
-  const grey = 118 + tone * 58;
+  const gray = 118 + tone * 58;
   // Rounded stones: lighter in their middles, and on the side towards the light.
   const dome = (1 - 0.4 * Math.min(1, c.f1)) * (1 + 0.12 * (-v / Math.max(1, hw)));
   const gap = smoothstep(0.05, 0.13, c.f2 - c.f1);
-  out[0] = (grey + warm * 14) * dome * gap + 40 * (1 - gap);
-  out[1] = (grey + warm * 6) * dome * gap + 37 * (1 - gap);
-  out[2] = (grey - warm * 8) * dome * gap + 35 * (1 - gap);
+  out[0] = (gray + warm * 14) * dome * gap + 40 * (1 - gap);
+  out[1] = (gray + warm * 6) * dome * gap + 37 * (1 - gap);
+  out[2] = (gray - warm * 8) * dome * gap + 35 * (1 - gap);
   return cover;
 }
 
@@ -137,10 +137,10 @@ function palisade(u: number, v: number, hw: number, seed: number, out: Rgb): num
   for (let k = nearest - 1; k <= nearest + 1; k++) {
     const size = unitHash(k, 0, seed + 7);
     const radius = hw * (0.86 + 0.14 * size);
-    const centreU = k * spacing + (unitHash(k, 1, seed + 7) - 0.5) * hw * 0.15;
-    const centreV = (unitHash(k, 2, seed + 7) - 0.5) * hw * 0.2;
-    const du = u - centreU;
-    const dv = v - centreV;
+    const centerU = k * spacing + (unitHash(k, 1, seed + 7) - 0.5) * hw * 0.15;
+    const centerV = (unitHash(k, 2, seed + 7) - 0.5) * hw * 0.2;
+    const du = u - centerU;
+    const dv = v - centerV;
     const d = Math.sqrt(du * du + dv * dv);
     const log = 1 - smoothstep(radius - 1, radius + 0.5, d);
     if (log <= cover) {

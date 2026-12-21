@@ -2,6 +2,6 @@
 export interface Credit {
   name: string;
   url: string;
-  licence: string;
+  license: string;
   use: string;
 }

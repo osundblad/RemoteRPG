@@ -135,12 +135,12 @@ final class VttObstacles {
         if (Math.abs(area) < 1) {
             return null;
         }
-        double[] centre = {c.getFirst()[0] + x / (3 * area), c.getFirst()[1] + y / (3 * area)};
-        double radius = c.stream().mapToDouble(p -> distance(p, centre)).average().orElse(0);
+        double[] center = {c.getFirst()[0] + x / (3 * area), c.getFirst()[1] + y / (3 * area)};
+        double radius = c.stream().mapToDouble(p -> distance(p, center)).average().orElse(0);
         double turned = 0;
         for (int i = 0; i < c.size(); i++) {
-            double[] a = minus(c.get(i), centre);
-            double[] b = minus(c.get((i + 1) % c.size()), centre);
+            double[] a = minus(c.get(i), center);
+            double[] b = minus(c.get((i + 1) % c.size()), center);
             double step = Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]);
             if (Math.abs(length(a) - radius) > Math.max(1, UNEVEN * radius) || Math.abs(step) > DISC_STEP
                     || step * area <= 0) {
@@ -149,7 +149,7 @@ final class VttObstacles {
             turned += Math.abs(step);
         }
         double size = 2 * radius / BoardGrid.SQUARE;
-        return turned < 2 * Math.PI + 0.01 ? new Shape(centre[0], centre[1], size, size, 0, true) : null;
+        return turned < 2 * Math.PI + 0.01 ? new Shape(center[0], center[1], size, size, 0, true) : null;
     }
 
     /** The box round the segments, as far as an object can be so small or large. */

@@ -147,7 +147,7 @@ export class GeneratorProjectHeader {
   });
 
   private readonly projectEditOpen = signal(false);
-  /** Whether the project's name, description and Public are being edited (in the header, until saved or cancelled). */
+  /** Whether the project's name, description and Public are being edited (in the header, until saved or canceled). */
   readonly editingProject = this.projectEditOpen.asReadonly();
   protected readonly editName = signal('');
   protected readonly editDescription = signal('');

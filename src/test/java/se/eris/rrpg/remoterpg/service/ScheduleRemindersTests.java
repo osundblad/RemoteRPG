@@ -55,11 +55,11 @@ class ScheduleRemindersTests {
     }
 
     @Test
-    void nothingForACancelledSession() {
-        PlannedSession cancelled = session(PLANNED);
-        cancelled.cancel(PLANNED.plusSeconds(60));
+    void nothingForACanceledSession() {
+        PlannedSession canceled = session(PLANNED);
+        canceled.cancel(PLANNED.plusSeconds(60));
 
-        assertThat(ScheduleReminders.due(cancelled, SessionReminders.BOTH, START.minus(Duration.ofHours(1))).any())
+        assertThat(ScheduleReminders.due(canceled, SessionReminders.BOTH, START.minus(Duration.ofHours(1))).any())
                 .isFalse();
     }
 

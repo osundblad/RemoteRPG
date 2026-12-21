@@ -96,7 +96,7 @@ describe('SessionSchedule', () => {
       const { root } = create(
         schedule({
           sessions: [
-            plannedSession({ id: 'c', startsAt: '2026-12-16T18:00:00Z', cancelled: true }),
+            plannedSession({ id: 'c', startsAt: '2026-12-16T18:00:00Z', canceled: true }),
             plannedSession({ movedFrom: '2026-12-17T18:00:00Z' }),
           ],
         }),
@@ -124,7 +124,7 @@ describe('SessionSchedule', () => {
     });
 
     it('says when a canceled one has no new date', () => {
-      const { root } = create(schedule({ sessions: [plannedSession({ cancelled: true })] }));
+      const { root } = create(schedule({ sessions: [plannedSession({ canceled: true })] }));
 
       expect(root.querySelector('.cancelled')?.textContent).toContain('no new date yet');
       expect(root.querySelector('.none')).toBeNull();

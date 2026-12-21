@@ -13,9 +13,9 @@ import {
   parseColor,
   nextRotationStep,
   segmentSpan,
-  snapObjectCentre,
+  snapObjectCenter,
   snapToHalfSquares,
-  snapToSquareCentres,
+  snapToSquareCenters,
   stretchUnder,
   turnedAround,
   offsetTo,
@@ -28,7 +28,7 @@ import {
   wallSpans,
   wallSteps,
 } from './geometry';
-import { hexAt, hexCentre, nearestHexCorner } from '../core/hexes';
+import { hexAt, hexCenter, nearestHexCorner } from '../core/hexes';
 
 describe('turnedPoints', () => {
   it('turns drawings a quarter clockwise around their middle on the grid, and back exactly', () => {
@@ -410,9 +410,9 @@ describe('geometry', () => {
   });
 
   it('snaps to the middle of the square a point lies in, also left of and above the origin', () => {
-    expect(snapToSquareCentres(0, 69.9, 70)).toEqual({ x: 35, y: 35 });
-    expect(snapToSquareCentres(70, 139, 70)).toEqual({ x: 105, y: 105 });
-    expect(snapToSquareCentres(-1, -71, 70)).toEqual({ x: -35, y: -105 });
+    expect(snapToSquareCenters(0, 69.9, 70)).toEqual({ x: 35, y: 35 });
+    expect(snapToSquareCenters(70, 139, 70)).toEqual({ x: 105, y: 105 });
+    expect(snapToSquareCenters(-1, -71, 70)).toEqual({ x: -35, y: -105 });
   });
 
   it('drops a token where the token snap lets it, Alt snapping to half squares only when tokens go anywhere', () => {
@@ -425,7 +425,7 @@ describe('geometry', () => {
   });
 
   it('drops a token on hexes in the middle of a hex or where three meet, Half and Alt as Grid', () => {
-    const middle = hexCentre('HEX_FLAT', hexAt('HEX_FLAT', 150, 160));
+    const middle = hexCenter('HEX_FLAT', hexAt('HEX_FLAT', 150, 160));
     const corner = nearestHexCorner('HEX_FLAT', 150, 160);
     expect(tokenDrop(150, 160, 'FREE', false, 70, 1, 'HEX_FLAT')).toEqual({ x: 150, y: 160 });
     expect(tokenDrop(150, 160, 'FREE', true, 70, 1, 'HEX_FLAT')).toEqual(middle);
@@ -465,18 +465,18 @@ describe('geometry', () => {
   it('snaps the edges of an upright or quarter-turned object to grid lines or halfway between them', () => {
     // 2 by 1: the edges go on the nearest half-square lines, here a grid line on the left and the middle of a row
     // at the top.
-    expect(snapObjectCentre(130, 120, 2, 1, 0, 70)).toEqual({ x: 140, y: 105 });
-    expect(snapObjectCentre(160, 140, 2, 1, 0, 70)).toEqual({ x: 175, y: 140 });
+    expect(snapObjectCenter(130, 120, 2, 1, 0, 70)).toEqual({ x: 140, y: 105 });
+    expect(snapObjectCenter(160, 140, 2, 1, 0, 70)).toEqual({ x: 175, y: 140 });
     // Turned a quarter, it is 1 wide and 2 high.
-    expect(snapObjectCentre(160, 140, 2, 1, 90, 70)).toEqual({ x: 175, y: 140 });
-    expect(snapObjectCentre(160, 140, 2, 1, 270, 70)).toEqual({ x: 175, y: 140 });
-    expect(snapObjectCentre(160, 140, 2, 1, 180, 70)).toEqual({ x: 175, y: 140 });
+    expect(snapObjectCenter(160, 140, 2, 1, 90, 70)).toEqual({ x: 175, y: 140 });
+    expect(snapObjectCenter(160, 140, 2, 1, 270, 70)).toEqual({ x: 175, y: 140 });
+    expect(snapObjectCenter(160, 140, 2, 1, 180, 70)).toEqual({ x: 175, y: 140 });
     // Half a square wide: its left edge goes on a half-square line.
-    expect(snapObjectCentre(80, 80, 0.5, 0.5, 0, 70)).toEqual({ x: 87.5, y: 87.5 });
+    expect(snapObjectCenter(80, 80, 0.5, 0.5, 0, 70)).toEqual({ x: 87.5, y: 87.5 });
   });
 
   it('snaps the center of an object turned at an angle to half squares', () => {
-    expect(snapObjectCentre(50, 20, 2, 1, 45, 70)).toEqual({ x: 35, y: 35 });
+    expect(snapObjectCenter(50, 20, 2, 1, 45, 70)).toEqual({ x: 35, y: 35 });
   });
 
   it('measures the distance to a segment, including past its ends', () => {

@@ -42,7 +42,7 @@ public final class TokenSize {
      * Whether {@code test} holds for the center of any square of the footprint of a token of this size centered at
      * ({@code x}, {@code y}); for a token of one square, its own center.
      */
-    public static boolean anySquareCentre(double x, double y, double size, BiPredicate<Double, Double> test) {
+    public static boolean anySquareCenter(double x, double y, double size, BiPredicate<Double, Double> test) {
         int across = across(size);
         double first = -(across - 1) / 2.0 * SQUARE;
         for (int i = 0; i < across; i++) {
@@ -60,14 +60,14 @@ public final class TokenSize {
      * at ({@code x}, {@code y}) on a grid of {@code shape}: on hexes the middles of the hexes it would take where it
      * would land ({@link Hexes#footprint}), moved along with it when it is not on them.
      */
-    public static boolean anyCellCentre(GridShape shape, double x, double y, double size,
+    public static boolean anyCellCenter(GridShape shape, double x, double y, double size,
                                         BiPredicate<Double, Double> test) {
         if (!shape.hexes()) {
-            return anySquareCentre(x, y, size, test);
+            return anySquareCenter(x, y, size, test);
         }
         BoardPoint spot = Hexes.spot(shape, x, y, size);
         for (Hexes.Hex hex : Hexes.footprint(shape, x, y, size)) {
-            BoardPoint middle = Hexes.centre(shape, hex);
+            BoardPoint middle = Hexes.center(shape, hex);
             if (test.test(x + middle.x() - spot.x(), y + middle.y() - spot.y())) {
                 return true;
             }
@@ -90,7 +90,7 @@ public final class TokenSize {
      * Where a token's center goes on one axis (x or y) when it changes size: its footprint's top left stays where it is,
      * so it grows to the right and down, and shrinking back puts it back where it was.
      */
-    public static double resized(double centre, double from, double to) {
-        return centre + (across(to) - across(from)) * SQUARE / 2.0;
+    public static double resized(double center, double from, double to) {
+        return center + (across(to) - across(from)) * SQUARE / 2.0;
     }
 }

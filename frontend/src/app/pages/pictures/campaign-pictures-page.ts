@@ -244,7 +244,7 @@ function isImageType(value: string | null): value is ImageType {
         'Delete ' + deletable().length + (deletable().length === 1 ? ' picture' : ' pictures')
       "
       (confirmed)="deleteUnused()"
-      (cancelled)="asking.set(false)"
+      (canceled)="asking.set(false)"
     >
       <ul class="plain-list going">
         @for (picture of deletable().slice(0, confirmThumbnails); track picture.id) {

@@ -42,7 +42,7 @@ class TokenSnapTests {
     @ParameterizedTest
     @EnumSource(value = GridShape.class, names = {"HEX_FLAT", "HEX_POINTY"})
     void onHexesATokenLandsInTheMiddleOfAHex_orWhereThreeMeet_andHalfActsAsGrid(GridShape shape) {
-        BoardPoint middle = Hexes.centre(shape, Hexes.at(shape, 150, 160));
+        BoardPoint middle = Hexes.center(shape, Hexes.at(shape, 150, 160));
         BoardPoint corner = Hexes.nearestCorner(shape, 150, 160);
 
         assertThat(TokenSnap.FREE.snap(shape, 150, 160, 1)).isEqualTo(new BoardPoint(150, 160));

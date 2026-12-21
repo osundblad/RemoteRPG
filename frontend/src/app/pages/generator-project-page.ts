@@ -611,7 +611,7 @@ function tableNameIn(text: string): string {
       "
       confirmLabel="Discard changes"
       (confirmed)="discardAndSelect()"
-      (cancelled)="pendingSelect.set(null)"
+      (canceled)="pendingSelect.set(null)"
     />
     <app-confirm-dialog
       [open]="confirmDeleteTable()"
@@ -623,7 +623,7 @@ function tableNameIn(text: string): string {
       "
       [confirmLabel]="formOpen() ? 'Delete form' : 'Delete table'"
       (confirmed)="deleteTable()"
-      (cancelled)="confirmDeleteTable.set(false)"
+      (canceled)="confirmDeleteTable.set(false)"
     />
   `,
   styles: [

@@ -102,9 +102,9 @@ describe('cellular', () => {
   });
 
   it('gives one cell to the points around a feature point, and another cell further away', () => {
-    const centre = cellular(55, 55, 10, 0, 0);
-    expect(cellular(53, 57, 10, 0, 0)).toMatchObject({ cellX: centre.cellX, cellY: centre.cellY });
-    expect(cellular(75, 55, 10, 0, 0).cellX).not.toBe(centre.cellX);
+    const center = cellular(55, 55, 10, 0, 0);
+    expect(cellular(53, 57, 10, 0, 0)).toMatchObject({ cellX: center.cellX, cellY: center.cellY });
+    expect(cellular(75, 55, 10, 0, 0).cellX).not.toBe(center.cellX);
   });
 
   it('names the second nearest cell: the neighbor across the nearest border', () => {

@@ -451,13 +451,13 @@ function hearthBlock(
   const wide = size * 0.6;
   const deep = size * 0.34;
   for (const side of hearthFires(design, h)) {
-    const centre = {
+    const center = {
       x: middle.x + side.x * (size / 2 - deep / 2),
       y: middle.y + side.y * (size / 2 - deep / 2),
     };
     const [w, d] = side.x === 0 ? [wide, deep] : [deep, wide];
     ctx.beginPath();
-    ctx.rect(centre.x - w / 2, centre.y - d / 2, w, d);
+    ctx.rect(center.x - w / 2, center.y - d / 2, w, d);
     ctx.fillStyle = '#1d1813';
     ctx.fill();
     ctx.strokeStyle = softInk('#0c0a08', 0.6);
@@ -465,7 +465,7 @@ function hearthBlock(
     ctx.stroke();
     fire(
       ctx,
-      { x: centre.x + side.x * deep * 0.1, y: centre.y + side.y * deep * 0.1 },
+      { x: center.x + side.x * deep * 0.1, y: center.y + side.y * deep * 0.1 },
       look.condition === 'ruined',
     );
   }
@@ -593,7 +593,7 @@ function wearWithin(
   rand: Random,
   ink: number,
 ): void {
-  const centre = (i: number) => ({
+  const center = (i: number) => ({
     x: ((i % HALVES) - box.left + 0.5) * HALF_PX,
     y: (Math.floor(i / HALVES) - box.top + 0.5) * HALF_PX,
   });
@@ -616,7 +616,7 @@ function wearWithin(
   }
   const cells = [...design.cells].flatMap((c, i) => (c === '.' ? [] : [i]));
   for (let i = 0, n = Math.round(cells.length / 4) + 3; i < n; i++) {
-    const p = centre(pickOne(rand, cells));
+    const p = center(pickOne(rand, cells));
     // Kept as far in from the picture's edge as the largest lump reaches.
     const reach = PX_PER_SQUARE * 0.13;
     const width = (box.right - box.left) * HALF_PX;
@@ -634,6 +634,6 @@ function wearWithin(
     );
   }
   for (let i = 0; i < 6; i++) {
-    weeds(ctx, centre(pickOne(rand, cells)), rand, ink);
+    weeds(ctx, center(pickOne(rand, cells)), rand, ink);
   }
 }

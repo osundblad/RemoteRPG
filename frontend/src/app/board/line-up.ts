@@ -1,4 +1,4 @@
-import { HEX_WIDTH, hexAt, hexCentre, isHexes } from '../core/hexes';
+import { HEX_WIDTH, hexAt, hexCenter, isHexes } from '../core/hexes';
 import type { GridShape } from '../core/models';
 import { SQUARE_PX } from './board-growth';
 
@@ -79,7 +79,7 @@ export function linedUp(
 /** The middle of the square or hex a point of the board is in. */
 function cellMiddle(shape: GridShape, p: BoardPoint): BoardPoint {
   if (isHexes(shape)) {
-    return hexCentre(shape, hexAt(shape, p.x, p.y));
+    return hexCenter(shape, hexAt(shape, p.x, p.y));
   }
   return {
     x: Math.floor(p.x / SQUARE_PX) * SQUARE_PX + SQUARE_PX / 2,

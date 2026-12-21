@@ -28,9 +28,9 @@ describe('LibraryPicker', () => {
     });
     const fixture = TestBed.createComponent(LibraryPicker);
     const picked = vi.fn();
-    const cancelled = vi.fn();
+    const canceled = vi.fn();
     fixture.componentInstance.picked.subscribe(picked);
-    fixture.componentInstance.cancelled.subscribe(cancelled);
+    fixture.componentInstance.canceled.subscribe(canceled);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -40,7 +40,7 @@ describe('LibraryPicker', () => {
     [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Cancel')!.click();
 
     expect(picked).toHaveBeenCalledWith(lion);
-    expect(cancelled).toHaveBeenCalled();
+    expect(canceled).toHaveBeenCalled();
     expect(el.querySelector('input[name="libraryUpload"]')).toBeNull();
   });
 

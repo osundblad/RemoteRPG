@@ -54,7 +54,7 @@ function sameWall(a: WallTime, b: WallTime): boolean {
       [heading]="session() ? 'Change the session' : 'Plan the next session'"
       width="30rem"
       [closeOnBackdrop]="false"
-      (cancelled)="closed.emit()"
+      (canceled)="closed.emit()"
     >
       <div class="fields">
         <label>
@@ -269,7 +269,7 @@ export class PlanSessionDialog {
     () =>
       this.session()?.minutes ??
       this.schedule()
-        .sessions.filter((s) => !s.cancelled)
+        .sessions.filter((s) => !s.canceled)
         .at(-1)?.minutes ??
       DEFAULT_MINUTES,
   );

@@ -827,7 +827,7 @@ export class HitPointFigure {
     const token = this.store.activeMap()?.tokens.find((t) => t.id === this.tokenId());
     // The GM's roll for an NPC is for the GM's eyes, as the NPC's hit points are.
     const hidden = this.store.isGm() && token?.type === 'NPC';
-    this.tableCommands.rollLabelled(
+    this.tableCommands.rollLabeled(
       `d${roll.die}`,
       hidden,
       id,

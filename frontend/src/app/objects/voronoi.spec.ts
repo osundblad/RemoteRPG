@@ -13,7 +13,7 @@ describe('voronoi', () => {
       const v = voronoi(x, y, 7, 0);
       const ox = x - Math.round(x);
       const oy = y - Math.round(y);
-      expect(v.centre).toBeCloseTo(Math.hypot(ox, oy), 9);
+      expect(v.center).toBeCloseTo(Math.hypot(ox, oy), 9);
       expect(v.border).toBeCloseTo(Math.min(0.5 - Math.abs(ox), 0.5 - Math.abs(oy)), 9);
     }
   });
@@ -22,7 +22,7 @@ describe('voronoi', () => {
     for (const { x, y } of POINTS) {
       const v = voronoi(x, y, 3);
       expect(v.border).toBeGreaterThanOrEqual(-1e-9);
-      expect(v.centre).toBeGreaterThanOrEqual(0);
+      expect(v.center).toBeGreaterThanOrEqual(0);
       const step = 0.01;
       const next = voronoi(x + step, y, 3);
       expect(Math.abs(next.border - v.border)).toBeLessThanOrEqual(step + 1e-9);

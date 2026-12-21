@@ -17,7 +17,7 @@ import { Modal, ModalActions } from './modal';
       [heading]="heading()"
       width="32rem"
       [closeOnBackdrop]="false"
-      (cancelled)="cancelled.emit()"
+      (canceled)="canceled.emit()"
     >
       @if (preview(); as p) {
         <p>This cannot be undone. It takes with it:</p>
@@ -69,7 +69,7 @@ import { Modal, ModalActions } from './modal';
         <p class="problem" role="alert">{{ message }}</p>
       }
       <app-modal-actions>
-        <button type="button" (click)="cancelled.emit()">
+        <button type="button" (click)="canceled.emit()">
           {{ preview() ? 'Cancel' : 'Close' }}
         </button>
         @if (preview()) {
@@ -110,7 +110,7 @@ export class DeleteAccountDialog {
   readonly error = input<string | null>(null);
 
   readonly confirmed = output<void>();
-  readonly cancelled = output<void>();
+  readonly canceled = output<void>();
 
   /** The name typed to confirm. */
   protected readonly typed = signal('');

@@ -60,7 +60,7 @@ export class ModalActions {}
   host: { '(document:keydown.escape)': 'escape()' },
   template: `
     <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- a click outside the dialog closes it; Escape does from the keyboard -->
-    <div class="backdrop" (click)="closeOnBackdrop() && cancelled.emit()">
+    <div class="backdrop" (click)="closeOnBackdrop() && canceled.emit()">
       <div
         #dialog
         class="dialog"
@@ -116,7 +116,7 @@ export class Modal {
   readonly closeOnBackdrop = input(true);
 
   /** Escape, or a click on the dimmed page: the parent closes the dialog. */
-  readonly cancelled = output<void>();
+  readonly canceled = output<void>();
 
   protected readonly headingId = `modal-heading-${nextId++}`;
   private readonly dialog = viewChild.required<ElementRef<HTMLElement>>('dialog');
@@ -163,7 +163,7 @@ export class Modal {
 
   protected escape(): void {
     if (showing.at(-1) === this) {
-      this.cancelled.emit();
+      this.canceled.emit();
     }
   }
 }

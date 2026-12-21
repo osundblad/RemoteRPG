@@ -162,7 +162,7 @@ public class CalendarFeeds {
         Map<UUID, GameSession> named = sessions.findCommitted(campaigns);
         List<IcsCalendar.Event> events = campaigns.isEmpty() ? List.of()
                 : planned.findBySessionIdInAndStartsAtAfterOrderByStartsAt(campaigns, now.minus(KEPT_FOR)).stream()
-                .filter(session -> !session.cancelled() || session.getStartsAt().isAfter(now))
+                .filter(session -> !session.canceled() || session.getStartsAt().isAfter(now))
                 .filter(session -> named.containsKey(session.getSessionId()))
                 .map(session -> event(session, named.get(session.getSessionId()).getName()))
                 .toList();
@@ -178,7 +178,7 @@ public class CalendarFeeds {
         String note = session.getNote() == null ? "" : session.getNote();
         String description = url == null ? note : (note.isEmpty() ? "" : note + "\n\n") + "Open the game: " + url;
         return new IcsCalendar.Event(session.getId() + "@remoterpg", session.getUpdatedAt(), session.getStartsAt(),
-                session.endsAt(), session.getSequence(), campaign, description, url, session.cancelled());
+                session.endsAt(), session.getSequence(), campaign, description, url, session.canceled());
     }
 
     /**

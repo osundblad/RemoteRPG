@@ -37,7 +37,7 @@ final class IcsCalendar {
      * @param url         the game's address; null when not known
      */
     record Event(String uid, Instant stamp, Instant start, Instant end, int sequence, String summary,
-                 String description, String url, boolean cancelled) {
+                 String description, String url, boolean canceled) {
     }
 
     /** A feed with the events, under the calendar's name. */
@@ -78,8 +78,8 @@ final class IcsCalendar {
         line(out, "DTSTART:" + UTC.format(event.start()));
         line(out, "DTEND:" + UTC.format(event.end()));
         line(out, "SEQUENCE:" + event.sequence());
-        line(out, "STATUS:" + (event.cancelled() ? "CANCELLED" : "CONFIRMED"));
-        line(out, "SUMMARY:" + text(event.cancelled() ? "Canceled: " + event.summary() : event.summary()));
+        line(out, "STATUS:" + (event.canceled() ? "CANCELLED" : "CONFIRMED"));
+        line(out, "SUMMARY:" + text(event.canceled() ? "Canceled: " + event.summary() : event.summary()));
         if (event.description() != null && !event.description().isBlank()) {
             line(out, "DESCRIPTION:" + text(event.description()));
         }

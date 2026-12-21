@@ -432,7 +432,7 @@ describe('CharacterSheetForm', () => {
       return { fixture, el, drafts, problems };
     }
 
-    it('takes dice in the number cells, greying those its text sets with a formula or a table', () => {
+    it('takes dice in the number cells, graying those its text sets with a formula or a table', () => {
       const { el, drafts, fixture } = dice();
       const strength = el.querySelector('input[aria-label="Strength"]') as HTMLInputElement;
       expect(strength.type).toBe('text');

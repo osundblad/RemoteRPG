@@ -260,11 +260,11 @@ function clustersIn(prepared: Prepared, cells: CellRange): Hatching[] {
   for (let i = cells.i0; i <= cells.i1; i++) {
     for (let j = cells.j0; j <= cells.j1; j++) {
       const rand = random(cellSeed(i, j, seed));
-      const centre = {
+      const center = {
         x: (i + between(rand, 0.2, 0.8)) * cell,
         y: (j + between(rand, 0.2, 0.8)) * cell,
       };
-      const edge = bandAt(centre);
+      const edge = bandAt(center);
       if (!edge) {
         continue;
       }
@@ -280,8 +280,8 @@ function clustersIn(prepared: Prepared, cells: CellRange): Hatching[] {
         const across = (k - (count - 1) / 2) * spacing + between(rand, -0.15, 0.15) * spacing;
         const half = cell * between(rand, 0.5, 0.7);
         const shift = between(rand, -0.1, 0.1) * cell;
-        const cx = centre.x - dy * across + dx * shift;
-        const cy = centre.y + dx * across + dy * shift;
+        const cx = center.x - dy * across + dx * shift;
+        const cy = center.y + dx * across + dy * shift;
         const stroke = clipped(cx - dx * half, cy - dy * half, cx + dx * half, cy + dy * half);
         if (stroke) {
           strokes.push(stroke);

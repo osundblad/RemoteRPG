@@ -27,7 +27,7 @@ function options(more: Partial<WayOptions> = {}): WayOptions {
 }
 
 /** The center of square (column, row). */
-function centre(column: number, row: number): BoardPoint {
+function center(column: number, row: number): BoardPoint {
   return { x: column * SQUARE + SQUARE / 2, y: row * SQUARE + SQUARE / 2 };
 }
 
@@ -77,8 +77,8 @@ describe('firstWallOnWay and isClosedDoor', () => {
   it('finds the nearest wall on the way, and none past the end', () => {
     const near = wall(140, 0, 140, 700);
     const far = wall(280, 0, 280, 700);
-    expect(firstWallOnWay(centre(0, 3), centre(5, 3), [far, near])).toBe(near);
-    expect(firstWallOnWay(centre(0, 3), centre(1, 3), [far, near])).toBeNull();
+    expect(firstWallOnWay(center(0, 3), center(5, 3), [far, near])).toBe(near);
+    expect(firstWallOnWay(center(0, 3), center(1, 3), [far, near])).toBeNull();
   });
 
   it('tells closed doors (and found secret doors) from walls and open doors', () => {
@@ -93,15 +93,15 @@ describe('firstWallOnWay and isClosedDoor', () => {
 
 describe('findWay', () => {
   it('goes straight when nothing is in the way', () => {
-    const way = findWay(centre(1, 1), centre(6, 4), [], options());
-    expect(way).toEqual({ via: [], end: centre(6, 4), reached: true });
+    const way = findWay(center(1, 1), center(6, 4), [], options());
+    expect(way).toEqual({ via: [], end: center(6, 4), reached: true });
   });
 
   it('goes round a wall by a spot past its end, every leg clear', () => {
     // A wall across the way from column 3 to 4, from row 1 to row 6.
     const walls = [wall(280, 70, 280, 420)];
-    const from = centre(1, 3);
-    const to = centre(6, 3);
+    const from = center(1, 3);
+    const to = center(6, 3);
     const way = findWay(from, to, walls, options());
     expect(way.reached).toBe(true);
     expect(way.end).toEqual(to);
@@ -115,10 +115,10 @@ describe('findWay', () => {
   it('does not squeeze between two walls that meet at a corner of the grid', () => {
     // An L of walls meeting at (140, 140): the diagonal from square (1,1) to (2,2) goes through that corner.
     const walls = [wall(140, 0, 140, 140), wall(140, 140, 280, 140)];
-    const way = findWay(centre(1, 1), centre(2, 2), walls, options());
+    const way = findWay(center(1, 1), center(2, 2), walls, options());
     expect(way.reached).toBe(true);
     expect(way.via.length).toBeGreaterThan(0);
-    expectClear(centre(1, 1), way.via, way.end, walls);
+    expectClear(center(1, 1), way.via, way.end, walls);
   });
 
   it('goes as near as it can get when the goal is shut in, and says it did not get there', () => {
@@ -129,10 +129,10 @@ describe('findWay', () => {
       wall(630, 630, 560, 630),
       wall(560, 630, 560, 560),
     ];
-    const from = centre(2, 8);
-    const way = findWay(from, centre(8, 8), walls, options());
+    const from = center(2, 8);
+    const way = findWay(from, center(8, 8), walls, options());
     expect(way.reached).toBe(false);
-    expect(way.end).toEqual(centre(7, 8));
+    expect(way.end).toEqual(center(7, 8));
     expectClear(from, way.via, way.end, walls);
   });
 
@@ -143,9 +143,9 @@ describe('findWay', () => {
       wall(630, 630, 560, 630),
       wall(560, 630, 560, 560),
     ];
-    const way = findWay(centre(0, 0), centre(8, 8), walls, options({ maxSpots: 5 }));
+    const way = findWay(center(0, 0), center(8, 8), walls, options({ maxSpots: 5 }));
     expect(way.reached).toBe(false);
-    expect(way.end).not.toEqual(centre(0, 0));
+    expect(way.end).not.toEqual(center(0, 0));
   });
 
   it('keeps a token of two squares on the corners of the grid', () => {
@@ -213,8 +213,8 @@ describe('findWay', () => {
   it('takes diagonals as the campaign counts them', () => {
     // A long wall below the start leaves only a way round its left end.
     const walls = [wall(70, 280, 1400, 280)];
-    const from = centre(5, 2);
-    const to = centre(5, 6);
+    const from = center(5, 2);
+    const to = center(5, 6);
     const lengths = (['EACH_COUNTS_ONE', 'ALTERNATE', 'TRUE_DISTANCE'] as const).map(
       (diagonals) => {
         const way = findWay(from, to, walls, options({ diagonals }));
@@ -235,8 +235,8 @@ describe('findWay', () => {
       const x = 140 + k * 140;
       walls.push(k % 2 === 0 ? wall(x, 0, x, 1260) : wall(x, 140, x, 1400));
     }
-    const from = centre(0, 10);
-    const to = centre(18, 10);
+    const from = center(0, 10);
+    const to = center(18, 10);
     const free = findWay(from, to, walls, options());
     expect(free.reached).toBe(true);
     expect(free.via.length).toBeGreaterThan(3);

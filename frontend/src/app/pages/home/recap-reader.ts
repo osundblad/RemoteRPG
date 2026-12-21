@@ -8,7 +8,7 @@ import { Modal, ModalActions } from '../../ui/modal';
   selector: 'app-recap-reader',
   imports: [Modal, ModalActions],
   template: `
-    <app-modal [heading]="recap().title || 'Recap'" width="34rem" (cancelled)="closed.emit()">
+    <app-modal [heading]="recap().title || 'Recap'" width="34rem" (canceled)="closed.emit()">
       <div class="md" [innerHTML]="html()"></div>
       @if (recap().picture) {
         <p class="hint">It has a picture too: enter the game to see it.</p>

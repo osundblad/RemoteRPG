@@ -33,12 +33,12 @@ class HexesTests {
 
     @Test
     void pointyTopHexesGoInRowsAndFlatTopOnesInColumns() {
-        assertThat(Hexes.centre(GridShape.HEX_POINTY, new Hex(0, 0))).isEqualTo(new BoardPoint(35, Hexes.RADIUS));
-        assertThat(Hexes.centre(GridShape.HEX_POINTY, new Hex(1, 0)))
+        assertThat(Hexes.center(GridShape.HEX_POINTY, new Hex(0, 0))).isEqualTo(new BoardPoint(35, Hexes.RADIUS));
+        assertThat(Hexes.center(GridShape.HEX_POINTY, new Hex(1, 0)))
                 .isEqualTo(new BoardPoint(105, Hexes.RADIUS));
-        assertThat(Hexes.centre(GridShape.HEX_POINTY, new Hex(0, 1)).y()).isCloseTo(101.036, within(0.001));
-        assertThat(Hexes.centre(GridShape.HEX_FLAT, new Hex(0, 0))).isEqualTo(new BoardPoint(Hexes.RADIUS, 35));
-        assertThat(Hexes.centre(GridShape.HEX_FLAT, new Hex(1, 0))).isEqualTo(new BoardPoint(Hexes.RADIUS, 105));
+        assertThat(Hexes.center(GridShape.HEX_POINTY, new Hex(0, 1)).y()).isCloseTo(101.036, within(0.001));
+        assertThat(Hexes.center(GridShape.HEX_FLAT, new Hex(0, 0))).isEqualTo(new BoardPoint(Hexes.RADIUS, 35));
+        assertThat(Hexes.center(GridShape.HEX_FLAT, new Hex(1, 0))).isEqualTo(new BoardPoint(Hexes.RADIUS, 105));
         assertThat(Hexes.ROW).isCloseTo(60.622, within(0.001));
     }
 
@@ -50,7 +50,7 @@ class HexesTests {
                 BoardPoint point = new BoardPoint(x, y);
                 Hex in = Hexes.at(shape, x, y);
                 Hex nearest = Hexes.within(in, 1).stream()
-                        .min(Comparator.comparingDouble(h -> Hexes.centre(shape, h).distanceTo(point)))
+                        .min(Comparator.comparingDouble(h -> Hexes.center(shape, h).distanceTo(point)))
                         .orElseThrow();
                 assertThat(in).as("(%s, %s)", x, y).isEqualTo(nearest);
             }
@@ -59,13 +59,13 @@ class HexesTests {
 
     @ParameterizedTest
     @EnumSource(value = GridShape.class, names = {"HEX_FLAT", "HEX_POINTY"})
-    void aHexsMiddleLiesInIt_andItsNeighboursAreAStepAndAHexWidthAway(GridShape shape) {
+    void aHexsMiddleLiesInIt_andItsNeighborsAreAStepAndAHexWidthAway(GridShape shape) {
         for (Hex hex : Hexes.within(new Hex(2, -3), 3)) {
-            BoardPoint middle = Hexes.centre(shape, hex);
+            BoardPoint middle = Hexes.center(shape, hex);
             assertThat(Hexes.at(shape, middle.x(), middle.y())).isEqualTo(hex);
-            for (Hex next : hex.neighbours()) {
+            for (Hex next : hex.neighbors()) {
                 assertThat(next.steps(hex)).isOne();
-                assertThat(Hexes.centre(shape, next).distanceTo(middle)).isCloseTo(70, within(OFF));
+                assertThat(Hexes.center(shape, next).distanceTo(middle)).isCloseTo(70, within(OFF));
             }
         }
     }
@@ -82,13 +82,13 @@ class HexesTests {
 
     @ParameterizedTest
     @EnumSource(value = GridShape.class, names = {"HEX_FLAT", "HEX_POINTY"})
-    void cornersAreARadiusOut_andSideMiddlesHalfwayToTheNeighbours(GridShape shape) {
+    void cornersAreARadiusOut_andSideMiddlesHalfwayToTheNeighbors(GridShape shape) {
         Hex hex = new Hex(1, 2);
-        BoardPoint middle = Hexes.centre(shape, hex);
+        BoardPoint middle = Hexes.center(shape, hex);
 
         assertThat(Hexes.corners(shape, hex)).hasSize(6)
                 .allSatisfy(c -> assertThat(c.distanceTo(middle)).isCloseTo(Hexes.RADIUS, within(ON_LATTICE)));
-        List<BoardPoint> halfway = hex.neighbours().stream().map(n -> Hexes.centre(shape, n))
+        List<BoardPoint> halfway = hex.neighbors().stream().map(n -> Hexes.center(shape, n))
                 .map(n -> new BoardPoint((n.x() + middle.x()) / 2, (n.y() + middle.y()) / 2)).toList();
         assertThat(Hexes.sideMiddles(shape, hex)).hasSize(6).allSatisfy(m -> assertThat(halfway)
                 .anySatisfy(h -> assertThat(h.distanceTo(m)).isCloseTo(0, within(ON_LATTICE))));
@@ -97,8 +97,8 @@ class HexesTests {
     @Test
     void flatTopHexesArePointyTopOnesMirroredAlongTheDiagonal() {
         for (Hex hex : Hexes.within(new Hex(0, 0), 2)) {
-            BoardPoint pointy = Hexes.centre(GridShape.HEX_POINTY, hex);
-            assertThat(Hexes.centre(GridShape.HEX_FLAT, hex)).isEqualTo(new BoardPoint(pointy.y(), pointy.x()));
+            BoardPoint pointy = Hexes.center(GridShape.HEX_POINTY, hex);
+            assertThat(Hexes.center(GridShape.HEX_FLAT, hex)).isEqualTo(new BoardPoint(pointy.y(), pointy.x()));
         }
         assertThat(Hexes.at(GridShape.HEX_FLAT, 101, 70)).isEqualTo(Hexes.at(GridShape.HEX_POINTY, 70, 101));
     }
@@ -143,7 +143,7 @@ class HexesTests {
                 List<Hex> footprint = Hexes.footprint(shape, x, y, size);
                 assertThat(footprint).as("(%s, %s)", x, y).hasSize(hexes).doesNotHaveDuplicates();
                 BoardPoint spot = Hexes.spot(shape, x, y, size);
-                assertThat(footprint).allSatisfy(h -> assertThat(Hexes.centre(shape, h).distanceTo(spot))
+                assertThat(footprint).allSatisfy(h -> assertThat(Hexes.center(shape, h).distanceTo(spot))
                         .isLessThan(size * 35));
             }
         }
@@ -153,9 +153,9 @@ class HexesTests {
     @EnumSource(value = GridShape.class, names = {"HEX_FLAT", "HEX_POINTY"})
     void oddSizesLandInTheMiddleOfAHex_andEvenOnesWhereThreeMeet(GridShape shape) {
         Hex hex = Hexes.at(shape, 123, 77);
-        assertThat(Hexes.spot(shape, 123, 77, 1)).isEqualTo(Hexes.centre(shape, hex));
-        assertThat(Hexes.spot(shape, 123, 77, 0.5)).isEqualTo(Hexes.centre(shape, hex));
-        assertThat(Hexes.spot(shape, 123, 77, 3)).isEqualTo(Hexes.centre(shape, hex));
+        assertThat(Hexes.spot(shape, 123, 77, 1)).isEqualTo(Hexes.center(shape, hex));
+        assertThat(Hexes.spot(shape, 123, 77, 0.5)).isEqualTo(Hexes.center(shape, hex));
+        assertThat(Hexes.spot(shape, 123, 77, 3)).isEqualTo(Hexes.center(shape, hex));
         BoardPoint corner = Hexes.spot(shape, 123, 77, 2);
         assertThat(corner).isEqualTo(Hexes.nearestCorner(shape, 123, 77));
         List<Hex> three = Hexes.footprint(shape, 123, 77, 2);

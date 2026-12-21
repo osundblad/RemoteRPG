@@ -82,7 +82,7 @@ export const AUTUMN_TONES: readonly Tone[] = [
 const STILL_GREEN = 0;
 
 /** Each template's neighbors, which its nuances lean towards: green and yellow, yellow and orange, orange and red. */
-const NEIGHBOURS: readonly (readonly number[])[] = [[1], [0, 2], [1, 3], [2]];
+const NEIGHBORS: readonly (readonly number[])[] = [[1], [0, 2], [1, 3], [2]];
 
 /**
  * The base colors of an autumn tree's leaves, as indexes into {@link AUTUMN_TONES}, by the tree's seed: one or two of
@@ -133,11 +133,11 @@ export function autumnNuances(seed: number): Tone[][] {
       if (k === 0) {
         return matte(base);
       }
-      const near = NEIGHBOURS[pick];
-      const neighbour = AUTUMN_TONES[pickOne(rand, near)];
+      const near = NEIGHBORS[pick];
+      const neighbor = AUTUMN_TONES[pickOne(rand, near)];
       const hue = between(rand, 0, 0.3);
       const light = between(rand, -0.16, 0.16);
-      return matte(each((key) => shade(mixColors(base[key], neighbour[key], hue), light)));
+      return matte(each((key) => shade(mixColors(base[key], neighbor[key], hue), light)));
     });
   });
 }

@@ -133,7 +133,7 @@ class FogGridTests {
      * set: here the one from 112 to 126, at x 117.5, and those at x 23.5 and 70.5 in every row of 47 px.
      */
     @Test
-    void movingToABoardWithSmallerCellsSetsOnlyTheCellsHoldingASeenCentre() {
+    void movingToABoardWithSmallerCellsSetsOnlyTheCellsHoldingASeenCenter() {
         FogGrid grid = FogGrid.empty(0, 0, 14_000, 14_000);
         grid.addPolygon(new double[]{0, 0, 120, 0, 120, 3500, 0, 3500}, 60, 1750, 5_000);
         double[] beyond = {120, 1000, 1500, 1000, 1500, 2000, 120, 2000};
@@ -233,7 +233,7 @@ class FogGridTests {
      * center is always a point seen; on base cells it always is (a token sees the square it stands on).
      */
     @Test
-    void theEyesOwnCellIsSetOnlyOnBaseCells_onACoarseGridOnlyWhenItsCentreIsInView() {
+    void theEyesOwnCellIsSetOnlyOnBaseCells_onACoarseGridOnlyWhenItsCenterIsInView() {
         FogGrid far = FogGrid.empty(0, 0, 14_000, 14_000);
         far.addPolygon(new double[]{0, 0, 5, 0, 5, 5, 0, 5}, 2, 2, 100);
         FogGrid near = FogGrid.empty(0, 0, 14_000, 14_000);
@@ -295,7 +295,7 @@ class FogGridTests {
      */
     @ParameterizedTest
     @ValueSource(longs = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10})
-    void setsTheCellsWhoseCentreIsInsideThePolygonAndTheCircle(long seed) {
+    void setsTheCellsWhoseCenterIsInsideThePolygonAndTheCircle(long seed) {
         Random random = new Random(seed);
         double ox = 300 + random.nextInt(400);
         double oy = 300 + random.nextInt(400);

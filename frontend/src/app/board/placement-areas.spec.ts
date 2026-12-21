@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MapInfo } from '../core/models';
-import { hexCentre, hexFootprint } from '../core/hexes';
+import { hexCenter, hexFootprint } from '../core/hexes';
 import {
   areaHexSpots,
   areaSpots,
@@ -146,12 +146,12 @@ describe('areaHexSpots', () => {
 
   it('puts new tokens in the middles of free hexes in the area, from its top row, never on one taken', () => {
     const area = { x: 0, y: 0, width: 4 * S, height: 2 * S };
-    const pip = hexCentre('HEX_POINTY', { q: 0, r: 0 });
+    const pip = hexCenter('HEX_POINTY', { q: 0, r: 0 });
     const spots = areaHexSpots(area, board(20, 20), [1, 1, 1], [{ ...pip, size: 1 }], 'HEX_POINTY');
     expect(spots).toEqual([
-      hexCentre('HEX_POINTY', { q: 1, r: 0 }),
-      hexCentre('HEX_POINTY', { q: 2, r: 0 }),
-      hexCentre('HEX_POINTY', { q: 3, r: 0 }),
+      hexCenter('HEX_POINTY', { q: 1, r: 0 }),
+      hexCenter('HEX_POINTY', { q: 2, r: 0 }),
+      hexCenter('HEX_POINTY', { q: 3, r: 0 }),
     ]);
   });
 
@@ -163,7 +163,7 @@ describe('areaHexSpots', () => {
     const all = hexes.flat().map(key);
     expect(new Set(all).size).toBe(all.length);
     for (const hex of hexes.flat()) {
-      const c = hexCentre('HEX_FLAT', hex);
+      const c = hexCenter('HEX_FLAT', hex);
       expect(c.x).toBeGreaterThanOrEqual(0);
       expect(c.y).toBeGreaterThanOrEqual(0);
     }

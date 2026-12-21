@@ -78,7 +78,7 @@ export function fogPicture(
   return { data, width, height, perCell };
 }
 
-/** The shades of the four cells around a point (in cells from the first centre), weighed by nearness. */
+/** The shades of the four cells around a point (in cells from the first center), weighed by nearness. */
 function blend(fx: number, fy: number, alphaAt: (col: number, row: number) => number): number {
   const c = Math.floor(fx);
   const r = Math.floor(fy);

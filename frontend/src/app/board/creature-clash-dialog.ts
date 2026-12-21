@@ -19,7 +19,7 @@ import { CreatureSaving } from './creature-saving';
     @if (saving.clash(); as clash) {
       <app-modal
         [heading]="'Replace ' + clash.existing.name + ' in the campaign?'"
-        (cancelled)="cancel()"
+        (canceled)="cancel()"
       >
         @if (rolls(clash.existing.form)) {
           <p class="message">

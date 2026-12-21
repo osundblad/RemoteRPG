@@ -103,7 +103,7 @@ let tooth: Float32Array | null = null;
  * The paper's fibers as a pen's ink feels them, 0 to 1 over a tile that repeats without a seam: the tooth (see {@link
  * toothTile}) blurred over a few pixels, so the ink's edge wanders in and out smoothly rather than pixel by pixel.
  */
-export function fibreTile(seed = 11): Float32Array {
+export function fiberTile(seed = 11): Float32Array {
   let tile = toothTile(seed);
   const at = (x: number, y: number) =>
     tile[(y & (TOOTH_TILE - 1)) * TOOTH_TILE + (x & (TOOTH_TILE - 1))];
@@ -130,7 +130,7 @@ export function fibreTile(seed = 11): Float32Array {
   return tile.map((h) => (h - low) / (high - low));
 }
 
-let fibres: Float32Array | null = null;
+let fibers: Float32Array | null = null;
 
 /** One pencil stroke: its width at full pressure, in pixels of the sheet, and how the hand moves along it. */
 export interface PencilStroke {
@@ -297,7 +297,7 @@ export class PencilSheet {
     this.graphite = new Float32Array(width * height);
     tooth ??= toothTile();
     if (drawnWith === 'pen') {
-      fibres ??= fibreTile();
+      fibers ??= fiberTile();
     }
   }
 
@@ -386,7 +386,7 @@ export class PencilSheet {
    * {@link fibreTile}), and not past the planes {@code cut} (a flat end).
    */
   private ink(cx: number, cy: number, r: number, cut: readonly CapPlane[] = []): void {
-    const paper = fibres!;
+    const paper = fibers!;
     const reach = r + INK_BLEED + 1;
     const left = Math.max(0, Math.floor(cx - reach));
     const right = Math.min(this.width - 1, Math.ceil(cx + reach));
@@ -396,10 +396,10 @@ export class PencilSheet {
       const row = y * this.width;
       const toothRow = (y & (TOOTH_TILE - 1)) * TOOTH_TILE;
       for (let x = left; x <= right; x++) {
-        const fibre = paper[toothRow + (x & (TOOTH_TILE - 1))] - 0.5;
+        const fiber = paper[toothRow + (x & (TOOTH_TILE - 1))] - 0.5;
         let edge = Math.min(
           1,
-          r - Math.hypot(x + 0.5 - cx, y + 0.5 - cy) + 0.5 + 2 * INK_BLEED * fibre,
+          r - Math.hypot(x + 0.5 - cx, y + 0.5 - cy) + 0.5 + 2 * INK_BLEED * fiber,
         );
         for (const plane of cut) {
           const inside = (x + 0.5 - plane.x) * plane.dx + (y + 0.5 - plane.y) * plane.dy + 0.5;

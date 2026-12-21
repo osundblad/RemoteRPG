@@ -1,7 +1,7 @@
 import type { Op } from 'roughjs/bin/core';
 import { describe, expect, it } from 'vitest';
 import {
-  fibreTile,
+  fiberTile,
   firmPressure,
   handPressure,
   LineCap,
@@ -60,10 +60,10 @@ describe("the paper's tooth", () => {
 
 describe("the paper's fibers, as ink feels them", () => {
   it('soften the tooth: from 0 to 1 still, but changing little from one pixel to the next', () => {
-    const fibres = fibreTile();
+    const fibers = fiberTile();
     const rough = toothTile();
-    expect(Math.min(...fibres)).toBe(0);
-    expect(Math.max(...fibres)).toBe(1);
+    expect(Math.min(...fibers)).toBe(0);
+    expect(Math.max(...fibers)).toBe(1);
     const step = (tile: Float32Array) => {
       let sum = 0;
       for (let k = 1; k < tile.length; k++) {
@@ -71,8 +71,8 @@ describe("the paper's fibers, as ink feels them", () => {
       }
       return sum / tile.length;
     };
-    expect(step(fibres)).toBeLessThan(step(rough) / 3);
-    expect(fibreTile()).toEqual(fibres);
+    expect(step(fibers)).toBeLessThan(step(rough) / 3);
+    expect(fiberTile()).toEqual(fibers);
   });
 });
 

@@ -113,7 +113,7 @@ it('keeps the plus of a damage that is only a bonus', () => {
 });
 
 describe('the bundled armor rustningar', () => {
-  function armour(): GearInput[] {
+  function armor(): GearInput[] {
     const ignored: string[] = [];
     const read = gearFromYaml(armorYaml, ignored);
     expect(ignored).toEqual([]);
@@ -125,7 +125,7 @@ describe('the bundled armor rustningar', () => {
   }
 
   it('read as gear without anything left out, with unique names within the limit', () => {
-    const list = armour();
+    const list = armor();
 
     expect(list).toHaveLength(47);
     expect(new Set(list.map((g) => g.name.toLowerCase())).size).toBe(47);
@@ -135,7 +135,7 @@ describe('the bundled armor rustningar', () => {
   });
 
   it('protect the hit locations of the Humanoid table (1-7) that the piece covers', () => {
-    const byName = new Map(armour().map((g) => [g.name, g]));
+    const byName = new Map(armor().map((g) => [g.name, g]));
 
     expect(byName.get('Tunnhjälm')).toMatchObject({ locationAp: { 7: 8 } });
     expect(byName.get('Armskydd, läder')).toMatchObject({ locationAp: { 5: 2, 6: 2 } });

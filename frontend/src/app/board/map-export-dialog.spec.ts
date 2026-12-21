@@ -15,9 +15,9 @@ describe('MapExportDialog', () => {
     const fixture = TestBed.createComponent(MapExportDialog);
     fixture.componentRef.setInput('map', map);
     const confirmed: MapExportOptions[] = [];
-    let cancelled = 0;
+    let canceled = 0;
     fixture.componentInstance.confirmed.subscribe((options) => confirmed.push(options));
-    fixture.componentInstance.cancelled.subscribe(() => cancelled++);
+    fixture.componentInstance.canceled.subscribe(() => canceled++);
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
     const tick = (name: string) => {
@@ -34,7 +34,7 @@ describe('MapExportDialog', () => {
       Array.from(el.querySelectorAll('button'))
         .find((b) => b.textContent?.trim() === text)!
         .click();
-    return { fixture, el, tick, choose, press, confirmed, cancelled: () => cancelled };
+    return { fixture, el, tick, choose, press, confirmed, canceled: () => canceled };
   }
   const plain: MapExportOptions = {
     format: 'rrpg',
@@ -121,9 +121,9 @@ describe('MapExportDialog', () => {
   });
 
   it('exports nothing when canceled', () => {
-    const { press, confirmed, cancelled } = setup();
+    const { press, confirmed, canceled } = setup();
     press('Cancel');
-    expect(cancelled()).toBe(1);
+    expect(canceled()).toBe(1);
     expect(confirmed).toEqual([]);
   });
 });

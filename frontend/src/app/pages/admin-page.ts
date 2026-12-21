@@ -216,7 +216,7 @@ import { ImportedCampaign } from './imported-campaign';
       "
       confirmLabel="Delete session"
       (confirmed)="deleteSession()"
-      (cancelled)="sessionToDelete.set(null)"
+      (canceled)="sessionToDelete.set(null)"
     />
   `,
   styles: [

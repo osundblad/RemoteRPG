@@ -42,7 +42,7 @@ public final class Hexes {
         }
 
         /** The six hexes around it. */
-        public @NonNull List<Hex> neighbours() {
+        public @NonNull List<Hex> neighbors() {
             return List.of(new Hex(q + 1, r), new Hex(q - 1, r), new Hex(q, r + 1), new Hex(q, r - 1),
                     new Hex(q + 1, r - 1), new Hex(q - 1, r + 1));
         }
@@ -59,7 +59,7 @@ public final class Hexes {
     }
 
     /** The middle of a hex. */
-    public static @NonNull BoardPoint centre(GridShape shape, Hex hex) {
+    public static @NonNull BoardPoint center(GridShape shape, Hex hex) {
         return pointy(shape, WIDTH / 2 + WIDTH * (hex.q() + hex.r() / 2.0), RADIUS + ROW * hex.r());
     }
 
@@ -108,7 +108,7 @@ public final class Hexes {
         if (TokenSize.across(size) % 2 == 0) {
             return nearestCorner(shape, x, y);
         }
-        return centre(shape, at(shape, x, y));
+        return center(shape, at(shape, x, y));
     }
 
     /**
@@ -124,7 +124,7 @@ public final class Hexes {
         double reach = across * WIDTH / 2 - FOOTPRINT_SLACK;
         List<Hex> hexes = new ArrayList<>();
         for (Hex hex : within(at(shape, spot.x(), spot.y()), across)) {
-            if (squared(centre(shape, hex), spot.x(), spot.y()) < reach * reach) {
+            if (squared(center(shape, hex), spot.x(), spot.y()) < reach * reach) {
                 hexes.add(hex);
             }
         }

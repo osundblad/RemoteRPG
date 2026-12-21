@@ -50,14 +50,14 @@ import { UploadKindDialog } from './upload-kind-dialog';
       "
       confirmLabel="Replace"
       (confirmed)="replaceConflicts()"
-      (cancelled)="conflicts.set([])"
+      (canceled)="conflicts.set([])"
     />
     @if (undecided().length > 0) {
       <app-upload-kind-dialog
         [files]="undecided()"
         [skip]="undecidedCanSkip()"
         (chosen)="uploadAs($event)"
-        (cancelled)="cancelUndecided()"
+        (canceled)="cancelUndecided()"
       />
     }
   `,

@@ -9,9 +9,9 @@ describe('SketchOptionsDialog', () => {
   function setup() {
     const fixture = TestBed.createComponent(SketchOptionsDialog);
     const drawn = vi.fn<(options: SketchOptions) => void>();
-    const cancelled = vi.fn();
+    const canceled = vi.fn();
     fixture.componentInstance.drawn.subscribe(drawn);
-    fixture.componentInstance.cancelled.subscribe(cancelled);
+    fixture.componentInstance.canceled.subscribe(canceled);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     const input = (name: string, value?: string) =>
@@ -22,7 +22,7 @@ describe('SketchOptionsDialog', () => {
       [...root.querySelectorAll<HTMLButtonElement>('button')].find(
         (b) => b.textContent?.trim() === text,
       )!;
-    return { fixture, root, input, button, drawn, cancelled };
+    return { fixture, root, input, button, drawn, canceled };
   }
 
   it('starts with what this browser chose last', () => {
@@ -53,10 +53,10 @@ describe('SketchOptionsDialog', () => {
   });
 
   it('draws nothing and remembers nothing when canceled', () => {
-    const { input, button, drawn, cancelled } = setup();
+    const { input, button, drawn, canceled } = setup();
     input('hatching').click();
     button('Cancel').click();
-    expect(cancelled).toHaveBeenCalledTimes(1);
+    expect(canceled).toHaveBeenCalledTimes(1);
     expect(drawn).not.toHaveBeenCalled();
     expect(rememberedSketchOptions().hatching).toBe(true);
   });

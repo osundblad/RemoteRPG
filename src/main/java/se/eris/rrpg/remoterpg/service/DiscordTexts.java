@@ -139,7 +139,7 @@ final class DiscordTexts {
     }
 
     /** A session canceled, with the next one planned; null when there is none. */
-    static @NonNull String sessionCancelled(Instant start, @Nullable Instant next) {
+    static @NonNull String sessionCanceled(Instant start, @Nullable Instant next) {
         return "📅 The session of " + time(start, 'F') + " is canceled."
                 + (next == null ? " No new date yet." : " Next session: **" + time(next, 'F') + "**.");
     }

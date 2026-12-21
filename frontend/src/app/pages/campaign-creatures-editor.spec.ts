@@ -882,7 +882,7 @@ describe('CampaignCreaturesEditor', () => {
     });
 
     it("keeps the form's labels on what is added from it, copied or rolled", async () => {
-      const labelled: CampaignTableProject[] = [
+      const labeled: CampaignTableProject[] = [
         {
           ...projects[0],
           forms: [
@@ -895,7 +895,7 @@ describe('CampaignCreaturesEditor', () => {
       ];
       rolled = 0;
       const made = await create([orc, wolf], stats, null, hitPoints, {
-        projects: labelled,
+        projects: labeled,
         rolls: orch,
       });
       const { library, names, button, settle, root, type } = made;

@@ -1,5 +1,5 @@
 import { between, pickOne, Random, random } from './noise';
-import { FIGURE_CENTRE, FIGURE_UNITS, PartPoint, statuePart } from './statue-parts';
+import { FIGURE_CENTER, FIGURE_UNITS, PartPoint, statuePart } from './statue-parts';
 
 /**
  * What each kind of statue is made of: slots that each hold one of a few parts, attached to a joint of another slot's
@@ -118,7 +118,7 @@ export const STATUE_TEMPLATES: readonly StatueTemplate[] = [
         rotate: 8,
         layer: 4,
       },
-      { name: 'shoulders', socket: 'centre', parts: ['pauldrons'], layer: 5 },
+      { name: 'shoulders', socket: 'center', parts: ['pauldrons'], layer: 5 },
       {
         name: 'head',
         socket: 'neck',
@@ -143,7 +143,7 @@ export const STATUE_TEMPLATES: readonly StatueTemplate[] = [
         layer: 2,
         breaks: 'snap',
       },
-      { name: 'shoulders', socket: 'centre', parts: ['pauldrons'], layer: 5 },
+      { name: 'shoulders', socket: 'center', parts: ['pauldrons'], layer: 5 },
       { name: 'head', socket: 'neck', parts: ['helm-great'], rotate: 6, layer: 6, breaks: 'off' },
     ],
   },
@@ -282,7 +282,7 @@ export const STATUE_TEMPLATES: readonly StatueTemplate[] = [
     id: 'face',
     slots: [
       { name: 'face', parts: ['giant-face'], rotate: 6, layer: 1, breaks: 'snap' },
-      { name: 'crown', socket: 'centre', parts: ['face-crown'], chance: 0.4, layer: 2 },
+      { name: 'crown', socket: 'center', parts: ['face-crown'], chance: 0.4, layer: 2 },
     ],
   },
   {
@@ -523,17 +523,17 @@ export function composeStatue(kind: string, options: StatueOptions, seed: number
   const fallen: Placed[] = [];
   let fell = 0;
   /** Lays a piece on the ground around the statue, turned at random, inside the picture. */
-  const lay = (slot: Slot, part: string, centre: PartPoint, radius: number, cut?: Cut) => {
+  const lay = (slot: Slot, part: string, center: PartPoint, radius: number, cut?: Cut) => {
     const angle = fallAngle + fell++ * 2.1 + between(damage, -0.4, 0.4);
     const distance = Math.max(0, Math.min(between(damage, 70, 95), bound - radius));
     const at = {
-      x: FIGURE_CENTRE.x + Math.cos(angle) * distance,
-      y: FIGURE_CENTRE.y + Math.sin(angle) * distance,
+      x: FIGURE_CENTER.x + Math.cos(angle) * distance,
+      y: FIGURE_CENTER.y + Math.sin(angle) * distance,
     };
     fallen.push({
       slot: slot.name,
       part,
-      transform: placing(centre, at, damage() * Math.PI * 2, 1, false),
+      transform: placing(center, at, damage() * Math.PI * 2, 1, false),
       layer: -1,
       cut,
     });
@@ -557,7 +557,7 @@ export function composeStatue(kind: string, options: StatueOptions, seed: number
     if (!present) {
       continue;
     }
-    let at = FIGURE_CENTRE;
+    let at = FIGURE_CENTER;
     if (slot !== root) {
       const holder = slot.parent ?? root.name;
       const holderTransform = transforms.get(holder);
@@ -661,13 +661,13 @@ function scatterPieces(
     const grow = (slot.size ?? 1) * (1 + between(rand, -1, 1) * (slot.scale ?? 0));
     const r = pieceRadius(part.width, part.height) * grow;
     // A few tries for a place clear of the pieces already lying there; the last one is taken anyway.
-    let at = FIGURE_CENTRE;
+    let at = FIGURE_CENTER;
     for (let attempt = 0; attempt < 12; attempt++) {
       const angle = rand() * Math.PI * 2;
       const distance = Math.sqrt(rand()) * Math.max(0, bound - r);
       at = {
-        x: FIGURE_CENTRE.x + Math.cos(angle) * distance,
-        y: FIGURE_CENTRE.y + Math.sin(angle) * distance,
+        x: FIGURE_CENTER.x + Math.cos(angle) * distance,
+        y: FIGURE_CENTER.y + Math.sin(angle) * distance,
       };
       if (placedAt.every((p) => Math.hypot(p.x - at.x, p.y - at.y) > (p.r + r) * 0.85)) {
         break;

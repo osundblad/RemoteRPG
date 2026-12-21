@@ -176,7 +176,7 @@ export class InlineEdit {
   /** Enter or Save: the typed value, as typed, for the page to save. */
   readonly save = output<string>();
   /** Escape or Cancel: the edit closed and the value stays as it was. */
-  readonly cancelled = output<void>();
+  readonly canceled = output<void>();
 
   protected readonly byDoubleClick = computed(() => this.trigger() === 'double-click');
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
@@ -207,6 +207,6 @@ export class InlineEdit {
 
   protected cancel(): void {
     this.editing.set(false);
-    this.cancelled.emit();
+    this.canceled.emit();
   }
 }

@@ -16,7 +16,7 @@ export function plannedSession(change: Partial<PlannedSession> = {}): PlannedSes
     timeZone: 'Europe/Stockholm',
     note: null,
     movedFrom: null,
-    cancelled: false,
+    canceled: false,
     sequence: 0,
     changedAt: '2026-12-10T10:00:00Z',
     absent: [],

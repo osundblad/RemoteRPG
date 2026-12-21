@@ -400,7 +400,7 @@ export interface NewTokenStart {
           <p class="hint">The token is yours: only you (and the game master) can move it.</p>
         }
         <div class="actions" appStickyActions>
-          <button type="button" (click)="cancelled.emit()">Cancel</button>
+          <button type="button" (click)="canceled.emit()">Cancel</button>
           <button
             type="button"
             class="primary"
@@ -571,7 +571,7 @@ export class AddTokenPanel {
    */
   protected readonly actions = inject(BoardActions);
   /** Cancel was pressed: the form is to close without adding anything. */
-  readonly cancelled = output<void>();
+  readonly canceled = output<void>();
 
   protected readonly chosen = signal(new Set<string>());
 

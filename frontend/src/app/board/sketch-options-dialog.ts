@@ -12,7 +12,7 @@ import { rememberedSketchOptions, rememberSketchOptions, SketchOptions } from '.
   selector: 'app-sketch-options-dialog',
   imports: [Modal, ModalActions],
   template: `
-    <app-modal heading="Hand-drawn picture of the map" (cancelled)="cancelled.emit()">
+    <app-modal heading="Hand-drawn picture of the map" (canceled)="canceled.emit()">
       <fieldset class="drawn-with">
         <legend>Drawn with</legend>
         <label>
@@ -63,7 +63,7 @@ import { rememberedSketchOptions, rememberSketchOptions, SketchOptions } from '.
         The rock outside thin walls that bound a floor, hatched as on Dyson Logos's dungeon maps.
       </p>
       <app-modal-actions>
-        <button type="button" (click)="cancelled.emit()">Cancel</button>
+        <button type="button" (click)="canceled.emit()">Cancel</button>
         <button type="button" class="primary" (click)="draw()">Draw</button>
       </app-modal-actions>
     </app-modal>
@@ -97,7 +97,7 @@ import { rememberedSketchOptions, rememberSketchOptions, SketchOptions } from '.
 export class SketchOptionsDialog {
   /** Draw was pressed, with these options (kept in this browser for the next picture). */
   readonly drawn = output<SketchOptions>();
-  readonly cancelled = output<void>();
+  readonly canceled = output<void>();
 
   private readonly start = rememberedSketchOptions();
   protected readonly gridInRooms = signal(this.start.gridInRooms);

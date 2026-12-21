@@ -154,7 +154,7 @@ class TokenSnapPlacementTests {
     }
 
     @Test
-    void onHalfSquaresAGmDragGlidesAndItsDropLandsOnTheNearestCentreCornerOrEdge() {
+    void onHalfSquaresAGmDragGlidesAndItsDropLandsOnTheNearestCenterCornerOrEdge() {
         UUID id = addPc(12, 13);
         setSnap(gm, mapId, TokenSnap.HALF);
 

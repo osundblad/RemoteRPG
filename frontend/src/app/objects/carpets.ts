@@ -31,7 +31,7 @@ export const CLOTH: Record<string, { label: string; color: string }> = {
   red: { label: 'Red', color: '#9a3a31' },
   wine: { label: 'Wine', color: '#6b2a34' },
   rust: { label: 'Rust', color: '#985131' },
-  ochre: { label: 'Ochre', color: '#ad893f' },
+  ochre: { label: 'Ocher', color: '#ad893f' },
   gold: { label: 'Gold', color: '#b8933f' },
   olive: { label: 'Olive', color: '#6a6a3b' },
   green: { label: 'Green', color: '#3f5d3c' },

@@ -160,7 +160,7 @@ class TokenSizesTests {
      * at three, the west column of its footprint is in front of the wall, and the players see it.
      */
     @Test
-    void thePlayersSeeANpcOnceTheCentreOfAnySquareOfItsFootprintIsInView() {
+    void thePlayersSeeANpcOnceTheCenterOfAnySquareOfItsFootprintIsInView() {
         TokenDto pc = addPc(140, 210, null);
         tokenCommands.setVision(gm, sessionId, mapId, Dtos.setVision(pc.id(), 6));
         wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(280, 0, 280, 700, WallKind.WALL));

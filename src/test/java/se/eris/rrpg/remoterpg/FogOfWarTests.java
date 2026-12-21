@@ -630,7 +630,7 @@ class FogOfWarTests {
     }
 
     @Test
-    void playersOnlyKnowWindowsOnceTheirCentreHasBeenSeen() {
+    void playersOnlyKnowWindowsOnceTheirCenterHasBeenSeen() {
         UUID near = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(210, 400, 210, 560, WallKind.WINDOW)).getFirst()
                 .wall().id();
         UUID far = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(1500, 1000, 1500, 1100, WallKind.WINDOW)).getFirst()
@@ -672,7 +672,7 @@ class FogOfWarTests {
     }
 
     @Test
-    void aDoorIsOnlyKnownOnceItsCentreHasBeenSeen() {
+    void aDoorIsOnlyKnownOnceItsCenterHasBeenSeen() {
         // The PC at (210,210) sees 420 px. This door's upper end is in sight, its center (210,780) is not.
         UUID longDoor = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(210, 560, 210, 1000, WallKind.DOOR)).getFirst()
                 .wall().id();

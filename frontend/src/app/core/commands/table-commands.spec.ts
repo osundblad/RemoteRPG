@@ -32,7 +32,7 @@ describe('TableCommands', () => {
 
   it('rolls one die under the id and label given, for its result to be found in the log', async () => {
     const { sent } = await boardSession();
-    TestBed.inject(TableCommands).rollLabelled('d20', true, 'r1', 'Hit location of Orc');
+    TestBed.inject(TableCommands).rollLabeled('d20', true, 'r1', 'Hit location of Orc');
 
     expect(sent).toEqual([
       {

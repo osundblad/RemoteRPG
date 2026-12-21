@@ -36,11 +36,11 @@ describe('ScheduleApiService', () => {
     expect(http.expectOne('/api/me/logins/p1/schedule/sessions/s1').request.method).toBe('PUT');
 
     api.cancel('p1', 's1', false).subscribe();
-    const cancelled = http.expectOne(
+    const canceled = http.expectOne(
       (r) => r.url === '/api/me/logins/p1/schedule/sessions/s1/cancel',
     );
-    expect(cancelled.request.method).toBe('POST');
-    expect(cancelled.request.params.get('post')).toBe('false');
+    expect(canceled.request.method).toBe('POST');
+    expect(canceled.request.params.get('post')).toBe('false');
   });
 
   it("says a player can't make it", () => {

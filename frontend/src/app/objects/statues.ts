@@ -16,7 +16,7 @@ import {
 import { mottle } from './realism';
 import { Point } from './shapes';
 import { statuePartImage, loadStatueParts } from './statue-part-library';
-import { FIGURE_CENTRE, FIGURE_UNITS, statuePart } from './statue-parts';
+import { FIGURE_CENTER, FIGURE_UNITS, statuePart } from './statue-parts';
 import { apply, composeStatue, Matrix, multiply, Placed } from './statue-templates';
 
 /**
@@ -493,23 +493,23 @@ export function drawStatue(ctx: CanvasRenderingContext2D, s: StatueDrawing): voi
     0,
     0,
     scale,
-    s.x - FIGURE_CENTRE.x * scale,
-    s.y - FIGURE_CENTRE.y * scale,
+    s.x - FIGURE_CENTER.x * scale,
+    s.y - FIGURE_CENTER.y * scale,
   ];
-  const grey = scratchCanvas(width, height);
+  const gray = scratchCanvas(width, height);
   const tinted = scratchCanvas(width, height);
-  if (!grey || !tinted) {
+  if (!gray || !tinted) {
     drawParts(ctx, placed, toPicture);
   } else {
-    drawParts(grey, placed, toPicture);
+    drawParts(gray, placed, toPicture);
     // The material: multiplied over the grays, kept to the statue's shape. The parts' middle grays are about 0.8, so
     // the color is lightened to match: they come out as the material itself, black stays ink.
-    tinted.drawImage(grey.canvas, 0, 0);
+    tinted.drawImage(gray.canvas, 0, 0);
     tinted.globalCompositeOperation = 'multiply';
     tinted.fillStyle = shade(s.color, 0.25);
     tinted.fillRect(0, 0, width, height);
     tinted.globalCompositeOperation = 'destination-in';
-    tinted.drawImage(grey.canvas, 0, 0);
+    tinted.drawImage(gray.canvas, 0, 0);
     if (s.condition !== 'kept') {
       const moss = weathering(
         width,

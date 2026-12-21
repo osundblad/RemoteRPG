@@ -4,7 +4,7 @@ import { random } from './noise';
 import { layerAxis, PatternLook, patterned } from './rock-patterns';
 import { RockPattern, ROCK_PATTERNS } from './rock-types';
 
-const GREY: Vec3 = [0.5, 0.5, 0.5];
+const GRAY: Vec3 = [0.5, 0.5, 0.5];
 const UP: Vec3 = [0, 1, 0];
 const FINE = 0.001;
 
@@ -20,7 +20,7 @@ const look = (pattern: RockPattern, more: Partial<PatternLook> = {}): PatternLoo
 });
 
 const at = (p: Vec3, l: PatternLook, seed = 3, pixel = FINE) =>
-  patterned({ color: GREY, normal: UP }, p, l, seed, pixel);
+  patterned({ color: GRAY, normal: UP }, p, l, seed, pixel);
 
 /** Points all through the rock. */
 const points: Vec3[] = (() => {
@@ -53,7 +53,7 @@ describe('the rock patterns', () => {
   });
 
   it.each(PATTERNS)('%s: leaves the rock as it is at no strength', (pattern) => {
-    const surface = { color: GREY, normal: UP };
+    const surface = { color: GRAY, normal: UP };
     for (const p of points.slice(0, 50)) {
       expect(patterned(surface, p, look(pattern, { patternStrength: 0 }), 3, FINE)).toEqual(
         surface,
@@ -79,7 +79,7 @@ describe('the rock patterns', () => {
   });
 
   it('plain changes nothing', () => {
-    expect(at([0.3, 0.4, 0.5], look('plain'))).toEqual({ color: GREY, normal: UP });
+    expect(at([0.3, 0.4, 0.5], look('plain'))).toEqual({ color: GRAY, normal: UP });
   });
 
   it('speckles have grains in all the colors, some in their own', () => {
@@ -123,11 +123,11 @@ describe('the rock patterns', () => {
 
   it('pits are some of the rock, with walls that lean, and the rest as it was', () => {
     const all = through(look('pits'));
-    const pitted = all.filter((s) => s.color !== GREY);
+    const pitted = all.filter((s) => s.color !== GRAY);
     expect(pitted.length / all.length).toBeGreaterThan(0.05);
     expect(pitted.length / all.length).toBeLessThan(0.6);
     expect(pitted.some((s) => s.normal[1] < 0.9)).toBe(true);
-    expect(all.filter((s) => s.color === GREY).every((s) => s.normal === UP)).toBe(true);
+    expect(all.filter((s) => s.color === GRAY).every((s) => s.normal === UP)).toBe(true);
   });
 
   it("patches have the palette's and the pattern's colors, and keep the rock's light and dark", () => {

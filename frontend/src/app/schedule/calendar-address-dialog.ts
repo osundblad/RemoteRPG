@@ -18,7 +18,7 @@ import { Modal, ModalActions } from '../ui/modal';
   selector: 'app-calendar-address-dialog',
   imports: [Modal, ModalActions, CopyButton],
   template: `
-    <app-modal heading="Your calendar address" width="32rem" (cancelled)="closed.emit()">
+    <app-modal heading="Your calendar address" width="32rem" (canceled)="closed.emit()">
       @if (feed(); as f) {
         <p>
           {{

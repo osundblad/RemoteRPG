@@ -103,7 +103,7 @@ public final class GridPlacement {
                 if (corners) {
                     Hexes.corners(shape, hex).forEach(c -> places.add(rounded(c)));
                 } else {
-                    places.add(Hexes.centre(shape, hex));
+                    places.add(Hexes.center(shape, hex));
                 }
             }
             return new ArrayList<>(places);

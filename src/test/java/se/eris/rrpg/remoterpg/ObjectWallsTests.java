@@ -241,7 +241,7 @@ class ObjectWallsTests {
     }
 
     @Test
-    void aCopyPastedAtAPlaceHasItsCentreThere_withWallsOfItsOwnAsOnTheOriginal() {
+    void aCopyPastedAtAPlaceHasItsCenterThere_withWallsOfItsOwnAsOnTheOriginal() {
         importHouse(HOUSE);
         MapObject house = house();
         UUID copyId = UUID.randomUUID();

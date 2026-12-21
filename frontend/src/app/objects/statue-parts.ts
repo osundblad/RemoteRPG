@@ -32,13 +32,13 @@ export interface StatuePart {
 }
 
 /** The figure's center in the figure parts' shared space. */
-export const FIGURE_CENTRE: PartPoint = { x: 100, y: 100 };
+export const FIGURE_CENTER: PartPoint = { x: 100, y: 100 };
 /** The width of the figure parts' shared space, in units. */
 export const FIGURE_UNITS = 200;
 
 const figurePart = (
   id: string,
-  pivot: PartPoint = FIGURE_CENTRE,
+  pivot: PartPoint = FIGURE_CENTER,
   sockets?: Record<string, PartPoint>,
 ): StatuePart => ({ id, file: `${id}.svg`, width: 200, height: 200, pivot, sockets });
 
@@ -60,7 +60,7 @@ const held = (
 
 /** The joints of a robed body: the robe, the royal mantle. */
 const ROBED = {
-  centre: FIGURE_CENTRE,
+  center: FIGURE_CENTER,
   neck: { x: 100, y: 86 },
   shoulderR: { x: 52, y: 90 },
   shoulderL: { x: 148, y: 90 },
@@ -70,13 +70,13 @@ const ROBED = {
 };
 
 export const STATUE_PARTS: readonly StatuePart[] = [
-  figurePart('body-armour', FIGURE_CENTRE, {
+  figurePart('body-armour', FIGURE_CENTER, {
     ...ROBED,
     shoulderR: { x: 58, y: 92 },
     shoulderL: { x: 142, y: 92 },
   }),
-  figurePart('body-robe', FIGURE_CENTRE, ROBED),
-  figurePart('body-royal', FIGURE_CENTRE, ROBED),
+  figurePart('body-robe', FIGURE_CENTER, ROBED),
+  figurePart('body-royal', FIGURE_CENTER, ROBED),
   figurePart('pauldrons'),
   figurePart('arm-plate-forward', { x: 58, y: 92 }, { hand: { x: 62, y: 120 } }),
   figurePart('arm-plate-in', { x: 58, y: 92 }, { hand: { x: 90, y: 123 } }),
@@ -90,8 +90,8 @@ export const STATUE_PARTS: readonly StatuePart[] = [
   head('head-crown'),
   head('head-long-hair'),
   { id: 'neck-stump', file: 'neck-stump.svg', width: 30, height: 30, pivot: { x: 15, y: 15 } },
-  figurePart('bust-toga', FIGURE_CENTRE, { centre: FIGURE_CENTRE, neck: { x: 100, y: 90 } }),
-  figurePart('bust-armour', FIGURE_CENTRE, { centre: FIGURE_CENTRE, neck: { x: 100, y: 90 } }),
+  figurePart('bust-toga', FIGURE_CENTER, { center: FIGURE_CENTER, neck: { x: 100, y: 90 } }),
+  figurePart('bust-armour', FIGURE_CENTER, { center: FIGURE_CENTER, neck: { x: 100, y: 90 } }),
   { id: 'bust-curls', file: 'bust-curls.svg', width: 100, height: 100, pivot: { x: 50, y: 50 } },
   {
     id: 'bust-bearded',
@@ -100,29 +100,29 @@ export const STATUE_PARTS: readonly StatuePart[] = [
     height: 100,
     pivot: { x: 50, y: 50 },
   },
-  { ...figurePart('giant-face', FIGURE_CENTRE, { centre: FIGURE_CENTRE }), snap: [150, 176] },
+  { ...figurePart('giant-face', FIGURE_CENTER, { center: FIGURE_CENTER }), snap: [150, 176] },
   {
-    ...figurePart('giant-face-hooded', FIGURE_CENTRE, { centre: FIGURE_CENTRE }),
+    ...figurePart('giant-face-hooded', FIGURE_CENTER, { center: FIGURE_CENTER }),
     snap: [156, 182],
   },
   figurePart('face-crown'),
-  figurePart('lion-body', FIGURE_CENTRE, {
-    centre: FIGURE_CENTRE,
+  figurePart('lion-body', FIGURE_CENTER, {
+    center: FIGURE_CENTER,
     neck: { x: 100, y: 118 },
     tail: { x: 100, y: 34 },
   }),
   { id: 'lion-head', file: 'lion-head.svg', width: 100, height: 100, pivot: { x: 50, y: 50 } },
   figurePart('lion-tail', { x: 100, y: 34 }),
-  figurePart('gargoyle-body', FIGURE_CENTRE, {
-    centre: FIGURE_CENTRE,
+  figurePart('gargoyle-body', FIGURE_CENTER, {
+    center: FIGURE_CENTER,
     neck: { x: 100, y: 120 },
     backR: { x: 82, y: 70 },
     backL: { x: 118, y: 70 },
   }),
   head('gargoyle-head'),
   figurePart('bat-wing', { x: 80, y: 80 }),
-  figurePart('dragon-body', FIGURE_CENTRE, {
-    centre: FIGURE_CENTRE,
+  figurePart('dragon-body', FIGURE_CENTER, {
+    center: FIGURE_CENTER,
     neck: { x: 102, y: 152 },
     tail: { x: 100, y: 40 },
     backR: { x: 88, y: 94 },
@@ -130,7 +130,7 @@ export const STATUE_PARTS: readonly StatuePart[] = [
   }),
   { id: 'dragon-head', file: 'dragon-head.svg', width: 100, height: 100, pivot: { x: 50, y: 22 } },
   figurePart('dragon-tail', { x: 100, y: 40 }),
-  figurePart('serpent-coil', FIGURE_CENTRE, { centre: FIGURE_CENTRE, neck: { x: 100, y: 138 } }),
+  figurePart('serpent-coil', FIGURE_CENTER, { center: FIGURE_CENTER, neck: { x: 100, y: 138 } }),
   { id: 'serpent-head', file: 'serpent-head.svg', width: 60, height: 60, pivot: { x: 30, y: 24 } },
   { id: 'piece-hand', file: 'piece-hand.svg', width: 100, height: 100, pivot: { x: 50, y: 50 } },
   { id: 'piece-foot', file: 'piece-foot.svg', width: 100, height: 100, pivot: { x: 50, y: 52 } },
@@ -156,7 +156,7 @@ export const STATUE_PARTS: readonly StatuePart[] = [
 
 const BY_ID = new Map(STATUE_PARTS.map((p) => [p.id, p]));
 
-/** The part with the given id; throws for an unknown one (the templates only name parts in the catalogue). */
+/** The part with the given id; throws for an unknown one (the templates only name parts in the catalog). */
 export function statuePart(id: string): StatuePart {
   const part = BY_ID.get(id);
   if (!part) {

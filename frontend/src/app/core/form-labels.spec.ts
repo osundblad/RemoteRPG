@@ -73,9 +73,9 @@ describe('form labels', () => {
   });
 
   it('are read back as written', () => {
-    const labelled = withFormLabels('orch.yaml', 'type: NPC\nname: Orch\n', ['Svartfolk', '12']);
+    const labeled = withFormLabels('orch.yaml', 'type: NPC\nname: Orch\n', ['Svartfolk', '12']);
 
-    expect(formLabels('orch.yaml', labelled)).toEqual(['Svartfolk', '12']);
+    expect(formLabels('orch.yaml', labeled)).toEqual(['Svartfolk', '12']);
   });
 
   it('are kept as an entry by YAML forms only', () => {

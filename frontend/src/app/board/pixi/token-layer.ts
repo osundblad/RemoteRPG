@@ -12,7 +12,7 @@ import { lightLow } from '../../core/game-time';
 import { OthersDrag, Token, Wall } from '../../core/models';
 import type { MoveDistances } from '../../core/settings.service';
 import { hexCorners, hexFootprint, isHexes } from '../../core/hexes';
-import { footprintCentres, footprintSquares, sizeOf } from '../../core/token-size';
+import { footprintCenters, footprintSquares, sizeOf } from '../../core/token-size';
 import { IconName, iconSvg } from '../../ui/icons';
 import type { SquareScale } from '../../core/models/distances';
 import { elevationMark, elevationOf } from '../elevation';
@@ -262,7 +262,7 @@ export class TokenLayer {
         token.type === 'NPC' &&
         (!token.revealed ||
           (fog &&
-            !footprintCentres(
+            !footprintCenters(
               token.x,
               token.y,
               sizeOf(token),
@@ -514,7 +514,7 @@ export class TokenLayer {
       return;
     }
     const { scale } = this.board.view;
-    const centre = this.board.view.toScreen(view.container.position);
+    const center = this.board.view.toScreen(view.container.position);
     const spot =
       this.hoveredBadge?.id === id
         ? view.badgeSpots.find((b) => b.key !== null && b.key === this.hoveredBadge!.key)
@@ -522,12 +522,12 @@ export class TokenLayer {
     const badge = spot
       ? {
           key: spot.key!,
-          x: centre.x + spot.x * scale,
-          y: centre.y + spot.y * scale,
+          x: center.x + spot.x * scale,
+          y: center.y + spot.y * scale,
           radius: STATE_BADGE_RADIUS * scale,
         }
       : null;
-    this.board.callbacks.hoverToken(id, centre.x, centre.y, view.radius * scale, badge);
+    this.board.callbacks.hoverToken(id, center.x, center.y, view.radius * scale, badge);
   }
 
   /** The badge under the pointer, from the token's center; null when none is (or the one counting the rest is). */
@@ -756,8 +756,8 @@ export class TokenLayer {
       x === view.token.x &&
       y === view.token.y
     ) {
-      const centre = this.board.view.toScreen(view.container.position);
-      this.board.callbacks.openStates(id, centre.x, centre.y);
+      const center = this.board.view.toScreen(view.container.position);
+      this.board.callbacks.openStates(id, center.x, center.y);
     } else {
       // It lands where the ring showed, at once: the server puts it there too.
       const spot = this.landingOf(drag);

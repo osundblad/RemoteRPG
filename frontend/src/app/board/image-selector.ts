@@ -83,7 +83,7 @@ import { RetryingPicture } from '../ui/retrying-picture';
         [samples]="imageType()"
         (picked)="fromLibrary($event)"
         (pickedSample)="fromSample($event)"
-        (cancelled)="pickingFromLibrary.set(false)"
+        (canceled)="pickingFromLibrary.set(false)"
       />
     }
     @if (libraryError()) {
@@ -95,7 +95,7 @@ import { RetryingPicture } from '../ui/retrying-picture';
       [message]="clearTexts().message"
       [confirmLabel]="clearTexts().label"
       (confirmed)="clear()"
-      (cancelled)="confirmingClear.set(false)"
+      (canceled)="confirmingClear.set(false)"
     />
     @if (search().trim()) {
       @if (matches().length === 0) {

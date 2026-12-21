@@ -22,9 +22,9 @@ function render(
     fixture.componentRef.setInput(name, value);
   }
   const confirmed = vi.fn();
-  const cancelled = vi.fn();
+  const canceled = vi.fn();
   fixture.componentInstance.confirmed.subscribe(confirmed);
-  fixture.componentInstance.cancelled.subscribe(cancelled);
+  fixture.componentInstance.canceled.subscribe(canceled);
   fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
   const deleteButton = () =>
@@ -35,7 +35,7 @@ function render(
     field.dispatchEvent(new Event('input'));
     fixture.detectChanges();
   };
-  return { el, deleteButton, type, confirmed, cancelled };
+  return { el, deleteButton, type, confirmed, canceled };
 }
 
 describe('DeleteAccountDialog', () => {
@@ -97,9 +97,9 @@ describe('DeleteAccountDialog', () => {
     expect(render(null).el.querySelector('[role="status"]')?.textContent).toContain('Finding');
     TestBed.resetTestingModule();
 
-    const { el, deleteButton, cancelled } = render(null, { error: 'Could not ask the server.' });
+    const { el, deleteButton, canceled } = render(null, { error: 'Could not ask the server.' });
     expect(deleteButton()).toBeUndefined();
     [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Close')!.click();
-    expect(cancelled).toHaveBeenCalledOnce();
+    expect(canceled).toHaveBeenCalledOnce();
   });
 });

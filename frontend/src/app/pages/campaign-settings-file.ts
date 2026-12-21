@@ -73,7 +73,7 @@ function listed(items: readonly string[]): string {
       [message]="pendingMessage()"
       confirmLabel="Replace"
       (confirmed)="replace()"
-      (cancelled)="pending.set(null)"
+      (canceled)="pending.set(null)"
     />
   `,
   styles: `

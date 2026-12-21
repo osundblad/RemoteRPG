@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  centredView,
+  centerdView,
   edgeArrow,
   fittedView,
   MAX_ZOOM,
@@ -13,15 +13,15 @@ import {
 } from './view-maths';
 
 describe('view maths', () => {
-  describe('centredView', () => {
+  describe('centeredView', () => {
     it('puts the board point at the center of the canvas', () => {
-      const view = centredView(800, 600, 100, 50, 2);
+      const view = centerdView(800, 600, 100, 50, 2);
       expect(view).toEqual({ scale: 2, x: 400 - 200, y: 300 - 100 });
     });
 
     it('keeps the zoom within its limits', () => {
-      expect(centredView(800, 600, 0, 0, 100).scale).toBe(MAX_ZOOM);
-      expect(centredView(800, 600, 0, 0, 0.001).scale).toBe(MIN_ZOOM);
+      expect(centerdView(800, 600, 0, 0, 100).scale).toBe(MAX_ZOOM);
+      expect(centerdView(800, 600, 0, 0, 0.001).scale).toBe(MIN_ZOOM);
     });
   });
 

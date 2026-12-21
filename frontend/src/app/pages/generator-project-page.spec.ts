@@ -567,7 +567,7 @@ describe('GeneratorProjectPage', () => {
     });
     describe('by labels', () => {
       /** The lists of tables and forms, a table and two forms labeled. */
-      const labelled = () => ({
+      const labeled = () => ({
         ...lists(),
         texts: vi.fn(() =>
           of({
@@ -591,7 +591,7 @@ describe('GeneratorProjectPage', () => {
         ) as HTMLButtonElement;
 
       it('are listed with how many carry them, and a click shows only what carries one', async () => {
-        const page = await render(true, labelled());
+        const page = await render(true, labeled());
         const { root, fixture } = page;
 
         expect(headings(root)[0]).toBe('Labels · 3');
@@ -612,7 +612,7 @@ describe('GeneratorProjectPage', () => {
       });
 
       it('find as names do, and label: keeps only what carries one', async () => {
-        const page = await render(true, labelled());
+        const page = await render(true, labeled());
         const { root } = page;
 
         typeIn(page, search(root), 'människa');
@@ -631,7 +631,7 @@ describe('GeneratorProjectPage', () => {
       });
 
       it('are completed in the search', async () => {
-        const page = await render(true, labelled());
+        const page = await render(true, labeled());
         const { root } = page;
         const field = search(root);
         field.dispatchEvent(new Event('focus'));
@@ -645,7 +645,7 @@ describe('GeneratorProjectPage', () => {
       });
 
       it('are put on the open form as an unsaved change of its text, and saved with it', async () => {
-        const page = await render(true, labelled());
+        const page = await render(true, labeled());
         const { root, api, fixture, button, settle } = page;
         await openOrc(page);
         const text = () =>
@@ -673,7 +673,7 @@ describe('GeneratorProjectPage', () => {
       });
 
       it('are put on the open table, in its JSON too, and taken off by Revert', async () => {
-        const page = await render(true, labelled());
+        const page = await render(true, labeled());
         const { root, api, fixture, button, settle } = page;
         (
           [...root.querySelectorAll('.table-button')].find(
@@ -721,7 +721,7 @@ describe('GeneratorProjectPage', () => {
       it("are only shown in another game master's project", async () => {
         const content = 'type: NPC\nname: Orch\nlabels: [svartfolk, Människor]\n';
         const page = await render(false, {
-          ...labelled(),
+          ...labeled(),
           form: vi.fn((_: string, name: string) => of({ ...orc, name, content })),
         });
         const { root } = page;

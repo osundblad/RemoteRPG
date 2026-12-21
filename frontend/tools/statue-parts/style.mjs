@@ -19,7 +19,7 @@ function wobble(d, seed, amount) {
 }
 
 /** A gray of lightness t (0 black, 1 white), a touch cool. */
-function grey(t) {
+function gray(t) {
   const v = Math.round(255 * t);
   return `rgb(${v},${v},${Math.min(255, v + 3)})`;
 }
@@ -78,7 +78,7 @@ export function part({ id, width, height, shapes: raw, halo = false, seed = 3 })
     body.push(
       `<path d="${s.d}"${rule} fill="${SHADOW}" opacity="0.5" transform="${cast}" filter="url(#${id}-groove)"/>`,
     );
-    body.push(`<path d="${s.d}"${rule} fill="${grey(s.tone ?? 0.8)}"/>`);
+    body.push(`<path d="${s.d}"${rule} fill="${gray(s.tone ?? 0.8)}"/>`);
     body.push(`<g clip-path="url(#${clip})">`);
     if (!s.thin) {
       // The stone: a fine grain, and a coarser mottling over it.
@@ -128,7 +128,7 @@ export function part({ id, width, height, shapes: raw, halo = false, seed = 3 })
     }
     for (const [cx, cy, r] of s.dots ?? []) {
       body.push(
-        `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${grey(0.9)}" stroke="${INK}" stroke-width="0.7" stroke-opacity="0.6"/>`,
+        `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${gray(0.9)}" stroke="${INK}" stroke-width="0.7" stroke-opacity="0.6"/>`,
       );
     }
     body.push(`</g>`);

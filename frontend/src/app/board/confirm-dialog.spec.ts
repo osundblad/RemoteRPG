@@ -32,7 +32,7 @@ describe('ConfirmDialog', () => {
     fixture.detectChanges();
     const events: string[] = [];
     fixture.componentInstance.confirmed.subscribe(() => events.push('confirmed'));
-    fixture.componentInstance.cancelled.subscribe(() => events.push('cancelled'));
+    fixture.componentInstance.canceled.subscribe(() => events.push('cancelled'));
     return { fixture, root: fixture.nativeElement as HTMLElement, events };
   }
 
