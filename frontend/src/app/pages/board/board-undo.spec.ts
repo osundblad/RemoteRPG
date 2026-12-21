@@ -574,6 +574,66 @@ describe('BoardUndo', () => {
     });
   });
 
+  describe('the notice of a deletion', () => {
+    /** Presses the Redo notice's button. */
+    const redoFromNotice = () => TestBed.inject(NoticeService).act(redoOffer()!.id);
+
+    it('goes Undo, Redo, Undo: puts back and deletes again, from its button or the keys', () => {
+      const { undo, store } = setup();
+      const send = vi.fn();
+      undo.deleted('u1', 'Goblin deleted', send);
+
+      undoFromNotice();
+      expect(store.restoreDeleted).toHaveBeenLastCalledWith('u1');
+      expect(offer()).toBeUndefined();
+      expect(redoOffer()?.text).toBe('Undone: Goblin deleted');
+
+      redoFromNotice();
+      const again = send.mock.calls[0][0];
+      expect(again).not.toBe('u1');
+      expect(redoOffer()).toBeUndefined();
+      expect(offer()?.text).toBe('Goblin deleted');
+
+      expect(undo.undoLast()).toBe(true);
+      expect(store.restoreDeleted).toHaveBeenLastCalledWith(again);
+      expect(redoOffer()?.text).toBe('Undone: Goblin deleted');
+      expect(undo.redoLast()).toBe(true);
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(offer()?.text).toBe('Goblin deleted');
+      // One card at a time, all along.
+      expect(TestBed.inject(NoticeService).notices()).toHaveLength(1);
+    });
+
+    it('tells nothing of erasing undone, nor offers Redo for what cannot be deleted again', () => {
+      const { undo } = setup();
+      undo.erase(() => undefined);
+      undo.undoLast();
+      expect(TestBed.inject(NoticeService).notices()).toEqual([]);
+
+      undo.deleted('u2', 'Map picture removed', null);
+      undoFromNotice();
+      expect(TestBed.inject(NoticeService).notices()).toEqual([]);
+    });
+
+    it('goes the same way for a handout or clock, from the notice alone', () => {
+      const { undo, store } = setup();
+      const send = vi.fn();
+      undo.deletedOffMap('u1', 'Clock Doom deleted', send);
+
+      undoFromNotice();
+      expect(store.restoreDeleted).toHaveBeenLastCalledWith('u1');
+      expect(redoOffer()?.text).toBe('Undone: Clock Doom deleted');
+      redoFromNotice();
+      expect(send).toHaveBeenCalledExactlyOnceWith(expect.any(String));
+      expect(offer()?.text).toBe('Clock Doom deleted');
+      undoFromNotice();
+      expect(store.restoreDeleted).toHaveBeenLastCalledWith(send.mock.calls[0][0]);
+      // Ctrl+Z, which undoes what was done on the map shown, never reaches it.
+      expect(undo.undoLast()).toBe(false);
+      expect(undo.redoLast()).toBe(false);
+    });
+  });
+
   describe('adds', () => {
     const orc = (n: number, fields: Partial<Token> = {}) =>
       ({ id: `orc${n}`, label: `Orc ${n}`, x: 70 * n + 35, y: 35, ...fields }) as Token;
@@ -605,6 +665,7 @@ describe('BoardUndo', () => {
       TestBed.inject(NoticeService).act(redoOffer()!.id);
       expect(store.restoreDeleted).toHaveBeenCalledExactlyOnceWith(undoId);
       expect(redoOffer()).toBeUndefined();
+      expect(offer()?.text).toBe('Undone: Orc 1\u20133 removed'); // and the way back again
       expect(undo.redoLast()).toBe(false); // already redone
 
       // Back again, they can be taken away again, under a new undo id.
@@ -621,6 +682,7 @@ describe('BoardUndo', () => {
       expect(undo.redoLast()).toBe(true);
       expect(store.restoreDeleted).toHaveBeenCalledExactlyOnceWith(undoId);
       expect(redoOffer()).toBeUndefined(); // the notice went with what it offered
+      expect(offer()?.text).toBe('Undone: Orc 1\u20133 removed');
 
       expect(undo.undoLast()).toBe(true);
       expect(store.removeToken).toHaveBeenCalledTimes(6);

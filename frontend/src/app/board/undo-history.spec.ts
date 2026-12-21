@@ -99,7 +99,13 @@ describe('UndoHistory', () => {
 
   it('gives up a step to redo out of turn too, saying it was one to redo', () => {
     const history = new UndoHistory();
-    const removed: UndoStep = { kind: 'restore-added', mapId: 'm1', undoId: 'u1', things: [] };
+    const removed: UndoStep = {
+      kind: 'restore-added',
+      mapId: 'm1',
+      label: 'Orc',
+      undoId: 'u1',
+      things: [],
+    };
     history.undone(removed);
 
     expect(history.take(removed)).toBe('redo');

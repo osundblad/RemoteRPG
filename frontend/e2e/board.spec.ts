@@ -1699,12 +1699,16 @@ test('Ctrl+Z takes away the NPCs just added as one step, saying so, and the noti
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(tokens).toEqual([]);
   expect((await boardOf(page)).walls).toHaveLength(1);
-  const notice = page.locator('app-notice-card').filter({ hasText: 'Orc 1\u20133 removed' });
+  const notice = page.locator('app-notice-card').filter({ hasText: /^Orc 1\u20133 removed/ });
   await expect(notice).toBeVisible();
 
   await notice.getByRole('button', { name: 'Redo' }).click();
   await expect.poll(tokens).toEqual(added);
   await expect(notice).toHaveCount(0);
+  // The same card offers the way back again.
+  await expect(
+    page.locator('app-notice-card').filter({ hasText: 'Undone: Orc 1\u20133 removed' }),
+  ).toBeVisible();
 
   // Taken away again, and put back with Ctrl+Shift+Z.
   await page.waitForTimeout(500);
@@ -1807,6 +1811,29 @@ test('Ctrl+Shift+Z redoes what Ctrl+Z undid: walls drawn, a door, an erase and a
   await redo();
   await expect.poll(async () => (await boardOf(page)).tokens.length).toBe(0);
   await undo();
+  await expect
+    .poll(async () => (await boardOf(page)).tokens.map((t: { id: string }) => t.id))
+    .toEqual([alice.id]);
+
+  // The notice goes back and forth too: deleted, Undo, Redo, Undo.
+  const card = page.locator('app-notice-card');
+  await page.getByRole('button', { name: 'Select Alice' }).hover();
+  await page.getByRole('button', { name: 'Delete Alice' }).click();
+  await expect.poll(async () => (await boardOf(page)).tokens.length).toBe(0);
+  await card
+    .filter({ hasText: /^Alice deleted/ })
+    .getByRole('button', { name: 'Undo' })
+    .click();
+  await expect.poll(async () => (await boardOf(page)).tokens.length).toBe(1);
+  await card
+    .filter({ hasText: 'Undone: Alice deleted' })
+    .getByRole('button', { name: 'Redo' })
+    .click();
+  await expect.poll(async () => (await boardOf(page)).tokens.length).toBe(0);
+  await card
+    .filter({ hasText: /^Alice deleted/ })
+    .getByRole('button', { name: 'Undo' })
+    .click();
   await expect
     .poll(async () => (await boardOf(page)).tokens.map((t: { id: string }) => t.id))
     .toEqual([alice.id]);

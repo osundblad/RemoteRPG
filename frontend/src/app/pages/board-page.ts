@@ -595,7 +595,7 @@ interface SheetSource {
       [isGm]="store.seesAsGm()"
       [participants]="store.board()?.participants ?? []"
       [covered]="layout.covered()"
-      (deleted)="undo.deletedOffMap($event.undoId, $event.label + ' deleted')"
+      (deleted)="undo.deletedOffMap($event.undoId, $event.label + ' deleted', $event.again)"
     />
 
     <app-board-sheet-windows

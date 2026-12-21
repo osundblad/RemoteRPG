@@ -93,9 +93,9 @@ export class BoardUndo {
         } else if (done.back) {
           this.history.redone(done.back);
         }
-        if (done.back && done.removed) {
-          // Taking away what was added deletes it: say so, with the way back.
-          this.showNotice({ step: done.back, text: done.removed, action: 'Redo' });
+        if (done.back && done.notice) {
+          // What a notice told of, done or undone: say so, with the way back.
+          this.showNotice({ step: done.back, ...done.notice });
         }
         return true;
       }
@@ -107,9 +107,10 @@ export class BoardUndo {
    * Does one step: puts a moved thing back, asks the server to put back what was deleted, erases drawings and walls
    * made here, or deletes again what was put back. Gives the step that goes back again, read off the map before it is
    * changed (null when it cannot be done again), or null when there is nothing left of it to do (a moved token
-   * deleted since, say). Taking away what was added also gives the notice that says so ({@code removed}).
+   * deleted since, say). With {@code notice}, what to tell of it, offering the step back: taking away what was added,
+   * putting back what a notice said was deleted, and doing either again.
    */
-  private apply(step: UndoStep): { back: UndoStep | null; removed?: string } | null {
+  private apply(step: UndoStep): Applied | null {
     if (this.undoNotice?.step === step) {
       this.dropNotice();
     }
@@ -117,10 +118,18 @@ export class BoardUndo {
     switch (step.kind) {
       case 'restore':
         this.tableCommands.restoreDeleted(step.undoId);
+        if (!step.again?.length) {
+          return { back: null };
+        }
         return {
-          back: step.again?.length
-            ? { kind: 'delete-again', mapId: step.mapId, label: step.label, again: step.again }
-            : null,
+          back: {
+            kind: 'delete-again',
+            mapId: step.mapId,
+            label: step.label,
+            again: step.again,
+            told: step.told,
+          },
+          ...(step.told ? { notice: { text: `Undone: ${step.label}`, action: 'Redo' } } : {}),
         };
       case 'delete-again': {
         const undoId = crypto.randomUUID();
@@ -132,7 +141,9 @@ export class BoardUndo {
             undoId,
             label: step.label,
             again: step.again,
+            told: step.told,
           },
+          ...(step.told ? { notice: { text: step.label, action: 'Undo' } } : {}),
         };
       }
       case 'move': {
@@ -199,11 +210,12 @@ export class BoardUndo {
       }
       case 'take-added':
         return map && map.id === this.store.activeMap()?.id ? this.takeAdded(map, step) : null;
-      case 'restore-added': {
+      case 'restore-added':
         this.tableCommands.restoreDeleted(step.undoId);
-        const { undoId: _, ...added } = step;
-        return { back: { ...added, kind: 'take-added' } };
-      }
+        return {
+          back: { kind: 'take-added', mapId: step.mapId, things: step.things },
+          notice: { text: `Undone: ${step.label} removed`, action: 'Undo' },
+        };
       case 'remove-objects': {
         const left = step.ids.filter((id) => map?.objects.some((o) => o.id === id));
         return this.takeAway(step.mapId, left, (id, undoId) =>
@@ -334,7 +346,7 @@ export class BoardUndo {
   private takeAdded(
     map: MapState,
     step: Extract<UndoStep, { kind: 'take-added' }>,
-  ): { back: UndoStep | null; removed?: string } | null {
+  ): Applied | null {
     const there: Record<AddedKind, readonly { id: string; x: number; y: number; name: string }[]> =
       {
         token: map.tokens.map((t) => ({ ...t, name: t.label })),
@@ -378,8 +390,8 @@ export class BoardUndo {
           : this.noteCommands.removeNote(id, undoId),
     );
     return {
-      back: { kind: 'restore-added', mapId: step.mapId, undoId, things },
-      removed: `${label} removed`,
+      back: { kind: 'restore-added', mapId: step.mapId, label, undoId, things },
+      notice: { text: `${label} removed`, action: 'Redo' },
     };
   }
 
@@ -420,6 +432,7 @@ export class BoardUndo {
       mapId,
       undoId,
       label: text,
+      told: true,
       ...(again ? { again: [again] } : {}),
     };
     this.history.push(step);
@@ -427,12 +440,20 @@ export class BoardUndo {
   }
 
   /**
-   * Something of the campaign's on no map (a handout) was deleted, kept by the server under {@code undoId}: the notice
-   * offers to put it back, Ctrl+Z (which undoes what was done on the map shown) does not.
+   * Something of the campaign's on no map (a handout, a clock) was deleted, kept by the server under {@code undoId}:
+   * the notice offers to put it back, and then to delete it again ({@code again}, under a new undo id), and so on;
+   * Ctrl+Z (which undoes what was done on the map shown) does not.
    */
-  deletedOffMap(undoId: string, text: string): void {
+  deletedOffMap(undoId: string, text: string, again: Replay | null = null): void {
     this.showNotice({
-      step: { kind: 'restore', mapId: '', undoId, label: text },
+      step: {
+        kind: 'restore',
+        mapId: '',
+        undoId,
+        label: text,
+        told: true,
+        ...(again ? { again: [again] } : {}),
+      },
       text,
       noticeOnly: true,
     });
@@ -457,11 +478,16 @@ export class BoardUndo {
         this.undoNotice = null;
         const way = noticeOnly ? null : this.history.take(step);
         if (noticeOnly || way) {
-          const back = this.apply(step)?.back;
+          const done = this.apply(step);
+          const back = done?.back;
           if (back && way === 'undo') {
             this.history.undone(back);
           } else if (back && way === 'redo') {
             this.history.redone(back);
+          }
+          if (back && done.notice) {
+            // The same card offers the way back again.
+            this.showNotice({ step: back, ...done.notice, noticeOnly });
           }
         }
       },
@@ -635,4 +661,10 @@ function usedSince(tokens: boolean, names: string[]): string {
   return names.length === 1
     ? `${names[0]} has been ${how} since it was added, so it was not removed.${instead}`
     : `${names.length} of them have been ${how} since they were added, so they were not removed.${instead.replace('it from its row', 'them from their rows')}`;
+}
+
+/** What doing a step did: the step that goes back again, and what to tell of it, if anything (see {@code apply}). */
+interface Applied {
+  back: UndoStep | null;
+  notice?: { text: string; action: 'Undo' | 'Redo' };
 }

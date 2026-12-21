@@ -126,7 +126,14 @@ describe('ClockList', () => {
     click('Delete Guards');
     const undoId = commands.remove.mock.calls[0][1];
     expect(commands.remove).toHaveBeenCalledWith('Guards', expect.any(String));
-    expect(undo.deletedOffMap).toHaveBeenCalledWith(undoId, 'Deleted the clock Guards');
+    expect(undo.deletedOffMap).toHaveBeenCalledWith(
+      undoId,
+      'Clock Guards deleted',
+      expect.any(Function),
+    );
+    // Redone from the notice, the same clock is deleted again under the new undo id.
+    undo.deletedOffMap.mock.calls[0][2]('u2');
+    expect(commands.remove).toHaveBeenLastCalledWith('Guards', 'u2');
   });
 
   it('fills a clock from − and + and from its pie, and says its kind and how full it is', () => {

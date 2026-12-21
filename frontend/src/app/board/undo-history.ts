@@ -61,10 +61,20 @@ export function addedLabel(names: readonly string[]): string {
  * does it again, to redo (see {@code BoardUndo}), which is one of these too.
  */
 export type UndoStep =
-  /** With {@code again}, the deletion's commands in the order sent, to redo it once it is put back. */
-  | { kind: 'restore'; mapId: string; undoId: string; label: string; again?: Replay[] }
+  /**
+   * With {@code again}, the deletion's commands in the order sent, to redo it once it is put back; {@code told}: its
+   * notice said it was deleted ({@code label}), so putting it back and deleting it again are told too.
+   */
+  | {
+      kind: 'restore';
+      mapId: string;
+      undoId: string;
+      label: string;
+      again?: Replay[];
+      told?: boolean;
+    }
   /** An undone deletion, to delete again: its commands sent again under a new undo id. */
-  | { kind: 'delete-again'; mapId: string; label: string; again: Replay[] }
+  | { kind: 'delete-again'; mapId: string; label: string; again: Replay[]; told?: boolean }
   | { kind: 'move'; mapId: string; placements: Placement[] }
   | { kind: 'erase-strokes'; mapId: string; ids: string[] }
   /**
@@ -86,8 +96,11 @@ export type UndoStep =
    * server says what it added.
    */
   | { kind: 'take-added'; mapId: string; things: Added[] }
-  /** Added things taken away, which the server keeps under {@code undoId}, to put back (redo adding them). */
-  | { kind: 'restore-added'; mapId: string; undoId: string; things: Added[] }
+  /**
+   * Added things taken away (named {@code label}), which the server keeps under {@code undoId}, to put back (redo
+   * adding them).
+   */
+  | { kind: 'restore-added'; mapId: string; label: string; undoId: string; things: Added[] }
   /** Objects pasted here, to take away again. */
   | { kind: 'remove-objects'; mapId: string; ids: string[] }
   | { kind: 'floor-edit'; mapId: string; floor: Floor }

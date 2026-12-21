@@ -538,11 +538,12 @@ export class ClockList {
     this.editing.set(null);
   }
 
-  /** Deletes the clock at once; the notice's Undo brings it back. */
+  /** Deletes the clock at once; the notice's Undo brings it back, and its Redo deletes it again. */
   protected delete(clock: Clock): void {
+    const send = (undoId: string) => this.commands.remove(clock.id, undoId);
     const undoId = crypto.randomUUID();
-    this.commands.remove(clock.id, undoId);
-    this.undo?.deletedOffMap(undoId, `Deleted the clock ${clock.name}`);
+    send(undoId);
+    this.undo?.deletedOffMap(undoId, `Clock ${clock.name} deleted`, send);
   }
 }
 

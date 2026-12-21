@@ -105,7 +105,7 @@ describe('BoardHandouts', () => {
         .queryAll(By.directive(HandoutWindow))
         .map((d) => d.componentInstance as HandoutWindow);
     };
-    const deleted: unknown[] = [];
+    const deleted: { undoId: string; label: string; again: (undoId: string) => void }[] = [];
     manager.deleted.subscribe((d) => deleted.push(d));
     const settle = async () => {
       await new Promise((resolve) => setTimeout(resolve));
@@ -227,7 +227,7 @@ describe('BoardHandouts', () => {
       );
     });
 
-    it('deletes a handout at once, closing its window, for the page to offer Undo', () => {
+    it('deletes a handout at once, closing its window, for the page to offer Undo and then Redo', () => {
       const { manager, commands, windows, deleted } = setup([handout('a', 'Altar')]);
       manager.open('a');
 
@@ -235,9 +235,12 @@ describe('BoardHandouts', () => {
 
       const [[id, undoId]] = commands.remove.mock.calls;
       expect(id).toBe('a');
-      expect(deleted).toEqual([{ undoId, label: 'Altar' }]);
+      expect(deleted).toEqual([{ undoId, label: 'Altar', again: expect.any(Function) }]);
       expect(commands.flush).toHaveBeenCalledWith('a');
       expect(windows()).toEqual([]);
+      // Redone, the same handout is deleted again under the new undo id.
+      deleted[0].again('u2');
+      expect(commands.remove).toHaveBeenLastCalledWith('a', 'u2');
     });
 
     it('uploads a picture as a handout picture and gives it to the handout', async () => {
