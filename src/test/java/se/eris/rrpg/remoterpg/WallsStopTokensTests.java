@@ -3,6 +3,8 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.BoardPoint;
@@ -33,6 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
@@ -183,6 +186,68 @@ class WallsStopTokensTests {
         assertThat(first.y()).isPositive();
         assertThat(second.y()).isPositive();
         assertThat(through.y()).isPositive();
+    }
+
+    @ParameterizedTest
+    @MethodSource("intoTheRoom")
+    void aPlayersTokenCannotSlideAlongAWallIntoARoomByItsCorner(List<double[]> drops) {
+        maps.setTokenSnap(gm, sessionId, mapId, new MapTokenSnapCommand(TokenSnap.FREE));
+        double[][] room = {{0, 0}, {300, 100}, {200, 400}, {-100, 300}};
+        for (int i = 0; i < room.length; i++) {
+            double[] a = room[i];
+            double[] b = room[(i + 1) % room.length];
+            wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(a[0], a[1], b[0], b[1], WallKind.WALL));
+        }
+        dropped(gm, drops.getFirst()[0], drops.getFirst()[1]);
+
+        TokenDto at = null;
+        for (double[] drop : drops.subList(1, drops.size())) {
+            at = dropped(player, drop[0], drop[1]);
+        }
+
+        assertThat(inside(room, at.x(), at.y())).as("at %s, %s", at.x(), at.y()).isFalse();
+    }
+
+    @Test
+    void aPlayersTokenCannotComeToRestAHairFromAWall_whereItsSightWouldSlipPast() {
+        maps.setTokenSnap(gm, sessionId, mapId, new MapTokenSnapCommand(TokenSnap.FREE));
+        maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, true));
+        tokenCommands.setVision(gm, sessionId, mapId, Dtos.setVision(pc, 12));
+        // A long slanting wall; the PC's room is above it, a short wall in the room below.
+        wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(0, 0, 3500, 1400, WallKind.WALL));
+        UUID hidden = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(2200, 560, 2350, 620, WallKind.WALL))
+                .getFirst().wall().id();
+        dropped(gm, 1000, 1000);
+        TokenDto near = dropped(player, 2162, 866);
+
+        // A spot a hair from the wall's line, on the PC's side, where the fog's sums would let its sight through.
+        TokenDto hair = dropped(player, 2162.2252603110396, 864.8901041244159);
+
+        assertThat(near.x()).isEqualTo(2162.0);
+        assertThat(hair.x()).isEqualTo(2162.0);
+        assertThat(hair.y()).isEqualTo(866.0);
+        assertThat(mapOf(player).walls()).noneMatch(w -> w.id().equals(hidden));
+    }
+
+    static Stream<List<double[]>> intoTheRoom() {
+        return Stream.of(
+                List.of(new double[] {363.1391729551742, 51.04639098505807},
+                        new double[] {333.1391729551742, 111.04639098505807},
+                        new double[] {212.53807264870187, 70.84602421623396}, new double[] {100, 200}),
+                List.of(new double[] {374.92, 128.04}, new double[] {299.99999999999994, 99.99999999999997},
+                        new double[] {100, 200}));
+    }
+
+    /** Whether the point is inside the convex room, its corners going round one way. */
+    private static boolean inside(double[][] room, double x, double y) {
+        for (int i = 0; i < room.length; i++) {
+            double[] a = room[i];
+            double[] b = room[(i + 1) % room.length];
+            if ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) <= 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Test

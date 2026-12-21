@@ -21,45 +21,83 @@ export function stopsTokens(wall: Wall): boolean {
 }
 
 /**
+ * How near a wall, in board pixels, counts as on it: a way that comes this near meets the wall, and a token whose centre
+ * is this near one may leave it either way. As on the server.
+ */
+export const TOUCH = 0.001;
+
+/**
  * How far along the way from {@code from} to {@code to} (0 to 1) it first meets one of {@code walls}; -1 when it meets
- * none. It meets a wall when it goes from one side of the wall's line to the other, or onto it, between the wall's
- * ends, touching counted (a wall's end, or a wall through {@code to}). One that starts exactly on a wall's line, or
- * goes along it, does not meet that wall. The sides are told apart exactly, so a token stopped however near a wall is
- * still on its side. The server's WallStop works the same.
+ * none. It meets a wall when it crosses it (from one side of the wall's line to the other between its ends, told by the
+ * signs) or comes within {@link TOUCH} of it anywhere: at {@code to}, at a wall's end, or going along its line. A wall
+ * within {@code TOUCH} of {@code from} does not count: the token is on it and may leave it either way. The server's
+ * WallStop works the same.
  */
 export function firstWallHit(from: BoardPoint, to: BoardPoint, walls: readonly Segment[]): number {
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  if (dx === 0 && dy === 0) {
+  if (to.x === from.x && to.y === from.y) {
     return -1;
   }
+  const way: Segment = { x1: from.x, y1: from.y, x2: to.x, y2: to.y };
   let first = -1;
   for (const wall of walls) {
-    const fromSide = side(wall, from);
-    if (fromSide === 0) {
-      continue; // on the wall's line: it may leave it either way, or go along it
+    if (distance(wall, from.x, from.y) <= TOUCH) {
+      continue; // on the wall already: it may leave it either way
     }
-    const toSide = side(wall, to);
-    if (toSide !== 0 && toSide > 0 === fromSide > 0) {
-      continue; // stays on its side of the line
-    }
-    // The wall's ends on either side of the way, or one on it: the way meets the wall, not only its line.
-    const end1 = dx * (wall.y1 - from.y) - dy * (wall.x1 - from.x);
-    const end2 = dx * (wall.y2 - from.y) - dy * (wall.x2 - from.x);
-    if ((end1 > 0 && end2 > 0) || (end1 < 0 && end2 < 0)) {
-      continue;
-    }
-    const t = fromSide / (fromSide - toSide);
-    if (first < 0 || t < first) {
+    const t = meets(way, wall);
+    if (t >= 0 && (first < 0 || t < first)) {
       first = t;
     }
   }
   return first;
 }
 
-/** Which side of the wall's line the point is on, by the sign: 0 on the line. */
-function side(wall: Segment, point: BoardPoint): number {
-  return (wall.x2 - wall.x1) * (point.y - wall.y1) - (wall.y2 - wall.y1) * (point.x - wall.x1);
+/** How far along {@code way} (0 to 1) it first meets {@code wall}, its start not on it; -1 when it does not. */
+function meets(way: Segment, wall: Segment): number {
+  const fromSide = side(wall, way.x1, way.y1);
+  const toSide = side(wall, way.x2, way.y2);
+  const end1 = side(way, wall.x1, wall.y1);
+  const end2 = side(way, wall.x2, wall.y2);
+  if (
+    fromSide !== 0 &&
+    toSide !== 0 &&
+    fromSide > 0 !== toSide > 0 &&
+    end1 !== 0 &&
+    end2 !== 0 &&
+    end1 > 0 !== end2 > 0
+  ) {
+    return fromSide / (fromSide - toSide); // crosses it between its ends
+  }
+  // Otherwise it meets the wall only by coming within TOUCH of it: at its end, or at one of the wall's ends.
+  let t = distance(wall, way.x2, way.y2) <= TOUCH ? 1 : -1;
+  for (const [x, y] of [
+    [wall.x1, wall.y1],
+    [wall.x2, wall.y2],
+  ]) {
+    if (distance(way, x, y) <= TOUCH) {
+      const at = Math.min(1, Math.max(0, projection(way, x, y)));
+      t = t < 0 ? at : Math.min(t, at);
+    }
+  }
+  return t;
+}
+
+/** Which side of the line of {@code s} the point is on, by the sign: 0 on the line. */
+function side(s: Segment, x: number, y: number): number {
+  return (s.x2 - s.x1) * (y - s.y1) - (s.y2 - s.y1) * (x - s.x1);
+}
+
+/** How far along {@code s} (0 at its start, 1 at its end) the point nearest {@code (x, y)} on its line is. */
+function projection(s: Segment, x: number, y: number): number {
+  const sx = s.x2 - s.x1;
+  const sy = s.y2 - s.y1;
+  const length2 = sx * sx + sy * sy;
+  return length2 === 0 ? 0 : ((x - s.x1) * sx + (y - s.y1) * sy) / length2;
+}
+
+/** How far {@code (x, y)} is from the nearest point of {@code s}, in board pixels. */
+function distance(s: Segment, x: number, y: number): number {
+  const t = Math.min(1, Math.max(0, projection(s, x, y)));
+  return Math.hypot(s.x1 + (s.x2 - s.x1) * t - x, s.y1 + (s.y2 - s.y1) * t - y);
 }
 
 /** Where a token dragged across a wall stops, and where on its way the wall is. */

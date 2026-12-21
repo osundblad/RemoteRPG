@@ -5,6 +5,13 @@ import { MAX_TRIES, firstWallHit, stopsTokens, wallStop } from './wall-stop';
 
 /** A wall down the board at x = 210, the right edge of the third column of squares. */
 const WALL = [{ x1: 210, y1: 0, x2: 210, y2: 700 }];
+/** A closed room of four slanting walls with shared corners. */
+const ROOM = [
+  { x1: 0, y1: 0, x2: 300, y2: 100 },
+  { x1: 300, y1: 100, x2: 200, y2: 400 },
+  { x1: 200, y1: 400, x2: -100, y2: 300 },
+  { x1: -100, y1: 300, x2: 0, y2: 0 },
+];
 const grid = (x: number, y: number) => tokenDrop(x, y, 'GRID', false, 70);
 const half = (x: number, y: number) => tokenDrop(x, y, 'HALF', false, 70);
 
@@ -41,11 +48,18 @@ describe('firstWallHit', () => {
     expect(firstWallHit({ x: 105, y: 105 }, { x: 105, y: 105 }, WALL)).toBe(-1);
   });
 
-  it('still finds a wall from a token stopped a hair from it, however long the way', () => {
+  it('meets a wall the way ends a hair from, and lets a token on one leave it', () => {
     const long = [{ x1: -100_000, y1: 0, x2: 100_000, y2: 0 }];
-    expect(
-      firstWallHit({ x: 49_930, y: 8.66e-6 }, { x: 49_930, y: -20_000 }, long),
-    ).toBeGreaterThan(0);
+    expect(firstWallHit({ x: 49_930, y: 30 }, { x: 49_930, y: 8.66e-6 }, long)).toBe(1);
+    expect(firstWallHit({ x: 49_930, y: 8.66e-6 }, { x: 49_930, y: -20_000 }, long)).toBe(-1);
+  });
+
+  it('meets the walls of a corner the way slides along one of them into', () => {
+    const e = { x: 333.1391729551742, y: 111.04639098505807 };
+    const x = { x: 212.53807264870187, y: 70.84602421623396 };
+    expect(firstWallHit(e, x, ROOM)).toBeGreaterThan(0);
+    const hair = { x: 299.99999999999994, y: 99.99999999999997 };
+    expect(firstWallHit({ x: 374.92, y: 128.04 }, hair, ROOM)).toBeGreaterThan(0);
   });
 });
 

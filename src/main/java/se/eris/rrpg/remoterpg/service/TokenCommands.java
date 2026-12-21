@@ -283,7 +283,8 @@ public class TokenCommands {
         waypoints.forEach(w -> path.add(landing(snap, map, w.x(), w.y(), size)));
         path.add(to);
         BoardPoint at = WallStop.stopAlong(map.getGridShape(), snap, size, from, path,
-                WallStop.stopping(walls.findByMapIdOrderByCreatedAt(map.getId())));
+                WallStop.stopping(walls.findByMapIdOrderByCreatedAt(map.getId())),
+                p -> new BoardPoint(onBoard(p.x()), onBoard(p.y())));
         return new BoardPoint(onBoard(at.x()), onBoard(at.y()));
     }
 

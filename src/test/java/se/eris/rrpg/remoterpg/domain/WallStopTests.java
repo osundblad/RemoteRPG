@@ -86,15 +86,33 @@ class WallStopTests {
         }
 
         @Test
-        void aTokenStoppedAHairFromAWall_stillCannotCrossIt_howeverLongTheWay() {
+        void aWayEndingAHairFromAWallMeetsIt_aTokenAlreadyOnOneMayLeaveIt() {
             List<Segment> long_ = List.of(new Segment(-100_000, 0, 100_000, 0));
             BoardPoint hair = new BoardPoint(49_930, 8.66e-6);
 
-            BoardPoint at = WallStop.stop(GridShape.SQUARES, TokenSnap.FREE, 1, hair, new BoardPoint(49_930, -20_000),
-                    long_);
+            assertThat(WallStop.firstHit(new BoardPoint(49_930, 30), hair, long_)).isEqualTo(1.0);
+            assertThat(WallStop.firstHit(hair, new BoardPoint(49_930, -20_000), long_)).isNegative();
+            assertThat(WallStop.stop(GridShape.SQUARES, TokenSnap.FREE, 1, new BoardPoint(49_930, 0.0124),
+                    new BoardPoint(99_965, -0.0124), long_)).isEqualTo(new BoardPoint(49_930, 0.0124));
+        }
 
-            assertThat(at).isEqualTo(hair);
-            assertThat(WallStop.firstHit(hair, new BoardPoint(49_930, -20_000), long_)).isPositive();
+        @Test
+        void aWaySlidingAlongAWallIntoACornerMeetsIt() {
+            BoardPoint outside = new BoardPoint(333.1391729551742, 111.04639098505807);
+            BoardPoint onTheWall = new BoardPoint(212.53807264870187, 70.84602421623396);
+
+            assertThat(WallStop.firstHit(outside, onTheWall, ROOM)).isPositive();
+            assertThat(WallStop.firstHit(new BoardPoint(374.92, 128.04),
+                    new BoardPoint(299.99999999999994, 99.99999999999997), ROOM)).isPositive();
+        }
+
+        @Test
+        void eachSpotTriedIsKeptOnTheBoardBeforeItIsChecked() {
+            // Spots kept beyond the wall: none will do, so the token stays.
+            BoardPoint at = WallStop.stop(GridShape.SQUARES, TokenSnap.GRID, 1, new BoardPoint(105, 105),
+                    new BoardPoint(385, 105), WALL, p -> new BoardPoint(245, p.y()));
+
+            assertThat(at).isEqualTo(new BoardPoint(105, 105));
         }
 
         @Test
@@ -136,6 +154,10 @@ class WallStopTests {
         assertThat(MapRules.of(made).wallsStopTokens()).isTrue();
         assertThat(saved.isWallsStopTokens()).isFalse();
     }
+
+    /** A closed room of four slanting walls with shared corners. */
+    private static final List<Segment> ROOM = List.of(new Segment(0, 0, 300, 100), new Segment(300, 100, 200, 400),
+            new Segment(200, 400, -100, 300), new Segment(-100, 300, 0, 0));
 
     @Nested
     class WhatStops {
@@ -246,5 +268,52 @@ class WallStopTests {
 
         assertThat(at).isEqualTo(new BoardPoint(fx, fy));
         assertThat(looks[0]).isLessThanOrEqualTo(WallStop.MAX_TRIES + 1);
+    }
+
+    @Test
+    void noRoomOfSlantingWallsLetsATokenInBySlidingAlongAWallIntoItsCorner() {
+        java.util.Random random = new java.util.Random(143);
+        for (int room = 0; room < 1000; room++) {
+            // Four corners round a middle, each rounded to 0.01 as walls are stored, going round one way.
+            double[][] corners = new double[4][];
+            for (int c = 0; c < 4; c++) {
+                double angle = (c + random.nextDouble() * 0.6) * Math.PI / 2;
+                double radius = 150 + random.nextDouble() * 200;
+                corners[c] = new double[] {Math.round(Math.cos(angle) * radius * 100) / 100.0,
+                        Math.round(Math.sin(angle) * radius * 100) / 100.0};
+            }
+            List<Segment> walls = new java.util.ArrayList<>();
+            for (int c = 0; c < 4; c++) {
+                double[] a = corners[c];
+                double[] b = corners[(c + 1) % 4];
+                walls.add(new Segment(a[0], a[1], b[0], b[1]));
+            }
+            for (int c = 0; c < 4; c++) {
+                double[] a = corners[c];
+                double[] b = corners[(c + 1) % 4];
+                double wx = b[0] - a[0];
+                double wy = b[1] - a[1];
+                // From outside, onto the wall's line beyond its corner, along it onto the wall, then to the middle.
+                double u = random.nextDouble();
+                BoardPoint at = new BoardPoint(b[0] + wx * 0.2 + wy * 0.3, b[1] + wy * 0.2 - wx * 0.3);
+                for (BoardPoint next : List.of(new BoardPoint(b[0] + wx * 0.1, b[1] + wy * 0.1),
+                        new BoardPoint(a[0] + wx * u, a[1] + wy * u), new BoardPoint(0, 0))) {
+                    at = WallStop.stopAlong(GridShape.SQUARES, TokenSnap.FREE, 0.5, at, List.of(next), walls);
+                }
+                assertThat(inside(corners, at)).as("room %d corner %d at %s", room, c, at).isFalse();
+            }
+        }
+    }
+
+    /** Whether the point is on the inner side of every wall of the room, its corners going round one way. */
+    private static boolean inside(double[][] corners, BoardPoint at) {
+        for (int w = 0; w < corners.length; w++) {
+            double[] p = corners[w];
+            double[] q = corners[(w + 1) % corners.length];
+            if ((q[0] - p[0]) * (at.y() - p[1]) - (q[1] - p[1]) * (at.x() - p[0]) <= 0) {
+                return false;
+            }
+        }
+        return true;
     }
 }

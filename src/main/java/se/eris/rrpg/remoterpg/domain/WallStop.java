@@ -4,6 +4,7 @@ import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.fog.Segment;
 
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 
@@ -12,9 +13,9 @@ import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
  * ({@link GameMap#isWallsStopTokens()}). The token's centre goes in a straight line from where it is to where it was
  * let go; at the first wall on the way it stops at the last spot its map's {@link TokenSnap} lets it land on before that
  * wall, or, where tokens go anywhere, its own radius short of it. A move is never refused: at worst the token stays
- * where it is. Which side of a wall's line a point lies on is worked out the same way each time, so a token never
- * crosses a wall however close to it it stands; only one whose centre is exactly on a wall's line may leave it
- * either way.
+ * where it is. A way that comes within {@link #TOUCH} of a wall meets it, so a player's token never comes to rest on a
+ * wall, nor slips past one at a corner; only a token whose centre is on a wall already (as the GM may put it) may
+ * leave it either way.
  */
 public final class WallStop {
 
@@ -26,6 +27,13 @@ public final class WallStop {
      * was: a token of any size finds one well within that, and each try looks at every wall of the map.
      */
     static final int MAX_TRIES = 60;
+
+    /**
+     * How near a wall, in board pixels, counts as on it: a way that comes this near meets the wall, and a token whose
+     * centre is this near one may leave it either way. Far more than the rounding of the sums, far less than anything
+     * seen.
+     */
+    static final double TOUCH = 0.001;
 
     private WallStop() {
     }
@@ -46,6 +54,15 @@ public final class WallStop {
      */
     public static @NonNull BoardPoint stop(GridShape shape, TokenSnap snap, double size, BoardPoint from, BoardPoint to,
                                            List<Segment> walls) {
+        return stop(shape, snap, size, from, to, walls, UnaryOperator.identity());
+    }
+
+    /**
+     * As {@link #stop(GridShape, TokenSnap, double, BoardPoint, BoardPoint, List)}, with each spot tried kept where
+     * tokens may be by {@code keep} (the board's edges) before it is checked against the walls.
+     */
+    public static @NonNull BoardPoint stop(GridShape shape, TokenSnap snap, double size, BoardPoint from, BoardPoint to,
+                                           List<Segment> walls, UnaryOperator<BoardPoint> keep) {
         double hit = firstHit(from, to, walls);
         if (hit < 0) {
             return to;
@@ -61,7 +78,7 @@ public final class WallStop {
         double d = atWall;
         for (int tries = 0; tries < MAX_TRIES && d > 0; tries++, d -= STEP_BACK) {
             BoardPoint near = along(from, to, d / length);
-            BoardPoint spot = snap.snap(shape, near.x(), near.y(), size);
+            BoardPoint spot = keep.apply(snap.snap(shape, near.x(), near.y(), size));
             if (firstHit(from, spot, walls) < 0) {
                 return spot;
             }
@@ -77,10 +94,17 @@ public final class WallStop {
      */
     public static @NonNull BoardPoint stopAlong(GridShape shape, TokenSnap snap, double size, BoardPoint from,
                                                 List<BoardPoint> path, List<Segment> walls) {
+        return stopAlong(shape, snap, size, from, path, walls, UnaryOperator.identity());
+    }
+
+    /** As {@link #stopAlong(GridShape, TokenSnap, double, BoardPoint, List, List)}, each spot tried kept by {@code keep}. */
+    public static @NonNull BoardPoint stopAlong(GridShape shape, TokenSnap snap, double size, BoardPoint from,
+                                                List<BoardPoint> path, List<Segment> walls,
+                                                UnaryOperator<BoardPoint> keep) {
         BoardPoint at = from;
         for (BoardPoint next : path) {
             if (firstHit(at, next, walls) >= 0) {
-                return stop(shape, snap, size, at, next, walls);
+                return stop(shape, snap, size, at, next, walls, keep);
             }
             at = next;
         }
@@ -89,10 +113,10 @@ public final class WallStop {
 
     /**
      * How far along the way from {@code from} to {@code to} (0 to 1) it first meets one of {@code walls}; -1 when it
-     * meets none. It meets a wall when it goes from one side of the wall's line to the other, or onto it, between the
-     * wall's ends, touching counted (a wall's end, or a wall through {@code to}). One that starts exactly on a wall's
-     * line, or goes along it, does not meet that wall. The sides are told apart exactly, never within a distance, so a
-     * token stopped however near a wall is still on its side.
+     * meets none. It meets a wall when it crosses it (from one side of the wall's line to the other between its ends,
+     * told by the signs) or comes within {@link #TOUCH} of it anywhere: at {@code to}, at a wall's end, or going along
+     * its line. A wall within {@code TOUCH} of {@code from} does not count: the token is on it and may leave it either
+     * way. So a way that ends near a wall, or passes a corner however closely, meets it, whatever the rounding.
      */
     static double firstHit(BoardPoint from, BoardPoint to, List<Segment> walls) {
         double dx = to.x() - from.x();
@@ -100,33 +124,58 @@ public final class WallStop {
         if (dx == 0 && dy == 0) {
             return -1;
         }
+        Segment way = new Segment(from.x(), from.y(), to.x(), to.y());
         double first = -1;
         for (Segment wall : walls) {
-            double fromSide = side(wall, from);
-            if (fromSide == 0) {
-                continue; // on the wall's line: it may leave it either way, or go along it
+            if (distance(wall, from.x(), from.y()) <= TOUCH) {
+                continue; // on the wall already: it may leave it either way
             }
-            double toSide = side(wall, to);
-            if (toSide != 0 && (toSide > 0) == (fromSide > 0)) {
-                continue; // stays on its side of the line
-            }
-            // The wall's ends on either side of the way, or one on it: the way meets the wall, not only its line.
-            double end1 = dx * (wall.y1() - from.y()) - dy * (wall.x1() - from.x());
-            double end2 = dx * (wall.y2() - from.y()) - dy * (wall.x2() - from.x());
-            if (end1 > 0 && end2 > 0 || end1 < 0 && end2 < 0) {
-                continue;
-            }
-            double t = fromSide / (fromSide - toSide);
-            if (first < 0 || t < first) {
+            double t = meets(way, wall);
+            if (t >= 0 && (first < 0 || t < first)) {
                 first = t;
             }
         }
         return first;
     }
 
-    /** Which side of the wall's line the point is on, by the sign: 0 on the line. */
-    private static double side(Segment wall, BoardPoint point) {
-        return (wall.x2() - wall.x1()) * (point.y() - wall.y1()) - (wall.y2() - wall.y1()) * (point.x() - wall.x1());
+    /** How far along {@code way} (0 to 1) it first meets {@code wall}, its start not on it; -1 when it does not. */
+    private static double meets(Segment way, Segment wall) {
+        double fromSide = side(wall, way.x1(), way.y1());
+        double toSide = side(wall, way.x2(), way.y2());
+        double end1 = side(way, wall.x1(), wall.y1());
+        double end2 = side(way, wall.x2(), wall.y2());
+        if (fromSide != 0 && toSide != 0 && (fromSide > 0) != (toSide > 0) && end1 != 0 && end2 != 0
+                && (end1 > 0) != (end2 > 0)) {
+            return fromSide / (fromSide - toSide); // crosses it between its ends
+        }
+        // Otherwise it meets the wall only by coming within TOUCH of it: at its end, or at one of the wall's ends.
+        double t = distance(wall, way.x2(), way.y2()) <= TOUCH ? 1 : -1;
+        for (double[] end : new double[][] {{wall.x1(), wall.y1()}, {wall.x2(), wall.y2()}}) {
+            if (distance(way, end[0], end[1]) <= TOUCH) {
+                double at = Math.clamp(projection(way, end[0], end[1]), 0, 1);
+                t = t < 0 ? at : Math.min(t, at);
+            }
+        }
+        return t;
+    }
+
+    /** Which side of the line of {@code s} the point is on, by the sign: 0 on the line. */
+    private static double side(Segment s, double x, double y) {
+        return (s.x2() - s.x1()) * (y - s.y1()) - (s.y2() - s.y1()) * (x - s.x1());
+    }
+
+    /** How far along {@code s} (0 at its start, 1 at its end) the point nearest {@code (x, y)} on its line is. */
+    private static double projection(Segment s, double x, double y) {
+        double sx = s.x2() - s.x1();
+        double sy = s.y2() - s.y1();
+        double length2 = sx * sx + sy * sy;
+        return length2 == 0 ? 0 : ((x - s.x1()) * sx + (y - s.y1()) * sy) / length2;
+    }
+
+    /** How far {@code (x, y)} is from the nearest point of {@code s}, in board pixels. */
+    private static double distance(Segment s, double x, double y) {
+        double t = Math.clamp(projection(s, x, y), 0, 1);
+        return Math.hypot(s.x1() + (s.x2() - s.x1()) * t - x, s.y1() + (s.y2() - s.y1()) * t - y);
     }
 
     private static @NonNull BoardPoint along(BoardPoint from, BoardPoint to, double t) {
