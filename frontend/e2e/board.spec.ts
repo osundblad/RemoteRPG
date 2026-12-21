@@ -341,7 +341,13 @@ test('the board opens the help in one tab of its own, whose Board closes it and 
   await expect(board).toHaveText('Board');
   await expect(help.getByRole('link', { name: 'Back to the home page' })).toHaveCount(0);
   const closed = help.waitForEvent('close');
-  await board.click();
+  // The click closes the tab, which may happen before Playwright has finished the click: only then is its error
+  // expected.
+  await board.click().catch((error: unknown) => {
+    if (!help.isClosed()) {
+      throw error;
+    }
+  });
   await closed;
   expect(context.pages()).toEqual([page]);
   await expectConnected(page);
