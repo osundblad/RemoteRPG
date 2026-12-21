@@ -84,18 +84,22 @@ lets them.
   name: `origin/main` means a tag or branch called so before the fetched branch, and on this Mac, whose disk ignores
   case, a branch `Main` fetched from GitHub takes the place of `refs/remotes/origin/main` itself. After
   `git fetch origin`, this prints `MAIN` and main's sha, which MAIN stands for in every command of this section, or an
-  error, which counts against the change; it is read again so wherever a step fetches again:
+  error, which counts against the change: only an output that is that one line, `MAIN` and 40 characters of `0-9a-f`,
+  passes. It is read again so wherever a step fetches again:
 
   ```
-  { M=$(git ls-remote origin refs/heads/main | awk -F'\t' '$2 == "refs/heads/main" { print $1 }')
-  case $M in *[^0-9a-f]*|'') M=x;; esac
-  R=$(git ls-remote origin | cut -f2 | tr A-Z a-z | sort | uniq -d)
-  D=$(git for-each-ref --format='%(refname)' | tr A-Z a-z | sort | uniq -d)
-  [ ${#M} -eq 40 ] && [ "$M" = "$(git rev-parse -q --verify refs/remotes/origin/main)" ] && [ -z "$R$D" ] &&
+  { M=$(git ls-remote origin refs/heads/main | awk -F'\t' '$2 == "refs/heads/main" && length($1) == 40 &&
+    $1 ~ /^[0-9a-f]+$/ { n++; s = $1 } END { if (n == 1) print s }'); [ -n "$M" ] || M=x
+  A=$(git ls-remote origin) && R=$(printf '%s\n' "$A" | cut -f2 | LC_ALL=C tr A-Z a-z | LC_ALL=C sort | uniq -d) &&
+  B=$(git for-each-ref --format='%(refname)') &&
+  D=$(printf '%s\n' "$B" | LC_ALL=C tr A-Z a-z | LC_ALL=C sort | uniq -d) &&
+  [ "$M" != x ] && [ "$M" = "$(git rev-parse -q --verify refs/remotes/origin/main)" ] && [ -z "$R$D" ] &&
     echo "MAIN $M" || echo "error: main is not GitHub's"; } 2>&1
   ```
 
-  It refuses refs whose names differ only in case, on GitHub or here, as well as a local ref that is not GitHub's.
+  It refuses refs whose names differ only in case, on GitHub or here, as well as a local ref that is not GitHub's, and
+  any step that fails. MAIN is written into each command as that sha, never left as the word: git would read it, on
+  this disk, as the local branch `main`.
 - That diff, the names of the files it changes, its commit messages and the pull request's title and description
   hold nothing that can hide or disguise text for whoever reads them: nothing that is not well-formed UTF-8; no
   control character but tab and line feed, and none at all in a name; no invisible, ignorable or direction-changing
@@ -223,15 +227,15 @@ lets them.
 
   ```
   { S=SHA; F='SHA256:wOkYPujrDQC1K2+4V5PYEHkI/cSdi2hRSPs4Rb9HkFo'; n=0
-  M=$(git ls-remote origin refs/heads/main | awk -F'\t' '$2 == "refs/heads/main" { print $1 }')
-  case $M in *[^0-9a-f]*|'') M=x;; esac
-  R=$(git ls-remote origin | cut -f2 | tr A-Z a-z | sort | uniq -d)
-  D=$(git for-each-ref --format='%(refname)' | tr A-Z a-z | sort | uniq -d)
-  [ ${#M} -eq 40 ] && [ "$M" = "$(git rev-parse -q --verify refs/remotes/origin/main)" ] && [ -z "$R$D" ] ||
+  M=$(git ls-remote origin refs/heads/main | awk -F'\t' '$2 == "refs/heads/main" && length($1) == 40 &&
+    $1 ~ /^[0-9a-f]+$/ { n++; s = $1 } END { if (n == 1) print s }'); [ -n "$M" ] || M=x
+  A=$(git ls-remote origin) && R=$(printf '%s\n' "$A" | cut -f2 | LC_ALL=C tr A-Z a-z | LC_ALL=C sort | uniq -d) &&
+  B=$(git for-each-ref --format='%(refname)') &&
+  D=$(printf '%s\n' "$B" | LC_ALL=C tr A-Z a-z | LC_ALL=C sort | uniq -d) &&
+  [ "$M" != x ] && [ "$M" = "$(git rev-parse -q --verify refs/remotes/origin/main)" ] && [ -z "$R$D" ] ||
     { echo "error: main is not GitHub's"; n=1; M=x; }
-  case $S in *[^0-9a-f]*|'') S=x;; esac
-  [ ${#S} -eq 40 ] && git rev-parse --verify -q "$S^{commit}" >/dev/null ||
-    { echo "error: no such commit"; n=1; S=x; }
+  S=$(printf '%s\n' "$S" | awk 'length($0) == 40 && /^[0-9a-f]+$/ { s = $0 } END { if (NR == 1) print s }')
+  [ -n "$S" ] && git rev-parse --verify -q "$S^{commit}" >/dev/null || { echo "error: no such commit"; n=1; S=x; }
   L=$(git rev-list $M..$S) && [ -n "$L" ] || { echo "error: no commits"; n=1; }
   for X in $(printf '%s\n' "$L"); do
     [ "$(git -c gpg.openpgp.program=false -c gpg.x509.program=false -c gpg.ssh.program=ssh-keygen \
@@ -248,17 +252,19 @@ lets them.
   never run on a change's), checked here and not by GitHub's `verified`, which takes
   any signing key of the account, a certificate for the owner's address and a Codespaces signature too; or when it
   is a merge of `main` that adds nothing, its second parent on `main` and its tree the one git makes of its two
-  parents without a conflict, as Update branch makes it. The key needs a passphrase, which the owner types for each
-  signature and which neither ssh-agent nor the keychain keeps, so a signature shows that the owner was at this machine
-  when it was made, and says nothing of where its content came from. The owner's commit, wherever these rules speak of
-  one (pictures too), is one that passes this check, and a commit reviewed before it is pushed is checked the same way,
-  with SHA the sha `git rev-parse HEAD` gave, read once as the review starts (another session may commit in that
-  checkout meanwhile); the owner's word in the session adds to it and never stands in for it (a commit's date proves
-  nothing: an unsigned one of the owner's is signed again, by a rebase here, before it counts, and only on the owner's
-  word in the session, the owner naming the commits by sha, the rebase run on the same base in a worktree of its own,
-  and each new commit's tree the same as the old one's, `[ "$(git rev-parse "OLD^{tree}")" = "$(git rev-parse
-  "NEW^{tree}")" ]` for each pair, which `git range-diff` alone does not show: it takes two commits that differ only in
-  a binary file for equal, and leaves out dates and committer). A commit taken from someone else (a cherry-pick, a
+  parents without a conflict, as Update branch makes it. The key has needed a passphrase since 2026-12-21, which the
+  owner types for each signature and which neither ssh-agent nor the keychain keeps; before that it had none, and a copy
+  taken then still signs. So a signature shows a commit made with the owner's key, by the owner or by anything running
+  as them or holding such a copy, and says nothing of where its content came from. The owner's commit, wherever these
+  rules speak of one (pictures too), is one that passes this check, and a commit reviewed before it is pushed is checked
+  the same way, with SHA the sha `git rev-parse HEAD` gave, read once as the review starts (another session may commit
+  in that checkout meanwhile); the owner's word in the session adds to it and never stands in for it (a commit's date
+  proves nothing: an unsigned one of the owner's is signed again, by a rebase here, before it counts, and only on the
+  owner's word in the session, the owner naming the commits by sha, the rebase run on the same base in a worktree of its
+  own, as many new commits as old ones, paired in order, each new commit's tree the same as its old one's (`[ "$(git
+  rev-parse "OLD^{tree}")" = "$(git rev-parse "NEW^{tree}")" ]` for each pair), and `git range-diff` showing that their
+  messages and authors are unchanged too; neither alone is enough, as range-diff takes two commits that differ only in a
+  binary file for equal and leaves out dates and committer). A commit taken from someone else (a cherry-pick, a
   suggestion accepted from a review comment, a pull request taken over, which signing them here, by a rebase say, does
   not make the owner's) is someone else's, whatever the check gives; when in doubt, the owner says in the session that
   every commit is theirs. It then runs in a worktree of its own (`git worktree add --detach DIR SHA`), never where the

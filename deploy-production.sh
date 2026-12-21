@@ -39,10 +39,10 @@ SHA="$(github_main)" || { echo "Could not read main from GitHub" >&2; exit 1; }
 git fetch -q origin main
 CHANGES="$(git status --porcelain --untracked-files=all)" || CHANGES="git status failed"
 # git status trusts files marked assume-unchanged (lowercase) or skip-worktree (S): every file must be a plain H entry,
-# and this script must be the committed one byte for byte
+# and this script must be the committed one byte for byte (no filter or line-ending conversion in between)
 FILES="$(git ls-files -v)" || FILES="git ls-files failed"
 HIDDEN="$(printf '%s\n' "$FILES" | grep -v '^H ' || true)"
-SELF="$(git hash-object deploy-production.sh)" || SELF=x
+SELF="$(git hash-object --no-filters deploy-production.sh)" || SELF=x
 if [ -n "$CHANGES" ] || [ -n "$HIDDEN" ] || [ "$(git rev-parse HEAD)" != "$SHA" ] \
   || [ "$SELF" != "$(git rev-parse HEAD:deploy-production.sh)" ]; then
   echo "Run this from a clean checkout of main as GitHub has it ($SHA)" >&2; exit 1

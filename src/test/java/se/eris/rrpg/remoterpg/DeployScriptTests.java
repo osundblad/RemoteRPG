@@ -309,7 +309,8 @@ class DeployScriptTests {
         @ParameterizedTest
         @CsvSource({"a commit not pushed", "a file not tracked", "a change not committed",
                 "a file not tracked while status hides them", "a change to a file marked assume-unchanged",
-                "a change to a file marked skip-worktree", "an index git cannot read"})
+                "a change to a file marked skip-worktree", "a change a clean filter hides",
+                "an index git cannot read"})
         void refusesACheckoutThatIsNotMainAsOnGitHub(String what) throws Exception {
             Path script = work.resolve("deploy-production.sh");
             switch (what) {
@@ -326,6 +327,15 @@ class DeployScriptTests {
                 case "a change to a file marked skip-worktree" -> {
                     git("update-index", "--skip-worktree", "Caddyfile");
                     Files.writeString(work.resolve("Caddyfile"), "\n# changed", java.nio.file.StandardOpenOption.APPEND);
+                }
+                case "a change a clean filter hides" -> {
+                    // git compares the file through the filter, so it sees nothing; the script compares its own bytes
+                    git("config", "filter.hide.clean", "sed '/# local/d'");
+                    Files.writeString(Files.createDirectories(work.resolve(".git/info")).resolve("attributes"),
+                            "deploy-production.sh filter=hide\n");
+                    Files.writeString(script, "# local edit\n", java.nio.file.StandardOpenOption.APPEND);
+                    // Staged through the filter: index and HEAD hold the same blob, so status and ls-files are clean
+                    git("add", "deploy-production.sh");
                 }
                 case "an index git cannot read" -> Files.writeString(work.resolve(".git/index"), "not an index");
                 default -> Files.writeString(script, "\n# changed", java.nio.file.StandardOpenOption.APPEND);
