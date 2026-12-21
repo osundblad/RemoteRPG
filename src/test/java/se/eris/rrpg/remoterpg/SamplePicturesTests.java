@@ -134,6 +134,15 @@ class SamplePicturesTests {
         }
 
         @Test
+        void letsAPlayerTakeTheTokenSamplesOnly_notTheMapAsAToken() {
+            refused(() -> samples.copyToCampaign(player, campaign.sessionId(), "river-crossing", ImageType.TOKEN),
+                    HttpStatus.FORBIDDEN, "Players may only use the token samples");
+
+            UUID gmCopy = samples.copyToCampaign(gm, campaign.sessionId(), "river-crossing", ImageType.TOKEN);
+            assertThat(images.findById(gmCopy).orElseThrow().getType()).isEqualTo(ImageType.TOKEN); // a GM may
+        }
+
+        @Test
         void isOnlyForTheCampaignsOneIsIn() {
             SessionInfo other = sessions.create(new CreateSessionRequest("Other", "Robin"), null);
 

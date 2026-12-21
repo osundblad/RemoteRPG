@@ -36,6 +36,23 @@ describe('HelpTabLink', () => {
     expect(link.href).toMatch(/#\/help#safety-tools$/);
   });
 
+  it('leaves the help tab no handle on the board, as rel="noopener" did, while it can still be found by its name', () => {
+    const tab = { opener: window as Window | null } as unknown as Window; // a new tab starts with the board as opener
+    const { link, open } = render();
+    open.mockReturnValue(tab);
+
+    click(link);
+
+    expect(open).toHaveBeenCalledExactlyOnceWith(link.href, HELP_TAB); // no noopener feature: that would lose the name
+    expect(tab.opener).toBeNull();
+  });
+
+  it('opens nothing more when the browser gives no tab back (a blocked pop-up)', () => {
+    const { link, open } = render();
+    open.mockReturnValue(null);
+    expect(() => click(link)).not.toThrow();
+  });
+
   it('names the help tab as its target, so the browser reuses it should the click go past the script', () => {
     expect(render().link.getAttribute('target')).toBe(HELP_TAB);
   });

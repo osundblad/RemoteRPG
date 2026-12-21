@@ -117,8 +117,8 @@ All five phases below are built.
   may. Using a picture in a campaign copies it among the campaign's images (reused when used again): a GM for objects,
   tokens and backgrounds, a player for their token, within the player limits. Deleting a library picture leaves the
   copies. The sample pictures that come with the app are shown with it to the same people and copied by the same
-  rules, except that a player's copy of a sample is not counted against the player limits (the samples are few and
-  small, and each is stored once).
+  rules, except that a player takes only the token samples, and a player's copy of one is not counted against the
+  player limits (the samples are few and small, and each is stored once).
 - **Random-table projects:** owned by an approved user; private or public (read-only for every other approved user).
   A campaign that uses a project can roll on it regardless. Linking one to a campaign takes a GM who can read it, and
   then gives every GM of the campaign the use of it, whoever owns it: they list its tables and forms and fill in its

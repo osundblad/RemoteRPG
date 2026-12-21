@@ -38,6 +38,12 @@ export class HelpTabLink {
       return;
     }
     event.preventDefault();
-    window.open(this.link.nativeElement.href, HELP_TAB);
+    const tab = window.open(this.link.nativeElement.href, HELP_TAB);
+    // The help tab gets no handle on the board, as rel="noopener" gave none: a page that ever came to be shown in it
+    // cannot send the board elsewhere. Done after opening, not with the noopener feature, which would open a tab the
+    // board cannot find again by its name (and give no tab back); a tab a script opened may still close itself.
+    if (tab) {
+      tab.opener = null;
+    }
   }
 }
