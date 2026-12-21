@@ -93,7 +93,8 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
   force pushes and deleting it, for everyone, and requires the CI's checks, the `security-review` status and a branch
   up to date with `main`, and the ruleset "signed commits" refuses an unverified commit on any branch; auto-merge is off
   for the repository and stays off. Should a push to `main` ever be made anyway, it gets the same review first, of what
-  it pushes (`git diff origin/main...HEAD`).
+  it pushes (its diff against `main` as GitHub has it, read as `SecurityReviewers.md` says, never by the short name
+  `origin/main`).
 
 ## Database migrations
 

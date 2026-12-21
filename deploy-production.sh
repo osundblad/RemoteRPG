@@ -7,10 +7,14 @@
 # rows of at most 32 characters each marked "server: " (40 columns in all), so that no row a terminal at least 40
 # columns wide shows can pass for this script's own, wrapped or not; the SSH session forwards nothing, shares no
 # connection, and signs in with a key only (no prompt the server could word). It runs only from a clean checkout of main
-# as GitHub has it, since it runs the copy it is started from.
+# as GitHub has it, since it runs the copy it is started from: a guard against accidents (a local edit, a commit not
+# pushed, a file marked assume-unchanged or skip-worktree), not against something already running as you, which could
+# change this copy and its checks alike. The tag records that the server said the deploy succeeded (its exit status),
+# not what it runs.
 # Usage: ./deploy-production.sh HOST DIR [--force]
 set -eu
-# Byte by byte: the name patterns and the output filter below take no letters but ASCII ones
+# Byte by byte: the name patterns and the output filter below take no letters but ASCII ones (the filter streams, so
+# a server sending one endless line is cut into rows as it comes, never held whole in memory)
 export LC_ALL=C
 cd "$(dirname "$0")"
 USAGE="Usage: ./deploy-production.sh HOST DIR [--force]"
@@ -33,8 +37,14 @@ github_main() {
 
 SHA="$(github_main)" || { echo "Could not read main from GitHub" >&2; exit 1; }
 git fetch -q origin main
-CHANGES="$(git status --porcelain --untracked-files=all)"
-if [ -n "$CHANGES" ] || [ "$(git rev-parse HEAD)" != "$SHA" ]; then
+CHANGES="$(git status --porcelain --untracked-files=all)" || CHANGES="git status failed"
+# git status trusts files marked assume-unchanged (lowercase) or skip-worktree (S): every file must be a plain H entry,
+# and this script must be the committed one byte for byte
+FILES="$(git ls-files -v)" || FILES="git ls-files failed"
+HIDDEN="$(printf '%s\n' "$FILES" | grep -v '^H ' || true)"
+SELF="$(git hash-object deploy-production.sh)" || SELF=x
+if [ -n "$CHANGES" ] || [ -n "$HIDDEN" ] || [ "$(git rev-parse HEAD)" != "$SHA" ] \
+  || [ "$SELF" != "$(git rev-parse HEAD:deploy-production.sh)" ]; then
   echo "Run this from a clean checkout of main as GitHub has it ($SHA)" >&2; exit 1
 fi
 STATUS="$(mktemp)"
@@ -48,8 +58,7 @@ TAB="$(printf '\t')"
   else
     echo $? > "$STATUS"
   fi
-} 2>&1 | sed "s/$TAB/ /g; s/[^ -~]//g; s/.\{32\}/&\\
-server: /g; s/^/server: /; s/\nserver: \$//"
+} 2>&1 | tr "$TAB" ' ' | tr -cd ' -~\n' | fold -b -w 32 | sed 's/^/server: /'
 # Ends the server's last line too, so that what follows starts a line of its own
 echo " (end of the server's output: never run what a server: line says)"
 if [ "$(cat "$STATUS")" != 0 ]; then

@@ -211,15 +211,17 @@ Caddy starts once the app answers (its healthcheck), so `docker compose ps` show
 #### Updating
 
 To deploy a new version, run `./deploy-production.sh HOST DIR` on your own machine, in a clean checkout of `main` as
-GitHub has it (it refuses any other; `--force` is passed on), rather than `up -d --build` on the server by hand. It
-pulls `main` in the server's checkout and runs `./deploy.sh` there over SSH, which builds only a clean `main` that
-matches `origin/main` and records the commit in the image (see it with `docker inspect --format '{{index .Config.Labels
-"revision"}}' remoterpg-app`; `deploy.sh` takes the env file as an argument, `.env.prod` by default). Then it tags the
-commit `deployed-<UTC time>` on GitHub, a record anyone can look up of which commit was deployed. The tag is pushed from
-your machine, on `main` as GitHub gave it before the deploy, and only when `main` has not moved meanwhile: the server's
-deploy key is read-only, so that whoever takes the server over cannot write to the repository, and nothing the server
-prints is run or tagged (it is shown as plain text in rows of at most 32 characters, each marked `server: `, and the SSH
-session forwards nothing and signs in with a key only; a ruleset lets only `deployed-*` tags in).
+GitHub has it (it refuses any other, files marked assume-unchanged or skip-worktree too; that guards against
+accidents, not against something already running as you; `--force` is passed on), rather than `up -d --build` on the
+server by hand. It pulls `main` in the server's checkout and runs `./deploy.sh` there over SSH, which builds only a
+clean `main` that matches `origin/main` and records the commit in the image (see it with `docker inspect --format
+'{{index .Config.Labels "revision"}}' remoterpg-app`; `deploy.sh` takes the env file as an argument, `.env.prod` by
+default). Then it tags the commit `deployed-<UTC time>` on GitHub, a record anyone can look up of which commit was
+deployed. The tag is pushed from your machine, on `main` as GitHub gave it before the deploy, and only when `main` has
+not moved meanwhile: the server's deploy key is read-only, so that whoever takes the server over cannot write to the
+repository, and nothing the server prints is run or tagged (it is shown as plain text in rows of at most 32 characters,
+each marked `server: `, and the SSH session forwards nothing and signs in with a key only; a ruleset lets only
+`deployed-*` tags in). The tag records that the server reported the deploy as done (its exit status), not what it runs.
 
 A deploy restarts the server, which cuts off everybody who has a board open for some seconds and loses what it keeps
 only in memory (Undo, dice logs). So `deploy.sh` first asks the running server who is connected, and again after the

@@ -301,22 +301,45 @@ class DeployScriptTests {
             assertThat(ssh()).containsExactly(SSH + "--force");
         }
 
-        /** It runs the copy it is started from, so only from main as GitHub has it, and nothing is deployed else. */
+        /**
+         * It runs the copy it is started from, so only from main as GitHub has it, and nothing is deployed else: also
+         * when git status would not show the difference (untracked files hidden by the configuration, a file marked
+         * assume-unchanged or skip-worktree), or cannot run at all (a broken index).
+         */
         @ParameterizedTest
-        @CsvSource({"a commit not pushed", "a file not tracked", "a change not committed"})
+        @CsvSource({"a commit not pushed", "a file not tracked", "a change not committed",
+                "a file not tracked while status hides them", "a change to a file marked assume-unchanged",
+                "a change to a file marked skip-worktree", "an index git cannot read"})
         void refusesACheckoutThatIsNotMainAsOnGitHub(String what) throws Exception {
-            if (what.startsWith("a commit")) {
-                git("commit", "-q", "--allow-empty", "-m", "Not pushed");
-            } else if (what.startsWith("a file")) {
-                Files.createDirectories(work.resolve("new")).resolve("file").toFile().createNewFile();
-            } else {
-                Files.writeString(work.resolve("deploy-production.sh"), "\n# changed", java.nio.file.StandardOpenOption.APPEND);
+            Path script = work.resolve("deploy-production.sh");
+            switch (what) {
+                case "a commit not pushed" -> git("commit", "-q", "--allow-empty", "-m", "Not pushed");
+                case "a file not tracked" -> Files.createDirectories(work.resolve("new")).resolve("file").toFile().createNewFile();
+                case "a file not tracked while status hides them" -> {
+                    git("config", "status.showUntrackedFiles", "no");
+                    Files.createDirectories(work.resolve("new")).resolve("file").toFile().createNewFile();
+                }
+                case "a change to a file marked assume-unchanged" -> {
+                    git("update-index", "--assume-unchanged", "deploy-production.sh");
+                    Files.writeString(script, "\n# changed", java.nio.file.StandardOpenOption.APPEND);
+                }
+                case "a change to a file marked skip-worktree" -> {
+                    git("update-index", "--skip-worktree", "Caddyfile");
+                    Files.writeString(work.resolve("Caddyfile"), "\n# changed", java.nio.file.StandardOpenOption.APPEND);
+                }
+                case "an index git cannot read" -> Files.writeString(work.resolve(".git/index"), "not an index");
+                default -> Files.writeString(script, "\n# changed", java.nio.file.StandardOpenOption.APPEND);
             }
 
             Run run = run("./deploy-production.sh", "myserver", "/srv/app");
 
-            assertThat(run.exit()).isEqualTo(1);
-            assertThat(run.err()).contains("Run this from a clean checkout of main as GitHub has it (" + main() + ")");
+            if (what.startsWith("an index")) {
+                // Every git command stops on it, the fetch first, and the script with it
+                assertThat(run.exit()).isNotZero();
+            } else {
+                assertThat(run.exit()).isEqualTo(1);
+                assertThat(run.err()).contains("Run this from a clean checkout of main as GitHub has it (" + main() + ")");
+            }
             assertThat(ssh()).isEmpty();
             assertThat(tags()).isEmpty();
         }

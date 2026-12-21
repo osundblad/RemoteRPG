@@ -79,8 +79,23 @@ lets them.
   without being checked out (`git fetch origin`, then `git fetch origin pull/N/head`, after which
   `git rev-parse FETCH_HEAD` gives that sha, or both are read again); it gets the status `pending` (below) as the
   review starts, or, when it is reviewed before it is pushed, once it is. The reviewers get its diff,
-  `git diff --no-ext-diff --no-textconv origin/main...SHA`, and its files as
-  `git -c core.precomposeunicode=false show SHA:path`.
+  `git diff --no-ext-diff --no-textconv MAIN...SHA`, and its files as
+  `git -c core.precomposeunicode=false show SHA:path`. `main` is read once too, as GitHub has it, never by its short
+  name: `origin/main` means a tag or branch called so before the fetched branch, and on this Mac, whose disk ignores
+  case, a branch `Main` fetched from GitHub takes the place of `refs/remotes/origin/main` itself. After
+  `git fetch origin`, this prints `MAIN` and main's sha, which MAIN stands for in every command of this section, or an
+  error, which counts against the change; it is read again so wherever a step fetches again:
+
+  ```
+  { M=$(git ls-remote origin refs/heads/main | awk -F'\t' '$2 == "refs/heads/main" { print $1 }')
+  case $M in *[^0-9a-f]*|'') M=x;; esac
+  R=$(git ls-remote origin | cut -f2 | tr A-Z a-z | sort | uniq -d)
+  D=$(git for-each-ref --format='%(refname)' | tr A-Z a-z | sort | uniq -d)
+  [ ${#M} -eq 40 ] && [ "$M" = "$(git rev-parse -q --verify refs/remotes/origin/main)" ] && [ -z "$R$D" ] &&
+    echo "MAIN $M" || echo "error: main is not GitHub's"; } 2>&1
+  ```
+
+  It refuses refs whose names differ only in case, on GitHub or here, as well as a local ref that is not GitHub's.
 - That diff, the names of the files it changes, its commit messages and the pull request's title and description
   hold nothing that can hide or disguise text for whoever reads them: nothing that is not well-formed UTF-8; no
   control character but tab and line feed, and none at all in a name; no invisible, ignorable or direction-changing
@@ -94,9 +109,9 @@ lets them.
 
   ```
   D=$(mktemp -d) && { git rev-parse --verify -q "SHA^{commit}" >/dev/null &&
-  git -c core.quotepath=false diff --no-ext-diff --no-textconv origin/main...SHA >"$D/diff" &&
-  git diff --name-only -z --no-renames origin/main...SHA >"$D/names" &&
-  git log --format='%H%n%B' origin/main..SHA >"$D/messages" &&
+  git -c core.quotepath=false diff --no-ext-diff --no-textconv MAIN...SHA >"$D/diff" &&
+  git diff --name-only -z --no-renames MAIN...SHA >"$D/names" &&
+  git log --format='%H%n%B' MAIN..SHA >"$D/messages" &&
   gh api graphql -F n=N -f query='query($n: Int!) { repository(owner: "osundblad", name: "RemoteRPG") {
   pullRequest(number: $n) { title body } } }' --jq '.data.repository.pullRequest | .title, (.body // "")
   | gsub("\r\n"; "\n")' >"$D/text" &&
@@ -146,7 +161,7 @@ lets them.
   changed since. Every git command in this section that takes a path, `git show SHA:path` above included, runs as
   `git -c core.precomposeunicode=false`, so that the path is the one the change has.
 - A `.gitattributes`, in any folder and any letter case (`git -c core.quotepath=false ls-tree -r -z --name-only
-  origin/main | grep -ziE '(^|/)\.gitattributes$' | tr '\0' '\n'`, each read with `git show origin/main:PATH`, and
+  MAIN | grep -ziE '(^|/)\.gitattributes$' | tr '\0' '\n'`, each read with `git show MAIN:PATH`, and
   the same for SHA), holds no line but comments, blank lines and the two that `main`'s has now, `/mvnw text eol=lf`
   and `*.cmd text eol=crlf`: any other line (`diff`, `-diff`, `binary`, `merge`, `filter`, `ident`,
   `working-tree-encoding`, `crlf`, `-text`, a macro, or `eol=` on another pattern) can make git show a text file as
@@ -154,10 +169,10 @@ lets them.
   differently), so that the file on disk is not the text the reviewers read. One in the
   change is a finding unless the owner explains it in the session; one on `main` stops the review until it is taken
   out there.
-- A file that diff calls binary (`git diff --numstat -z --no-renames origin/main...SHA` gives `-` for it; git calls a
+- A file that diff calls binary (`git diff --numstat -z --no-renames MAIN...SHA` gives `-` for it; git calls a
   file binary when a NUL stands in its first 8000 bytes, and one further on is left to the check above) is one of
   three:
-  - Deleted by the change: `git diff --name-only -z --no-renames --diff-filter=D origin/main...SHA` lists it, and
+  - Deleted by the change: `git diff --name-only -z --no-renames --diff-filter=D MAIN...SHA` lists it, and
     there is nothing to read. A path that cannot be read at SHA is not deleted for that; it counts against the change.
   - A picture by its name (`.png`, `.jpg`, `.jpeg`, `.gif` or `.webp`, in any case) and by its content
     (`git show SHA:path | file -b --mime-type -` gives the `image/` type of that name). Whoever runs the review
@@ -177,7 +192,7 @@ lets them.
     source, script or configuration file is read in full (`git show SHA:path | cat -v`), a NUL in it being a finding
     of its own.
 - Give each reviewer that diff, the description, and their rules as `main` has them, never as the change has them
-  (`git show origin/main:` with `SecurityReviewers.md`, `CLAUDE.md` and `AccessControl.md`), and nothing of how the
+  (`git show MAIN:` with `SecurityReviewers.md`, `CLAUDE.md` and `AccessControl.md`), and nothing of how the
   change was argued for. Ask for findings, not reassurance. A change to those files, or to anything that instructs
   or configures an agent, an IDE, git or a shell, at any depth, is reviewed like the rest of the diff: the expert
   names each and checks that it weakens nothing; one made by anyone but the owner is a finding. Such files are
@@ -203,18 +218,20 @@ lets them.
   gives `osundblad` as the author, and as the committer `osundblad`, or `web-flow` on a merge of `main` (two
   parents), and, what decides, this prints the two lines `CLEAN` and `exit 0` and nothing else, its error output
   included (`F` is the fingerprint of the owner's signing key, `ssh-keygen -lf ~/.ssh/git_signing.pub`, the only key
-  in the file `git config gpg.ssh.allowedSignersFile` names, and `M` is `main` as GitHub gives it, which the local ref
-  must match: a tag or branch called `origin/main` stands in for the short name, and on this Mac, whose disk ignores
-  case, a branch `Main` fetched from GitHub takes the place of `refs/remotes/origin/main` itself):
+  in the file `git config gpg.ssh.allowedSignersFile` names, and `M` is `main` as GitHub gives it, read and checked as
+  MAIN is above):
 
   ```
   { S=SHA; F='SHA256:wOkYPujrDQC1K2+4V5PYEHkI/cSdi2hRSPs4Rb9HkFo'; n=0
-  M=$(git ls-remote origin refs/heads/main | cut -f1)
-  case $M in *[!0-9a-f]*|'') M=x;; esac
-  [ ${#M} -eq 40 ] && [ "$M" = "$(git rev-parse -q --verify refs/remotes/origin/main)" ] ||
+  M=$(git ls-remote origin refs/heads/main | awk -F'\t' '$2 == "refs/heads/main" { print $1 }')
+  case $M in *[^0-9a-f]*|'') M=x;; esac
+  R=$(git ls-remote origin | cut -f2 | tr A-Z a-z | sort | uniq -d)
+  D=$(git for-each-ref --format='%(refname)' | tr A-Z a-z | sort | uniq -d)
+  [ ${#M} -eq 40 ] && [ "$M" = "$(git rev-parse -q --verify refs/remotes/origin/main)" ] && [ -z "$R$D" ] ||
     { echo "error: main is not GitHub's"; n=1; M=x; }
-  case $S in *[!0-9a-f]*|'') S=x;; esac
-  [ ${#S} -eq 40 ] && git rev-parse --verify -q "$S^{commit}" >/dev/null || { echo "error: no such commit"; n=1; }
+  case $S in *[^0-9a-f]*|'') S=x;; esac
+  [ ${#S} -eq 40 ] && git rev-parse --verify -q "$S^{commit}" >/dev/null ||
+    { echo "error: no such commit"; n=1; S=x; }
   L=$(git rev-list $M..$S) && [ -n "$L" ] || { echo "error: no commits"; n=1; }
   for X in $(printf '%s\n' "$L"); do
     [ "$(git -c gpg.openpgp.program=false -c gpg.x509.program=false -c gpg.ssh.program=ssh-keygen \
@@ -231,20 +248,24 @@ lets them.
   never run on a change's), checked here and not by GitHub's `verified`, which takes
   any signing key of the account, a certificate for the owner's address and a Codespaces signature too; or when it
   is a merge of `main` that adds nothing, its second parent on `main` and its tree the one git makes of its two
-  parents without a conflict, as Update branch makes it. The key has no passphrase, so a signature shows a commit
-  made on this machine with the owner's rights, by the owner or by anything running as them, and says nothing of
-  where its content came from. The owner's commit, wherever these rules speak of one (pictures too), is one that
-  passes this check, and a commit reviewed before it is pushed is checked the same way, with `$(git rev-parse HEAD)` for
-  SHA; the owner's word in the session adds to it and never stands in for it (a commit's date proves nothing: an
-  unsigned one of the owner's is signed again, by a rebase here, before it counts, and only on the owner's word in the
-  session, with `git range-diff` showing that the rebase changed nothing else). A commit taken from someone else (a
-  cherry-pick, a suggestion accepted from a review comment, a pull request taken over, which signing them here, by a
-  rebase say, does not make the owner's) is someone else's, whatever the check gives; when in doubt, the owner says in
-  the session that every commit is theirs. It then runs in a worktree of its own (`git worktree add --detach DIR SHA`),
-  never where the agents start: that keeps the agents' configuration apart, not the code, which still runs with all the
-  owner's rights. A fork's pull request, a dependency update (its code is the packages' authors') and anything with
-  someone else's commit run in the CI only, or in a throwaway container that gets a copy of the change and none of the
-  owner's files, tokens or keys; the white hacker proves a finding in them from the code, or reports it as a suspicion.
+  parents without a conflict, as Update branch makes it. The key needs a passphrase, which the owner types for each
+  signature and which neither ssh-agent nor the keychain keeps, so a signature shows that the owner was at this machine
+  when it was made, and says nothing of where its content came from. The owner's commit, wherever these rules speak of
+  one (pictures too), is one that passes this check, and a commit reviewed before it is pushed is checked the same way,
+  with SHA the sha `git rev-parse HEAD` gave, read once as the review starts (another session may commit in that
+  checkout meanwhile); the owner's word in the session adds to it and never stands in for it (a commit's date proves
+  nothing: an unsigned one of the owner's is signed again, by a rebase here, before it counts, and only on the owner's
+  word in the session, the owner naming the commits by sha, the rebase run on the same base in a worktree of its own,
+  and each new commit's tree the same as the old one's, `[ "$(git rev-parse "OLD^{tree}")" = "$(git rev-parse
+  "NEW^{tree}")" ]` for each pair, which `git range-diff` alone does not show: it takes two commits that differ only in
+  a binary file for equal, and leaves out dates and committer). A commit taken from someone else (a cherry-pick, a
+  suggestion accepted from a review comment, a pull request taken over, which signing them here, by a rebase say, does
+  not make the owner's) is someone else's, whatever the check gives; when in doubt, the owner says in the session that
+  every commit is theirs. It then runs in a worktree of its own (`git worktree add --detach DIR SHA`), never where the
+  agents start: that keeps the agents' configuration apart, not the code, which still runs with all the owner's rights.
+  A fork's pull request, a dependency update (its code is the packages' authors') and anything with someone else's
+  commit run in the CI only, or in a throwaway container that gets a copy of the change and none of the owner's files,
+  tokens or keys; the white hacker proves a finding in them from the code, or reports it as a suspicion.
 - The two run in parallel; neither sees the other's report. The white hacker runs nothing of the change (no build, no
   test, no `npm`, no Docker) until the security expert has read the whole diff and found nothing in it that does more
   than it says when it runs: not only the build files (`pom.xml`, `mvnw` and `.mvn/`, `frontend/package.json` and its
@@ -298,33 +319,32 @@ lets them.
 - A critical or high finding that turns up after the status is set (a later review, a report) goes into a draft
   security advisory. The status of a merged commit, or of any commit `main` holds, is never changed: that would point
   at deployed code with a hole still open, which is fixed as one already deployed (below). Which commit X counts so
-  is asked in this order, after `git fetch origin` and `git fetch origin X`: when `git merge-base --is-ancestor X
-  origin/main` succeeds, `main` holds it; otherwise, when `git merge-base --is-ancestor origin/main X` succeeds, it is
+  is asked in this order, after `git fetch origin` and `git fetch origin X`, with MAIN read again: when `git merge-base
+  --is-ancestor X MAIN` succeeds, `main` holds it; otherwise, when `git merge-base --is-ancestor MAIN X` succeeds, it is
   based on `main`'s tip, which no commit of a merged pull request can be (the ruleset merges only a branch up to date
-  with `main`, and every merge adds a commit to it), so it does not count, and only such a commit can pass the
-  ruleset; otherwise it counts when `gh api --paginate repos/osundblad/RemoteRPG/commits/X/pulls --jq '.[] |
-  select(.merged_at != null and .base.ref == "main") | .merge_commit_sha'` prints a sha M for which `git merge-base
-  --is-ancestor M origin/main` succeeds, as it does for the commits of a pull request merged by squash, which `main`
-  does not hold. Only the exit status 1 of `git merge-base` is a no: any other (128 for a commit not fetched) leaves
-  the answer unknown, as does a `gh api` call that fails. An unknown answer at either of the first two steps counts
-  as a commit based on `main`'s tip, whose status is withdrawn; at the last, the status is left as it is, as the
-  commit can never be merged, but it counts for nothing (not for stage, nor for a shorter review after Update branch)
-  until the lookup is made again and answers. A pull request not merged yet, open or closed, is held back by an advisory
-  (below); and when the hole lies in what the change adds, the status is withdrawn too: set back to `pending`
-  'Security review under way' on the pull request's head and on every other commit of it whose status is the
-  owner's `success`, those it has and those a force-push took out of it (all listed below). That is public: it
-  shows that the pull request is being reviewed again, about code not on `main` (code on stage counts as deployed,
-  below). A hole that can be exploited on `main` without the change leaves the status as it is; the advisory alone
-  holds the pull request back.
+  with `main`, and every merge adds a commit to it), so it does not count, and only such a commit can pass the ruleset;
+  otherwise it counts when `gh api --paginate repos/osundblad/RemoteRPG/commits/X/pulls --jq '.[] | select(.merged_at !=
+  null and .base.ref == "main") | .merge_commit_sha'` prints a sha M for which `git merge-base --is-ancestor M MAIN`
+  succeeds, as it does for the commits of a pull request merged by squash, which `main` does not hold. Only the exit
+  status 1 of `git merge-base` is a no: any other (128 for a commit not fetched) leaves the answer unknown, as does a
+  `gh api` call that fails. An unknown answer at either of the first two steps counts as a commit based on `main`'s tip,
+  whose status is withdrawn; at the last, the status is left as it is, as the commit can never be merged, but it counts
+  for nothing (not for stage, nor for a shorter review after Update branch) until the lookup is made again and answers.
+  A pull request not merged yet, open or closed, is held back by an advisory (below); and when the hole lies in what the
+  change adds, the status is withdrawn too: set back to `pending` 'Security review under way' on the pull request's head
+  and on every other commit of it whose status is the owner's `success`, those it has and those a force-push took out of
+  it (all listed below). That is public: it shows that the pull request is being reviewed again, about code not on
+  `main` (code on stage counts as deployed, below). A hole that can be exploited on `main` without the change leaves the
+  status as it is; the advisory alone holds the pull request back.
 - Bringing `main` into the branch (Update branch, or `@dependabot rebase`) makes a new commit, NEW, with no status,
   and the new `main` can change what the change does without touching its files: a service it calls, a check it
   relies on. So NEW is reviewed again, by the reviewers the change had, in fresh sub-agents, with its diff on the new
-  `main` (`git diff origin/main...NEW`) and what `main` brought in since the reviewed commit, OLD
-  (`git diff --no-renames OLD...origin/main`), and asked how the two meet: callers, callees, shared services,
+  `main` (`git diff MAIN...NEW`) and what `main` brought in since the reviewed commit, OLD
+  (`git diff --no-renames OLD...MAIN`), and asked how the two meet: callers, callees, shared services,
   security settings. The change itself is reviewed again as a whole unless OLD's status is still the owner's
   `success` (as checked before merging), no advisory blocks the pull request, and the change's diff is the same:
   `git rev-parse --verify -q "OLD^{commit}" && git rev-parse --verify -q "NEW^{commit}" &&
-  A=$(git diff origin/main...OLD) && B=$(git diff origin/main...NEW) && [ -n "$A" ] && [ "$A" = "$B" ] && echo SAME`
+  A=$(git diff MAIN...OLD) && B=$(git diff MAIN...NEW) && [ -n "$A" ] && [ "$A" = "$B" ] && echo SAME`
   prints `SAME`.
 - Before merging, whoever merges checks the commit to be merged, SHA, which is the one the latest review of the pull
   request passed, never an earlier one that kept its status. Its status is the owner's: `gh api
@@ -361,7 +381,7 @@ lets them.
   advisory, published or closed once the hole is fixed, holds none of these lines. Each stands on a line of its own:
   - `Blocks #N`.
   - `Blocks SHA` for the head and every other commit of the pull request, those it has and those a force-push took
-    out of it, but none `main` holds: `git rev-list origin/main..H` for its head H and for each head a force-push
+    out of it, but none `main` holds: `git rev-list MAIN..H` for its head H and for each head a force-push
     replaced, fetched by its sha (`git fetch origin H`) and listed with `gh api graphql --paginate -F n=N -f
     query='query($n:Int!,$endCursor:String){repository(owner:"osundblad",name:"RemoteRPG"){pullRequest(number:$n){
     timelineItems(itemTypes:[HEAD_REF_FORCE_PUSHED_EVENT],first:100,after:$endCursor){pageInfo{hasNextPage
@@ -370,14 +390,14 @@ lets them.
     .beforeCommit.oid end'`.
   - `Blocks patch P` for the patch id of each of those commits, of what each merge among them adds itself, and of
     each head's whole diff, which a rebase, a cherry-pick or a squash leaves as it is:
-    `{ git log -p --no-merges origin/main..H | git patch-id --stable; git log -p --remerge-diff --merges
-    origin/main..H | sed -E 's/^([-+ ])(<{7}|>{7}|[|]{7}) .*/\1\2/' | git patch-id --stable;
-    git log -p --remerge-diff --merges origin/main..H | git patch-id --stable;
-    git diff origin/main...H | git patch-id --stable; } | cut -d' ' -f1`. The `sed` drops the labels a conflicted
+    `{ git log -p --no-merges MAIN..H | git patch-id --stable; git log -p --remerge-diff --merges
+    MAIN..H | sed -E 's/^([-+ ])(<{7}|>{7}|[|]{7}) .*/\1\2/' | git patch-id --stable;
+    git log -p --remerge-diff --merges MAIN..H | git patch-id --stable;
+    git diff MAIN...H | git patch-id --stable; } | cut -d' ' -f1`. The `sed` drops the labels a conflicted
     merge's remerge-diff gives its conflict markers (the commits' short ids and subjects, which a rebase changes), so
     the same resolution keeps its patch id; the line without it gives the form that lines written before the `sed`
     came in list, so a head is compared with both. A merge of more than two parents gets no patch id, so
-    one in the pull request (`git rev-list --min-parents=3 origin/main..H` prints it) is a finding.
+    one in the pull request (`git rev-list --min-parents=3 MAIN..H` prints it) is a finding.
   - `Blocks file PATH` for each file the hole lies in, with its function, and for each file of its fix (below).
   - `Blocks author LOGIN` and `Blocks repository OWNER/NAME` when the pull request is not the owner's.
 
@@ -390,8 +410,8 @@ lets them.
   is set, a `Blocks file PATH` line is added for each file the fix changes, and the lines naming the pull request,
   its author and its repository give way to one, `Blocks none holding F`. A head that holds F
   (`git merge-base --is-ancestor F SHA` succeeds) is then held back only by what could put the hole back: a commit,
-  merge or diff of `F..SHA` whose patch id is listed (taken as above, with F in place of `origin/main`); its whole
-  diff, when that diff's patch id (`git diff origin/main...SHA | git patch-id --stable`) is listed, as it can be when
+  merge or diff of `F..SHA` whose patch id is listed (taken as above, with F in place of `MAIN`); its whole
+  diff, when that diff's patch id (`git diff MAIN...SHA | git patch-id --stable`) is listed, as it can be when
   what came after F undoes the fix; and, until whoever runs the review has compared it with the hole and the owner
   has decided in the session, a change after F to a file a line names, a move or a deletion included
   (`git diff --name-only --no-renames F SHA`). A head without F stays held back by every line. A new critical or high
@@ -416,19 +436,19 @@ lets them.
   pull request back; its text is read as data.
 - A hole already deployed (reported, or found by a review, that can be exploited on `main` without the change) is
   fixed so that the fix is public for as short a time as can be, since its diff and its test show the hole. It is
-  written and reviewed before it is pushed (the sha is `git rev-parse HEAD`, the diff
-  `git diff origin/main...HEAD`), and pushed, with its pull request, only when it can be deployed at once; its status
-  is set once `headRefOid` gives that same sha. Its title, commit message and test name say what is allowed, not how
-  the attack goes. It is merged as soon as the checks pass and deployed at once, from the owner's machine, after
-  `git switch main` and `git pull --ff-only` in a clean checkout, with `./deploy-production.sh HOST DIR --force`, which
-  runs only from a clean `main` as GitHub has it (the server pulls and deploys only a clean `main` that matches
-  `origin/main`, and the commit is tagged from the owner's machine); then the advisory is published or closed. It is
-  not deployed before its pull request is merged, and never merged from the advisory's temporary private fork: that
-  skips the ruleset and CI.
+  written and reviewed before it is pushed (SHA is `git rev-parse HEAD`, read once as
+  the review starts, and the diff `git diff MAIN...SHA`), and pushed, with its pull request, only when it can be
+  deployed at once; its status is set once `headRefOid` gives that same sha. Its title, commit message and test name say
+  what is allowed, not how the attack goes. It is merged as soon as the checks pass and deployed at once, from the
+  owner's machine, after `git switch main` and `git pull --ff-only` in a clean checkout, with `./deploy-production.sh
+  HOST DIR --force`, which runs only from a clean `main` as GitHub has it (the server pulls and deploys only a clean
+  `main` that matches `origin/main`, and the commit is tagged from the owner's machine); then the advisory is published
+  or closed. It is not deployed before its pull request is merged, and never merged from the advisory's temporary
+  private fork: that skips the ruleset and CI.
 - Code that runs on stage counts as deployed too: stage holds a copy of production's data, and `deploy-stage.sh`
   takes any branch, uncommitted changes included, and its image is built from files git ignores too (the
   Dockerfile copies `frontend/` and `src/` as they lie). So while stage holds that copy, it runs only a clean
-  checkout of `origin/main` as a fresh `git fetch` gives it, or of a commit with the owner's `success` that the
+  checkout of MAIN, read after a fresh `git fetch`, or of a commit with the owner's `success` that the
   advisory check finds held back by nothing (its sha, its pull request's number, its patch ids), built in a worktree
   of its own: `git worktree add --detach DIR SHA`, or in one kept for stage `git -C DIR fetch origin &&
   git -C DIR checkout --detach SHA && git -C DIR clean -ffdx`, where `git -C DIR status --porcelain --ignored`
