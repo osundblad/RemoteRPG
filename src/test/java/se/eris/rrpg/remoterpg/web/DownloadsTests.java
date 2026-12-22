@@ -66,7 +66,8 @@ class DownloadsTests {
 
     @Test
     void aMapIsSentOnceItsTransactionHasEnded() throws Exception {
-        mapFiles.exportMap(campaign.sessionId(), campaign.mapId(), true, true, campaign.gm(), response);
+        mapFiles.exportMap(campaign.sessionId(), campaign.mapId(), true, true, campaign.gm(),
+                new MockHttpServletRequest(), response);
 
         assertSentAfterTheTransaction();
     }
@@ -76,7 +77,7 @@ class DownloadsTests {
         String owner = "downloads-" + UUID.randomUUID() + "@example.com";
         UUID project = generator.create(campaign.gm(), owner, new GeneratorProjectRequest("Loot", "", false)).id();
 
-        tables.download(project, new GeneratorUser(campaign.gm(), owner), response);
+        tables.download(project, new GeneratorUser(campaign.gm(), owner), new MockHttpServletRequest(), response);
 
         assertSentAfterTheTransaction();
     }

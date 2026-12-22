@@ -82,7 +82,8 @@ class TablesChangedTests {
             published.add(new Published(change, StoreProbe.turnTaken(order, change.sessionId())));
             return null;
         }).when(publisher).publishSheet(any());
-        controller = new GeneratorController(generator, rolls, sheets, publisher, samples);
+        controller = new GeneratorController(generator, rolls, sheets, publisher, samples,
+                mock(ExportDownloads.class));
 
         SessionInfo info = sessions.create(new CreateSessionRequest("Tables", "GM"), null);
         gm = new ParticipantPrincipal(info.participantId(), info.sessionId(), Role.GM);
