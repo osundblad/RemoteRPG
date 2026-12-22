@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.repository;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -89,10 +90,15 @@ public interface LibraryImageRepository extends JpaRepository<LibraryImage, UUID
 
     /**
      * One image's bytes, read without loading the image, so a series of them is not kept in memory; one in the trash
-     * only with {@code trashToo}.
+     * only with {@code trashToo}. The array itself, as {@link ImageDataRepository} says.
      */
     @Query("select i.data from LibraryImage i where i.id = :id and (:trashToo = true or i.trashedAt is null)")
-    Optional<byte[]> dataOf(@Param("id") UUID id, @Param("trashToo") boolean trashToo);
+    byte @Nullable [] findDataOf(@Param("id") UUID id, @Param("trashToo") boolean trashToo);
+
+    /** As {@link #findDataOf}, empty when there is no such image. */
+    default Optional<byte[]> dataOf(UUID id, boolean trashToo) {
+        return Optional.ofNullable(findDataOf(id, trashToo));
+    }
 
     /** How many of the images with these ids are in the library (not in the trash). */
     @Query("select count(i) from LibraryImage i where i.id in :ids and i.trashedAt is null")

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.repository;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -11,7 +12,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** The bytes of the campaigns' pictures, each kept once a campaign (see {@link ImageData}). */
+/**
+ * The bytes of the campaigns' pictures, each kept once a campaign (see {@link ImageData}).
+ * <p>
+ * A query for bytes returns the array itself, null for none, and a method beside it makes that an {@link Optional}:
+ * asked for an {@code Optional<byte[]>}, Spring Data converts the array to one of the Optional's type, a byte at a
+ * time, which took some 200 ms for each megabyte.
+ */
 public interface ImageDataRepository extends JpaRepository<ImageData, UUID> {
 
     /** The campaign's bytes with this SHA-256, if it has them. */
@@ -21,16 +28,31 @@ public interface ImageDataRepository extends JpaRepository<ImageData, UUID> {
     /** The bytes a campaign's picture shows, read without the rest of the picture. */
     @Query("select d.data from ImageData d, StoredImage i where i.id = :imageId and i.sessionId = :sessionId"
             + " and d.id = i.dataId")
-    Optional<byte[]> bytesOf(@Param("imageId") UUID imageId, @Param("sessionId") UUID sessionId);
+    byte @Nullable [] findBytesOf(@Param("imageId") UUID imageId, @Param("sessionId") UUID sessionId);
+
+    /** As {@link #findBytesOf}, empty when the campaign has no such picture. */
+    default Optional<byte[]> bytesOf(UUID imageId, UUID sessionId) {
+        return Optional.ofNullable(findBytesOf(imageId, sessionId));
+    }
 
     /** The bytes a picture shows, by its id alone, for a campaign's export (which has its pictures' ids). */
     @Query("select d.data from ImageData d, StoredImage i where i.id = :imageId and d.id = i.dataId")
-    Optional<byte[]> bytesOfImage(@Param("imageId") UUID imageId);
+    byte @Nullable [] findBytesOfImage(@Param("imageId") UUID imageId);
+
+    /** As {@link #findBytesOfImage}, empty when there is no such picture. */
+    default Optional<byte[]> bytesOfImage(UUID imageId) {
+        return Optional.ofNullable(findBytesOfImage(imageId));
+    }
 
     /** The SHA-256 of the bytes a campaign's picture shows, to tell whether other bytes are the same. */
     @Query("select d.sha256 from ImageData d, StoredImage i where i.id = :imageId and i.sessionId = :sessionId"
             + " and d.id = i.dataId")
-    Optional<byte[]> sha256Of(@Param("imageId") UUID imageId, @Param("sessionId") UUID sessionId);
+    byte @Nullable [] findSha256Of(@Param("imageId") UUID imageId, @Param("sessionId") UUID sessionId);
+
+    /** As {@link #findSha256Of}, empty when the campaign has no such picture. */
+    default Optional<byte[]> sha256Of(UUID imageId, UUID sessionId) {
+        return Optional.ofNullable(findSha256Of(imageId, sessionId));
+    }
 
     /**
      * The first {@code length} bytes of each of these, with how many there are in all: id, size and the bytes in each
@@ -42,7 +64,12 @@ public interface ImageDataRepository extends JpaRepository<ImageData, UUID> {
 
     /** The bytes with this id. */
     @Query("select d.data from ImageData d where d.id = :id")
-    Optional<byte[]> bytesById(@Param("id") UUID id);
+    byte @Nullable [] findBytesById(@Param("id") UUID id);
+
+    /** As {@link #findBytesById}, empty when there are none. */
+    default Optional<byte[]> bytesById(UUID id) {
+        return Optional.ofNullable(findBytesById(id));
+    }
 
     /** How many bytes these are, without reading them. */
     @Query("select d.size from ImageData d where d.id = :id")
