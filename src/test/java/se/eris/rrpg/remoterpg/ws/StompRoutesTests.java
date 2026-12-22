@@ -105,7 +105,7 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.awaitility.Awaitility.await;
+import static se.eris.rrpg.remoterpg.QuickWaits.await;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**

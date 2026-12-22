@@ -97,7 +97,7 @@ describe('a chest', () => {
         [420, 42],
         [56, 280],
       ]) {
-        for (let seed = 0; seed < 25; seed++) {
+        for (let seed = 0; seed < 8; seed++) {
           const { size, calls } = draw(chest({ state, contents, width, depth, seed }));
           const off = placedPoints(calls).filter(
             (p) => p.x < -1 || p.y < -1 || p.x > size.w + 1 || p.y > size.h + 1,

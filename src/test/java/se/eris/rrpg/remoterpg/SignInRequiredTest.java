@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg;
 
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import se.eris.rrpg.remoterpg.web.RequestsUnderWay;
 
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;
@@ -21,6 +22,6 @@ import java.lang.annotation.Target;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"rrpg.auth.require-sign-in=true", "rrpg.auth.telegram.bot-token=123456:test-secret",
                 "rrpg.auth.telegram.api-url=http://127.0.0.1:9"})
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, RequestsUnderWay.class})
 public @interface SignInRequiredTest {
 }
