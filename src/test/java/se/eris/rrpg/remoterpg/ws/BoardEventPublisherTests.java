@@ -14,8 +14,10 @@ import se.eris.rrpg.remoterpg.service.DiscordChanged;
 import se.eris.rrpg.remoterpg.service.DiscordEvents;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.FogService;
+import se.eris.rrpg.remoterpg.service.PlayersFights;
 import se.eris.rrpg.remoterpg.service.RulesUpdate;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.LinkedHashSet;
@@ -49,7 +51,7 @@ class BoardEventPublisherTests {
     private final DiscordEvents discord = mock(DiscordEvents.class);
     private final SimpUserRegistry users = mock(SimpUserRegistry.class);
     private final BoardEventPublisher publisher = new BoardEventPublisher(template, filter, mock(FogService.class),
-            mock(DragSnapshots.class), discord, users);
+            mock(DragSnapshots.class), discord, users, mock(PlayersFights.class));
 
     /** The participant has these connections open (tabs), as Spring's registry of users knows them. */
     private void connected(UUID participantId, String... connectionIds) {
@@ -94,6 +96,20 @@ class BoardEventPublisherTests {
         sentOn("tab-1", alice, "/queue/roll", roll);
         sentOn("tab-2", alice, "/queue/roll", roll);
         verify(template, never()).convertAndSendToUser(eq(bob.toString()), any(), any(), anyMap());
+    }
+
+    @Test
+    void theNpcsHiddenRollsGoToTheGmsAlone_whoeverStartedTheRound() {
+        UUID campaign = UUID.randomUUID();
+        UUID alice = UUID.randomUUID();
+        connected(alice, "tab-1");
+        BoardEvent roll = BoardEvent.rolled(new RollDto(UUID.randomUUID(), alice, "Alice", "d20", List.of(), true,
+                Instant.now(), List.of(new RollDto.PcRoll(UUID.randomUUID(), "Orc", List.of())), false, "Initiative"));
+
+        publisher.publishRoll(campaign, roll);
+
+        verify(template).convertAndSend(BoardEventPublisher.gmTopic(campaign), roll);
+        verifyNoMoreInteractions(template);
     }
 
     @Test

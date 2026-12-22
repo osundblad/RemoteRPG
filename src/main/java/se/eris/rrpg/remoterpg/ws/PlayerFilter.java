@@ -100,8 +100,8 @@ public class PlayerFilter {
             case NOTE_UPDATED -> onRevealedMap(event, (_, mapId) -> event.note().revealed()
                     ? BoardEvent.noteUpdated(mapId, event.note().redacted())
                     : BoardEvent.noteRemoved(mapId, event.note().id()));
-            // A fight without what the players may not know: hidden NPCs and entries, and the NPCs' values when they are
-            // the GM's (see CombatDto.forPlayers).
+            // A fight without what the players may not know: NPCs hidden or out of sight, hidden entries, and the NPCs'
+            // values when they are the GM's (see CombatDto.forPlayers).
             case COMBAT_UPDATED -> onRevealedMap(event, (_, mapId) -> event.combat() == null ? event
                     : BoardEvent.combatUpdated(mapId, event.combat().forPlayers(fog.context(mapId))));
             // The lines of a fight's log that are not the GM's alone

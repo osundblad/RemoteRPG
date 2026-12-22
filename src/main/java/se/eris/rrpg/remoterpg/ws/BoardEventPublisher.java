@@ -13,6 +13,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.CombatDto;
+import se.eris.rrpg.remoterpg.dto.EventType;
+import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.CombatChanged;
@@ -23,8 +26,10 @@ import se.eris.rrpg.remoterpg.service.DiscordEvents;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.FogChanged;
 import se.eris.rrpg.remoterpg.service.FogService;
+import se.eris.rrpg.remoterpg.service.PlayersFights;
 import se.eris.rrpg.remoterpg.service.RulesUpdate;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -42,11 +47,14 @@ public class BoardEventPublisher {
     private final DragSnapshots drags;
     private final DiscordEvents discord;
     private final SimpUserRegistry users;
+    private final PlayersFights fights;
 
     public BoardEventPublisher(SimpMessagingTemplate template, PlayerFilter filter, FogService fog,
-                               DragSnapshots drags, DiscordEvents discord, SimpUserRegistry users) {
+                               DragSnapshots drags, DiscordEvents discord, SimpUserRegistry users,
+                               PlayersFights fights) {
         this.template = template;
         this.users = users;
+        this.fights = fights;
         this.filter = filter;
         this.fog = fog;
         this.drags = drags;
@@ -66,12 +74,26 @@ public class BoardEventPublisher {
         discord.seen(sessionId, event);
         template.convertAndSend(gmTopic(sessionId), event);
         BoardEvent forPlayers = filter.forPlayers(event);
-        if (forPlayers != null) {
+        if (event.type() == EventType.COMBAT_UPDATED && forPlayers != null && forPlayers.combat() != null) {
+            fights.send(event.mapId(), forPlayers.combat(), toPlayers(sessionId, event.mapId()));
+        } else if (forPlayers != null) {
             template.convertAndSend(playersTopic(sessionId), forPlayers);
+        }
+        if (event.type() == EventType.COMBAT_UPDATED && (forPlayers == null || forPlayers.combat() == null)
+                || event.type() == EventType.MAP_REMOVED) {
+            fights.forget(List.of(event.mapId()));
+        }
+        if (event.type() == EventType.TOKEN_UPDATED || event.type() == EventType.TOKEN_MOVED && event.settled()) {
+            fights.sendIfChanged(event.mapId(), toPlayers(sessionId, event.mapId()));
         }
         if (event.privately() != null) {
             event.privately().forEach(to -> toParticipant(to.participantId(), HANDOUT_QUEUE, to.event()));
         }
+    }
+
+    /** Sends the players a fight on the map, as they may know it. */
+    private Consumer<CombatDto> toPlayers(UUID sessionId, UUID mapId) {
+        return fight -> template.convertAndSend(playersTopic(sessionId), BoardEvent.combatUpdated(mapId, fight));
     }
 
     /** The private queue a player gets the handouts they may read on. */
@@ -128,7 +150,8 @@ public class BoardEventPublisher {
 
     /**
      * Sends a roll to everybody, or a hidden one only to the game master and, on their private queue
-     * ({@code /user/queue/roll}), to the player who rolled it.
+     * ({@code /user/queue/roll}), to the player who rolled it, unless it is one of the GM's (see
+     * {@link RollDto#gmsOwn}).
      */
     public void publishRoll(UUID sessionId, BoardEvent event) {
         if (!event.roll().hidden()) {
@@ -136,7 +159,9 @@ public class BoardEventPublisher {
             return;
         }
         toGm(sessionId, event);
-        toParticipant(event.roll().participantId(), "/queue/roll", event);
+        if (!event.roll().gmsOwn()) {
+            toParticipant(event.roll().participantId(), "/queue/roll", event);
+        }
     }
 
     /**
@@ -192,5 +217,6 @@ public class BoardEventPublisher {
         if (changed.players() != null && fog.isRevealed(changed.mapId())) {
             template.convertAndSend(playersTopic(changed.sessionId()), changed.players());
         }
+        fights.sendIfChanged(changed.mapId(), toPlayers(changed.sessionId(), changed.mapId()));
     }
 }

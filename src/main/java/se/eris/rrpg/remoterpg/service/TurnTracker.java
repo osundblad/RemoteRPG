@@ -50,9 +50,13 @@ public class TurnTracker {
     private final TokenCache tokenCache;
     /** The in-game time, which a turn moves on by the campaign's turn length. */
     private final TimeKeeper time;
+    /** What the players see of a map, and so which entries of its fight they may name. */
+    private final FogService fog;
 
     public TurnTracker(BoardAccess access, TokenRepository tokens, GameMapRepository maps,
-                       CampaignStateRepository campaignStates, TokenCache tokenCache, TimeKeeper time) {
+                       CampaignStateRepository campaignStates, TokenCache tokenCache, TimeKeeper time,
+                       FogService fog) {
+        this.fog = fog;
         this.tokenCache = tokenCache;
         this.time = time;
         this.access = access;
@@ -218,7 +222,7 @@ public class TurnTracker {
      * state it is already in replaces its number of turns. Put in a state that keeps it from acting, on a map that
      * tracks turns, it is marked as having acted; taken out of it, it keeps the mark until the next turn. A state set
      * for a number of turns while the map's fight runs may count them down on the turns of one of its entries
-     * ({@code turnOf}) rather than its own.
+     * ({@code turnOf}) rather than its own; a player names one the players know of.
      */
     public BoardEvent setTokenState(ParticipantPrincipal actor, UUID sessionId, UUID mapId, SetTokenStateCommand cmd) {
         GameMap map = access.mapFor(actor, sessionId, mapId);
@@ -251,7 +255,8 @@ public class TurnTracker {
                     throw Errors.badRequest("Only a state set for a number of turns counts them on another's turns");
                 }
                 if (map.getCombat() == null || map.getCombat().getStage() != Combat.Stage.RUNNING
-                        || map.getCombat().entry(cmd.turnOf()).isEmpty()) {
+                        || map.getCombat().entry(cmd.turnOf()).filter(e -> actor.isGm()
+                        || fog.playersKnow(map, e, tokens.findByMapIdOrderByCreatedAt(mapId))).isEmpty()) {
                     throw Errors.badRequest("Its turns count on an entry of the fight going on");
                 }
             }
