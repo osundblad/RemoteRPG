@@ -100,8 +100,9 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
   deployed as soon as the checks pass.
 - One pull request of the owner's at a time is on its way into `main`: while one that is not a draft is open, a new one
   is opened as a draft, and made ready once that one is merged, closed or made a draft again. The fix of a hole already
-  deployed, or another one the owner calls urgent, never waits, but for another such one: as it is pushed, the open one
-  is made a draft and the fix goes in its place. Anyone else's, Dependabot's too, stand outside this: no pull request
+  deployed waits only for the fix of another such hole that nothing holds back, unpushed meanwhile; one the owner calls
+  urgent in the session waits only for these and for another urgent one. As one that does not wait is pushed, the open
+  one is made a draft and it goes in its place. Anyone else's, Dependabot's too, stand outside this: no pull request
   waits for them.
 - Everything reaches `main` through a pull request: the repository's ruleset "main via PRs" blocks pushing to it,
   force pushes and deleting it, for everyone, and requires the CI's checks, the `security-review` status and a branch
