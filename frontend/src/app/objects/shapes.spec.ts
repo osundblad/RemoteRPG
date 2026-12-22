@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { random } from './noise';
 import { recordingContext } from '../../testing/recording-context';
-import { along, chaikin, cloud, inside, offset, perimeter, shore, traceLobed } from './shapes';
+import { along, chaikin, cloud, offset, perimeter, shore, traceLobed } from './shapes';
 
 const square = [
   { x: 0, y: 0 },
@@ -28,12 +28,6 @@ describe('shapes', () => {
     expect(perimeter(offset(circle, 5))).toBeGreaterThan(perimeter(circle));
     expect(perimeter(offset(circle, -5))).toBeLessThan(perimeter(circle));
     expect(Math.hypot(offset(circle, 5)[0].x - 50, offset(circle, 5)[0].y - 50)).toBeCloseTo(25, 0);
-  });
-
-  it('knows what is inside a polygon', () => {
-    expect(inside(square, 5, 5)).toBe(true);
-    expect(inside(square, 15, 5)).toBe(false);
-    expect(inside(square, -1, -1)).toBe(false);
   });
 
   it('spaces points evenly along the outline', () => {

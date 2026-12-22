@@ -13,6 +13,7 @@ import {
   strokeWallRun,
   wallChains,
   wallColor,
+  wallDrawnWidth,
   wallPath,
   wallStrokeEnds,
   wallWidth,
@@ -356,5 +357,30 @@ describe('wallWidth', () => {
     expect(wallWidth(undefined, widths)).toBe(5);
     expect(wallWidth('MEDIUM', widths)).toBe(18);
     expect(wallWidth('THICK', { medium: 18, thick: 44 })).toBe(44);
+  });
+});
+
+describe('wallDrawnWidth', () => {
+  const widths = { medium: 18, thick: 30 };
+
+  it('draws a plain wall, and a hidden secret door, which looks like one, as thick as the wall is', () => {
+    expect(wallDrawnWidth(wall({ id: 'w' }), widths, 16)).toBe(5);
+    expect(wallDrawnWidth(wall({ id: 'w', thickness: 'MEDIUM' }), widths, 16)).toBe(18);
+    expect(
+      wallDrawnWidth(wall({ id: 's', kind: 'SECRET_DOOR', thickness: 'THICK' }), widths, 16),
+    ).toBe(30);
+  });
+
+  it("draws a door, open or not, and a found secret door as thick as the map's doors, a window thinner", () => {
+    expect(wallDrawnWidth(wall({ id: 'd', kind: 'DOOR' }), widths, 16)).toBe(16);
+    expect(wallDrawnWidth(wall({ id: 'd', kind: 'DOOR', doorOpen: true }), widths, 16)).toBe(16);
+    expect(
+      wallDrawnWidth(
+        wall({ id: 's', kind: 'SECRET_DOOR', revealed: true, thickness: 'THICK' }),
+        widths,
+        16,
+      ),
+    ).toBe(16);
+    expect(wallDrawnWidth(wall({ id: 'g', kind: 'WINDOW' }), widths, 16)).toBe(8);
   });
 });

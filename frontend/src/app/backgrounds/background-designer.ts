@@ -11,7 +11,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { Point2 } from '../board/pinch';
+import type { Point } from '../core/point';
 import { isTyping } from '../board/typing';
 import { Icon } from '../ui/icon';
 import { IconName } from '../ui/icons';
@@ -126,9 +126,9 @@ interface Layer {
 type Drag = (
   | { kind: 'point'; id: string; index: number }
   | { kind: 'handle'; id: string; index: number; which: 'in' | 'out' }
-  | { kind: 'feature'; id: string; from: Point2 }
-  | { kind: 'oval'; from: Point2; to: Point2 }
-) & { start: Point2; moved: boolean };
+  | { kind: 'feature'; id: string; from: Point }
+  | { kind: 'oval'; from: Point; to: Point }
+) & { start: Point; moved: boolean };
 
 /** A new feature's id: random, and not one the design has. */
 function newId(kind: FeatureKind, design: BackgroundDesign): string {
@@ -145,7 +145,7 @@ function newSeed(): number {
 }
 
 /** Eight points round an oval between two corners, a little uneven, as a lake or area to start from. */
-export function ovalPoints(from: Point2, to: Point2, seed: number): CurvePoint[] {
+export function ovalPoints(from: Point, to: Point, seed: number): CurvePoint[] {
   const cx = (from.x + to.x) / 2;
   const cy = (from.y + to.y) / 2;
   const rx = Math.abs(to.x - from.x) / 2;
@@ -319,11 +319,11 @@ export class BackgroundDesigner {
   /** The points of a feature being drawn, in squares; null while none is. */
   protected readonly drawing = signal<{ kind: FeatureKind; points: CurvePoint[] } | null>(null);
   /** Where the pointer is on the board, in board pixels; null while it is not over the canvas. */
-  protected readonly hover = signal<Point2 | null>(null);
+  protected readonly hover = signal<Point | null>(null);
   /** The chosen feature's marked point, which Delete, the arrow keys and the width field act on; null for none. */
   readonly marked = model<number | null>(null);
   /** The oval being dragged with the Lake or Area tool, in squares; null while none is. */
-  private readonly oval = signal<{ from: Point2; to: Point2 } | null>(null);
+  private readonly oval = signal<{ from: Point; to: Point } | null>(null);
   private drag: Drag | null = null;
 
   private readonly rendering = inject(BackgroundRendering);
@@ -469,13 +469,13 @@ export class BackgroundDesigner {
   }
 
   /** The board point under a canvas point, in squares. */
-  private squaresAt(at: Point2): Point2 {
+  private squaresAt(at: Point): Point {
     const b = boardPoint(this.frame(), this.view(), at.x, at.y);
     return { x: b.x / SQUARE, y: b.y / SQUARE };
   }
 
   /** Where a point in squares shows on the canvas. */
-  private onCanvas(p: Point2): Point2 {
+  private onCanvas(p: Point): Point {
     return canvasPointOf(this.frame(), this.view(), p.x * SQUARE, p.y * SQUARE);
   }
 
@@ -485,13 +485,13 @@ export class BackgroundDesigner {
   }
 
   /** The chosen feature's point or handle under a canvas point, if any: handles before points, as drawn over them. */
-  private gripAt(at: Point2): Drag | null {
+  private gripAt(at: Point): Drag | null {
     const feature = this.chosen();
     if (!feature) {
       return null;
     }
     const reach = HANDLE * this.ratio;
-    const near = (p: Point2) => {
+    const near = (p: Point) => {
       const c = this.onCanvas(p);
       return Math.abs(c.x - at.x) <= reach && Math.abs(c.y - at.y) <= reach;
     };
@@ -515,7 +515,7 @@ export class BackgroundDesigner {
   }
 
   /** The topmost feature under a board point (board pixels): inside its outline, or on its line within its width. */
-  featureAt(b: Point2): Feature | null {
+  featureAt(b: Point): Feature | null {
     const slack = HANDLE * this.boardPerCss();
     const features = this.design().features;
     for (let f = features.length - 1; f >= 0; f--) {
@@ -569,7 +569,7 @@ export class BackgroundDesigner {
   }
 
   /** A press with Select: a handle or point of the chosen feature, another feature, or nothing (the view moves). */
-  private pressWithSelect(at: Point2, sq: Point2): void {
+  private pressWithSelect(at: Point, sq: Point): void {
     const grip = this.gripAt(at);
     if (grip) {
       this.drag = grip;
@@ -746,7 +746,7 @@ export class BackgroundDesigner {
   private nudge(event: KeyboardEvent): void {
     const feature = this.chosen();
     const index = this.marked();
-    const ways: Record<string, Point2> = {
+    const ways: Record<string, Point> = {
       ArrowLeft: { x: -1, y: 0 },
       ArrowRight: { x: 1, y: 0 },
       ArrowUp: { x: 0, y: -1 },
@@ -795,7 +795,7 @@ export class BackgroundDesigner {
   }
 
   /** The pointer's place on the canvas, in its own pixels. */
-  protected canvasPoint(event: MouseEvent): Point2 {
+  protected canvasPoint(event: MouseEvent): Point {
     const box = this.canvas().nativeElement.getBoundingClientRect();
     const { width, height } = this.pixels();
     return {
@@ -1082,7 +1082,7 @@ export class BackgroundDesigner {
 }
 
 /** How far apart two canvas points are. */
-function distanceOnCanvas(a: Point2, b: Point2): number {
+function distanceOnCanvas(a: Point, b: Point): number {
   return Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2);
 }
 

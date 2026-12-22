@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Floor, MapObject, Note, Stroke, Token, Wall } from '../../core/models';
-import { contentBoundsOf, rotatedHalfExtents } from './content-bounds';
+import { contentBoundsOf } from './content-bounds';
 
 const empty = {
   tokens: [] as Token[],
@@ -59,10 +59,6 @@ describe('content bounds', () => {
   });
 
   it('covers an object as it is turned', () => {
-    expect(rotatedHalfExtents(object(0, 0, 2, 1))).toEqual({ halfWidth: 70, halfHeight: 35 });
-    const turned = rotatedHalfExtents(object(0, 0, 2, 1, 90));
-    expect(turned.halfWidth).toBeCloseTo(35);
-    expect(turned.halfHeight).toBeCloseTo(70);
     const bounds = contentBoundsOf({ ...empty, objects: [object(200, 100, 2, 1, 90)] });
     expect(bounds?.minX).toBeCloseTo(165);
     expect(bounds?.maxY).toBeCloseTo(170);

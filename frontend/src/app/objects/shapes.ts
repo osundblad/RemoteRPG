@@ -1,3 +1,4 @@
+import type { Point } from '../core/point';
 import { between, perlin, Random } from './noise';
 
 /**
@@ -5,10 +6,8 @@ import { between, perlin, Random } from './noise';
  * and a lake shore warped by noise and by a few broad bays and points (its LakeShoreWarper).
  */
 
-export interface Point {
-  x: number;
-  y: number;
-}
+/** A point, in whatever unit the outline is in. */
+export type { Point };
 
 /** The parts of a 2D context that trace a path, so a recording stand-in can be used in tests. */
 export type PathTarget = Pick<
@@ -145,19 +144,6 @@ export function shore(
     return { x: p.x + n[i].x * distance, y: p.y + n[i].y * distance };
   });
   return chaikin(warped, 2);
-}
-
-/** Whether the point is inside the closed polygon (even-odd rule). */
-export function inside(points: readonly Point[], x: number, y: number): boolean {
-  let result = false;
-  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-    const a = points[i];
-    const b = points[j];
-    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) {
-      result = !result;
-    }
-  }
-  return result;
 }
 
 /** The total length of the closed polygon's sides. */

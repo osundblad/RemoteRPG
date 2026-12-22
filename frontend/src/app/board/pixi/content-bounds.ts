@@ -1,18 +1,8 @@
-import { MapObject } from '../../core/models';
 import { Bounds } from '../board-growth';
 import { boundsOf, pointsOf } from '../floor-geometry';
+import { rotatedHalfExtents } from '../object-footprint';
 import type { RenderState } from './board-api';
 import { GRID_SIZE, NOTE_HEIGHT, NOTE_WIDTH, tokenRadius } from './board-context';
-
-/** Half the width and height of the box around an object as it is turned, in board pixels. */
-export function rotatedHalfExtents(object: MapObject): { halfWidth: number; halfHeight: number } {
-  const radians = (object.rotation * Math.PI) / 180;
-  const cos = Math.abs(Math.cos(radians));
-  const sin = Math.abs(Math.sin(radians));
-  const w = (object.width * GRID_SIZE) / 2;
-  const h = (object.height * GRID_SIZE) / 2;
-  return { halfWidth: w * cos + h * sin, halfHeight: w * sin + h * cos };
-}
 
 /**
  * The area covered by everything placed on the board, for Fit to content: tokens, notes, objects, walls, drawings and
@@ -46,7 +36,7 @@ export function contentBoundsOf(
     );
   }
   for (const object of state.objects) {
-    const { halfWidth, halfHeight } = rotatedHalfExtents(object);
+    const { halfWidth, halfHeight } = rotatedHalfExtents(object, GRID_SIZE);
     add(object.x - halfWidth, object.y - halfHeight, object.x + halfWidth, object.y + halfHeight);
   }
   for (const wall of state.walls) {

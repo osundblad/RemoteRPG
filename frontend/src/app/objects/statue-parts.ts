@@ -7,11 +7,10 @@
  * the figure's center at (100, 100), so they fit together as drawn; heads and held things have small boxes of their own.
  */
 
+import type { Point } from './shapes';
+
 /** A point in a part's units. */
-export interface PartPoint {
-  x: number;
-  y: number;
-}
+export type PartPoint = Point;
 
 /** One part: its picture, its size, the point it attaches by and the joints other parts attach to. */
 export interface StatuePart {

@@ -1,3 +1,4 @@
+import { inPolygon } from '../board/floor-geometry';
 import { between, perlin, random, Random, wholeBetween } from './noise';
 import {
   baseSpec,
@@ -11,7 +12,7 @@ import {
   shade,
   text,
 } from './object-generator';
-import { inside, offset, Point, tracePolygon } from './shapes';
+import { offset, Point, tracePolygon } from './shapes';
 import { mottle, softInk, withCastShadow } from './realism';
 import { loadStatueParts } from './statue-part-library';
 import { CONDITION_OPTIONS, CONDITIONS, cracks, drawStatue, FIGURES } from './statues';
@@ -387,7 +388,7 @@ function pointIn(polygon: Point[], w: number, h: number, rand: Random): Point | 
   for (let attempt = 0; attempt < 30; attempt++) {
     const x = rand() * w;
     const y = rand() * h;
-    if (inside(polygon, x, y)) {
+    if (inPolygon(polygon, { x, y })) {
       return { x, y };
     }
   }

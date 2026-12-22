@@ -1,6 +1,7 @@
 import { computed, signal, WritableSignal } from '@angular/core';
-import { fingers, PinchStart, pinchView, Point2 } from '../board/pinch';
-import { wheelView } from '../board/pixi/view-maths';
+import { fingers, PinchStart, pinchView } from '../board/pinch';
+import type { Point } from '../core/point';
+import { type View, wheelView } from '../board/pixi/view-maths';
 import { isTyping } from '../board/typing';
 
 /**
@@ -8,11 +9,7 @@ import { isTyping } from '../board/typing';
  * canvas (canvas pixels). A canvas point is the content point times the zoom, plus that offset; fitted, the content
  * fills the canvas.
  */
-export interface View {
-  scale: number;
-  x: number;
-  y: number;
-}
+export type { View };
 
 /** The whole content, fitted to the canvas. */
 export const FITTED: View = { scale: 1, x: 0, y: 0 };
@@ -100,7 +97,7 @@ export function pannedView(
 export function pinchedView(
   start: PinchStart,
   distance: number,
-  middle: Point2,
+  middle: Point,
   size: CanvasSize,
   limits = DEFAULT_LIMITS,
 ): View {
@@ -108,7 +105,7 @@ export function pinchedView(
 }
 
 /** The content point (canvas pixels of the fitted content) shown at the canvas point. */
-export function contentPoint(view: View, px: number, py: number): Point2 {
+export function contentPoint(view: View, px: number, py: number): Point {
   return { x: (px - view.x) / view.scale, y: (py - view.y) / view.scale };
 }
 
@@ -145,9 +142,9 @@ export class PanZoom {
   );
 
   /** A pan under way: where the pointer was (canvas pixels). */
-  private pan: Point2 | null = null;
+  private pan: Point | null = null;
   /** The fingers on the canvas, by pointer id, where they are (canvas pixels): two of them pinch. */
-  private readonly touches = new Map<number, Point2>();
+  private readonly touches = new Map<number, Point>();
   /** How the pinch under way began; null while fewer than two fingers are on the canvas. */
   private pinch: PinchStart | null = null;
   /** Whether the pointer is over the canvas, so Space means moving it rather than scrolling the page. */
@@ -173,7 +170,7 @@ export class PanZoom {
    * The mouse wheel zooms in or out round the pointer; where it is zoomed as far as it goes, the page scrolls on
    * instead (but a pinch on a trackpad, which comes with Ctrl, never zooms the page).
    */
-  wheel(event: WheelEvent, at: Point2): void {
+  wheel(event: WheelEvent, at: Point): void {
     const next = wheeledView(
       this.view(),
       at.x,
@@ -192,7 +189,7 @@ export class PanZoom {
    * A press: taken (true) when it moves the view: a second finger (the two then pinch), the right or middle button,
    * or the left one while Space is held. Any other is the owner's.
    */
-  down(event: PointerEvent, at: Point2): boolean {
+  down(event: PointerEvent, at: Point): boolean {
     if (event.pointerType === 'touch') {
       this.touches.set(event.pointerId, at);
       if (this.touches.size >= 2) {
@@ -208,13 +205,13 @@ export class PanZoom {
   }
 
   /** Begins a pan from the canvas point, whatever the button: on a canvas without tools of its own, any drag. */
-  grab(at: Point2): void {
+  grab(at: Point): void {
     this.pan = at;
     this.panning.set(true);
   }
 
   /** A move: taken (true) while it pinches or pans. */
-  move(event: PointerEvent, at: Point2): boolean {
+  move(event: PointerEvent, at: Point): boolean {
     if (this.touches.has(event.pointerId)) {
       this.touches.set(event.pointerId, at);
       if (this.pinch) {

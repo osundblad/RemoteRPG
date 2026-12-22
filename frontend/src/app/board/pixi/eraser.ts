@@ -11,10 +11,10 @@ import {
   wallSpans,
   wallSteps,
 } from '../geometry';
-import { Point2 } from '../pinch';
 import type { BoardContext } from './board-context';
 import { mayErase, strokesToErase, wallsToErase } from './hit-tests';
 import { PING_HOLD_SLOP_PX } from './ping-hold';
+import type { BoardPoint } from '../distances';
 import { gridSnap } from '../grid-snap';
 import { WALL_SNAP } from './segment-points';
 import { paintStroke, StrokeLayer } from './stroke-layer';
@@ -44,7 +44,7 @@ interface Sweep {
 /** A press of the wall part eraser: a click until it has clearly moved, then a sweep over parts of walls. */
 interface WallSweep {
   /** Where it was pressed. */
-  start: Point2;
+  start: BoardPoint;
   /** How far it reaches, in board pixels, as it was when it was pressed. */
   radius: number;
   /** Where it went last, once it is a sweep; null while it is still a click. */
@@ -130,7 +130,7 @@ export class Eraser {
    * The eraser was pressed at {@code p}, with Alt held or not: with a part eraser a sweep begins (of walls: once the
    * pointer has clearly moved), with the others whatever is there goes.
    */
-  press(p: Point2, alt = false): void {
+  press(p: BoardPoint, alt = false): void {
     this.finish();
     this.altHeld = alt;
     this.pressed = this.active();
@@ -196,7 +196,7 @@ export class Eraser {
   }
 
   /** Erases what the eraser in effect takes at {@code p} (board pixels), with Alt held or not. */
-  eraseAt(p: Point2, alt = false): void {
+  eraseAt(p: BoardPoint, alt = false): void {
     if (this.sweep) {
       this.extend(this.sweep, p, this.sweep.radius / 4);
       this.draw();
@@ -256,7 +256,7 @@ export class Eraser {
   }
 
   /** The sweep goes on to {@code p}, if that is more than {@code step} (board pixels) from its last point. */
-  private extend(sweep: Sweep, p: Point2, step: number): void {
+  private extend(sweep: Sweep, p: BoardPoint, step: number): void {
     const { path, radius } = sweep;
     const last = path.slice(-2);
     const next = rounded(p);
@@ -295,7 +295,7 @@ export class Eraser {
   }
 
   /** Marks the parts of drawings the eraser would take at {@code p}. */
-  private highlightParts(p: Point2): void {
+  private highlightParts(p: BoardPoint): void {
     const highlight = this.drawingHighlight();
     const { color, alpha } = parseColor(highlight);
     const wider = 6 / this.board.view.scale;
@@ -329,7 +329,7 @@ export class Eraser {
    * goes over more of the walls if it is more than {@code step} (board pixels) from its last point. With Alt, it takes
    * the half squares of a wall the pointer passes.
    */
-  private extendWalls(sweep: WallSweep, p: Point2, step: number, alt: boolean): void {
+  private extendWalls(sweep: WallSweep, p: BoardPoint, step: number, alt: boolean): void {
     const { start, radius } = sweep;
     sweep.alt = alt;
     if (!sweep.last) {
@@ -390,7 +390,7 @@ export class Eraser {
    * Marks what a wall eraser would take at {@code p}. The part eraser marks what it went over, or before that the
    * stretch a click would take, and on it what a drag from there begins with.
    */
-  private highlightWalls(eraser: EraserTool, p: Point2): void {
+  private highlightWalls(eraser: EraserTool, p: BoardPoint): void {
     if (eraser === 'wall-eraser') {
       this.markWhole(this.wallsToErase(p, false).map((w) => w.segment));
     } else if (this.wallSweep?.last) {
@@ -445,7 +445,7 @@ export class Eraser {
   }
 
   /** The parts of walls that a drag from {@code p} begins with. */
-  private partsAt(p: Point2): Segment[] {
+  private partsAt(p: BoardPoint): Segment[] {
     const path = [p.x, p.y, p.x, p.y];
     return this.plainWalls().flatMap((wall) =>
       spansAlong(
@@ -458,7 +458,7 @@ export class Eraser {
     );
   }
 
-  private wallsToErase(p: Point2, piece: boolean): { wall: Wall; segment: Segment }[] {
+  private wallsToErase(p: BoardPoint, piece: boolean): { wall: Wall; segment: Segment }[] {
     const walls = this.board.state()?.walls ?? [];
     const { mediumWallThickness: medium, thickWallThickness: thick } = this.board.viewer;
     // A plain wall is taken anywhere on it, however thick it is drawn.
@@ -467,7 +467,7 @@ export class Eraser {
     return wallsToErase(walls, p, this.eraseRadius(), piece, this.erasingWalls, halfWidth);
   }
 
-  private strokesToErase(p: Point2): Stroke[] {
+  private strokesToErase(p: BoardPoint): Stroke[] {
     const strokes = this.board.state()?.strokes ?? [];
     return strokesToErase(strokes, p, this.eraseRadius(), this.board.viewer.isGm, (id) =>
       this.strokes.erasable(id),
@@ -500,6 +500,6 @@ function spansAlong(
 }
 
 /** The point as it is sent: x and y, to two decimals. */
-function rounded(p: Point2): [number, number] {
+function rounded(p: BoardPoint): [number, number] {
   return [Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100];
 }

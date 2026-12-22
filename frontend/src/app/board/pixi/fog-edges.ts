@@ -1,21 +1,11 @@
 import type { Fog, Wall } from '../../core/models';
+import { blocksView } from '../../core/walls';
+import type { Segment } from '../geometry';
 
 /** At most this many board pixels per pixel of the fog's picture near walls: under half a wall's width. */
 const PIXEL = 2;
 /** The longest side of the fog's picture, in pixels. */
 const MAX_SIDE = 2048;
-
-interface Line {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-}
-
-/** Whether a wall blocks the view, as the server has it: open doors and windows do not. */
-export function blocksView(wall: Wall): boolean {
-  return wall.kind === 'WALL' || wall.kind === 'SECRET_DOOR' || !wall.doorOpen;
-}
 
 /**
  * The fog as a picture of several pixels per cell, each fog cell's shade ({@code alphas}, one per cell) blended into its
@@ -97,7 +87,7 @@ function seenBlend(
   fog: Fog,
   fx: number,
   fy: number,
-  lines: readonly Line[],
+  lines: readonly Segment[],
   alphaAt: (col: number, row: number) => number,
 ): number {
   const { cellSize, originX, originY } = fog;
@@ -146,7 +136,7 @@ function seenBlend(
  * Whether the line from (x, y) to a center (cx, cy) crosses the wall or touches it: a center on the wall, as under a wall on
  * a half square, is behind it from both sides.
  */
-function crosses(x: number, y: number, cx: number, cy: number, l: Line): boolean {
+function crosses(x: number, y: number, cx: number, cy: number, l: Segment): boolean {
   const ex = l.x2 - l.x1;
   const ey = l.y2 - l.y1;
   const side = (px: number, py: number) => ex * (py - l.y1) - ey * (px - l.x1);
@@ -166,9 +156,9 @@ function crosses(x: number, y: number, cx: number, cy: number, l: Line): boolean
 function wallsNearCells(
   fog: Fog,
   walls: readonly Wall[],
-): (col: number, row: number) => readonly Line[] {
+): (col: number, row: number) => readonly Segment[] {
   const { cols, rows, cellSize, originX, originY } = fog;
-  const buckets = new Map<number, Line[]>();
+  const buckets = new Map<number, Segment[]>();
   for (const wall of walls) {
     const length = Math.hypot(wall.x2 - wall.x1, wall.y2 - wall.y1);
     const steps = Math.max(1, Math.ceil((2 * length) / cellSize));

@@ -1,5 +1,5 @@
 import { FederatedPointerEvent, Graphics } from 'pixi.js';
-import { Point2 } from '../pinch';
+import type { Point } from '../../core/point';
 import { addsToSelection } from '../selection-keys';
 import { BoardContext } from './board-context';
 import { gridSnap } from '../grid-snap';
@@ -12,7 +12,7 @@ import { gridSnap } from '../grid-snap';
  */
 export abstract class SelectionDrag<T extends { id: string }> {
   /** Where the drag began (board pixels), the item pressed and Shift, and how far the items are moved so far. */
-  private drag: { start: Point2; id: string; add: boolean; dx: number; dy: number } | null = null;
+  private drag: { start: Point; id: string; add: boolean; dx: number; dy: number } | null = null;
 
   constructor(
     protected readonly board: BoardContext,

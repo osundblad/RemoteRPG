@@ -15,13 +15,13 @@ import {
   tidied,
   withCorner,
 } from './floor-geometry';
-import { Point2 } from './pinch';
+import type { Point } from '../core/point';
 
-const pts = (...flat: number[]): Point2[] => pointsOf(flat);
+const pts = (...flat: number[]): Point[] => pointsOf(flat);
 
 /** The corners clicked one after the other: the outline left, or the floor it closed to. */
 function drawn(...flat: number[]) {
-  let corners: Point2[] = [];
+  let corners: Point[] = [];
   for (const p of pts(...flat)) {
     const next = withCorner(corners, p);
     if (next.closed) {
@@ -98,7 +98,7 @@ describe('an outline drawn corner by corner', () => {
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     let closings = 0;
     for (let run = 0; run < 300; run++) {
-      let corners: Point2[] = [];
+      let corners: Point[] = [];
       for (let i = 0; i < 12; i++) {
         const snap = run % 2 ? 35 : 1;
         const p = {
@@ -138,6 +138,17 @@ describe('polygons', () => {
       }));
     expect(isFloor(round(200))).toBe(true);
     expect(isFloor(round(201))).toBe(false);
+  });
+
+  it('tell what is inside them by the even-odd rule, as the object outlines and templates do', () => {
+    const square = pts(0, 0, 10, 0, 10, 10, 0, 10);
+    expect(inPolygon(square, { x: 5, y: 5 })).toBe(true);
+    expect(inPolygon(square, { x: 15, y: 5 })).toBe(false);
+    expect(inPolygon(square, { x: -1, y: -1 })).toBe(false);
+    // A star drawn in one stroke: its middle is crossed twice, so it is outside by the even-odd rule.
+    const star = pts(50, 0, 79, 90, 2, 35, 98, 35, 21, 90);
+    expect(inPolygon(star, { x: 50, y: 10 })).toBe(true);
+    expect(inPolygon(star, { x: 50, y: 50 })).toBe(false);
   });
 
   it('know their area, box, inside and whether their sides cross', () => {

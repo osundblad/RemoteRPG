@@ -1,4 +1,5 @@
 import type { GridShape } from './models';
+import type { Point } from './point';
 
 /**
  * The hexes of a hex map, as the server's Hexes has them: 70 board pixels across their flat sides (as wide as a
@@ -24,11 +25,8 @@ export interface Hex {
   readonly r: number;
 }
 
-/** A point on the board, in board pixels. */
-export interface HexPoint {
-  readonly x: number;
-  readonly y: number;
-}
+/** A point on the board, in board pixels, that is not to be changed. */
+export type HexPoint = Readonly<Point>;
 
 /** Whether a map's grid is made of hexes. */
 export function isHexes(shape: GridShape | null | undefined): shape is 'HEX_FLAT' | 'HEX_POINTY' {

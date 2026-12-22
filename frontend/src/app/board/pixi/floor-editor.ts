@@ -9,7 +9,7 @@ import {
   pointsOf,
   tidied,
 } from '../floor-geometry';
-import { Point2 } from '../pinch';
+import type { Point } from '../../core/point';
 import { BoardContext, SELECTION_COLOR } from './board-context';
 import { FloorLayer } from './floor-layer';
 import { gridSnap } from '../grid-snap';
@@ -29,11 +29,11 @@ type Grip = { kind: 'corner'; index: number } | { kind: 'move' };
 
 interface Drag {
   grip: Grip;
-  start: Point2[];
-  from: Point2;
+  start: Point[];
+  from: Point;
   /** Where the press was on the screen; null once it has moved enough to be a drag. */
-  press: { x: number; y: number } | null;
-  points: Point2[];
+  press: Point | null;
+  points: Point[];
 }
 
 /**
@@ -126,7 +126,7 @@ export class FloorEditor {
     return true;
   }
 
-  private start(grip: Grip, points: Point2[], from: Point2, e: FederatedPointerEvent): void {
+  private start(grip: Grip, points: Point[], from: Point, e: FederatedPointerEvent): void {
     this.drag = {
       grip,
       start: points,
@@ -139,7 +139,7 @@ export class FloorEditor {
   }
 
   /** What to show at the pointer, as a cursor; null over nothing to take hold of. */
-  cursorAt(at: Point2): string | null {
+  cursorAt(at: Point): string | null {
     if (this.gripAt(at)) {
       return 'grab';
     }
@@ -147,14 +147,14 @@ export class FloorEditor {
   }
 
   /** The handle at a point: a corner, or the middle of a side, as the corner it would become. */
-  private gripAt(at: Point2): { index: number; points: Point2[] } | null {
+  private gripAt(at: Point): { index: number; points: Point[] } | null {
     const floor = this.floor;
     if (!floor) {
       return null;
     }
     const reach = REACH / this.board.view.scale;
     const points = pointsOf(floor.points);
-    const near = (p: Point2) => Math.hypot(p.x - at.x, p.y - at.y);
+    const near = (p: Point) => Math.hypot(p.x - at.x, p.y - at.y);
     const corner = points
       .map((p, index) => ({ index, distance: near(p) }))
       .sort((a, b) => a.distance - b.distance)[0];

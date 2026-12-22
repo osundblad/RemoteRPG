@@ -1,8 +1,9 @@
 import { Container, Sprite, Texture } from 'pixi.js';
 import type { Fog, Wall } from '../../core/models';
+import { blocksView } from '../../core/walls';
 import { decodeSights, FogMask } from '../fog-mask';
 import type { RenderState } from './board-api';
-import { blocksView, fogPicture } from './fog-edges';
+import { fogPicture } from './fog-edges';
 import { FOG_COLOR, fogAlphas, fogPixels, litPixels } from './fog-pixels';
 import { clipToCircle, tracePolygon } from './sight-paths';
 

@@ -1,6 +1,7 @@
 import rough from 'roughjs';
 import type { Op } from 'roughjs/bin/core';
 import type { Floor, Wall, WallCap } from '../../core/models';
+import { isOpening } from '../../core/walls';
 import { HATCH_WIDTH, hatching } from './hatching';
 import { LineCap, LineEnds, PencilLine, polylines } from './pencil';
 import type { Rect } from '../rect';
@@ -12,7 +13,6 @@ import {
   doorColor,
   doorRectangle,
   hiddenSecretColor,
-  isOpening,
   isUndrawn,
   openingEnds,
   SECRET_COLOR,

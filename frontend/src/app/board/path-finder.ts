@@ -4,6 +4,7 @@ import type { Diagonals } from '../core/models/distances';
 import type { GridShape } from '../core/models/session';
 import { type BoardPoint, pathSquares } from './distances';
 import type { Segment } from './geometry';
+import type { Rect } from './rect';
 import { firstWallHit } from './wall-stop';
 
 /**
@@ -13,14 +14,6 @@ import { firstWallHit } from './wall-stop';
  * ({@link firstWallHit}) lets a token go straight along it, so the server, which checks the way against every wall,
  * agrees with each step unless a wall the player does not know of is in it.
  */
-
-/** A rectangle of the board, in board pixels. */
-export interface BoardBounds {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
 
 /** What the way is found on. */
 export interface WayOptions {
@@ -33,7 +26,7 @@ export interface WayOptions {
   /** The token's size in squares across, for counting its way as the distance shown does. */
   size: number;
   /** The board: the way stays on it. */
-  bounds: BoardBounds;
+  bounds: Rect;
   /**
    * Where the token lands put down at a point: the map's placement, kept on the board. Each spot of the way is one it
    * gives, as the server puts each waypoint where the placement says.
@@ -100,16 +93,6 @@ export function firstWallOnWay(
     }
   }
   return first;
-}
-
-/**
- * Whether a wall is one a player means to stop at rather than go round: a closed door, or a secret door found and
- * closed. A token dragged at it stops there, so it can be opened.
- */
-export function isClosedDoor(wall: Wall): boolean {
-  return (
-    (wall.kind === 'DOOR' || (wall.kind === 'SECRET_DOOR' && !!wall.revealed)) && !wall.doorOpen
-  );
 }
 
 /**
@@ -372,7 +355,7 @@ const grids = new WeakMap<readonly Segment[], WallGrid>();
  * its cells and board are the same, otherwise a new one. The walls are taken as they are, so an array changed in place
  * after a grid was made of it is not seen; the board's state gives a new array whenever its walls change.
  */
-export function wallGridOf(walls: readonly Segment[], cell: number, bounds: BoardBounds): WallGrid {
+export function wallGridOf(walls: readonly Segment[], cell: number, bounds: Rect): WallGrid {
   const made = grids.get(walls);
   if (made?.fits(cell, bounds)) {
     return made;
@@ -410,7 +393,7 @@ export class WallGrid {
   constructor(
     private readonly walls: readonly Segment[],
     private readonly cell: number,
-    private readonly bounds: BoardBounds,
+    private readonly bounds: Rect,
   ) {
     this.minX = bounds.x - cell;
     this.minY = bounds.y - cell;
@@ -441,7 +424,7 @@ export class WallGrid {
   }
 
   /** Whether this grid has cells of {@code cell} board pixels over {@code bounds}. */
-  fits(cell: number, bounds: BoardBounds): boolean {
+  fits(cell: number, bounds: Rect): boolean {
     const b = this.bounds;
     return (
       cell === this.cell &&

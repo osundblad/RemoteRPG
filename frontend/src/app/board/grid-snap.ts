@@ -1,12 +1,7 @@
 import { HEX_RADIUS, hexAt, hexCenter, hexShift, hexSnapPoint, isHexes } from '../core/hexes';
 import type { GridShape } from '../core/models';
+import type { Point } from '../core/point';
 import { GRID_SIZE } from './pixi/board-context';
-
-/** A point on the board, in board pixels. */
-interface Point {
-  x: number;
-  y: number;
-}
 
 /**
  * How walls, floors' corners and drawn lines keep to a map's grid: on squares their half squares; on hexes the hexes'

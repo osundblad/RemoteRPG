@@ -31,6 +31,7 @@ import {
   levelsOf,
   nearestLevels,
 } from './elevation';
+import { inPolygon } from './floor-geometry';
 import { distanceToSegment, Segment } from './geometry';
 
 /** The shapes in the order the Play section offers them: the line of fire first, used every round. */
@@ -474,7 +475,7 @@ export function tokensTouched<T extends Pick<Token, 'id' | 'x' | 'y' | 'size'>>(
   return tokens.filter(
     (token) =>
       token.id !== originTokenId &&
-      (contains(shape, token) || distanceToEdge(shape, token) < radius * sizeOf(token)),
+      (inPolygon(shape, token) || distanceToEdge(shape, token) < radius * sizeOf(token)),
   );
 }
 
@@ -535,19 +536,6 @@ function arc(
     const angle = from + ((to - from) * i) / steps;
     return { x: center.x + radius * Math.cos(angle), y: center.y + radius * Math.sin(angle) };
   });
-}
-
-/** Whether a point is inside a shape given by the points round its edge. */
-function contains(shape: readonly BoardPoint[], p: BoardPoint): boolean {
-  let inside = false;
-  for (let i = 0, j = shape.length - 1; i < shape.length; j = i++) {
-    const a = shape[i];
-    const b = shape[j];
-    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) {
-      inside = !inside;
-    }
-  }
-  return inside;
 }
 
 /** How far a point is from the nearest edge of a shape given by the points round it. */
@@ -989,7 +977,7 @@ function hexArea(
       center.x <= right &&
       center.y >= top &&
       center.y <= bottom &&
-      hexCovered(grid, center, (x, y) => contains(outline, { x, y }))
+      hexCovered(grid, center, (x, y) => inPolygon(outline, { x, y }))
     ) {
       take(hex);
     }

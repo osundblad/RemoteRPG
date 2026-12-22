@@ -1,10 +1,10 @@
-import { MapInfo, MapObject, PlacementArea, Token, TokenType } from '../core/models';
+import { MapInfo, PlacementArea, Token, TokenType } from '../core/models';
 import { clamp } from '../core/clamp';
 import { Hex, hexCenter, hexCorners, hexesIn, hexFootprint, hexSpot } from '../core/hexes';
 import { footprintSquares, sizeOf } from '../core/token-size';
 import { SQUARE_PX } from './board-growth';
 import { Spot } from './free-spots';
-import { overlaps, Rect } from './rect';
+import { Board, boardRect, containsPoint, overlaps, Rect } from './rect';
 
 /** What a placement area is for: new PCs, new NPCs or new objects. */
 export type PlacementKind = 'pc' | 'npc' | 'object';
@@ -21,9 +21,6 @@ export const PLACEMENT_NAMES: Record<PlacementKind, string> = {
 
 /** The three placement areas of a map, as they apply now. */
 export type PlacementAreas = Record<PlacementKind, PlacementArea>;
-
-/** The part of a map that is board: from its origin, its width and height. */
-type Board = Pick<MapInfo, 'originX' | 'originY' | 'worldWidth' | 'worldHeight'>;
 
 /** How many squares high the default areas are. */
 const DEFAULT_ROWS = 2;
@@ -110,16 +107,6 @@ export function tokenRect(token: Pick<Token, 'x' | 'y' | 'size'>): Rect {
 export function tokenFootprint(size: number | null | undefined): Footprint {
   const across = footprintSquares(size ?? 1);
   return { width: across, height: across };
-}
-
-/** The box an object covers, turned as it is, around its center. */
-export function objectRect(o: Pick<MapObject, 'x' | 'y' | 'width' | 'height' | 'rotation'>): Rect {
-  const turn = (o.rotation * Math.PI) / 180;
-  const cos = Math.abs(Math.cos(turn));
-  const sin = Math.abs(Math.sin(turn));
-  const width = (o.width * cos + o.height * sin) * SQUARE_PX;
-  const height = (o.width * sin + o.height * cos) * SQUARE_PX;
-  return { x: o.x - width / 2, y: o.y - height / 2, width, height };
 }
 
 /** A thing to put down, in squares across and down (fractions allowed). */
@@ -214,16 +201,9 @@ export function areaHexSpots(
       const [ka, kb] = [order(a), order(b)];
       return ka[0] - kb[0] || ka[1] - kb[1] || ka[2] - kb[2];
     });
+  const extent = boardRect(board);
   const onBoardAll = (hexes: readonly Hex[]) =>
-    hexes.every((hex) => {
-      const c = hexCenter(shape, hex);
-      return (
-        c.x >= board.originX &&
-        c.x <= board.originX + board.worldWidth &&
-        c.y >= board.originY &&
-        c.y <= board.originY + board.worldHeight
-      );
-    });
+    hexes.every((hex) => containsPoint(extent, hexCenter(shape, hex)));
   const centers = sorted(middles);
   const meetings = sorted(corners);
   return sizes.map((size) => {

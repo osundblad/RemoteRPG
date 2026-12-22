@@ -9,7 +9,6 @@ import {
   initials,
   insideObject,
   mergeSpans,
-  objectBounds,
   parseColor,
   nextRotationStep,
   segmentSpan,
@@ -537,44 +536,6 @@ describe('geometry', () => {
       expect(insideObject(tree, 0, -105, square)).toBe(true);
       expect(insideObject(tree, 75, 75, square)).toBe(false);
       expect(insideObject(tree, 106, 0, square)).toBe(false);
-    });
-  });
-
-  describe('objectBounds', () => {
-    const square = 70;
-    const house = { x: 700, y: 350, width: 4, height: 2, rotation: 0, round: false };
-
-    it('is the rectangle when not turned, and swaps its sides at a quarter turn', () => {
-      expect(objectBounds(house, square)).toEqual({ left: 560, top: 280, right: 840, bottom: 420 });
-      const sideways = objectBounds({ ...house, rotation: 90 }, square);
-      expect(sideways.left).toBeCloseTo(630);
-      expect(sideways.top).toBeCloseTo(210);
-      expect(sideways.right).toBeCloseTo(770);
-      expect(sideways.bottom).toBeCloseTo(490);
-    });
-
-    it('holds every corner of a house turned any way', () => {
-      const turned = { ...house, rotation: 30 };
-      const bounds = objectBounds(turned, square);
-      const half = Math.hypot(140, 70);
-      expect(bounds.right - 700).toBeLessThanOrEqual(half);
-      expect(bounds.right - 700).toBeCloseTo(
-        140 * Math.cos(Math.PI / 6) + 70 * Math.sin(Math.PI / 6),
-      );
-      expect(bounds.bottom - 350).toBeCloseTo(
-        140 * Math.sin(Math.PI / 6) + 70 * Math.cos(Math.PI / 6),
-      );
-    });
-
-    it('is the square around the disc of a round object', () => {
-      expect(
-        objectBounds({ x: 0, y: 0, width: 3, height: 1, rotation: 45, round: true }, square),
-      ).toEqual({
-        left: -105,
-        top: -105,
-        right: 105,
-        bottom: 105,
-      });
     });
   });
 });

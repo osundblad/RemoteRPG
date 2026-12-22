@@ -1,3 +1,4 @@
+import { inPolygon } from '../board/floor-geometry';
 import { random } from './noise';
 import {
   baseSpec,
@@ -13,15 +14,14 @@ import {
   text,
 } from './object-generator';
 import { ROCK_TYPES } from './rock-types';
+import type { Point } from './shapes';
 import {
   along,
   Hand,
-  inside,
   isSpiral,
   pathLength,
   planWalls,
   upDownSplit,
-  Pt,
   StairPlan,
   stairPlan,
   StairShape,
@@ -766,11 +766,7 @@ export interface ArrowRoom {
  * more than a third of its length), the shaft a third of that. Given room (a tag above or below it), it keeps to that,
  * as long as that leaves it a shaft at least as long as the shaft is wide; else it runs its usual length.
  */
-export function arrowOutline(
-  across: number,
-  length: number,
-  room?: ArrowRoom,
-): { x: number; y: number }[] {
+export function arrowOutline(across: number, length: number, room?: ArrowRoom): Point[] {
   const head = Math.min(across * 0.5, length * 0.35);
   const headLength = head * 0.9;
   const shaft = head * 0.34;
@@ -794,7 +790,7 @@ export function arrowOutline(
 
 function drawArrow(
   ctx: CanvasRenderingContext2D,
-  outline: { x: number; y: number }[],
+  outline: Point[],
   going: Going,
   across: number,
   length: number,
@@ -932,11 +928,11 @@ export function clearOfTag(
  * {@code headLength} long at its end, pointing the way the line runs there.
  */
 export function pathArrowOutline(
-  line: Pt[],
+  line: Point[],
   head: number,
   headLength: number,
   shaft: number,
-): Pt[] {
+): Point[] {
   const total = pathLength(line);
   const baseAt = Math.max(0, total - headLength);
   const body = subPath(line, 0, baseAt).filter(
@@ -973,7 +969,7 @@ export function pathArrowOutline(
 }
 
 /** Traces the outline as a path, closed. */
-function trace(ctx: CanvasRenderingContext2D, outline: Pt[]): void {
+function trace(ctx: CanvasRenderingContext2D, outline: Point[]): void {
   ctx.beginPath();
   outline.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
   ctx.closePath();
@@ -999,10 +995,10 @@ function drawPlan(ctx: CanvasRenderingContext2D, settings: Settings, seed: numbe
   // Kept half a line inside the picture, so the lines round its edge are as thick as the others.
   const sx = (width - line) / plan.width;
   const sy = (height - line) / plan.height;
-  const px = (p: Pt): Pt => ({ x: line / 2 + p.x * sx, y: line / 2 + p.y * sy });
+  const px = (p: Point): Point => ({ x: line / 2 + p.x * sx, y: line / 2 + p.y * sy });
   const treads = plan.treads.map((t) => ({
     outline: t.outline.map(px),
-    front: t.front ? ([px(t.front[0]), px(t.front[1])] as [Pt, Pt]) : null,
+    front: t.front ? ([px(t.front[0]), px(t.front[1])] as [Point, Point]) : null,
   }));
   const lows = treadLows(treads.length, way);
 
@@ -1015,7 +1011,7 @@ function drawPlan(ctx: CanvasRenderingContext2D, settings: Settings, seed: numbe
           x <= boxes[i].right &&
           y >= boxes[i].top &&
           y <= boxes[i].bottom &&
-          inside(t.outline, x, y),
+          inPolygon(t.outline, { x, y }),
       );
     const image = ctx.createImageData(width, height);
     image.data.set(
@@ -1086,7 +1082,7 @@ function drawPlan(ctx: CanvasRenderingContext2D, settings: Settings, seed: numbe
         n = { x: -n.x, y: -n.y };
       }
       // Within the higher step and the picture: where the edge meets the flight's side, it would stick out.
-      const within = (p: Pt): Pt => ({
+      const within = (p: Point): Point => ({
         x: Math.max(0, Math.min(width, p.x)),
         y: Math.max(0, Math.min(height, p.y)),
       });
@@ -1181,7 +1177,7 @@ function drawPlan(ctx: CanvasRenderingContext2D, settings: Settings, seed: numbe
 }
 
 /** The box round the points. */
-function bounds(points: Pt[]): { left: number; top: number; right: number; bottom: number } {
+function bounds(points: Point[]): { left: number; top: number; right: number; bottom: number } {
   return {
     left: Math.min(...points.map((p) => p.x)),
     top: Math.min(...points.map((p) => p.y)),
@@ -1191,7 +1187,7 @@ function bounds(points: Pt[]): { left: number; top: number; right: number; botto
 }
 
 /** The middle of the points. */
-function centroid(points: Pt[]): Pt {
+function centroid(points: Point[]): Point {
   return {
     x: points.reduce((s, p) => s + p.x, 0) / points.length,
     y: points.reduce((s, p) => s + p.y, 0) / points.length,
@@ -1203,7 +1199,7 @@ function grainAlong(
   ctx: CanvasRenderingContext2D,
   rand: () => number,
   box: { left: number; top: number; right: number; bottom: number },
-  edge: [Pt, Pt],
+  edge: [Point, Point],
   color: string,
 ): void {
   const [a, b] = edge;

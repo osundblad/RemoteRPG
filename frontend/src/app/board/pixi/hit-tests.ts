@@ -1,9 +1,10 @@
 import { Stroke, Wall } from '../../core/models';
 import { distanceToPolyline, distanceToSegment, Segment, wallPieceAt } from '../geometry';
-import { Point2 } from '../pinch';
+import type { Point } from '../../core/point';
+import type { BoardBox } from '../rect';
 
 /** The first door, secret door or window within {@code slack} (board pixels) of {@code p}, if any. */
-export function doorAt(walls: readonly Wall[], p: Point2, slack: number): Wall | undefined {
+export function doorAt(walls: readonly Wall[], p: Point, slack: number): Wall | undefined {
   return walls.find(
     (w) => w.kind !== 'WALL' && distanceToSegment(p.x, p.y, w.x1, w.y1, w.x2, w.y2) <= slack,
   );
@@ -15,7 +16,7 @@ export function doorAt(walls: readonly Wall[], p: Point2, slack: number): Wall |
  */
 export function wallAt(
   walls: readonly Wall[],
-  p: Point2,
+  p: Point,
   slack: number,
   halfWidth: (wall: Wall) => number,
 ): Wall | undefined {
@@ -30,23 +31,15 @@ export function wallAt(
   return nearest?.wall;
 }
 
-/** A rectangle on the board, its sides in board pixels. */
-export interface BoardRect {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
-
 /** The walls, doors and windows of which any part lies in {@code rect}, for a box drawn with the wall select tool. */
-export function wallsTouching(walls: readonly Wall[], rect: BoardRect): Wall[] {
+export function wallsTouching(walls: readonly Wall[], rect: BoardBox): Wall[] {
   return walls.filter((wall) => segmentTouches(wall, rect));
 }
 
 /** Whether any part of the segment lies in the rectangle (Liang–Barsky: what is left of it, clipped to each side). */
 function segmentTouches(
   { x1, y1, x2, y2 }: Segment,
-  { left, top, right, bottom }: BoardRect,
+  { left, top, right, bottom }: BoardBox,
 ): boolean {
   const dx = x2 - x1;
   const dy = y2 - y1;
@@ -85,7 +78,7 @@ function segmentTouches(
  */
 export function wallsToErase(
   walls: readonly Wall[],
-  p: Point2,
+  p: Point,
   slack: number,
   piece: boolean,
   skip: ReadonlySet<string>,
@@ -117,7 +110,7 @@ export function wallsToErase(
  */
 export function strokeAt(
   strokes: readonly Stroke[],
-  p: Point2,
+  p: Point,
   slack: number,
   isGm: boolean,
 ): Stroke | undefined {
@@ -137,7 +130,7 @@ export function strokeAt(
 /** The drawings the viewer may change with any part in {@code rect}, for a box drawn with the line select tool. */
 export function strokesTouching(
   strokes: readonly Stroke[],
-  rect: BoardRect,
+  rect: BoardBox,
   isGm: boolean,
 ): Stroke[] {
   return strokes.filter((stroke) => {
@@ -168,7 +161,7 @@ export function mayErase(stroke: Stroke, isGm: boolean): boolean {
  */
 export function strokesToErase(
   strokes: readonly Stroke[],
-  p: Point2,
+  p: Point,
   radius: number,
   isGm: boolean,
   erasable: (id: string) => boolean,

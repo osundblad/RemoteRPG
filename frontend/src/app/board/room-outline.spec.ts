@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MapObject } from '../core/models';
 import { crossesItself, inPolygon, signedArea } from './floor-geometry';
 import { circleSegments } from './geometry';
-import { Point2 } from './pinch';
+import type { Point } from '../core/point';
 import { roomOutline } from './room-outline';
 
 interface Line {
@@ -20,8 +20,8 @@ const box = (x1: number, y1: number, x2: number, y2: number): Line[] => [
 ];
 
 /** The outline's corners in an order that does not depend on where it starts or which way it runs. */
-const corners = (outline: Point2[] | null) => outline && outline.map((p) => `${p.x},${p.y}`).sort();
-const area = (outline: Point2[] | null) => outline && Math.abs(signedArea(outline));
+const corners = (outline: Point[] | null) => outline && outline.map((p) => `${p.x},${p.y}`).sort();
+const area = (outline: Point[] | null) => outline && Math.abs(signedArea(outline));
 
 describe('roomOutline', () => {
   it('is the walls of a room, from anywhere in it', () => {

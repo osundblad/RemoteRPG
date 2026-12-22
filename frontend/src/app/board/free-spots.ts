@@ -1,8 +1,7 @@
+import type { Point } from '../core/point';
+
 /** A point on the board, in board pixels. */
-export interface Spot {
-  x: number;
-  y: number;
-}
+export type Spot = Point;
 
 /** How far out from the center the search goes, in steps, before it gives up and stacks what is left. */
 const MAX_RINGS = 30;

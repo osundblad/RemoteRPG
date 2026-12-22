@@ -3,7 +3,7 @@ import { Floor, GridShape, Stroke, Wall } from '../../core/models';
 import { gridSnap } from '../grid-snap';
 import { circleSegments, ellipseSegments, Segment } from '../geometry';
 import { pointsOf } from '../floor-geometry';
-import { Point2 } from '../pinch';
+import type { Point } from '../../core/point';
 import { BoardContext, GRID_SIZE } from './board-context';
 import { snapsToGridByDefault } from './tools';
 
@@ -16,12 +16,12 @@ const CIRCLE_SEGMENT_LENGTH = GRID_SIZE / 2;
  * {@code p} on the nearest half-square corner (on a hex map, the nearest corner or side middle of a hex), or with
  * {@code free} on the nearest whole board pixel.
  */
-export function snapToWallGrid(p: Point2, free: boolean, shape: GridShape = 'SQUARES'): Point2 {
+export function snapToWallGrid(p: Point, free: boolean, shape: GridShape = 'SQUARES'): Point {
   return free ? { x: Math.round(p.x), y: Math.round(p.y) } : gridSnap(shape).point(p.x, p.y);
 }
 
 /** {@code p} moved onto the nearest horizontal, vertical or 45° line through {@code from}, on whole board pixels. */
-export function lockAngle(from: Point2, p: Point2): Point2 {
+export function lockAngle(from: Point, p: Point): Point {
   const step = Math.PI / 4;
   const angle = Math.round(Math.atan2(p.y - from.y, p.x - from.x) / step) * step;
   const length = (p.x - from.x) * Math.cos(angle) + (p.y - from.y) * Math.sin(angle);
@@ -49,8 +49,8 @@ export function placedPoint(
   board: BoardContext,
   e: FederatedPointerEvent,
   target: SnapTarget,
-  anchor: Point2 | null,
-): { point: Point2; snap: Point2 | null } {
+  anchor: Point | null,
+): { point: Point; snap: Point | null } {
   const { view, viewer } = board;
   const p = view.toBoard(e.global);
   const state = board.state();
@@ -82,7 +82,7 @@ export function placedPoint(
 }
 
 /** Rings the point the next one will snap to, on top of whatever the preview shows; {@code unit} is a screen pixel. */
-export function drawSnapRing(preview: Graphics, snap: Point2 | null, unit: number): void {
+export function drawSnapRing(preview: Graphics, snap: Point | null, unit: number): void {
   if (snap) {
     preview.circle(snap.x, snap.y, 8 * unit).stroke({ width: 2 * unit, color: SNAP_RING_COLOR });
   }
@@ -95,10 +95,10 @@ export function drawSnapRing(preview: Graphics, snap: Point2 | null, unit: numbe
 export function nearestLineEnd(
   target: SnapTarget,
   board: { walls: readonly Wall[]; strokes: readonly Stroke[]; floors?: readonly Floor[] },
-  p: Point2,
+  p: Point,
   radius: number,
-  anchor: Point2 | null,
-): Point2 | null {
+  anchor: Point | null,
+): Point | null {
   const ends: [number, number][] =
     target !== 'line'
       ? [
@@ -119,7 +119,7 @@ export function nearestLineEnd(
             [s.points[n - 2], s.points[n - 1]],
           ];
         });
-  let best: Point2 | null = null;
+  let best: Point | null = null;
   let bestDistance = radius;
   for (const [x, y] of ends) {
     if (anchor && Math.hypot(x - anchor.x, y - anchor.y) < 0.5) {
@@ -135,7 +135,7 @@ export function nearestLineEnd(
 }
 
 /** The ring of wall segments a circle wall from {@code center} through {@code edge} is built from. */
-export function circleOf(center: Point2, edge: Point2): Segment[] {
+export function circleOf(center: Point, edge: Point): Segment[] {
   const radius = Math.hypot(edge.x - center.x, edge.y - center.y);
   return circleSegments(center.x, center.y, radius, CIRCLE_SEGMENT_LENGTH);
 }
@@ -144,7 +144,7 @@ export function circleOf(center: Point2, edge: Point2): Segment[] {
  * The ring of wall segments of an ellipse wall (the circle wall with Shift) around {@code center}, fitting the box from
  * it to {@code corner}: its radii are how far the corner is across and down. Empty when it is flat.
  */
-export function ellipseOf(center: Point2, corner: Point2): Segment[] {
+export function ellipseOf(center: Point, corner: Point): Segment[] {
   return ellipseSegments(
     center.x,
     center.y,

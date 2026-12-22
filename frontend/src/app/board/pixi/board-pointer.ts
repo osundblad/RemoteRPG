@@ -1,5 +1,6 @@
 import { Application, Container, FederatedPointerEvent, Point } from 'pixi.js';
 import type { Wall } from '../../core/models';
+import { isFoundSecretDoor } from '../../core/walls';
 import { AreaGrip } from '../area-drag';
 import { PlacementKind } from '../placement-areas';
 import { BoardCallbacks } from './board-api';
@@ -24,7 +25,7 @@ import { circleOf, ellipseOf, WALL_SNAP } from './segment-points';
 import { SegmentTool } from './segment-tool';
 import { StrokeDrag } from './stroke-drag';
 import { WallDrag } from './wall-drag';
-import { newWallPieces, wallWidth, windowThickness } from './wall-shapes';
+import { newWallPieces, wallDrawnWidth } from './wall-shapes';
 import { StrokeLayer } from './stroke-layer';
 import { TokenLayer } from './token-layer';
 import {
@@ -504,12 +505,7 @@ export class BoardPointer {
       thick: this.viewer.thickWallThickness,
     };
     const doorThickness = state?.doorThickness ?? 0;
-    const halfWidth = (wall: Wall) =>
-      (wall.kind === 'WALL' || (wall.kind === 'SECRET_DOOR' && !wall.revealed)
-        ? wallWidth(wall.thickness, widths)
-        : wall.kind === 'WINDOW'
-          ? windowThickness(doorThickness)
-          : doorThickness) / 2;
+    const halfWidth = (wall: Wall) => wallDrawnWidth(wall, widths, doorThickness) / 2;
     return wallAt(state?.walls ?? [], this.view.toBoard(global), 6 / this.view.scale, halfWidth);
   }
 
@@ -1085,9 +1081,4 @@ export class BoardPointer {
 /** Whether the pointer has clearly moved from where it was pressed, so the press is a pan rather than a click. */
 function movedFrom(start: Point, pointer: Point): boolean {
   return Math.hypot(pointer.x - start.x, pointer.y - start.y) > PING_HOLD_SLOP_PX;
-}
-
-/** Whether the wall is a secret door the GM has revealed, which Ctrl/Cmd+click hides again. */
-function isFoundSecretDoor(wall: Wall): boolean {
-  return wall.kind === 'SECRET_DOOR' && !!wall.revealed;
 }

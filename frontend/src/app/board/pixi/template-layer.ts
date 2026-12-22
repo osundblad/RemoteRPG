@@ -1,6 +1,7 @@
 import { Container, Graphics, Point } from 'pixi.js';
 import type { SquareScale, TemplateShape, Token, Wall } from '../../core/models';
 import { sizeOf } from '../../core/token-size';
+import { blocksView } from '../../core/walls';
 import { BoardPoint, distanceLabel } from '../distances';
 import { riseText } from '../elevation';
 import { parseColor } from '../geometry';
@@ -21,7 +22,6 @@ import {
 } from '../template-area';
 import { hexCorners, isHexes } from '../../core/hexes';
 import { GRID_SIZE, TOKEN_RADIUS, tokenRadius } from './board-context';
-import { blocksView } from './fog-edges';
 import { LIVE_MEASURE_MS } from './measure-layer';
 import { eyeOf, Plate, PlatePart } from './plate';
 import { Viewport } from './viewport';
