@@ -115,8 +115,9 @@ Open <http://localhost:4200>.
 The development backend listens on this machine only (`127.0.0.1`, the `loopback` profile that
 `TestRemoteRpgApplication` adds; Angular's server proxies to it on localhost), and so does its database container
 (published on `127.0.0.1` alone, `DevContainersConfiguration`): other devices on the network reach neither it nor
-the development data. A database container made before that rule is not used again, and the backend refuses to start
-while it runs, naming it: stop every development backend, then `docker rm -f` the container it names (the one
+the development data. The container is named `rrpg-dev-postgres`, and Docker makes no second one of that name. A
+database container made otherwise (before these rules, by another branch) is not used again, and the backend refuses
+to start while it runs, naming it: stop every development backend, then `docker rm -f` the container it names (the one
 `docker ps -a --filter volume=rrpg-dev-db` lists, never one picked by its image, which stage and the tests use too),
 and the next start makes a new one on the same volume, with the data kept. To try the app from another device on
 purpose (a phone, a second computer), open both to the network yourself: start the backend with

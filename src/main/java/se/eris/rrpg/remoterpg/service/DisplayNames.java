@@ -10,7 +10,6 @@ import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.EnumSet;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -35,7 +34,6 @@ public final class DisplayNames {
     /** Found as a word only, as they are inside ordinary names: Staffan, Grootbeard, Ecosystem. */
     private static final Set<String> WORDS = Set.of("staff", "root", "system");
     private static final Pattern MARKS = Pattern.compile("\\p{M}+");
-    private static final Pattern NOT_LETTERS = Pattern.compile("[^a-z]+");
     /**
      * The look-alike table on the classpath: made from Unicode's confusables data, each line a code point in hex and
      * the plain letter or digit it reads as (see the file's header for how it was made and its license).
@@ -122,23 +120,68 @@ public final class DisplayNames {
     }
 
     /**
-     * Whether the name looks like an admin's (see the class description), judged by its {@link #key}. Each word is
-     * looked for in two readings, and found in either: with every look-alike read as the letter it looks like (so
-     * "R00t" is root), and with every sign, digit and bar-like letter read as a space between words (so "Root!" and
-     * "Staff|Olle", where the sign would otherwise be read as an i, are root and staff, and "Adm-in" with an em dash
-     * is admin).
+     * Whether the name looks like an admin's (see the class description), judged by its {@link #key}. A look-alike
+     * may stand for the letter it looks like or, when it is a sign, a digit or a letter drawn as a bar, for a space
+     * between words, whichever finds a word: "R00t" and "Root!" are root, and so is "Olle" and "R00t" joined by an em
+     * dash, whose zeros are letters while the dash keeps the words apart.
      */
     public static boolean looksLikeAdmin(String name) {
-        String key = key(name);
-        for (String reading : List.of(plain(key), apart(key))) {
-            String letters = NOT_LETTERS.matcher(reading).replaceAll("");
-            if (ANYWHERE.stream().anyMatch(letters::contains)) {
+        // Marks off before the key changes case, which would turn the Greek iota subscript (a small mark under or
+        // after a letter) into a full iota, read as an i
+        int[] chars = unaccented(key(unaccented(name))).codePoints().toArray();
+        int[] asLetter = new int[chars.length];
+        boolean[] canBreak = new boolean[chars.length];
+        for (int i = 0; i < chars.length; i++) {
+            int letter = lookalike(chars[i]);
+            asLetter[i] = letter >= 'a' && letter <= 'z' ? letter : -1;
+            boolean bar = (letter == 'i' || letter == 'l') && !Character.isLowerCase(chars[i])
+                    && !Character.isUpperCase(chars[i]);
+            canBreak[i] = asLetter[i] < 0 || !Character.isLetter(chars[i]) || bar;
+        }
+        return ANYWHERE.stream().anyMatch(word -> anywhere(word, asLetter, canBreak))
+                || WORDS.stream().anyMatch(word -> asAWord(word, asLetter, canBreak));
+    }
+
+    /**
+     * Whether the word's letters follow each other in the name, with nothing between them but characters that can
+     * stand for a space: "a d m i n" and "Adm-in" with an em dash are admin, "SuperAdmin" holds it.
+     */
+    private static boolean anywhere(String word, int[] asLetter, boolean[] canBreak) {
+        // the lengths of the word's beginning that the name so far can end in
+        boolean[] matched = new boolean[word.length() + 1];
+        for (int i = 0; i < asLetter.length; i++) {
+            boolean[] next = new boolean[word.length() + 1];
+            matched[0] = true;
+            for (int k = 0; k < word.length(); k++) {
+                if (matched[k] && asLetter[i] == word.charAt(k)) {
+                    next[k + 1] = true;
+                }
+                if (matched[k] && canBreak[i]) {
+                    next[k] = true;
+                }
+            }
+            if (next[word.length()]) {
                 return true;
             }
-            for (String word : NOT_LETTERS.split(reading)) {
-                if (WORDS.contains(word)) {
-                    return true;
-                }
+            matched = next;
+        }
+        return false;
+    }
+
+    /**
+     * Whether the word stands in the name as a word of its own: its letters in a row, with the name's start or end, or
+     * a character that can stand for a space, on either side (so "Staffan" is not staff).
+     */
+    private static boolean asAWord(String word, int[] asLetter, boolean[] canBreak) {
+        for (int start = 0; start + word.length() <= asLetter.length; start++) {
+            int end = start + word.length();
+            boolean apart = (start == 0 || canBreak[start - 1]) && (end == asLetter.length || canBreak[end]);
+            int k = 0;
+            while (apart && k < word.length() && asLetter[start + k] == word.charAt(k)) {
+                k++;
+            }
+            if (apart && k == word.length()) {
+                return true;
             }
         }
         return false;
@@ -322,22 +365,6 @@ public final class DisplayNames {
         StringBuilder plain = new StringBuilder();
         unaccented(name).codePoints().forEach(c -> plain.appendCodePoint(lookalike(c)));
         return plain.toString();
-    }
-
-    /**
-     * Like {@link #plain}, but with a space for every character that is not a letter (a sign, a digit, a space) and
-     * every letter of a script without case that reads as an i or an l, which is drawn as a bar (the dental click,
-     * the Hebrew vav, the runic isaz, the Arabic alef): those keep the words on either side apart. A letter with case
-     * that reads as an i, such as the Cyrillic one, stays a letter, as the Latin i does.
-     */
-    static @NonNull String apart(@Nullable String name) {
-        StringBuilder apart = new StringBuilder();
-        unaccented(name).codePoints().forEach(c -> {
-            int letter = lookalike(c);
-            boolean bar = (letter == 'i' || letter == 'l') && !Character.isLowerCase(c) && !Character.isUpperCase(c);
-            apart.appendCodePoint(!Character.isLetter(c) || bar ? ' ' : letter);
-        });
-        return apart.toString();
     }
 
     /** The name decomposed, with its accents and other marks taken off, in lower case. */

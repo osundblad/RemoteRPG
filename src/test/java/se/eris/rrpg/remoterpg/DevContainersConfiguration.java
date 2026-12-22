@@ -69,9 +69,18 @@ class DevContainersConfiguration {
     /**
      * How this configuration makes the container: its image and where its port is published, after a number to raise
      * with any other change to how it is made (its volume, its modifier, its labels). Testcontainers would not use a
-     * container made otherwise again, so the start is refused while one runs (see {@link #refuseOtherContainers}).
+     * container made otherwise again, so the start is refused while one runs (see {@link #refuseOtherContainers}); a
+     * change that misses the number still meets {@link #CONTAINER_NAME}. 2: the container got that name.
      */
-    static final String SETTINGS = "1 " + IMAGE.asCanonicalNameString() + " on 127.0.0.1";
+    static final String SETTINGS = "2 " + IMAGE.asCanonicalNameString() + " on 127.0.0.1";
+
+    /**
+     * The container's one name: Docker makes no second container of a name while the first exists, so a backend that
+     * would make the container otherwise than the kept one (another branch, an upgrade of Testcontainers that writes
+     * the create command differently, two backends starting at once) fails to start instead of opening the same data
+     * beside it. Remove the container it names (the data stays in the volume) and start again.
+     */
+    static final String CONTAINER_NAME = "rrpg-dev-postgres";
 
     /** A container running on the data volume: its id, its label {@link #SETTINGS_LABEL} and its port's addresses. */
     record Running(String id, @Nullable String settings, List<String> addresses) {
@@ -85,6 +94,7 @@ class DevContainersConfiguration {
                 .withReuse(true)
                 .withLabel(SETTINGS_LABEL, SETTINGS)
                 .withCreateContainerCmdModifier(cmd -> {
+                    cmd.withName(CONTAINER_NAME);
                     cmd.getHostConfig().withBinds(new Bind(VOLUME, new Volume("/var/lib/postgresql")));
                     onThisMachineOnly(cmd);
                 })

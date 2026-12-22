@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg;
 
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.model.Bind;
+import com.github.dockerjava.api.model.Container;
 import com.github.dockerjava.api.model.ExposedPort;
 import com.github.dockerjava.api.model.Ports;
 import com.github.dockerjava.api.model.Volume;
@@ -110,5 +111,26 @@ class DevDatabaseAddressTests {
             docker.removeVolumeCmd(volume).exec();
         }
         assertThat(DevContainersConfiguration.runningOnVolume(docker, volume)).isEmpty();
+    }
+
+    /**
+     * A container made otherwise under the one name is refused by Docker while the first one exists, so a backend that
+     * would make a second Postgres on the data fails to start instead: here with a name and volume of the test's own.
+     */
+    @Test
+    void aSecondContainerUnderTheOneNameIsRefused() {
+        String name = "rrpg-name-test-" + UUID.randomUUID();
+        DockerClient docker = DockerClientFactory.instance().client();
+        try (PostgreSQLContainer first = new PostgreSQLContainer(TestcontainersConfiguration.POSTGRES)
+                .withCreateContainerCmdModifier(cmd -> cmd.withName(name));
+             PostgreSQLContainer second = new PostgreSQLContainer(TestcontainersConfiguration.POSTGRES)
+                     .withEnv("MADE", "otherwise")
+                     .withCreateContainerCmdModifier(cmd -> cmd.withName(name))) {
+            first.start();
+
+            assertThatThrownBy(second::start).isInstanceOf(RuntimeException.class);
+            assertThat(docker.listContainersCmd().withShowAll(true).withNameFilter(List.of(name)).exec())
+                    .extracting(Container::getId).containsExactly(first.getContainerId());
+        }
     }
 }

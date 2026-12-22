@@ -207,6 +207,30 @@ class DisplayNamesTests {
         assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
     }
 
+    /**
+     * Each look-alike stands for a letter or a space, whichever finds the word, also when one name needs both: zeros
+     * read as o while an em dash, a bar, a multiplication sign, a vav or an ASCII sign keeps the words apart.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"Olle\u2014R00t", "St4ff\u2014Olle", "\u2502R00T\u2502", "R00T\u00D7", "R00t\u05D5",
+            "Adm\u20141n",
+            "M0d\u2014erator", "R00t!", "R00t1", "5taff|Olle", "Sy5tem$", "St4ff\u2014Support"})
+    void aLookalikeStandsForALetterOrASpaceWhicheverFindsTheWord(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+    }
+
+    /**
+     * The Greek iota subscript shows as a small mark under or after a letter, so it is taken off as the other marks
+     * are, though changing the case makes it a full iota.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"\u1FB3dmin", "St\u1FB3ff", "Root\u0345", "Adm\u0345in", "Moder\u1FB3tor", "\u1FB3DMIN",
+            "STAFF\u0345", "\u1FBCDMIN", "Sy\u0345stem"})
+    void takesTheIotaSubscriptOffAsAMark(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+        refused(() -> DisplayNames.checked(name, false), HttpStatus.BAD_REQUEST, "only for admins");
+    }
+
     /** Digits and signs of other scripts that look like Latin letters are read as those inside a word. */
     @ParameterizedTest
     @ValueSource(strings = {"R\u3007\u3007T", "R\u0966\u0966T", "R\u09E6\u09E6T", "M\u0966DERAT\u0966R",
