@@ -1,7 +1,7 @@
 import { hexSpot, isHexes } from '../core/hexes';
 import type { GridShape, TokenSnap } from '../core/models';
 import { footprintSquares } from '../core/token-size';
-import type { Bounds } from './board-growth';
+import type { BoardBox } from './rect';
 
 /** Distance from point (px, py) to the segment (ax, ay)-(bx, by). */
 export function distanceToSegment(
@@ -414,7 +414,7 @@ export function cutPolyline(
   if (!bands.length) {
     return null;
   }
-  if (line.minX === line.maxX && line.minY === line.maxY) {
+  if (line.left === line.right && line.top === line.bottom) {
     const dot = { x1: points[0], y1: points[1], x2: points[0], y2: points[1] };
     return bands.some((band) => insideBand(dot, band, reach))
       ? { kept: [], removed: [[points[0], points[1]]] }
@@ -642,23 +642,23 @@ function lengthOf(points: readonly number[]): number {
 }
 
 /** The box around the points of a flat list from index {@code from} up to {@code to}. */
-function boxOf(points: readonly number[], from: number, to: number): Bounds {
-  const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+function boxOf(points: readonly number[], from: number, to: number): BoardBox {
+  const box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
   for (let i = from; i + 1 < to; i += 2) {
-    box.minX = Math.min(box.minX, points[i]);
-    box.maxX = Math.max(box.maxX, points[i]);
-    box.minY = Math.min(box.minY, points[i + 1]);
-    box.maxY = Math.max(box.maxY, points[i + 1]);
+    box.left = Math.min(box.left, points[i]);
+    box.right = Math.max(box.right, points[i]);
+    box.top = Math.min(box.top, points[i + 1]);
+    box.bottom = Math.max(box.bottom, points[i + 1]);
   }
   return box;
 }
 
-function boxesNear(a: Bounds, b: Bounds, reach: number): boolean {
+function boxesNear(a: BoardBox, b: BoardBox, reach: number): boolean {
   return (
-    b.minX <= a.maxX + reach &&
-    b.maxX >= a.minX - reach &&
-    b.minY <= a.maxY + reach &&
-    b.maxY >= a.minY - reach
+    b.left <= a.right + reach &&
+    b.right >= a.left - reach &&
+    b.top <= a.bottom + reach &&
+    b.bottom >= a.top - reach
   );
 }
 

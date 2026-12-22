@@ -4,8 +4,8 @@ import { mapObject, note, stroke, token, wall } from '../../../testing/pixi-boar
 import { leftOff, LeftOff, leftOffWords } from './off-board';
 
 describe('leftOff', () => {
-  const from = { minX: 0, minY: 0, maxX: 1400, maxY: 1400 };
-  const to = { minX: 0, minY: 0, maxX: 700, maxY: 700 };
+  const from = { left: 0, top: 0, right: 1400, bottom: 1400 };
+  const to = { left: 0, top: 0, right: 700, bottom: 700 };
   const empty = {
     tokens: [],
     notes: [],

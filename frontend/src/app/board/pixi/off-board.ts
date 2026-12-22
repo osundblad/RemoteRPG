@@ -1,4 +1,4 @@
-import { Bounds } from '../board-growth';
+import type { BoardBox } from '../rect';
 import { FogMask } from '../fog-mask';
 import { listed } from '../../core/words';
 import type { RenderState } from './board-api';
@@ -23,8 +23,8 @@ export interface LeftOff {
  */
 export function leftOff(
   state: Pick<RenderState, 'tokens' | 'notes' | 'objects' | 'walls' | 'strokes' | 'floors' | 'fog'>,
-  from: Bounds,
-  to: Bounds,
+  from: BoardBox,
+  to: BoardBox,
 ): LeftOff {
   const gone = (x: number, y: number): boolean => on(from, x, y) && !on(to, x, y);
   const someGone = (points: readonly number[]): boolean => {
@@ -50,12 +50,12 @@ export function leftOff(
 }
 
 /** Whether a point is on the board, its edges counting. */
-function on(board: Bounds, x: number, y: number): boolean {
-  return x >= board.minX && x <= board.maxX && y >= board.minY && y <= board.maxY;
+function on(board: BoardBox, x: number, y: number): boolean {
+  return x >= board.left && x <= board.right && y >= board.top && y <= board.bottom;
 }
 
 /** Whether some explored cell lies with its middle past the edges of the board {@code to}. */
-function exploredGone(fog: FogMask, to: Bounds): boolean {
+function exploredGone(fog: FogMask, to: BoardBox): boolean {
   const { originX, originY, cellSize, cols, rows } = fog.fog;
   for (let row = 0; row < rows; row++) {
     const y = originY + (row + 0.5) * cellSize;

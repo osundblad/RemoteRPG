@@ -9,11 +9,11 @@ describe('picture fit', () => {
     offsetX = 0,
     offsetY = 0,
   ): PictureOnBoard => ({ width, height, scale, offsetX, offsetY });
-  const board = (minX: number, minY: number, maxX: number, maxY: number) => ({
-    minX,
-    minY,
-    maxX,
-    maxY,
+  const board = (left: number, top: number, right: number, bottom: number) => ({
+    left,
+    top,
+    right,
+    bottom,
   });
 
   describe('fittedBoard', () => {
@@ -27,8 +27,8 @@ describe('picture fit', () => {
     });
 
     it('takes an edge at most two pixels past a square as on it', () => {
-      expect(fittedBoard(picture(702, 700)).maxX).toBe(700);
-      expect(fittedBoard(picture(703, 700)).maxX).toBe(770);
+      expect(fittedBoard(picture(702, 700)).right).toBe(700);
+      expect(fittedBoard(picture(703, 700)).right).toBe(770);
       expect(fittedBoard(picture(700, 700, 1, -2, 2))).toEqual(board(0, 0, 700, 700));
     });
 

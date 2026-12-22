@@ -19,7 +19,8 @@ import { BoardActions } from '../../pages/board/board-actions';
 import { numberOf } from '../../ui/dom-events';
 import { Icon } from '../../ui/icon';
 import { RetryingPicture } from '../../ui/retrying-picture';
-import { Bounds, SQUARE_PX } from '../board-growth';
+import { SQUARE_PX } from '../board-growth';
+import type { BoardBox } from '../rect';
 import { ColorPicker } from '../color-picker';
 import { ConfirmDialog } from '../confirm-dialog';
 import { ImageSelector } from '../image-selector';
@@ -578,14 +579,14 @@ export class MapBackgroundPanel {
   });
 
   /** The board as it is now, in board pixels. */
-  private readonly board = computed<Bounds | null>(() => {
+  private readonly board = computed<BoardBox | null>(() => {
     const m = this.map();
     return m
       ? {
-          minX: m.originX,
-          minY: m.originY,
-          maxX: m.originX + m.worldWidth,
-          maxY: m.originY + m.worldHeight,
+          left: m.originX,
+          top: m.originY,
+          right: m.originX + m.worldWidth,
+          bottom: m.originY + m.worldHeight,
         }
       : null;
   });
@@ -606,11 +607,11 @@ export class MapBackgroundPanel {
       return { words: 'The board fits the picture.', possible: false };
     }
     const fitted = fittedBoard(picture);
-    const columns = Math.round((fitted.maxX - fitted.minX) / SQUARE_PX);
-    const rows = Math.round((fitted.maxY - fitted.minY) / SQUARE_PX);
+    const columns = Math.round((fitted.right - fitted.left) / SQUARE_PX);
+    const rows = Math.round((fitted.bottom - fitted.top) / SQUARE_PX);
     const larger =
-      fitted.maxX - fitted.minX > board.maxX - board.minX ||
-      fitted.maxY - fitted.minY > board.maxY - board.minY;
+      fitted.right - fitted.left > board.right - board.left ||
+      fitted.bottom - fitted.top > board.bottom - board.top;
     if ((columns > MAX_SQUARES || rows > MAX_SQUARES) && larger) {
       return {
         words:
@@ -632,10 +633,10 @@ export class MapBackgroundPanel {
   });
 
   /** A board's size as Map › Size counts it: "16 by 12 squares", or on a hex map "16 hexes across by 12 down". */
-  private sizeWords(board: Bounds): string {
+  private sizeWords(board: BoardBox): string {
     const shape = this.actions.gridShape();
-    const width = board.maxX - board.minX;
-    const height = board.maxY - board.minY;
+    const width = board.right - board.left;
+    const height = board.bottom - board.top;
     return isHexes(shape)
       ? `${hexCount(shape, width, 'across')} hexes across by ${hexCount(shape, height, 'down')} down`
       : `${Math.round(width / SQUARE_PX)} by ${Math.round(height / SQUARE_PX)} squares`;

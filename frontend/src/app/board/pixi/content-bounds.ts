@@ -1,4 +1,4 @@
-import { Bounds } from '../board-growth';
+import type { BoardBox } from '../rect';
 import { boundsOf, pointsOf } from '../floor-geometry';
 import { rotatedHalfExtents } from '../object-footprint';
 import type { RenderState } from './board-api';
@@ -11,17 +11,17 @@ import { GRID_SIZE, NOTE_HEIGHT, NOTE_WIDTH, tokenRadius } from './board-context
  */
 export function contentBoundsOf(
   state: Pick<RenderState, 'tokens' | 'notes' | 'objects' | 'walls' | 'strokes' | 'floors'>,
-): Bounds | null {
-  let bounds: Bounds | null = null;
-  const add = (minX: number, minY: number, maxX: number, maxY: number): void => {
+): BoardBox | null {
+  let bounds: BoardBox | null = null;
+  const add = (left: number, top: number, right: number, bottom: number): void => {
     bounds = bounds
       ? {
-          minX: Math.min(bounds.minX, minX),
-          minY: Math.min(bounds.minY, minY),
-          maxX: Math.max(bounds.maxX, maxX),
-          maxY: Math.max(bounds.maxY, maxY),
+          left: Math.min(bounds.left, left),
+          top: Math.min(bounds.top, top),
+          right: Math.max(bounds.right, right),
+          bottom: Math.max(bounds.bottom, bottom),
         }
-      : { minX, minY, maxX, maxY };
+      : { left, top, right, bottom };
   };
   for (const token of state.tokens) {
     const radius = tokenRadius(token.size);
