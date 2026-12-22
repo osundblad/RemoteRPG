@@ -98,9 +98,17 @@ lets them.
   It takes the hint whole, for that pull request, and nothing beside it; a gh that words it otherwise fails the
   check until this section is brought up to date. It judges only the error output: the command's exit status still
   counts, and one other than 0 counts against the change whatever the file holds.
-- When: the pull request's code is done and its checks pass. Anything changed after the review, the fixes included,
-  is reviewed again by fresh sub-agents: the changed part only, unless the reviewed commit's status was withdrawn or
-  an advisory blocks the pull request (both below), when the whole change is.
+- When: the pull request's code is done and its checks pass. When it is the only open pull request that is not a draft
+  (`gh pr list --state open --limit 100 --json number,isDraft --jq '[.[] | select(.isDraft | not) | .number]'` gives
+  `[N]`), the review starts right after each push to it instead (opening it, making a draft ready and Update branch
+  count as pushes too), without waiting for the checks: no other pull request is about to move `main`, which would call
+  for another review. The merge waits for both all the same, on the same commit, as the ruleset requires; when a check
+  fails, its fix is a new commit, reviewed as such. While a pull request that is not a draft is open, a new one is
+  opened as a draft (`gh pr create --draft`), so that one at a time is on its way into `main`; once the open one is
+  merged, a draft gets `main` (Update branch) and is made ready (`gh pr ready N`), and its review starts. Anything
+  changed after the review, the fixes included, is reviewed again by fresh sub-agents: the changed part only, unless
+  the reviewed commit's status was withdrawn or an advisory blocks the pull request (both below), when the whole change
+  is.
 - Which commit: one, its sha read once before the review starts (`gh pr view N --json headRefOid`) and fetched
   without being checked out (`git fetch origin`, then `git fetch origin pull/N/head`, after which
   `git rev-parse FETCH_HEAD`, read right after that fetch since every later `git fetch` writes FETCH_HEAD anew,
