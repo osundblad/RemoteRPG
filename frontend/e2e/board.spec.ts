@@ -1587,8 +1587,15 @@ test('a window over the board keeps the pointer from the tokens beneath it', asy
   await page.mouse.click(at.x, at.y);
   await page.keyboard.up('ControlOrMeta');
   const figure = page.getByRole('dialog', { name: 'Hit points of Goblin' });
-  // Once the sheet is in: the figure grows with it and centers on the token again, so its title bar moves.
+  // Once the sheet is in, the figure grows with it, and a moment later centers on the token again: only then does its
+  // title bar stay where it is, to be dragged by.
   await expect(figure).toContainText('No max hit points');
+  await expect
+    .poll(async () => {
+      const box = (await figure.boundingBox())!;
+      return Math.abs(box.y + box.height / 2 - at.y);
+    })
+    .toBeLessThan(3);
   const title = (await figure.locator('header').boundingBox())!;
   await drag(page, { x: title.x + 30, y: title.y + title.height / 2 }, { x: at.x, y: at.y - 40 });
   const covered = () =>
