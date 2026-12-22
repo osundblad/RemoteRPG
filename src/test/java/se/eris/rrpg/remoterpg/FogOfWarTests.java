@@ -221,12 +221,12 @@ class FogOfWarTests {
         assertThat(filter.forPlayers(hiddenMove)).isNull();
 
         BoardEvent hiddenDrop = tokenCommands.moveToken(gm, sessionId, mapId, Dtos.moveToken(farNpc, 1700, 1200, true));
-        // Stays out of sight, but players that knew about the token are told to forget it.
-        assertThat(filter.forPlayers(hiddenDrop).type()).isEqualTo(EventType.TOKEN_REMOVED);
+        // It was out of sight and stays there: they hear nothing of it.
+        assertThat(filter.forPlayers(hiddenDrop)).isNull();
 
         BoardEvent intoView = tokenCommands.moveToken(gm, sessionId, mapId, Dtos.moveToken(farNpc, 300, 300, true));
         // Passed through, but without the character id.
-        assertThat(filter.forPlayers(intoView)).isEqualTo(BoardEvent.tokenMoved(mapId, intoView.token().redacted(true), true));
+        assertThat(filter.forPlayers(intoView)).isEqualTo(BoardEvent.tokenMoved(mapId, intoView.token().redacted(true, _ -> false), true));
     }
 
     @Test

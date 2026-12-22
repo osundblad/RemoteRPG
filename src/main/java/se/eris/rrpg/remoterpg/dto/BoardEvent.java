@@ -44,7 +44,7 @@ import java.util.UUID;
  * got, which never says who played it. {@code lightsOut} are the lights tokens carried that burnt out as the in-game
  * time moved on, on any of the campaign's maps. {@code waypoints} are those of a player's drag of a token under way.
  */
-@Builder
+@Builder(toBuilder = true)
 public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenId, boolean settled, StrokeDto stroke,
                          UUID strokeId, List<StrokeDto> strokes, ParticipantDto participant, SessionSettings settings, WallDto wall,
                          UUID wallId, FogUpdate fogUpdate, List<GlowDto> glows, MapDto map, GmView gmView,
@@ -94,9 +94,20 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                 .waypoints(waypoints == null || waypoints.isEmpty() ? null : waypoints).build();
     }
 
-    /** The token changed; the players lose it if they can no longer see it. */
+    /**
+     * The token was put down; {@code playersKnew} whether the players could see it where it was, so they lose it when
+     * they cannot see it where it is now.
+     */
+    public static @NonNull BoardEvent tokenPutDown(UUID mapId, TokenDto token, boolean playersKnew) {
+        return of(EventType.TOKEN_MOVED, mapId).token(token).playersKnew(playersKnew).build();
+    }
+
+    /**
+     * The token changed in something that does not decide whether the players see it (not its place, its size, the
+     * grid's shape or whether it is revealed): of one they do not see they hear nothing.
+     */
     public static BoardEvent tokenUpdated(UUID mapId, TokenDto token) {
-        return tokenUpdated(mapId, token, true);
+        return tokenUpdated(mapId, token, false);
     }
 
     /**
@@ -107,8 +118,19 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
         return of(EventType.TOKEN_UPDATED, mapId).token(token).playersKnew(playersKnew).build();
     }
 
+    /** The token is gone for whoever gets this. */
     public static @NonNull BoardEvent tokenRemoved(UUID mapId, UUID tokenId) {
-        return of(EventType.TOKEN_REMOVED, mapId).tokenId(tokenId).build();
+        return tokenRemoved(mapId, tokenId, false);
+    }
+
+    /** The token was deleted; {@code playersKnew} whether the players could see it: of another they hear nothing. */
+    public static @NonNull BoardEvent tokenRemoved(UUID mapId, UUID tokenId, boolean playersKnew) {
+        return of(EventType.TOKEN_REMOVED, mapId).tokenId(tokenId).playersKnew(playersKnew).build();
+    }
+
+    /** The same event, about something the players knew of before it (see {@code playersKnew}). */
+    public @NonNull BoardEvent knownToPlayers() {
+        return toBuilder().playersKnew(true).build();
     }
 
     public static @NonNull BoardEvent strokeAdded(UUID mapId, StrokeDto stroke) {

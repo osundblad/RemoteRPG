@@ -51,7 +51,8 @@ class BoardEventPublisherTests {
     private final DiscordEvents discord = mock(DiscordEvents.class);
     private final SimpUserRegistry users = mock(SimpUserRegistry.class);
     private final BoardEventPublisher publisher = new BoardEventPublisher(template, filter, mock(FogService.class),
-            mock(DragSnapshots.class), discord, users, mock(PlayersFights.class));
+            mock(DragSnapshots.class), discord, users, mock(PlayersFights.class),
+            new ShownDrags());
 
     /** The participant has these connections open (tabs), as Spring's registry of users knows them. */
     private void connected(UUID participantId, String... connectionIds) {

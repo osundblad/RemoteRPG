@@ -876,7 +876,7 @@ class CharacterSheetTests {
         assertThat(change.tokens()).extracting(BoardEvent::type).containsExactly(EventType.TOKEN_UPDATED);
         assertThat(token(orc).wounds()).containsExactly(new WoundDto("Total HP", false, 9, 15, Level.WOUNDED),
                 new WoundDto("Chest", false, 2, 6, Level.HEAVY), new WoundDto("Head", true, 0, 5, Level.DOWN));
-        assertThat(token(orc).redacted(true).wounds()).containsExactly(
+        assertThat(token(orc).redacted(true, _ -> false).wounds()).containsExactly(
                 new WoundDto("Total HP", false, null, null, Level.WOUNDED),
                 new WoundDto("Chest", false, null, null, Level.HEAVY),
                 new WoundDto("Head", true, null, null, Level.DOWN));

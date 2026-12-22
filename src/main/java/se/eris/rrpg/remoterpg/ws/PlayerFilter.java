@@ -119,8 +119,11 @@ public class PlayerFilter {
                         .filter(s -> known.tokenVisible(s.type(), s.revealed(), s.x(), s.y(), s.size())).toList();
                 return shown.isEmpty() ? null : BoardEvent.statesEnded(mapId, shown);
             });
+            // A token deleted that they never saw is none of theirs.
+            case TOKEN_REMOVED -> onRevealedMap(event, (_, mapId) -> event.playersKnew()
+                    ? BoardEvent.tokenRemoved(mapId, event.tokenId()) : null);
             // Ids of things gone, and a ping: nothing hidden in them
-            case TOKEN_REMOVED, WALL_REMOVED, NOTE_REMOVED, OBJECT_REMOVED, FLOOR_REMOVED, STROKE_ERASED,
+            case WALL_REMOVED, NOTE_REMOVED, OBJECT_REMOVED, FLOOR_REMOVED, STROKE_ERASED,
                  STROKES_CLEARED, PLAYER_STROKES_CLEARED, PING -> onRevealedMap(event, (_, _) -> event);
             case MEASURED -> onRevealedMap(event, (_, _) -> event.measure().shown() ? event : null);
             case TEMPLATE_PLACED -> onRevealedMap(event, (_, _) -> event.template().shown() ? event : null);
@@ -153,20 +156,19 @@ public class PlayerFilter {
     /**
      * A token the players can see, without what the GM keeps from them; an NPC dropped outside the field of vision, or
      * hidden again by the GM, disappears for them. Drag updates are not repeated for hidden tokens, to avoid noise, and
-     * of a change to one they could not see before either ({@code playersKnew}) they hear nothing.
+     * of a move or a change of one they could not see before either ({@code playersKnew}) they hear nothing.
      */
     private @Nullable BoardEvent token(BoardEvent event, UUID mapId) {
         TokenDto token = event.token();
         if (fog.context(mapId).tokenVisible(token.type(), token.revealed(), token.x(), token.y(), token.size())) {
-            TokenDto shown = token.redacted(fog.stateTurnsHidden(mapId));
+            TokenDto shown = fog.playerView(mapId, token);
             return switch (event.type()) {
                 case TOKEN_ADDED -> BoardEvent.tokenAdded(mapId, shown);
                 case TOKEN_UPDATED -> BoardEvent.tokenUpdated(mapId, shown);
                 default -> BoardEvent.tokenMoved(mapId, shown, event.settled(), event.waypoints());
             };
         }
-        boolean knew = event.type() != EventType.TOKEN_UPDATED || event.playersKnew();
-        return knew && gone(event, EventType.TOKEN_UPDATED, EventType.TOKEN_MOVED)
+        return event.playersKnew() && gone(event, EventType.TOKEN_UPDATED, EventType.TOKEN_MOVED)
                 ? BoardEvent.tokenRemoved(mapId, token.id()) : null;
     }
 

@@ -87,7 +87,8 @@ public class PastSessions {
         Instant since = now.minus(keep);
         List<Happened> happened = new ArrayList<>();
         rolls.marks(sessionId, since).stream()
-                .filter(m -> !m.hidden() || actor.isGm() || actor.participantId().equals(m.participantId()))
+                .filter(m -> !m.hidden() || actor.isGm()
+                        || !m.gmsOwn() && actor.participantId().equals(m.participantId()))
                 .forEach(m -> happened.add(new Happened(m.at(), false)));
         fights.fights(sessionId, since).stream()
                 .filter(f -> actor.isGm() || f.seen())

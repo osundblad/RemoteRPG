@@ -44,8 +44,11 @@ public class DiceRollLogRepository {
         this.own.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    /** When, by whom and whether hidden: what a past session's rolls are counted by, without the dice. */
-    public record Mark(Instant at, UUID participantId, boolean hidden) {
+    /**
+     * When, by whom, whether hidden and whether the GM's own (see {@link RollDto#gmsOwn}): what a past session's rolls
+     * are counted by, without the dice.
+     */
+    public record Mark(Instant at, UUID participantId, boolean hidden, boolean gmsOwn) {
     }
 
     /** Keeps a roll; a roll in the player view is not kept (only the GMs ever saw it). */
@@ -82,10 +85,11 @@ public class DiceRollLogRepository {
 
     /** When the campaign's rolls since {@code since} were made, by whom and whether hidden, oldest first. */
     public List<Mark> marks(UUID sessionId, Instant since) {
-        return jdbc.query("select at, participant_id, hidden from dice_roll"
+        return jdbc.query("select at, participant_id, hidden, hidden and roll ->> 'note' is null"
+                        + " and jsonb_typeof(roll -> 'pcs') = 'array' and roll -> 'pcs' <> '[]'::jsonb from dice_roll"
                         + " where session_id = ? and deleted_at is null and at >= ? order by at",
                 (rs, _) -> new Mark(rs.getObject(1, OffsetDateTime.class).toInstant(), rs.getObject(2, UUID.class),
-                        rs.getBoolean(3)), sessionId, time(since));
+                        rs.getBoolean(3), rs.getBoolean(4)), sessionId, time(since));
     }
 
     /**

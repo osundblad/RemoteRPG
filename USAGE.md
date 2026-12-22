@@ -850,9 +850,9 @@ The fight then heads the PC/NPC list in place of the turn bar:
   per state (**Stunned is over: Orc 2, Orc 3**), to the players too when they see the PC/NPC and the
   turns left are not the GM's.
 - **The log.** **Log** at the foot of the fight shows what happened in it: rounds, whose turn it was, who held,
-  waited, joined or left, and the states that ran out, each with its round. Players get what they may know of. It
-  starts with each fight and is kept: once the fight is over, it is in [Past sessions](#past-sessions) with the rolls
-  made in it, for a year.
+  waited, joined or left, and the states that ran out, each with its round. Players get what they may know of: of
+  what happens while the map is hidden from them, nothing, nor its initiative rolls. It starts with each fight and is
+  kept: once the fight is over, it is in [Past sessions](#past-sessions) with the rolls made in it, for a year.
 - **More than one turn a round.** A PC/NPC whose sheet gives it more turns a round has a row for each, numbered
   (**Troll (turn 1)**, **Troll (turn 2)**), with a value or card of its own; it is marked as having acted once all
   of them are done. The turns are counted again whenever its values are gathered. Taking out its first row takes
@@ -2081,7 +2081,7 @@ What is posted:
   **Post in Discord when revealed** is ticked (as it is to begin with when this is).
 - **Turns** (tick to post): in a fight, when it has been a PC's turn for 10 seconds and its player is away from the
   board (their tab in the background, gone, or they said they are away), the turn is posted with the round, mentioning the player. Only while a
-  session is on (some player is on the board), once for each turn of a round, and never for NPCs.
+  session is on (some player is on the board), once for each turn of a round, and never for NPCs or on a hidden map.
 - **Planned sessions**: a session you plan, move or cancel, when you save it with **Post in Discord** ticked
   ([Planning sessions](#planning-sessions)). Its time is in Discord's own format, so each reader sees it in their own
   clock. A player saying they can't make a session, or can after all, is always posted.

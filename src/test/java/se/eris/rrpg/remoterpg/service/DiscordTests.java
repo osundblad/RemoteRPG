@@ -30,6 +30,7 @@ import se.eris.rrpg.remoterpg.dto.DiscordSettingsDto;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.OpenHandoutCommand;
+import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.RollInitiativeCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateHandoutCommand;
 import se.eris.rrpg.remoterpg.repository.DiscordLinkRepository;
@@ -106,6 +107,8 @@ class DiscordTests {
     CombatTracker combats;
     @Autowired
     CampaignInitiative initiative;
+    @Autowired
+    MapService maps;
     @Autowired
     ArchiveService archives;
     @Autowired
@@ -710,6 +713,14 @@ class DiscordTests {
 
             stood();
 
+            assertThat(postedBeforeATest()).isEmpty();
+        }
+
+        @Test
+        void aTurnOnAMapHiddenFromThePlayersIsNotPosted() throws Exception {
+            presence.ping(sessionId, carol.participantId(), false);
+            maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(false));
+            stood();
             assertThat(postedBeforeATest()).isEmpty();
         }
 

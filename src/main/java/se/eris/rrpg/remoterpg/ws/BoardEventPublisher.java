@@ -48,10 +48,12 @@ public class BoardEventPublisher {
     private final DiscordEvents discord;
     private final SimpUserRegistry users;
     private final PlayersFights fights;
+    private final ShownDrags shownDrags;
 
     public BoardEventPublisher(SimpMessagingTemplate template, PlayerFilter filter, FogService fog,
                                DragSnapshots drags, DiscordEvents discord, SimpUserRegistry users,
-                               PlayersFights fights) {
+                               PlayersFights fights, ShownDrags shownDrags) {
+        this.shownDrags = shownDrags;
         this.template = template;
         this.users = users;
         this.fights = fights;
@@ -73,7 +75,8 @@ public class BoardEventPublisher {
         drags.seen(sessionId, event);
         discord.seen(sessionId, event);
         template.convertAndSend(gmTopic(sessionId), event);
-        BoardEvent forPlayers = filter.forPlayers(event);
+        BoardEvent forPlayers = filter.forPlayers(shownDrags.before(event));
+        shownDrags.sent(event, forPlayers);
         if (event.type() == EventType.COMBAT_UPDATED && forPlayers != null && forPlayers.combat() != null) {
             fights.send(event.mapId(), forPlayers.combat(), toPlayers(sessionId, event.mapId()));
         } else if (forPlayers != null) {
@@ -85,6 +88,10 @@ public class BoardEventPublisher {
         }
         if (event.type() == EventType.TOKEN_UPDATED || event.type() == EventType.TOKEN_MOVED && event.settled()) {
             fights.sendIfChanged(event.mapId(), toPlayers(sessionId, event.mapId()));
+        }
+        // The initiative rules say whether the NPCs' values are the GM's
+        if (event.type() == EventType.SETTINGS_CHANGED) {
+            fights.on(sessionId).forEach(mapId -> fights.sendIfChanged(mapId, toPlayers(sessionId, mapId)));
         }
         if (event.privately() != null) {
             event.privately().forEach(to -> toParticipant(to.participantId(), HANDOUT_QUEUE, to.event()));

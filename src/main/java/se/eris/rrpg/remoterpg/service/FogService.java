@@ -11,12 +11,14 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.FogState;
+import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.domain.CombatEntry;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenSize;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.CombatDto;
 import se.eris.rrpg.remoterpg.dto.FloorDto;
 import se.eris.rrpg.remoterpg.dto.FogDto;
 import se.eris.rrpg.remoterpg.dto.FogUpdate;
@@ -76,16 +78,18 @@ public class FogService {
     private final PlayState state;
 
     /** What players know of a map that does not exist: nothing. */
-    private static final Known UNKNOWN = new Known(false, FogContext.disabled(), true);
+    private static final Known UNKNOWN = new Known(false, FogContext.disabled(), true, null);
     /** What the fog's readers read of a campaign: its maps and their fog states. */
     private static final Set<Kind<?>> FOG = Set.of(Kinds.GAME_MAP, Kinds.FOG_STATE);
     /** The things on a map that explored land shows the players, in the order {@link #shownOnExploredLand} reads. */
     private static final List<Kind<?>> SHOWN_ON_EXPLORED_LAND = List.of(Kinds.WALL, Kinds.MAP_OBJECT, Kinds.STROKE,
             Kinds.MAP_FLOOR);
 
-    /** Whether the players know about a map, the fog state they see on it, and whether the turns left on states are
-     * kept from them. */
-    private record Known(boolean revealed, FogContext fog, boolean stateTurnsHidden) {
+    /**
+     * Whether the players know about a map, the fog state they see on it, whether the turns left on states are kept
+     * from them, and the fight on it (null: none), only to be read.
+     */
+    private record Known(boolean revealed, FogContext fog, boolean stateTurnsHidden, @Nullable Combat combat) {
     }
 
     /** What players know of a map, kept with each committed state of its campaign. */
@@ -211,21 +215,29 @@ public class FogService {
         return known(mapId).stateTurnsHidden();
     }
 
-    /** Whether the players know of the PC/NPC on the map: a PC, or an NPC revealed and in sight on a map they know. */
+    /** A token the players see on the map, without what the GM keeps from them (see {@link TokenDto#redacted}). */
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public TokenDto playerView(UUID mapId, TokenDto token) {
+        Known known = known(mapId);
+        return token.redacted(known.stateTurnsHidden(), entry -> CombatDto.playersKnow(known.combat(), entry,
+                tokenCache.committedOnMap(state.campaignOf(Kinds.GAME_MAP, mapId), mapId), known.fog()));
+    }
+
+    /** Whether the players know of the PC/NPC: on a map shown to them, a PC, or an NPC revealed and in sight. */
     @Transactional(propagation = Propagation.SUPPORTS)
     public boolean playersKnow(GameMap map, Token token) {
-        return token.getType() == TokenType.PC || map.isRevealed() && context(map.getId()).tokenVisible(token.getType(),
-                token.isRevealed(), token.getX(), token.getY(), token.getSize());
+        return map.isRevealed() && (token.getType() == TokenType.PC || context(map.getId()).tokenVisible(
+                token.getType(), token.isRevealed(), token.getX(), token.getY(), token.getSize()));
     }
 
     /**
-     * Whether the players know of the entry of the fight on the map: a free entry that is not hidden, or one with a
-     * PC/NPC they know of, among the map's tokens {@code onMap}.
+     * Whether the players know of the entry of the fight on the map: on a map shown to them, a free entry that is not
+     * hidden, or one with a PC/NPC they know of, among the map's tokens {@code onMap}.
      */
     @Transactional(propagation = Propagation.SUPPORTS)
     public boolean playersKnow(GameMap map, CombatEntry entry, Collection<Token> onMap) {
-        return entry.isFree() ? !entry.isHidden() : onMap.stream()
-                .anyMatch(t -> entry.getTokens().contains(t.getId()) && playersKnow(map, t));
+        return map.isRevealed() && (entry.isFree() ? !entry.isHidden() : onMap.stream()
+                .anyMatch(t -> entry.getTokens().contains(t.getId()) && playersKnow(map, t)));
     }
 
     /** What the players know of a map as committed; ids that are no map's (they come from clients too) know nothing. */
@@ -237,7 +249,8 @@ public class FogService {
         }
         return rows.view(new KnownView(mapId), () -> {
             GameMap map = Kinds.GAME_MAP.toEntity().apply(stored);
-            return new Known(map.isRevealed(), fogOf(map, rows.get(Kinds.FOG_STATE, mapId)), map.isStateTurnsGmOnly());
+            return new Known(map.isRevealed(), fogOf(map, rows.get(Kinds.FOG_STATE, mapId)), map.isStateTurnsGmOnly(),
+                    map.getCombat());
         });
     }
 
@@ -635,7 +648,8 @@ public class FogService {
         // Fog updates are only sent to players, who never see the character id.
         Change<TokenDto> tokenChange = change(board.tokens(), before, after,
                 (fog, token) -> fog.tokenVisible(token.type(), token.revealed(), token.x(), token.y(), token.size()),
-                token -> token.redacted(hideStateTurns), TokenDto::id);
+                token -> token.redacted(hideStateTurns, entry -> CombatDto.playersKnow(map.getCombat(), entry,
+                        board.tokens(), after)), TokenDto::id);
         // The players' own drawings, and every drawing without fog, are seen whatever the fog: nothing to tell.
         List<StrokeDto> fogged = !before.enabled() && !after.enabled() ? List.of()
                 : board.strokes().stream().filter(stroke -> !stroke.playerDrawn()).toList();
