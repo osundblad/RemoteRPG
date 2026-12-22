@@ -193,10 +193,7 @@ class LibraryTests {
             LibraryImageDto second = upload(tag + " Goblin");
             LibraryImageDto odd = library.upload(png("x.png", 2, 2), "a/b: c", List.of(), null);
 
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            library.download(List.of(first.id(), second.id(), odd.id()), false, out);
-
-            assertThat(entries(out.toByteArray())).containsExactly(
+            assertThat(entries(downloaded(List.of(first.id(), second.id(), odd.id()), false))).containsExactly(
                     tag + " goblin.png", tag + " Goblin (2).png", "a_b_ c.png");
         }
 
@@ -207,13 +204,34 @@ class LibraryTests {
             List<UUID> tooMany = IntStream.rangeClosed(0, LibraryService.MAX_DOWNLOAD)
                     .mapToObj(i -> UUID.randomUUID()).toList();
 
-            refused(() -> library.download(List.of(lion.id()), false, new ByteArrayOutputStream()),
-                    HttpStatus.NOT_FOUND, "Image not found");
-            refused(() -> library.download(tooMany, true, new ByteArrayOutputStream()),
-                    HttpStatus.BAD_REQUEST, "Download 1 to " + LibraryService.MAX_DOWNLOAD);
+            refused(() -> library.download(List.of(lion.id()), false), HttpStatus.NOT_FOUND, "Image not found");
+            refused(() -> library.download(tooMany, true), HttpStatus.BAD_REQUEST,
+                    "Download 1 to " + LibraryService.MAX_DOWNLOAD);
+            assertThat(entries(downloaded(List.of(lion.id()), true))).containsExactly(tag + " lion.png");
+        }
+
+        @Test
+        void stops_whenAPictureGoesToTheTrashAfterTheDownloadWasPlanned() {
+            LibraryImageDto lion = upload(tag + " lion");
+            LibraryService.Download planned = library.download(List.of(lion.id()), false);
+            library.trash(List.of(lion.id()));
+
+            refused(() -> LibraryService.write(planned, id -> library.downloadData(id, false),
+                    new ByteArrayOutputStream()), HttpStatus.NOT_FOUND, "Image not found");
+        }
+
+        @Test
+        void knowsEachPicturesSize_withoutReadingIt() {
+            LibraryImageDto lion = upload(tag + " lion");
+
+            assertThat(libraryImages.sizes(List.of(lion.id()))).singleElement()
+                    .satisfies(s -> assertThat(s.getSize()).isEqualTo((long) library.image(lion.id(), false).getData().length));
+        }
+
+        private byte[] downloaded(List<UUID> ids, boolean trashToo) throws IOException {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
-            library.download(List.of(lion.id()), true, out);
-            assertThat(entries(out.toByteArray())).containsExactly(tag + " lion.png");
+            LibraryService.write(library.download(ids, trashToo), id -> library.downloadData(id, trashToo), out);
+            return out.toByteArray();
         }
 
         private static List<String> entries(byte[] zip) throws IOException {
@@ -247,6 +265,8 @@ class LibraryTests {
             assertThat(library.contentType(a.id(), true)).isEqualTo("image/png");
             refused(() -> library.addLabel(a.id(), lion.id()), HttpStatus.NOT_FOUND, "Image not found");
             refused(() -> library.trash(List.of(a.id())), HttpStatus.NOT_FOUND, "Image not found");
+            refused(() -> library.changeLabels(List.of(a.id()), List.of(lion.id()), List.of()),
+                    HttpStatus.NOT_FOUND, "Image not found");
 
             assertThat(library.restore(List.of(b.id()))).singleElement()
                     .satisfies(i -> assertThat(i.trashedAt()).isNull())
@@ -255,6 +275,21 @@ class LibraryTests {
             assertThat(library.search(tag, List.of(lion.id()), 0).images()).extracting(LibraryImageDto::id)
                     .containsExactly(b.id());
             refused(() -> library.restore(List.of(b.id())), HttpStatus.NOT_FOUND, "not in the trash");
+        }
+
+        @Test
+        void takesAllOrNone() {
+            LibraryImageDto a = upload(tag + " a");
+            LibraryImageDto b = upload(tag + " b");
+            library.trash(List.of(a.id()));
+
+            refused(() -> library.trash(List.of(b.id(), a.id())), HttpStatus.NOT_FOUND, "Image not found");
+            refused(() -> library.restore(List.of(a.id(), b.id())), HttpStatus.NOT_FOUND, "not in the trash");
+
+            assertThat(library.search(tag, List.of(), 0).images()).extracting(LibraryImageDto::id)
+                    .containsExactly(b.id());
+            assertThat(library.search(tag, List.of(), false, true, 0).images()).extracting(LibraryImageDto::id)
+                    .containsExactly(a.id());
         }
 
         @Test
@@ -295,8 +330,9 @@ class LibraryTests {
         }
 
         @Test
-        void isEmptied_ofPicturesInItLongerThanTheirTime() {
-            LibraryImageDto old = upload(tag + " old");
+        void isEmptied_ofPicturesInItLongerThanTheirTime_withTheirLabels() {
+            LibraryLabelDto only = label("only old");
+            LibraryImageDto old = upload(tag + " old", only.id());
             LibraryImageDto recent = upload(tag + " recent");
             library.trash(List.of(old.id(), recent.id()));
             LibraryImage stored = libraryImages.findById(old.id()).orElseThrow();
@@ -308,6 +344,8 @@ class LibraryTests {
             assertThat(library.search(tag, List.of(), false, true, 0).images()).extracting(LibraryImageDto::id)
                     .containsExactly(recent.id());
             assertThat(libraryImages.findById(old.id())).isEmpty();
+            library.deleteUnusedLabels();
+            assertThat(library.labels()).extracting(LibraryLabelDto::id).doesNotContain(only.id());
         }
     }
 

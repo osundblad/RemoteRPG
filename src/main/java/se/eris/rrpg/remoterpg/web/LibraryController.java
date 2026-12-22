@@ -54,14 +54,16 @@ public class LibraryController {
     private final UserAccess users;
     private final Thumbnails thumbnails;
     private final SamplePictures samples;
+    private final LibraryDownloads downloads;
 
     public LibraryController(LibraryService library, Authorization authorization, UserAccess users,
-                             Thumbnails thumbnails, SamplePictures samples) {
+                             Thumbnails thumbnails, SamplePictures samples, LibraryDownloads downloads) {
         this.library = library;
         this.authorization = authorization;
         this.users = users;
         this.thumbnails = thumbnails;
         this.samples = samples;
+        this.downloads = downloads;
     }
 
     /** What the caller may do with the library. */
@@ -100,14 +102,19 @@ public class LibraryController {
 
     /**
      * Several library images as one ZIP archive (see {@link LibraryService#download}), saved as
-     * library-2026-12-22.zip; one in the trash only for those who may change the library.
+     * library-2026-12-22.zip; one in the trash only for those who may change the library. It is sent as it is
+     * written, each picture read in a transaction of its own, so nothing is kept on the server's disk and no database
+     * connection is held while a client reads slowly; {@link LibraryDownloads} limits how many are under way.
      */
     @GetMapping("/images/download")
     public void download(@RequestParam("id") List<UUID> ids, Principal principal, HttpServletResponse response)
             throws IOException {
         boolean trashToo = authorization.libraryEditor(principal);
-        ZipDownloads.send(response, "library-" + LocalDate.now(ZoneOffset.UTC) + ".zip",
-                out -> library.download(ids, trashToo, out));
+        downloads.run(principal, () -> {
+            LibraryService.Download download = library.download(ids, trashToo);
+            ZipDownloads.attach(response, "library-" + LocalDate.now(ZoneOffset.UTC) + ".zip");
+            LibraryService.write(download, id -> library.downloadData(id, trashToo), response.getOutputStream());
+        });
     }
 
     /** The sample pictures that come with the app, shown next to the library's own. */
