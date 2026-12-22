@@ -266,7 +266,9 @@ function quickest(run: () => void): number {
  * pointer. The ways past huge walls below take about a millisecond on a laptop, where a wall in every cell of its
  * bounding box took close to a second for one and over a second for the 50, so a test machine ten times slower still
  * passes, and one with the old grid fails by far. The maze takes about 15 ms on that laptop (1.8 s with the old grid
- * and straightening, even with its walls reaching only a little off the board), and may take ten frames.
+ * and straightening, even with its walls reaching only a little off the board), but about three times as long while
+ * coverage is measured and about four times that again on the CI's machine (170 ms), so it may take 40 frames: the
+ * old grid still fails on the laptop, and the counted checks bound the straightening's work on any machine.
  */
 const FRAME = 16;
 
@@ -419,7 +421,7 @@ describe('findWay on huge walls and in mazes', () => {
     expect(spots.length * (spots.length - 1)).toBeGreaterThan(20 * MAX_CUT_CHECKS); // far fewer than all pairs
 
     expect(quickest(() => findWay(from, to, [...walls], options({ bounds })))).toBeLessThan(
-      10 * FRAME,
+      40 * FRAME,
     );
   });
 });

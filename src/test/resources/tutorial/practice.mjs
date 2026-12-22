@@ -457,6 +457,98 @@ export async function practicePictures(tools) {
   }
 }
 
+/** The first game guide's pictures, taken on the practice game's River crossing map. */
+export const FIRST_GAME_PICTURES = ['first-game-pc', 'first-game-board', 'first-game-player'];
+/** The River crossing map's board: all of the sample picture River crossing. */
+const RIVER = { x: 0, y: 0, width: 1536, height: 1024 };
+
+/**
+ * Takes the first game guide's pictures in a practice game of their own, so that nothing of the other scenes (rolls,
+ * a fight) shows in them. The map is River crossing, the sample background the Getting started card points to, with
+ * sample pictures for its tokens. The GM adds the third PC, Tobin, as the guide says: with a sample picture, for the
+ * player. She reveals the three goblins at the bridge and keeps the tree spirit, Old Moss, hidden behind the temple.
+ * Then the player sees the map, the goblins but not Old Moss, and rolls. {@code tools} as for
+ * {@link practicePictures}.
+ */
+export async function firstGamePictures(tools) {
+  const { browser, context, enter, join, putCardAway, show, settle, frameBoard, widenPanel, wanted, picture } = tools;
+  const button = (page, name) => page.getByRole('button', { name, exact: true });
+  const gm = await (await context(browser)).newPage();
+  gm.setDefaultTimeout(15_000);
+  const campaign = await enter(gm);
+  await putCardAway(gm);
+  const player = await (await context(browser)).newPage();
+  player.setDefaultTimeout(15_000);
+  await join(player, campaign, PLAYER);
+  await button(gm, `Put away the notice about ${PLAYER}`).click();
+  await gm.getByRole('tab', { name: 'River crossing', exact: true }).click();
+  await gm.waitForTimeout(1000);
+  for (const section of ['Walls', 'Sheet']) {
+    if (await button(gm, `${section} section`).count()) await show(gm, section, false);
+  }
+
+  // The new PC's form: a name, a sample picture and the player. Before anything is selected: selecting a token
+  // closes the form.
+  await show(gm, 'PCs/NPCs');
+  await button(gm, 'New PC').click();
+  const form = gm.locator('app-add-token-panel');
+  await form.getByLabel('Name', { exact: true }).fill('Tobin');
+  await button(form, 'Library...').click();
+  await button(gm, 'Choose Halfling rogue').click();
+  await form.getByText('Halfling rogue').first().waitFor();
+  await form.getByLabel('Controlled by').selectOption({ label: PLAYER });
+  if (wanted('first-game-pc')) {
+    // As wide as the guides show it beside its step, so it is sharp there.
+    const resizer = await widenPanel(gm, form);
+    await settle(gm);
+    await picture('first-game-pc', (path) => form.screenshot({ path, ...SHOT }));
+    await resizer.dblclick();
+  }
+  await button(form, 'Add to board').click();
+  await button(gm, 'Select Tobin').waitFor();
+  // The form stays open for another; closed, as the GM does when done.
+  await button(form, 'Cancel').click();
+
+  // The goblins at the bridge shown to the players; Old Moss stays hidden behind the temple.
+  for (const goblin of ['Skarg', 'Nib', 'Snik']) {
+    await button(gm, `Reveal ${goblin}`).click();
+    await button(gm, `Hide ${goblin}`).waitFor();
+  }
+  await gm.keyboard.press('Escape');
+  if (wanted('first-game-board')) {
+    // The board and the PCs/NPCs beside it on the right, below the map tabs.
+    const at = await frameBoard(gm, RIVER);
+    await settle(gm);
+    const corner = at({ x: RIVER.x, y: RIVER.y });
+    const tabs = await gm.locator('app-map-tabs').boundingBox();
+    const top = tabs.y + tabs.height;
+    const { width, height } = gm.viewportSize();
+    const x = corner.x - 16;
+    await picture('first-game-board', (path) =>
+      gm.screenshot({ path, clip: { x, y: top, width: width - x, height: height - top }, ...SHOT }),
+    );
+  }
+
+  if (wanted('first-game-player')) {
+    await button(gm, 'Show River crossing to players').click();
+    await player.getByRole('tab', { name: 'River crossing', exact: true }).click();
+    await player.waitForTimeout(1000);
+    // Their PC selected, its row in PCs/NPCs, and a roll in Dice.
+    await show(player, 'PCs/NPCs');
+    await button(player, 'Select Tobin').click();
+    await player.waitForTimeout(500);
+    if (await button(player, 'Sheet section').count()) await show(player, 'Sheet', false);
+    await frameBoard(player, RIVER);
+    const roller = player.locator('form.roller');
+    await roller.locator('input.notation-field').fill('d20');
+    await button(roller, 'Roll').click();
+    await player.locator('app-dice-panel li').filter({ hasText: 'd20' }).first().waitFor();
+    await player.waitForTimeout(1500);
+    await settle(player);
+    await picture('first-game-player', (path) => player.screenshot({ path, ...SHOT }));
+  }
+}
+
 /** The picture of the People box, taken alone, on a server with the development sign-in (generate.sh people). */
 export const PEOPLE_PICTURE = 'people-roles';
 /** Its owner and its co-GM, an admin: made-up users of the development sign-in (DevSignInConfiguration). */
