@@ -250,6 +250,22 @@ public class CampaignMembers {
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<CampaignEvent> renameMember(UUID userId, String displayName, Consumer<CampaignEvent> publish) {
+        return changeMember(userId, displayName, publish);
+    }
+
+    /**
+     * Gives {@code publish} the user's participant in every campaign as it is now, so its players see at once whether
+     * they are an admin of the server, after an admin made or unmade them one (or their status changed); returns those
+     * events. Run as {@link #renameMember} is, one campaign at a time in its turn.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public List<CampaignEvent> refreshMember(UUID userId, Consumer<CampaignEvent> publish) {
+        return changeMember(userId, null, publish);
+    }
+
+    /** The user's participants given the display name (null: as they are) and published, one campaign at a time. */
+    private List<CampaignEvent> changeMember(UUID userId, @Nullable String displayName,
+                                             Consumer<CampaignEvent> publish) {
         List<CampaignEvent> events = new ArrayList<>();
         for (Participant member : participants.findByUserIdOrderByCreatedAtDesc(userId)) {
             state.inCampaignTurn(member.getSessionId(), () -> rename(member, displayName),
@@ -261,11 +277,16 @@ public class CampaignMembers {
         return events;
     }
 
-    /** Gives the participant, as they are now, the display name; empty when they or their campaign are gone. */
-    private Optional<CampaignEvent> rename(Participant member, String displayName) {
+    /**
+     * Gives the participant, as they are now, the display name (null: keeps theirs); empty when they or their campaign
+     * are gone.
+     */
+    private Optional<CampaignEvent> rename(Participant member, @Nullable String displayName) {
         return participants.findByIdAndSessionId(member.getId(), member.getSessionId())
                 .flatMap(participant -> sessions.findById(participant.getSessionId()).map(session -> {
-                    participant.setDisplayName(displayName);
+                    if (displayName != null) {
+                        participant.setDisplayName(displayName);
+                    }
                     return new CampaignEvent(session.getId(), updated(participant, session));
                 }));
     }

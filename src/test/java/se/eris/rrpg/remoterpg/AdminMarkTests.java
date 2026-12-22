@@ -1,0 +1,132 @@
+package se.eris.rrpg.remoterpg;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.UserStatus;
+import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
+import se.eris.rrpg.remoterpg.dto.RollCommand;
+import se.eris.rrpg.remoterpg.dto.RollDto;
+import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.DiceRollLogRepository;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.DiceRolls;
+import se.eris.rrpg.remoterpg.service.SessionService;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
+
+/**
+ * The shield the board draws by the name of an admin of the server (see AccessControl.md): each dice log line keeps
+ * whether the person it is named after was an admin when it was written, and nobody's name passes for one with an
+ * emoji.
+ */
+@ApplicationTest
+class AdminMarkTests {
+
+    @Autowired
+    SessionService sessions;
+    @Autowired
+    CampaignMembers members;
+    @Autowired
+    DiceRolls dice;
+    @Autowired
+    DiceRollLogRepository kept;
+    @Autowired
+    AppUserRepository users;
+
+    String tag;
+    UUID sessionId;
+    String joinCode;
+    UUID adminUser;
+    ParticipantPrincipal admin;
+    ParticipantPrincipal guest;
+
+    @BeforeEach
+    void setUp() {
+        tag = UUID.randomUUID().toString().substring(0, 8);
+        UUID owner = users.save(new AppUser("owner-" + tag + "@example.com", "Owner", "Owner " + tag)).getId();
+        SessionInfo campaign = sessions.create(new CreateSessionRequest("Shields", "Owner"), owner);
+        sessionId = campaign.sessionId();
+        joinCode = campaign.joinCode();
+        AppUser account = new AppUser("keeper-" + tag + "@example.com", "Keeper", "Keeper " + tag);
+        account.setStatus(UserStatus.APPROVED);
+        account.setAdmin(true);
+        adminUser = users.save(account).getId();
+        admin = principal(members.join(new JoinSessionRequest(joinCode, "ignored", null), adminUser).info());
+        guest = principal(members.join(new JoinSessionRequest(joinCode, "Gus", null), null).info());
+    }
+
+    private static ParticipantPrincipal principal(SessionInfo info) {
+        return new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role());
+    }
+
+    private RollDto roll(ParticipantPrincipal who) {
+        return dice.roll(who, sessionId, new RollCommand("d20", false, null, false, null, null, null));
+    }
+
+    /** The line as the database keeps it, as a past session or a restart reads it. */
+    private RollDto keptLine(UUID id) {
+        return kept.latest(sessionId, 50).stream().filter(line -> line.id().equals(id)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void anAdminsRollCarriesTheShield_andAGuestsDoesNot() {
+        RollDto byAdmin = roll(admin);
+        RollDto byGuest = roll(guest);
+
+        assertThat(byAdmin.admin()).isTrue();
+        assertThat(byGuest.admin()).isFalse();
+        assertThat(keptLine(byAdmin.id()).admin()).isTrue();
+        assertThat(keptLine(byGuest.id()).admin()).isFalse();
+    }
+
+    /** A line keeps what it was written with: the shield stays on it once its person is no admin any more. */
+    @Test
+    void aLineKeepsItsShieldOnceItsPersonIsNoAdmin() {
+        RollDto before = roll(admin);
+        AppUser account = users.findById(adminUser).orElseThrow();
+        account.setAdmin(false);
+        users.save(account);
+
+        RollDto after = roll(admin);
+
+        assertThat(keptLine(before.id()).admin()).isTrue();
+        assertThat(after.admin()).isFalse();
+    }
+
+    /**
+     * A line that is no roll (a resource changed, a rest) is named after the person who made it, so it carries their
+     * shield; a roll from a sheet is named after its PC/NPC, so it carries none, whoever rolled it.
+     */
+    @Test
+    void aNoteLineCarriesTheShield_andARollFromASheetDoesNot() {
+        RollDto note = dice.note(sessionId, new DiceRolls.Noted(admin.participantId(), null, false), null, 1, 2,
+                (from, to) -> "Keeper · Bennies " + from + " → " + to).roll();
+        RollDto fromSheet = dice.log(sessionId, new RollDto(UUID.randomUUID(), admin.participantId(), "Brom", "d20",
+                List.of(), false, Instant.now(), List.of(), false, null, UUID.randomUUID()));
+
+        assertThat(note.admin()).isTrue();
+        assertThat(keptLine(note.id()).admin()).isTrue();
+        assertThat(fromSheet.admin()).isFalse();
+        assertThat(keptLine(fromSheet.id()).admin()).isFalse();
+    }
+
+    /** A shield or a crown typed after a guest's name would pass for the one the board draws. */
+    @Test
+    void aGuestsNameWithAnEmojiIsRefused() {
+        refused(() -> members.join(new JoinSessionRequest(joinCode, "Gus 🛡️", null), null),
+                HttpStatus.BAD_REQUEST, "Names can't have emoji");
+        refused(() -> members.join(new JoinSessionRequest(joinCode, "👑 Gus", null), null),
+                HttpStatus.BAD_REQUEST, "Names can't have emoji");
+    }
+}

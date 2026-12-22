@@ -26,7 +26,9 @@ import java.util.regex.Pattern;
  * admin's is only for admins and superadmins, so nobody else can pass for one: it holds admin (so also administrator,
  * superadmin) or moderator anywhere, or staff, root or system as a word, also when disguised with accents, lookalike
  * digits, signs or letters of other scripts that look like Latin ones (Unicode's confusables, see
- * {@value #LOOKALIKES_FILE}), invisible characters, or spaces between the letters.
+ * {@value #LOOKALIKES_FILE}), invisible characters, or spaces between the letters. A name holds no emoji, an admin's
+ * neither ({@link #holdsEmoji}): the board marks a real admin with a shield the app draws, which an emoji such as a
+ * shield or a check mark typed after a name would pass for.
  */
 public final class DisplayNames {
 
@@ -53,23 +55,25 @@ public final class DisplayNames {
     /**
      * Characters that look like letters the table cannot hold, read as those first: Unicode's confusables give
      * several letters for them ("oo" for the infinity sign, "rn", which looks like m, for the Armenian small turned
-     * ayb, which looks like an m, as do the turned ui and the mill sign), the table reads them as another letter than
-     * they show (the small l with a stroke, or with a middle dot), or it has none for them: the permanent paper sign
-     * and other infinities, white circles, and the spacing marks drawn as a small circle (the anusvara of Telugu,
-     * Kannada, Malayalam, Sinhala and Grantha, a Batak vowel sign), which would go with the accents.
+     * ayb, which looks like an m, as do the turned ui and the mill sign, "te" for the capital tz, drawn as T3), the
+     * table reads them as another letter than they show (the small l with a stroke, or with a middle dot; the l with a
+     * belt, drawn as a t), or it has none for them: the permanent paper sign and other infinities, white circles and
+     * rings (the degree-like ones confusables gives as a degree sign too, the bilabial click, the Cyrillic monocular,
+     * binocular and crossed O), the spacing marks drawn as a small circle (the anusvara of Telugu, Kannada, Malayalam,
+     * Sinhala, Oriya and Grantha, a Batak vowel sign), which would go with the accents, the negative circled and
+     * squared capitals, letters of "fancy text" (the Canadian syllabics A and S, the Komi dje, the Greek capital lamda
+     * as an A without its bar, the turned w as an m) and the signs confusables gives as an exclamation mark or a
+     * dollar sign (the retroflex click, the Tifinagh yang; the Armenian feh), which the rule reads as an i and an s.
+     * Each is also looked up by its plain form (NFKD), so the halfwidth white circle reads as the white circle does.
      */
-    private static final Map<Integer, String> SPELLED = Map.ofEntries(Map.entry(0x221E, "oo"), Map.entry(0xA74E, "oo"),
-            Map.entry(0xA74F, "oo"), Map.entry(0xA698, "oo"), Map.entry(0xA699, "oo"), Map.entry(0x3180, "oo"),
-            Map.entry(0x1147, "oo"), Map.entry(0x11EE, "oo"), Map.entry(0x267E, "oo"), Map.entry(0x29DC, "oo"),
-            Map.entry(0x29DD, "oo"), Map.entry(0x29DE, "oo"), Map.entry(0x25CB, "o"), Map.entry(0x25EF, "o"),
-            Map.entry(0x0C02, "o"), Map.entry(0x0C82, "o"), Map.entry(0x0D02, "o"), Map.entry(0x0D82, "o"),
-            Map.entry(0x11302, "o"), Map.entry(0x1BEA, "o"), Map.entry(0x0560, "m"), Map.entry(0x11700, "m"),
-            Map.entry(0x118E3, "m"), Map.entry(0xAB51, "m"), Map.entry(0x20A5, "m"), Map.entry(0x0142, "i"),
-            Map.entry(0x0140, "i"));
+    private static final Map<Integer, String> SPELLED = spelled();
     /**
-     * The long s, plain, with a dot above and with a stroke: it looks like an f, and is an s, so it is read as either.
+     * The long s, plain, with a dot above, with a stroke and with a high stroke, and the esh, drawn like it: they look
+     * like an f, and the long s is an s, so each is read as either.
      */
-    private static final Set<Integer> LONG_S = Set.of(0x017F, 0x1E9B, 0x1E9C);
+    private static final Set<Integer> LONG_S = Set.of(0x017F, 0x1E9B, 0x1E9C, 0x1E9D, 0x0283);
+    /** The heavy and plain check marks: drawn as text, not as emoji, but they pass for a mark the app draws. */
+    private static final Set<Integer> CHECK_MARKS = Set.of(0x2713, 0x2714);
     /** The tag that ends the tags of a flag of a region. */
     private static final int CANCEL_TAG = 0xE007F;
     /**
@@ -85,6 +89,40 @@ public final class DisplayNames {
             Character.UnicodeScript.OLD_UYGHUR);
 
     private DisplayNames() {
+    }
+
+    /** The characters of {@link #SPELLED}, each with the letters it reads as. */
+    private static Map<Integer, String> spelled() {
+        Map<Integer, String> spelled = new HashMap<>();
+        for (int cp : new int[] {0x221E, 0xA74E, 0xA74F, 0xA698, 0xA699, 0x3180, 0x1147, 0x11EE, 0x267E, 0x29DC,
+                0x29DD, 0x29DE, 0xA66A, 0xA66B, 0xA66C, 0xA66D}) {
+            spelled.put(cp, "oo");
+        }
+        for (int cp : new int[] {0x25CB, 0x25EF, 0x25E6, 0x2218, 0x26AC, 0x02DA, 0x2E30, 0x0970, 0x09FD, 0x0AF0,
+                0x26AA, 0x2B55, 0x2B58, 0x25CC, 0x274D, 0x1F785, 0x1F786, 0x1F787, 0x0298, 0xA668, 0xA669, 0xA66E,
+                0xA69A, 0xA69B, 0x0C02, 0x0C82, 0x0D02, 0x0D82, 0x0B02, 0x11302, 0x1BEA}) {
+            spelled.put(cp, "o");
+        }
+        for (int cp : new int[] {0x0560, 0x11700, 0x118E3, 0xAB51, 0x20A5, 0x028D}) {
+            spelled.put(cp, "m");
+        }
+        for (int cp : new int[] {0x0142, 0x0140, 0x01C3, 0x2D51}) {
+            spelled.put(cp, "i");
+        }
+        for (int letter = 0; letter < 26; letter++) {
+            spelled.put(0x1F150 + letter, Character.toString('a' + letter)); // negative circled capitals
+            spelled.put(0x1F170 + letter, Character.toString('a' + letter)); // negative squared capitals
+        }
+        spelled.put(0x1F1A5, "d");
+        spelled.put(0x15E9, "a");
+        spelled.put(0x039B, "a");
+        spelled.put(0x1515, "s");
+        spelled.put(0x0586, "s");
+        spelled.put(0x0503, "d");
+        spelled.put(0x019A, "t");
+        spelled.put(0xA728, "te");
+        spelled.put(0xA729, "te");
+        return Map.copyOf(spelled);
     }
 
     /**
@@ -235,6 +273,11 @@ public final class DisplayNames {
         if (itself.letter() >= 0) {
             readings.add(List.of(itself));
         }
+        if (cp >= 0xAC00 && cp <= 0xD7A3) {
+            // A Korean syllable shows as one sign, whatever its parts: its silent first sound, read as an o once it is
+            // taken apart, would join it to the word before ("Root" and the syllable "a" after it)
+            readings.add(List.of(new Unit(-1, true)));
+        }
         return readings;
     }
 
@@ -264,10 +307,11 @@ public final class DisplayNames {
                     ? LOOKALIKES.get(cp) : LOOKALIKES.get(plain.codePointAt(0));
             boolean cased = Character.isUpperCase(cp) || Character.isTitleCase(cp) || Character.isLowerCase(cp);
             boolean compatibility = !plain.equals(Character.toString(cp));
-            if (LONG_S.contains(cp)) {
+            int single = plain.codePointCount(0, plain.length()) == 1 ? plain.codePointAt(0) : cp;
+            if (LONG_S.contains(cp) || LONG_S.contains(single)) {
                 read.append(longSAsF ? 'f' : 's');
-            } else if (SPELLED.containsKey(cp)) {
-                read.append(SPELLED.get(cp));
+            } else if (SPELLED.containsKey(cp) || SPELLED.containsKey(single)) {
+                read.append(SPELLED.getOrDefault(cp, SPELLED.get(single)));
             } else if (plain.equals("l")) {
                 read.append('i');
             } else if (compatibility && plain.length() > 1 && plain.indexOf('l') >= 0
@@ -350,15 +394,45 @@ public final class DisplayNames {
     }
 
     /**
-     * The name cleaned, refused (400) when it looks like an admin's and the person it is for is not an admin: for a
-     * guest's name, and a user's display name.
+     * The name cleaned, refused (400) when it holds an emoji ({@link #holdsEmoji}), for anyone, or when it looks like
+     * an admin's and the person it is for is not an admin: for a guest's name, and a user's display name.
      */
     public static String checked(String name, boolean forAnAdmin) {
         String cleaned = clean(name);
+        if (holdsEmoji(cleaned)) {
+            throw Errors.badRequest("Names can't have emoji");
+        }
         if (!forAnAdmin && looksLikeAdmin(cleaned)) {
             throw Errors.badRequest("Names that look like an admin's are only for admins");
         }
         return cleaned;
+    }
+
+    /**
+     * Whether the name holds an emoji, or a part of one: a pictograph (Unicode's Extended_Pictographic, which takes in
+     * the shield, the crown, the check mark button and signs such as the copyright sign), a character shown as an
+     * emoji by default, a skin tone, a regional indicator (half a flag), the keycap that makes a digit an emoji, the
+     * selector that asks for the emoji look, or a check mark ({@link #CHECK_MARKS}).
+     */
+    public static boolean holdsEmoji(@Nullable String name) {
+        return name != null && name.codePoints().anyMatch(DisplayNames::isEmoji);
+    }
+
+    /**
+     * The name {@linkplain #tidied tidied} without its emoji ({@link #holdsEmoji}): what is left of a name a sign-in
+     * provider gave, or one stored before names could not hold them. The joiners, selectors and tags that went with
+     * them go too, as {@link #tidied} keeps them only with an emoji. Empty when nothing else is left.
+     */
+    public static @NonNull String withoutEmoji(@Nullable String name) {
+        StringBuilder kept = new StringBuilder();
+        tidied(name).codePoints().filter(cp -> !isEmoji(cp)).forEach(kept::appendCodePoint);
+        return tidied(kept.toString());
+    }
+
+    private static boolean isEmoji(int cp) {
+        return Character.isExtendedPictographic(cp) || Character.isEmojiPresentation(cp)
+                || Character.isEmojiModifier(cp) || cp >= 0x1F1E6 && cp <= 0x1F1FF || cp == 0x20E3 || cp == 0xFE0F
+                || CHECK_MARKS.contains(cp);
     }
 
     /**

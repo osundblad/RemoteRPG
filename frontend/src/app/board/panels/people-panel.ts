@@ -4,7 +4,9 @@ import { NO_SIGNALS, Participant, TableSignals } from '../../core/models';
 import { BoardActions } from '../../pages/board/board-actions';
 import { CopyButton } from '../../ui/copy-button';
 import { Icon } from '../../ui/icon';
+import { AdminMark } from '../admin-mark';
 import { ConfirmDialog } from '../confirm-dialog';
+import { DescriptionTip } from '../description-tip';
 
 /**
  * Who is in the game. Everyone sees a connection dot for every other participant (green while connected, gray once
@@ -17,7 +19,7 @@ import { ConfirmDialog } from '../confirm-dialog';
  */
 @Component({
   selector: 'app-people-panel',
-  imports: [Icon, ConfirmDialog, CopyButton],
+  imports: [Icon, ConfirmDialog, CopyButton, AdminMark, DescriptionTip],
   template: `
     <ul class="plain-list">
       @for (p of participants(); track p.id) {
@@ -55,26 +57,34 @@ import { ConfirmDialog } from '../confirm-dialog';
             <span class="badges">
               @if (p.role === 'GM') {
                 <span
+                  #crown
                   class="badge"
+                  role="img"
+                  tabindex="0"
                   [class.owner]="p.owner"
-                  [title]="p.owner ? 'Game Master, owner of the campaign' : 'Game Master'"
+                  [attr.aria-label]="gmBadge(p)"
                 >
                   <app-icon name="game-master" [size]="14" />
-                  <span class="sr-only">{{
-                    p.owner ? '(Game Master, owner)' : '(Game Master)'
-                  }}</span>
+                  <app-description-tip compact [anchor]="crown" [description]="gmBadge(p)" />
                 </span>
               }
               @if (p.admin) {
-                <span class="badge admin" title="Admin of the server">
-                  <app-icon name="shield" [size]="14" />
-                  <span class="sr-only">(admin)</span>
-                </span>
+                <app-admin-mark class="badge admin" focusable />
               }
               @if (!p.account && accounts()) {
-                <span class="badge guest" title="Guest: joined without signing in">
+                <span
+                  #guestMark
+                  class="badge guest"
+                  role="img"
+                  tabindex="0"
+                  aria-label="Guest: joined without signing in"
+                >
                   <app-icon name="guest" [size]="14" />
-                  <span class="sr-only">(guest)</span>
+                  <app-description-tip
+                    compact
+                    [anchor]="guestMark"
+                    description="Guest: joined without signing in"
+                  />
                 </span>
               }
             </span>
@@ -358,6 +368,11 @@ export class PeoplePanel {
   protected readonly ownedCampaign = computed(() => this.participants().some((p) => p.owner));
   /** Whether people here sign in, so someone can be added by email. */
   protected readonly accounts = computed(() => this.participants().some((p) => p.account));
+
+  /** What a GM's crown says: gold for the campaign's owner. */
+  protected gmBadge(p: Participant): string {
+    return p.owner ? 'Game Master, owner of the campaign' : 'Game Master';
+  }
   /**
    * Whether the viewer does what the owner does: the owner, or any GM of a campaign nobody owns (made without
    * signing in).

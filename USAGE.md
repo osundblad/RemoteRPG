@@ -1437,7 +1437,13 @@ notice has **Undo**.
 On a server where people sign in (Google, Discord or Telegram; [AccessControl.md](AccessControl.md)), the campaign belongs to whoever
 created it: its **owner**. In the **People** box of the top bar, icons after each name show who is who: a crown for each GM (gold for the
 owner), a shield for an admin of the server, and a dashed person for a guest who joined without signing in. A person
-can have several, e.g. a GM who is also an admin.
+can have several, e.g. a GM who is also an admin. Resting the pointer on an icon, or moving to it with Tab, says what it
+means.
+
+A shield after a name marks an admin of this server. A name alone, such as "Admin", proves nothing, and nobody from
+the server will ask you in a game for your rejoin link, invitation code or sign-in. The shield comes from the account,
+never from the name (a name can hold no emoji, so none passes for it); it also follows an admin's name on their lines in
+the dice log, and when an admin joins a campaign, the GM's notice says so.
 
 - The owner makes a signed-in player a GM (**Make GM**) and back (**Make player**), removes GMs who have gone, and can
   give the campaign to another GM (**Make owner**). A guest who joined without signing in can only be a player.
@@ -1453,7 +1459,8 @@ To sign in, press **Sign in** beside **Help** at the top right of the home page 
 (whichever the server offers). Players sign in too, to find their games under **Your games** on every device;
 running games of your own waits for an admin's approval. Once signed in, that button shows your name and opens a menu
 (arrow keys move in it, Escape closes it): **Settings**, **Change your name...**, **Your calendar address...**,
-**Also sign in with** another way the server offers, **Sign out** and **Delete account...**.
+**Also sign in with** another way the server offers, **Sign out** and **Delete account...**. A name has 1-50 characters
+and no emoji, and only an admin's may read as admin, moderator, staff and the like.
 
 **Settings from the home page:** **Settings** in that menu, or beside **Help** when you are not signed in, opens your own
 preferences before you are in any game, back to the home page. There it shows every tab to whoever may run games
@@ -2353,7 +2360,8 @@ Players have no accounts, but each player gets a secret **rejoin key** that prov
   browsers stop working, though wherever they are playing they stay in the game.
 - The key is only shown to the GM, never broadcast to other players, and the server keeps only a hash of it, so even a
   copy of its database cannot be used to come back as anybody. Treat a rejoin link like a password: whoever opens it
-  becomes that player. A link or key that does not match any player in that game simply joins as a new player.
+  becomes that player. Nobody from the server will ask you for one in a game, whatever their name says: an admin of the
+  server has the [shield](#owner-gms-and-players) after their name. A link or key that does not match any player in that game simply joins as a new player.
 
 ## Random tables (GM)
 

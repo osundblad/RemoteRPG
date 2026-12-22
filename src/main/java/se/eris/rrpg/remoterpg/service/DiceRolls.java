@@ -48,6 +48,7 @@ public class DiceRolls {
     private final ParticipantRepository participants;
     private final GameMapRepository maps;
     private final DiceRollLogRepository kept;
+    private final Users users;
     private final IntUnaryOperator random;
     private final ConcurrentMap<UUID, Deque<RollDto>> logs = new ConcurrentHashMap<>();
     /** By campaign, the line of its log that another change can go on (see {@link #note}). */
@@ -56,8 +57,9 @@ public class DiceRolls {
     private final TokenCache tokenCache;
 
     public DiceRolls(ParticipantRepository participants, GameMapRepository maps, TokenCache tokenCache,
-                     DiceRollLogRepository kept) {
+                     DiceRollLogRepository kept, Users users) {
         this.tokenCache = tokenCache;
+        this.users = users;
         this.participants = participants;
         this.maps = maps;
         this.kept = kept;
@@ -102,8 +104,8 @@ public class DiceRolls {
         }
         // A roll in the player view tries out the players' dice: only game masters see it.
         boolean preview = cmd.inPreview() && actor.isGm();
-        RollDto roll = new RollDto(cmd.id() == null ? UUID.randomUUID() : cmd.id(), actor.participantId(), name,
-                cmd.notation().strip(), results, cmd.hidden() || preview, Instant.now(), pcs, preview, label);
+        RollDto roll = stamped(new RollDto(cmd.id() == null ? UUID.randomUUID() : cmd.id(), actor.participantId(),
+                name, cmd.notation().strip(), results, cmd.hidden() || preview, Instant.now(), pcs, preview, label));
         Deque<RollDto> log = logOf(sessionId);
         synchronized (log) {
             if (cmd.id() != null && log.stream().anyMatch(r -> r.id().equals(cmd.id()))) {
@@ -117,14 +119,31 @@ public class DiceRolls {
 
     /**
      * Adds a roll the server made to the campaign's log, such as the initiative a fight rolled: once the command that
-     * rolled it is saved, so the log never has a roll of a change that did not happen.
+     * rolled it is saved, so the log never has a roll of a change that did not happen. Gives the roll as the log has
+     * it, {@linkplain #stamped stamped} with whether its maker is an admin, to send to the players.
      */
-    public void log(UUID sessionId, RollDto roll) {
+    public @NonNull RollDto log(UUID sessionId, RollDto roll) {
+        RollDto logged = stamped(roll);
         Deque<RollDto> log = logOf(sessionId);
         synchronized (log) {
-            add(log, roll);
+            add(log, logged);
         }
-        kept.insert(sessionId, roll);
+        kept.insert(sessionId, logged);
+        return logged;
+    }
+
+    /**
+     * The line with whether the person it is named after is an admin of the server now (see {@link RollDto#admin}),
+     * kept with it from then on: false for a roll from a sheet, named after its token.
+     */
+    private RollDto stamped(RollDto line) {
+        return line.withAdmin(line.namedAfterItsMaker() && isAdmin(line.participantId()));
+    }
+
+    /** Whether the participant's user (none: a guest, or the participant is gone) is an admin of the server now. */
+    private boolean isAdmin(@Nullable UUID participantId) {
+        return participantId != null
+                && users.isAdmin(participants.findById(participantId).map(Participant::getUserId).orElse(null));
     }
 
     /**
@@ -148,7 +167,7 @@ public class DiceRolls {
                 if (roll.id().equals(id) && roll.hidden() && !roll.preview()) {
                     shown = new RollDto(roll.id(), roll.participantId(), roll.name(), roll.notation(),
                             roll.results(), false, roll.at(), roll.pcs(), false, roll.label(), roll.tokenId(),
-                            roll.note(), roll.undone());
+                            roll.note(), roll.undone(), roll.admin());
                     rolls.set(i, shown);
                     log.clear();
                     log.addAll(rolls);
@@ -175,6 +194,7 @@ public class DiceRolls {
     public @NonNull NoteLine note(UUID sessionId, Noted noted, @Nullable String key, int from, int to,
                                   BiFunction<Integer, Integer, String> text) {
         String name = participants.findById(noted.participantId()).map(Participant::getDisplayName).orElse("?");
+        boolean admin = isAdmin(noted.participantId()); // read before the log is held: it may ask the database
         Deque<RollDto> log = logOf(sessionId);
         RollDto line;
         int start = from;
@@ -196,7 +216,7 @@ public class DiceRolls {
             } else {
                 line = new RollDto(noted.id() == null ? UUID.randomUUID() : noted.id(), noted.participantId(), name,
                         "", List.of(), noted.hidden(), now, noted.pcs(), false, null, noted.tokenId(),
-                        text.apply(from, to), false);
+                        text.apply(from, to), false, admin);
                 add(log, line);
                 if (key == null) {
                     joinable.remove(sessionId);
@@ -263,7 +283,8 @@ public class DiceRolls {
 
     private static @NonNull RollDto withNote(RollDto line, String note, boolean undone) {
         return new RollDto(line.id(), line.participantId(), line.name(), line.notation(), line.results(),
-                line.hidden(), line.at(), line.pcs(), line.preview(), line.label(), line.tokenId(), note, undone);
+                line.hidden(), line.at(), line.pcs(), line.preview(), line.label(), line.tokenId(), note, undone,
+                line.admin());
     }
 
     /** The log's last line, while another change can go on it (see {@link #note}): how much there was before it. */

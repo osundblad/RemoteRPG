@@ -25,18 +25,23 @@ All five phases below are built.
 
 ### Names
 
-- A user has a **display name**: 1-50 characters, without leading or trailing spaces, one space for each run of
-  blanks, composed (NFC), and without invisible characters except where they take part in what is shown (a joiner in
-  an emoji, a selector that picks how an emoji looks, a flag's tags). It is unique by what it shows: no two users have
-  names that differ only in case, in invisible characters, in full-width or other compatibility forms of the same
-  letters, or in their spaces (`DisplayNames.key`, unique in the database). A new user is given the name their sign-in
-  gave (numbered " 2", " 3"... when taken). They change it themselves on the home page; admins and superadmins change
-  anyone's on the Users page. Their name in every campaign they are in follows it.
+- A user has a **display name**: 1-50 characters, without leading or trailing spaces, one space for each run of blanks,
+  composed (NFC), without invisible characters except where they take part in what is shown (a joiner between letters of
+  a script whose letters join), and without emoji (`DisplayNames.holdsEmoji`: pictographs, skin tones, regional
+  indicators, the keycap and the emoji selector, and check marks), for admins too. It is unique by what it shows: no two
+  users have names that differ only in case, in invisible characters, in full-width or other compatibility forms of the
+  same letters, or in their spaces (`DisplayNames.key`, unique in the database). A new user is given the name their
+  sign-in gave, without its emoji (numbered " 2", " 3"... when taken). They change it themselves on the home page;
+  admins and superadmins change anyone's on the Users page. Their name in every campaign they are in follows it.
 - A signed-in user is never asked for a name when creating or joining a campaign: their display name is used.
 - A guest types a name when they join; it is tidied the same way, and need not be unique.
 - Names that look like an admin's (admin, administrator, superadmin, moderator, staff, root, system, also disguised
   with accents, lookalike digits, signs and letters, invisible characters, or spaces) are only for admins and
   superadmins, users and guests alike.
+- What players trust is the shield the board draws after the name of an admin or superadmin (the People box, their
+  lines in the dice log, the GM's notice when they join), from their account, sent with each participant and kept
+  with each dice log line when it is written; making or unmaking an admin reaches open boards at once. No name can
+  hold an emoji, so none passes for it; the name rule above is the second line, for players who never look at it.
 
 ## Server roles (RBAC)
 

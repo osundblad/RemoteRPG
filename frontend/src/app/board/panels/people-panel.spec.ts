@@ -311,7 +311,7 @@ describe('PeoplePanel', () => {
     it('lets the owner make signed-in players GMs, GMs players, and give the campaign to a GM', () => {
       const { root, actions, button, fixture } = createOwned('o');
 
-      expect(root.querySelector('.badge.owner')?.getAttribute('title')).toBe(
+      expect(root.querySelector('.badge.owner')?.getAttribute('aria-label')).toBe(
         'Game Master, owner of the campaign',
       );
       expect(button('Make Alice a GM')).not.toBeNull();
@@ -334,7 +334,7 @@ describe('PeoplePanel', () => {
       expect(actions.transferOwnership).toHaveBeenCalledWith('h');
     });
 
-    it('shows a crown for every GM, gold for the owner, a shield for admins and a mark for guests', () => {
+    it('shows a crown for every GM, gold for the owner, a shield for admins and a mark for guests, each with its words', () => {
       const fixture = TestBed.createComponent(PeoplePanel);
       fixture.componentRef.setInput('participants', [
         { ...owned[0], admin: true },
@@ -348,15 +348,21 @@ describe('PeoplePanel', () => {
         [
           ...[...root.querySelectorAll('li')]
             .find((li) => li.querySelector('.name')?.textContent?.includes(name))!
-            .querySelectorAll('.badge'),
-        ].map((b) => b.getAttribute('title'));
+            .querySelectorAll('.badges [role="img"]'),
+        ].map((b) => b.getAttribute('aria-label'));
 
       // Olle owns the campaign and is an admin: both icons.
-      expect(badges('Olle')).toEqual(['Game Master, owner of the campaign', 'Admin of the server']);
+      expect(badges('Olle')).toEqual([
+        'Game Master, owner of the campaign',
+        'Admin of this server',
+      ]);
       expect(badges('Hedda')).toEqual(['Game Master']);
       expect(badges('Alice')).toEqual([]);
       expect(badges('Gus')).toEqual(['Guest: joined without signing in']);
-      expect(root.textContent).toContain('(Game Master, owner)');
+      // Each takes keyboard focus, which shows its words, as the pointer resting on it does
+      expect(
+        [...root.querySelectorAll('.badges [role="img"]')].map((b) => b.getAttribute('tabindex')),
+      ).toEqual(['0', '0', '0', '0']);
     });
 
     it('gives another GM no say over roles or GMs', () => {

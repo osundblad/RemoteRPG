@@ -113,8 +113,7 @@ public class SheetRolls {
         RollDto roll = new RollDto(UUID.randomUUID(), actor.participantId(), token.getLabel(), rolled.notation(),
                 rolled.results(), token.getType() == TokenType.NPC, Instant.now(), List.of(), false, rolled.label(),
                 token.getId());
-        dice.log(sessionId, roll);
-        return roll;
+        return dice.log(sessionId, roll);
     }
 
     /** What was rolled: the formula or dice as written, the results, and what the dice log says it was for. */

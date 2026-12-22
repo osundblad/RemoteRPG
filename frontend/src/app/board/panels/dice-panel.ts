@@ -19,6 +19,7 @@ import { Icon } from '../../ui/icon';
 import { cardDrawn, MAX_ROLLS, outcomeOf } from '../../core/rolls';
 import { logDividers, rolledWhen } from '../../core/log-times';
 import { clockTime, VIEWER_CLOCK } from '../../core/session-times';
+import { AdminMark } from '../admin-mark';
 import { DescriptionTip } from '../description-tip';
 import { TableRoller } from './table-roller';
 import { isTyping } from '../typing';
@@ -34,7 +35,7 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
  */
 @Component({
   selector: 'app-dice-panel',
-  imports: [Icon, DescriptionTip, TableRoller, NgTemplateOutlet],
+  imports: [Icon, DescriptionTip, TableRoller, NgTemplateOutlet, AdminMark],
   host: {
     '[class.compact]': 'compact()',
     '[class.folded]': 'folded()',
@@ -84,10 +85,16 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
                 >{{ roll.note }}</span
               >
               <span class="by">{{ roll.participantId === selfId() ? 'you' : roll.name }}</span>
+              @if (roll.admin) {
+                <app-admin-mark />
+              }
             } @else {
               <span class="name">{{
                 roll.participantId === selfId() && !roll.tokenId ? 'You' : roll.name
               }}</span>
+              @if (roll.admin) {
+                <app-admin-mark />
+              }
               @if (roll.label) {
                 <span class="label">{{ roll.label }}:</span>
               }

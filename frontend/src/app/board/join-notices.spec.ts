@@ -41,6 +41,16 @@ describe('JoinNotices', () => {
     expect(options).toEqual(['Give a PC...', 'Ada', 'New PC for Pia']);
   });
 
+  it('says when the player who joined is an admin of the server, with the shield by their name', () => {
+    const { root } = setup([{ ...pia, admin: true }, ola], []);
+    const notices = [...root.querySelectorAll('[role=status]')];
+
+    expect(
+      notices.map((n) => n.querySelector('span')?.textContent?.replace(/\s+/g, ' ').trim()),
+    ).toEqual(['Pia joined. They are an admin of this server.', 'Ola joined.']);
+    expect(notices.map((n) => !!n.querySelector('app-admin-mark'))).toEqual([true, false]);
+  });
+
   it('gives a free PC, asks for a new one, or puts the notice away', () => {
     const { root, given, newFor, dismissed, choose } = setup([pia, ola], [ada]);
     choose('Pia', 't-ada');

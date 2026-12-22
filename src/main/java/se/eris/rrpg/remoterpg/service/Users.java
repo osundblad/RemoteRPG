@@ -283,12 +283,12 @@ public class Users {
     }
 
     /**
-     * The name tidied as one a user gives themselves (see {@link DisplayNames#tidied}) and cut to at most
-     * {@code length} characters, then judged as it is kept: "Player" when nothing is left of it or it looks like an
-     * admin's (for all but a superadmin).
+     * The name tidied as one a user gives themselves (see {@link DisplayNames#tidied}), without emoji (see
+     * {@link DisplayNames#withoutEmoji}), and cut to at most {@code length} characters, then judged as it is kept:
+     * "Player" when nothing is left of it or it looks like an admin's (for all but a superadmin).
      */
     private static String usableName(@Nullable String name, int length, boolean superadmin) {
-        String cleaned = DisplayNames.tidied(name);
+        String cleaned = DisplayNames.withoutEmoji(name);
         if (cleaned.length() > length) {
             // Tidied again: the cut may leave half a character, or blanks or a joiner, at the end
             cleaned = DisplayNames.tidied(cleaned.substring(0, length));

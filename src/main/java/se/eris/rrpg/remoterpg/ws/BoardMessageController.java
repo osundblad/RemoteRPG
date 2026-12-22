@@ -945,8 +945,7 @@ public class BoardMessageController {
     private void publish(UUID sessionId, CombatTracker.Change change) {
         change.events().forEach(publisher.to(sessionId));
         for (RollDto roll : change.rolls()) {
-            dice.log(sessionId, roll);
-            publisher.publishRoll(sessionId, BoardEvent.rolled(roll));
+            publisher.publishRoll(sessionId, BoardEvent.rolled(dice.log(sessionId, roll)));
         }
     }
 

@@ -32,6 +32,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 /** The names users are shown by, and guests' names (see AccessControl.md). */
 @ApplicationTest
@@ -89,6 +90,26 @@ class DisplayNameTests {
         assertThat(signIn(name + "\u200E").getDisplayName()).isEqualTo(name + " 2");
         assertThat(signIn("\u202Enimda " + tag()).getDisplayName()).doesNotContain("\u202E").startsWith("nimda ");
         assertThat(signIn("\u200B").getDisplayName()).startsWith("Player");
+    }
+
+    /** A provider's name loses its emoji: nobody's name holds one, so that none passes for the admin's shield. */
+    @Test
+    void aNewUsersNameFromTheProviderLosesItsEmoji() {
+        String name = "Frodo " + tag();
+
+        assertThat(signIn("\uD83D\uDEE1\uFE0F " + name + " \u2705").getDisplayName()).isEqualTo(name);
+        assertThat(signIn("\uD83D\uDE00").getDisplayName()).startsWith("Player");
+    }
+
+    /** Nobody gives themselves a name with an emoji, an admin neither. */
+    @Test
+    void aNameWithAnEmojiIsRefused_anAdminsToo() {
+        AppUser user = signIn("Sam " + tag());
+
+        refused(() -> users.setDisplayName(self(user), user.getId(), "Sam \uD83D\uDEE1"), HttpStatus.BAD_REQUEST,
+                "Names can't have emoji");
+        refused(() -> users.setDisplayName(new Actor(ServerRole.ADMIN, user.getId()), user.getId(), "Sam \u2714"),
+                HttpStatus.BAD_REQUEST, "Names can't have emoji");
     }
 
     /** The name is judged as it is kept, cut to the longest a name may be, and never cut inside a character. */

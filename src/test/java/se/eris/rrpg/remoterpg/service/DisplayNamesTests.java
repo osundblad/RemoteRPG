@@ -415,6 +415,67 @@ class DisplayNamesTests {
         assertThat(DisplayNames.checked(name, false)).isEqualTo(name);
     }
 
+    /**
+     * A name holds no emoji, an admin's neither: the board marks a real admin with a shield it draws, which a shield,
+     * a crown or a check mark typed after a name would pass for. Signs that are pictographs (the copyright sign) and
+     * the negative squared letters, emoji themselves, go with them.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Bob \uD83D\uDEE1\uFE0F", "Bob \u2705", "Bob \u2714", "Bob \u2713", "\uD83D\uDC51 King",
+            "Anna \uD83C\uDDF8\uD83C\uDDEA", "Number 1\uFE0F\u20E3", "Thumbs \uD83D\uDC4D\uD83C\uDFFD",
+            "Coder \uD83D\uDC69\u200D\uD83D\uDCBB", "Heart \u2764\uFE0F", "Smith \u00A9",
+            "\uD83C\uDD70\uD83C\uDD73\uD83C\uDD7C\uD83C\uDD78\uD83C\uDD7D"})
+    void refusesEmojiInAnyonesName(String name) {
+        refused(() -> DisplayNames.checked(name, false), HttpStatus.BAD_REQUEST, "Names can't have emoji");
+        refused(() -> DisplayNames.checked(name, true), HttpStatus.BAD_REQUEST, "Names can't have emoji");
+    }
+
+    /** A name a sign-in provider gave, or one stored before, loses its emoji and what went with them. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "\uD83D\uDEE1\uFE0F Bob \uD83D\uDC4D\uD83C\uDFFD|Bob",
+            "\uD83D\uDC69\u200D\uD83D\uDCBB|",
+            "Flag \uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F|Flag",
+            "Number 1\uFE0F\u20E3|Number 1",
+            "Bob\u2713|Bob",
+            "Olle|Olle"})
+    void takesTheEmojiOutOfAName(String name, String kept) {
+        assertThat(DisplayNames.withoutEmoji(name)).isEqualTo(kept == null ? "" : kept);
+        assertThat(DisplayNames.holdsEmoji(DisplayNames.withoutEmoji(name))).isFalse();
+    }
+
+    /** Letters with accents, other scripts, digits and plain signs are no emoji. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Zo\u00EB", "\u00C5sa-Lena", "R2-D2", "Mr. Smith", "\uAE40\uBBFC\uC900", "\u039B\u0395\u03A9\u039D",
+            "\u0391\u03BB\u03AD\u03BE\u03B1\u03BD\u03B4\u03C1\u03BF\u03C2", "\u0141ukasz",
+            "\u0646\u0631\u06AF\u0633", "Ostern"})
+    void letsNamesWithoutEmojiBe(String name) {
+        assertThat(DisplayNames.holdsEmoji(name)).as(name).isFalse();
+        assertThat(DisplayNames.checked(name, false)).isEqualTo(name);
+    }
+
+    /**
+     * Look-alikes found after the letter-by-letter reading: compatibility forms of the signs read as letters (the
+     * halfwidth white circle), more white circles and rings, the long s with a high stroke and the esh, the Oriya
+     * anusvara, the negative circled and squared capitals, letters of "fancy text", the signs confusables gives as an
+     * exclamation mark or a dollar sign, the capital tz drawn as T3, the l with a belt as a t; and a Korean syllable
+     * keeps the word before it apart, as any other sign does.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "R\uFFEE\uFFEET", "M\uFFEEderator", "R\u25E6\u25E6T", "M\u2218DERATOR",
+            "R\u26AC\u26ACt", "R\u2B58\u2B58T", "M\u2B58DERAT\u2B58R", "R\u0298\u0298t", "R\uA669\uA669t",
+            "\u1E9Dtaff", "Sy\u1E9Dtem", "\u0283taff", "Sy\u0283tem", "R\u0B02\u0B02t", "M\u0B02derator",
+            "\uD83C\uDD50\uD83C\uDD53\uD83C\uDD5C\uD83C\uDD58\uD83C\uDD5D", "Ad\uD83C\uDD7Cin", "\u15E9DMIN",
+            "\u15F0O\u15EAE\u1587\u15E9TO\u1587", "A\u0503min", "Mo\u0503erator", "\u1515Y\u1515TEM", "\u039BDMIN",
+            "\u028Doderator", "Adm\u01C3n", "SuperAdm\u01C3n", "Adm\u2D51n", "\u0586ystem", "\u0586taff",
+            "SYS\uA728M", "Roo\u019A", "S\u019Aaff", "Root\uC544", "Staff\uC774", "System\uC624"})
+    void readsTheLaterFoundLookalikesAsTheyLook(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+    }
+
     @Nested
     class LookalikeTable {
 
