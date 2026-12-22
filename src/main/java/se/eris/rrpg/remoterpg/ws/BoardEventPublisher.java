@@ -28,8 +28,10 @@ import se.eris.rrpg.remoterpg.service.FogChanged;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.PlayersFights;
 import se.eris.rrpg.remoterpg.service.RulesUpdate;
+import se.eris.rrpg.remoterpg.service.ShownDrags;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -78,7 +80,9 @@ public class BoardEventPublisher {
         BoardEvent forPlayers = filter.forPlayers(shownDrags.before(event));
         shownDrags.sent(event, forPlayers);
         if (event.type() == EventType.COMBAT_UPDATED && forPlayers != null && forPlayers.combat() != null) {
-            fights.send(event.mapId(), forPlayers.combat(), toPlayers(sessionId, event.mapId()));
+            entriesChanged(sessionId, event.mapId(),
+                    fights.send(event.mapId(), forPlayers.combat(), !event.playersKnew(),
+                            toPlayers(sessionId, event.mapId())));
         } else if (forPlayers != null) {
             template.convertAndSend(playersTopic(sessionId), forPlayers);
         }
@@ -87,15 +91,29 @@ public class BoardEventPublisher {
             fights.forget(List.of(event.mapId()));
         }
         if (event.type() == EventType.TOKEN_UPDATED || event.type() == EventType.TOKEN_MOVED && event.settled()) {
-            fights.sendIfChanged(event.mapId(), toPlayers(sessionId, event.mapId()));
+            fightIfChanged(sessionId, event.mapId());
         }
         // The initiative rules say whether the NPCs' values are the GM's
         if (event.type() == EventType.SETTINGS_CHANGED) {
-            fights.on(sessionId).forEach(mapId -> fights.sendIfChanged(mapId, toPlayers(sessionId, mapId)));
+            fights.on(sessionId).forEach(mapId -> fightIfChanged(sessionId, mapId));
         }
         if (event.privately() != null) {
             event.privately().forEach(to -> toParticipant(to.participantId(), HANDOUT_QUEUE, to.event()));
         }
+    }
+
+    /** Sends the players the fight on the map as they see it now, when it is not what they have. */
+    private void fightIfChanged(UUID sessionId, UUID mapId) {
+        entriesChanged(sessionId, mapId, fights.sendIfChanged(mapId, toPlayers(sessionId, mapId)));
+    }
+
+    /**
+     * Entries came into the players' fight on the map, or left it. Whose turns a state counts on is told only of an
+     * entry they know, so the tokens they see with such a state are sent again.
+     */
+    private void entriesChanged(UUID sessionId, UUID mapId, Set<UUID> entries) {
+        fog.countingOn(mapId, entries).forEach(token ->
+                template.convertAndSend(playersTopic(sessionId), BoardEvent.tokenUpdated(mapId, token)));
     }
 
     /** Sends the players a fight on the map, as they may know it. */
@@ -224,6 +242,6 @@ public class BoardEventPublisher {
         if (changed.players() != null && fog.isRevealed(changed.mapId())) {
             template.convertAndSend(playersTopic(changed.sessionId()), changed.players());
         }
-        fights.sendIfChanged(changed.mapId(), toPlayers(changed.sessionId(), changed.mapId()));
+        fightIfChanged(changed.sessionId(), changed.mapId());
     }
 }

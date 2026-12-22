@@ -46,6 +46,7 @@ public class TimeController {
     public GameTime update(@PathVariable UUID sessionId, @RequestBody GameTime settings, ParticipantPrincipal actor) {
         BoardEvent event = time.update(actor, sessionId, settings);
         publisher.publish(sessionId, event);
+        time.burningLights(sessionId).forEach(publisher.to(sessionId));
         return event.settings().time();
     }
 

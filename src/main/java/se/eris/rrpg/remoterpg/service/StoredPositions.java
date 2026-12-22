@@ -40,7 +40,7 @@ public class StoredPositions {
     /**
      * The item's stored position as a settled move on its map, or null when the map is no longer the campaign's or the
      * item is gone from it (deleted meanwhile: its removal was sent already). What the drag showed the players of a
-     * token is known where the event is sent ({@code se.eris.rrpg.remoterpg.ws.ShownDrags}).
+     * token or an object is known where the event is sent ({@link ShownDrags}).
      */
     public BoardEvent settled(UUID sessionId, UUID mapId, Kind kind, UUID itemId) {
         if (maps.findById(mapId).filter(map -> map.getSessionId().equals(sessionId)).isEmpty()) {

@@ -14,6 +14,7 @@ import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.MapDto;
+import se.eris.rrpg.remoterpg.dto.FloorDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.VttImported;
 import se.eris.rrpg.remoterpg.dto.WallDto;
@@ -205,19 +206,19 @@ public class VttImportService {
      */
     private List<BoardEvent> clear(ParticipantPrincipal actor, UUID sessionId, UUID mapId, List<Wall> removed,
                                    List<MapObject> removedObjects, Options options) {
-        List<BoardEvent> events = new ArrayList<>();
-        for (Wall wall : removed) {
-            walls.delete(wall);
-            events.add(BoardEvent.wallRemoved(mapId, wall.getId()));
-        }
+        FogContext known = fog.context(mapId);
+        List<BoardEvent> events = new ArrayList<>(fog.wallsRemoved(mapId, removed));
+        walls.deleteAll(removed);
         for (MapObject object : removedObjects) {
             objects.delete(object);
-            events.add(BoardEvent.objectRemoved(mapId, object.getId()));
+            events.add(BoardEvent.objectRemoved(mapId, object.getId(),
+                    known.objectVisible(MapObjectDto.from(object))));
         }
         if (!options.keepFloors()) {
             List<MapFloor> removedFloors = floors.findByMapIdStacked(mapId);
             floors.deleteAll(removedFloors);
-            removedFloors.forEach(floor -> events.add(BoardEvent.floorRemoved(mapId, floor.getId())));
+            removedFloors.forEach(floor -> events.add(BoardEvent.floorRemoved(mapId, floor.getId(),
+                    known.floorVisible(FloorDto.from(floor)))));
             if (!removedFloors.isEmpty()) {
                 undo.keep(options.undoId(), actor, sessionId, mapId, kept -> kept.floors.addAll(removedFloors));
             }

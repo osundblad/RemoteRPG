@@ -33,6 +33,7 @@ import se.eris.rrpg.remoterpg.dto.TimeMovedDto;
 import se.eris.rrpg.remoterpg.dto.TimeUndoRequest;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
+import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
@@ -49,18 +50,23 @@ import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
 import se.eris.rrpg.remoterpg.web.ResourceController;
 import se.eris.rrpg.remoterpg.web.TimeController;
+import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.tuple;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
@@ -105,11 +111,15 @@ class GameTimeTests {
     @Autowired
     PlayerFilter filter;
     @Autowired
+    BrokerMessageRecorder broker;
+    @Autowired
     ArchiveService archives;
     @Autowired
     TimeKeeper keeper;
     @Autowired
     BoardSettings boardSettings;
+    @Autowired
+    GameSessionRepository campaigns;
 
     UUID sessionId;
     UUID mapId;
@@ -354,6 +364,136 @@ class GameTimeTests {
             assertThat(time(gm).now()).isEqualTo(EIGHT + 12);
         }
 
+        /** A fight of an orc on the map starts: its first round. */
+        private void fight() {
+            initiative.update(gm, sessionId, InitiativeRules.DEFAULT.withFormula("1").withWithoutSheet("1"));
+            UUID orc = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Orc", null, 70,
+                    35, "#00ff00", null, null)).token().id();
+            combats.start(gm, sessionId, mapId, new CombatEntriesCommand(List.of(
+                    new NewEntry(List.of(orc), null, null, null, null))));
+        }
+
+        private List<BoardEvent> show(boolean shown) {
+            return maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(shown));
+        }
+
+        @Test
+        void roundsAndTurnsOnAHiddenMapWait_andPassWhenItIsShown() {
+            keep(GameTime.DEFAULT.withRoundSeconds(6).withTurnMinutes(10));
+            show(false);
+            turns.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
+            assertThat(turns.nextTurn(gm, sessionId, mapId)).extracting(BoardEvent::type)
+                    .doesNotContain(EventType.SETTINGS_CHANGED);
+            fight();
+            combats.newRound(gm, sessionId, mapId);
+            CombatTracker.Change third = combats.newRound(gm, sessionId, mapId);
+            combats.previous(gm, sessionId, mapId);
+            combats.end(gm, sessionId, mapId);
+            assertThat(third.events()).extracting(BoardEvent::type).doesNotContain(EventType.SETTINGS_CHANGED);
+            assertThat(time(gm).now()).isEqualTo(EIGHT);
+            move(HOUR);
+
+            List<BoardEvent> shown = show(true);
+
+            assertThat(shown).extracting(BoardEvent::type)
+                    .containsExactly(EventType.MAP_UPDATED, EventType.SETTINGS_CHANGED);
+            assertThat(time(alice).now()).isEqualTo(EIGHT + HOUR + 10 * 60 + 12);
+            show(false);
+            assertThat(show(true)).extracting(BoardEvent::type).containsExactly(EventType.MAP_UPDATED);
+        }
+
+        @Test
+        void aRoundBegunWhileTheMapWasShownIsTakenBackWhenItIsShownAgain() {
+            keep(GameTime.DEFAULT.withRoundSeconds(6));
+            fight();
+            combats.newRound(gm, sessionId, mapId);
+            show(false);
+            combats.previous(gm, sessionId, mapId);
+            assertThat(time(gm).now()).isEqualTo(EIGHT + 12);
+
+            show(true);
+
+            assertThat(time(gm).now()).isEqualTo(EIGHT + 6);
+        }
+
+        @Test
+        void aLightThatShouldHaveGoneOutMeanwhileGoesOutWhenTheMapIsShown() {
+            keep(GameTime.DEFAULT.withRoundSeconds(600));
+            setLight(gm, vasana, TORCH.withBurnsFor(600L));
+            show(false);
+            fight();
+            assertThat(light(vasana).lit()).isTrue();
+
+            List<BoardEvent> shown = show(true);
+
+            assertThat(light(vasana).burntOut()).isTrue();
+            assertThat(shown).extracting(BoardEvent::type).contains(EventType.TOKEN_UPDATED, EventType.LIGHTS_OUT);
+        }
+
+        @Test
+        void savingTheSettingsKeepsWhatWaits_whichNobodyIsSent_norAnArchiveHas() throws IOException {
+            keep(GameTime.DEFAULT.withRoundSeconds(6));
+            show(false);
+            fight();
+
+            GameTime saved = controller.update(sessionId, time(gm).withRoundSeconds(10)
+                    .withWaiting(Map.of(mapId, 5_000L)), gm);
+            assertThat(saved.waiting()).isEmpty();
+            assertThat(time(gm).waiting()).isEmpty();
+            ByteArrayOutputStream file = new ByteArrayOutputStream();
+            archives.export(sessionId, file);
+            try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(file.toByteArray()))) {
+                for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                    assertThat(new String(zip.readAllBytes(), StandardCharsets.UTF_8)).doesNotContain("\"waiting\"");
+                }
+            }
+
+            show(true);
+            assertThat(time(gm).now()).isEqualTo(EIGHT + 6);
+        }
+
+        @Test
+        void whatWaitsForAMapGoesWithIt_andWhenTheTimeIsNoLongerKept() {
+            keep(GameTime.DEFAULT.withRoundSeconds(6));
+            UUID cave = maps.addMap(gm, sessionId, new AddMapCommand("Cave")).map().id();
+            turns.setTurnsEnabled(gm, sessionId, cave, new TurnsCommand(true));
+            keep(time(gm).withTurnMinutes(10));
+            turns.nextTurn(gm, sessionId, cave);
+            assertThat(waiting()).containsExactly(entry(cave, 600L));
+            maps.removeMap(gm, sessionId, cave);
+            assertThat(waiting()).isEmpty();
+
+            show(false);
+            fight();
+            controller.update(sessionId, time(gm).withKept(false), gm);
+            assertThat(show(true)).hasSize(1);
+            assertThat(waiting()).isEmpty();
+            assertThat(keep().now()).isEqualTo(EIGHT);
+        }
+
+        /** What the campaign has waiting for its hidden maps. */
+        private Map<UUID, Long> waiting() {
+            return campaigns.require(sessionId).getTime().waiting();
+        }
+
+        @Test
+        void aTimeOnlyTheGmSeesMovesOnAtOnce_andThePlayersHearNothing() {
+            keep(GameTime.DEFAULT.withRoundSeconds(6).withPlayersSee(false));
+            show(false);
+            fight();
+            CombatTracker.Change round = combats.newRound(gm, sessionId, mapId);
+
+            assertThat(time(gm).now()).isEqualTo(EIGHT + 12);
+            assertThat(round.events()).filteredOn(e -> e.type() == EventType.SETTINGS_CHANGED).singleElement()
+                    .satisfies(e -> assertThat(filter.forPlayers(e)).isNull());
+            TimeKeeper.Moved moved = keeper.move(gm, sessionId, new TimeMove(HOUR, null));
+            assertThat(moved.events().getFirst()).satisfies(e -> assertThat(filter.forPlayers(e)).isNull());
+            assertThat(keeper.undo(gm, sessionId, moved.id()).getFirst())
+                    .satisfies(e -> assertThat(filter.forPlayers(e)).isNull());
+            assertThat(filter.forPlayers(keeper.update(gm, sessionId, time(gm).withRoundSeconds(8))))
+                    .satisfies(e -> assertThat(e.settings().time().roundSeconds()).isEqualTo(8));
+        }
+
         @Test
         void aFightInACampaignThatKeepsNoTimeMovesNothing() {
             initiative.update(gm, sessionId, InitiativeRules.DEFAULT.withFormula("1").withWithoutSheet("1"));
@@ -431,6 +571,47 @@ class GameTimeTests {
 
     @Nested
     class Lights {
+
+        /** The light as the players get it: from an update, and with the board. */
+        private List<Light> playersLights() {
+            BoardEvent told = filter.forPlayers(BoardEvent.tokenUpdated(mapId, token(mapId, vasana)));
+            return List.of(told.token().light(), board(snapshots, alice, sessionId).maps().getFirst().tokens()
+                    .stream().filter(t -> t.id().equals(vasana)).findFirst().orElseThrow().light());
+        }
+
+        @Test
+        void aLightTellsNothingOfATimeThePlayersDoNotSee() {
+            keep(GameTime.DEFAULT.withPlayersSee(false));
+            tokenCommands.relight(alice, sessionId, vasana);
+            assertThat(light(vasana).outAt()).isEqualTo(EIGHT + HOUR);
+            assertThat(playersLights()).allSatisfy(l -> {
+                assertThat(l.lit()).isTrue();
+                assertThat(l.burnsFor()).isEqualTo(HOUR);
+                assertThat(l.outAt()).isNull();
+            });
+
+            move(HOUR / 2);
+            setLight(alice, vasana, light(vasana).withLit(false));
+            assertThat(light(vasana).left()).isEqualTo(HOUR / 2);
+            assertThat(playersLights()).allSatisfy(l -> assertThat(l.left()).isNull());
+
+            setLight(alice, vasana, light(vasana).withLit(true));
+            move(HOUR);
+            assertThat(playersLights()).allSatisfy(l -> assertThat(l.burntOut()).isTrue());
+        }
+
+        @Test
+        void whenThePlayersMaySeeTheTimeTheyAreToldWhenTheLightsGoOut() {
+            keep(GameTime.DEFAULT.withPlayersSee(false));
+            try (BrokerMessageRecorder.Watch watch = broker.watch(BoardEventPublisher.playersTopic(sessionId))) {
+                keep(GameTime.DEFAULT.withPlayersSee(false).withRoundSeconds(6));
+                assertThat(watch.payloads()).noneMatch(p -> p.contains("TOKEN_UPDATED"));
+                keep(GameTime.DEFAULT);
+                assertThat(watch.payloads()).anyMatch(p -> p.contains("TOKEN_UPDATED")
+                        && p.contains("\"outAt\":" + (EIGHT + HOUR)));
+            }
+            assertThat(playersLights()).allSatisfy(l -> assertThat(l.outAt()).isEqualTo(EIGHT + HOUR));
+        }
 
         @BeforeEach
         void aTorch() {

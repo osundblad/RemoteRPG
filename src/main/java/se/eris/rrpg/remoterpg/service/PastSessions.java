@@ -36,9 +36,11 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * A campaign's past sessions (see {@link PastSessionGroups}): their rolls and fights as kept for {@link #keep} (a year),
@@ -86,31 +88,104 @@ public class PastSessions {
         Instant now = Instant.now();
         Instant since = now.minus(keep);
         List<Happened> happened = new ArrayList<>();
-        rolls.marks(sessionId, since).stream()
-                .filter(m -> !m.hidden() || actor.isGm()
-                        || !m.gmsOwn() && actor.participantId().equals(m.participantId()))
-                .forEach(m -> happened.add(new Happened(m.at(), false)));
-        fights.fights(sessionId, since).stream()
-                .filter(f -> actor.isGm() || f.seen())
-                .forEach(f -> happened.add(new Happened(f.startedAt(), true)));
-        List<Planned> plannedSessions = planned
-                .findBySessionIdAndCanceledAtIsNullAndStartsAtBetween(sessionId, since,
-                        now.plus(PastSessionGroups.AROUND)).stream()
-                .map(p -> new Planned(p.getStartsAt(), p.endsAt(), p.getNote()))
-                .toList();
+        List<Happened> all = new ArrayList<>();
+        rolls.marks(sessionId, since).forEach(m -> {
+            Happened roll = new Happened(m.at(), false);
+            all.add(roll);
+            if (!m.hidden() || actor.isGm() || !m.gmsOwn() && actor.participantId().equals(m.participantId())) {
+                happened.add(roll);
+            }
+        });
+        List<FightLogRepository.Fight> fought = fights.fights(sessionId, since);
+        fought.forEach(f -> {
+            all.add(new Happened(f.startedAt(), true));
+            if (actor.isGm() || f.seen()) {
+                happened.add(new Happened(startedAt(f, actor), true));
+            }
+        });
+        List<Planned> plannedSessions = plannedSince(sessionId, since, now);
         List<Handout> recaps = handouts.findBySessionId(sessionId).stream()
                 .filter(Handout::isRecap)
                 .filter(h -> actor.isGm() || h.isFor(actor.participantId()))
                 .sorted(Comparator.comparing(Handout::getCreatedAt).reversed())
                 .toList();
+        List<Whole> gms = wholes(plannedSessions, all, fought);
         return PastSessionGroups.group(plannedSessions, happened).stream()
-                .map(g -> dto(g, recaps))
+                .map(g -> dto(g, whole(g, gms), recaps))
                 .toList();
     }
 
-    private static @NonNull PastSessionDto dto(Group group, List<Handout> recaps) {
+    /** The campaign's planned sessions from {@code since} on whose time has come. */
+    private List<Planned> plannedSince(UUID sessionId, Instant since, Instant now) {
+        return planned.findBySessionIdAndCanceledAtIsNullAndStartsAtBetween(sessionId, since,
+                        now.plus(PastSessionGroups.AROUND)).stream()
+                .map(p -> new Planned(p.getStartsAt(), p.endsAt(), p.getNote()))
+                .toList();
+    }
+
+    /**
+     * A past session as the GM has it, with when the players first saw each fight that started in it: maybe after the
+     * last of what happened in it, which is by the fights' starts.
+     */
+    private record Whole(Group group, Set<Instant> firstSeen) {
+
+        boolean holds(Instant at) {
+            return PastSessions.holds(group, at) || firstSeen.contains(at);
+        }
+    }
+
+    private static List<Whole> wholes(List<Planned> plannedSessions, List<Happened> all,
+                                      List<FightLogRepository.Fight> fought) {
+        return PastSessionGroups.group(plannedSessions, all).stream()
+                .map(g -> new Whole(g, fought.stream().filter(f -> f.seen() && holds(g, f.startedAt()))
+                        .map(FightLogRepository.Fight::seenFrom).collect(Collectors.toSet())))
+                .toList();
+    }
+
+    /** The session as the GM has it, among {@code gms}, that the viewer's is (part of). */
+    private static @Nullable Whole whole(Group seen, List<Whole> gms) {
+        return gms.stream().filter(g -> g.holds(seen.from())).findFirst().orElse(null);
+    }
+
+    private static boolean holds(Group group, Instant at) {
+        return !at.isBefore(group.from()) && at.isBefore(group.to());
+    }
+
+    /**
+     * What a recap of the GM's past session with {@code start} in it (its start, or what this gave before) is dated by,
+     * which its readers get: the planned start, or else when the first thing all players saw of it happened. {@code
+     * start} itself when they saw nothing of it, or there is no such session.
+     */
+    @Transactional(readOnly = true)
+    public Instant recapDate(UUID sessionId, Instant start) {
+        Instant now = Instant.now();
+        Instant since = now.minus(keep);
+        List<Happened> all = new ArrayList<>();
+        List<Instant> shown = new ArrayList<>();
+        rolls.marks(sessionId, since).forEach(m -> {
+            all.add(new Happened(m.at(), false));
+            if (!m.hidden()) {
+                shown.add(m.at());
+            }
+        });
+        List<FightLogRepository.Fight> fought = fights.fights(sessionId, since);
+        fought.forEach(f -> all.add(new Happened(f.startedAt(), true)));
+        List<Whole> gms = wholes(plannedSince(sessionId, since, now), all, fought);
+        // Dated before by a fight first seen later, maybe within the next session: that fight's own comes first
+        Whole whole = gms.stream().filter(g -> g.firstSeen().contains(start)).findFirst()
+                .or(() -> gms.stream().filter(g -> holds(g.group(), start)).findFirst()).orElse(null);
+        if (whole == null) {
+            return start;
+        }
+        return whole.group().planned() != null ? whole.group().start()
+                : Stream.concat(shown.stream().filter(at -> holds(whole.group(), at)), whole.firstSeen().stream())
+                        .min(Comparator.naturalOrder()).orElse(start);
+    }
+
+    /** The viewer's past session, with the latest recap of it or of the {@code whole} session it is part of. */
+    private static @NonNull PastSessionDto dto(Group group, @Nullable Whole whole, List<Handout> recaps) {
         UUID recap = recaps.stream()
-                .filter(h -> !h.getRecapOf().isBefore(group.from()) && h.getRecapOf().isBefore(group.to()))
+                .filter(h -> holds(group, h.getRecapOf()) || whole != null && whole.holds(h.getRecapOf()))
                 .map(Handout::getId)
                 .findFirst().orElse(null);
         List<Happened> happened = group.happened();
@@ -123,8 +198,9 @@ public class PastSessions {
 
     /**
      * The log of the past session from {@code from} up to {@code to} as the viewer may see it: its rolls, and the
-     * fights that started in it with all their lines. A player gets the fights the players saw a line of, the map named
-     * only when they can see it now.
+     * fights that started in it with all their lines. A player gets the fights the players saw a line of, from the
+     * first such line to the last, for they may not know of what came before or after (on a map hidden from them), the
+     * map named only when they can see it now.
      */
     @Transactional(readOnly = true)
     public @NonNull PastSessionLogDto log(ParticipantPrincipal actor, UUID sessionId, Instant from, Instant to) {
@@ -133,8 +209,9 @@ public class PastSessions {
         List<RollDto> seen = rolls.between(sessionId, from, to).stream()
                 .filter(r -> DiceRolls.visible(r, actor, false))
                 .toList();
+        List<FightLogRepository.Fight> inIt = fightsIn(actor, sessionId, from, to);
         Map<UUID, List<PastSessionLogDto.Line>> linesByFight = new LinkedHashMap<>();
-        for (FightLogRepository.Line line : fights.lines(sessionId, from, to)) {
+        for (FightLogRepository.Line line : fights.lines(inIt.stream().map(FightLogRepository.Fight::id).toList())) {
             if (actor.isGm() || !line.line().gmOnly()) {
                 linesByFight.computeIfAbsent(line.fightId(), _ -> new ArrayList<>())
                         .add(new PastSessionLogDto.Line(line.line().at(), line.line().round(), line.line().text(),
@@ -144,16 +221,13 @@ public class PastSessions {
         Map<UUID, GameMap> byId = maps.findBySessionIdOrderBySortOrder(sessionId).stream()
                 .collect(Collectors.toMap(GameMap::getId, Function.identity()));
         List<PastSessionLogDto.Fight> seenFights = new ArrayList<>();
-        for (FightLogRepository.Fight fight : fightsIn(sessionId, from, to)) {
+        for (FightLogRepository.Fight fight : inIt) {
             List<PastSessionLogDto.Line> lines = linesByFight.getOrDefault(fight.id(), List.of());
-            if (!actor.isGm() && lines.isEmpty()) {
-                continue;
-            }
             GameMap map = byId.get(fight.mapId());
             boolean shown = map != null && map.isRevealed();
             String name = map == null || !actor.isGm() && !shown ? null : map.getName();
-            seenFights.add(new PastSessionLogDto.Fight(fight.id(), name, shown, fight.startedAt(), fight.endedAt(),
-                    lines));
+            seenFights.add(new PastSessionLogDto.Fight(fight.id(), name, shown, startedAt(fight, actor),
+                    endedAt(fight, actor, shown), lines));
         }
         return new PastSessionLogDto(seen, seenFights);
     }
@@ -169,7 +243,7 @@ public class PastSessions {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         Map<UUID, GameMap> byId = maps.findBySessionIdOrderBySortOrder(sessionId).stream()
                 .collect(Collectors.toMap(GameMap::getId, Function.identity()));
-        List<UUID> over = fightsIn(sessionId, request.from(), request.to()).stream()
+        List<UUID> over = fightsIn(actor, sessionId, request.from(), request.to()).stream()
                 .filter(f -> f.endedAt() != null || !going(byId.get(f.mapId())))
                 .map(FightLogRepository.Fight::id)
                 .toList();
@@ -214,9 +288,32 @@ public class PastSessions {
         }
     }
 
-    /** The campaign's fights that started from {@code from} up to {@code to}. */
-    private @NonNull List<FightLogRepository.Fight> fightsIn(UUID sessionId, Instant from, Instant to) {
-        return fights.fights(sessionId, from).stream().filter(f -> f.startedAt().isBefore(to)).toList();
+    /**
+     * The campaign's fights that started from {@code from} up to {@code to} for the viewer (see {@link #startedAt}); a
+     * player's only those the players saw a line of.
+     */
+    private @NonNull List<FightLogRepository.Fight> fightsIn(ParticipantPrincipal viewer, UUID sessionId,
+                                                             Instant from, Instant to) {
+        // One a player saw from some time in the span on may have started before it.
+        Instant since = viewer.isGm() ? from : Instant.now().minus(keep);
+        return fights.fights(sessionId, since).stream()
+                .filter(f -> viewer.isGm() || f.seen())
+                .filter(f -> !startedAt(f, viewer).isBefore(from) && startedAt(f, viewer).isBefore(to))
+                .toList();
+    }
+
+    /** When the fight started for the viewer: for a player, with the first line the players got of it. */
+    private static Instant startedAt(FightLogRepository.Fight fight, ParticipantPrincipal viewer) {
+        return viewer.isGm() ? fight.startedAt() : fight.seenFrom();
+    }
+
+    /**
+     * When the fight ended for the viewer (null: it goes on): for a player, with the last line the players got of it,
+     * once it is over or its map is not {@code shown} to them.
+     */
+    private static @Nullable Instant endedAt(FightLogRepository.Fight fight, ParticipantPrincipal viewer,
+                                             boolean shown) {
+        return viewer.isGm() || fight.endedAt() == null && shown ? fight.endedAt() : fight.seenTo();
     }
 
     /** Whether a fight is going on on the map (none when the map is gone). */

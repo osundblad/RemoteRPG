@@ -15,6 +15,7 @@ import se.eris.rrpg.remoterpg.dto.CombatLogLine;
 import se.eris.rrpg.remoterpg.dto.DeleteLogRequest;
 import se.eris.rrpg.remoterpg.dto.DeletedLogDto;
 import se.eris.rrpg.remoterpg.dto.HomeRecapDto;
+import se.eris.rrpg.remoterpg.dto.OpenHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.PastSessionDto;
 import se.eris.rrpg.remoterpg.dto.PastSessionLogDto;
 import se.eris.rrpg.remoterpg.dto.RestoreLogRequest;
@@ -34,6 +35,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
@@ -285,6 +287,53 @@ class PastSessionsTests {
             });
         }
 
+        /**
+         * A fight begun on a map hidden from the players two hours before they were shown it, and gone on with for an
+         * hour after it was hidden again.
+         */
+        @Test
+        void aPlayersFightIsFromTheFirstLineTheyGotToTheLast() {
+            Instant start = now.minus(Duration.ofDays(1));
+            Instant first = start.plus(hours(2));
+            Instant last = first.plusSeconds(90);
+            fights.start(sessionId, mapId, start);
+            fights.add(sessionId, mapId, List.of(line(start, 1, "Round 1", true), line(first, 2, "Round 2", false),
+                    line(last, 3, "Round 3", false), line(last.plus(hours(1)), 4, "Round 4", true)));
+            fights.end(mapId, last.plus(hours(1)));
+
+            PastSessionDto gms = pastSessions.list(gm, sessionId).getFirst();
+            PastSessionDto bobs = pastSessions.list(bob, sessionId).getFirst();
+            assertThat(gms.firstAt()).isEqualTo(start);
+            assertThat(bobs.firstAt()).isEqualTo(first);
+            assertThat(pastSessions.log(gm, sessionId, gms.from(), gms.to()).fights()).singleElement()
+                    .extracting(PastSessionLogDto.Fight::startedAt, PastSessionLogDto.Fight::endedAt)
+                    .containsExactly(start, last.plus(hours(1)));
+            assertThat(pastSessions.log(bob, sessionId, bobs.from(), bobs.to()).fights()).singleElement()
+                    .extracting(PastSessionLogDto.Fight::startedAt, PastSessionLogDto.Fight::endedAt)
+                    .containsExactly(first, last);
+            assertThat(pastSessions.log(bob, sessionId, start.minusSeconds(60), start.plusSeconds(60)).fights())
+                    .isEmpty();
+            assertThat(pastSessions.log(bob, sessionId, first, first.plusSeconds(1)).fights()).singleElement()
+                    .satisfies(f -> assertThat(f.lines()).extracting(PastSessionLogDto.Line::text)
+                            .containsExactly("Round 2", "Round 3"));
+        }
+
+        @Test
+        void aFightGoingOnHasNoEndForThePlayers_whileTheySeeItsMap() {
+            Instant start = now.minus(hours(1));
+            UUID hidden = UUID.randomUUID();
+            for (UUID map : List.of(mapId, hidden)) {
+                fights.start(sessionId, map, start);
+                fights.add(sessionId, map, List.of(line(start, 1, "Round 1", false)));
+            }
+
+            assertThat(pastSessions.log(bob, sessionId, start, now).fights())
+                    .extracting(PastSessionLogDto.Fight::mapShown, PastSessionLogDto.Fight::endedAt)
+                    .containsExactlyInAnyOrder(tuple(true, null), tuple(false, start));
+            assertThat(pastSessions.log(gm, sessionId, start, now).fights())
+                    .extracting(PastSessionLogDto.Fight::endedAt).containsOnlyNulls();
+        }
+
         @Test
         void aFightOnAMapThatIsGoneIsNamedForNobody() {
             UUID gone = UUID.randomUUID();
@@ -420,6 +469,73 @@ class PastSessionsTests {
             assertThat(pastSessions.list(bob, sessionId).getFirst().recapId()).isNull();
             reveal(recap, "We found the crypt.");
             assertThat(pastSessions.list(bob, sessionId).getFirst().recapId()).isEqualTo(recap);
+        }
+
+        /** Two hours of the session are the GM's only, before the players' first roll of it. */
+        @Test
+        void aRecapIsDatedByWhatThePlayersSaw_andMarkedOnTheirSession() {
+            rolled(gm, hours(50), true);
+            RollDto first = rolled(alice, hours(48), false);
+            Instant start = pastSessions.list(gm, sessionId).getFirst().start();
+            assertThat(start).isBefore(first.at());
+
+            UUID recap = recap(start);
+            reveal(recap, "We found the crypt.");
+
+            assertThat(handouts.visibleTo(bob, sessionId, false)).singleElement()
+                    .satisfies(h -> assertThat(h.recapOf()).isEqualTo(first.at()));
+            for (ParticipantPrincipal viewer : List.of(gm, bob)) {
+                assertThat(pastSessions.list(viewer, sessionId)).singleElement()
+                        .satisfies(s -> assertThat(s.recapId()).isEqualTo(recap));
+            }
+        }
+
+        @Test
+        void aRecapIsDatedByAFightsFirstLineThePlayersGot_orThePlannedStart() {
+            Instant start = now.minus(hours(50));
+            fights.start(sessionId, mapId, start);
+            fights.add(sessionId, mapId, List.of(line(start, 1, "Round 1", true),
+                    line(start.plusSeconds(600), 2, "Round 2", false)));
+            assertThat(pastSessions.recapDate(sessionId, start)).isEqualTo(start.plusSeconds(600));
+            UUID recap = recap(start);
+            reveal(recap, "We found the crypt.");
+            for (ParticipantPrincipal viewer : List.of(gm, bob)) {
+                assertThat(pastSessions.list(viewer, sessionId)).singleElement()
+                        .satisfies(s -> assertThat(s.recapId()).isEqualTo(recap));
+            }
+
+            Instant planning = start.minusSeconds(900);
+            planned.saveAndFlush(new PlannedSession(sessionId, planning, 60, "Europe/Stockholm", null, planning));
+            assertThat(pastSessions.recapDate(sessionId, planning)).isEqualTo(planning);
+            assertThat(pastSessions.recapDate(sessionId, now)).isEqualTo(now); // no session then
+        }
+
+        /** A fight begun hidden, first seen six hours later, within the next session. */
+        @Test
+        void aRecapDatedAgainStaysOnItsSession() {
+            Instant start = now.minus(hours(50));
+            Instant seen = start.plus(hours(6));
+            fights.start(sessionId, mapId, start);
+            fights.add(sessionId, mapId, List.of(line(start, 1, "Round 1", true), line(seen, 2, "Round 2", false)));
+            rolled(alice, hours(44.5), false);
+            rolled(alice, hours(43.5), false);
+
+            assertThat(pastSessions.recapDate(sessionId, start)).isEqualTo(seen);
+            assertThat(pastSessions.recapDate(sessionId, seen)).isEqualTo(seen);
+        }
+
+        @Test
+        void aRecapFromBeforeStillShowsOnThePlayersSession_whenDatedByItsHiddenStart() {
+            rolled(gm, hours(50), true);
+            UUID recap = recap(now.minus(hours(50))); // nothing of it seen yet
+            reveal(recap, "We found the crypt.");
+            RollDto first = rolled(alice, hours(48), false);
+
+            assertThat(pastSessions.list(bob, sessionId)).singleElement()
+                    .satisfies(s -> assertThat(s.recapId()).isEqualTo(recap));
+            handouts.open(gm, sessionId, new OpenHandoutCommand(recap)); // shown again: dated by what they saw since
+            assertThat(handouts.visibleTo(bob, sessionId, false)).singleElement()
+                    .satisfies(h -> assertThat(h.recapOf()).isEqualTo(first.at()));
         }
 
         @Test

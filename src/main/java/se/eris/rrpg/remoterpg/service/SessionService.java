@@ -74,6 +74,8 @@ public class SessionService {
     private final TokenApproaches approaches;
     /** The fights as the players last got them, forgotten with the campaign. */
     private final PlayersFights fights;
+    /** What drags showed the players, forgotten with the campaign's maps. */
+    private final ShownDrags shownDrags;
     private final PlayState state;
     private final CalendarFeedRepository calendarFeeds;
     private final AppUserRepository users;
@@ -86,7 +88,9 @@ public class SessionService {
                           HitLocations hitLocations, CampaignStats campaignStats, DiceRolls diceRolls,
                           AppUserRepository users, CampaignMembers members, UndoStash undo, LightService lights,
                           PlayState state, Rests rests, SafetyCards safetyCards, TimeKeeper time,
-                          CalendarFeedRepository calendarFeeds, TokenApproaches approaches, PlayersFights fights) {
+                          CalendarFeedRepository calendarFeeds, TokenApproaches approaches, PlayersFights fights,
+                          ShownDrags shownDrags) {
+        this.shownDrags = shownDrags;
         this.approaches = approaches;
         this.fights = fights;
         this.calendarFeeds = calendarFeeds;
@@ -234,6 +238,7 @@ public class SessionService {
             lights.forget(mapIds);
             approaches.forgetMaps(mapIds);
             fights.forget(mapIds);
+            shownDrags.forget(mapIds);
         });
         return inIt;
     }

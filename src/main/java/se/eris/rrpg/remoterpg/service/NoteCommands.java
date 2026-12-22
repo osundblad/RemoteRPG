@@ -78,11 +78,12 @@ public class NoteCommands {
     public BoardEvent updateNote(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UpdateNoteCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
         Note note = note(mapId, cmd.noteId());
+        boolean playersKnew = note.isRevealed();
         note.setTitle(noteTitle(cmd.title()));
         note.setPlayerText(noteText(cmd.playerText()));
         note.setGmText(noteText(cmd.gmText()));
         note.setRevealed(cmd.revealed());
-        return BoardEvent.noteUpdated(mapId, NoteDto.from(notes.save(note)));
+        return BoardEvent.noteUpdated(mapId, NoteDto.from(notes.save(note)), playersKnew);
     }
 
     public BoardEvent removeNote(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RemoveNoteCommand cmd) {
@@ -90,7 +91,7 @@ public class NoteCommands {
         Note note = note(mapId, cmd.noteId());
         notes.delete(note);
         undo.keep(cmd.undoId(), actor, sessionId, mapId, kept -> kept.notes.add(note));
-        return BoardEvent.noteRemoved(mapId, note.getId());
+        return BoardEvent.noteRemoved(mapId, note.getId(), note.isRevealed());
     }
 
     /** The note on the map; 400 without an id, 404 when there is none. */
