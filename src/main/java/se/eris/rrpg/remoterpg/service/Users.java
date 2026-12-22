@@ -122,6 +122,7 @@ public class Users {
         this.campaigns = campaigns;
         this.auth = auth;
         this.events = events;
+        DisplayNames.lookalikeCount(); // loads the look-alike table now: a missing one stops the startup
     }
 
     /**

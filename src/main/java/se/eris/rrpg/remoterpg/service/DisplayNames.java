@@ -3,10 +3,17 @@ package se.eris.rrpg.remoterpg.service;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -15,7 +22,8 @@ import java.util.regex.Pattern;
  * not have the same {@linkplain #key key}, so that no name shows the same as another's. A name that looks like an
  * admin's is only for admins and superadmins, so nobody else can pass for one: it holds admin (so also administrator,
  * superadmin) or moderator anywhere, or staff, root or system as a word, also when disguised with accents, lookalike
- * digits, signs or Cyrillic, Greek and Latin letters, invisible characters, or spaces between the letters.
+ * digits, signs or letters of other scripts that look like Latin ones (Unicode's confusables, see
+ * {@value #LOOKALIKES_FILE}), invisible characters, or spaces between the letters.
  */
 public final class DisplayNames {
 
@@ -27,6 +35,14 @@ public final class DisplayNames {
     private static final Set<String> WORDS = Set.of("staff", "root", "system");
     private static final Pattern MARKS = Pattern.compile("\\p{M}+");
     private static final Pattern NOT_LETTERS = Pattern.compile("[^a-z]+");
+    /**
+     * The look-alike table on the classpath: made from Unicode's confusables data, each line a code point in hex and
+     * the plain letter or digit it reads as (see the file's header for how it was made and its license).
+     */
+    static final String LOOKALIKES_FILE = "display-name-lookalikes.txt";
+    private static final Pattern LOOKALIKE_LINE = Pattern.compile("([0-9A-F]{4,6}) ([a-z0-9])");
+    /** Characters that look like a plain letter or digit, each with the one it reads as, from the table. */
+    private static final Map<Integer, Integer> LOOKALIKES = lookalikes(LOOKALIKES_FILE);
     /** The tag that ends the tags of a flag of a region. */
     private static final int CANCEL_TAG = 0xE007F;
     /**
@@ -129,6 +145,45 @@ public final class DisplayNames {
             throw Errors.badRequest("Names that look like an admin's are only for admins");
         }
         return cleaned;
+    }
+
+    /**
+     * How many characters the look-alike table knows. Asking loads it, so a bean that asks when it is made stops the
+     * startup when the table is missing or broken, rather than the first name checked.
+     */
+    public static int lookalikeCount() {
+        return LOOKALIKES.size();
+    }
+
+    /**
+     * The look-alike table read from the classpath resource: code point to the plain letter or digit it reads as.
+     *
+     * @throws IllegalStateException when the resource is missing, holds a line that is not a comment or an entry, or
+     *                               no entries
+     */
+    static Map<Integer, Integer> lookalikes(String resource) {
+        try (InputStream in = DisplayNames.class.getResourceAsStream("/" + resource)) {
+            if (in == null) {
+                throw new IllegalStateException("The look-alike table " + resource + " is missing from the classpath");
+            }
+            Map<Integer, Integer> table = new HashMap<>();
+            for (String line : new String(in.readAllBytes(), StandardCharsets.US_ASCII).split("\\R")) {
+                if (line.isEmpty() || line.startsWith("#")) {
+                    continue;
+                }
+                Matcher entry = LOOKALIKE_LINE.matcher(line);
+                if (!entry.matches()) {
+                    throw new IllegalStateException("The look-alike table " + resource + " has an odd line: " + line);
+                }
+                table.put(Integer.parseInt(entry.group(1), 16), (int) entry.group(2).charAt(0));
+            }
+            if (table.isEmpty()) {
+                throw new IllegalStateException("The look-alike table " + resource + " has no entries");
+            }
+            return Map.copyOf(table);
+        } catch (IOException e) {
+            throw new UncheckedIOException("The look-alike table " + resource + " could not be read", e);
+        }
     }
 
     /** The text with each invisible character that takes part in nothing left out (see {@link #tidied}). */
@@ -250,15 +305,15 @@ public final class DisplayNames {
     }
 
     /**
-     * Lower case, accents taken off, and digits, signs and Cyrillic, Greek and Latin letters that stand in for Latin
-     * letters turned into those letters.
+     * Lower case, accents taken off, and digits, signs and letters that stand in for Latin letters turned into those
+     * letters: those listed here first, then those in the look-alike table ({@value #LOOKALIKES_FILE}, a map lookup
+     * per character).
      */
     static @NonNull String plain(@Nullable String name) {
         String decomposed = Normalizer.normalize(name == null ? "" : name, Normalizer.Form.NFKD);
         String unaccented = MARKS.matcher(decomposed).replaceAll("").toLowerCase(Locale.ROOT);
         StringBuilder plain = new StringBuilder(unaccented.length());
-        for (char c : unaccented.toCharArray()) {
-            plain.append(switch (c) {
+        unaccented.codePoints().forEach(c -> plain.appendCodePoint(switch (c) {
                 case '4', '@' -> 'a';
                 case '1', '!', '|' -> 'i';
                 case '0' -> 'o';
@@ -304,9 +359,9 @@ public final class DisplayNames {
                 case '\u1d1c', '\u028b' -> 'u';
                 case '\u1d20' -> 'v';
                 case '\u028f' -> 'y';
-                default -> c;
-            });
-        }
+                // the rest from Unicode's confusables: Lisu, Cherokee, Canadian syllabics, Latin with hooks and more
+                default -> LOOKALIKES.getOrDefault(c, c);
+            }));
         return plain.toString();
     }
 }

@@ -29,6 +29,7 @@ import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.TokenApproaches;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.WallCommands;
 
@@ -65,6 +66,8 @@ class WallsStopTokensTests {
     FogService fog;
     @Autowired
     JsonMapper jsonMapper;
+    @Autowired
+    TokenApproaches approaches;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -321,6 +324,31 @@ class WallsStopTokensTests {
 
         private void close(UUID door) {
             wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(door));
+        }
+
+        @Test
+        void whereATokenInTheDoorwayCameFromGoesWithItsMap() {
+            openDoor();
+            dropped(player, 210, 105);
+            BoardPoint doorway = new BoardPoint(210, 105);
+            assertThat(approaches.cameFrom(pc, doorway)).isNotNull();
+            maps.addMap(gm, sessionId, new AddMapCommand("Cellar"));
+
+            maps.removeMap(gm, sessionId, mapId);
+
+            assertThat(approaches.cameFrom(pc, doorway)).isNull();
+        }
+
+        @Test
+        void whereATokenInTheDoorwayCameFromGoesWithItsCampaign() {
+            openDoor();
+            dropped(player, 210, 105);
+            BoardPoint doorway = new BoardPoint(210, 105);
+            assertThat(approaches.cameFrom(pc, doorway)).isNotNull();
+
+            sessions.deleteCampaign(sessionId);
+
+            assertThat(approaches.cameFrom(pc, doorway)).isNull();
         }
 
         @Test

@@ -73,6 +73,8 @@ class DisplayNameKeyMigrationTests {
         user(16, "x".repeat(49), 16);
         user(17, "Ol\u200Dle", 0); // made first, but changed by the tidying: Olle keeps the name
         user(18, "Olle", 18);
+        user(19, "\uA4EE\uA4D3\uA4DF\uA4F2\uA4E0", 19); // Lisu ADMIN, a look-alike newly known
+        user(20, "\u13AA\u13A0\u13B7\u13A5N", 20, true, "APPROVED"); // Cherokee ADMIN, an approved admin's
         db.execute("INSERT INTO game_session (id, name, join_code, created_at, rules) VALUES"
                 + " ('" + CAMPAIGN + "', 'Old campaign', 'OLDCODE1', now(), '{}')");
         member(1, 3, "Zoe\u0301");
@@ -82,6 +84,7 @@ class DisplayNameKeyMigrationTests {
         member(5, 0, "\u200B");
         member(6, 0, "Admin Guest");
         member(7, 0, "Plain Guest");
+        member(8, 0, "\uA4E3\uA4F3\uA4F3\uA4D4"); // Lisu ROOT
 
         db.migrate("124");
     }
@@ -115,14 +118,17 @@ class DisplayNameKeyMigrationTests {
                 .containsEntry(id(15), "x".repeat(48) + " 2")
                 .containsEntry(id(16), "x".repeat(49))
                 .containsEntry(id(17), "Olle 2")
-                .containsEntry(id(18), "Olle");
+                .containsEntry(id(18), "Olle")
+                // an admin's word in look-alikes from Unicode's confusables, which the check before did not know
+                .containsEntry(id(19), "Player 5")
+                .containsEntry(id(20), "\u13AA\u13A0\u13B7\u13A5N");
     }
 
     @Test
     void eachNameGetsTheKeyTheAppWorksOut() throws Exception {
         Map<String, String> keys = db.queryMap("SELECT display_name, display_name_key FROM app_user");
 
-        assertThat(keys).hasSize(18).allSatisfy((name, key) -> assertThat(key).isEqualTo(DisplayNames.key(name)));
+        assertThat(keys).hasSize(20).allSatisfy((name, key) -> assertThat(key).isEqualTo(DisplayNames.key(name)));
     }
 
     /** The key is unique in the database: no two users can have names that show the same, not even at once. */
@@ -146,7 +152,8 @@ class DisplayNameKeyMigrationTests {
                 .containsEntry(memberId(4), "Player")
                 .containsEntry(memberId(5), "Player")
                 .containsEntry(memberId(6), "Admin Guest")
-                .containsEntry(memberId(7), "Plain Guest");
+                .containsEntry(memberId(7), "Plain Guest")
+                .containsEntry(memberId(8), "Player");
     }
 
     /** The check of admins' names before V124, which the migration keeps names by, as it was. */
@@ -157,7 +164,8 @@ class DisplayNameKeyMigrationTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"Olle", "st\u200Daff", "R\u00F8\u00F8t", "Adm\u0131n", "Staffan"})
+    @ValueSource(strings = {"Olle", "st\u200Daff", "R\u00F8\u00F8t", "Adm\u0131n", "Staffan",
+            "\uA4EE\uA4D3\uA4DF\uA4F2\uA4E0"})
     void theCheckBeforeMissedThese(String name) {
         assertThat(V124__display_name_keys.lookedLikeAdminBefore(name)).isFalse();
     }

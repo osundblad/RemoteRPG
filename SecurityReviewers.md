@@ -96,7 +96,8 @@ lets them.
   ```
 
   It takes the hint whole, for that pull request, and nothing beside it; a gh that words it otherwise fails the
-  check until this section is brought up to date.
+  check until this section is brought up to date. It judges only the error output: the command's exit status still
+  counts, and one other than 0 counts against the change whatever the file holds.
 - When: the pull request's code is done and its checks pass. Anything changed after the review, the fixes included,
   is reviewed again by fresh sub-agents: the changed part only, unless the reviewed commit's status was withdrawn or
   an advisory blocks the pull request (both below), when the whole change is.
@@ -377,21 +378,27 @@ lets them.
      select(.merged_at != null and .base.ref == "main" and .base.repo.full_name == "osundblad/RemoteRPG") |
      .merge_commit_sha'` prints a sha M for which `git merge-base --is-ancestor M MAIN` succeeds, as it does for the
      commits of a pull request merged by squash, which `main` does not hold. The lookup is trusted only when the
-     same command for `cccdefc5`, a commit of #138 merged by squash, prints
+     same command for `cccdefc50d875f126ed04e1ea0f11622ce081bf1`, a commit of #138 merged by squash, prints
      `e5f7f34fc54e4637b6864e59a7bce5f5017f566b` and nothing else, made right before it: an empty answer would
      otherwise say not merged for a GitHub that lags after a merge or has changed what it gives.
-  4. Otherwise it is merged when its patch id (`git show --no-ext-diff --no-textconv X | git patch-id --stable`,
+  4. Otherwise it is merged when its patch id (`git show --no-ext-diff --no-textconv X | git patch-id --verbatim`,
      the first column) is that of a commit `main` holds (`git log -p --no-merges --no-ext-diff --no-textconv MAIN |
-     git patch-id --stable`, the first column): a commit cherry-picked onto `main`, taken out of a pull request by a
-     force-push before it was merged, past the 250 commits GitHub lists for a pull request, or merged into another
-     branch first. A commit with no patch id (a merge, or one that changes nothing) is not found this way.
+     git patch-id --verbatim`, the first column; verbatim, so that a change of blanks alone is a change) and every
+     other commit of `git rev-list MAIN..X` is merged by step 3 or this one too: a commit cherry-picked onto `main`,
+     taken out of a pull request by a force-push before it was merged, past the 250 commits GitHub lists for a pull
+     request, or merged into another branch first. The second condition keeps a copy of a `main` commit put on top of
+     commits not merged (a held-back pull request's) from passing for merged. A commit with no patch id (a merge, or
+     one that changes nothing) is not found this way.
   5. Otherwise it is not merged.
 
   Only the exit status 1 of `git merge-base` is a no: any other (128 for a commit not fetched) leaves the answer
   unknown, as do a `gh api` call that fails, a check of the lookup in step 3 that does not print what it should, and
-  a patch id command that fails. An unknown answer, at any step, writes no status to X, neither `success` nor a
-  withdrawal: here alone a command that fails means unknown rather than counting against the change, since either
-  write could point at deployed code or let a held-back commit stand. Until the steps are made again and answer, X
+  a patch id command that fails. An unknown answer, at any step, writes no `success` to X, and no withdrawal either
+  but in one case: here alone a command that fails means unknown rather than counting against the change, since a
+  withdrawal could point at deployed code. The case is the head of a pull request that is open
+  (`gh pr view N --json state,headRefOid` gives `OPEN` and X, N its number): its status is withdrawn all the same
+  when the hole lies in what the change adds, since GitHub would merge it with `success` and only the advisory check
+  would stop that. Until the steps are made again and answer, X
   counts for nothing (not for stage, nor for a shorter review after Update branch, nor for a merge), and its pull
   request's draft advisory (below) holds the line `Blocks SHA: merged lookup pending` for it. The steps are made
   again before any use of X's status; when they answer not merged and the hole lies in what the change adds, X's

@@ -1,6 +1,10 @@
 package se.eris.rrpg.remoterpg;
 
+import com.github.dockerjava.api.command.CreateContainerCmd;
 import com.github.dockerjava.api.model.Bind;
+import com.github.dockerjava.api.model.ExposedPort;
+import com.github.dockerjava.api.model.PortBinding;
+import com.github.dockerjava.api.model.Ports;
 import com.github.dockerjava.api.model.Volume;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,16 +49,34 @@ class DevContainersConfiguration {
      */
     static final DockerImageName IMAGE = DockerImageName.parse("postgres:18-alpine");
 
+    /** The port Postgres listens on inside its container. */
+    static final int POSTGRES_PORT = 5432;
+
     @Bean
     @ServiceConnection
     PostgreSQLContainer postgresContainer() {
         return new PostgreSQLContainer(IMAGE)
                 .withReuse(true)
-                .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig()
-                        .withBinds(new Bind(VOLUME, new Volume("/var/lib/postgresql"))))
+                .withCreateContainerCmdModifier(cmd -> {
+                    cmd.getHostConfig().withBinds(new Bind(VOLUME, new Volume("/var/lib/postgresql")));
+                    onThisMachineOnly(cmd);
+                })
                 // Postgres logs "ready" twice when it sets up an empty volume but once on a kept one; the port opens
                 // only when it is really ready either way
                 .waitingFor(Wait.forListeningPort().withStartupTimeout(Duration.ofMinutes(1)));
+    }
+
+    /**
+     * Publishes the database's port on this computer's loopback address alone, as the backend listens there too
+     * (README, "Development"): Docker would otherwise publish it on every network interface, where another device on
+     * the network could sign in with the container's default user. A container made before this rule was kept by
+     * Testcontainers under its old settings: stop it once, with no development backend running, so that the next start
+     * makes a new one on the same volume.
+     */
+    static void onThisMachineOnly(CreateContainerCmd cmd) {
+        cmd.getHostConfig()
+                .withPublishAllPorts(false)
+                .withPortBindings(new PortBinding(Ports.Binding.bindIp("127.0.0.1"), ExposedPort.tcp(POSTGRES_PORT)));
     }
 
     @Bean

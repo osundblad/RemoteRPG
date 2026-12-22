@@ -7,7 +7,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 
+import java.util.Map;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 
@@ -163,6 +166,80 @@ class DisplayNamesTests {
             "Bj\u00F8rn", "\u0130lkay", "St\u200Daffan"})
     void letsOrdinaryNamesBe(String name) {
         assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isFalse();
+    }
+
+    /**
+     * Look-alikes that only Unicode's confusables data knows (the look-alike table): Latin letters with a stroke or a
+     * hook, Lisu, Cherokee (whose capitals the key folds to small letters) and Canadian syllabics.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            // A with stroke, its small letter, a with retroflex hook, d with middle tilde, m with hook, n with a hook
+            "\u023Admin", "\u2C65dmin", "\u1D8Fdmin", "a\u1D6Dmin", "ad\u0271in", "admi\u0272",
+            // Lisu ADMIN, ROOT, STAFF
+            "\uA4EE\uA4D3\uA4DF\uA4F2\uA4E0", "\uA4E3\uA4F3\uA4F3\uA4D4", "\uA4E2\uA4D4\uA4EE\uA4DD\uA4DD",
+            // Cherokee A, DA, MU, V with a Latin N, and its small letters
+            "\u13AA\u13A0\u13B7\u13A5N", "\uAB7A\uAB70\uAB87\uAB75n",
+            // Canadian syllabics A, carrier THE, carrier GO (M), a Latin I and NA (N)
+            "\u15C5\u15DE\u15F0I\u144E"})
+    void refusesConfusablesOfAdminWords(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+        refused(() -> DisplayNames.checked(name, false), HttpStatus.BAD_REQUEST, "only for admins");
+    }
+
+    /** The look-alike table turns letters of other scripts into Latin ones, but ordinary names stay ordinary. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            // Lisu TOM and ANNA
+            "\uA4D4\uA4F3\uA4DF", "\uA4EE\uA4E0\uA4E0\uA4EE",
+            // Cherokee Tsalagi, and Sequoyah
+            "\u13E3\u13B3\u13A9", "\u13CD\u13CF\u13C9\u13EF",
+            // Canadian syllabics: Inuktitut, and Cree nehiyawewin
+            "\u1403\u14C4\u1483\u144E\u1450\u1466", "\u14C0\u1426\u1403\u152D\u140D\u140F\u1423",
+            // Greek Dimitris and Zoe, Cyrillic Natalya, Vladimir and Admiral
+            "\u0394\u03B7\u03BC\u03AE\u03C4\u03C1\u03B7\u03C2", "\u0396\u03C9\u03AE",
+            "\u041D\u0430\u0442\u0430\u043B\u044C\u044F", "\u0412\u043B\u0430\u0434\u0438\u043C\u0438\u0440",
+            "\u0410\u0434\u043C\u0438\u0440\u0430\u043B"})
+    void letsOrdinaryNamesInOtherScriptsBe(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isFalse();
+        assertThat(DisplayNames.checked(name, false)).isEqualTo(name);
+    }
+
+    @Nested
+    class LookalikeTable {
+
+        /** The table from Unicode's confusables has a couple of thousand entries (2121 from its version 18.0.0). */
+        @Test
+        void loadsWithAllItsEntries() {
+            assertThat(DisplayNames.lookalikeCount()).isBetween(1500, 5000);
+        }
+
+        @Test
+        void readsAsTheLetterOrDigitItGives() {
+            assertThat(DisplayNames.plain("\uA4EE\uA4D3\uA4DF\uA4F2\uA4E0")).isEqualTo("admin");
+            assertThat(DisplayNames.plain("\uAB87")).isEqualTo("m"); // a folded form, looked up as itself
+            assertThat(DisplayNames.plain("\uD835\uDFCE")).isEqualTo("o"); // a mathematical zero, through NFKD
+        }
+
+        /** Every character in the table reads as a plain letter or digit when it is part of a name. */
+        @Test
+        void everyEntryReadsAsAPlainLetterOrDigit() {
+            Map<Integer, Integer> table = DisplayNames.lookalikes(DisplayNames.LOOKALIKES_FILE);
+
+            assertThat(table).allSatisfy((codePoint, letter) -> {
+                assertThat(codePoint).isGreaterThan(0x7F);
+                assertThat(Character.toString(letter)).matches("[a-z0-9]");
+                assertThat(DisplayNames.plain(Character.toString(codePoint))).as("U+%04X", codePoint)
+                        .matches("[a-z0-9]");
+            });
+        }
+
+        @Test
+        void aMissingTableStopsTheStartup() {
+            assertThatThrownBy(() -> DisplayNames.lookalikes("no-such-lookalikes.txt"))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("missing");
+        }
     }
 
     @Test

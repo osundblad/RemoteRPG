@@ -17,12 +17,14 @@ class TokenApproachesTests {
     private static final BoardPoint LEFT = new BoardPoint(105, 105);
     private static final BoardPoint IN_THE_DOORWAY = new BoardPoint(210, 105);
 
+    private static final UUID MAP = UUID.randomUUID();
+
     private final TokenApproaches approaches = new TokenApproaches();
     private final UUID token = UUID.randomUUID();
 
     @Test
     void aTokenThatStepsOntoAWall_cameFromWhereItWas_forTheSpotItStandsOnOnly() {
-        approaches.moved(token, LEFT, IN_THE_DOORWAY, DOOR);
+        approaches.moved(token, MAP, LEFT, IN_THE_DOORWAY, DOOR);
 
         assertThat(approaches.cameFrom(token, IN_THE_DOORWAY)).isEqualTo(LEFT);
         // Put somewhere else without a move (a new grid, say), it is not known where it came from.
@@ -32,25 +34,39 @@ class TokenApproachesTests {
 
     @Test
     void goingAlongTheWallKeepsWhereItCameFrom_steppingOffForgetsIt() {
-        approaches.moved(token, LEFT, IN_THE_DOORWAY, DOOR);
+        approaches.moved(token, MAP, LEFT, IN_THE_DOORWAY, DOOR);
         BoardPoint further = new BoardPoint(210, 140);
 
-        approaches.moved(token, IN_THE_DOORWAY, further, DOOR);
+        approaches.moved(token, MAP, IN_THE_DOORWAY, further, DOOR);
         assertThat(approaches.cameFrom(token, further)).isEqualTo(LEFT);
 
-        approaches.moved(token, further, new BoardPoint(315, 140), DOOR);
+        approaches.moved(token, MAP, further, new BoardPoint(315, 140), DOOR);
         assertThat(approaches.kept()).isZero();
     }
 
     @Test
     void aTokenOnNoWallIsNotKept_andAGoneOneIsForgotten() {
-        approaches.moved(token, LEFT, new BoardPoint(175, 105), DOOR);
+        approaches.moved(token, MAP, LEFT, new BoardPoint(175, 105), DOOR);
         assertThat(approaches.kept()).isZero();
 
-        approaches.moved(token, LEFT, IN_THE_DOORWAY, DOOR);
+        approaches.moved(token, MAP, LEFT, IN_THE_DOORWAY, DOOR);
         approaches.forget(token);
 
         assertThat(approaches.kept()).isZero();
         assertThat(approaches.cameFrom(token, IN_THE_DOORWAY)).isNull();
+    }
+
+    @Test
+    void theTokensOfADeletedMapAreForgotten_thoseOfOtherMapsKept() {
+        UUID other = UUID.randomUUID();
+        UUID elsewhere = UUID.randomUUID();
+        approaches.moved(token, MAP, LEFT, IN_THE_DOORWAY, DOOR);
+        approaches.moved(other, elsewhere, LEFT, IN_THE_DOORWAY, DOOR);
+
+        approaches.forgetMaps(List.of(MAP));
+
+        assertThat(approaches.cameFrom(token, IN_THE_DOORWAY)).isNull();
+        assertThat(approaches.cameFrom(other, IN_THE_DOORWAY)).isEqualTo(LEFT);
+        assertThat(approaches.kept()).isEqualTo(1);
     }
 }

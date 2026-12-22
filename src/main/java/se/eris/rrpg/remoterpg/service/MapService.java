@@ -68,6 +68,8 @@ public class MapService {
     private final CharacterSheets sheets;
     private final LightChanges lights;
     private final LightService light;
+    /** Where tokens on walls came from, forgotten with their map. */
+    private final TokenApproaches approaches;
     private final PlayState state;
     /** The pictures replaced or removed lately, for the GM to put back. */
     private final UndoStash undo;
@@ -76,7 +78,8 @@ public class MapService {
 
     public MapService(GameMapRepository maps, BoardAccess access, FogService fog, CharacterSheets sheets,
                       LightChanges lights, LightService light, PlayState state, UndoStash undo,
-                      StoredImageRepository images, ImageDimensions dimensions) {
+                      StoredImageRepository images, ImageDimensions dimensions, TokenApproaches approaches) {
+        this.approaches = approaches;
         this.undo = undo;
         this.images = images;
         this.dimensions = dimensions;
@@ -576,7 +579,10 @@ public class MapService {
         maps.delete(map); // with its tokens, walls, objects, drawings, notes and fog
         sheets.deleteOrphans(sessionId);
         // What the server keeps of it in memory goes once it is gone for good: when the deletion fails, it is kept.
-        state.afterCommit(() -> light.forget(List.of(mapId)));
+        state.afterCommit(() -> {
+            light.forget(List.of(mapId));
+            approaches.forgetMaps(List.of(mapId));
+        });
         return BoardEvent.mapRemoved(mapId, revealed);
     }
 

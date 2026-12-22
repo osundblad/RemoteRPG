@@ -113,8 +113,11 @@ then starts (not on Windows).
 Open <http://localhost:4200>.
 
 The development backend listens on this machine only (`127.0.0.1`, the `loopback` profile that
-`TestRemoteRpgApplication` adds; Angular's server proxies to it on localhost): other devices on the network reach
-neither it nor the development data. To try the app from another device on purpose (a phone, a second computer), open
+`TestRemoteRpgApplication` adds; Angular's server proxies to it on localhost), and so does its database container
+(published on `127.0.0.1` alone, `DevContainersConfiguration`): other devices on the network reach neither it nor
+the development data. A database container made before that rule keeps its old settings: stop the backend, then
+`docker rm -f` the `postgres:18-alpine` container once, and the next start makes a new one on the same volume, with
+the data kept. To try the app from another device on purpose (a phone, a second computer), open
 both to the network yourself: start the backend with `SERVER_ADDRESS=0.0.0.0` in its environment (or
 `-Dspring-boot.run.arguments=--server.address=0.0.0.0`; with `dev:local`, `SERVER_ADDRESS=0.0.0.0 npm run dev:local`)
 and Angular with `npm start -- --host 0.0.0.0`. Only on a network you trust, and never with the made-up users (below):

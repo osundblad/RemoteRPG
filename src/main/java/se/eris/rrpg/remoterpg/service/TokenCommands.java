@@ -265,7 +265,7 @@ public class TokenCommands {
             token.setRotation(rotation);
             tokens.save(token);
             if (moved) {
-                approaches.moved(token.getId(), from, at, segments(mapId));
+                approaches.moved(token.getId(), mapId, from, at, segments(mapId));
             }
             // Vision is all round, so only moving a PC (or a light) changes what the players see, not turning it.
             if (moved && token.affectsVision()) {
@@ -395,7 +395,7 @@ public class TokenCommands {
             token.setY(at.y());
             token.setSize(size);
             if (!at.equals(from)) {
-                approaches.moved(token.getId(), from, at, segments(mapId));
+                approaches.moved(token.getId(), mapId, from, at, segments(mapId));
             }
         }
         BoardEvent event = BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token)));
