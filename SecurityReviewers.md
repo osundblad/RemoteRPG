@@ -273,7 +273,10 @@ lets them.
   included (`F` is the fingerprint of the owner's signing key, `ssh-keygen -lf ~/.ssh/git_signing.pub`, the only key
   in the file `git config gpg.ssh.allowedSignersFile` names, and `M` is `main` as GitHub gives it, read and checked as
   MAIN is above; the check also makes sure that `~/.ssh/git_signing.pub` is F, that the allowed signers file holds one
-  key, F, and nothing else but blank lines and comments):
+  line, the owner's address, then at most the option `namespaces="git"` written so, then the key F, with no quote or
+  backslash elsewhere and nothing after it, and nothing else but blank lines and comments, in plain printable ASCII,
+  spaces and tabs only, so that no other option, quoted principal or line git reads but the check skips can hide
+  another key):
 
   ```
   { S=SHA; F='SHA256:RRB0l/50NtEkqrGtXgYHWeNpCTwJ69GkQST4q7/W3tw'; n=0
@@ -287,8 +290,10 @@ lets them.
   [ "$(ssh-keygen -lf ~/.ssh/git_signing.pub | cut -d' ' -f2)" = "$F" ] &&
     W=$(git config gpg.ssh.allowedSignersFile) && [ -n "$W" ] &&
     E=$(grep -vE '^[[:space:]]*(#|$)' "$W") && [ "$(printf '%s\n' "$E" | wc -l | tr -d ' ')" = 1 ] &&
-    [ "$(printf '%s\n' "$E" | awk '{ for (i = 2; i < NF; i++) if ($i ~ /^(ssh-|ecdsa-|sk-)/) {
-      print $i, $(i + 1); exit } }' | ssh-keygen -lf - | cut -d' ' -f2)" = "$F" ] ||
+    ! LC_ALL=C grep -q "[^ -~$(printf '\t')]" "$W" &&
+    [ "$(printf '%s\n' "$E" | awk '{ i = $2 == "namespaces=\"git\"" ? 3 : 2; l = $0; sub(/ namespaces="git" /, " ", l) }
+      NF == i + 1 && l !~ /["\\]/ && $i ~ /^(ssh-|ecdsa-|sk-)/ { print $i, $(i + 1) }' | ssh-keygen -lf - |
+      cut -d' ' -f2)" = "$F" ] ||
     { echo "error: the signing key is not as these rules say"; n=1; }
   S=$(printf '%s\n' "$S" | awk 'length($0) == 40 && /^[0-9a-f]+$/ { s = $0 } END { if (NR == 1) print s }')
   [ -n "$S" ] && git rev-parse --verify -q "$S^{commit}" >/dev/null || { echo "error: no such commit"; n=1; S=x; }
@@ -310,7 +315,10 @@ lets them.
   is a merge of `main` that adds nothing, its second parent on `main` and its tree the one git makes of its two
   parents without a conflict, as Update branch makes it. The key, made on 2026-12-21, has a passphrase; since 2026-12-22
   the owner may keep it in ssh-agent and the macOS keychain (`ssh-add --apple-use-keychain`), so that they can sign
-  while they work remotely, and while the agent holds it anything running as them signs without the passphrase. The key
+  while they work remotely, and while the agent holds it anything running as them signs without the passphrase. The
+  agent is never forwarded to another host, where whoever holds that host could sign with it: every `ssh` and `scp` a
+  script of the repository runs turns forwarding off (`-a`, `-o ForwardAgent=no`), and `~/.ssh/config` forwards it to
+  no host. The key
   before it (`SHA256:wOkYPujrDQC1K2+4V5PYEHkI/cSdi2hRSPs4Rb9HkFo`), which had none until 2026-12-21, was retired then:
   it is in neither `allowed_signers` nor the account's signing keys, so a copy of it signs nothing that passes this
   check (GitHub keeps commits it verified before the key left the account), and a commit signed with it counts as

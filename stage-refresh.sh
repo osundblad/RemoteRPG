@@ -3,6 +3,7 @@
 # STAGE_PROD_BACKUP_DIR in the env file) and restores it with ./restore.sh, which shows both databases and asks before
 # it replaces stage's. Of the databases the restores keep (remoterpg_before_...), only the newest stays on stage.
 # Usage: ./stage-refresh.sh [backup file instead of production's newest] [env file, default .env.stage]
+# The SSH agent is never forwarded (-a, ForwardAgent=no): it may hold the owner's signing key (SecurityReviewers.md).
 set -eu
 cd "$(dirname "$0")"
 BACKUP="${1:-}"
@@ -27,14 +28,17 @@ if [ -z "$BACKUP" ]; then
   if [ -z "$SSH_HOST" ] || [ -z "$DIR" ]; then
     echo "Set STAGE_PROD_SSH and STAGE_PROD_BACKUP_DIR in $ENV_FILE, or give a backup file" >&2; exit 1
   fi
-  NEWEST="$(ssh "$SSH_HOST" "ls -1t '$DIR'/remoterpg-*.dump | head -n 1")"
+  # SSH_HOST reaches ssh and DIR the server's shell: plain names only, so neither can be read as an option or a command
+  case "$SSH_HOST" in -*|*[!A-Za-z0-9@._-]*) echo "Not a host name: $SSH_HOST" >&2; exit 2 ;; esac
+  case "$DIR" in -*|*[!A-Za-z0-9/._-]*) echo "Not a plain folder name: $DIR" >&2; exit 2 ;; esac
+  NEWEST="$(ssh -a -o ForwardAgent=no "$SSH_HOST" "ls -1t '$DIR'/remoterpg-*.dump | head -n 1")"
   if [ -z "$NEWEST" ]; then
     echo "No backups in $SSH_HOST:$DIR" >&2; exit 1
   fi
   # A folder Docker Desktop shares with its containers (restore.sh mounts the file into one)
   TMP="$(mktemp -d)"
   echo "Fetching $SSH_HOST:$NEWEST"
-  scp -q "$SSH_HOST:$NEWEST" "$TMP/"
+  scp -q -o ForwardAgent=no "$SSH_HOST:$NEWEST" "$TMP/"
   BACKUP="$TMP/$(basename "$NEWEST")"
 fi
 
