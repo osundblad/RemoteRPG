@@ -70,6 +70,18 @@ const STRAIGHTNESS = 1e-4;
 const SAME = 1e-9;
 
 /**
+ * How many spots further along the way the straightening tries to go to straight from a spot, at most: far more than an
+ * ordinary way has bends, so it only matters in a maze.
+ */
+export const CUT_REACH = 64;
+
+/**
+ * How many shortcuts the straightening checks against the walls, at most, each time it goes over the way: the rest of a
+ * way through a big maze stays as found, which still meets no wall, so a drag stays smooth however many bends it has.
+ */
+export const MAX_CUT_CHECKS = 3000;
+
+/**
  * The first of {@code walls} a token going straight from {@code from} to {@code to} meets, by the server's rule
  * ({@link firstWallHit}); null when it meets none.
  */
@@ -112,7 +124,7 @@ export function findWay(
   walls: readonly Segment[],
   options: WayOptions,
 ): Way {
-  const grid = new WallGrid(walls, options.square * 2);
+  const grid = wallGridOf(walls, options.square * 2, options.bounds);
   const steps = stepsOf(options.shape, options.halfSteps ? options.square / 2 : options.square);
   const longest = Math.max(...steps.map(([, , d]) => Math.hypot(d.x, d.y)));
   const anchor = options.halfSteps ? halfSquare(from, options) : options.place(from.x, from.y);
@@ -286,12 +298,13 @@ function costOf(options: WayOptions): (a: BoardPoint, b: BoardPoint) => number {
  * The way through {@code points} with as few spots as it can: a spot in a straight stretch goes, and so does a corner
  * that can be cut, the token going straight past it without meeting a wall and the way not counting longer for it.
  * With {@link WayOptions.maxVia} set and the way still going by more spots, corners are cut however long that counts,
- * and what is still too many ends the way where the limit is.
+ * and what is still too many ends the way where the limit is. A corner is cut only to a spot at most
+ * {@link CUT_REACH} further on, and each going over the way checks at most {@link MAX_CUT_CHECKS} cuts.
  */
-function simplified(
+export function simplified(
   points: BoardPoint[],
   reached: boolean,
-  walls: WallGrid,
+  walls: Pick<WallGrid, 'near'>,
   options: WayOptions,
 ): Way {
   const counted = (way: readonly BoardPoint[]) =>
@@ -299,19 +312,27 @@ function simplified(
   const clear = (a: BoardPoint, b: BoardPoint) => firstWallHit(a, b, walls.near(a, b)) < 0;
   const pulled = (way: BoardPoint[], keepLength: boolean): BoardPoint[] => {
     const out = [way[0]];
+    let checks = 0;
     let i = 0;
     while (i < way.length - 1) {
-      let j = way.length - 1;
-      for (; j > i + 1; j--) {
+      // The farthest spot within reach it can go to straight; the next one when none is, or the checks are used up.
+      let next = i + 1;
+      for (
+        let j = Math.min(way.length - 1, i + CUT_REACH);
+        j > i + 1 && checks < MAX_CUT_CHECKS;
+        j--
+      ) {
+        checks++;
         if (
           clear(way[i], way[j]) &&
           (!keepLength || counted([way[i], way[j]]) <= counted(way.slice(i, j + 1)) + SAME)
         ) {
+          next = j;
           break;
         }
       }
-      out.push(way[j]);
-      i = j;
+      out.push(way[next]);
+      i = next;
     }
     return out;
   };
@@ -343,48 +364,221 @@ function withoutStraights(points: readonly BoardPoint[]): BoardPoint[] {
   return out;
 }
 
-/**
- * The walls in cells of the board, so a step looks only at the walls near it: a wall is in every cell its bounding box
- * touches, and a step (shorter than a cell) at those of the cells its own box touches.
- */
-class WallGrid {
-  private readonly cells = new Map<string, Segment[]>();
+/** The grids made of each array of walls, so a drag does not make one again on every move while the walls stay. */
+const grids = new WeakMap<readonly Segment[], WallGrid>();
 
+/**
+ * The walls in cells of {@code cell} board pixels over {@code bounds}: the grid made of this very array of walls when
+ * its cells and board are the same, otherwise a new one. The walls are taken as they are, so an array changed in place
+ * after a grid was made of it is not seen; the board's state gives a new array whenever its walls change.
+ */
+export function wallGridOf(walls: readonly Segment[], cell: number, bounds: BoardBounds): WallGrid {
+  const made = grids.get(walls);
+  if (made?.fits(cell, bounds)) {
+    return made;
+  }
+  const grid = new WallGrid(walls, cell, bounds);
+  grids.set(walls, grid);
+  return grid;
+}
+
+/**
+ * The walls in cells of the board, so a step looks only at the walls near it. A wall is in each cell its segment comes
+ * within a pixel of (found column by column along it), only as far as the board and a cell round it go, so a wall
+ * reaching far off the board costs no more than one across it. A way is checked against the walls of the cells it comes
+ * within a pixel of in turn, or against all of them when it leaves the board and the cell round it.
+ */
+export class WallGrid {
+  /** How many walls the cells hold, a wall counted once for each cell it is in. */
+  readonly entries: number;
+  /** The walls of each cell, by its column plus its row times {@link columns}. */
+  private readonly cells = new Map<number, Segment[]>();
+  /** The cells a way asks for, kept from one way to the next. */
+  private readonly keys: number[] = [];
+  private readonly minX: number;
+  private readonly minY: number;
+  private readonly maxX: number;
+  private readonly maxY: number;
+  private readonly columns: number;
+  private readonly rows: number;
+
+  /**
+   * @param walls the walls
+   * @param cell a cell's width and height, in board pixels
+   * @param bounds the board: the cells cover it and a cell round it
+   */
   constructor(
-    walls: readonly Segment[],
+    private readonly walls: readonly Segment[],
     private readonly cell: number,
+    private readonly bounds: BoardBounds,
   ) {
+    this.minX = bounds.x - cell;
+    this.minY = bounds.y - cell;
+    this.maxX = bounds.x + bounds.width + cell;
+    this.maxY = bounds.y + bounds.height + cell;
+    this.columns = Math.max(1, Math.ceil((this.maxX - this.minX) / cell));
+    this.rows = Math.max(1, Math.ceil((this.maxY - this.minY) / cell));
+    let entries = 0;
+    const keys: number[] = [];
     for (const wall of walls) {
-      this.each(wall.x1, wall.y1, wall.x2, wall.y2, (key) => {
+      const part = clip(wall, this.minX, this.minY, this.maxX, this.maxY);
+      if (!part) {
+        continue; // off the board and the cell round it
+      }
+      keys.length = 0;
+      this.cellsAlong(part[0], part[1], part[2], part[3], keys);
+      for (const key of keys) {
         const list = this.cells.get(key);
         if (list) {
           list.push(wall);
         } else {
           this.cells.set(key, [wall]);
         }
-      });
+      }
+      entries += keys.length;
     }
+    this.entries = entries;
+  }
+
+  /** Whether this grid has cells of {@code cell} board pixels over {@code bounds}. */
+  fits(cell: number, bounds: BoardBounds): boolean {
+    const b = this.bounds;
+    return (
+      cell === this.cell &&
+      bounds.x === b.x &&
+      bounds.y === b.y &&
+      bounds.width === b.width &&
+      bounds.height === b.height
+    );
   }
 
   /** The walls that may meet the way from {@code a} to {@code b}. */
-  near(a: BoardPoint, b: BoardPoint): Segment[] {
-    const found = new Set<Segment>();
-    this.each(a.x, a.y, b.x, b.y, (key) => this.cells.get(key)?.forEach((w) => found.add(w)));
-    return [...found];
+  near(a: BoardPoint, b: BoardPoint): readonly Segment[] {
+    if (
+      Math.min(a.x, b.x) - 1 < this.minX ||
+      Math.min(a.y, b.y) - 1 < this.minY ||
+      Math.max(a.x, b.x) + 1 > this.maxX ||
+      Math.max(a.y, b.y) + 1 > this.maxY
+    ) {
+      return this.walls; // off the cells, where the parts of walls left out of them may be
+    }
+    const keys = this.keys;
+    keys.length = 0;
+    const c0 = this.column(Math.min(a.x, b.x) - 1);
+    const c1 = this.column(Math.max(a.x, b.x) + 1);
+    const r0 = this.row(Math.min(a.y, b.y) - 1);
+    const r1 = this.row(Math.max(a.y, b.y) + 1);
+    if ((c1 - c0 + 1) * (r1 - r0 + 1) <= 4) {
+      // A step of the search: the few cells of its box, without walking along it.
+      for (let c = c0; c <= c1; c++) {
+        for (let r = r0; r <= r1; r++) {
+          keys.push(c + r * this.columns);
+        }
+      }
+    } else {
+      this.cellsAlong(a.x, a.y, b.x, b.y, keys);
+    }
+    // Most ways come near the walls of one cell only: those are given as they are, without going through a set.
+    let only: Segment[] | undefined;
+    let found: Set<Segment> | undefined;
+    for (const key of keys) {
+      const list = this.cells.get(key);
+      if (!list || list === only) {
+        continue;
+      }
+      if (!only) {
+        only = list;
+        continue;
+      }
+      found ??= new Set(only);
+      for (const w of list) {
+        found.add(w);
+      }
+    }
+    return found ? [...found] : (only ?? NO_SEGMENTS);
   }
 
-  private each(x1: number, y1: number, x2: number, y2: number, visit: (key: string) => void): void {
-    // One pixel more on each side, for walls that only come within touching distance.
-    const c0 = Math.floor((Math.min(x1, x2) - 1) / this.cell);
-    const c1 = Math.floor((Math.max(x1, x2) + 1) / this.cell);
-    const r0 = Math.floor((Math.min(y1, y2) - 1) / this.cell);
-    const r1 = Math.floor((Math.max(y1, y2) + 1) / this.cell);
-    for (let c = c0; c <= c1; c++) {
-      for (let r = r0; r <= r1; r++) {
-        visit(`${c},${r}`);
+  /**
+   * Adds to {@code keys} each cell the segment, inside the cells, comes within a pixel of: column by column, the rows
+   * its part in the column (and a pixel on either side) spans, with a pixel more above and below.
+   */
+  private cellsAlong(ax: number, ay: number, bx: number, by: number, keys: number[]): void {
+    if (ax > bx) {
+      [ax, ay, bx, by] = [bx, by, ax, ay];
+    }
+    const { cell, minX } = this;
+    const slope = bx === ax ? 0 : (by - ay) / (bx - ax);
+    for (let c = this.column(ax - 1), last = this.column(bx + 1); c <= last; c++) {
+      const lo = Math.max(ax, minX + c * cell - 1);
+      const hi = Math.max(lo, Math.min(bx, minX + (c + 1) * cell + 1));
+      // Where the segment is at both sides of its part in the column; a segment straight down is all in one.
+      const y1 = bx === ax ? ay : ay + slope * (lo - ax);
+      const y2 = bx === ax ? by : ay + slope * (hi - ax);
+      for (
+        let r = this.row(Math.min(y1, y2) - 1), end = this.row(Math.max(y1, y2) + 1);
+        r <= end;
+        r++
+      ) {
+        keys.push(c + r * this.columns);
       }
     }
   }
+
+  /** The column of the cells at {@code x}, the first or the last for one off them. */
+  private column(x: number): number {
+    return Math.min(this.columns - 1, Math.max(0, Math.floor((x - this.minX) / this.cell)));
+  }
+
+  /** The row of the cells at {@code y}, the first or the last for one off them. */
+  private row(y: number): number {
+    return Math.min(this.rows - 1, Math.max(0, Math.floor((y - this.minY) / this.cell)));
+  }
+}
+
+/** No walls. */
+const NO_SEGMENTS: readonly Segment[] = [];
+
+/**
+ * The part of the segment inside the rectangle, as {@code [x1, y1, x2, y2]}; null when none of it is (Liang and
+ * Barsky's clipping).
+ */
+function clip(
+  { x1, y1, x2, y2 }: Segment,
+  minX: number,
+  minY: number,
+  maxX: number,
+  maxY: number,
+): [number, number, number, number] | null {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  let t0 = 0;
+  let t1 = 1;
+  for (const [p, q] of [
+    [-dx, x1 - minX],
+    [dx, maxX - x1],
+    [-dy, y1 - minY],
+    [dy, maxY - y1],
+  ]) {
+    if (p === 0) {
+      if (q < 0) {
+        return null; // alongside the rectangle, outside it
+      }
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) {
+      if (t > t1) {
+        return null;
+      }
+      t0 = Math.max(t0, t);
+    } else {
+      if (t < t0) {
+        return null;
+      }
+      t1 = Math.min(t1, t);
+    }
+  }
+  return [x1 + t0 * dx, y1 + t0 * dy, x1 + t1 * dx, y1 + t1 * dy];
 }
 
 /** A binary heap that gives back the item of the lowest priority first. */

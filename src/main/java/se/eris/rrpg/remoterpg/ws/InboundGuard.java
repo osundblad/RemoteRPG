@@ -11,6 +11,7 @@ import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.messaging.simp.user.UserDestinationMessageHandler;
 import org.springframework.messaging.support.ExecutorChannelInterceptor;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.messaging.support.MessageHeaderAccessor;
@@ -40,7 +41,10 @@ import java.util.concurrent.ConcurrentMap;
  * frame is dropped. Those that concern the connection alone (connecting and disconnecting) name no destination; a
  * DISCONNECT that names one still ends the connection here, as Spring may hand it to the broker all the same. A connection
  * that has disconnected does not connect again, and the broker keeps no session of it: when its CONNECT is handled by
- * the broker after the connection's DISCONNECT went in, the broker is handed the end again.
+ * the broker after the connection's DISCONNECT went in, the broker is handed the end again. So is the handler of user
+ * destinations, which keeps a sender for each connection it passes a subscription on for, until it handles the
+ * connection's DISCONNECT: when it handles a subscription of a connection marked as disconnected, it may have
+ * handled the DISCONNECT already.
  * <p>
  * Every command and subscription is also checked against the participant as they are now ({@link ConnectionCheck}):
  * when they were removed or blocked, or are no longer a game master while the connection is a GM's, the message is
@@ -155,13 +159,23 @@ public class InboundGuard implements ExecutorChannelInterceptor {
      * the DISCONNECT reaches the broker after this CONNECT. A client's own DISCONNECT right behind its CONNECT is seen
      * here too, and the broker then ends the connection twice: the client, which was leaving, may get an ERROR for the
      * second, once.
+     * <p>
+     * The same for the handler of user destinations and a subscription to one of the connection's own queues: once it
+     * has handled one of a connection marked as disconnected, it is handed the end again, which lets go of the sender
+     * it made for the connection.
      */
     @Override
     public void afterMessageHandled(Message<?> message, MessageChannel channel, MessageHandler handler,
                                     @Nullable Exception ex) {
         StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
-        if (accessor == null || !CONNECTING.contains(accessor.getCommand())
-                || !(handler instanceof SimpleBrokerMessageHandler) || !hasDisconnected(accessor.getSessionAttributes())) {
+        if (accessor == null || !hasDisconnected(accessor.getSessionAttributes())) {
+            return;
+        }
+        StompCommand command = accessor.getCommand();
+        boolean connectInBroker = CONNECTING.contains(command) && handler instanceof SimpleBrokerMessageHandler;
+        boolean subscribedToOwnQueue = StompCommand.SUBSCRIBE.equals(command)
+                && handler instanceof UserDestinationMessageHandler;
+        if (!connectInBroker && !subscribedToOwnQueue) {
             return;
         }
         SimpMessageHeaderAccessor end = SimpMessageHeaderAccessor.create(SimpMessageType.DISCONNECT);

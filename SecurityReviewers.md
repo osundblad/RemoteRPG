@@ -81,12 +81,30 @@ lets them.
   lifted or bypassed, is reviewed the same way before it is pushed, with its commit messages as the description.
 - A command in this section that fails, prints an error, or prints nothing where it should print something counts
   against the change (as a difference, a finding, a blocked merge), never as nothing found.
+  One output on the error stream is no error: since gh 2.106, `gh pr view N` and `gh api` on
+  `repos/osundblad/RemoteRPG/pulls/N` and the lists under it print a hint of eight lines there when all goes well.
+  Such a command sends its error output to a file of its own, `2>"$E"` (E from `mktemp`), which passes when this
+  prints `NO ERROR` (N the pull request's number) and counts as the command's error otherwise, the file printed
+  escaped (`LC_ALL=C cat -v "$E"`):
+
+  ```
+  awk -v n=N 'NR == 1 { ok += $0 == "hint: if you need to wait for this pull request to be reviewed, merged, or" \
+    " closed before continuing, use this instead of polling:" } NR == 2 { ok += $0 == "    gh event listen" \
+    " --resource https://github.com/osundblad/RemoteRPG/pull/" n " --event com.github.pull_request.review." \
+    "submitted.v1,com.github.pull_request.state.changed.v1" } NR > 2 { ok += $0 ~ /^  - [ -~]+$/ }
+    END { if (NR == 0 || (NR == 8 && ok == 8)) print "NO ERROR" }' "$E"
+  ```
+
+  It takes the hint whole, for that pull request, and nothing beside it; a gh that words it otherwise fails the
+  check until this section is brought up to date. It judges only the error output: the command's exit status still
+  counts, and one other than 0 counts against the change whatever the file holds.
 - When: the pull request's code is done and its checks pass. Anything changed after the review, the fixes included,
   is reviewed again by fresh sub-agents: the changed part only, unless the reviewed commit's status was withdrawn or
   an advisory blocks the pull request (both below), when the whole change is.
 - Which commit: one, its sha read once before the review starts (`gh pr view N --json headRefOid`) and fetched
   without being checked out (`git fetch origin`, then `git fetch origin pull/N/head`, after which
-  `git rev-parse FETCH_HEAD` gives that sha, or both are read again); it gets the status `pending` (below) as the
+  `git rev-parse FETCH_HEAD`, read right after that fetch since every later `git fetch` writes FETCH_HEAD anew,
+  gives that sha, or both are read again); it gets the status `pending` (below) as the
   review starts, or, when it is reviewed before it is pushed, once it is. The reviewers get its diff,
   `git diff --no-ext-diff --no-textconv MAIN...SHA`, and its files as
   `git -c core.precomposeunicode=false show SHA:path`. `main` is read once too, as GitHub has it, never by its short
@@ -347,25 +365,53 @@ lets them.
   requires `success`, so GitHub merges nothing without it, and a commit pushed after the review has no status until
   it is reviewed too.
 - A critical or high finding that turns up after the status is set (a later review, a report) goes into a draft
-  security advisory. The status of a merged commit, or of any commit `main` holds, is never changed: that would point
-  at deployed code with a hole still open, which is fixed as one already deployed (below). Which commit X counts so
-  is asked in this order, after `git fetch origin` and `git fetch origin X`, with MAIN read again: when `git merge-base
-  --is-ancestor X MAIN` succeeds, `main` holds it; otherwise, when `git merge-base --is-ancestor MAIN X` succeeds, it is
-  based on `main`'s tip, which no commit of a merged pull request can be (the ruleset merges only a branch up to date
-  with `main`, and every merge adds a commit to it), so it does not count, and only such a commit can pass the ruleset;
-  otherwise it counts when `gh api --paginate repos/osundblad/RemoteRPG/commits/X/pulls --jq '.[] | select(.merged_at !=
-  null and .base.ref == "main") | .merge_commit_sha'` prints a sha M for which `git merge-base --is-ancestor M MAIN`
-  succeeds, as it does for the commits of a pull request merged by squash, which `main` does not hold. Only the exit
-  status 1 of `git merge-base` is a no: any other (128 for a commit not fetched) leaves the answer unknown, as does a
-  `gh api` call that fails. An unknown answer at either of the first two steps counts as a commit based on `main`'s tip,
-  whose status is withdrawn; at the last, the status is left as it is, as the commit can never be merged, but it counts
-  for nothing (not for stage, nor for a shorter review after Update branch) until the lookup is made again and answers.
-  A pull request not merged yet, open or closed, is held back by an advisory (below); and when the hole lies in what the
-  change adds, the status is withdrawn too: set back to `pending` 'Security review under way' on the pull request's head
-  and on every other commit of it whose status is the owner's `success`, those it has and those a force-push took out of
-  it (all listed below). That is public: it shows that the pull request is being reviewed again, about code not on
-  `main` (code on stage counts as deployed, below). A hole that can be exploited on `main` without the change leaves the
-  status as it is; the advisory alone holds the pull request back.
+  security advisory. The status of a merged commit is never changed: that would point at deployed code with a hole
+  still open, which is fixed as one already deployed (below). A merged commit (`CLAUDE.md`'s "a commit merged into
+  `main`") is one `main` holds or one whose change reached `main` another way, as these steps decide for a commit X,
+  in this order, after `git fetch origin` and `git fetch origin X`, with MAIN read again. A fetch that fails, or a
+  MAIN command that prints an error, stops the steps until they are made again; the answer is unknown meanwhile
+  (below).
+  1. When `git merge-base --is-ancestor X MAIN` succeeds, `main` holds it: merged.
+  2. Otherwise, when `git merge-base --is-ancestor MAIN X` succeeds, it is based on `main`'s tip, which no commit of a
+     merged pull request can be (the ruleset merges only a branch up to date with `main`, and every merge adds a
+     commit to it): not merged, and only such a commit can pass the ruleset.
+  3. Otherwise it is merged when `gh api --paginate repos/osundblad/RemoteRPG/commits/X/pulls --jq '.[] |
+     select(.merged_at != null and .base.ref == "main" and .base.repo.full_name == "osundblad/RemoteRPG") |
+     .merge_commit_sha'` prints a sha M for which `git merge-base --is-ancestor M MAIN` succeeds, as it does for the
+     commits of a pull request merged by squash, which `main` does not hold. The lookup is trusted only when the
+     same command for `cccdefc50d875f126ed04e1ea0f11622ce081bf1`, a commit of #138 merged by squash, prints
+     `e5f7f34fc54e4637b6864e59a7bce5f5017f566b` and nothing else, made right before it: an empty answer would
+     otherwise say not merged for a GitHub that lags after a merge or has changed what it gives.
+  4. Otherwise it is merged when its patch id (`git show --no-ext-diff --no-textconv X | git patch-id --verbatim`,
+     the first column) is that of a commit `main` holds (`git log -p --no-merges --no-ext-diff --no-textconv MAIN |
+     git patch-id --verbatim`, the first column; verbatim, so that a change of blanks alone is a change) and every
+     other commit of `git rev-list MAIN..X` is merged by step 3 or this one too: a commit cherry-picked onto `main`,
+     taken out of a pull request by a force-push before it was merged, past the 250 commits GitHub lists for a pull
+     request, or merged into another branch first. The second condition keeps a copy of a `main` commit put on top of
+     commits not merged (a held-back pull request's) from passing for merged. A commit with no patch id (a merge, or
+     one that changes nothing) is not found this way.
+  5. Otherwise it is not merged.
+
+  Only the exit status 1 of `git merge-base` is a no: any other (128 for a commit not fetched) leaves the answer
+  unknown, as do a `gh api` call that fails, a check of the lookup in step 3 that does not print what it should, and
+  a patch id command that fails. An unknown answer, at any step, writes no `success` to X, and no withdrawal either
+  but in one case: here alone a command that fails means unknown rather than counting against the change, since a
+  withdrawal could point at deployed code. The case is the head of a pull request that is open
+  (`gh pr view N --json state,headRefOid` gives `OPEN` and X, N its number; when that command fails, it is not the
+  case): its status is withdrawn all the same when the hole lies in what the change adds, since GitHub would merge it
+  with `success` and only the advisory check would stop that. Until the steps are made again and answer, X
+  counts for nothing (not for stage, nor for a shorter review after Update branch, nor for a merge), and its pull
+  request's draft advisory (below) holds the line `Blocks SHA: merged lookup pending` for it. The steps are made
+  again before any use of X's status; when they answer not merged and the hole lies in what the change adds, X's
+  status is withdrawn as below; the line is taken away once they answer either way.
+
+  A pull request not merged yet, open or closed, is held back by an advisory (below); and when the hole lies in what
+  the change adds, the status is withdrawn too: set back to `pending` 'Security review under way' on the pull
+  request's head and on every other commit of it whose status is the owner's `success`, those it has and those a
+  force-push took out of it (all listed below), each that the steps above call not merged. That is public: it shows
+  that the pull request is being reviewed again, about code not on `main` (code on stage counts as deployed, below).
+  A hole that can be exploited on `main` without the change leaves the status as it is; the advisory alone holds the
+  pull request back.
 - Bringing `main` into the branch (Update branch, or `@dependabot rebase`) makes a new commit, NEW, with no status,
   and the new `main` can change what the change does without touching its files: a service it calls, a check it
   relies on. So NEW is reviewed again, by the reviewers the change had, in fresh sub-agents, with its diff on the new
@@ -448,7 +494,8 @@ lets them.
   hole found later in what the pull request adds takes `Blocks none holding F` away: the lines naming the pull
   request, its author and its repository come back, with the new hole's lines, and every head is held back by every
   line until fresh reviewers have passed a head that fixes every hole, which takes F's place as above. The advisory
-  is closed once the pull request is merged. Once written, the advisory check must show the lines.
+  is closed once the pull request is merged and no `merged lookup pending` line is left in it
+  (above). Once written, the advisory check must show the lines.
 - The advisory check prints every line of a draft advisory that speaks of blocking, whatever its case, spacing,
   formatting or line endings, with every character outside plain ASCII escaped so that none can hide or reorder
   another, and with whose advisory it stands in (`owner`: the owner's alone; `others`: a report's, or one with

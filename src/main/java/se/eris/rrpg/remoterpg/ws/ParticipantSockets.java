@@ -30,7 +30,9 @@ import java.util.concurrent.ConcurrentMap;
  * signed out ({@link #ROLE_CHANGED}), where the app asks who it is now and connects again. A participant has at most
  * {@value #MAX_CONNECTIONS} open at once; one more is refused ({@link #TOO_MANY}), as is one without a campaign login
  * ({@link #NOT_LOGGED_IN}), which the app never opens. A connection that has sent more than it may have waiting to be
- * handled is closed ({@link #TOO_MUCH_WAITING}, see {@link WaitingFrames}). A closed connection counts among the
+ * handled is closed ({@link #TOO_MUCH_WAITING}, see {@link WaitingFrames}), and so is one that sends frames in an order
+ * the app's client never does ({@link #OUT_OF_ORDER}, see {@link ClientFrames}); each such close is logged once, at
+ * info level, as what a client sent rather than a fault of the server's. A closed connection counts among the
  * participant's until nothing it sent waits to be handled any more: so a participant has no more waiting, open or closed,
  * than {@value #MAX_CONNECTIONS} open connections may.
  */
@@ -59,6 +61,11 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
      * commands it has waiting are dropped. The app connects again, as after any other close.
      */
     static final CloseStatus TOO_MUCH_WAITING = new CloseStatus(4003, "Too many commands waiting");
+    /**
+     * Sent to a connection that sends a frame out of the order the app's client sends them in (see
+     * {@link ClientFrames}): that frame and the rest of its message are dropped.
+     */
+    static final CloseStatus OUT_OF_ORDER = CloseStatus.PROTOCOL_ERROR.withReason("Frames out of order");
     /** Sent to a connection without a campaign login, which Spring Security does not let through anyway. */
     static final CloseStatus NOT_LOGGED_IN = CloseStatus.POLICY_VIOLATION.withReason("Not logged in to a campaign");
     /**
@@ -77,14 +84,18 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
     private static final String REFUSED_ATTRIBUTE = ParticipantSockets.class.getName() + ".refused";
     /** The attribute that holds what the connection has waiting to be handled (see {@link WaitingFrames}). */
     private static final String WAITING_ATTRIBUTE = ParticipantSockets.class.getName() + ".waiting";
+    /** The attribute that holds how far the connection's STOMP session has come (see {@link ClientFrames}). */
+    private static final String ORDER_ATTRIBUTE = ParticipantSockets.class.getName() + ".order";
 
     private final ConcurrentMap<UUID, Set<WebSocketSession>> open = new ConcurrentHashMap<>();
     private final ConnectionCheck check;
     private final WaitingFrames waiting;
+    private final ClientFrames frames;
 
-    public ParticipantSockets(ConnectionCheck check, WaitingFrames waiting) {
+    public ParticipantSockets(ConnectionCheck check, WaitingFrames waiting, ClientFrames frames) {
         this.check = check;
         this.waiting = waiting;
+        this.frames = frames;
     }
 
     @Override
@@ -94,6 +105,7 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
             public void afterConnectionEstablished(WebSocketSession session) throws Exception {
                 // Before it is counted in: a closing of the participant's connections may end it from then on
                 session.getAttributes().put(WAITING_ATTRIBUTE, new WaitingFrames.Connection());
+                session.getAttributes().put(ORDER_ATTRIBUTE, new ClientFrames.Order());
                 UUID participantId = participantOf(session);
                 CloseStatus refusal = participantId == null ? NOT_LOGGED_IN
                         : !opened(participantId, session) ? TOO_MANY
@@ -118,10 +130,13 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
                 if (refused(session) || ended(session)) {
                     return;
                 }
+                ClientFrames.Order order = orderOf(session);
                 try {
                     if (!waiting.receive(waitingOf(session), message.getPayloadLength(),
-                            () -> super.handleMessage(session, message))) {
-                        session.close(TOO_MUCH_WAITING);
+                            () -> frames.reading(order, () -> super.handleMessage(session, message)))) {
+                        closeFor(session, TOO_MUCH_WAITING);
+                    } else if (order.outOfOrder()) {
+                        closeFor(session, OUT_OF_ORDER);
                     }
                 } finally {
                     // Ended while its message was handled, whose rest may have been handled after the end
@@ -202,6 +217,18 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
         });
     }
 
+    /**
+     * Closes the connection for what its client sent, saying so once in the log, at info level: a client may do it
+     * again and again, and it is no fault of the server's.
+     */
+    private static void closeFor(WebSocketSession session, CloseStatus status) throws IOException {
+        if (session.isOpen()) {
+            log.info("Closed WebSocket connection {} of participant {}: {}", session.getId(), participantOf(session),
+                    status.getReason());
+        }
+        session.close(status);
+    }
+
     /** Whether the connection's end has begun. */
     private static boolean ended(WebSocketSession session) {
         return session.getAttributes().containsKey(ENDED_ATTRIBUTE);
@@ -219,6 +246,11 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
 
     private static boolean refused(WebSocketSession session) {
         return Boolean.TRUE.equals(session.getAttributes().get(REFUSED_ATTRIBUTE));
+    }
+
+    /** How far the connection's STOMP session has come; every connection has one from the start. */
+    private static ClientFrames.Order orderOf(WebSocketSession session) {
+        return (ClientFrames.Order) session.getAttributes().get(ORDER_ATTRIBUTE);
     }
 
     /** What the connection has waiting to be handled; every connection has one from the start. */

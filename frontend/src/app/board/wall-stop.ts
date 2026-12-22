@@ -22,16 +22,17 @@ export function stopsTokens(wall: Wall): boolean {
 
 /**
  * How near a wall, in board pixels, counts as on it: a way that comes this near meets the wall, and a token whose center
- * is this near one may leave it either way. As on the server.
+ * is this near one is on it (see {@link firstWallHit}). As on the server.
  */
 export const TOUCH = 0.001;
 
 /**
  * How far along the way from {@code from} to {@code to} (0 to 1) it first meets one of {@code walls}; -1 when it meets
  * none. It meets a wall when it crosses it (from one side of the wall's line to the other between its ends, told by the
- * signs) or comes within {@link TOUCH} of it anywhere: at {@code to}, at a wall's end, or going along its line. A wall
- * within {@code TOUCH} of {@code from} does not count: the token is on it and may leave it either way. The server's
- * WallStop works the same.
+ * signs) or comes within {@link TOUCH} of it anywhere: at {@code to}, at a wall's end, or going along its line. The
+ * server's WallStop works the same, but for a wall within {@code TOUCH} of {@code from} (the token is on it, as when the
+ * GM closed a door on it): the server lets it leave only to the side it came from, which only the server knows, so here
+ * such a wall does not count, and a drop the server keeps on the wall is told as a stop.
  */
 export function firstWallHit(from: BoardPoint, to: BoardPoint, walls: readonly Segment[]): number {
   if (to.x === from.x && to.y === from.y) {
@@ -41,7 +42,7 @@ export function firstWallHit(from: BoardPoint, to: BoardPoint, walls: readonly S
   let first = -1;
   for (const wall of walls) {
     if (distance(wall, from.x, from.y) <= TOUCH) {
-      continue; // on the wall already: it may leave it either way
+      continue; // on the wall already: which side it may leave to only the server knows
     }
     const t = meets(way, wall);
     if (t >= 0 && (first < 0 || t < first)) {

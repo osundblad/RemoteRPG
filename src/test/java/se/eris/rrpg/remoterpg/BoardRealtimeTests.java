@@ -4,6 +4,8 @@ import jakarta.websocket.ContainerProvider;
 import jakarta.websocket.WebSocketContainer;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.messaging.converter.JacksonJsonMessageConverter;
@@ -770,6 +772,28 @@ class BoardRealtimeTests {
             // The defaults stay.
             assertThat(response.headers().firstValue("X-Content-Type-Options")).as(path).contains("nosniff");
         }
+    }
+
+    /**
+     * Every answer, the app's files, the API's and the error pages, says that a page of another site that opens the app
+     * gets no handle on it, while the app keeps one on the tabs it opens itself (the help tab's).
+     */
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({
+            "GET, /, 404",
+            "GET, /telegram-login.html, 404",
+            "GET, /api/auth/status, 200",
+            "GET, /api/sessions/00000000-0000-0000-0000-000000000000/board, 401",
+            "POST, /api/sessions, 403",
+    })
+    void everyAnswerCarriesTheOpenerPolicy(String method, String path, int status) throws Exception {
+        HttpTestClient browser = new HttpTestClient(port);
+        // Not signed in and with no CSRF token: the API's refusals are Spring Security's own
+        HttpRequest request = browser.request(path).method(method, HttpRequest.BodyPublishers.noBody()).build();
+        HttpResponse<Void> response = browser.send(request, HttpResponse.BodyHandlers.discarding());
+        assertThat(response.statusCode()).isEqualTo(status);
+        assertThat(response.headers().allValues("Cross-Origin-Opener-Policy")).containsExactly(
+                "same-origin-allow-popups");
     }
 
     @Test

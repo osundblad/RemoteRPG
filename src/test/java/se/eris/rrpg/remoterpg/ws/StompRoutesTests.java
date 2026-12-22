@@ -13,12 +13,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpHeaders;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.MessageHandler;
 import org.springframework.messaging.handler.DestinationPatternsMessageCondition;
 import org.springframework.messaging.handler.HandlerMethod;
+import org.springframework.messaging.simp.SimpAttributes;
+import org.springframework.messaging.simp.SimpAttributesContextHolder;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.simp.SimpMessageMappingInfo;
@@ -50,6 +53,7 @@ import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.WebSocketMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.WebSocketHandlerDecorator;
+import org.springframework.web.socket.messaging.SessionConnectedEvent;
 import org.springframework.web.socket.messaging.StompSubProtocolHandler;
 import org.springframework.web.socket.messaging.SubProtocolWebSocketHandler;
 import org.springframework.web.socket.server.support.WebSocketHttpRequestHandler;
@@ -69,6 +73,7 @@ import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.LightService;
+import se.eris.rrpg.remoterpg.service.StoredPositions;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import tools.jackson.databind.JsonNode;
@@ -91,6 +96,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
@@ -809,10 +815,12 @@ class StompRoutesTests {
     /**
      * Each command waiting counts as a kilobyte at least, about what it takes in memory, however short it was sent:
      * a WebSocket message of thousands of tiny commands behind one that waits for its campaign's turn closes the
-     * connection, though the message itself is small, and none of it is queued: it is not read past the limit.
+     * connection, though the message itself is small, and none of it is queued: it is not read past the limit. The
+     * log says so in one line, at info level: a client may do it again and again.
      */
     @Test
-    void aConnectionWithTooManyTinyCommandsWaitingIsClosed() {
+    @ExtendWith(OutputCaptureExtension.class)
+    void aConnectionWithTooManyTinyCommandsWaitingIsClosed(CapturedOutput output) {
         Board board = new Board();
         int tooMany = (int) (WaitingFrames.MAX_BYTES / WaitingFrames.COMMAND_BYTES) + 100;
         StringBuilder message = new StringBuilder("SEND\ndestination:" + board.command("roll")
@@ -821,9 +829,10 @@ class StompRoutesTests {
             message.append("\0SEND\n\n");
         }
         assertThat(message.length()).isLessThan(64 * 1024);
+        // Its setup handled, before the channel's interceptors change
+        board.gm.sync();
 
-        // What of the connection reaches the channel past its own interceptors (after them); the frames of its setup
-        // may still be on their way
+        // What of the connection reaches the channel past its own interceptors (after them)
         List<StompCommand> queued = new CopyOnWriteArrayList<>();
         ChannelInterceptor counting = new ChannelInterceptor() {
             @Override
@@ -851,9 +860,7 @@ class StompRoutesTests {
             order.lock(board.campaign);
             try {
                 board.gm.frame(message.toString());
-                // Closed by the STOMP handler, as a message it cannot read, or for having too much waiting
-                assertThat(board.gm.closeStatus()).isIn(CloseStatus.PROTOCOL_ERROR,
-                        ParticipantSockets.TOO_MUCH_WAITING);
+                assertThat(board.gm.closeStatus()).isEqualTo(ParticipantSockets.TOO_MUCH_WAITING);
             } finally {
                 order.unlock(board.campaign);
             }
@@ -863,10 +870,44 @@ class StompRoutesTests {
             await().atMost(WAIT).until(() -> queued.contains(StompCommand.DISCONNECT));
             assertThat(queued).doesNotContain(StompCommand.SEND);
             assertThat(entering).doesNotContain(StompCommand.SEND);
+            assertThat(linesAbout(output, board.gm)).singleElement().asString().contains(" INFO ")
+                    .contains("Too many commands waiting");
+            assertThat(output.getAll()).doesNotContain(" ERROR ").doesNotContain(" WARN ");
         } finally {
             inbound.removeInterceptor(first);
             inbound.removeInterceptor(counting);
         }
+    }
+
+    /**
+     * The STOMP handler goes on with every frame of a message: each frame before CONNECT would be refused with an ERROR
+     * line in the log, thousands for one message. The connection is closed at the first, and the log says so in one
+     * line, at info level.
+     */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void framesBeforeConnectCloseTheConnection_withOneLineInTheLog(CapturedOutput output) {
+        Board board = new Board();
+        Tab tab = new Tab(login(board.join("Pat")));
+
+        tab.message(("SEND\ndestination:" + board.mapCommand("ping") + "\n\n{\"x\":1,\"y\":1}\0").repeat(500)
+                + "CONNECT\naccept-version:1.2\nheart-beat:0,0\n\n\0");
+
+        assertThat(tab.closeStatus()).isEqualTo(ParticipantSockets.OUT_OF_ORDER);
+        WaitingFrames.Connection waiting = tab.waiting();
+        await().atMost(WAIT).until(() -> waiting.waiting() == 0);
+        assertThat(board.gm.sync()).map(Frame::eventType).doesNotContain("PING");
+        assertThat(sessionsOf(stompHandler())).doesNotContain(tab.getId());
+        assertThat(linesAbout(output, tab)).singleElement().asString().contains(" INFO ")
+                .contains("Frames out of order");
+        assertThat(output.getAll()).doesNotContain(" ERROR ").doesNotContain(" WARN ")
+                .doesNotContain("Unknown session");
+    }
+
+    /** The lines of the log that name the tab's connection. */
+    private static List<String> linesAbout(CapturedOutput output, Tab tab) {
+        Pattern connection = Pattern.compile(Pattern.quote(tab.getId()) + "\\b");
+        return output.getAll().lines().filter(line -> connection.matcher(line).find()).toList();
     }
 
     /**
@@ -1147,29 +1188,32 @@ class StompRoutesTests {
     }
 
     /**
-     * A connection subscribes to nothing once it has ended: what it sent before its end may still be waiting to be
-     * handled after it. Its frames are handled in order, so by the time its command after them is, they were. The
-     * GM's connection is not ordered with the tab's, so the GM syncs until the command's event has come.
+     * A connection subscribes to nothing and sends no command once it has disconnected: what follows its DISCONNECT is
+     * dropped, and the connection is closed. What it sent before is handled (the command before it).
      */
     @Test
-    void aConnectionSubscribesToNothingOnceItHasEnded() {
+    void aConnectionSubscribesToNothingAndSendsNothingOnceItHasDisconnected() {
         Board board = new Board();
         String players = BoardEventPublisher.playersTopic(board.campaign);
         Tab tab = new Tab(login(board.join("Pat")));
         tab.connect();
+        String ping = "SEND\ndestination:" + board.mapCommand("ping") + "\ncontent-type:application/json\n\n";
 
-        tab.frame("DISCONNECT\nreceipt:bye\n\n\0SUBSCRIBE\nid:sub-1\ndestination:" + players + "\n\n\0"
-                + "SEND\ndestination:" + board.mapCommand("ping") + "\ncontent-type:application/json\n\n"
-                + "{\"x\":10,\"y\":10}");
+        tab.frame(ping + "{\"x\":10,\"y\":10}\0DISCONNECT\nreceipt:bye\n\n\0SUBSCRIBE\nid:sub-1\ndestination:"
+                + players + "\n\n\0" + ping + "{\"x\":20,\"y\":20}");
 
-        List<String> seenByGm = new ArrayList<>();
+        assertThat(tab.closeStatus()).isEqualTo(ParticipantSockets.OUT_OF_ORDER);
+        List<JsonNode> pings = new ArrayList<>();
         await().atMost(WAIT).until(() -> {
-            board.gm.sync().forEach(frame -> seenByGm.add(frame.eventType()));
-            return seenByGm.contains("PING");
+            board.gm.sync().stream().filter(frame -> "PING".equals(frame.eventType())).map(Frame::body)
+                    .forEach(pings::add);
+            return !pings.isEmpty();
         });
+        assertThat(board.gm.sync()).map(Frame::eventType).doesNotContain("PING");
+        assertThat(pings).singleElement()
+                .satisfies(event -> assertThat(event.get("ping").get("x").asDouble()).isEqualTo(10));
         assertThat(guard.keepsSubscriptionsOf(tab.getId())).isFalse();
         assertThat(subscribersTo(players)).doesNotContainKey(tab.getId());
-        tab.closeNormally();
     }
 
     /**
@@ -1288,6 +1332,109 @@ class StompRoutesTests {
         assertThat(subscribersTo(ownRolls)).doesNotContainKey(tab.getId());
     }
 
+    /**
+     * The handler of user destinations makes a sender for each connection it passes a subscription to one of its own
+     * queues on for, and lets go of it when it handles the connection's DISCONNECT. When the connection closes while
+     * its subscription is on its way, the handler may handle the DISCONNECT first: it lets go of the sender all the
+     * same.
+     */
+    @Test
+    void theHandlerOfUserDestinationsKeepsNoSenderOfAConnectionWhoseSubscriptionCameAfterItsEnd() throws Exception {
+        Board board = new Board();
+        Tab tab = new Tab(login(board.join("Pat")));
+        tab.connect();
+        CountDownLatch endHandled = new CountDownLatch(1);
+        AtomicInteger subscriptionsHandledAfterTheEnd = new AtomicInteger();
+        ExecutorChannelInterceptor endFirst = new ExecutorChannelInterceptor() {
+            @Override
+            public Message<?> beforeHandle(Message<?> message, MessageChannel channel, MessageHandler handler) {
+                if (handler == userDestinations && isTabs(message, SimpMessageType.SUBSCRIBE)) {
+                    try {
+                        if (endHandled.await(WAIT.toMillis(), TimeUnit.MILLISECONDS)) {
+                            subscriptionsHandledAfterTheEnd.incrementAndGet();
+                        }
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                return message;
+            }
+
+            @Override
+            public void afterMessageHandled(Message<?> message, MessageChannel channel, MessageHandler handler,
+                                            Exception ex) {
+                if (handler == userDestinations && isTabs(message, SimpMessageType.DISCONNECT)) {
+                    endHandled.countDown();
+                }
+            }
+
+            private boolean isTabs(Message<?> message, SimpMessageType type) {
+                return tab.getId().equals(SimpMessageHeaderAccessor.getSessionId(message.getHeaders()))
+                        && type == SimpMessageHeaderAccessor.getMessageType(message.getHeaders());
+            }
+        };
+        inbound.addInterceptor(endFirst);
+        try {
+            tab.subscribe("/user/queue/roll");
+            tab.closeNormally();
+
+            await().atMost(WAIT).until(() -> subscriptionsHandledAfterTheEnd.get() == 1);
+            await().atMost(WAIT).until(() -> tab.waiting().waiting() == 0);
+            assertThat(sendersOf(userDestinations)).doesNotContain(tab.getId());
+        } finally {
+            inbound.removeInterceptor(endFirst);
+        }
+    }
+
+    /** The connections the handler of user destinations keeps a sender for, which it offers no other way to read. */
+    private static Set<Object> sendersOf(MessageHandler userDestinations) {
+        Object sending = ReflectionTestUtils.getField(userDestinations, "sendHelper");
+        return Set.copyOf(((Map<?, ?>) Objects.requireNonNull(
+                ReflectionTestUtils.getField(Objects.requireNonNull(sending), "orderedMessagingTemplates"))).keySet());
+    }
+
+    /**
+     * A connection told it is connected after its end went by is ended again in the registry of users, on the thread
+     * that tells it, which is one of the pool that sends to every client: that thread does not wait for the turn of a
+     * campaign the connection was dragging something in, which another may hold for long (a large import, say).
+     */
+    @Test
+    void aConnectionToldItIsConnectedAfterItsEndDoesNotWaitForItsCampaignsTurn() throws Exception {
+        Board board = new Board();
+        ParticipantPrincipal pat = board.join("Pat");
+        Tab tab = new Tab(login(pat));
+        tab.connect();
+        tab.closeNormally();
+        UUID token = UUID.randomUUID();
+        SimpMessageHeaderAccessor ack = SimpMessageHeaderAccessor.create(SimpMessageType.CONNECT_ACK);
+        ack.setSessionId(tab.getId());
+        ack.setUser(tab.getPrincipal());
+        SessionConnectedEvent connected = new SessionConnectedEvent(stompHandler(),
+                MessageBuilder.createMessage(new byte[0], ack.getMessageHeaders()), tab.getPrincipal());
+        ApplicationEventPublisher stompEvents = (ApplicationEventPublisher) Objects.requireNonNull(
+                ReflectionTestUtils.getField(stompHandler(), "eventPublisher"));
+
+        order.lock(board.campaign);
+        try {
+            unfinished.moved(pat.participantId(), token, StoredPositions.Kind.TOKEN, board.campaign, board.firstMap,
+                    tab.getId(), false);
+            CompletableFuture<Void> told = CompletableFuture.runAsync(() -> {
+                SimpAttributesContextHolder.setAttributes(new SimpAttributes(tab.getId(), tab.getAttributes()));
+                try {
+                    stompEvents.publishEvent(connected);
+                } finally {
+                    SimpAttributesContextHolder.resetAttributes();
+                }
+            });
+
+            told.get(WAIT.toMillis(), TimeUnit.MILLISECONDS);
+            assertThat(userRegistry.getUser(tab.getPrincipal().getName())).isNull();
+        } finally {
+            order.unlock(board.campaign);
+            unfinished.stop(pat.participantId(), token);
+        }
+    }
+
     /** The connections that the broker has subscribed to the destination, with their subscriptions' ids. */
     private Map<String, List<String>> subscribersTo(String destination) {
         SimpMessageHeaderAccessor event = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
@@ -1297,8 +1444,8 @@ class StompRoutesTests {
     }
 
     /**
-     * However a connection subscribes, unsubscribes and disconnects in frames of its own, it holds one subscription to
-     * a destination and gets each event once, until it ends.
+     * However a connection subscribes and unsubscribes in frames of its own, it holds one subscription to a destination
+     * and gets each event once, until it ends.
      */
     @Test
     void aConnectionGetsEachEventOnce_howeverItSubscribesAndUnsubscribes() {
@@ -1312,7 +1459,6 @@ class StompRoutesTests {
         String held = "sub-2";
         for (int i = 0; i < 5; i++) {
             tab.frame("UNSUBSCRIBE\nid:" + held + "\ndestination:/app/x\n\n");
-            tab.frame("DISCONNECT\nreceipt:r-" + i + "\ndestination:/app/x\n\n");
             held = "again-" + i;
             tab.frame("SUBSCRIBE\nid:" + held + "\ndestination:" + players + "\n\n");
         }

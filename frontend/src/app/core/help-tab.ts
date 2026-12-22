@@ -1,4 +1,5 @@
 import { Directive, ElementRef, inject } from '@angular/core';
+import { NoticeService } from '../ui/notices';
 
 /**
  * The name of the one browser tab the board opens the support pages in (the help, the step-by-step guides), so that
@@ -11,6 +12,13 @@ export const HELP_TAB = 'rrpg-help';
 export function inHelpTab(): boolean {
   return window.name === HELP_TAB;
 }
+
+/**
+ * What the board says when the tab named for the help shows another site's page and no new tab could be opened in its
+ * place either (a blocked pop-up); the notice's button opens one, a click of its own that the browser lets through.
+ */
+export const HELP_TAB_TAKEN_TEXT =
+  'The help tab is showing another site, so the help could not open there.';
 
 /**
  * A link from the board to a support page (`<a href="#/help" appHelpTab>`): a plain click opens it in the help tab,
@@ -26,6 +34,7 @@ export function inHelpTab(): boolean {
 })
 export class HelpTabLink {
   private readonly link = inject<ElementRef<HTMLAnchorElement>>(ElementRef);
+  private readonly notices = inject(NoticeService);
   protected readonly name = HELP_TAB;
 
   protected open(event: MouseEvent): void {
@@ -40,7 +49,8 @@ export class HelpTabLink {
       return;
     }
     event.preventDefault();
-    const tab = window.open(this.link.nativeElement.href, HELP_TAB);
+    const href = this.link.nativeElement.href;
+    const tab = window.open(href, HELP_TAB);
     // The help tab gets no handle on the board, as rel="noopener" gave none: a page that ever came to be shown in it
     // cannot send the board elsewhere. Done after opening, not with the noopener feature, which would open a tab the
     // board cannot find again by its name (and give no tab back); a tab a script opened may still close itself.
@@ -49,8 +59,28 @@ export class HelpTabLink {
         tab.opener = null;
       }
     } catch {
-      // The tab was reused while another site's page was still shown in it, whose opener cannot be set from here;
-      // it is on its way to the help page, which the board opened with no handle on it the first time.
+      // The tab of that name shows another site's page (one typed into it, or a window another site named so), whose
+      // opener cannot be set from here, and which the browser need not send to the help either: the help opens in a
+      // new tab instead, as a click with Ctrl would.
+      if (!openNewTab(href)) {
+        this.notices.info(HELP_TAB_TAKEN_TEXT, {
+          label: 'Open in a new tab',
+          run: () => openNewTab(href),
+        });
+      }
     }
   }
+}
+
+/**
+ * Opens the page in a new tab of its own, with no handle on the board, and says whether it did: a blocked pop-up opens
+ * none.
+ */
+function openNewTab(href: string): boolean {
+  const tab = window.open(href, '_blank');
+  if (!tab) {
+    return false;
+  }
+  tab.opener = null;
+  return true;
 }

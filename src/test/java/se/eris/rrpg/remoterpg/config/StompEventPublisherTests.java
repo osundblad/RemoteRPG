@@ -23,6 +23,7 @@ import org.springframework.web.socket.messaging.SessionSubscribeEvent;
 import org.springframework.web.socket.messaging.SessionUnsubscribeEvent;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.ws.ClientFrames;
 import se.eris.rrpg.remoterpg.ws.ConnectionCheck;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 import se.eris.rrpg.remoterpg.ws.WaitingFrames;
@@ -45,7 +46,8 @@ class StompEventPublisherTests {
     private static final Message<byte[]> FRAME = MessageBuilder.withPayload(new byte[0]).build();
 
     private final List<Object> published = new ArrayList<>();
-    private final StompEventPublisher publisher = new StompEventPublisher(published::add);
+    private final List<SessionDisconnectEvent> toldTheRegistry = new ArrayList<>();
+    private final StompEventPublisher publisher = new StompEventPublisher(published::add, toldTheRegistry::add);
 
     static Stream<Object> eventsOfAConnection() {
         return Stream.of(new SessionConnectEvent("handler", FRAME), new SessionConnectedEvent("handler", FRAME),
@@ -77,19 +79,25 @@ class StompEventPublisherTests {
         publisher.publishEvent(connected);
 
         assertThat(published).containsExactly(connected);
+        assertThat(toldTheRegistry).isEmpty();
     }
 
-    /** Its end may have gone by already, before the registry of users took it in as connected: it is ended again. */
+    /**
+     * Its end may have gone by already, before the registry of users took it in as connected: the registry is told of
+     * the end again, and only the registry. The connected event is published on a thread of the pool that sends to
+     * every client, which no other listener of a connection's end may hold (the drags it left wait for their
+     * campaign's turn), and they heard of the end when it went by.
+     */
     @Test
-    void aConnectionToldItIsConnectedAfterItsEndHasBegunIsEndedAgain() throws Exception {
+    void aConnectionToldItIsConnectedAfterItsEndHasBegunIsEndedAgainInTheRegistryOfUsersAlone() throws Exception {
         SimpAttributesContextHolder.setAttributes(new SimpAttributes("s-1", attributesOfAConnection(true)));
         SessionConnectedEvent connected = new SessionConnectedEvent("handler", FRAME);
 
         publisher.publishEvent(connected);
 
-        assertThat(published).hasSize(2).first().isSameAs(connected);
-        assertThat(published.get(1)).isInstanceOfSatisfying(SessionDisconnectEvent.class,
-                end -> assertThat(end.getSessionId()).isEqualTo("s-1"));
+        assertThat(published).containsExactly(connected);
+        assertThat(toldTheRegistry).singleElement()
+                .satisfies(end -> assertThat(end.getSessionId()).isEqualTo("s-1"));
     }
 
     /**
@@ -102,7 +110,7 @@ class StompEventPublisherTests {
     void theRegistryOfUsersKeepsNoSessionOfAConnectionEndedBeforeItWasConnected(boolean ended) throws Exception {
         DefaultSimpUserRegistry registry = new DefaultSimpUserRegistry();
         StompEventPublisher toRegistry = new StompEventPublisher(event -> registry.onApplicationEvent(
-                (ApplicationEvent) event));
+                (ApplicationEvent) event), registry::onApplicationEvent);
         SimpAttributesContextHolder.setAttributes(new SimpAttributes("s-1", attributesOfAConnection(ended)));
         SimpMessageHeaderAccessor ack = SimpMessageHeaderAccessor.create(SimpMessageType.CONNECT_ACK);
         ack.setSessionId("s-1");
@@ -118,7 +126,7 @@ class StompEventPublisherTests {
     private static Map<String, Object> attributesOfAConnection(boolean ended) throws Exception {
         ConnectionCheck check = mock(ConnectionCheck.class);
         when(check.opening(any())).thenReturn(ConnectionCheck.Verdict.HOLDS);
-        WebSocketHandler handler = new ParticipantSockets(check, new WaitingFrames())
+        WebSocketHandler handler = new ParticipantSockets(check, new WaitingFrames(), new ClientFrames())
                 .decorate(mock(WebSocketHandler.class));
         Map<String, Object> attributes = new ConcurrentHashMap<>();
         WebSocketSession session = mock(WebSocketSession.class);

@@ -1,19 +1,31 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 
 
 class DisplayNamesTests {
 
     @Test
-    void trimsLeadingAndTrailingWhitespace_keepingTheInside() {
-        assertThat(DisplayNames.clean("  Olle  Sundblad \t")).isEqualTo("Olle  Sundblad");
+    void trimsLeadingAndTrailingWhitespace_andFoldsTheInside() {
+        assertThat(DisplayNames.clean("  Olle  Sundblad \u0009")).isEqualTo("Olle Sundblad");
     }
 
     @ParameterizedTest
@@ -27,6 +39,7 @@ class DisplayNamesTests {
     void leavesOutDirectionControls_andRefusesANameOfNothingThatShows() {
         assertThat(DisplayNames.clean("\u202Enimda\u202C Olle")).isEqualTo("nimda Olle");
         refused(() -> DisplayNames.clean("\u200B\u3164"), HttpStatus.BAD_REQUEST, "A name has 1-50 characters");
+        refused(() -> DisplayNames.clean("\u200D\uFFF9\u115F"), HttpStatus.BAD_REQUEST, "A name has 1-50 characters");
     }
 
     @Test
@@ -36,22 +49,272 @@ class DisplayNamesTests {
                 HttpStatus.BAD_REQUEST, "A name has 1-50 characters");
     }
 
+    /** What a name is kept as: composed, blanks folded, invisible characters only where they take part. */
+    @Nested
+    class Tidied {
+
+        /** The invisible characters that take part in nothing where they are, and the other format characters. */
+        @ParameterizedTest(name = "[{index}] {0}")
+        @CsvSource(delimiter = '|', value = {
+                "joiner between letters|Ol\u200Dle|Olle",
+                "non-joiner between Latin letters|Ol\u200Cle|Olle",
+                "joiner after an emoji, before a letter|\uD83D\uDE00\u200Dx|\uD83D\uDE00x",
+                "selector after a letter|Ol\uFE0Fle|Olle",
+                "ideographic selector after a letter|Ol\uDB40\uDD00le|Olle",
+                "Mongolian selector after a Latin letter|Ol\u180Ble|Olle",
+                "tags without a flag|Ol\uDB40\uDC67\uDB40\uDC7Fle|Olle",
+                "tags after a flag, not ended|\uD83C\uDFF4\uDB40\uDC67x|\uD83C\uDFF4x",
+                "interlinear annotation|Ol\uFFF9l\uFFFAe\uFFFB|Olle",
+                "Arabic number sign|\u0600Olle|Olle",
+                "Arabic end of ayah|Ol\u06DDle|Olle",
+                "Syriac abbreviation mark|Ol\u070Fle|Olle",
+                "Kaithi number sign|Ol\uD804\uDCBDle|Olle",
+                "Egyptian hieroglyph control|Ol\uD80D\uDC30le\uD80D\uDC3F|Olle",
+                "Hangul leading filler before no vowel|Ol\u115Fle|Olle",
+                "Hangul vowel filler after no consonant|Ol\u1160le|Olle",
+                "a no-break space|Olle\u00A0Sundblad|Olle Sundblad",
+                "an ideographic space and a space|Olle\u3000 Sundblad|Olle Sundblad",
+                "a filler that looks blank|Olle\u3164Sundblad|Olle Sundblad",
+                "two spaces|Olle  Sundblad|Olle Sundblad",
+                "a decomposed letter|Zoe\u0308|Zo\u00EB",
+                "a direction control|\u202EOlle|Olle"})
+        void leavesOutWhatTakesPartInNothing(String what, String name, String kept) {
+            assertThat(DisplayNames.tidied(name)).isEqualTo(kept);
+        }
+
+        /** The invisible characters where they take part in what is shown, at the end of the name too. */
+        @ParameterizedTest(name = "[{index}] {0}")
+        @CsvSource(delimiter = '|', value = {
+                "joined emoji|Coder \uD83D\uDC69\u200D\uD83D\uDCBB",
+                "joined emoji with a skin tone|\uD83D\uDC69\uD83C\uDFFD\u200D\uD83D\uDCBB",
+                "Persian word with a non-joiner|\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645",
+                "Hindi non-joiner after a virama|\u0915\u094D\u200C\u0937",
+                "Sinhala joiner after a virama|\u0DC1\u0DCA\u200D\u0DBB\u0DD3",
+                "emoji selector|Heart \u2764\uFE0F",
+                "keycap|Number \u0031\uFE0F\u20E3",
+                "flag of a region|Flag \uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65"
+                        + "\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F",
+                "ideographic variation sequence at the end|Name \u845B\uDB40\uDD00",
+                "standardized variant of an ideograph|\u8279\uFE00",
+                "Mongolian free variation selector at the end|\u1820\u180B",
+                "old Korean syllable|a\u1100\u1160b",
+                "old Korean syllable with the leading filler|a\u115F\u1161b"})
+        void keepsWhatTakesPart(String what, String name) {
+            assertThat(DisplayNames.tidied(name)).isEqualTo(name);
+        }
+
+        /** A name tidied again stays as it is, also when leaving one character out brings two others together. */
+        @ParameterizedTest
+        @ValueSource(strings = {"\uD83D\uDE00\u200C\u200D\uD83D\uDE00", "a\u0301\u200D\u0301b", " Olle \u200D ",
+                "x\u00A0\u200B\u00A0y", "\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC7F\u200B", "a\u115F\u1160b",
+                "\u0627\u200C\u200C\u0628", "e\u200D\u0301"})
+        void aNameTidiedAgainStaysAsItIs(String name) {
+            assertThat(DisplayNames.tidied(DisplayNames.tidied(name))).isEqualTo(DisplayNames.tidied(name));
+        }
+    }
+
+    /** What names are compared by: two that show the same have the same key. */
+    @Nested
+    class Key {
+
+        @ParameterizedTest(name = "[{index}] {0}")
+        @CsvSource(delimiter = '|', value = {
+                "case|Bob|BOB",
+                "a decomposed letter|Zo\u00EB|Zoe\u0308",
+                "a no-break space|Olle Sundblad|Olle\u00A0Sundblad",
+                "two spaces|Olle Sundblad|Olle  Sundblad",
+                "a joiner between letters|Olle|Ol\u200Dle",
+                "a tag|Olle|Ol\uDB40\uDC41le",
+                "an emoji selector|Heart \u2764|Heart \u2764\uFE0F",
+                "joined emoji|\uD83D\uDC69\uD83D\uDCBB|\uD83D\uDC69\u200D\uD83D\uDCBB",
+                "a sharp s|Strasse|Stra\u00DFe",
+                "full-width letters|Bob|\uFF22\uFF4F\uFF42",
+                "a ligature|fin|\uFB01n",
+                "a dotless i|Bill|B\u0131ll",
+                "a superscript digit|Bob 2|Bob \u00B2",
+                "a format character|Olle|Ol\uFFF9le"})
+        void namesThatShowTheSameHaveTheSameKey(String what, String name, String alike) {
+            assertThat(DisplayNames.key(alike)).isEqualTo(DisplayNames.key(name));
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {"Olle|Olle 2", "Bob|Bo b", "Ann|Anna", "Zoe|Zo\u00EB"})
+        void namesThatShowDifferentlyHaveDifferentKeys(String name, String other) {
+            assertThat(DisplayNames.key(other)).isNotEqualTo(DisplayNames.key(name));
+        }
+
+        @Test
+        void aKeyIsLowerCaseAndTidied() {
+            assertThat(DisplayNames.key("  Olle\u00A0SUNDBLAD\u200D ")).isEqualTo("olle sundblad");
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"Admin", "admin", "Site Administrator", "SuperAdmin", "TheAdminBob", "Moderator",
-            "Staff", "the staff", "root", "System", "Admín", "4dmin", "@dm1n", "a d m i n", "a.d.m.i.n", "ADM!N",
-            "m0derat0r", "5taff", "r00t", "5y5tem", "Äd­mín",
-            // Cyrillic and Greek lookalikes: А (Cyrillic), Α (Greek), і, о, е, а, ѕ, у
+            "Staff", "the staff", "root", "System", "Adm\u00EDn", "4dmin", "@dm1n", "a d m i n", "a.d.m.i.n", "ADM!N",
+            "m0derat0r", "5taff", "r00t", "5y5tem", "\u00C4d\u00ADm\u00EDn",
+            // Cyrillic and Greek lookalikes: A (Cyrillic), A (Greek), i, o, e, a, s, y
             "\u0410dmin", "\u0391dmin", "Adm\u0456n", "M\u043Ed\u0435r\u0430t\u043Er", "\u0455taff",
-            "r\u043E\u043Et", "\u0455\u0443\u0455t\u0435m", "\u0410\u0501\u043C\u0456\u043D"})
+            "r\u043E\u043Et", "\u0455\u0443\u0455t\u0435m", "\u0410\u0501\u043C\u0456\u043D",
+            // Invisible characters inside a word: joiners, selectors, tags, Hangul fillers, format characters
+            "st\u200Daff", "St\u200Caff", "Sys\uFE0Ftem", "ro\uDB40\uDC67ot", "Ro\u115Fot", "St\uFFF9aff",
+            "sta\u0600ff", "Roo\uD80D\uDC30t", "sy\u180Bstem", "the st\u200Daff team",
+            // Latin lookalikes: dotless i, o with stroke, Latin alpha, small capitals
+            "Adm\u0131n", "R\u00F8\u00F8t", "\u0251dmin", "\u1D00\u1D05\u1D0D\u026A\u0274", "Moder\u0251tor",
+            "\u0280oot", "\uA731taff", "Sy\uA731tem"})
     void seesAdminsInDisguise(String name) {
         assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"Olle", "Staffan", "Grootbeard", "Ecosystem Druid", "Rootsy", "Mina", "Damien", "Dana",
-            "Åsa", "Gandalf the Grey", "GM Bob", "Дмитрий", "Αλέξανδρος", "Мария"})
+            "\u00C5sa", "Gandalf the Grey", "GM Bob", "\u0414\u043C\u0438\u0442\u0440\u0438\u0439",
+            "\u0391\u03BB\u03AD\u03BE\u03B1\u03BD\u03B4\u03C1\u03BF\u03C2", "\u041C\u0430\u0440\u0438\u044F",
+            "Bj\u00F8rn", "\u0130lkay", "St\u200Daffan"})
     void letsOrdinaryNamesBe(String name) {
         assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isFalse();
+    }
+
+    /**
+     * Look-alikes that only Unicode's confusables data knows (the look-alike table): Latin letters with a stroke or a
+     * hook, Lisu, Cherokee (whose capitals the key folds to small letters) and Canadian syllabics.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            // A with stroke, its small letter, a with retroflex hook, d with middle tilde, m with hook, n with a hook
+            "\u023Admin", "\u2C65dmin", "\u1D8Fdmin", "a\u1D6Dmin", "ad\u0271in", "admi\u0272",
+            // Lisu ADMIN, ROOT, STAFF
+            "\uA4EE\uA4D3\uA4DF\uA4F2\uA4E0", "\uA4E3\uA4F3\uA4F3\uA4D4", "\uA4E2\uA4D4\uA4EE\uA4DD\uA4DD",
+            // Cherokee A, DA, MU, V with a Latin N, and its small letters
+            "\u13AA\u13A0\u13B7\u13A5N", "\uAB7A\uAB70\uAB87\uAB75n",
+            // Canadian syllabics A, carrier THE, carrier GO (M), a Latin I and NA (N)
+            "\u15C5\u15DE\u15F0I\u144E"})
+    void refusesConfusablesOfAdminWords(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+        refused(() -> DisplayNames.checked(name, false), HttpStatus.BAD_REQUEST, "only for admins");
+    }
+
+    /**
+     * A sign, a digit or a letter drawn as a bar between words keeps them apart, whatever letter it looks like: an em
+     * dash, a box-drawing bar, a multiplication sign, ASCII signs and digits, the dental click, the Hebrew vav, the
+     * runic isaz and the Tifinagh yan never join an admin word to the next one, nor hide it at the end.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"Staff\u2014Olle", "System\u2014Bot", "Olle\u2014Root", "\u2502ROOT\u2502", "ROOT\u00D7",
+            "Adm\u2014in", "Root!", "Root1", "Staff|Olle", "Staff\uFF5COlle", "Staff@Home", "System$",
+            "Staff\u01C0Olle", "\u01C0ROOT\u01C0", "Root\u05D5", "Root\u16C1", "\u2D4FRoot\u2D4F"})
+    void signsBetweenWordsDoNotHideAnAdminWord(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+    }
+
+    /**
+     * Each look-alike stands for a letter or a space, whichever finds the word, also when one name needs both: zeros
+     * read as o while an em dash, a bar, a multiplication sign, a vav or an ASCII sign keeps the words apart.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"Olle\u2014R00t", "St4ff\u2014Olle", "\u2502R00T\u2502", "R00T\u00D7", "R00t\u05D5",
+            "Adm\u20141n",
+            "M0d\u2014erator", "R00t!", "R00t1", "5taff|Olle", "Sy5tem$", "St4ff\u2014Support"})
+    void aLookalikeStandsForALetterOrASpaceWhicheverFindsTheWord(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+    }
+
+    /**
+     * The Greek iota subscript shows as a small mark under or after a letter, so it is taken off as the other marks
+     * are, though changing the case makes it a full iota.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"\u1FB3dmin", "St\u1FB3ff", "Root\u0345", "Adm\u0345in", "Moder\u1FB3tor", "\u1FB3DMIN",
+            "STAFF\u0345", "\u1FBCDMIN", "Sy\u0345stem"})
+    void takesTheIotaSubscriptOffAsAMark(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+        refused(() -> DisplayNames.checked(name, false), HttpStatus.BAD_REQUEST, "only for admins");
+    }
+
+    /** Digits and signs of other scripts that look like Latin letters are read as those inside a word. */
+    @ParameterizedTest
+    @ValueSource(strings = {"R\u3007\u3007T", "R\u0966\u0966T", "R\u09E6\u09E6T", "M\u0966DERAT\u0966R",
+            "Adm\u0661n"})
+    void readsDigitsOfOtherScriptsAsTheLettersTheyLookLike(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+    }
+
+    /**
+     * A letter with case that reads as an i (the Cyrillic one) stays a letter between words, as the Latin i does, so a
+     * name that would pass in Latin letters passes so too.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"Staff\u0456an", "Root\u0456e", "Staffi", "Rootin Tootin", "Systemic"})
+    void aLetterWithCaseInsideAWordKeepsItWhole(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isFalse();
+    }
+
+    /** The look-alike table turns letters of other scripts into Latin ones, but ordinary names stay ordinary. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            // Lisu TOM and ANNA
+            "\uA4D4\uA4F3\uA4DF", "\uA4EE\uA4E0\uA4E0\uA4EE",
+            // Cherokee Tsalagi, and Sequoyah
+            "\u13E3\u13B3\u13A9", "\u13CD\u13CF\u13C9\u13EF",
+            // Canadian syllabics: Inuktitut, and Cree nehiyawewin
+            "\u1403\u14C4\u1483\u144E\u1450\u1466", "\u14C0\u1426\u1403\u152D\u140D\u140F\u1423",
+            // Greek Dimitris and Zoe, Cyrillic Natalya, Vladimir and Admiral
+            "\u0394\u03B7\u03BC\u03AE\u03C4\u03C1\u03B7\u03C2", "\u0396\u03C9\u03AE",
+            "\u041D\u0430\u0442\u0430\u043B\u044C\u044F", "\u0412\u043B\u0430\u0434\u0438\u043C\u0438\u0440",
+            "\u0410\u0434\u043C\u0438\u0440\u0430\u043B"})
+    void letsOrdinaryNamesInOtherScriptsBe(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isFalse();
+        assertThat(DisplayNames.checked(name, false)).isEqualTo(name);
+    }
+
+    @Nested
+    class LookalikeTable {
+
+        /** The table from Unicode's confusables has a couple of thousand entries (2084 from 18.0.0, on Java 25). */
+        @Test
+        void loadsWithAllItsEntries() {
+            assertThat(DisplayNames.lookalikeCount()).isBetween(1500, 5000);
+        }
+
+        @Test
+        void readsAsTheLetterOrDigitItGives() {
+            assertThat(DisplayNames.plain("\uA4EE\uA4D3\uA4DF\uA4F2\uA4E0")).isEqualTo("admin");
+            assertThat(DisplayNames.plain("\uAB87")).isEqualTo("m"); // a folded form, looked up as itself
+            assertThat(DisplayNames.plain("\uD835\uDFCE")).isEqualTo("o"); // a mathematical zero, through NFKD
+        }
+
+        /** Every character in the table reads as a plain letter or digit when it is part of a name. */
+        @Test
+        void everyEntryReadsAsAPlainLetterOrDigit() {
+            Map<Integer, Integer> table = DisplayNames.lookalikes(DisplayNames.LOOKALIKES_FILE);
+
+            assertThat(table).allSatisfy((codePoint, letter) -> {
+                assertThat(codePoint).isGreaterThan(0x7F);
+                assertThat(Character.toString(letter)).matches("[a-z0-9]");
+                assertThat(DisplayNames.plain(Character.toString(codePoint))).as("U+%04X", codePoint)
+                        .matches("[a-z0-9]");
+            });
+        }
+
+        /** The table is made with the JDK the app runs on, whose character names and case folding it holds. */
+        @Test
+        void isMadeWithTheJavaTheAppRunsOn() throws IOException {
+            String pom = Files.readString(Path.of("pom.xml"));
+            Matcher target = Pattern.compile("<java.version>(\\d+)</java.version>").matcher(pom);
+            assertThat(target.find()).isTrue();
+            try (InputStream in = DisplayNames.class.getResourceAsStream("/" + DisplayNames.LOOKALIKES_FILE)) {
+                assertThat(in).isNotNull();
+                String table = new String(in.readAllBytes(), StandardCharsets.US_ASCII);
+                assertThat(table).contains("as Java " + target.group(1) + " has them");
+            }
+        }
+
+        @Test
+        void aMissingTableStopsTheStartup() {
+            assertThatThrownBy(() -> DisplayNames.lookalikes("no-such-lookalikes.txt"))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("missing");
+        }
     }
 
     @Test
@@ -59,5 +322,12 @@ class DisplayNamesTests {
         assertThat(DisplayNames.checked(" Admin Olle ", true)).isEqualTo("Admin Olle");
         refused(() -> DisplayNames.checked("Admin Olle", false), HttpStatus.BAD_REQUEST, "only for admins");
         assertThat(DisplayNames.checked("Olle", false)).isEqualTo("Olle");
+    }
+
+    /** What is checked is what is kept: a joiner that hid an admin's word is gone from the name kept too. */
+    @Test
+    void checksAndKeepsTheTidiedName() {
+        assertThat(DisplayNames.checked("Ol\u200Dle\u00A0 Sundblad", false)).isEqualTo("Olle Sundblad");
+        refused(() -> DisplayNames.checked("st\u200Daff", false), HttpStatus.BAD_REQUEST, "only for admins");
     }
 }

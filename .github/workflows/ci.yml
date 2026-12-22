@@ -1,5 +1,6 @@
 # Runs the checks a change must pass before it is merged (see CLAUDE.md): the backend tests, the frontend's
-# formatting, lint, types, unit tests and production build, the Docker image build, and the end-to-end test.
+# formatting, lint, types, unit tests, development scripts' tests and production build, the Docker image build, and
+# the end-to-end test.
 # Actions are pinned to a commit (the comment says which release), so a moved tag cannot change what runs here;
 # Dependabot proposes updates (.github/dependabot.yml).
 name: CI
@@ -46,6 +47,8 @@ jobs:
       - run: npx tsc --noEmit -p tsconfig.app.json
       - run: npx tsc --noEmit -p tsconfig.spec.json
       - run: npm run test:coverage
+      # The development scripts' own tests (dev:local), with Node's test runner
+      - run: npm run test:scripts
       - run: npx ng build
 
   # The image production runs (see deploy.sh), built but not pushed anywhere.

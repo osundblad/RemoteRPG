@@ -38,7 +38,7 @@ class ParticipantSocketsEndTests {
     @BeforeEach
     void openAConnection() throws Exception {
         when(check.opening(any())).thenReturn(ConnectionCheck.Verdict.HOLDS);
-        handler = new ParticipantSockets(check, new WaitingFrames()).decorate(inner);
+        handler = new ParticipantSockets(check, new WaitingFrames(), new ClientFrames()).decorate(inner);
         session = mock(WebSocketSession.class);
         when(session.getPrincipal()).thenReturn(new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(),
                 Role.PLAYER, false));

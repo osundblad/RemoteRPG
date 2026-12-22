@@ -6,6 +6,7 @@ import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
 import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.service.GeneratorService.FileKind;
+import se.eris.rrpg.remoterpg.store.TextWithoutNul;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -43,6 +44,11 @@ public final class GeneratorUploads {
     /** The folder of a ZIP whose files are forms, whatever their extension. */
     static final String FORMS_FOLDER = "forms/";
     private static final Set<String> FORM_EXTENSIONS = Set.of("yaml", "yml", "txt", "md");
+    /**
+     * Why a table or form file whose text holds the character NUL is left out: the database cannot store it, and text
+     * coming in is refused with it everywhere else too ({@link TextWithoutNul}).
+     */
+    static final String HOLDS_NUL = "it holds the character NUL, which a table or form may not";
 
     private final JsonMapper json;
     private final JsonMapper json5;
@@ -165,6 +171,10 @@ public final class GeneratorUploads {
         }
         String format = extension.equals("json5") ? "JSON5" : "JSON";
         String text = text(bytes);
+        if (TextWithoutNul.holdsNul(text)) {
+            errors.add(fileName + ": " + HOLDS_NUL);
+            return true;
+        }
         JsonNode node;
         try {
             node = json5.readTree(bytes);
@@ -234,6 +244,10 @@ public final class GeneratorUploads {
 
     private static void addForm(String fileName, byte[] bytes, Found found, List<String> errors) {
         String text = text(bytes);
+        if (TextWithoutNul.holdsNul(text)) {
+            errors.add(fileName + ": " + HOLDS_NUL);
+            return;
+        }
         if (text.length() > MAX_FORM_CHARS) {
             errors.add(fileName + ": a form has at most %d characters".formatted(MAX_FORM_CHARS));
             return;

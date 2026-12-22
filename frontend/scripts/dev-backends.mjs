@@ -1,4 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { win32 } from 'node:path';
 
 const windows = process.platform === 'win32';
 
@@ -13,7 +15,7 @@ async function answers(port) {
 }
 
 /**
- * Why another development backend may be running, or null: another of these on port 8082, or a spring-boot:test-run
+ * Why another development backend may be running, or null: another of these on port 8082, or a development backend
  * on any port (port 8080 may be Docker's, which is why this script exists). A second one on the reused database
  * container would delete the first one's data when it starts (its startup cleanup keeps only the "stable" campaigns).
  */
@@ -22,19 +24,28 @@ export async function otherBackend() {
   if (!windows) {
     const found = testRuns(spawnSync);
     if (found.length) {
-      return `spring-boot:test-run is running (process ${found.join(', ')})`;
+      return `a development backend is running (process ${found.join(', ')})`;
     }
   }
   return null;
 }
 
 /**
- * The process ids of the spring-boot:test-run Maven runs (of the user, when given): the processes whose program is
- * java and whose command line names it, not a shell or a grep that only mentions the words.
+ * What pgrep looks for in the command lines (an extended regular expression): Maven's spring-boot:test-run goal, and
+ * the development backend's main class, which the JVM that the goal starts runs, whether mvn, mvnd (whose daemon's
+ * command line names no goal) or an IDE started it.
+ */
+export const DEV_BACKEND_PATTERN =
+  'spring-boot:test-run|se\\.eris\\.rrpg\\.remoterpg\\.TestRemoteRpgApplication( |$)';
+
+/**
+ * The process ids of the development backends (of the user, when given): Maven running spring-boot:test-run, mvnd's
+ * client asking its daemon for it, and the backend's JVM. Only processes whose program is java or mvnd and whose
+ * command line names one of them, not a shell or a grep that only mentions the words.
  */
 export function testRuns(run = spawnSync, user = undefined) {
   const owner = user === undefined ? [] : ['-u', String(user)];
-  const named = run('pgrep', [...owner, '-f', 'spring-boot:test-run'], { encoding: 'utf8' });
+  const named = run('pgrep', [...owner, '-f', DEV_BACKEND_PATTERN], { encoding: 'utf8' });
   if (named.status !== 0) return [];
   const candidates = ids(named.stdout).filter((id) => id !== process.pid);
   if (!candidates.length) return [];
@@ -45,7 +56,7 @@ export function testRuns(run = spawnSync, user = undefined) {
   return programs.stdout
     .split('\n')
     .map((line) => line.trim().match(/^(\d+)\s+(.+)$/))
-    .filter((match) => match && /(^|\/)java$/.test(match[2]))
+    .filter((match) => match && /(^|\/)(java|mvnd)$/.test(match[2]))
     .map((match) => Number(match[1]));
 }
 
@@ -59,9 +70,9 @@ function ids(output) {
 }
 
 /**
- * The process ids of this user's development backends, for --replace: each spring-boot:test-run (Maven, which stops
- * the backend it started when it stops; all of them, as they share the reused database container) and what listens on
- * port 8082. Not on Windows.
+ * The process ids of this user's development backends, for --replace: each spring-boot:test-run (Maven or mvnd's
+ * client, and the backend's JVM, which in a terminal all get Ctrl+C's signal too; all of them, as they share the
+ * reused database container) and what listens on port 8082. Not on Windows.
  */
 export function backendProcesses(run = spawnSync, user = process.getuid?.()) {
   const found = new Set(testRuns(run, user));
@@ -179,7 +190,8 @@ export function browserUrl(options, key = null) {
 
 /**
  * The development sign-in page, through Angular's proxy, sending the form of {@code as} itself: the key of the run
- * shows the page that this script opened it, not a link made elsewhere.
+ * shows the page that this script opened it, not a link made elsewhere, and works once only (the backend forgets it),
+ * so the address seen later (in the browser's history, say) only marks the form.
  */
 export function signInUrl(as, key = null) {
   return `http://localhost:4200/api/auth/dev?as=${as}${key ? `&key=${key}` : ''}`;
@@ -188,19 +200,56 @@ export function signInUrl(as, key = null) {
 /** The environment variable that hands the backend the run's key (Spring reads it as rrpg.dev.sign-in-key). */
 export const SIGN_IN_KEY_VARIABLE = 'RRPG_DEV_SIGNINKEY';
 
-/** The backend's environment: this one, with the run's key when it has the made-up users. */
+/**
+ * The run's key, which lets the sign-in page send a made-up user's form itself once (DevSignInConfiguration.RunKey in
+ * the backend), or null: with NODE_DEBUG naming child_process, Node prints what this script starts, the backend's
+ * environment and the browser opener's arguments, the key among them, so then the user's button is pressed by hand.
+ * NODE_DEBUG is read as Node reads it: names split at commas, * for any characters, in any case.
+ */
+export function runKey(env = process.env, random = randomBytes) {
+  const names = (env.NODE_DEBUG ?? '').split(',').map((name) => name.trim());
+  const debugged = names.some(
+    (name) =>
+      name !== '' &&
+      new RegExp(`^${name.replace(/[|\\{}()[\]^$+?.]/g, '\\$&').replaceAll('*', '.*')}$`, 'i').test(
+        'child_process',
+      ),
+  );
+  return debugged ? null : random(16).toString('hex');
+}
+
+/**
+ * The backend's environment: this one, with the run's key when it has the made-up users; without any key when the run
+ * has none (see {@link runKey}), not even one this environment holds.
+ */
 export function backendEnv(signIn, key, env = process.env) {
-  return signIn ? { ...env, [SIGN_IN_KEY_VARIABLE]: key } : env;
+  if (!signIn) return env;
+  const own = { ...env };
+  delete own[SIGN_IN_KEY_VARIABLE];
+  if (key !== null) own[SIGN_IN_KEY_VARIABLE] = key;
+  return own;
 }
 
 /**
  * How to open the URL in the default browser on the platform, run without a shell: on Windows not through cmd's start,
- * which would end the command at the & before the key.
+ * which would end the command at the & before the key, and by rundll32's full path (see {@link rundll32}).
  */
-export function openCommand(platform, url) {
+export function openCommand(platform, url, env = process.env) {
   if (platform === 'darwin') return ['open', [url]];
-  if (platform === 'win32') return ['rundll32', ['url.dll,FileProtocolHandler', url]];
+  if (platform === 'win32') return [rundll32(env), ['url.dll,FileProtocolHandler', url]];
   return ['xdg-open', [url]];
+}
+
+/**
+ * Windows' own rundll32, in System32 of the Windows folder: SystemRoot (in any case, as Windows' variables are), or
+ * C:\Windows when that is not a folder of a drive. By its name alone Windows looks in the current folder first, the
+ * checkout's frontend, where a rundll32.exe put there would be handed the address with the key.
+ */
+export function rundll32(env = process.env) {
+  const name = Object.keys(env).find((key) => key.toLowerCase() === 'systemroot');
+  const root = name === undefined ? '' : String(env[name]);
+  const absolute = /^[A-Za-z]:\\[^"<>|?*]*$/.test(root) && !/(^|\\)\.\.?(\\|$)/.test(root.slice(3));
+  return win32.join(absolute ? root : 'C:\\Windows', 'System32', 'rundll32.exe');
 }
 
 /** The URL as printed: without the run's key, which a log or a transcript of the terminal need not keep. */
@@ -210,18 +259,56 @@ export function withoutKey(url) {
 
 /**
  * Opens the URL in the default browser, saying so without the run's key. A browser opener that cannot be run (no
- * xdg-open, say) is told by its error code alone: Node's own report of the error would name its arguments, the key too.
+ * xdg-open, say, or one whose start fails at once: an argument list too long, no permission) is told by its error code
+ * alone: Node's own report of the error would name its arguments, the key too.
  */
 export function openBrowser(url, platform = process.platform, run = spawn, log = console) {
   const [command, args] = openCommand(platform, url);
   log.log(`Opening ${withoutKey(url)}`);
-  const child = run(command, args, { stdio: 'ignore', detached: true });
-  child.on('error', (error) =>
+  const failed = (error) =>
     log.error(
-      `Could not open the browser (${command}: ${error.code ?? 'failed'}): ${openYourself(url)}`,
-    ),
-  );
+      `Could not open the browser (${command}: ${error?.code ?? 'failed'}): ${openYourself(url)}`,
+    );
+  let child;
+  try {
+    child = run(command, args, { stdio: 'ignore', detached: true });
+  } catch (error) {
+    failed(error);
+    return;
+  }
+  child.on('error', failed);
   child.unref();
+}
+
+/**
+ * Waits until the backend answers through Angular's proxy, then opens the browser at the URL, once: only the wait is
+ * tried again, every second, up to tries times, never the opening. Says where to go when the servers do not answer.
+ */
+export async function openWhenUp(
+  url,
+  {
+    answer = (address) => fetch(address, { signal: AbortSignal.timeout(1500) }),
+    open = openBrowser,
+    sleep = (ms) => new Promise((done) => setTimeout(done, ms)),
+    stopping = () => false,
+    tries = 300,
+    log = console,
+  } = {},
+) {
+  for (let tried = 0; tried < tries && !stopping(); tried++) {
+    let up = false;
+    try {
+      up = (await answer('http://localhost:4200/api/auth/status')).ok;
+    } catch {
+      // Not up yet.
+    }
+    if (up) {
+      open(url);
+      return;
+    }
+    await sleep(1000);
+  }
+  if (!stopping()) log.error(notUpText(url));
 }
 
 /** What dev:local says when the servers did not answer in time: where to go, without the run's key. */
