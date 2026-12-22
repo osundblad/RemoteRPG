@@ -1,6 +1,6 @@
 # Roll dice
 
-From a single d20 to your game's own dice, for all to see or for you alone.
+From a single d20 to your game's own dice, for all to see or for Game Masters alone.
 
 ## Steps
 
@@ -13,7 +13,8 @@ From a single d20 to your game's own dice, for all to see or for you alone.
    - `d100 <= 45` says whether it succeeded
 
 3. **Keep it as a button.** Press **+** beside **Roll**, and what you typed gets a button of its own.
-4. **Roll in secret.** Tick **Hidden from players**: only you see the roll. Players have **Only to the GM**.
+4. **Roll in secret.** Tick **Hidden from players**: only you and any other Game Masters see the roll. Players have
+   **Only to the GM**.
 5. **Roll for everybody.** Tick **Roll for all PCs** to roll once for each PC on the map, when all must dodge the same
    dragon.
 

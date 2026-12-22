@@ -15,10 +15,10 @@ The right people in your game, each with the right say.
    add PCs and draw. **No PCs** pauses their moves, for a break.
 4. **Let a guest back in** on a new device: press **Rejoin link** by their name, and send it to them alone. Whoever
    opens it is that player, and their older links stop working.
-5. **Say goodbye.** Somebody who has left the board has a trash can by their name, which removes them. **New code**
-   stops the old invite links; those already in the game stay.
+5. **Say goodbye.** Somebody who has left the board has a trash can by their name, which removes them. They can
+   join again with the old invite link until you press **New code**, which stops it; those already in the game stay.
 
-Only the owner has **Make GM** and **Rejoin link**.
+Only the owner has **Make GM**, and **Rejoin link** for the others.
 
 ## Try it
 

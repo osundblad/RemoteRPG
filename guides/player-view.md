@@ -1,12 +1,13 @@
 # See what the players see
 
-Look at the board through the players' eyes before the game, and be sure nothing is given away.
+Look at the board through the players' eyes before the game, and find what would give too much away.
 
 ## Steps
 
 1. **Open it.** Press **Player view** in the top bar, or **P**. A colored strip and border say that you are in it.
 2. **Look for what should be missing.** Hidden NPCs, objects and maps are gone, the fog is fully dark, and a secret door
-   is a plain wall.
+   is a plain wall. The map's picture itself reaches the players' browsers whole, for anyone who digs: paint no secrets
+   in it.
 3. **Walk ahead of them.** On a map with fog of war, drag the amber **Preview PC**: the board shows what a PC would see
    from where it stands. Only you see it, and nothing it finds is shown to the players. It goes through open doors, but
    not through walls.
@@ -20,8 +21,8 @@ Look at the board through the players' eyes before the game, and be sure nothing
 ## Try it
 
 On a map with rooms and fog, draw a ![](icon/secret-door) **Secret door** in a wall and open the player view: does
-anything tell it from the wall? Then open a door to the next room, and take the Preview PC in to see what is waiting
-there.
+anything tell it from the wall? Then, on a map you have not shown the players, open a door to the next room and take the
+Preview PC in to see what is waiting there. The door is open for the players too, so close it again.
 
 ## More in the help
 

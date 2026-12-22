@@ -18,7 +18,8 @@ Trees, furniture and whole houses for your map, each one different, with no draw
 
 Remove what is in the set, or you add it again. Under **Buildings**, set **Shown** to **Inside, with the roof over the
 tokens** and add the house to the map. Drag a PC in: the roof fades to show it. The house brings real walls and a door,
-so it blocks the view under fog of war.
+so it blocks the view under fog of war. Without fog the players see those at once, even while the house is hidden: add
+it on a map you have not shown them.
 
 ![A PC inside a house, its roof faded to show them](help/roof-fade.jpg)
 
