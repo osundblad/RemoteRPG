@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.store;
 import org.jspecify.annotations.NonNull;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * One thing as the store keeps it: its row, and the rows of its child tables in the order of {@link Kind#children()}
@@ -23,5 +24,11 @@ public record Stored(Record row, List<List<? extends Record>> children) {
     @SuppressWarnings("unchecked")
     public <C extends Record> List<C> children(int index) {
         return (List<C>) children.get(index);
+    }
+
+    /** Gives the thing's row, then the rows of its children in order, to {@code action}. */
+    public void forEachRow(Consumer<? super Record> action) {
+        action.accept(row);
+        children.forEach(rows -> rows.forEach(action));
     }
 }

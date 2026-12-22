@@ -214,7 +214,7 @@ public class CampaignMembers {
 
     private static ParticipantDto participantDto(Participant participant, Presence presence, GameSession session,
                                                  boolean admin) {
-        return ParticipantDto.from(participant, presence, session.getOwnerUserId(), admin);
+        return ParticipantDto.from(participant, presence, session.isOwnedBy(participant), admin);
     }
 
     /**
@@ -302,7 +302,7 @@ public class CampaignMembers {
         Map<UUID, String> names = new HashMap<>();
         participants.findCommittedGms(campaigns.keySet()).stream()
                 .sorted(Comparator.comparing((Participant gm) ->
-                        !SessionService.isOwner(campaigns.get(gm.getSessionId()), gm)))
+                        !campaigns.get(gm.getSessionId()).isOwnedBy(gm)))
                 .forEach(gm -> names.putIfAbsent(gm.getSessionId(), gm.getDisplayName()));
         return infos.stream().map(info -> info.withGmName(names.get(info.sessionId()))).toList();
     }
@@ -398,8 +398,8 @@ public class CampaignMembers {
         Authorization.requireGm(actor, sessionId);
         GameSession session = sessions.require(sessionId);
         Participant member = member(sessionId, participantId);
-        if (SessionService.isOwner(session, member) || member.getId().equals(actor.participantId())) {
-            throw Errors.badRequest(SessionService.isOwner(session, member)
+        if (session.isOwnedBy(member) || member.getId().equals(actor.participantId())) {
+            throw Errors.badRequest(session.isOwnedBy(member)
                     ? "The campaign's owner cannot be removed"
                     : "You cannot remove yourself");
         }
@@ -453,7 +453,7 @@ public class CampaignMembers {
             throw Errors.badRequest("A role is required");
         }
         Participant member = member(sessionId, participantId);
-        if (SessionService.isOwner(session, member) || member.getId().equals(actor.participantId())) {
+        if (session.isOwnedBy(member) || member.getId().equals(actor.participantId())) {
             throw Errors.badRequest("You stay a game master of your own campaign");
         }
         if (role == Role.GM && member.getUserId() == null && session.getOwnerUserId() != null) {

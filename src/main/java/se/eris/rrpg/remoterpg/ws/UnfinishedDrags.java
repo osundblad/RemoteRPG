@@ -4,6 +4,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import se.eris.rrpg.remoterpg.service.DragKey;
 import se.eris.rrpg.remoterpg.service.StoredPositions.Kind;
 
 import java.util.List;
@@ -26,10 +27,7 @@ public class UnfinishedDrags {
                        long lastStepAt) {
     }
 
-    private record Key(UUID participantId, UUID itemId) {
-    }
-
-    private final ConcurrentMap<Key, Drag> drags = new ConcurrentHashMap<>();
+    private final ConcurrentMap<DragKey, Drag> drags = new ConcurrentHashMap<>();
     private final LongSupplier clock;
 
     @Autowired
@@ -47,7 +45,7 @@ public class UnfinishedDrags {
      */
     public void moved(UUID participantId, UUID itemId, Kind kind, UUID sessionId, UUID mapId, String socketId,
                       boolean done) {
-        Key key = new Key(participantId, itemId);
+        DragKey key = new DragKey(participantId, itemId);
         if (done) {
             drags.remove(key);
         } else {
@@ -71,7 +69,7 @@ public class UnfinishedDrags {
      * position or its final move came): whether it was ended, and is to be put right.
      */
     public boolean end(Drag drag) {
-        return drags.remove(new Key(drag.participantId(), drag.itemId()), drag);
+        return drags.remove(new DragKey(drag.participantId(), drag.itemId()), drag);
     }
 
     /**
@@ -79,7 +77,7 @@ public class UnfinishedDrags {
      * ended, to be put right, or null.
      */
     public @Nullable Drag stop(UUID participantId, UUID itemId) {
-        return drags.remove(new Key(participantId, itemId));
+        return drags.remove(new DragKey(participantId, itemId));
     }
 
     /** How many drags are under way. */

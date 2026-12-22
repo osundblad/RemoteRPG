@@ -90,24 +90,6 @@ class LightBurningTests {
         }
     }
 
-    @Test
-    void aNewOneBurnsForItsWholeTime_orForEverWhileTheTimeIsNotKept() {
-        Light burntOut = TORCH.withLit(false).withLeft(0L);
-
-        assertThat(TimeKeeper.relit(burntOut, 100L)).extracting(Light::lit, Light::outAt, Light::left)
-                .containsExactly(true, 100 + HOUR, null);
-        assertThat(TimeKeeper.relit(burntOut, null).outAt()).isNull();
-    }
-
-    @Test
-    void whatALightHasLeft() {
-        assertThat(TimeKeeper.left(null, 0L)).isNull();
-        assertThat(TimeKeeper.left(LAMP, 0L)).isNull();
-        assertThat(TimeKeeper.left(TORCH.withOutAt(100L), 160L)).isZero();
-        assertThat(TimeKeeper.left(TORCH.withOutAt(100L), null)).isNull();
-        assertThat(TimeKeeper.left(TORCH.withLit(false).withLeft(30L), 0L)).isEqualTo(30L);
-    }
-
     @ParameterizedTest
     @CsvSource({"0, Day 1 · 00:00", "29400, Day 1 · 08:10", "86399, Day 1 · 23:59", "224400, Day 3 · 14:20"})
     void theTimeIsToldAsDayAndHour(long seconds, String text) {

@@ -18,7 +18,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -104,12 +103,7 @@ public final class SheetResources {
     /** How much of the resource the sheet has: as kept, else what it starts with. */
     static int currentOf(Resource resource, @Nullable CharacterSheet sheet, Integer max) {
         ResourceValue value = sheet == null ? null : sheet.getData().resources().get(resource.id());
-        return value != null && value.current() != null ? value.current() : startOf(resource, max);
-    }
-
-    /** What the resource starts with, and what the rest that brings it back leaves: full, or empty when it counts up. */
-    static int startOf(Resource resource, @Nullable Integer max) {
-        return resource.restEmpties() || max == null ? 0 : max;
+        return value != null && value.current() != null ? value.current() : resource.startOf(max);
     }
 
     private static @Nullable Integer ownMax(Resource resource, @Nullable CharacterSheet sheet) {
@@ -247,15 +241,5 @@ public final class SheetResources {
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException(name + ": the maximum must be a number, not " + sample, e);
         }
-    }
-
-    /** The resource of the campaign with this id. */
-    static Optional<Resource> find(CampaignRules rules, UUID id) {
-        return rules.resources().stream().filter(r -> r.id().equals(id)).findFirst();
-    }
-
-    /** The resource of the campaign with this name, ignoring case. */
-    static Optional<Resource> named(CampaignRules rules, String name) {
-        return rules.resources().stream().filter(r -> r.name().equalsIgnoreCase(name.strip())).findFirst();
     }
 }

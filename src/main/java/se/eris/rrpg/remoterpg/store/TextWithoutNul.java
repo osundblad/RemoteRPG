@@ -1,15 +1,8 @@
 package se.eris.rrpg.remoterpg.store;
 
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
-
-import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
-import java.lang.reflect.RecordComponent;
-import java.util.Arrays;
-import java.util.List;
 
 /**
  * Refuses a change to the play state that brings the character NUL (U+0000) in a text: Postgres refuses it in text
@@ -24,54 +17,25 @@ public final class TextWithoutNul {
     /** What a refusal says. */
     public static final String REFUSED = "Text may not hold the character NUL";
 
-    /** The text components of each kind of row, read once. */
-    private static final ClassValue<List<MethodHandle>> TEXTS = new ClassValue<>() {
-        @Override
-        protected @NonNull List<MethodHandle> computeValue(Class<?> type) {
-            return Arrays.stream(type.getRecordComponents())
-                    .filter(component -> component.getType() == String.class)
-                    .map(TextWithoutNul::accessor)
-                    .toList();
-        }
-    };
+    /** The text components of the rows. */
+    private static final RecordComponents<String> TEXTS = RecordComponents.ofType(String.class);
 
     private TextWithoutNul() {
     }
 
     /** Refuses, as a bad request, a thing whose row or a row of its children has a NUL in a text. */
     static void check(Stored stored) {
-        check(stored.row());
-        stored.children().forEach(rows -> rows.forEach(TextWithoutNul::check));
+        stored.forEachRow(row -> TEXTS.forEachValue(row, TextWithoutNul::check));
     }
 
-    private static void check(Record row) {
-        for (MethodHandle text : TEXTS.get(row.getClass())) {
-            if (holdsNul(read(text, row))) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, REFUSED);
-            }
+    private static void check(String text) {
+        if (holdsNul(text)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, REFUSED);
         }
     }
 
     /** Whether the text holds a NUL, which the database cannot hold. */
     public static boolean holdsNul(@Nullable String text) {
         return text != null && text.indexOf('\0') >= 0;
-    }
-
-    private static MethodHandle accessor(RecordComponent component) {
-        try {
-            return MethodHandles.publicLookup().unreflect(component.getAccessor());
-        } catch (IllegalAccessException e) {
-            throw new IllegalStateException("Cannot read " + component, e);
-        }
-    }
-
-    private static String read(MethodHandle text, Record row) {
-        try {
-            return (String) text.invoke(row);
-        } catch (RuntimeException | Error e) {
-            throw e;
-        } catch (Throwable e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

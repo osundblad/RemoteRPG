@@ -6,8 +6,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import se.eris.rrpg.remoterpg.domain.Light;
 import se.eris.rrpg.remoterpg.domain.MapObject;
+import se.eris.rrpg.remoterpg.fog.Segment;
 import se.eris.rrpg.remoterpg.service.VttObstacles.Shape;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -140,5 +142,14 @@ class VttObstaclesTests {
 
         assertThat(new MapObject[]{picture, roof, lamp, darkness})
                 .noneMatch(object -> VttObstacles.isOnlyObstacle(object, true));
+    }
+
+    @Test
+    void anObstacleWithAShapeOfAnObjectsNeedsNoWalls_anotherOneForEachSegment() {
+        List<Segment> outline = List.of(new Segment(0, 0, 70, 0), new Segment(70, 0, 0, 70),
+                new Segment(0, 70, 0, 0));
+
+        assertThat(new VttObstacles.Obstacle(new Shape(35, 35, 1, 1, 0, false), outline).walls()).isZero();
+        assertThat(new VttObstacles.Obstacle(null, outline).walls()).isEqualTo(3);
     }
 }

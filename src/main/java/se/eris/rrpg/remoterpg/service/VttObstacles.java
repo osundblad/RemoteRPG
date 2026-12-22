@@ -40,6 +40,11 @@ final class VttObstacles {
 
     /** An obstacle, as a shape an object can have (null for any other), and as the segments of its outline. */
     record Obstacle(Shape shape, List<Segment> segments) {
+
+        /** How many walls it has as an object: one with a shape of an object's needs none. */
+        int walls() {
+            return shape == null ? segments.size() : 0;
+        }
     }
 
     private VttObstacles() {

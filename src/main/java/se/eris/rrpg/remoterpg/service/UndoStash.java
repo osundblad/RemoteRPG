@@ -134,6 +134,13 @@ public class UndoStash {
                     && strokes.isEmpty() && addedStrokes.isEmpty() && walls.isEmpty() && addedWalls.isEmpty()
                     && handouts.isEmpty() && clocks.isEmpty() && picture == null;
         }
+
+        /** Whether putting it back can change what the PCs see: PCs, lights, walls and such objects. */
+        boolean affectsVision() {
+            return tokens.stream().anyMatch(Token::affectsVision)
+                    || !walls.isEmpty() || !addedWalls.isEmpty()
+                    || objects.stream().anyMatch(MapObject::affectsVision);
+        }
     }
 
     /**

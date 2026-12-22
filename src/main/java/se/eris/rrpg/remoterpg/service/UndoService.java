@@ -127,7 +127,7 @@ public class UndoService {
         if (picture != null) {
             events.add(putBackPicture(access.gmMap(actor, sessionId, mapId), picture));
         }
-        if (affectsVision(kept)) {
+        if (kept.affectsVision()) {
             fog.autoRecalculate(mapId);
         }
         return events;
@@ -251,13 +251,6 @@ public class UndoService {
             fog.putBack(map, before, fogFits ? board.fog() : null);
         }
         return BoardEvent.mapUpdated(MapDto.from(map));
-    }
-
-    /** Whether putting back the kept deletion can change what the PCs see: PCs, lights, walls and such objects. */
-    private static boolean affectsVision(UndoStash.Deleted kept) {
-        return kept.tokens.stream().anyMatch(Token::affectsVision)
-                || !kept.walls.isEmpty() || !kept.addedWalls.isEmpty()
-                || kept.objects.stream().anyMatch(MapObject::affectsVision);
     }
 
     /**

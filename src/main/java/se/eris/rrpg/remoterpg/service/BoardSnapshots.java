@@ -91,7 +91,7 @@ public class BoardSnapshots {
         Authorization.requireMember(actor, sessionId);
         GameSession session = sessions.require(sessionId);
         boolean seesAll = actor.isGm() && !asPlayers;
-        InitiativeRules initiative = initiativeOf(session);
+        InitiativeRules initiative = session.getRules().initiativeOrDefault();
         // The GM gets every map; players only the revealed ones, and on those only what the fog lets through.
         List<MapBoardDto> boards = maps.findBySessionIdOrderBySortOrder(sessionId).stream()
                 .filter(map -> seesAll || map.isRevealed() || actor.isGm() && map.getId().equals(besides))
@@ -139,13 +139,7 @@ public class BoardSnapshots {
                 .filter(m -> m.getSessionId().equals(sessionId))
                 .orElseThrow(() -> Errors.notFound("Map not found"));
         return mapBoard(false, map, fog.previewContext(map.getSessionId(), mapId, x, y, map.getDefaultVisionRadius()),
-                initiativeOf(sessions.require(sessionId)));
-    }
-
-    /** The campaign's initiative rules, by which its fights go on: the defaults once it no longer uses initiative. */
-    private static InitiativeRules initiativeOf(GameSession session) {
-        InitiativeRules rules = session.getRules().initiative();
-        return rules == null ? InitiativeRules.DEFAULT : rules;
+                sessions.require(sessionId).getRules().initiativeOrDefault());
     }
 
     private MapBoardDto mapBoard(boolean seesAll, GameMap map, InitiativeRules initiative) {

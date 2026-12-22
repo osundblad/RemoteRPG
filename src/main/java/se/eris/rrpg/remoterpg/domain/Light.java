@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.With;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The light of an object that shines or a token that carries one: how far it reaches in squares, its {@code #rrggbb}
@@ -29,5 +30,25 @@ public record Light(double range, String color, double intensity, boolean shadow
     /** Whether it burnt out: not lit, with no time left to burn. */
     public boolean burntOut() {
         return !lit && burnsFor != null && left != null && left <= 0;
+    }
+
+    /**
+     * A new light in place of this one: lit, burning for as long as it burns from new from {@code now}, or for ever
+     * while the time is not kept ({@code now} null).
+     */
+    public Light relit(@Nullable Long now) {
+        boolean burns = burnsFor != null && now != null;
+        return withLit(true).withOutAt(burns ? now + burnsFor : null).withLeft(null);
+    }
+
+    /** How long it has left to burn at {@code now}, in seconds; null for as long as a new one. */
+    public @Nullable Long leftAt(@Nullable Long now) {
+        if (burnsFor == null) {
+            return null;
+        }
+        if (!lit) {
+            return left;
+        }
+        return outAt == null || now == null ? null : Math.max(0, outAt - now);
     }
 }
