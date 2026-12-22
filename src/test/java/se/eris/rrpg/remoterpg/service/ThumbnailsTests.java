@@ -9,6 +9,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -25,6 +26,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.CRC32;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ThumbnailsTests {
 
@@ -308,6 +310,27 @@ class ThumbnailsTests {
         out.write(header.array());
         out.write(ByteBuffer.allocate(4).putInt((int) crc.getValue()).array());
         return out.toByteArray();
+    }
+
+    /** A copy that is not small is stopped as it is written, rather than made whole and thrown away. */
+    @Test
+    void writingACopyStops_onceItIsNoLongerSmall() throws IOException {
+        BufferedImage detailed = noise(1024, 1024, true);
+
+        assertThatThrownBy(() -> Thumbnails.writePng(detailed)).isInstanceOf(UncheckedIOException.class)
+                .hasRootCauseMessage("The copy is not small");
+        assertThatThrownBy(() -> Thumbnails.writeJpeg(noise(2048, 2048, false)))
+                .isInstanceOf(UncheckedIOException.class);
+        assertThat(Thumbnails.writePng(noise(64, 64, true))).hasSizeLessThan(Thumbnails.MAX_COPY_BYTES);
+    }
+
+    @Test
+    void aSmallCopyHoldsNoMoreThanASmallCopyMay() {
+        Thumbnails.SmallCopy copy = new Thumbnails.SmallCopy();
+        copy.write(new byte[Thumbnails.MAX_COPY_BYTES], 0, Thumbnails.MAX_COPY_BYTES);
+
+        assertThatThrownBy(() -> copy.write(0)).isInstanceOf(UncheckedIOException.class);
+        assertThat(copy.size()).isEqualTo(Thumbnails.MAX_COPY_BYTES);
     }
 
     /** A picture as the thumbnails get it: its id, its content type and its bytes. */

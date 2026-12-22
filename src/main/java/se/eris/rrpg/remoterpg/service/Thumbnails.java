@@ -15,6 +15,7 @@ import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.UUID;
@@ -219,8 +220,9 @@ public class Thumbnails {
                 g.dispose();
             }
             byte[] data = alpha ? writePng(scaled) : writeJpeg(scaled);
-            // A tiny original can be smaller than its re-encoded copy; nor is a copy kept that is not small.
-            if (data.length >= original.length || data.length > MAX_COPY_BYTES) {
+            // A tiny original can be smaller than its re-encoded copy: serve that. One that is not small has been
+            // stopped as it was written (SmallCopy).
+            if (data.length >= original.length) {
                 return null;
             }
             return new Thumbnail(alpha ? "image/png" : "image/jpeg", data);
@@ -258,15 +260,40 @@ public class Thumbnails {
         return ((long) width + step - 1) / step * (((long) height + step - 1) / step);
     }
 
-    private static byte[] writePng(BufferedImage image) throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
+    /**
+     * Where a copy is written: once it is more than {@link #MAX_COPY_BYTES} it is no small copy, and writing it stops
+     * there (the writers hand on their bytes as they encode) rather than going on to a copy that is thrown away.
+     */
+    static final class SmallCopy extends ByteArrayOutputStream {
+
+        @Override
+        public void write(int b) {
+            room(1);
+            super.write(b);
+        }
+
+        @Override
+        public void write(byte[] b, int off, int len) {
+            room(len);
+            super.write(b, off, len);
+        }
+
+        private void room(int more) {
+            if ((long) count + more > MAX_COPY_BYTES) {
+                throw new UncheckedIOException(new IOException("The copy is not small"));
+            }
+        }
+    }
+
+    static byte[] writePng(BufferedImage image) throws IOException {
+        SmallCopy out = new SmallCopy();
         ImageIO.write(image, "png", out);
         return out.toByteArray();
     }
 
-    private static byte[] writeJpeg(BufferedImage image) throws IOException {
+    static byte[] writeJpeg(BufferedImage image) throws IOException {
         ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        SmallCopy out = new SmallCopy();
         try (ImageOutputStream stream = ImageIO.createImageOutputStream(out)) {
             writer.setOutput(stream);
             ImageWriteParam param = writer.getDefaultWriteParam();
