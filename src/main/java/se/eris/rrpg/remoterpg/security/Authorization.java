@@ -45,8 +45,11 @@ public class Authorization {
         return auth.requireSignIn() && has(principal, RrpgAuthProperties.SUPERADMIN_ROLE);
     }
 
-    /** Whether the caller may create (or import) campaigns: anyone without the gate, else an approved user. */
-    private boolean host(Principal principal) {
+    /**
+     * Whether the caller may create (or import) campaigns, and download several library pictures at once: anyone
+     * without the gate, else an approved user.
+     */
+    public boolean mayHost(Principal principal) {
         return !auth.requireSignIn() || has(principal, RrpgAuthProperties.HOST_ROLE);
     }
 
@@ -86,7 +89,7 @@ public class Authorization {
 
     /** Requires someone who may create campaigns, e.g. to import one. */
     public void requireHost(Principal principal) {
-        if (!host(principal)) {
+        if (!mayHost(principal)) {
             throw forbidden("Only an approved signed-in user may do that");
         }
     }

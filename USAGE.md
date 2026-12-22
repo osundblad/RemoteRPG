@@ -2909,7 +2909,23 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
   **Clear labels** shows all pictures again. The newest come first; **Show more** fetches the next
   ones. When nothing matches, the library says what it looked for, and **Clear search and labels** shows all pictures
   again; an empty library says so, and how to go on (an admin uploads, and in a campaign you can upload your own).
-  **Download** under a picture saves the whole picture, not the small preview, to your computer.
+- **Selecting pictures:** click a picture to select it; **Cmd**+click (**Ctrl**+click on Windows and Linux) adds
+  another or takes it away, and **Shift**+click selects the run of pictures from the one clicked last. Each picture
+  also has a check box in its corner (shown when you point at it, and on all of them once one is selected) that adds it
+  or takes it away, from the keyboard too. **Escape**, a click between the pictures or **Select none** lets go;
+  **Select all … shown** (or **Cmd+A**) selects every picture shown (**Show more** first for the rest). Showing more
+  keeps what is selected; another search keeps the selected pictures it still shows, and says how many others were let
+  go.
+- **The panel beside the pictures** is about those selected (above them in a narrow window). For one picture it shows
+  it larger with its type, size in pixels and the day it was added; for several, how many and small pictures of them.
+  It lists their labels: those on all of them, and dashed those on some, with how many ("goblin 2 of 5").
+  **Download** saves one picture whole, not the small preview; **Download 5 pictures** saves several as one ZIP file
+  (with an approved account; at most 50 at a time, one such download at a time; one that would take longer than 20
+  minutes is stopped, so choose fewer pictures on a slow connection). The download icon on a picture (when you point at it) saves just that
+  one.
+- **Showing the pictures:** the three icons above the pictures show them as **Large icons**, **Small icons** (more at
+  once, with only their names) or a **List** (one line each: a small picture, then its name, labels, size, type and
+  the day it was added). The library remembers the choice in this browser.
 - **Using a picture:** wherever you choose a picture in a campaign (an object in the Objects panel, a token's picture,
   a map's background), **Upload...** takes a file from your computer, the search field under it finds the pictures the
   campaign already has (type words of their name or folder), and **Library...** opens the library; click a picture to use
@@ -2921,14 +2937,22 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
 - **Admins** (without the sign-in gate, any game master) also change the library:
   - **Upload pictures** (PNG, JPEG, GIF or WebP, up to 20 MB each): they are named after their files and get the
     labels chosen in the filter. The **+** after the filter's **Find a label** creates a label and adds it to the
-    filter, so the next uploads get it.
-  - Click a picture to select it (click it again to let go); the tools above the pictures then apply to it. Rename it
-    in its name field, take a label off with its **×**, and delete it with its trashcan (campaigns keep their copies).
-    To add labels, type part of a name in **Find a label**: the labels it lacks that match are listed A to Z; click one,
-    or press Enter for the first. For a label that does not exist yet, click **+** after the search: a field opens
-    with what you typed; press Enter to create the label and put it on the picture (a label that already has that name,
-    in any case, is put on instead), or Escape to leave it. The tools stay in view while you scroll, so you can label
-    one picture after another.
+    filter, so the next uploads get it. Once uploaded, the new pictures are selected, with the panel's **Find a label**
+    ready to type in, so they can be labeled at once.
+  - **Only pictures with no label** shows the pictures still to be labeled (choosing a label turns it off).
+  - The panel changes the selected pictures. Rename one picture in its name field. Take a label off all of them with
+    its **×**; a label on only some has a **+** that puts it on the others and a **×** that takes it off those. To add
+    labels, type part of a name in **Find a label**: the labels not on all of them that match are listed A to Z; click
+    one, or press Enter for the first, and it goes on every selected picture that lacks it. For a label that does not
+    exist yet, click **+** after the search: a field opens with what you typed; press Enter to create the label and put
+    it on the pictures (a label that already has that name, in any case, is put on instead), or Escape to leave it. A
+    change to several pictures says what it did, with **Undo**. Labeled pictures stay shown even when they no longer
+    match the search, until the next one. The panel stays in view while you scroll, so you can label one picture
+    after another.
+  - **Delete 5 pictures...** (or the **Delete** key) asks first, then moves them to the trash, with **Undo**;
+    campaigns that use them keep their copies. **Trash** shows the deleted pictures instead of the library, with how
+    many days each has left: select them to **Restore** them (with their labels) or **Delete for good...** at once.
+    After 7 days in the trash a picture is deleted for good; **Back to the library** shows the library again.
   - **Manage labels** lists the labels the same way, with a **Find a label** search and **Unused only** for the
     labels on no picture. Click a label to select it: rename it in its name field (Escape puts the name back; the
     pictures keep the label), click **show them** to filter the pictures by it, or delete it with the trashcan. A label

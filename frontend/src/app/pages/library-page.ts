@@ -17,17 +17,21 @@ import { PageHeader } from '../ui/page-header';
         heading="Image library"
         subtitle="Pictures for maps: objects, tokens and backgrounds. Find them by name and labels; in a campaign, press Library wherever you pick a picture."
       />
-      <app-library-browser [canEdit]="canEdit()" />
+      <app-library-browser [canEdit]="canEdit()" [canDownloadSeveral]="canDownloadSeveral()" />
     </main>
   `,
 })
 export class LibraryPage {
   private readonly libraryApi = inject(LibraryApiService);
   protected readonly canEdit = signal(false);
+  protected readonly canDownloadSeveral = signal(false);
 
   constructor() {
     void firstValueFrom(this.libraryApi.libraryAccess()).then(
-      (access) => this.canEdit.set(access.canEdit),
+      (access) => {
+        this.canEdit.set(access.canEdit);
+        this.canDownloadSeveral.set(access.canDownloadSeveral);
+      },
       () => this.canEdit.set(false),
     );
   }

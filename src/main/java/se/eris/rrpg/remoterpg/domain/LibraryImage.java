@@ -50,6 +50,9 @@ public class LibraryImage extends NewEntity {
     @Column(nullable = false)
     private Instant createdAt;
 
+    /** When an admin deleted it: it waits in the trash, where it can be restored; null while in the library. */
+    private @Nullable Instant trashedAt;
+
     @ManyToMany
     @JoinTable(name = "library_image_label", joinColumns = @JoinColumn(name = "image_id"),
             inverseJoinColumns = @JoinColumn(name = "label_id"))

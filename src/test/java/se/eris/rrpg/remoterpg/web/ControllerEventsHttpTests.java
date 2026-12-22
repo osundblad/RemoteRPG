@@ -450,6 +450,51 @@ class ControllerEventsHttpTests {
     }
 
     /**
+     * Several library pictures at once: labeled together, downloaded as one archive, moved to the trash (which an
+     * editor still sees), restored and deleted for good, with nothing sent to a campaign.
+     */
+    @Test
+    void severalLibraryPictures_changeTogether_throughTheTrash() throws Exception {
+        Campaign c = campaign(false);
+        try (BrokerMessageRecorder.Watch gmTopic = broker.watch(BoardEventPublisher.gmTopic(c.sessionId()))) {
+            String a = body(ok(c.asGm(MockMvcRequestBuilders.multipart("/api/library/images")
+                    .file(png("a " + c.tag() + ".png"))))).get("id").asString();
+            String b = body(ok(c.asGm(MockMvcRequestBuilders.multipart("/api/library/images")
+                    .file(png("b " + c.tag() + ".png"))))).get("id").asString();
+            String labelId = body(ok(c.asGm(json(MockMvcRequestBuilders.post("/api/library/labels"),
+                    Map.of("name", "Pair " + c.tag()))))).get("id").asString();
+
+            JsonNode labeled = body(ok(c.asGm(json(MockMvcRequestBuilders.post("/api/library/images/labels"),
+                    Map.of("imageIds", List.of(a, b), "add", List.of(labelId), "remove", List.of())))));
+            assertThat(labeled.size()).isEqualTo(2);
+            assertThat(labeled.get(1).get("labels").get(0).get("id").asString()).isEqualTo(labelId);
+
+            MvcResult zip = ok(c.asGm(MockMvcRequestBuilders.get("/api/library/images/download")
+                    .param("id", a, b)));
+            assertThat(zip.getResponse().getHeader("Content-Disposition")).contains("library-").contains(".zip");
+            assertThat(zipEntries(zip.getResponse().getContentAsByteArray()))
+                    .containsExactly("a " + c.tag() + ".png", "b " + c.tag() + ".png");
+
+            assertThat(body(ok(c.asGm(json(MockMvcRequestBuilders.post("/api/library/images/trash"),
+                    Map.of("ids", List.of(a, b)))))).asInt()).isEqualTo(2);
+            assertThat(body(ok(c.asGm(MockMvcRequestBuilders.get("/api/library/images")
+                    .param("name", c.tag())))).get("images").size()).isZero();
+            assertThat(body(ok(c.asGm(MockMvcRequestBuilders.get("/api/library/images")
+                    .param("name", c.tag()).param("trash", "true")))).get("images").size()).isEqualTo(2);
+            ok(c.asGm(MockMvcRequestBuilders.get("/api/library/images/" + a)));
+
+            assertThat(body(ok(c.asGm(json(MockMvcRequestBuilders.post("/api/library/images/restore"),
+                    Map.of("ids", List.of(b)))))).get(0).get("trashedAt").isNull()).isTrue();
+            assertThat(body(ok(c.asGm(json(MockMvcRequestBuilders.post("/api/library/images/delete"),
+                    Map.of("ids", List.of(a)))))).asInt()).isOne();
+            assertThat(body(ok(c.asGm(MockMvcRequestBuilders.get("/api/library/images")
+                    .param("name", c.tag()).param("trash", "true")))).get("images").size()).isZero();
+
+            assertThat(gmTopic.payloads()).isEmpty();
+        }
+    }
+
+    /**
      * A user's new name, which they choose or an admin gives them, is their name in every campaign they are in: each
      * campaign's GM gets it, here one the user runs and one they play in.
      */
