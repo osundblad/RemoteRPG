@@ -195,15 +195,34 @@ class DisplayNamesTests {
     }
 
     /**
-     * A sign between words keeps them apart, whatever letter it looks like: the look-alike table holds letters alone,
-     * so an em dash (which looks like a bar, so like an l or an I), a box-drawing bar or a multiplication sign never
-     * joins an admin word to the next one.
+     * A sign, a digit or a letter drawn as a bar between words keeps them apart, whatever letter it looks like: an em
+     * dash, a box-drawing bar, a multiplication sign, ASCII signs and digits, the dental click, the Hebrew vav, the
+     * runic isaz and the Tifinagh yan never join an admin word to the next one, nor hide it at the end.
      */
     @ParameterizedTest
     @ValueSource(strings = {"Staff\u2014Olle", "System\u2014Bot", "Olle\u2014Root", "\u2502ROOT\u2502", "ROOT\u00D7",
-            "Adm\u2014in"})
+            "Adm\u2014in", "Root!", "Root1", "Staff|Olle", "Staff\uFF5COlle", "Staff@Home", "System$",
+            "Staff\u01C0Olle", "\u01C0ROOT\u01C0", "Root\u05D5", "Root\u16C1", "\u2D4FRoot\u2D4F"})
     void signsBetweenWordsDoNotHideAnAdminWord(String name) {
         assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+    }
+
+    /** Digits and signs of other scripts that look like Latin letters are read as those inside a word. */
+    @ParameterizedTest
+    @ValueSource(strings = {"R\u3007\u3007T", "R\u0966\u0966T", "R\u09E6\u09E6T", "M\u0966DERAT\u0966R",
+            "Adm\u0661n"})
+    void readsDigitsOfOtherScriptsAsTheLettersTheyLookLike(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+    }
+
+    /**
+     * A letter with case that reads as an i (the Cyrillic one) stays a letter between words, as the Latin i does, so a
+     * name that would pass in Latin letters passes so too.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"Staff\u0456an", "Root\u0456e", "Staffi", "Rootin Tootin", "Systemic"})
+    void aLetterWithCaseInsideAWordKeepsItWhole(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isFalse();
     }
 
     /** The look-alike table turns letters of other scripts into Latin ones, but ordinary names stay ordinary. */
@@ -227,7 +246,7 @@ class DisplayNamesTests {
     @Nested
     class LookalikeTable {
 
-        /** The table from Unicode's confusables has a couple of thousand entries (1815 from its version 18.0.0). */
+        /** The table from Unicode's confusables has a couple of thousand entries (2084 from 18.0.0, on Java 25). */
         @Test
         void loadsWithAllItsEntries() {
             assertThat(DisplayNames.lookalikeCount()).isBetween(1500, 5000);
@@ -247,7 +266,6 @@ class DisplayNamesTests {
 
             assertThat(table).allSatisfy((codePoint, letter) -> {
                 assertThat(codePoint).isGreaterThan(0x7F);
-                assertThat(Character.isLetter(codePoint)).as("U+%04X is a letter", codePoint).isTrue();
                 assertThat(Character.toString(letter)).matches("[a-z0-9]");
                 assertThat(DisplayNames.plain(Character.toString(codePoint))).as("U+%04X", codePoint)
                         .matches("[a-z0-9]");

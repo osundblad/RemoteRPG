@@ -6,15 +6,18 @@ import com.github.dockerjava.api.model.ExposedPort;
 import com.github.dockerjava.api.model.Ports;
 import com.github.dockerjava.api.model.Volume;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import se.eris.rrpg.remoterpg.DevContainersConfiguration.Running;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,9 +47,12 @@ class DevDatabaseAddressTests {
         }
     }
 
+    private static final String SETTINGS = DevContainersConfiguration.SETTINGS;
+
     @Test
     void aContainerPublishedOnTheNetworkStopsTheStart_namingWhatToRemove() {
-        Map<String, List<String>> running = Map.of("0ld", List.of("0.0.0.0", "::"), "n3w", List.of("127.0.0.1"));
+        List<Running> running = List.of(new Running("0ld", null, List.of("0.0.0.0", "::")),
+                new Running("n3w", SETTINGS, List.of("127.0.0.1")));
 
         assertThatThrownBy(() -> DevContainersConfiguration.refuseOtherContainers(running))
                 .isInstanceOf(IllegalStateException.class)
@@ -56,24 +62,42 @@ class DevDatabaseAddressTests {
 
     @Test
     void aContainerNotPublishedAtAllStopsTheStartToo() {
-        assertThatThrownBy(() -> DevContainersConfiguration.refuseOtherContainers(Map.of("unpublished", List.of())))
+        assertThatThrownBy(() -> DevContainersConfiguration.refuseOtherContainers(
+                List.of(new Running("unpublished", SETTINGS, List.of()))))
                 .hasMessageContaining("docker rm -f unpublished");
+    }
+
+    /**
+     * A container on this computer alone but made otherwise (by another branch, with another image, or before the
+     * settings label) stops the start too: Testcontainers would make a second one beside it.
+     */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"1 postgres:17-alpine on 127.0.0.1", "0 an older way"})
+    void aContainerMadeOtherwiseStopsTheStart_evenOnThisComputerAlone(String settings) {
+        assertThatThrownBy(() -> DevContainersConfiguration.refuseOtherContainers(
+                List.of(new Running("other", settings, List.of("127.0.0.1")))))
+                .hasMessageContaining("docker rm -f other");
     }
 
     @Test
     void theContainerThisConfigurationMakes_orNoneAtAll_letsItStart() {
-        assertThatCode(() -> DevContainersConfiguration.refuseOtherContainers(Map.of())).doesNotThrowAnyException();
-        assertThatCode(() -> DevContainersConfiguration.refuseOtherContainers(Map.of("n3w", List.of("127.0.0.1"))))
-                .doesNotThrowAnyException();
+        assertThatCode(() -> DevContainersConfiguration.refuseOtherContainers(List.of())).doesNotThrowAnyException();
+        assertThatCode(() -> DevContainersConfiguration.refuseOtherContainers(
+                List.of(new Running("n3w", SETTINGS, List.of("127.0.0.1"))))).doesNotThrowAnyException();
     }
 
-    /** The guard sees the containers on a volume as Docker gives them: here a throwaway one on a volume of its own. */
+    /**
+     * The guard sees the containers on a volume as Docker gives them, with their settings label: here a throwaway one
+     * on a volume of its own.
+     */
     @Test
     void theContainersOnAVolumeAreFoundWithTheAddressesTheyArePublishedOn() {
         String volume = "rrpg-guard-test-" + UUID.randomUUID();
         DockerClient docker = DockerClientFactory.instance().client();
         // Mounted beside the data folder, not as it: only the listing by volume is tried here.
         try (PostgreSQLContainer postgres = new PostgreSQLContainer(TestcontainersConfiguration.POSTGRES)
+                .withLabel(DevContainersConfiguration.SETTINGS_LABEL, SETTINGS)
                 .withCreateContainerCmdModifier(cmd -> {
                     cmd.getHostConfig().withBinds(new Bind(volume, new Volume("/guard")));
                     DevContainersConfiguration.onThisMachineOnly(cmd);
@@ -81,7 +105,7 @@ class DevDatabaseAddressTests {
             postgres.start();
 
             assertThat(DevContainersConfiguration.runningOnVolume(docker, volume))
-                    .containsExactly(Map.entry(postgres.getContainerId(), List.of("127.0.0.1")));
+                    .containsExactly(new Running(postgres.getContainerId(), SETTINGS, List.of("127.0.0.1")));
         } finally {
             docker.removeVolumeCmd(volume).exec();
         }

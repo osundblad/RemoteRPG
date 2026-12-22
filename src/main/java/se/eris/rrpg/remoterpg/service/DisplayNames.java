@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -120,16 +121,24 @@ public final class DisplayNames {
         return spacesFolded(Normalizer.normalize(folded, Normalizer.Form.NFKC)).strip();
     }
 
-    /** Whether the name looks like an admin's (see the class description), judged by its {@link #key}. */
+    /**
+     * Whether the name looks like an admin's (see the class description), judged by its {@link #key}. Each word is
+     * looked for in two readings, and found in either: with every look-alike read as the letter it looks like (so
+     * "R00t" is root), and with every sign, digit and bar-like letter read as a space between words (so "Root!" and
+     * "Staff|Olle", where the sign would otherwise be read as an i, are root and staff, and "Adm-in" with an em dash
+     * is admin).
+     */
     public static boolean looksLikeAdmin(String name) {
-        String plain = plain(key(name));
-        String letters = NOT_LETTERS.matcher(plain).replaceAll("");
-        if (ANYWHERE.stream().anyMatch(letters::contains)) {
-            return true;
-        }
-        for (String word : NOT_LETTERS.split(plain)) {
-            if (WORDS.contains(word)) {
+        String key = key(name);
+        for (String reading : List.of(plain(key), apart(key))) {
+            String letters = NOT_LETTERS.matcher(reading).replaceAll("");
+            if (ANYWHERE.stream().anyMatch(letters::contains)) {
                 return true;
+            }
+            for (String word : NOT_LETTERS.split(reading)) {
+                if (WORDS.contains(word)) {
+                    return true;
+                }
             }
         }
         return false;
@@ -310,10 +319,36 @@ public final class DisplayNames {
      * per character).
      */
     static @NonNull String plain(@Nullable String name) {
+        StringBuilder plain = new StringBuilder();
+        unaccented(name).codePoints().forEach(c -> plain.appendCodePoint(lookalike(c)));
+        return plain.toString();
+    }
+
+    /**
+     * Like {@link #plain}, but with a space for every character that is not a letter (a sign, a digit, a space) and
+     * every letter of a script without case that reads as an i or an l, which is drawn as a bar (the dental click,
+     * the Hebrew vav, the runic isaz, the Arabic alef): those keep the words on either side apart. A letter with case
+     * that reads as an i, such as the Cyrillic one, stays a letter, as the Latin i does.
+     */
+    static @NonNull String apart(@Nullable String name) {
+        StringBuilder apart = new StringBuilder();
+        unaccented(name).codePoints().forEach(c -> {
+            int letter = lookalike(c);
+            boolean bar = (letter == 'i' || letter == 'l') && !Character.isLowerCase(c) && !Character.isUpperCase(c);
+            apart.appendCodePoint(!Character.isLetter(c) || bar ? ' ' : letter);
+        });
+        return apart.toString();
+    }
+
+    /** The name decomposed, with its accents and other marks taken off, in lower case. */
+    private static String unaccented(@Nullable String name) {
         String decomposed = Normalizer.normalize(name == null ? "" : name, Normalizer.Form.NFKD);
-        String unaccented = MARKS.matcher(decomposed).replaceAll("").toLowerCase(Locale.ROOT);
-        StringBuilder plain = new StringBuilder(unaccented.length());
-        unaccented.codePoints().forEach(c -> plain.appendCodePoint(switch (c) {
+        return MARKS.matcher(decomposed).replaceAll("").toLowerCase(Locale.ROOT);
+    }
+
+    /** The plain letter or digit the character looks like (lower case, accents off), or the character itself. */
+    private static int lookalike(int c) {
+        return switch (c) {
                 case '4', '@' -> 'a';
                 case '1', '!', '|' -> 'i';
                 case '0' -> 'o';
@@ -361,7 +396,6 @@ public final class DisplayNames {
                 case '\u028f' -> 'y';
                 // the rest from Unicode's confusables: Lisu, Cherokee, Canadian syllabics, Latin with hooks and more
                 default -> LOOKALIKES.getOrDefault(c, c);
-            }));
-        return plain.toString();
+            };
     }
 }

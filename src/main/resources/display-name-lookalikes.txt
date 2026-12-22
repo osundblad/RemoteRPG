@@ -1,5 +1,5 @@
 # Look-alike characters for the admin-name rule of display names (DisplayNames.plain): each line is a code point in
-# hex and the plain letter or digit it reads as, in lower case. 1815 entries. Generated, not written by hand:
+# hex and the plain letter or digit it reads as, in lower case. 2084 entries. Generated, not written by hand:
 # make it again rather than editing it.
 #
 # Made from Unicode's confusables data (UTS #39, Unicode Security Mechanisms):
@@ -8,10 +8,10 @@
 #   Date: 2026-08-06, 01:05:35 GMT
 # and from the character names of the Unicode Character Database, as Java 25 has them.
 #
-# - Every single letter (not ASCII; no mark, which plain() takes off, and no sign, which would join the words around
-#   it) whose prototype in confusables.txt is one ASCII letter or digit, marks left out (n with a comma below is n);
-#   or whose prototype is one letter whose lower case has such a prototype (Canadian syllabics NA looks like Armenian
-#   capital VO, whose small letter looks like n).
+# - Every single code point (not ASCII, not a mark, which plain() takes off, and one Java 25 knows) whose
+#   prototype in confusables.txt is one ASCII letter or digit, marks left out (n with a comma below is n); or whose
+#   prototype is one letter whose lower case has such a prototype (Canadian syllabics NA looks like Armenian capital
+#   VO, whose small letter looks like n).
 # - Failing that, a Latin letter named "LATIN SMALL/CAPITAL LETTER X WITH ..." or "LATIN LETTER SMALL CAPITAL X"
 #   (a with stroke, m with hook, d with middle tilde) reads as x, when no accent taken off makes it plain.
 # - Upper case is lower case; digits are what plain() makes of them (0 o, 1 i, 3 e, 4 a, 5 s, 7 t; 2, 6, 8 and 9
@@ -55,7 +55,11 @@
 # to promote the sale, use or other dealings in these Data Files or Software without prior written authorization
 # of the copyright holder.
 #
+00A1 i
+00A2 c
+00A5 y
 00D0 d
+00D7 x
 00D8 o
 00F0 d
 00F8 o
@@ -358,6 +362,7 @@
 0582 i
 0584 f
 0585 o
+05C0 i
 05D5 i
 05D8 v
 05DF i
@@ -365,12 +370,19 @@
 0627 i
 0629 o
 0647 o
+0661 i
+0665 o
+0667 v
 0673 i
 06BE o
 06C1 o
 06C3 o
 06D5 o
+06F1 i
+06F5 o
+06F7 v
 06FF o
+07C0 o
 07CA i
 07CB o
 07CC y
@@ -378,12 +390,34 @@
 07D5 b
 07E0 t
 0840 o
+0964 i
+0966 o
+0969 e
+09E6 o
+09EA 8
+09ED 9
+0A66 o
+0A67 9
+0A6A 8
+0AE6 o
+0AE9 e
 0B20 o
+0B66 o
+0B68 9
+0BE6 o
+0C66 o
+0CE6 o
 0D1F s
 0D20 o
+0D66 o
+0D6D 9
+0E50 o
+0ED0 o
 1004 c
 1010 o
 101D o
+1040 o
+104A i
 105A c
 10B9 h
 10BD s
@@ -466,6 +500,8 @@
 15F0 m
 15F7 b
 1616 2
+166D x
+166E x
 16A6 p
 16B7 x
 16C1 i
@@ -476,8 +512,11 @@
 1702 e
 172A t
 1763 x
+17E0 o
 1A32 o
 1A45 o
+1A80 o
+1A90 o
 1C82 o
 1C83 c
 1C84 t
@@ -540,6 +579,13 @@
 1E9D f
 1EFE y
 1EFF y
+2014 i
+20A1 c
+20A9 w
+20AB d
+20AD k
+20AE t
+20BD f
 2102 c
 210A g
 210B h
@@ -561,6 +607,7 @@
 2128 z
 212C b
 212D c
+212E e
 212F e
 2130 e
 2131 f
@@ -574,6 +621,51 @@
 2147 e
 2148 i
 2149 j
+2160 i
+2164 v
+2169 x
+216C i
+216D c
+216E d
+216F m
+2170 i
+2174 v
+2179 x
+217C i
+217D c
+217E d
+21BF i
+2205 o
+2223 i
+2228 v
+2229 n
+222A u
+2296 o
+229D o
+22A4 t
+22C1 v
+22C2 n
+22C3 u
+22FF e
+2300 o
+2361 t
+2365 o
+236C o
+2373 i
+2374 p
+2376 a
+2378 i
+237A a
+23FD i
+2502 i
+2503 i
+2573 x
+27D9 t
+292B x
+292C x
+29E2 w
+2A2F x
+2A30 x
 2C60 l
 2C61 l
 2C62 l
@@ -647,6 +739,7 @@
 2CD3 6
 2CDC 6
 2CDD 6
+2CE8 f
 2D19 h
 2D1D s
 2D27 2
@@ -660,6 +753,7 @@
 2D54 o
 2D55 q
 2D5D x
+3007 o
 3112 t
 311A y
 3147 o
@@ -709,6 +803,7 @@ A6A2 o
 A6B2 y
 A6C9 z
 A6DF v
+A6EF 2
 A730 f
 A731 s
 A740 k
@@ -787,7 +882,10 @@ A7CC s
 A7CD s
 A7FA w
 A7FE i
+A830 i
+A8CE i
 A8F6 e
+AA5D i
 AB32 e
 AB34 e
 AB35 f
@@ -859,6 +957,7 @@ FBAD o
 FCD9 o
 FD3C i
 FD3D i
+FE31 i
 FE81 i
 FE82 i
 FE87 i
@@ -871,6 +970,16 @@ FEE9 o
 FEEA o
 FEEB o
 FEEC o
+FF10 o
+FF11 i
+FF12 2
+FF13 e
+FF14 a
+FF15 s
+FF16 6
+FF17 t
+FF18 8
+FF19 9
 FF21 a
 FF22 b
 FF23 c
@@ -922,7 +1031,18 @@ FF57 w
 FF58 x
 FF59 y
 FF5A z
+FF5C i
 FFB7 o
+FFE0 c
+FFE5 y
+FFE6 w
+FFE8 i
+1017E f
+1018B d
+1018E n
+10196 x
+10197 v
+101A0 f
 10282 b
 10286 e
 10287 f
@@ -942,6 +1062,7 @@ FFB7 o
 102B2 y
 102B4 x
 102CF h
+102F5 z
 10301 b
 10302 c
 10309 i
@@ -951,6 +1072,8 @@ FFB7 o
 10317 x
 1031A 8
 1031C b
+10320 i
+10322 x
 10404 o
 10415 c
 1041B i
@@ -995,10 +1118,21 @@ FFB7 o
 10CA5 i
 10CC2 x
 10CE5 i
+10CFA i
+10CFC x
 10D07 o
+11047 i
+110C0 i
 11116 o
 11124 o
+11141 i
+111C5 i
+113D4 i
+1144B i
 114C5 w
+114D0 o
+115C5 i
+11641 i
 11706 v
 1170A w
 1170E w
@@ -1036,8 +1170,16 @@ FFB7 o
 118D8 u
 118DB s
 118DC y
+118E0 o
+118E5 z
+118E6 w
+118E9 c
+118EC x
+118EF w
+118F2 c
 11ABC z
 11ABE n
+11C41 i
 1699B o
 169C1 9
 169D6 p
@@ -1048,6 +1190,9 @@ FFB7 o
 16AE4 i
 16AE9 o
 16D63 i
+16E80 o
+16E82 a
+16E8A t
 16F07 y
 16F08 v
 16F0A t
@@ -1059,6 +1204,57 @@ FFB7 o
 16F40 a
 16F42 u
 16F43 y
+1CCD6 a
+1CCD7 b
+1CCD8 c
+1CCD9 d
+1CCDA e
+1CCDB f
+1CCDC g
+1CCDD h
+1CCDE i
+1CCDF j
+1CCE0 k
+1CCE1 i
+1CCE2 m
+1CCE3 n
+1CCE4 o
+1CCE5 p
+1CCE6 q
+1CCE7 r
+1CCE8 s
+1CCE9 t
+1CCEA u
+1CCEB v
+1CCEC w
+1CCED x
+1CCEE y
+1CCEF z
+1CCF0 o
+1CCF1 i
+1CCF2 2
+1CCF3 e
+1CCF4 a
+1CCF5 s
+1CCF6 6
+1CCF7 t
+1CCF8 8
+1CCF9 9
+1D100 i
+1D134 c
+1D206 e
+1D207 b
+1D20C w
+1D20D v
+1D212 t
+1D213 f
+1D216 r
+1D21A o
+1D222 w
+1D22A i
+1D245 n
+1D373 t
+1D377 i
 1D400 a
 1D401 b
 1D402 c
@@ -1851,6 +2047,56 @@ FFB7 o
 1D7C5 o
 1D7C8 p
 1D7CA f
+1D7CE o
+1D7CF i
+1D7D0 2
+1D7D1 e
+1D7D2 a
+1D7D3 s
+1D7D4 6
+1D7D5 t
+1D7D6 8
+1D7D7 9
+1D7D8 o
+1D7D9 i
+1D7DA 2
+1D7DB e
+1D7DC a
+1D7DD s
+1D7DE 6
+1D7DF t
+1D7E0 8
+1D7E1 9
+1D7E2 o
+1D7E3 i
+1D7E4 2
+1D7E5 e
+1D7E6 a
+1D7E7 s
+1D7E8 6
+1D7E9 t
+1D7EA 8
+1D7EB 9
+1D7EC o
+1D7ED i
+1D7EE 2
+1D7EF e
+1D7F0 a
+1D7F1 s
+1D7F2 6
+1D7F3 t
+1D7F4 8
+1D7F5 9
+1D7F6 o
+1D7F7 i
+1D7F8 2
+1D7F9 e
+1D7FA a
+1D7FB s
+1D7FC 6
+1D7FD t
+1D7FE 8
+1D7FF 9
 1DF04 l
 1DF09 t
 1DF11 l
@@ -1866,7 +2112,30 @@ FFB7 o
 1DF28 r
 1DF29 s
 1DF2A t
+1E140 o
+1E141 i
+1E145 v
+1E2F0 o
+1E2F2 9
+1E8C7 i
+1E8CB 8
+1ED01 i
 1EE00 i
 1EE24 o
 1EE80 i
 1EE84 o
+1F16E c
+1F708 v
+1F714 o
+1F74C c
+1F768 t
+1FBF0 o
+1FBF1 i
+1FBF2 2
+1FBF3 e
+1FBF4 a
+1FBF5 s
+1FBF6 6
+1FBF7 t
+1FBF8 8
+1FBF9 9

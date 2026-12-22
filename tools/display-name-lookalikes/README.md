@@ -14,7 +14,7 @@ edited by hand; make it again when Unicode publishes new confusables data or the
    `java tools/display-name-lookalikes/Gen.java <scratch>/protos.txt src/main/resources/display-name-lookalikes.txt
    tools/display-name-lookalikes/header.txt`. Without that JDK here, run it in the Dockerfile's build image, with no
    network: `docker run --rm --network none -v "$PWD/tools/display-name-lookalikes:/tools:ro" -v "<scratch>:/gen"
-   -w /gen <the Dockerfile's eclipse-temurin JDK image> java /tools/Gen.java /gen/protos.txt
+   -w /gen <the Dockerfile's eclipse-temurin JDK image> java -cp /tools /tools/Gen.java /gen/protos.txt
    /gen/display-name-lookalikes.txt /tools/header.txt`, then copy the table into `src/main/resources/`.
 4. Run `DisplayNamesTests` and `DisplayNameKeyMigrationTests`, and look over the table's diff.
 
