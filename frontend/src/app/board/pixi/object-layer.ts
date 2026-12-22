@@ -13,14 +13,11 @@ import { isHexes, nearestHexPoint } from '../../core/hexes';
 import { MapObject } from '../../core/models';
 import { iconSvg } from '../../ui/icons';
 import { FogMask } from '../fog-mask';
-import {
-  insideObject,
-  objectBounds,
-  parseColor,
-  snapObjectCenter,
-  snapToHalfSquares,
-} from '../geometry';
+import { parseColor } from '../color';
+import { insideObject, snapObjectCenter, snapToHalfSquares } from '../geometry';
 import { isOnlyLight, objectAlpha, overheadAlpha, seeThrough } from '../object-alpha';
+import { objectBounds } from '../object-footprint';
+import { BoardBox, boxesMeet } from '../rect';
 import type { ObjectPlacement, RenderState } from './board-api';
 import { BoardContext, DRAG_SEND_INTERVAL_MS, GRID_SIZE, SELECTION_COLOR } from './board-context';
 import { markUi } from './picture';
@@ -364,15 +361,10 @@ export class ObjectLayer {
    * The ids of the objects whose bounds touch the rectangle (board pixels), bottom first: what a Shift+drag box
    * selects.
    */
-  idsTouching(box: { left: number; top: number; right: number; bottom: number }): string[] {
+  idsTouching(box: BoardBox): string[] {
     return [...this.views.values()]
       .sort((a, b) => a.object.stackOrder - b.object.stackOrder)
-      .filter((view) => {
-        const b = objectBounds(view.object, GRID_SIZE);
-        return (
-          b.left <= box.right && b.right >= box.left && b.top <= box.bottom && b.bottom >= box.top
-        );
-      })
+      .filter((view) => boxesMeet(objectBounds(view.object, GRID_SIZE), box))
       .map((view) => view.object.id);
   }
 

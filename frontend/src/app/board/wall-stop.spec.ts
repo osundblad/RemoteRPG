@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Wall } from '../core/models';
 import { tokenDrop } from './geometry';
-import { MAX_TRIES, firstWallHit, stopsTokens, wallStop } from './wall-stop';
+import { MAX_TRIES, firstWallHit, wallStop } from './wall-stop';
 
 /** A wall down the board at x = 210, the right edge of the third column of squares. */
 const WALL = [{ x1: 210, y1: 0, x2: 210, y2: 700 }];
@@ -14,24 +13,6 @@ const ROOM = [
 ];
 const grid = (x: number, y: number) => tokenDrop(x, y, 'GRID', false, 70);
 const half = (x: number, y: number) => tokenDrop(x, y, 'HALF', false, 70);
-
-describe('stopsTokens', () => {
-  const wall = (kind: Wall['kind'], doorOpen = false, revealed = false) =>
-    ({ id: 'w', x1: 0, y1: 0, x2: 70, y2: 0, kind, doorOpen, revealed }) as Wall;
-
-  it.each([
-    ['a wall', wall('WALL'), true],
-    ['a closed door', wall('DOOR'), true],
-    ['an open door', wall('DOOR', true), false],
-    ['a window, closed', wall('WINDOW'), true],
-    ['a window, open', wall('WINDOW', true), true],
-    ['a secret door not found', wall('SECRET_DOOR'), true],
-    ['a found secret door, closed', wall('SECRET_DOOR', false, true), true],
-    ['a found secret door, open', wall('SECRET_DOOR', true, true), false],
-  ])('%s: %s', (_, w, stops) => {
-    expect(stopsTokens(w)).toBe(stops);
-  });
-});
 
 describe('firstWallHit', () => {
   it('is how far along the way the nearest wall is, and -1 with none in the way', () => {

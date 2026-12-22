@@ -39,7 +39,6 @@ import {
   EraseColors,
   MoveDistances,
 } from '../core/settings.service';
-import { Bounds } from './board-growth';
 import { PixiBoard, Tool, TOKEN_IMAGE_SIZE } from './pixi-board';
 import { MeasureLine, WallPart } from './pixi/board-api';
 import { distancesOf, squareOf } from './distances';
@@ -48,7 +47,7 @@ import { EraserTool } from './pixi/tools';
 import { Covered, UNCOVERED } from './pixi/view-maths';
 import { unexploredFog } from './fog-mask';
 import { PlacementAreas, PlacementKind } from './placement-areas';
-import type { Rect } from './rect';
+import type { BoardBox, Rect } from './rect';
 
 export interface TokenMove {
   tokenId: string;
@@ -618,7 +617,7 @@ export class BoardCanvas implements OnDestroy {
   }
 
   /** The area covered by everything on the shown map, the picture included, or null when it is empty. */
-  contentBounds(): Bounds | null {
+  contentBounds(): BoardBox | null {
     return this.pixi?.contentBounds() ?? null;
   }
 

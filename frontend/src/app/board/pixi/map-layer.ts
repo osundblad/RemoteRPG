@@ -1,5 +1,5 @@
 import { Container, Graphics, Sprite } from 'pixi.js';
-import { parseColor } from '../geometry';
+import { parseColor } from '../color';
 import { isHexes } from '../../core/hexes';
 import type { Floor, GridShape } from '../../core/models';
 import { hexGridEdges } from '../hex-grid';

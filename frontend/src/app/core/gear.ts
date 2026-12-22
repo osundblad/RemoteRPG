@@ -31,7 +31,8 @@ export interface GearChange {
   sources: string[];
 }
 
-function signed(n: number): string {
+/** A change with its sign, e.g. "+2" or "-3"; 0 has none. */
+export function signed(n: number): string {
   return n > 0 ? `+${n}` : String(n);
 }
 
@@ -119,6 +120,63 @@ export function effectiveSkill(
 /** The sheet's gear that is not a weapon ({@code weapons} false), or its weapons. */
 export function gearOfKind(list: readonly Gear[] | null | undefined, weapons: boolean): Gear[] {
   return (list ?? []).filter((g) => !!g.weapon === weapons);
+}
+
+/** A copy of a piece of gear whose armor points and modifiers can be changed without changing the original. */
+export function copyGear(g: Gear): Gear {
+  return {
+    ...g,
+    armor: g.armor.map((a) => ({ ...a })),
+    stats: g.stats.map((s) => ({ ...s })),
+    skills: g.skills.map((s) => ({ ...s })),
+  };
+}
+
+/** Why a list of gear cannot be saved (a missing or repeated name), or null. */
+export function gearProblem(list: readonly Gear[]): string | null {
+  const names = new Set<string>();
+  for (const g of list) {
+    const name = g.name.trim().toLowerCase();
+    if (!name) {
+      return 'Every piece of gear needs a name.';
+    }
+    if (names.has(name)) {
+      return `There are two pieces of gear called ${g.name.trim()}.`;
+    }
+    names.add(name);
+    if (g.skills.some((s) => !s.name.trim())) {
+      return `A skill modifier of ${g.name.trim()} needs the skill's name.`;
+    }
+    if (new Set(g.armor.map((a) => a.location)).size < g.armor.length) {
+      return `${g.name.trim()} has armor points at the same place twice.`;
+    }
+  }
+  return null;
+}
+
+/**
+ * The gear with its names trimmed, for saving: a stat or skill changed twice keeps the first change, and stats the
+ * campaign no longer has, armor of 0 points and modifiers of 0 are left out.
+ */
+export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[]): Gear[] {
+  const statIds = new Set(stats.map((s) => s.id));
+  return list.map((g) => ({
+    ...g,
+    name: g.name.trim(),
+    ...(g.weapon ? { damage: g.damage?.trim() || null, skill: g.skill?.trim() || null } : {}),
+    armor: g.armor.filter((a) => a.ap),
+    stats: g.stats
+      .filter((s) => s.change)
+      .filter(
+        (s, i, all) => statIds.has(s.statId) && all.findIndex((o) => o.statId === s.statId) === i,
+      ),
+    skills: g.skills
+      .filter((s) => s.change)
+      .map((s) => ({ ...s, name: s.name.trim() }))
+      .filter(
+        (s, i, all) => all.findIndex((o) => o.name.toLowerCase() === s.name.toLowerCase()) === i,
+      ),
+  }));
 }
 
 /**

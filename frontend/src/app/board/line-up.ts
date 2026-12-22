@@ -1,18 +1,13 @@
 import { HEX_WIDTH, hexAt, hexCenter, isHexes } from '../core/hexes';
 import type { GridShape } from '../core/models';
 import { SQUARE_PX } from './board-growth';
+import type { BoardPoint } from './distances';
 
 /** Image scale slider range in percent; the server accepts the same range. */
 export const MIN_SCALE_PERCENT = 10;
 export const MAX_SCALE_PERCENT = 400;
 /** The picture can be moved this far (in pixels) in each direction; the server accepts the same. */
 export const MAX_IMAGE_OFFSET = 20000;
-
-/** A point on the board, in board pixels. */
-export interface BoardPoint {
-  x: number;
-  y: number;
-}
 
 /** Where a map's picture lies on its board: its scale (1 = natural size) and its top-left corner, in pixels. */
 export interface PicturePlacement {

@@ -10,7 +10,7 @@ import {
   viewChild,
   viewChildren,
 } from '@angular/core';
-import { DEFAULT_ROLL_NAME } from '../core/hit-tables';
+import { DEFAULT_ROLL_NAME, rangeText } from '../core/hit-tables';
 import { HitLocation, HitLocationBox, HitLocationTable, HitRoll, RollRange } from '../core/models';
 import { MAX_HIT_ROLLS } from '../core/rules-limits';
 import { valueOf } from '../ui/dom-events';
@@ -441,10 +441,7 @@ export class HitLocationTableEditor {
 
   /** A location's range of a roll as a file has it ("7", "7-9"), or a dash when that roll never hits it. */
   protected rangeText(range: RollRange | null | undefined): string {
-    if (!range) {
-      return '–';
-    }
-    return range.from === range.to ? `${range.from}` : `${range.from}-${range.to}`;
+    return rangeText(range) || '–';
   }
 
   protected change(change: Partial<HitLocationTable>): void {

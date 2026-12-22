@@ -263,7 +263,7 @@ public class CharacterSheets {
             throw Errors.badRequest("Give either how much there is or how much to add");
         }
         SheetCampaign campaign = campaigns.load(sessionId);
-        Resource resource = SheetResources.find(campaign.rules(), request.resourceId())
+        Resource resource = campaign.rules().resource(request.resourceId())
                 .orElseThrow(() -> Errors.badRequest("The campaign has no such resource"));
         UUID characterId = token.getCharacterId();
         boolean pc = SheetProjection.isPc(tokens.findByCharacterId(sessionId, characterId));

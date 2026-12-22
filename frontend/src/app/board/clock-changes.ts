@@ -4,11 +4,6 @@ import { ClockCommands } from '../core/commands/clock-commands';
 import { Clock, ClockFilled } from '../core/models';
 import { NoticeService } from '../ui/notices';
 
-/** How a clock reads in a notice: its name and how much of it is filled ("Guards alerted 4/6"). */
-export function clockText(clock: Pick<Clock, 'name' | 'segments'>, filled: number): string {
-  return `${clock.name} ${filled}/${clock.segments}`;
-}
-
 /**
  * Fills a clock at once. A notice tells the change with Undo for as long as notices with a button stay, which puts
  * back what was filled (and strikes the Dice log line through, for a shown clock). One notice per clock: another

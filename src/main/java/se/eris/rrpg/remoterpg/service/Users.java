@@ -501,11 +501,6 @@ public class Users {
                 .orElseThrow(() -> Errors.notFound("No approved user with that email"));
     }
 
-    /** How a user is shown where an email is wanted: their email, or their display name when they have none. */
-    public static String label(AppUser user) {
-        return user.getEmail() != null ? user.getEmail() : user.getDisplayName();
-    }
-
     /** The user of the id; 404 when there is none. */
     private @NonNull AppUser user(UUID userId) {
         return users.findById(userId).orElseThrow(() -> Errors.notFound("No such user"));

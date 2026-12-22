@@ -8,7 +8,6 @@ import type { Segment } from './geometry';
 import {
   findWay,
   firstWallOnWay,
-  isClosedDoor,
   MAX_CUT_CHECKS,
   MinHeap,
   simplified,
@@ -82,21 +81,12 @@ describe('MinHeap', () => {
   });
 });
 
-describe('firstWallOnWay and isClosedDoor', () => {
+describe('firstWallOnWay', () => {
   it('finds the nearest wall on the way, and none past the end', () => {
     const near = wall(140, 0, 140, 700);
     const far = wall(280, 0, 280, 700);
     expect(firstWallOnWay(center(0, 3), center(5, 3), [far, near])).toBe(near);
     expect(firstWallOnWay(center(0, 3), center(1, 3), [far, near])).toBeNull();
-  });
-
-  it('tells closed doors (and found secret doors) from walls and open doors', () => {
-    expect(isClosedDoor(wall(0, 0, 70, 0, { kind: 'DOOR' }))).toBe(true);
-    expect(isClosedDoor(wall(0, 0, 70, 0, { kind: 'DOOR', doorOpen: true }))).toBe(false);
-    expect(isClosedDoor(wall(0, 0, 70, 0, { kind: 'SECRET_DOOR', revealed: true }))).toBe(true);
-    expect(isClosedDoor(wall(0, 0, 70, 0, { kind: 'SECRET_DOOR' }))).toBe(false);
-    expect(isClosedDoor(wall(0, 0, 70, 0, { kind: 'WINDOW' }))).toBe(false);
-    expect(isClosedDoor(wall(0, 0, 70, 0))).toBe(false);
   });
 });
 

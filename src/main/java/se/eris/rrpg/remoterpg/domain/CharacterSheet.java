@@ -9,6 +9,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -94,6 +95,36 @@ public class CharacterSheet {
     }
 
     private List<LocationHp> locations = new ArrayList<>();
+
+    /** What the gear that is on adds to the stat with this id. */
+    public int gearStatChange(@Nullable UUID statId) {
+        int change = 0;
+        for (SheetGear g : getGear()) {
+            if (g.active()) {
+                for (GearEffects.StatChange c : g.effects().stats()) {
+                    if (Objects.equals(statId, c.statId()) && c.change() != null) {
+                        change += c.change();
+                    }
+                }
+            }
+        }
+        return change;
+    }
+
+    /** What the gear that is on adds to the skill with this name, ignoring case. */
+    public int gearSkillChange(String skill) {
+        int change = 0;
+        for (SheetGear g : getGear()) {
+            if (g.active()) {
+                for (GearEffects.SkillChange c : g.effects().skills()) {
+                    if (c.name() != null && c.change() != null && c.name().equalsIgnoreCase(skill)) {
+                        change += c.change();
+                    }
+                }
+            }
+        }
+        return change;
+    }
 
     public CharacterSheet(UUID characterId, UUID sessionId) {
         this.characterId = characterId;

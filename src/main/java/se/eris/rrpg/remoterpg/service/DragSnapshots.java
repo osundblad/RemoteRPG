@@ -41,14 +41,11 @@ public class DragSnapshots {
     /** How long a drag may pause before its next position is checked against the database again. */
     static final long FORGET_AFTER_MS = 3_000;
 
-    private record Key(UUID participantId, UUID itemId) {
-    }
-
     /** What a drag relays: the item as its first position found it, on which map of which campaign. */
     private record Snapshot(UUID sessionId, UUID mapId, Object item, long usedAt) {
     }
 
-    private final ConcurrentMap<Key, Snapshot> snapshots = new ConcurrentHashMap<>();
+    private final ConcurrentMap<DragKey, Snapshot> snapshots = new ConcurrentHashMap<>();
     private final FogService fog;
     private final LongSupplier clock;
 
@@ -120,13 +117,13 @@ public class DragSnapshots {
      * {@code TokenDto}, {@code MapObjectDto} or {@code NoteDto}) the drag's next positions are relayed from.
      */
     public void remember(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UUID itemId, Object item) {
-        snapshots.put(new Key(actor.participantId(), itemId),
+        snapshots.put(new DragKey(actor.participantId(), itemId),
                 new Snapshot(sessionId, mapId, item, clock.getAsLong()));
     }
 
     /** The drag of the item ended: its next drag is checked again from the start. */
     public void forget(ParticipantPrincipal actor, UUID itemId) {
-        snapshots.remove(new Key(actor.participantId(), itemId));
+        snapshots.remove(new DragKey(actor.participantId(), itemId));
     }
 
     /**
@@ -168,7 +165,7 @@ public class DragSnapshots {
 
     /** What the drag found, when it is this participant's drag of the item on this map and has not paused too long. */
     private <T> @Nullable T find(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UUID itemId, Class<T> type) {
-        Key key = new Key(actor.participantId(), itemId);
+        DragKey key = new DragKey(actor.participantId(), itemId);
         Snapshot snapshot = snapshots.get(key);
         long now = clock.getAsLong();
         if (snapshot == null || !snapshot.sessionId().equals(sessionId) || !snapshot.mapId().equals(mapId)

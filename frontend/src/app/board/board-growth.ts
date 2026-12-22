@@ -1,15 +1,8 @@
 import { BoardGrowth, MapInfo } from '../core/models';
+import type { BoardBox } from './rect';
 
 /** Pixels per board square; the server and the board use the same number. */
 export const SQUARE_PX = 70;
-
-/** A rectangle in board pixels. */
-export interface Bounds {
-  minX: number;
-  minY: number;
-  maxX: number;
-  maxY: number;
-}
 
 /** Which part of the board stays put when it grows: 0 = left/top, 1 = center, 2 = right/bottom. */
 export type AnchorPart = 0 | 1 | 2;
@@ -50,12 +43,12 @@ function split(added: number, part: AnchorPart): [number, number] {
  * out, removed (as a negative number) where whole edge rows or columns are empty. At least one square is always kept.
  * An empty board is left as it is.
  */
-export function growthToFit(map: MapInfo, content: Bounds | null): BoardGrowth {
+export function growthToFit(map: MapInfo, content: BoardBox | null): BoardGrowth {
   if (!content) {
     return NO_GROWTH;
   }
-  const [left, right] = fitAxis(map.originX, map.worldWidth, content.minX, content.maxX);
-  const [top, bottom] = fitAxis(map.originY, map.worldHeight, content.minY, content.maxY);
+  const [left, right] = fitAxis(map.originX, map.worldWidth, content.left, content.right);
+  const [top, bottom] = fitAxis(map.originY, map.worldHeight, content.top, content.bottom);
   return { left, top, right, bottom };
 }
 

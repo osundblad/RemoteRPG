@@ -1,17 +1,9 @@
 import { inject, Injectable } from '@angular/core';
 import { WallCap, WallKind, WallSegment, WallThickness } from '../models';
+import { batches } from './batches';
 
 /** How many walls the server takes in one command. */
 const WALLS_PER_COMMAND = 128;
-
-/** The ids in batches the server takes, in order. */
-function batches(ids: readonly string[]): string[][] {
-  const out: string[][] = [];
-  for (let i = 0; i < ids.length; i += WALLS_PER_COMMAND) {
-    out.push(ids.slice(i, i + WALLS_PER_COMMAND));
-  }
-  return out;
-}
 
 /** Where a wall goes: its two ends, in board pixels. */
 export interface WallPlace {
@@ -82,7 +74,7 @@ export class WallCommands {
    * look of walls drawn before colors existed.
    */
   styleWalls(wallIds: readonly string[], change: WallStyleChange): void {
-    for (const ids of batches(wallIds)) {
+    for (const ids of batches(wallIds, WALLS_PER_COMMAND)) {
       this.store.sendToMap('wall/style', { wallIds: ids, ...change });
     }
   }
@@ -96,7 +88,7 @@ export class WallCommands {
 
   /** Moves walls already drawn together, each by {@code dx} and {@code dy} (board pixels). */
   moveWalls(wallIds: readonly string[], dx: number, dy: number): void {
-    for (const ids of batches(wallIds)) {
+    for (const ids of batches(wallIds, WALLS_PER_COMMAND)) {
       this.store.sendToMap('wall/move', { wallIds: ids, dx, dy });
     }
   }

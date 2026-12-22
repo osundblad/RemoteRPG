@@ -749,8 +749,7 @@ public class CombatTracker {
     }
 
     private InitiativeRules rulesOf(UUID sessionId) {
-        InitiativeRules rules = sessions.require(sessionId).getRules().initiative();
-        return rules == null ? InitiativeRules.DEFAULT : rules;
+        return sessions.require(sessionId).getRules().initiativeOrDefault();
     }
 
     /**
@@ -1340,7 +1339,7 @@ public class CombatTracker {
                 return true;
             }
             return entry.getTokens().stream().map(onMap::get).filter(Objects::nonNull)
-                    .allMatch(t -> TurnTracker.heldBack(t, noAction));
+                    .allMatch(t -> t.inAnyState(noAction));
         }
 
         /**
@@ -1430,7 +1429,7 @@ public class CombatTracker {
                     continue;
                 }
                 boolean mark = combat.entriesOf(id).stream().allMatch(CombatEntry::isDone)
-                        || TurnTracker.heldBack(token, noAction);
+                        || token.inAnyState(noAction);
                 if (token.isActed() != mark) {
                     token.setActed(mark);
                     tokens.save(token);

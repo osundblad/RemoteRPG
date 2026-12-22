@@ -1,4 +1,5 @@
 import { CampaignPicture, ImageInfo, ImageType, PictureUse } from '../../core/models';
+import { listed } from '../../core/words';
 
 /** The kinds of pictures, each a tab of the Pictures page, in the order of the tabs. */
 export const PICTURE_TYPES: readonly {
@@ -140,13 +141,6 @@ export function fileType(contentType: string): string {
 /** "3 tokens", "1 map": a count with its word, in the plural unless it is one. */
 function counted(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`;
-}
-
-/** "a, b and c". */
-function listed(parts: readonly string[]): string {
-  return parts.length <= 1
-    ? (parts[0] ?? '')
-    : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
 
 /**

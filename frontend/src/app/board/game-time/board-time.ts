@@ -25,6 +25,7 @@ import {
   timeRunning,
 } from '../../core/game-time';
 import { GameTime } from '../../core/models';
+import { twoDigits } from '../../core/words';
 import { Icon } from '../../ui/icon';
 import { menuItemFor } from '../../ui/menu-keys';
 import { NoticeService } from '../../ui/notices';
@@ -254,8 +255,7 @@ export class BoardTime {
   /** The day and time of day now, for the fields that set them. */
   protected readonly current = computed(() => {
     const { day, minute } = dayAndMinute(this.shownNow() ?? 0);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return { day, clock: `${pad(Math.floor(minute / 60))}:${pad(minute % 60)}` };
+    return { day, clock: `${twoDigits(Math.floor(minute / 60))}:${twoDigits(minute % 60)}` };
   });
   protected readonly gmTitle = computed(
     () =>

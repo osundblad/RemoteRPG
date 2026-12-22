@@ -47,7 +47,7 @@ describe('growthToFit', () => {
   });
 
   it('adds whole squares where something sticks out', () => {
-    expect(growthToFit(map, { minX: -10, minY: -70, maxX: 845, maxY: 630 })).toEqual({
+    expect(growthToFit(map, { left: -10, top: -70, right: 845, bottom: 630 })).toEqual({
       left: 1,
       top: 0,
       right: 3,
@@ -56,7 +56,7 @@ describe('growthToFit', () => {
   });
 
   it('removes the empty rows and columns at the edges', () => {
-    expect(growthToFit(map, { minX: 140, minY: 0, maxX: 350, maxY: 500 })).toEqual({
+    expect(growthToFit(map, { left: 140, top: 0, right: 350, bottom: 500 })).toEqual({
       left: -2,
       top: -1,
       right: -5,
@@ -65,13 +65,13 @@ describe('growthToFit', () => {
   });
 
   it('ignores a sliver of less than a pixel either way', () => {
-    expect(growthToFit(map, { minX: -0.4, minY: -69.6, maxX: 700.4, maxY: 629.6 })).toEqual(
+    expect(growthToFit(map, { left: -0.4, top: -69.6, right: 700.4, bottom: 629.6 })).toEqual(
       NO_GROWTH,
     );
   });
 
   it('keeps at least one square of a board with something at a single point', () => {
-    const growth = growthToFit(map, { minX: 280, minY: 210, maxX: 280, maxY: 210 });
+    const growth = growthToFit(map, { left: 280, top: 210, right: 280, bottom: 210 });
 
     expect(growth).toEqual({ left: -4, top: -4, right: -5, bottom: -5 });
     expect(700 + (growth.left + growth.right) * 70).toBe(70);

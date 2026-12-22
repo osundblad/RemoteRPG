@@ -2,6 +2,7 @@ import { drawCarpet } from './carpets';
 import { between, pickOne, random, Random, wholeBetween } from './noise';
 import { rgba, shade } from './object-generator';
 import { softInk, withCastShadow } from './realism';
+import type { Box } from './parts';
 import { Point } from './shapes';
 import {
   drawPlank,
@@ -64,14 +65,6 @@ export interface Chest {
   lock: boolean;
   contents: Contents;
   seed: number;
-}
-
-/** A box within the picture. */
-interface Box {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
 }
 
 /** How large a chest's picture is, as shares of its box's width and depth, and where the box lies in it. */

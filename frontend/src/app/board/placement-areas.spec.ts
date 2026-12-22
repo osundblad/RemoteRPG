@@ -7,13 +7,13 @@ import {
   blockSize,
   blockSpot,
   defaultAreas,
-  objectRect,
   onBoard,
   placementAreas,
   tokenFootprint,
   tokenKind,
   tokenRect,
 } from './placement-areas';
+import { objectRect } from './object-footprint';
 
 const S = 70;
 /** A board of the given size in squares, from (0, 0). */
@@ -175,20 +175,6 @@ describe('areaHexSpots', () => {
     const spots = areaHexSpots(area, board(10, 10), [1, 1], [], 'HEX_POINTY');
     expect(spots[0].y).toBeGreaterThanOrEqual(9 * S);
     expect(spots[1].y).toBeLessThan(spots[0].y);
-  });
-});
-
-describe('objectRect', () => {
-  it('is the box the object covers, turned', () => {
-    expect(objectRect({ x: 0, y: 0, width: 2, height: 1, rotation: 0 })).toEqual({
-      x: -S,
-      y: -S / 2,
-      width: 2 * S,
-      height: S,
-    });
-    const turned = objectRect({ x: 0, y: 0, width: 2, height: 1, rotation: 90 });
-    expect(turned.width).toBeCloseTo(S);
-    expect(turned.height).toBeCloseTo(2 * S);
   });
 });
 

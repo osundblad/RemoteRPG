@@ -24,7 +24,7 @@ import { ReorderHandle, ReorderRow, RowReorder } from '../../ui/row-reorder';
 import { scrollToSelected } from '../../ui/scroll-into-list';
 import { DescriptionTip } from '../description-tip';
 import { DescriptionView } from '../description-view';
-import { solidColor } from '../color-box';
+import { solidColor } from '../color';
 import { ObjectMenu, ObjectMenuChoice, stackEnds } from '../object-menu';
 import { CARD_CORNER_STYLES } from './card-corner-styles';
 import { ENTITY_ROW_STYLES, LIST_FILTER_FROM } from './entity-row-styles';

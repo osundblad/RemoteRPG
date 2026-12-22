@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import org.jspecify.annotations.Nullable;
 
 import java.util.UUID;
 
@@ -43,5 +44,13 @@ public record Resource(UUID id, String name, Integer max, String formula, Boolea
     /** Whether a character with a PC token ({@code pc}) or else an NPC's has it, whatever its sheet says. */
     public boolean isFor(boolean pc) {
         return pc || !pcsOnly;
+    }
+
+    /**
+     * What it starts with, and what the rest that brings it back leaves, with this maximum (null for none): full, or
+     * empty when it counts up.
+     */
+    public int startOf(@Nullable Integer max) {
+        return restEmpties || max == null ? 0 : max;
     }
 }

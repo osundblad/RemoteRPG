@@ -9,7 +9,6 @@ import {
   HATCH_MARGIN,
   hatching,
   hatchingInCells,
-  isThinWall,
 } from './hatching';
 
 const AREA = { x: -700, y: -700, width: 2100, height: 2100 };
@@ -135,9 +134,6 @@ describe('hatching', () => {
   it('hatches only thin walls: medium and thick walls are walls with rooms on both sides', () => {
     expect(strokesOf(room({ thickness: 'MEDIUM' }), [floor(ROOM)])).toEqual([]);
     expect(strokesOf(room({ thickness: 'THICK' }), [floor(ROOM)])).toEqual([]);
-    expect(isThinWall(wall(0, 0, 70, 0))).toBe(true);
-    expect(isThinWall(wall(0, 0, 70, 0, { thickness: 'THIN' }))).toBe(true);
-    expect(isThinWall(wall(0, 0, 70, 0, { thickness: 'MEDIUM' }))).toBe(false);
   });
 
   it('hatches nothing along a thin wall between two rooms', () => {

@@ -47,4 +47,9 @@ public class GameSession {
         this.joinCode = joinCode;
         this.createdAt = Instant.now();
     }
+
+    /** Whether the participant is the campaign's owner: their user owns it. */
+    public boolean isOwnedBy(Participant participant) {
+        return participant.getUserId() != null && participant.getUserId().equals(ownerUserId);
+    }
 }

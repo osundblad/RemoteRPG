@@ -2,6 +2,7 @@ import { Component, computed, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AccountDeletionPreview } from '../core/models';
 import { Modal, ModalActions } from './modal';
+import { valueOf } from './dom-events';
 
 /**
  * Asks to confirm deleting an account (see AccessControl.md), one's own on the home page or a user's on the Users
@@ -124,7 +125,5 @@ export class DeleteAccountDialog {
     return this.own() ? 'Delete your account?' : `Delete ${name ?? 'this user'}'s account?`;
   });
 
-  protected valueOf(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
+  protected readonly valueOf = valueOf;
 }

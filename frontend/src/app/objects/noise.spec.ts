@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   between,
   cellular,
   cellular3,
   fbm,
   hash,
+  newSeed,
   perlin,
   perlin3,
   pickOne,
@@ -13,6 +14,19 @@ import {
   warp,
   wholeBetween,
 } from './noise';
+
+describe('newSeed', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('is a whole number from 0 up to below 2 to the 32nd', () => {
+    vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.999999999);
+    expect(newSeed()).toBe(0);
+    const last = newSeed();
+    expect(Number.isInteger(last)).toBe(true);
+    expect(last).toBeLessThan(2 ** 32);
+    expect(last).toBeGreaterThan(2 ** 32 - 10);
+  });
+});
 
 describe('random', () => {
   it('gives the same numbers for the same seed, in [0, 1), and others for another seed', () => {

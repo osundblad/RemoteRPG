@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardGrowth, MapInfo } from '../../core/models';
 import { DEFAULT_GRID_PALETTE, SettingsService } from '../../core/settings.service';
-import { Bounds } from '../board-growth';
+import type { BoardBox } from '../rect';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 import { pickColor } from '../../../testing/dom-helpers';
 import { BackgroundDesigns } from '../../core/background-designs.service';
@@ -65,7 +65,7 @@ describe('MapPanel', () => {
     revealed: true,
   });
 
-  function setup(info: MapInfo, content: Bounds | null = null) {
+  function setup(info: MapInfo, content: BoardBox | null = null) {
     const fixture = TestBed.createComponent(MapPanel);
     const actions = providedBoardActions();
     fixture.componentRef.setInput('map', info);
@@ -413,10 +413,10 @@ describe('MapPanel', () => {
   describe('fit to content', () => {
     it('grows on every side where something sticks out, by whole squares', () => {
       const { emitted, fitAndConfirm } = setup(map(), {
-        minX: -100,
-        minY: 10,
-        maxX: 2101,
-        maxY: 1540,
+        left: -100,
+        top: 10,
+        right: 2101,
+        bottom: 1540,
       });
       fitAndConfirm();
       expect(emitted).toEqual([{ left: 2, top: 0, right: 1, bottom: 2 }]);
@@ -425,10 +425,10 @@ describe('MapPanel', () => {
     it('measures from the corner of a board that has already grown', () => {
       const grown = { ...map(), originX: -140, originY: -70 };
       const { emitted, fitAndConfirm } = setup(grown, {
-        minX: -150,
-        minY: -70,
-        maxX: 1900,
-        maxY: 1330,
+        left: -150,
+        top: -70,
+        right: 1900,
+        bottom: 1330,
       });
       fitAndConfirm();
       expect(emitted).toEqual([{ left: 1, top: 0, right: 0, bottom: 0 }]);
@@ -437,10 +437,10 @@ describe('MapPanel', () => {
     it('removes whole empty rows and columns at the edges', () => {
       // 150 px empty on the left is two whole squares; 69 px on the right is less than one, so it stays.
       const { emitted, fitAndConfirm } = setup(map(), {
-        minX: 150,
-        minY: 700,
-        maxX: 2031,
-        maxY: 1050,
+        left: 150,
+        top: 700,
+        right: 2031,
+        bottom: 1050,
       });
       fitAndConfirm();
       expect(emitted).toEqual([{ left: -2, top: -10, right: 0, bottom: -5 }]);
@@ -449,10 +449,10 @@ describe('MapPanel', () => {
     it('grows on one side while shrinking on another', () => {
       const grown = { ...map(), originX: -140, originY: -70 };
       const { emitted, fitAndConfirm } = setup(grown, {
-        minX: -280,
-        minY: 0,
-        maxX: 1500,
-        maxY: 1330,
+        left: -280,
+        top: 0,
+        right: 1500,
+        bottom: 1330,
       });
       fitAndConfirm();
       expect(emitted).toEqual([{ left: 2, top: -1, right: -6, bottom: 0 }]);
@@ -461,17 +461,17 @@ describe('MapPanel', () => {
     it('always keeps at least one square', () => {
       // A dot right on a square corner would otherwise leave nothing on either side of it.
       const small = { ...map(140, 140) };
-      const { emitted, fitAndConfirm } = setup(small, { minX: 70, minY: 70, maxX: 70, maxY: 70 });
+      const { emitted, fitAndConfirm } = setup(small, { left: 70, top: 70, right: 70, bottom: 70 });
       fitAndConfirm();
       expect(emitted).toEqual([{ left: -1, top: -1, right: 0, bottom: 0 }]);
     });
 
     it('says so when the board already fits the content', () => {
       const { fixture, emitted, fit, hint } = setup(map(), {
-        minX: 0,
-        minY: 0,
-        maxX: 2100,
-        maxY: 1400,
+        left: 0,
+        top: 0,
+        right: 2100,
+        bottom: 1400,
       });
       fit.click();
       fixture.detectChanges();
@@ -493,10 +493,10 @@ describe('MapPanel', () => {
     it('asks first, saying the size it gives, that the picture is cut off and what is forgotten', () => {
       const pictured = { ...map(), mapImageId: 'picture', fogEnabled: true };
       const { fixture, emitted, fit, dialog } = setup(pictured, {
-        minX: 150,
-        minY: 700,
-        maxX: 2031,
-        maxY: 1050,
+        left: 150,
+        top: 700,
+        right: 2031,
+        bottom: 1050,
       });
       expect(fit.textContent?.trim()).toBe('Fit to content...');
       fit.click();
@@ -514,10 +514,10 @@ describe('MapPanel', () => {
     it('says nothing of a picture or of forgetting when there is none and the board only grows', () => {
       // Without fog of war there is nothing explored to forget either; with it, growing forgets nothing.
       const { fixture, fit, dialog } = setup(map(), {
-        minX: -100,
-        minY: 10,
-        maxX: 2101,
-        maxY: 1540,
+        left: -100,
+        top: 10,
+        right: 2101,
+        bottom: 1540,
       });
       fit.click();
       fixture.detectChanges();
@@ -529,10 +529,10 @@ describe('MapPanel', () => {
 
     it('says nothing of forgetting without fog of war, as nothing was explored', () => {
       const { fixture, fit, dialog } = setup(map(), {
-        minX: 150,
-        minY: 700,
-        maxX: 2031,
-        maxY: 1050,
+        left: 150,
+        top: 700,
+        right: 2031,
+        bottom: 1050,
       });
       fit.click();
       fixture.detectChanges();
@@ -542,10 +542,10 @@ describe('MapPanel', () => {
 
     it('leaves the board as it is when the GM cancels', () => {
       const { fixture, emitted, fit, dialog, dialogButton } = setup(map(), {
-        minX: 150,
-        minY: 700,
-        maxX: 2031,
-        maxY: 1050,
+        left: 150,
+        top: 700,
+        right: 2031,
+        bottom: 1050,
       });
       fit.click();
       fixture.detectChanges();

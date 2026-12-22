@@ -1,11 +1,9 @@
+import type { Point } from '../core/point';
 import { smoothstep } from '../objects/math';
 import { Curve, CurvePoint, Handle } from './design';
 
 /** A point, in whatever unit the curve is in. */
-export interface Point {
-  x: number;
-  y: number;
-}
+export type { Point };
 
 /**
  * A span of a curve as a cubic Bézier curve: from {@code p0} to {@code p3}, pulled by {@code p1} and {@code p2}; with

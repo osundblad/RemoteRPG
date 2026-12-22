@@ -100,7 +100,7 @@ class FogGridTouchesTests {
             FogGrid grid = FogGrid.empty(0, 0, 1400, 1400);
             grid.addPolygon(new double[]{x - 1, y - 1, x + 1, y - 1, x + 1, y + 1, x - 1, y + 1}, x, y, 2);
             double edge = offEdge(polygon, x, y);
-            if (!Visibility.contains(polygon, x, y) || edge < 10) {
+            if (!Polygon.contains(polygon, x, y) || edge < 10) {
                 assertThat(grid.touches(polygon)).isFalse();
             } else if (edge > 11) {
                 assertThat(grid.touches(polygon)).isTrue();

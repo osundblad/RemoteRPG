@@ -1,4 +1,5 @@
 import { GameTime, Light } from './models';
+import { twoDigits } from './words';
 
 /** Seconds in a day, an hour and a minute. */
 export const DAY = 86_400;
@@ -32,7 +33,7 @@ export function dayTimeText(seconds: number): string {
   const ofDay = seconds - (day - 1) * DAY;
   const hours = Math.floor(ofDay / HOUR);
   const minutes = Math.floor((ofDay % HOUR) / MINUTE);
-  return `Day ${day} · ${pad(hours)}:${pad(minutes)}`;
+  return `Day ${day} · ${twoDigits(hours)}:${twoDigits(minutes)}`;
 }
 
 /** The day a time is on (1 for Day 1) and its time of day in minutes. */
@@ -224,8 +225,4 @@ export function lightLeftText(seconds: number): string {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   return rest === 0 ? `${hours} h left` : `${hours} h ${rest} min left`;
-}
-
-function pad(n: number): string {
-  return String(n).padStart(2, '0');
 }

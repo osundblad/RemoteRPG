@@ -13,13 +13,15 @@ import { OthersDrag, Token, Wall } from '../../core/models';
 import type { MoveDistances } from '../../core/settings.service';
 import { hexCorners, hexFootprint, isHexes } from '../../core/hexes';
 import { footprintCenters, footprintSquares, sizeOf } from '../../core/token-size';
+import { isClosedDoor, stopsTokens } from '../../core/walls';
 import { IconName, iconSvg } from '../../ui/icons';
 import type { SquareScale } from '../../core/models/distances';
 import { elevationMark, elevationOf } from '../elevation';
 import { FogMask } from '../fog-mask';
-import { initials, parseColor, tokenDrop } from '../geometry';
-import { firstWallHit, stopsTokens, wallStop, WallStopped } from '../wall-stop';
-import { findWay, firstWallOnWay, isClosedDoor } from '../path-finder';
+import { parseColor } from '../color';
+import { initials, tokenDrop } from '../geometry';
+import { firstWallHit, wallStop, WallStopped } from '../wall-stop';
+import { findWay, firstWallOnWay } from '../path-finder';
 import type { BoardPoint } from '../distances';
 import { badgeIcon, badgesSignature, TokenBadge, tokenBadges } from '../state-badges';
 import {

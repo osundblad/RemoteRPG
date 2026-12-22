@@ -2,7 +2,7 @@ import { GRID_SIZE } from './pixi/board-context';
 import { Floor, MapExportOptions, MapObject, MapState, Stroke, VttDocument } from '../core/models';
 import { fetchPicture } from '../core/picture-fetch';
 import { boundsOf, pointsOf, textureMatrix } from './floor-geometry';
-import { parseColor } from './geometry';
+import { parseColor } from './color';
 import { seeThrough } from './object-alpha';
 import { softMask, tracePoints } from './soft-edge';
 

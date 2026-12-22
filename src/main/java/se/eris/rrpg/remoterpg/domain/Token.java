@@ -8,6 +8,7 @@ import org.jspecify.annotations.Nullable;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Getter
@@ -103,5 +104,10 @@ public class Token {
     /** Whether moving or removing the token can change what the PCs see. */
     public boolean affectsVision() {
         return type == TokenType.PC || light != null;
+    }
+
+    /** Whether it is in any of the campaign states with these ids. */
+    public boolean inAnyState(Set<UUID> stateIds) {
+        return states.stream().anyMatch(s -> stateIds.contains(s.getStateId()));
     }
 }

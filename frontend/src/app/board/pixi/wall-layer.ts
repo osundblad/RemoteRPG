@@ -15,6 +15,7 @@ import {
   strokeWallRun,
   wallChains,
   wallColor,
+  wallDrawnWidth,
   wallWidth,
   windowColor,
   windowMark,
@@ -66,11 +67,7 @@ export class WallLayer {
       return 0;
     }
     const widths = { medium: drawn.mediumWallThickness, thick: drawn.thickWallThickness };
-    return wall.kind === 'WALL' || (wall.kind === 'SECRET_DOOR' && !wall.revealed)
-      ? wallWidth(wall.thickness, widths)
-      : wall.kind === 'WINDOW'
-        ? windowThickness(drawn.doorThickness)
-        : drawn.doorThickness;
+    return wallDrawnWidth(wall, widths, drawn.doorThickness);
   }
 
   /** A glow along each selected wall, door or window, a little wider than it is drawn. */

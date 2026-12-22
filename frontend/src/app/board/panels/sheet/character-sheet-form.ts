@@ -2,7 +2,7 @@ import { FileButton } from '../../../ui/file-button';
 import { Component, computed, DestroyRef, inject, input, model, output } from '@angular/core';
 import { holdsNumbers, isAttributeNumber } from '../../../core/attributes';
 import { fillDerived } from '../../../core/derived-references';
-import { describeGear, gearOfKind, MAX_GEAR_NAME } from '../../../core/gear';
+import { copyGear, describeGear, gearOfKind, MAX_GEAR_NAME } from '../../../core/gear';
 import { fileData, readGearFiles } from '../../../core/gear-files';
 import { tableOf } from '../../../core/hit-tables';
 import { NgTemplateOutlet } from '@angular/common';
@@ -1022,14 +1022,7 @@ export class CharacterSheetForm {
         name = template.name.slice(0, MAX_GEAR_NAME - suffix.length) + suffix;
       }
       taken.add(name.toLowerCase());
-      return {
-        ...template,
-        id: null,
-        name,
-        armor: template.armor.map((a) => ({ ...a })),
-        stats: template.stats.map((s) => ({ ...s })),
-        skills: template.skills.map((s) => ({ ...s })),
-      };
+      return { ...copyGear(template), id: null, name };
     });
     this.editDraft({
       gear: [...d.gear, ...gearOfKind(added, false)],

@@ -21,6 +21,7 @@ import {
 } from '../core/session-times';
 import { Modal, ModalActions } from '../ui/modal';
 import { NoticeService } from '../ui/notices';
+import { checkedOf, valueOf } from '../ui/dom-events';
 
 /** The lengths a session may be given, in minutes. */
 export const SESSION_LENGTHS = [60, 90, 120, 150, 180, 210, 240, 300, 360, 480, 600, 720];
@@ -329,13 +330,8 @@ export class PlanSessionDialog {
       : `${dayWord(start, this.viewerZone, new Date())}, ${clockTime(start, this.viewerZone)}`;
   });
 
-  protected valueOf(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
-
-  protected checkedOf(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
-  }
+  protected readonly valueOf = valueOf;
+  protected readonly checkedOf = checkedOf;
 
   protected zoneLabel(zone: string): string {
     return zone.replace(/_/g, ' ');

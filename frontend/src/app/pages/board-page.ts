@@ -21,7 +21,6 @@ import { Router, RouterLink } from '@angular/router';
 import { BoardCanvas, NoteHover } from '../board/board-canvas';
 import { Icon } from '../ui/icon';
 import { keepCardBelowTopRow, placeNoticesOverBoard } from './board/board-notice-area';
-import { Bounds } from '../board/board-growth';
 import { BoardHeader } from '../board/board-header';
 import { BoardToolbar } from '../board/board-toolbar';
 import { canSeeSheet } from '../board/panels/character-sheet-panel';
@@ -43,10 +42,10 @@ import {
   dismissGettingStarted,
   GettingStarted,
   gettingStartedDismissed,
-  mapIsEmpty,
   WaitingPlayer,
 } from '../board/getting-started';
 import { GettingStartedMemory } from '../board/getting-started-memory';
+import { mapIsEmpty } from '../core/board-state';
 import { BoardTool, TOOL_INFO } from '../core/board-tools';
 import { ToolSwitch } from '../core/tool-switch';
 import type { ToolSection } from '../board/board-toolbar';
@@ -90,7 +89,7 @@ import { BoardTools } from './board/board-tools';
 import { BoardUndo } from './board/board-undo';
 import { ClockStrip } from '../board/clock-strip';
 import { BoardView } from './board/board-view';
-import type { Rect } from '../board/rect';
+import type { BoardBox, Rect } from '../board/rect';
 import { PanelLayout } from './board/panel-layout';
 
 /**
@@ -1012,7 +1011,7 @@ export class BoardPage implements BoardView {
     this.canvas().centerOn(x, y);
   }
 
-  contentBounds(): Bounds | null {
+  contentBounds(): BoardBox | null {
     return this.canvas().contentBounds();
   }
 

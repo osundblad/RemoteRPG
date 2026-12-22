@@ -2,6 +2,7 @@ import { formTableName } from './creature-form';
 import { freeSpot } from './hit-figure';
 import { CharacterSheet, Creature, HitLocationTable, HitPoints } from './models';
 import { MAX_TABLES } from './rules-limits';
+import { listed } from './words';
 
 /**
  * The campaign's hit location tables a campaign settings file leaves out that are in use, which Upload System keeps:
@@ -91,11 +92,4 @@ export function keptText(kept: KeptTable): string {
       : []),
   ];
   return `${kept.table.name.trim()} (${uses.join(', ')})`;
-}
-
-/** "a", "a and b", "a, b and c". */
-function listed(items: readonly string[]): string {
-  return items.length <= 1
-    ? (items[0] ?? '')
-    : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 }

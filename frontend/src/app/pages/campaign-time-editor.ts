@@ -13,6 +13,7 @@ import { GameTime } from '../core/models';
 import { SaveBar } from '../ui/save-bar';
 import { SaveRun } from '../ui/save-run';
 import { CampaignDraft } from './campaign-draft';
+import { checkedOf, valueOf } from '../ui/dom-events';
 
 /** The longest a round, a turn and a rest may take, as the server takes them. */
 export const MAX_ROUND_SECONDS = 600;
@@ -305,13 +306,8 @@ export class CampaignTimeEditor {
     );
   }
 
-  protected checked(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
-  }
-
-  protected textOf(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
+  protected readonly checked = checkedOf;
+  protected readonly textOf = valueOf;
 
   /** A number field's value; null when it is empty. */
   protected numberOf(event: Event): number | null {

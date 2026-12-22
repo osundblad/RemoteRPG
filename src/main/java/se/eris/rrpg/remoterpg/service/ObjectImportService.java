@@ -251,7 +251,7 @@ public class ObjectImportService {
                     BoardValidation.round(start[1]), BoardValidation.round(end[0]), BoardValidation.round(end[1]),
                     entryWall.kind());
             wall.setDoorOpen(Boolean.TRUE.equals(entryWall.open())
-                    && (entryWall.kind() == WallKind.DOOR || entryWall.kind() == WallKind.WINDOW));
+                    && entryWall.kind().isDoorOrWindow());
             wall.setColor(entryWall.color() == null ? null
                     : BoardValidation.wallColor(entryWall.color(), "Wall color of object \"" + object.getName() + "\""));
             wall.setThickness(entryWall.thickness() == null ? WallThickness.THIN : entryWall.thickness());
@@ -313,17 +313,12 @@ public class ObjectImportService {
             double height = rowHeight(r);
             for (MapObject object : r) {
                 // Kept on the board: objects laid out round a spot near its edge may otherwise reach past it.
-                object.setX(onBoard(Math.round((left + object.getWidth() / 2) * SQUARE * 100) / 100.0));
-                object.setY(onBoard(Math.round((top + height / 2) * SQUARE * 100) / 100.0));
+                object.setX(BoardValidation.onBoard(Math.round((left + object.getWidth() / 2) * SQUARE * 100) / 100.0));
+                object.setY(BoardValidation.onBoard(Math.round((top + height / 2) * SQUARE * 100) / 100.0));
                 left += object.getWidth() + GAP_SQUARES;
             }
             top += height + GAP_SQUARES;
         }
-    }
-
-    /** The coordinate, moved within the range every board position must be in. */
-    private static double onBoard(double coordinate) {
-        return Math.clamp(coordinate, -BoardValidation.MAX_COORDINATE, BoardValidation.MAX_COORDINATE);
     }
 
     /** The height of a row of {@link #layOut}: that of its tallest object. */

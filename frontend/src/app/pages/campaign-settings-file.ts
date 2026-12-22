@@ -24,11 +24,7 @@ import { UnsavedDrafts } from '../ui/unsaved-drafts';
 import { NoticeService } from '../ui/notices';
 import { CreatureLibrary } from '../core/creature-library';
 import { keptAs, keptText, tablesInUse, TablesInUse } from '../core/kept-hit-tables';
-
-/** "a", "a and b", "a, b and c". */
-function listed(items: readonly string[]): string {
-  return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
-}
+import { listed } from '../core/words';
 
 /**
  * GM: downloads the campaign's stats, skills, PC/NPC states, hit point settings, initiative, tests and gear as a file (YAML), and replaces

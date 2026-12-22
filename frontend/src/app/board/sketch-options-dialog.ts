@@ -104,9 +104,7 @@ export class SketchOptionsDialog {
   protected readonly hatching = signal(this.start.hatching);
   protected readonly drawnWith = signal(this.start.drawnWith);
 
-  protected on(event: Event): boolean {
-    return checkedOf(event);
-  }
+  protected readonly on = checkedOf;
 
   protected draw(): void {
     const options: SketchOptions = {

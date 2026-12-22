@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inside } from '../objects/shapes';
+import { inPolygon } from '../board/floor-geometry';
 import { BackgroundDesign, designOf, Feature, newFeature } from './design';
 import {
   areaEdge,
@@ -102,7 +102,7 @@ describe('the feature field', () => {
     expect(checked).toBeGreaterThan(3000);
   });
 
-  it('knows which points are inside a closed outline, as shapes.inside does', () => {
+  it('knows which points are inside a closed outline, as inPolygon does', () => {
     const compiled = compileDesign(design);
     const crossings: number[][] = compiled.features.map(() => []);
     let insides = 0;
@@ -115,7 +115,7 @@ describe('the feature field', () => {
         }
         const outline = Array.from(f.flat.xs, (px, k) => ({ x: px, y: f.flat.ys[k] }));
         const odd = crossings[i].filter((c) => c <= x).length % 2 === 1;
-        expect(odd).toBe(inside(outline, x, y));
+        expect(odd).toBe(inPolygon(outline, { x, y }));
         insides += odd ? 1 : 0;
       });
     }

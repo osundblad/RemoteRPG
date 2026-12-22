@@ -11,15 +11,44 @@ public record Segment(double x1, double y1, double x2, double y2) {
         return new double[]{x1 + (x2 - x1) * t, y1 + (y2 - y1) * t};
     }
 
+    /** The piece of it from {@code from} to {@code to} of the way along it (0 at its first end, 1 at its second). */
+    public @NonNull Segment between(double from, double to) {
+        double dx = x2 - x1;
+        double dy = y2 - y1;
+        return new Segment(x1 + dx * from, y1 + dy * from, x1 + dx * to, y1 + dy * to);
+    }
+
+    /** How long it is. */
+    public double length() {
+        return Math.hypot(x2 - x1, y2 - y1);
+    }
+
+    /**
+     * Where the nearest point of its line to the given point lies along it: 0 at its first end, 1 at its second, and
+     * beyond them past its ends; 0 for a segment of no length.
+     */
+    public double projection(double x, double y) {
+        double dx = x2 - x1;
+        double dy = y2 - y1;
+        double lengthSquared = dx * dx + dy * dy;
+        return lengthSquared == 0 ? 0 : ((x - x1) * dx + (y - y1) * dy) / lengthSquared;
+    }
+
     /**
      * Where the nearest point of it to the given point lies along it: 0 at its first end, 1 at its second; 0 for a
      * segment of no length.
      */
     public double along(double x, double y) {
-        double dx = x2 - x1;
-        double dy = y2 - y1;
-        double lengthSquared = dx * dx + dy * dy;
-        return lengthSquared == 0 ? 0 : Math.clamp(((x - x1) * dx + (y - y1) * dy) / lengthSquared, 0.0, 1.0);
+        return Math.clamp(projection(x, y), 0.0, 1.0);
+    }
+
+    /**
+     * Which side of its line the point is on, by the sign: positive to its right as it runs from its first end to its
+     * second on a board whose y runs down (where {@link #normal} points for a positive scale), negative to its left, 0
+     * on the line. Its size is its length times the point's distance from the line.
+     */
+    public double side(double x, double y) {
+        return (x2 - x1) * (y - y1) - (y2 - y1) * (x - x1);
     }
 
     /** How far the point is from the nearest point of it. */

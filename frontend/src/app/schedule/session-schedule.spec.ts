@@ -6,7 +6,7 @@ import { Schedule } from '../core/models';
 import { ScheduleApiService } from '../core/schedule-api.service';
 import { VIEWER_CLOCK, ViewerClock } from '../core/session-times';
 import { NoticeService } from '../ui/notices';
-import { namesSentence, SessionSchedule } from './session-schedule';
+import { SessionSchedule } from './session-schedule';
 
 describe('SessionSchedule', () => {
   beforeEach(() => {
@@ -68,13 +68,6 @@ describe('SessionSchedule', () => {
     const when = root.querySelector('.when')?.textContent?.trim() ?? '';
     expect(when).toMatch(/^Fri 18 Dec, \d{2}:00\b/);
     expect(when).not.toMatch(/\b(am|pm)\b/i);
-  });
-
-  it('writes names as a sentence', () => {
-    expect(namesSentence([])).toBe('');
-    expect(namesSentence(['Bo'])).toBe('Bo');
-    expect(namesSentence(['Bo', 'Cy'])).toBe('Bo and Cy');
-    expect(namesSentence(['Bo', 'Cy', 'Di'])).toBe('Bo, Cy and Di');
   });
 
   describe('the sessions', () => {

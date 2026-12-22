@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Roll, RollResult } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
-import { cardDrawn, describeParts, DicePanel, outcomeOf, rollTime } from './dice-panel';
+import { describeParts, DicePanel, rollTime } from './dice-panel';
 
 const alice = 'p-alice';
 
@@ -636,43 +636,6 @@ describe('rollTime', () => {
     expect(rollTime('2026-01-01T20:07:59Z', 'Europe/Stockholm')).toBe('21:07');
     expect(rollTime('2026-01-01T23:00:00Z', 'Europe/Stockholm')).toBe('00:00');
     expect(rollTime('2026-01-01T23:00:00Z', 'America/New_York')).toBe('18:00');
-  });
-});
-
-describe('cardDrawn', () => {
-  it('is the name of a part without terms, alone in its result', () => {
-    expect(cardDrawn({ parts: [{ label: '10♥', terms: [], total: 36 }], total: 36 })).toBe('10♥');
-    expect(
-      cardDrawn({
-        parts: [
-          { label: 'sb', terms: [{ sign: 1, count: 1, sides: 4, dice: [3], value: 3 }], total: 3 },
-        ],
-        total: 3,
-      }),
-    ).toBeNull();
-    expect(cardDrawn({ parts: [{ label: null, terms: [], total: 0 }], total: 0 })).toBeNull();
-  });
-
-  it('is not a formula that rolled no dice', () => {
-    expect(
-      cardDrawn({ parts: [{ label: 'Bonus', terms: [], total: 3, formula: true }], total: 3 }),
-    ).toBeNull();
-  });
-});
-
-describe('outcomeOf', () => {
-  it('is the total, Success or Failure for a test, or the text of a formula', () => {
-    expect(outcomeOf(die(20, 12))).toBe('12');
-    expect(outcomeOf({ ...die(100, 30), total: 1, success: true })).toBe('Success');
-    expect(outcomeOf({ ...die(100, 60), total: 0, success: false })).toBe('Failure');
-    expect(outcomeOf({ ...die(20, 15), text: 'hit' })).toBe('hit');
-    expect(outcomeOf({ parts: [{ label: 'K♠', terms: [], total: 52 }], total: 52 })).toBe('K♠');
-  });
-
-  it('names the level a test from a sheet reached, with its success or its total', () => {
-    expect(outcomeOf({ ...die(100, 9), success: true, level: 'Special' })).toBe('Special, Success');
-    expect(outcomeOf({ ...die(100, 99), success: false, level: 'Fumble' })).toBe('Fumble, Failure');
-    expect(outcomeOf({ ...die(20, 20), total: 23, level: 'Natural 20' })).toBe('Natural 20 (23)');
   });
 });
 

@@ -3,6 +3,7 @@ import { firstValueFrom } from 'rxjs';
 import { AdminApiService } from '../core/admin-api.service';
 import { errorText } from '../core/api-error';
 import { AuthService } from '../core/auth.service';
+import { valueOf } from '../ui/dom-events';
 
 /** The longest notice the server takes. */
 export const NOTICE_MAX_LENGTH = 500;
@@ -90,7 +91,5 @@ export class AdminNotice {
     }
   }
 
-  protected valueOf(event: Event): string {
-    return (event.target as HTMLTextAreaElement).value;
-  }
+  protected readonly valueOf = valueOf;
 }

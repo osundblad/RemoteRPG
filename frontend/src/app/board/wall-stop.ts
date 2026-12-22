@@ -1,24 +1,8 @@
-import type { Wall } from '../core/models';
 import type { BoardPoint } from './distances';
 import type { Segment } from './geometry';
 
 /** How many spots back from the wall are tried for the stop before the token stays where it was, as on the server. */
 export const MAX_TRIES = 60;
-
-/**
- * Whether a wall stops a dragged token, as the server has it: walls, closed doors, secret doors not found or closed,
- * and windows, open or not.
- */
-export function stopsTokens(wall: Wall): boolean {
-  switch (wall.kind) {
-    case 'DOOR':
-      return !wall.doorOpen;
-    case 'SECRET_DOOR':
-      return !(wall.revealed && wall.doorOpen);
-    default:
-      return true;
-  }
-}
 
 /**
  * How near a wall, in board pixels, counts as on it: a way that comes this near meets the wall, and a token whose center

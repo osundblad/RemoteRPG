@@ -50,7 +50,7 @@ describe('BoardActions', () => {
     const lineUp = { state: signal(null), start: vi.fn(), cancel: vi.fn(), finish: vi.fn() };
     const view = {
       centerOn: vi.fn(),
-      contentBounds: vi.fn(() => ({ minX: 1, minY: 2, maxX: 3, maxY: 4 })),
+      contentBounds: vi.fn(() => ({ left: 1, top: 2, right: 3, bottom: 4 })),
       pictureSize: vi.fn(() => null),
       showSheet: vi.fn(),
       confirmRemoval: vi.fn(),
@@ -171,12 +171,12 @@ describe('BoardActions', () => {
     ]);
     expect(view.showSheet).toHaveBeenCalled();
     expect(view.confirmRemoval).toHaveBeenCalledWith(gus);
-    expect(actions.contentBounds()).toEqual({ minX: 1, minY: 2, maxX: 3, maxY: 4 });
+    expect(actions.contentBounds()).toEqual({ left: 1, top: 2, right: 3, bottom: 4 });
   });
 
   it('counts what a smaller board would leave off the shown map, from where its board is now', () => {
     const { actions, store } = setup();
-    expect(actions.leftOffBoard({ minX: 0, minY: 0, maxX: 70, maxY: 70 })).toBeNull();
+    expect(actions.leftOffBoard({ left: 0, top: 0, right: 70, bottom: 70 })).toBeNull();
 
     store.activeMap.set({
       originX: -140,
@@ -194,7 +194,7 @@ describe('BoardActions', () => {
       fog: null,
     } as never);
 
-    expect(actions.leftOffBoard({ minX: 0, minY: 0, maxX: 700, maxY: 700 })).toEqual({
+    expect(actions.leftOffBoard({ left: 0, top: 0, right: 700, bottom: 700 })).toEqual({
       pcs: 1,
       npcs: 0,
       objects: 0,

@@ -7,7 +7,6 @@ import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.dice.DiceNotation;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
-import se.eris.rrpg.remoterpg.domain.GearEffects;
 import se.eris.rrpg.remoterpg.domain.SheetGear;
 import se.eris.rrpg.remoterpg.domain.SkillValue;
 import se.eris.rrpg.remoterpg.domain.TestRules;
@@ -127,7 +126,7 @@ public class SheetRolls {
         SkillValue skill = sheet.getSkills().stream().filter(s -> s.name().equalsIgnoreCase(name.strip()))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("The sheet has no skill " + name.strip()));
-        int value = Math.max(0, skill.value() + skillChange(sheet, skill.name()));
+        int value = Math.max(0, skill.value() + sheet.gearSkillChange(skill.name()));
         return test(campaign, sheet, false, skill.name(), value, difficulty, mod);
     }
 
@@ -143,7 +142,7 @@ public class SheetRolls {
         CharacterSheet.StatValue held = sheet.getStats().stream().filter(v -> v.getStatId().equals(statId))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("The sheet has no value for " + stat.getName()));
-        int value = Math.max(0, held.getValue() + held.getModifier() + statChange(sheet, statId));
+        int value = Math.max(0, held.getValue() + held.getModifier() + sheet.gearStatChange(statId));
         return test(campaign, sheet, true, stat.getName(), value, difficulty, mod);
     }
 
@@ -184,35 +183,5 @@ public class SheetRolls {
         String name = DerivedValues.hasReference(weapon.name())
                 ? DerivedValues.fillIn(weapon.name(), projection.derivedValues(campaign, sheet)) : weapon.name();
         return new Rolled(damage.strip(), rolled.rolls(), name + " damage");
-    }
-
-    /** What the gear that is on adds to a skill (by name, ignoring case). */
-    private static int skillChange(CharacterSheet sheet, String skill) {
-        int change = 0;
-        for (SheetGear g : sheet.getGear()) {
-            if (g.active()) {
-                for (GearEffects.SkillChange c : g.effects().skills()) {
-                    if (c.name() != null && c.change() != null && c.name().equalsIgnoreCase(skill)) {
-                        change += c.change();
-                    }
-                }
-            }
-        }
-        return change;
-    }
-
-    /** What the gear that is on adds to a stat. */
-    private static int statChange(CharacterSheet sheet, UUID statId) {
-        int change = 0;
-        for (SheetGear g : sheet.getGear()) {
-            if (g.active()) {
-                for (GearEffects.StatChange c : g.effects().stats()) {
-                    if (statId.equals(c.statId()) && c.change() != null) {
-                        change += c.change();
-                    }
-                }
-            }
-        }
-        return change;
     }
 }

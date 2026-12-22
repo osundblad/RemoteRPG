@@ -1,7 +1,7 @@
 import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
 import { isHexes } from '../core/hexes';
 import { GridShape, MapExportOptions, MapFileFormat } from '../core/models';
-import { checkedOf } from '../ui/dom-events';
+import { checkedOf, valueOf } from '../ui/dom-events';
 import { Modal, ModalActions } from '../ui/modal';
 import { boardSquares, pictureResolutions } from './map-picture';
 
@@ -131,9 +131,7 @@ export class MapExportDialog {
   });
   protected readonly on = checkedOf;
 
-  protected value(event: Event): string {
-    return (event.target as HTMLSelectElement).value;
-  }
+  protected readonly value = valueOf;
 
   protected onFormat(event: Event): void {
     this.format.set(this.value(event) as MapFileFormat);

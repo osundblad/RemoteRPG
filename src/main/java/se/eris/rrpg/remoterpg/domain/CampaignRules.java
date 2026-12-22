@@ -5,6 +5,7 @@ import lombok.With;
 
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -111,6 +112,21 @@ public record CampaignRules(Boolean playersMoveAnyPc, Boolean playersAddTokens, 
         safetyCard = safetyCard == null || safetyCard;
         playersFrozen = Boolean.TRUE.equals(playersFrozen);
         tools = BoardTool.setOf(tools, BoardTool.ALL);
+    }
+
+    /** How the campaign's fights go on: its initiative rules, or the defaults while it does not use initiative. */
+    public InitiativeRules initiativeOrDefault() {
+        return initiative == null ? InitiativeRules.DEFAULT : initiative;
+    }
+
+    /** The campaign's resource with this id. */
+    public Optional<Resource> resource(UUID id) {
+        return resources.stream().filter(r -> r.id().equals(id)).findFirst();
+    }
+
+    /** The campaign's resource with this name, ignoring case and the spaces round it. */
+    public Optional<Resource> resourceNamed(String name) {
+        return resources.stream().filter(r -> r.name().equalsIgnoreCase(name.strip())).findFirst();
     }
 
     /** Whether the campaign has the tool. */

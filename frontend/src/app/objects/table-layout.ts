@@ -1,6 +1,7 @@
 import { between, pickOne, random, Random, wholeBetween } from './noise';
 import { PX_PER_SQUARE, shade } from './object-generator';
 import { Carpet, CarpetPattern, CLOTH } from './carpets';
+import type { Box } from './parts';
 
 /**
  * Where everything of a table goes, worked out before any of it is drawn (tables.ts reads the settings and puts it
@@ -187,7 +188,7 @@ export interface TableLayout {
   h: number;
   round: boolean;
   /** The square the top is drawn in: the width and depth set, within the chairs' band. */
-  top: { x: number; y: number; w: number; h: number };
+  top: Box;
   /** The top's shorter side. */
   size: number;
   /** From the picture's edge to the top's edge. */
@@ -242,12 +243,7 @@ export function stainChance(mess: number): number {
  * shape and spill. Every table draws the same numbers whatever the messiness (from a stream of its own, so the rest of
  * the design is as the seed makes it), so the slider adds stains where they would be, rather than moving them.
  */
-export function tableStains(
-  mess: number,
-  round: boolean,
-  top: { x: number; y: number; w: number; h: number },
-  seed: number,
-): Stain[] {
+export function tableStains(mess: number, round: boolean, top: Box, seed: number): Stain[] {
   const rand = random(seed ^ STAIN_STREAM);
   const stained = rand() < stainChance(mess);
   const count = 1 + Math.floor(rand() * (1 + (MOST_STAINS - 1) * Math.max(0, (mess - 0.4) / 0.6)));

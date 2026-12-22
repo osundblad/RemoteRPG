@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Floor, MapObject, Note, Stroke, Token, Wall } from '../../core/models';
-import { contentBoundsOf, rotatedHalfExtents } from './content-bounds';
+import { contentBoundsOf } from './content-bounds';
 
 const empty = {
   tokens: [] as Token[],
@@ -27,12 +27,12 @@ describe('content bounds', () => {
       tokens: [{ x: 100, y: 100 } as Token],
       notes: [{ x: 300, y: 200 } as Note],
     });
-    expect(bounds).toEqual({ minX: 72, minY: 72, maxX: 315, maxY: 219 });
+    expect(bounds).toEqual({ left: 72, top: 72, right: 315, bottom: 219 });
     expect(contentBoundsOf({ ...empty, tokens: [{ x: 100, y: 100, size: 3 } as Token] })).toEqual({
-      minX: 16,
-      minY: 16,
-      maxX: 184,
-      maxY: 184,
+      left: 16,
+      top: 16,
+      right: 184,
+      bottom: 184,
     });
   });
 
@@ -42,7 +42,7 @@ describe('content bounds', () => {
       walls: [{ x1: 50, y1: 400, x2: -20, y2: 300 } as Wall],
       strokes: [{ points: [10, 10, 500, -40, 30, 30] } as Stroke],
     });
-    expect(bounds).toEqual({ minX: -20, minY: -40, maxX: 500, maxY: 400 });
+    expect(bounds).toEqual({ left: -20, top: -40, right: 500, bottom: 400 });
   });
 
   it("leaves out the map's picture, the background that the board's edge cuts off", () => {
@@ -59,18 +59,14 @@ describe('content bounds', () => {
   });
 
   it('covers an object as it is turned', () => {
-    expect(rotatedHalfExtents(object(0, 0, 2, 1))).toEqual({ halfWidth: 70, halfHeight: 35 });
-    const turned = rotatedHalfExtents(object(0, 0, 2, 1, 90));
-    expect(turned.halfWidth).toBeCloseTo(35);
-    expect(turned.halfHeight).toBeCloseTo(70);
     const bounds = contentBoundsOf({ ...empty, objects: [object(200, 100, 2, 1, 90)] });
-    expect(bounds?.minX).toBeCloseTo(165);
-    expect(bounds?.maxY).toBeCloseTo(170);
+    expect(bounds?.left).toBeCloseTo(165);
+    expect(bounds?.bottom).toBeCloseTo(170);
   });
 
   it('covers the floors', () => {
     expect(
       contentBoundsOf({ ...empty, floors: [{ points: [10, 20, 80, 20, 45, 300] } as Floor] }),
-    ).toEqual({ minX: 10, minY: 20, maxX: 80, maxY: 300 });
+    ).toEqual({ left: 10, top: 20, right: 80, bottom: 300 });
   });
 });

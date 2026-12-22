@@ -28,6 +28,7 @@ import { BoardActions } from '../pages/board/board-actions';
 import { Icon } from '../ui/icon';
 import { NoticeService } from '../ui/notices';
 import { SegmentedControl, SegmentOption } from '../ui/segmented-control';
+import { checkedOf } from '../ui/dom-events';
 
 /** How long the rules must stay as they are before everybody is told what changed, so a few clicks make one notice. */
 export const RULES_NOTICE_DELAY_MS = 1500;
@@ -264,9 +265,7 @@ export class PlayerRules {
     this.actions.updateSettings(change);
   }
 
-  protected checked(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
-  }
+  protected readonly checked = checkedOf;
 
   /** Closes the words; with {@code focus}, the focus goes back to the pill (Escape). */
   close(focus = false): void {

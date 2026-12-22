@@ -3,7 +3,7 @@ import { peltInside } from './carpet-shape';
 import { Fold, foldBack, foldCorner, pastFold } from './carpet-fold';
 import { smoothstep } from './math';
 import { drawParts } from './part-drawing';
-import { boxOf, BROKEN, middleOf, Part, PartLook, Shape, Strand } from './parts';
+import { bar, Box, BROKEN, circle, middleOf, Part, PartLook, rect, Shape, Strand } from './parts';
 import { between, perlin, pickOne, random, Random } from './noise';
 import { mixColors, PX_PER_SQUARE, shade } from './object-generator';
 import { Point } from './shapes';
@@ -172,38 +172,6 @@ export function furPad(
   return Math.ceil(Math.max(0, r + area.w * 0.1 + 0.1 * W - W / 2, r + 0.06 * H + cy - H, r - cy));
 }
 
-const rect = (x: number, y: number, w: number, h: number, r: number): Shape => ({
-  type: 'rect',
-  x,
-  y,
-  w,
-  h,
-  r,
-});
-const circle = (x: number, y: number, r: number): Shape => ({
-  type: 'ellipse',
-  x,
-  y,
-  rx: r,
-  ry: r,
-});
-
-/** A bar from p to q, {@code width} wide. */
-function bar(p: Point, q: Point, width: number): Shape {
-  const len = Math.hypot(q.x - p.x, q.y - p.y) || 1;
-  const nx = (-(q.y - p.y) / len) * (width / 2);
-  const ny = ((q.x - p.x) / len) * (width / 2);
-  return {
-    type: 'poly',
-    points: [
-      { x: p.x + nx, y: p.y + ny },
-      { x: q.x + nx, y: q.y + ny },
-      { x: q.x - nx, y: q.y - ny },
-      { x: p.x - nx, y: p.y - ny },
-    ],
-  };
-}
-
 const wood = (
   shape: Shape,
   role: Part['role'],
@@ -256,7 +224,7 @@ export function bedParts(b: Bed): Part[] {
   const furSwing = swing();
 
   /** The bed's sleeping area: inside its frame, or the whole of a framed-less bed. */
-  let area: { x: number; y: number; w: number; h: number };
+  let area: Box;
   switch (b.kind) {
     case 'cot': {
       // Two poles along its sides, bars across its ends, canvas slung between.
@@ -406,11 +374,7 @@ export function bedParts(b: Bed): Part[] {
     w: area.w + 2 * overhang,
     h: area.y + area.h - top + (b.kind === 'bedroll' ? 0 : 0.01 * H),
   };
-  const moved = (
-    swingOf: { side: number; down: number; turn: number },
-    box: { x: number; y: number; w: number; h: number },
-    reach: number,
-  ) =>
+  const moved = (swingOf: { side: number; down: number; turn: number }, box: Box, reach: number) =>
     m > 0.05
       ? withinPicture(
           {
@@ -628,7 +592,7 @@ export function bedParts(b: Bed): Part[] {
  */
 export function withinPicture(
   move: { dx: number; dy: number; turn: number; pivot: Point },
-  box: { x: number; y: number; w: number; h: number },
+  box: Box,
   W: number,
   H: number,
 ): { dx: number; dy: number; turn: number; pivot: Point } {
@@ -702,7 +666,7 @@ export const hairLength = (furLength: number) =>
  * the order they come, the first lowest; those at the rim lie lower.
  */
 export function peltHairs(
-  box: { x: number; y: number; w: number; h: number },
+  box: Box,
   color: string,
   furLength: number,
   wear: number,
@@ -785,12 +749,7 @@ const STRAWS_PER_PIXEL = 1 / 30;
  * Now and then one is bent, somewhere between 30 and 70% of its length. The straws lie in the order they come, the
  * first at the bottom: each one's height in the heap is how late it comes, less near the heap's edge.
  */
-export function strawHeap(
-  area: { x: number; y: number; w: number; h: number },
-  W: number,
-  H: number,
-  seed: number,
-): Strand[] {
+export function strawHeap(area: Box, W: number, H: number, seed: number): Strand[] {
   const rand = random(seed ^ 0x7b3c9e21);
   const count = Math.round(area.w * area.h * STRAWS_PER_PIXEL);
   const inside = (p: Point) => p.x >= 1 && p.y >= 1 && p.x <= W - 1 && p.y <= H - 1;
@@ -848,10 +807,4 @@ export function drawBed(ctx: CanvasRenderingContext2D, b: Bed): void {
   ctx.translate(b.pad ?? 0, b.pad ?? 0);
   drawParts(ctx, b, bedParts(b));
   ctx.restore();
-}
-
-/** For tests: the box of a part, wherever it has moved to (its middle moved; its turn left out). */
-export function placeOf(part: Part): { x: number; y: number; w: number; h: number } {
-  const box = boxOf(part.shape);
-  return part.move ? { ...box, x: box.x + part.move.dx, y: box.y + part.move.dy } : box;
 }

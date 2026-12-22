@@ -1,5 +1,7 @@
 import { Container, Graphics } from 'pixi.js';
 import type { Floor, Wall } from '../../core/models';
+import { isThinWall } from '../../core/walls';
+import { BoardBox, boxesMeet } from '../rect';
 import type { RenderState } from './board-api';
 import { BoardContext, GRID_SIZE } from './board-context';
 import {
@@ -9,9 +11,9 @@ import {
   HATCH_WIDTH,
   Hatching,
   hatchingInCells,
-  isThinWall,
 } from './hatching';
-import { colorNumber, wallColor } from './wall-shapes';
+import { colorNumber } from '../color';
+import { wallColor } from './wall-shapes';
 
 /** How many cells of the hatching wide and high a part of the board drawn on its own is: about nine squares. */
 export const CHUNK_CELLS = 32;
@@ -110,8 +112,10 @@ export class HatchingLayer {
     const floorBoxes = floors.map((f) => ({ floor: f, box: boxOf(f.points) }));
     for (const [key, [ci, cj]] of wanted) {
       const area = grown(chunkRect(ci, cj), REACH);
-      const near = thin.filter((w) => meets(area, wallBox(w)));
-      const nearFloors = floorBoxes.filter(({ box }) => meets(area, box)).map(({ floor }) => floor);
+      const near = thin.filter((w) => boxesMeet(area, wallBox(w)));
+      const nearFloors = floorBoxes
+        .filter(({ box }) => boxesMeet(area, box))
+        .map(({ floor }) => floor);
       let chunk = this.chunks.get(key);
       if (!chunk) {
         const graphics = new Graphics();
@@ -252,19 +256,11 @@ export class HatchingLayer {
   }
 }
 
-/** A box in map pixels: its left, top, right and bottom. */
-interface Box {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
-
-function chunkRect(ci: number, cj: number): Box {
+function chunkRect(ci: number, cj: number): BoardBox {
   return { left: ci * CHUNK, top: cj * CHUNK, right: (ci + 1) * CHUNK, bottom: (cj + 1) * CHUNK };
 }
 
-function wallBox(w: Wall): Box {
+function wallBox(w: Wall): BoardBox {
   return {
     left: Math.min(w.x1, w.x2),
     top: Math.min(w.y1, w.y2),
@@ -273,7 +269,7 @@ function wallBox(w: Wall): Box {
   };
 }
 
-function boxOf(points: readonly number[]): Box {
+function boxOf(points: readonly number[]): BoardBox {
   const box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
   for (let k = 0; k + 1 < points.length; k += 2) {
     box.left = Math.min(box.left, points[k]);
@@ -284,12 +280,8 @@ function boxOf(points: readonly number[]): Box {
   return box;
 }
 
-function grown(b: Box, by: number): Box {
+function grown(b: BoardBox, by: number): BoardBox {
   return { left: b.left - by, top: b.top - by, right: b.right + by, bottom: b.bottom + by };
-}
-
-function meets(a: Box, b: Box): boolean {
-  return a.left <= b.right && b.left <= a.right && a.top <= b.bottom && b.top <= a.bottom;
 }
 
 /** How far the middle of a part of the board is from (x, y), in map pixels. */

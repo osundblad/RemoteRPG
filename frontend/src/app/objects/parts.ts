@@ -113,7 +113,7 @@ export interface Part {
    * Seen only within this box of the picture, however it is moved: beyond it, it hangs down out of sight (as a fur
    * folds over a bed's edge).
    */
-  clip?: { x: number; y: number; w: number; h: number };
+  clip?: Box;
 }
 
 /** A straw or a hair: from one end to the other, perhaps bent at a point between, its width in pixels and its shade (-1 to 1). */
@@ -138,8 +138,16 @@ export function middleOf(shape: Shape): Point {
   return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
 }
 
+/** A box in the picture: its left, top, width and height, in pixels. */
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 /** The box round a shape: its left, top, width and height. */
-export function boxOf(shape: Shape): { x: number; y: number; w: number; h: number } {
+export function boxOf(shape: Shape): Box {
   if (shape.type === 'rect') {
     return { x: shape.x, y: shape.y, w: shape.w, h: shape.h };
   }

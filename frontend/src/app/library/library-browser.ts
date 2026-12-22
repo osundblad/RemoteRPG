@@ -41,13 +41,7 @@ import {
 import { valueOf } from '../ui/dom-events';
 import { RetryingPicture } from '../ui/retrying-picture';
 import { SamplePictures } from './sample-pictures';
-
-/** A list read out: "a", "a and b", "a, b and c". */
-function listed(words: readonly string[]): string {
-  return words.length < 2
-    ? (words[0] ?? '')
-    : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
-}
+import { listed } from '../core/words';
 
 /**
  * What to say when a search of the library finds nothing: what was searched for, by name ({@code name}, trimmed) and by

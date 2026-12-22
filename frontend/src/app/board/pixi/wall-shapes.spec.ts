@@ -1,8 +1,6 @@
 import { Graphics, GraphicsPath } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import {
-  colorAlpha,
-  colorNumber,
   contrastTone,
   dashedLine,
   doorRectangle,
@@ -13,6 +11,7 @@ import {
   strokeWallRun,
   wallChains,
   wallColor,
+  wallDrawnWidth,
   wallPath,
   wallStrokeEnds,
   wallWidth,
@@ -85,21 +84,9 @@ describe('wall shapes', () => {
     expect(contrastTone(0xffffff)).toBe(0x737373);
     expect(contrastTone(0x000000)).toBe(0x8c8c8c);
   });
-
-  it('reads a #rrggbb color as a number', () => {
-    expect(colorNumber('#5b8db8')).toBe(0x5b8db8);
-  });
 });
 
 describe('wall colors', () => {
-  it('read a color as its number and its opacity, a see-through one too', () => {
-    expect(colorNumber('#123456')).toBe(0x123456);
-    expect(colorNumber('#12345680')).toBe(0x123456);
-    expect(colorAlpha('#123456')).toBe(1);
-    expect(colorAlpha('#12345680')).toBeCloseTo(128 / 255);
-    expect(colorAlpha('#12345600')).toBe(0);
-  });
-
   it("give a wall its own color and opacity, the old look without one; only a wholly see-through one isn't drawn", () => {
     const wall = (color: string | null) =>
       ({
@@ -356,5 +343,30 @@ describe('wallWidth', () => {
     expect(wallWidth(undefined, widths)).toBe(5);
     expect(wallWidth('MEDIUM', widths)).toBe(18);
     expect(wallWidth('THICK', { medium: 18, thick: 44 })).toBe(44);
+  });
+});
+
+describe('wallDrawnWidth', () => {
+  const widths = { medium: 18, thick: 30 };
+
+  it('draws a plain wall, and a hidden secret door, which looks like one, as thick as the wall is', () => {
+    expect(wallDrawnWidth(wall({ id: 'w' }), widths, 16)).toBe(5);
+    expect(wallDrawnWidth(wall({ id: 'w', thickness: 'MEDIUM' }), widths, 16)).toBe(18);
+    expect(
+      wallDrawnWidth(wall({ id: 's', kind: 'SECRET_DOOR', thickness: 'THICK' }), widths, 16),
+    ).toBe(30);
+  });
+
+  it("draws a door, open or not, and a found secret door as thick as the map's doors, a window thinner", () => {
+    expect(wallDrawnWidth(wall({ id: 'd', kind: 'DOOR' }), widths, 16)).toBe(16);
+    expect(wallDrawnWidth(wall({ id: 'd', kind: 'DOOR', doorOpen: true }), widths, 16)).toBe(16);
+    expect(
+      wallDrawnWidth(
+        wall({ id: 's', kind: 'SECRET_DOOR', revealed: true, thickness: 'THICK' }),
+        widths,
+        16,
+      ),
+    ).toBe(16);
+    expect(wallDrawnWidth(wall({ id: 'g', kind: 'WINDOW' }), widths, 16)).toBe(8);
   });
 });

@@ -180,7 +180,7 @@ public class VttImportService {
         }
         StoredImage image = images.save(new StoredImage(sessionId, ImageService.nameFromFilename(named.name()),
                 ImageType.BACKGROUND, contentType), file.image());
-        MapService.becomePicture(map, image.getId(), scale, columns * SQUARE, rows * SQUARE);
+        map.becomePicture(image.getId(), scale, columns * SQUARE, rows * SQUARE);
         events.add(BoardEvent.mapUpdated(MapDto.from(map)));
 
         Added added = added(map, file, segments, openings, presentObjects, objectRoom, options);

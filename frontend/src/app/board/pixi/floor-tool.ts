@@ -7,7 +7,7 @@ import {
   rectangle,
   withCorner,
 } from '../floor-geometry';
-import { Point2 } from '../pinch';
+import type { Point } from '../../core/point';
 import { roomOutline } from '../room-outline';
 import { BoardContext, SELECTION_COLOR } from './board-context';
 import { drawSnapRing, placedPoint } from './segment-points';
@@ -23,10 +23,10 @@ const SAME_SPOT_PX = 6;
  * An outline closes by itself where it meets itself (see {@link withCorner}). The floor is reported, not drawn here.
  */
 export class FloorTool {
-  private corners: Point2[] = [];
-  private pointer: Point2 | null = null;
-  private rectFrom: Point2 | null = null;
-  private snap: Point2 | null = null;
+  private corners: Point[] = [];
+  private pointer: Point | null = null;
+  private rectFrom: Point | null = null;
+  private snap: Point | null = null;
   private lastClick: { at: number; x: number; y: number } | null = null;
 
   constructor(
@@ -138,7 +138,7 @@ export class FloorTool {
     return was;
   }
 
-  private commit(polygon: readonly Point2[]): void {
+  private commit(polygon: readonly Point[]): void {
     this.cancel();
     if (!isFloor(polygon) || crossesItself(polygon)) {
       this.board.callbacks.floorRefused(
@@ -149,7 +149,7 @@ export class FloorTool {
     this.board.callbacks.addFloor(flatOf(polygon));
   }
 
-  private point(e: FederatedPointerEvent): Point2 {
+  private point(e: FederatedPointerEvent): Point {
     const { point, snap } = placedPoint(this.board, e, 'floor', this.corners.at(-1) ?? null);
     this.snap = snap;
     return point;

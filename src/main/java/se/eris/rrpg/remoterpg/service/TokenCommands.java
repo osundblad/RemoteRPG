@@ -628,7 +628,7 @@ public class TokenCommands {
         if (before == null) {
             throw Errors.badRequest("It carries no light");
         }
-        token.setLight(TimeKeeper.relit(before, now(sessionId)));
+        token.setLight(before.relit(now(sessionId)));
         return lightChanged(sessionId, token, before);
     }
 

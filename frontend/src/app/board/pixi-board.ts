@@ -12,7 +12,6 @@ import { DEFAULT_ERASE_COLORS, EraseColors } from '../core/settings.service';
 import type { AreaTemplate, Measure, WallCap, WallThickness } from '../core/models';
 // Pixi compiles shader code with new Function unless this is loaded; the Content-Security-Policy forbids that.
 import 'pixi.js/unsafe-eval';
-import { Bounds } from './board-growth';
 import { PlacementAreas } from './placement-areas';
 import { AreaLayer } from './pixi/area-layer';
 import { BoardCallbacks, RenderState } from './pixi/board-api';
@@ -53,7 +52,7 @@ import { WallDrag } from './pixi/wall-drag';
 import { DEFAULT_WALL_WIDTHS } from './pixi/wall-shapes';
 import { RenderScheduler } from './render-scheduler';
 import { TextureCache } from './texture-cache';
-import type { Rect } from './rect';
+import type { BoardBox, Rect } from './rect';
 import { DEFAULT_FADED_NAME_OPACITY, MoveDistances } from '../core/settings.service';
 
 export type { BoardCallbacks, RenderState } from './pixi/board-api';
@@ -464,7 +463,7 @@ export class PixiBoard {
   }
 
   /** The area covered by everything placed on the board, not its picture (see contentBoundsOf). Null when empty. */
-  contentBounds(): Bounds | null {
+  contentBounds(): BoardBox | null {
     const state = this.lastState;
     return state ? contentBoundsOf(state) : null;
   }

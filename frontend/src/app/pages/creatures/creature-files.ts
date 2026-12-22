@@ -2,6 +2,7 @@ import { DraftContext } from '../../board/panels/sheet/sheet-draft';
 import { creatureText, formParts } from '../../core/creature-form';
 import { libraryName } from '../../core/creatures';
 import { safeFileName } from '../../core/download';
+import { isYamlName } from '../../core/file-names';
 import { GearFileData, readZipBytes } from '../../core/gear-files';
 import { CampaignSkill, Creature } from '../../core/models';
 import { zip, ZipFile } from '../../objects/zip-writer';
@@ -61,10 +62,6 @@ function stem(path: string): string {
   return baseName(path).replace(/\.[^.]+$/, '');
 }
 
-function isYaml(name: string): boolean {
-  return /\.ya?ml$/i.test(name);
-}
-
 /** The kind of picture a file name is, by its ending; null when it is none the campaign takes. */
 function pictureType(name: string): string | null {
   return PICTURE_TYPES[/\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? ''] ?? null;
@@ -93,13 +90,13 @@ export async function readCreatureFiles(
         continue;
       }
       for (const [path, bytes] of entries) {
-        if (isYaml(path)) {
+        if (isYamlName(path)) {
           readOne(`${file.name}: ${path}`, stem(path), utf8.decode(bytes), result, (picture) =>
             pictureIn(entries, path, picture),
           );
         }
       }
-    } else if (isYaml(file.name)) {
+    } else if (isYamlName(file.name)) {
       readOne(file.name, stem(file.name), utf8.decode(file.bytes), result, () => undefined);
     } else {
       result.problems.push(`${file.name}: not a sheet file (YAML) or a ZIP archive of them`);

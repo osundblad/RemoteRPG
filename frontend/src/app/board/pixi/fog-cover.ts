@@ -1,3 +1,5 @@
+import type { BoardBox, Rect } from '../rect';
+
 /** Where the fog's picture lies on the board: its top left corner, its scale and its size in picture pixels. */
 export interface FogPlacement {
   x: number;
@@ -13,10 +15,7 @@ export interface FogPlacement {
  * The piece of the fog's picture, in whole picture pixels, that covers {@code bounds} (in board pixels), cut to the
  * picture; null when they do not overlap.
  */
-export function coverFrame(
-  fog: FogPlacement,
-  bounds: { left: number; top: number; right: number; bottom: number },
-): { x: number; y: number; width: number; height: number } | null {
+export function coverFrame(fog: FogPlacement, bounds: BoardBox): Rect | null {
   const left = Math.max(0, Math.floor((bounds.left - fog.x) / fog.scaleX));
   const top = Math.max(0, Math.floor((bounds.top - fog.y) / fog.scaleY));
   const right = Math.min(fog.width, Math.ceil((bounds.right - fog.x) / fog.scaleX));

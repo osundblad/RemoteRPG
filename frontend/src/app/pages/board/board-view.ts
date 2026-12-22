@@ -1,6 +1,5 @@
 import { inject, Injector } from '@angular/core';
-import { Bounds } from '../../board/board-growth';
-import type { Rect } from '../../board/rect';
+import type { BoardBox, Rect } from '../../board/rect';
 import { Participant } from '../../core/models';
 
 /**
@@ -15,7 +14,7 @@ export abstract class BoardView {
   /** Centers the board's view on a point, keeping the zoom. */
   abstract centerOn(x: number, y: number): void;
   /** The area covered by everything on the shown map, for Fit to content. */
-  abstract contentBounds(): Bounds | null;
+  abstract contentBounds(): BoardBox | null;
   /** The shown map's background picture size in pixels, for fitting the picture to the grid. */
   abstract pictureSize(): { width: number; height: number } | null;
   /** Shows the Map section of the tools panel, where the GM gives the map room above and below the ground. */

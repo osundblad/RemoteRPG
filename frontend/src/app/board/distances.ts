@@ -1,13 +1,19 @@
-import { HEX_ROW, HEX_WIDTH, hexAt, hexCenter, hexFootprint, isHexes } from '../core/hexes';
+import {
+  HEX_ROW,
+  HEX_WIDTH,
+  hexAt,
+  hexCenter,
+  hexFootprint,
+  HexShape,
+  isHexes,
+} from '../core/hexes';
 import { DEFAULT_DISTANCES, Diagonals, Distances, SquareScale } from '../core/models/distances';
 import type { GridShape } from '../core/models/session';
+import type { Point } from '../core/point';
 import { footprintSquares } from '../core/token-size';
 
 /** A point on the board, in board pixels. */
-export interface BoardPoint {
-  x: number;
-  y: number;
-}
+export type BoardPoint = Point;
 
 /** What a measure's plate says: the length in the game's unit, and how many squares that is beside it. */
 export interface DistanceLabel {
@@ -232,11 +238,7 @@ export function placeEnds(
  * more than a hex from the hex of its footprint nearest the other end, and between two such, from the nearest two
  * (the first of as near ones, as the footprint lists them).
  */
-function placeHexEnds(
-  from: RulerEnd,
-  to: RulerEnd,
-  shape: 'HEX_FLAT' | 'HEX_POINTY',
-): [BoardPoint, BoardPoint] {
+function placeHexEnds(from: RulerEnd, to: RulerEnd, shape: HexShape): [BoardPoint, BoardPoint] {
   const spots = (end: RulerEnd): BoardPoint[] => {
     if (end.free) {
       return [{ x: end.x, y: end.y }];

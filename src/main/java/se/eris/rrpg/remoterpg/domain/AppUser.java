@@ -105,4 +105,9 @@ public class AppUser extends NewEntity {
         this.createdAt = Instant.now();
         this.lastSignedInAt = this.createdAt;
     }
+
+    /** How the user is shown where an email is wanted: their email, or their display name when they have none. */
+    public String label() {
+        return getEmail() != null ? getEmail() : getDisplayName();
+    }
 }

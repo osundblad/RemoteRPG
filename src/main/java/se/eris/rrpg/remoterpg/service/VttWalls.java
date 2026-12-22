@@ -40,16 +40,11 @@ final class VttWalls {
     record Segments(List<Segment> walls, List<VttObstacles.Obstacle> obstacles, int obstacleWalls) {
         /** How many walls that makes: obstacles with a shape of an object's need none. */
         int count() {
-            return walls.size() + obstacles.stream().mapToInt(VttWalls::wallsOf).sum();
+            return walls.size() + obstacles.stream().mapToInt(VttObstacles.Obstacle::walls).sum();
         }
     }
 
     private VttWalls() {
-    }
-
-    /** How many walls the obstacle has as an object. */
-    private static int wallsOf(VttObstacles.Obstacle obstacle) {
-        return obstacle.shape() == null ? obstacle.segments().size() : 0;
     }
 
     /**
@@ -81,7 +76,7 @@ final class VttWalls {
                     .flatMap(obstacle -> obstacle.segments().stream()).toList();
             wallSegments.addAll(others);
             result = new Segments(wallSegments, objects,
-                    others.size() + objects.stream().mapToInt(VttWalls::wallsOf).sum());
+                    others.size() + objects.stream().mapToInt(VttObstacles.Obstacle::walls).sum());
             if (result.count() <= room) {
                 break;
             }
@@ -188,7 +183,8 @@ final class VttWalls {
         return Math.hypot(point[0] - a[0] - t * dx, point[1] - a[1] - t * dy);
     }
 
-    private static double distance(double[] a, double[] b) {
+    /** How far apart the points {@code a} and {@code b} are. */
+    static double distance(double[] a, double[] b) {
         return Math.hypot(b[0] - a[0], b[1] - a[1]);
     }
 }
