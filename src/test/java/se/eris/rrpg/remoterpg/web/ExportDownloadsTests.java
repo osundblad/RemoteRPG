@@ -7,12 +7,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.security.LetIn;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 
 import java.io.IOException;
@@ -33,12 +36,16 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * The archives under way (a campaign, a map, a table project): one at a time for each caller, a few in all, and no
- * more bytes in their files on the server's disk than allowed, each file deleted once it is sent or has failed.
+ * The archives under way (a campaign, a map, a table project): one at a time for each caller, a few in all, no more
+ * bytes in their files on the server's disk than allowed, each file deleted once it is sent or has failed, and sent
+ * only while the request still counts as it was let in.
  */
 class ExportDownloadsTests {
 
@@ -51,10 +58,12 @@ class ExportDownloadsTests {
     Path folder;
 
     private final UserAccess users = mock(UserAccess.class);
+    private final LetIn letIn = mock(LetIn.class);
 
     @BeforeEach
-    void nobodySignedIn() {
+    void nobodySignedIn_andEveryRequestStillLetIn() {
         when(users.currentUserId(any())).thenReturn(Optional.empty());
+        when(letIn.stillHolds(any())).thenReturn(true);
     }
 
     @Test
@@ -130,6 +139,72 @@ class ExportDownloadsTests {
         }
 
         @Test
+        void theBrowsersAtAnAddressThatStandsForMany_shareHalfThePlaces() throws IOException {
+            ExportDownloads exports = exports(4, DataSize.ofKilobytes(1));
+            MockHttpServletRequest first = browser();
+            first.setRemoteAddr(SHARED);
+            MockHttpServletRequest second = browser();
+            second.setRemoteAddr(SHARED);
+            MockHttpServletRequest third = browser();
+            third.setRemoteAddr(SHARED);
+            MockHttpServletRequest elsewhere = browser();
+            elsewhere.setRemoteAddr("192.0.2.7");
+
+            exports.send(first, new MockHttpServletResponse(), "a.zip", out -> exports.send(second,
+                    new MockHttpServletResponse(), "b.zip", other -> {
+                        assertRefused(() -> exports.send(third, new MockHttpServletResponse(), "c.zip",
+                                again -> again.write(1)), HttpStatus.TOO_MANY_REQUESTS,
+                                "Too many downloads under way; try again in a moment");
+                        exports.send(elsewhere, new MockHttpServletResponse(), "d.zip", rest -> rest.write(1));
+                    }));
+            exports.send(third, new MockHttpServletResponse(), "c.zip", out -> out.write(1));
+        }
+
+        @Test
+        void anAddressTheServerCannotTell_countsAsOne() throws IOException {
+            ExportDownloads exports = exports(4, DataSize.ofKilobytes(1));
+            MockHttpServletRequest first = browser();
+            first.setRemoteAddr(null);
+            MockHttpServletRequest second = browser();
+            second.setRemoteAddr(null);
+
+            exports.send(first, new MockHttpServletResponse(), "a.zip",
+                    out -> assertRefused(() -> exports.send(second, new MockHttpServletResponse(), "b.zip",
+                            again -> again.write(1)), HttpStatus.TOO_MANY_REQUESTS,
+                            "Your last download is still under way; wait for it to finish"));
+        }
+
+        @Test
+        void forEachIpv6Network_ofFortyEightBits() throws IOException {
+            ExportDownloads exports = exports(4, DataSize.ofKilobytes(1));
+            MockHttpServletRequest first = browser();
+            first.setRemoteAddr("2001:db8:1:2:0:0:0:1");
+            MockHttpServletRequest sameNetwork = browser();
+            sameNetwork.setRemoteAddr("2001:db8:1:ffff:1:0:0:9");
+            MockHttpServletRequest nextNetwork = browser();
+            nextNetwork.setRemoteAddr("2001:db8:2:2:0:0:0:1");
+
+            exports.send(first, new MockHttpServletResponse(), "a.zip", out -> {
+                assertRefused(() -> exports.send(sameNetwork, new MockHttpServletResponse(), "b.zip",
+                        again -> again.write(1)), HttpStatus.TOO_MANY_REQUESTS,
+                        "Your last download is still under way; wait for it to finish");
+                exports.send(nextNetwork, new MockHttpServletResponse(), "c.zip", other -> other.write(1));
+            });
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                "192.0.2.7, a:192.0.2.7",
+                "::ffff:192.0.2.7, a:192.0.2.7",
+                "2001:db8:1:2:0:0:0:1, a:20010db80001::/48",
+                "2001:db8:1:ffff::abcd, a:20010db80001::/48",
+                "0:0:0:0:0:0:0:1, a:000000000000::/48",
+                "not-an-address, a:not-an-address"})
+        void anAddressCounts(String address, String caller) {
+            assertThat(ExportDownloads.addressOf(address)).isEqualTo(caller);
+        }
+
+        @Test
         void aFewInAll() throws IOException {
             ExportDownloads exports = exports(1, DataSize.ofKilobytes(1));
             MockHttpServletRequest elsewhere = browser();
@@ -139,6 +214,64 @@ class ExportDownloadsTests {
                     out -> assertRefused(() -> exports.send(elsewhere, new MockHttpServletResponse(), "b.zip",
                             again -> again.write(1)), HttpStatus.TOO_MANY_REQUESTS,
                             "Too many downloads under way; try again in a moment"));
+        }
+    }
+
+    @Nested
+    class WhileItIsSent {
+
+        @Test
+        void onceWritten_aRequestNoLongerLetIn_isSentNothing() throws IOException {
+            doThrow(new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Not logged in")).when(letIn).require(any());
+            ExportDownloads exports = exports(4, DataSize.ofKilobytes(1));
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            assertRefused(() -> exports.send(browser(), response, "a.zip", out -> out.write(bytes(10))),
+                    HttpStatus.UNAUTHORIZED, "Not logged in");
+
+            assertThat(response.getContentAsByteArray()).isEmpty();
+            assertThat(files()).isEmpty();
+        }
+
+        @Test
+        void aRequestNoLongerLetIn_whileItIsSent_isCutOff() throws IOException {
+            when(letIn.stillHolds(any())).thenReturn(false);
+            ExportDownloads exports = exports(4, DataSize.ofMegabytes(16));
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            assertThatThrownBy(() -> exports.send(browser(), response, "a.zip",
+                    out -> out.write(new byte[3 * ExportDownloads.LET_IN_EVERY])))
+                    .isInstanceOf(ClientAbortException.class)
+                    .hasMessageContaining("no longer counts as it was let in");
+
+            assertThat(response.getContentAsByteArray()).hasSize(ExportDownloads.LET_IN_EVERY);
+            assertThat(response.getContentLengthLong()).isEqualTo(3L * ExportDownloads.LET_IN_EVERY);
+            assertThat(files()).isEmpty();
+        }
+
+        @Test
+        void aLookThatFails_whileItIsSent_cutsItOff() {
+            when(letIn.stillHolds(any())).thenThrow(new IllegalStateException("the database is gone"));
+            ExportDownloads exports = exports(4, DataSize.ofMegabytes(16));
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            assertThatThrownBy(() -> exports.send(browser(), response, "a.zip",
+                    out -> out.write(new byte[3 * ExportDownloads.LET_IN_EVERY])))
+                    .isInstanceOf(ClientAbortException.class)
+                    .hasMessageContaining("the database is gone");
+
+            assertThat(response.getContentAsByteArray()).hasSize(ExportDownloads.LET_IN_EVERY);
+        }
+
+        @Test
+        void aRequestStillLetIn_isSentWhole() throws IOException {
+            ExportDownloads exports = exports(4, DataSize.ofMegabytes(16));
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            exports.send(browser(), response, "a.zip", out -> out.write(new byte[3 * ExportDownloads.LET_IN_EVERY]));
+
+            assertThat(response.getContentAsByteArray()).hasSize(3 * ExportDownloads.LET_IN_EVERY);
+            verify(letIn, times(2)).stillHolds(any());
         }
     }
 
@@ -197,8 +330,9 @@ class ExportDownloadsTests {
                 }
             };
 
+            // Cut off before its first byte reached the browser, so not as a client gone (ClientAbortException)
             assertThatThrownBy(() -> exports.send(browser(), response, "a.zip", out -> out.write(bytes(10))))
-                    .isInstanceOf(ClientAbortException.class);
+                    .isInstanceOf(IOException.class);
 
             assertThat(files()).isEmpty();
         }
@@ -233,9 +367,41 @@ class ExportDownloadsTests {
             Path missing = folder.resolve("missing");
 
             assertThatThrownBy(() -> new ExportDownloads(4, TIME, DataSize.ofKilobytes(64), DataSize.ofKilobytes(1),
-                    Set.of(), users, missing, System::nanoTime, Clock.fixed(NOW, ZoneOffset.UTC)))
+                    Set.of(), users, letIn, missing, System::nanoTime, Clock.fixed(NOW, ZoneOffset.UTC)))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("No archive can be written in " + missing);
+        }
+
+        @Test
+        void eachIsNamedAfterTheServerProcessThatWritesIt() throws IOException {
+            ExportDownloads exports = exports(4, DataSize.ofKilobytes(1));
+
+            exports.send(browser(), new MockHttpServletResponse(), "a.zip", out -> {
+                out.write(1);
+                assertThat(files()).singleElement().extracting(p -> p.getFileName().toString()).asString()
+                        .startsWith(ExportDownloads.PREFIX + ExportDownloads.processOf(ProcessHandle.current()) + "-")
+                        .endsWith(".zip");
+            });
+        }
+
+        @Test
+        void thoseOfAServerProcessThatHasEnded_areDeletedAtTheStart_howeverRecent() throws IOException {
+            ProcessHandle self = ProcessHandle.current();
+            long started = self.info().startInstant().orElseThrow().toEpochMilli();
+            Instant recently = NOW.minus(Duration.ofMinutes(5));
+            Path sameIdLaterStart = file(ExportDownloads.PREFIX + self.pid() + "-" + (started - 60_000) + "-1.zip",
+                    recently);
+            Path noSuchProcess = file(ExportDownloads.PREFIX + 999_999_999 + "-" + started + "-2.zip", recently);
+            Path running = file(ExportDownloads.PREFIX + ExportDownloads.processOf(self) + "-3.zip", recently);
+            Path noStart = file(ExportDownloads.PREFIX + self.pid() + "-4.zip", recently);
+
+            exports(4, DataSize.ofKilobytes(1));
+
+            assertThat(sameIdLaterStart).as("a process with the same id started since (a container again)")
+                    .doesNotExist();
+            assertThat(noSuchProcess).doesNotExist();
+            assertThat(running).as("a server running (this one, another of the tests)").exists();
+            assertThat(noStart).as("written where no start could be told, kept until it is old").exists();
         }
 
         @Test
@@ -255,7 +421,7 @@ class ExportDownloadsTests {
 
     private ExportDownloads exports(int atOnce, DataSize onDisk) {
         return new ExportDownloads(atOnce, TIME, DataSize.ofKilobytes(64), onDisk, Set.of(" " + SHARED + " ", ""),
-                users, folder, System::nanoTime, Clock.fixed(NOW, ZoneOffset.UTC));
+                users, letIn, folder, System::nanoTime, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     /** A request from a browser of its own. */

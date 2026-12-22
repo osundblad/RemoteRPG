@@ -26,6 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * before the build and again before the restart), goes on with --force or when the server cannot be asked, and
  * docker-compose.yaml puts that endpoint where connected.sh asks it, and only there. deploy-production.sh, run as on
  * the owner's machine with a stand-in for ssh, tags what the server deployed from what it knows itself.
+ * stage-refresh.sh fetches production's newest backup without forwarding the SSH agent, which may hold the owner's
+ * signing key.
  */
 class DeployScriptTests {
 
@@ -462,6 +464,74 @@ class DeployScriptTests {
             assertThat(run.exit()).isNotZero();
             assertThat(run.err()).contains("Usage: ./deploy-production.sh HOST DIR [--force]");
             assertThat(ssh()).isEmpty();
+        }
+    }
+
+    @Nested
+    class StageRefresh {
+
+        /** The stand-in for scp: records its arguments and leaves the file it was asked for. */
+        private static final String FAKE_SCP = """
+                #!/bin/sh
+                printf '%s\\n' "$*" >> "$FAKE_DIR/scp.log"
+                for last; do :; done
+                touch "$last/remoterpg-20261222.dump"
+                """;
+
+        @BeforeEach
+        void stageRefresh() throws Exception {
+            Path bin = dir.resolve("bin");
+            Files.writeString(bin.resolve("scp"), FAKE_SCP);
+            assertThat(bin.resolve("scp").toFile().setExecutable(true)).isTrue();
+            Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"),
+                    StandardCopyOption.COPY_ATTRIBUTES);
+            // The stand-in for restore.sh: records what it is asked to restore
+            Files.writeString(work.resolve("restore.sh"), """
+                    #!/bin/sh
+                    printf '%s\\n' "$*" >> "$FAKE_DIR/restore.log"
+                    """);
+            assertThat(work.resolve("restore.sh").toFile().setExecutable(true)).isTrue();
+            Files.writeString(work.resolve(".env.stage"), """
+                    COMPOSE_PROJECT_NAME=remoterpg-stage
+                    STAGE_PROD_SSH=production
+                    STAGE_PROD_BACKUP_DIR=/srv/backups
+                    """);
+            Files.writeString(fake.resolve("ssh-says"), "/srv/backups/remoterpg-20261222.dump\n");
+        }
+
+        private List<String> log(String name) throws IOException {
+            Path log = fake.resolve(name);
+            return Files.exists(log) ? Files.readAllLines(log) : List.of();
+        }
+
+        @Test
+        void fetchesTheNewestBackup_withoutForwardingTheSshAgent() throws Exception {
+            Run run = run("./stage-refresh.sh");
+
+            assertThat(run.exit()).as(run.err()).isZero();
+            assertThat(log("ssh.log")).singleElement().asString()
+                    .startsWith("-a -o ForwardAgent=no production ");
+            assertThat(log("scp.log")).singleElement().asString()
+                    .startsWith("-q -o ForwardAgent=no production:/srv/backups/remoterpg-20261222.dump ");
+            assertThat(log("restore.log")).singleElement().asString().endsWith("/remoterpg-20261222.dump .env.stage");
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+                "-oProxyCommand=touch_x | /srv/backups | Not a host name",
+                "production;id | /srv/backups | Not a host name",
+                "production | /srv/backups'; touch x; echo ' | Not a plain folder name",
+                "production | -rf | Not a plain folder name"})
+        void refusesAHostOrFolderThatIsNotAPlainName(String host, String folder, String message) throws Exception {
+            Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\nSTAGE_PROD_SSH=" + host
+                    + "\nSTAGE_PROD_BACKUP_DIR=" + folder + "\n");
+
+            Run run = run("./stage-refresh.sh");
+
+            assertThat(run.exit()).isEqualTo(2);
+            assertThat(run.err()).contains(message);
+            assertThat(log("ssh.log")).isEmpty();
+            assertThat(log("restore.log")).isEmpty();
         }
     }
 
