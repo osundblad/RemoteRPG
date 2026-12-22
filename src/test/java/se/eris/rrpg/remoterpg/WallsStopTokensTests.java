@@ -7,6 +7,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.BoardPoint;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -28,6 +29,7 @@ import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.TokenApproaches;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.WallCommands;
 
@@ -64,6 +66,8 @@ class WallsStopTokensTests {
     FogService fog;
     @Autowired
     JsonMapper jsonMapper;
+    @Autowired
+    TokenApproaches approaches;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -293,6 +297,186 @@ class WallsStopTokensTests {
         refused(() -> maps.setWallsStopTokens(gm, sessionId, mapId, null), HttpStatus.BAD_REQUEST,
                 "Whether walls stop tokens, or whether tokens go round them, is required");
         assertThat(mapOf(gm).wallsStopTokens()).isTrue();
+    }
+
+    /**
+     * With Half placement a PC may stand in an open doorway, its center on the door's line. Once the GM closes the door,
+     * it may leave the doorway to the side it came from only, never through the door.
+     */
+    @Nested
+    class DoorClosedOnAToken {
+
+        /** The door at x = 210 from y = 70 to y = 140, between two walls, opened. */
+        private UUID openDoor() {
+            return openDoor(140);
+        }
+
+        /** The door at x = 210 from y = 70 to {@code end}, between two walls, opened. */
+        private UUID openDoor(double end) {
+            maps.setTokenSnap(gm, sessionId, mapId, new MapTokenSnapCommand(TokenSnap.HALF));
+            wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(210, 0, 210, 70, WallKind.WALL));
+            wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(210, end, 210, 700, WallKind.WALL));
+            UUID door = wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(210, 70, 210, end, WallKind.DOOR))
+                    .getFirst().wall().id();
+            wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(door));
+            return door;
+        }
+
+        private void close(UUID door) {
+            wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(door));
+        }
+
+        @Test
+        void whereATokenInTheDoorwayCameFromGoesWithItsMap() {
+            openDoor();
+            dropped(player, 210, 105);
+            BoardPoint doorway = new BoardPoint(210, 105);
+            assertThat(approaches.cameFrom(pc, doorway)).isNotNull();
+            maps.addMap(gm, sessionId, new AddMapCommand("Cellar"));
+
+            maps.removeMap(gm, sessionId, mapId);
+
+            assertThat(approaches.cameFrom(pc, doorway)).isNull();
+        }
+
+        @Test
+        void whereATokenInTheDoorwayCameFromGoesWithItsCampaign() {
+            openDoor();
+            dropped(player, 210, 105);
+            BoardPoint doorway = new BoardPoint(210, 105);
+            assertThat(approaches.cameFrom(pc, doorway)).isNotNull();
+
+            sessions.deleteCampaign(sessionId);
+
+            assertThat(approaches.cameFrom(pc, doorway)).isNull();
+        }
+
+        @Test
+        void aPcThatCameFromTheLeftCannotGoThroughTheClosedDoor_butStepsBackToTheLeft() {
+            UUID door = openDoor();
+            assertThat(dropped(player, 210, 105)).extracting(TokenDto::x).isEqualTo(210.0);
+            close(door);
+
+            // It stays in the doorway rather than going through: a move is never refused.
+            assertThat(dropped(player, 280, 105)).extracting(TokenDto::x, TokenDto::y).containsExactly(210.0, 105.0);
+            assertThat(dropped(player, 140, 105)).extracting(TokenDto::x, TokenDto::y).containsExactly(140.0, 105.0);
+            assertThat(dropped(player, 385, 105)).extracting(TokenDto::x).isEqualTo(175.0);
+        }
+
+        @Test
+        void aPcThatCameFromTheRightCannotGoThroughTheClosedDoor_butStepsBackToTheRight() {
+            UUID door = openDoor();
+            dropped(gm, 315, 105);
+            assertThat(dropped(player, 210, 105)).extracting(TokenDto::x).isEqualTo(210.0);
+            close(door);
+
+            assertThat(dropped(player, 140, 105)).extracting(TokenDto::x, TokenDto::y).containsExactly(210.0, 105.0);
+            assertThat(dropped(player, 280, 105)).extracting(TokenDto::x, TokenDto::y).containsExactly(280.0, 105.0);
+        }
+
+        @Test
+        void aPcThatWentAlongTheDoorwayStillLeavesOnlyToTheSideItCameFrom() {
+            UUID door = openDoor(210);
+            dropped(player, 210, 105);
+            assertThat(dropped(player, 210, 175)).extracting(TokenDto::y).isEqualTo(175.0);
+            close(door);
+
+            assertThat(dropped(player, 280, 175)).extracting(TokenDto::x).isEqualTo(210.0);
+            assertThat(dropped(player, 140, 175)).extracting(TokenDto::x).isEqualTo(140.0);
+        }
+
+        @Test
+        void onceTheDoorIsOpenedAgain_thePcGoesEitherWay() {
+            UUID door = openDoor();
+            dropped(player, 210, 105);
+            close(door);
+            assertThat(dropped(player, 280, 105)).extracting(TokenDto::x).isEqualTo(210.0);
+
+            wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(door));
+
+            assertThat(dropped(player, 280, 105)).extracting(TokenDto::x).isEqualTo(280.0);
+        }
+
+        @Test
+        void aPcTheGmPutOnAWallLeavesItOnlyToTheSideTheGmBroughtItFrom() {
+            maps.setTokenSnap(gm, sessionId, mapId, new MapTokenSnapCommand(TokenSnap.HALF));
+            wallAt210(WallKind.WALL);
+            assertThat(dropped(gm, 210, 105)).extracting(TokenDto::x).isEqualTo(210.0);
+
+            assertThat(dropped(player, 280, 105)).extracting(TokenDto::x).isEqualTo(210.0);
+            assertThat(dropped(player, 210, 385)).extracting(TokenDto::y).isEqualTo(385.0);
+            assertThat(dropped(player, 140, 385)).extracting(TokenDto::x).isEqualTo(140.0);
+        }
+
+        @Test
+        void aPcPutOnAWallWithoutAMove_mayLeaveItToNeitherSide_untilTheGmMovesIt() {
+            maps.setTokenSnap(gm, sessionId, mapId, new MapTokenSnapCommand(TokenSnap.HALF));
+            wallAt210(WallKind.WALL);
+            // Added on the wall's line, as after a restart nothing tells where it came from.
+            pc = tokenCommands.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.PC, "Scout", null, 210, 105,
+                    "#00ff00", player.participantId(), null)).token().id();
+
+            assertThat(dropped(player, 280, 105)).extracting(TokenDto::x).isEqualTo(210.0);
+            assertThat(dropped(player, 140, 105)).extracting(TokenDto::x).isEqualTo(210.0);
+            dropped(gm, 140, 105);
+            assertThat(dropped(player, 70, 105)).extracting(TokenDto::x).isEqualTo(70.0);
+        }
+
+        @Test
+        void theGmStillDragsThePcThroughTheClosedDoor() {
+            UUID door = openDoor();
+            dropped(player, 210, 105);
+            close(door);
+
+            assertThat(dropped(gm, 280, 105)).extracting(TokenDto::x).isEqualTo(280.0);
+        }
+    }
+
+    /** A player's moves stopped by walls are paced (see {@code WallStopPace}); the GM's, and turns, are not. */
+    @Nested
+    class Pace {
+
+        @Test
+        void aStreamOfDropsIsRefused_andTheTokenStaysWhereTheLastOneThatWentThroughPutIt() {
+            wallAt210(WallKind.WALL);
+            double last = 105;
+            ResponseStatusException refusal = null;
+            for (int i = 0; i < 500 && refusal == null; i++) {
+                double x = i % 2 == 0 ? 35 : 105;
+                try {
+                    last = dropped(player, x, 105).x();
+                } catch (ResponseStatusException e) {
+                    refusal = e;
+                }
+            }
+
+            assertThat(refusal).isNotNull();
+            assertThat(refusal.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+            assertThat(mapOf(gm).tokens()).filteredOn(t -> t.id().equals(pc)).singleElement()
+                    .extracting(TokenDto::x).isEqualTo(last);
+        }
+
+        @Test
+        void aBurstOfDropsGoesThrough() {
+            wallAt210(WallKind.WALL);
+
+            for (int i = 0; i < 20; i++) {
+                assertThat(dropped(player, i % 2 == 0 ? 35 : 105, 105).x()).isEqualTo(i % 2 == 0 ? 35.0 : 105.0);
+            }
+        }
+
+        @Test
+        void theGmsDropsAndThePlayersTurnsAreNotPaced() {
+            wallAt210(WallKind.WALL);
+
+            for (int i = 0; i < 100; i++) {
+                dropped(gm, i % 2 == 0 ? 35 : 105, 105);
+            }
+            for (int i = 0; i < 100; i++) {
+                tokenCommands.moveToken(player, sessionId, mapId, new MoveTokenCommand(pc, 105, 105, i * 3.0, true,
+                        null));
+            }
+        }
     }
 
     @Nested

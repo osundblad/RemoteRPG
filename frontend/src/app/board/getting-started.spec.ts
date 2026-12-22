@@ -148,6 +148,7 @@ describe('GettingStarted', () => {
     expect(link.textContent?.trim()).toBe('step-by-step guides');
     expect(link.getAttribute('href')).toBe('#/guide');
     expect(link.target).toBe(HELP_TAB);
+    expect(link.getAttribute('rel')).toBe('noopener');
   });
 
   it('names the center key set on the settings page, and only the double-click when it is unset', () => {
@@ -554,10 +555,17 @@ describe('GettingStarted', () => {
     it('links to the help on fog of war, the player view and handouts, in the help tab', () => {
       const { root } = setup({ record: { exploreOpen: true } });
       const links = [...root.querySelectorAll<HTMLAnchorElement>('#getting-started-explore a')];
-      expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href'), a.target])).toEqual([
-        ['Fog of war', '#/help#fog-of-war', HELP_TAB],
-        ['Player view', '#/help#player-view-gm', HELP_TAB],
-        ['Handouts', '#/help#handouts', HELP_TAB],
+      expect(
+        links.map((a) => [
+          a.textContent?.trim(),
+          a.getAttribute('href'),
+          a.target,
+          a.getAttribute('rel'),
+        ]),
+      ).toEqual([
+        ['Fog of war', '#/help#fog-of-war', HELP_TAB, 'noopener'],
+        ['Player view', '#/help#player-view-gm', HELP_TAB, 'noopener'],
+        ['Handouts', '#/help#handouts', HELP_TAB, 'noopener'],
       ]);
     });
 

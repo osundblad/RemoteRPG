@@ -353,6 +353,7 @@ describe('BoardHeader help', () => {
       const help = render(isGm).root.querySelector<HTMLAnchorElement>('a[aria-label="Help"]')!;
       expect(help.getAttribute('href')).toBe('#/help');
       expect(help.target).toBe(HELP_TAB);
+      expect(help.getAttribute('rel')).toBe('noopener');
     },
   );
 });
@@ -599,6 +600,7 @@ describe('BoardHeader menu', () => {
     expect(links[0].getAttribute('href')).toBe('https://github.com/osundblad/RemoteRPG');
     expect(links[1].getAttribute('href')).toBe('#/help');
     expect(links[1].target).toBe(HELP_TAB);
+    expect(links[1].getAttribute('rel')).toBe('noopener');
     expect(links.filter((a) => a !== links[1]).every((a) => a.target === '_blank')).toBe(true);
 
     [...dialog.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Close')!.click();
@@ -731,6 +733,7 @@ describe('BoardHeader at the table', () => {
     expect(items[3].textContent?.trim()).toBe('How the safety card works');
     expect(items[3].getAttribute('href')).toBe('#/help#safety-tools');
     expect(items[3].getAttribute('target')).toBe(HELP_TAB);
+    expect(items[3].getAttribute('rel')).toBe('noopener');
 
     items[2].click();
     fixture.detectChanges();

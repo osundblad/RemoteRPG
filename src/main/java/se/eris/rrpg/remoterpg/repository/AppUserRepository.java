@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,6 +32,10 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
     @Query("select u.id from AppUser u where u.email = :email order by u.lastSignedInAt desc, u.id")
     List<UUID> idsByEmail(@Param("email") String email);
 
-    /** The user with the display name, ignoring case. */
-    Optional<AppUser> findByDisplayNameIgnoreCase(String displayName);
+    /** The user whose display name has the key ({@code DisplayNames.key}): whose name shows as one with that key. */
+    Optional<AppUser> findByDisplayNameKey(String displayNameKey);
+
+    /** Which of the keys ({@code DisplayNames.key}) users' display names have, read at once. */
+    @Query("select u.displayNameKey from AppUser u where u.displayNameKey in :keys")
+    List<String> takenDisplayNameKeys(@Param("keys") Collection<String> keys);
 }

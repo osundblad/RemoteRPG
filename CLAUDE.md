@@ -21,7 +21,8 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
 - Before calling a change done: the affected suites pass; for backend changes also `./mvnw verify`, which runs the
   whole suite and checks the JaCoCo coverage floors (lines and branches, in `pom.xml`) that `./mvnw test` leaves out
   (compiler warnings fail either); for frontend changes also `npx ng lint`, `npx tsc --noEmit -p tsconfig.app.json`,
-  `npx tsc --noEmit -p tsconfig.spec.json` and `npx ng build` succeed. CI (`.github/workflows/ci.yml`) runs all of
+  `npx tsc --noEmit -p tsconfig.spec.json` and `npx ng build` succeed (and `npm run test:scripts` when
+  `frontend/scripts` changes). CI (`.github/workflows/ci.yml`) runs all of
   these on every push.
 
 ## Code style
@@ -65,9 +66,11 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
   holds the pull request back when the change makes it critical or high. The result is the status `security-review`
   on the reviewed commit: `pending` ("Security review under way") while it is reviewed, then "Security review done",
   never the counts or the details, and the pull request and its commits say no more (the repository is public, and
-  statuses and the earlier versions of edited text stay public). The status of a commit merged into `main` is never
-  changed; an unmerged pull request's goes back to `pending`, on its head and on each commit of it with the owner's
-  `success`, force-pushed ones too, when a critical or high hole turns up later in what the change adds. Bringing
+  statuses and the earlier versions of edited text stay public). The status of a commit merged into `main` (one
+  `main` holds, or whose change reached it another way, as `SecurityReviewers.md` decides; while that is unknown, no
+  status is written) is never changed; an unmerged pull request's goes back to `pending`, on its head and on each
+  commit of it with the owner's `success`, force-pushed ones too, when a critical or high hole turns up later in what
+  the change adds. Bringing
   `main` into a reviewed branch makes a new commit that is reviewed again, for how the change and what `main` brought
   in meet, and the whole change too unless its diff and its status still stand and no advisory blocks it. A pull
   request held back is named in a draft advisory of its own, which only the owner sees and is never published: its
@@ -120,8 +123,9 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
 
 The server keeps state in its own memory: the campaigns' play state, the source of truth (`store/`: `CampaignStore`,
 with the changes not yet written in `DelayedWrites`), the STOMP simple broker and its subscriptions, undo, dice logs,
-presence, the throttles, the drags under way (`DragSnapshots`, `UnfinishedDrags`), the open sockets and the
-per-campaign ordering (`CampaignOrder`). So only one instance may run against a database, and nothing else may write
+presence, the throttles (`WallStopPace` too), the drags under way (`DragSnapshots`, `UnfinishedDrags`), the side
+each token on a wall line came from (`TokenApproaches`), the open sockets and the per-campaign ordering
+(`CampaignOrder`). So only one instance may run against a database, and nothing else may write
 the play state's tables; all of that but the play state starts empty after a restart (clients reconnect and reload).
 Running more would need a STOMP broker relay, a shared store and lock, and a cluster-wide signal for closing sockets.
 

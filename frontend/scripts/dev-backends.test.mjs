@@ -7,8 +7,12 @@ import {
   backendEnv,
   backendProcesses,
   browserUrl,
+  DEV_BACKEND_PATTERN,
   devLocalOptions,
   openCommand,
+  openWhenUp,
+  rundll32,
+  runKey,
   signInUrl,
   SIGN_IN_KEY_VARIABLE,
   stopProcesses,
@@ -59,10 +63,33 @@ test("the backends are this user's test-runs and what listens on port 8082, each
 
   assert.deepEqual(found, [101, 102, 103]);
   assert.deepEqual(asked, [
-    ['pgrep', '-u', '501', '-f', 'spring-boot:test-run'],
+    ['pgrep', '-u', '501', '-f', DEV_BACKEND_PATTERN],
     ['ps', '-o', 'pid=,comm=', '-p', '101,102'],
     ['lsof', '-t', '-a', '-u', '501', '-iTCP:8082', '-sTCP:LISTEN'],
   ]);
+});
+
+test("the backend's own JVM and mvnd's client are found too, whoever started them", () => {
+  // pgrep reads the pattern as an extended regular expression, which reads these as JavaScript does.
+  const pattern = new RegExp(DEV_BACKEND_PATTERN);
+  const running = [
+    '/usr/bin/java -classpath /m2/plexus-classworlds.jar org.codehaus.plexus.classworlds.launcher.Launcher spring-boot:test-run -Dspring-boot.run.profiles=dev-sign-in',
+    '/opt/homebrew/bin/mvnd spring-boot:test-run',
+    '/usr/bin/java -XX:TieredStopAtLevel=1 -cp target/test-classes:target/classes se.eris.rrpg.remoterpg.TestRemoteRpgApplication --server.port=8082',
+    '/usr/bin/java -cp target/test-classes se.eris.rrpg.remoterpg.TestRemoteRpgApplication',
+  ];
+  for (const line of running) assert.match(line, pattern);
+  const others = [
+    // mvnd's daemon, whose command line names no goal: the backend's JVM it starts is found instead
+    '/usr/bin/java -classpath mvnd-daemon.jar org.mvndaemon.mvnd.common.MavenDaemon',
+    '/usr/bin/java -cp target/test-classes se.eris.rrpg.remoterpg.TestRemoteRpgApplicationTests',
+    '/usr/bin/java -cp target/test-classes seXerisXrrpgXremoterpgXTestRemoteRpgApplication',
+  ];
+  for (const line of others) assert.doesNotMatch(line, pattern);
+
+  const ps =
+    '  301 /opt/homebrew/bin/mvnd\n  302 /usr/bin/java\n  303 /bin/zsh\n  304 mvnd-helper\n';
+  assert.deepEqual(testRuns(commands({ pgrep: '301\n302\n303\n304\n', ps })), [301, 302]);
 });
 
 test('a shell or a grep that only mentions spring-boot:test-run is no backend', () => {
@@ -198,8 +225,8 @@ test('the browser opens on the sign-in page that sends the chosen form, on every
   assert.deepEqual(openCommand('darwin', url), ['open', [url]]);
   assert.deepEqual(openCommand('linux', url), ['xdg-open', [url]]);
   const keyed = signInUrl('user', 'k3y');
-  assert.deepEqual(openCommand('win32', keyed), [
-    'rundll32',
+  assert.deepEqual(openCommand('win32', keyed, { SystemRoot: 'C:\\Windows' }), [
+    'C:\\Windows\\System32\\rundll32.exe',
     ['url.dll,FileProtocolHandler', keyed],
   ]);
   assert.equal(withoutKey(keyed), url, 'the key is not printed');
@@ -242,12 +269,136 @@ test('a browser opener that cannot be run is reported without the key', () => {
   assert.ok(logged.every((text) => !text.includes('k3y')));
 });
 
+test('a browser opener whose start fails at once is reported once, without the key, and nothing throws', () => {
+  const keyed = signInUrl('user', 'k3y');
+  const logged = [];
+  const log = { log: (text) => logged.push(text), error: (text) => logged.push(text) };
+  const run = (command, args) => {
+    throw Object.assign(new Error(`spawn ${command} E2BIG ${args.join(' ')}`), { code: 'E2BIG' });
+  };
+
+  openBrowser(keyed, 'win32', run, log);
+
+  assert.equal(logged.length, 2);
+  assert.match(logged[1], /^Could not open the browser \(.*rundll32\.exe: E2BIG\): open /);
+  assert.ok(logged.every((text) => !text.includes('k3y')));
+});
+
+/** Answers of Angular's proxy, one a try: true is up, false is an error answer, null not answering at all. */
+function proxy(answers) {
+  let tried = 0;
+  return async () => {
+    const up = answers[Math.min(tried++, answers.length - 1)];
+    if (up === null) throw new TypeError('fetch failed');
+    return { ok: up };
+  };
+}
+
+test('the browser is opened once the servers answer, only the wait being tried again', async () => {
+  const opened = [];
+  const naps = [];
+  await openWhenUp('http://localhost:4200/api/auth/dev', {
+    answer: proxy([null, false, true]),
+    open: (url) => opened.push(url),
+    sleep: async (ms) => naps.push(ms),
+  });
+
+  assert.deepEqual(opened, ['http://localhost:4200/api/auth/dev']);
+  assert.deepEqual(naps, [1000, 1000]);
+});
+
+test('an opener that fails is not tried again, and is not taken for servers not up yet', async () => {
+  let opens = 0;
+  const logged = [];
+  const open = () => {
+    opens++;
+    throw Object.assign(new Error('spawn EPERM'), { code: 'EPERM' });
+  };
+
+  await assert.rejects(
+    openWhenUp(signInUrl('user', 'k3y'), {
+      answer: proxy([true]),
+      open,
+      sleep: async () => {},
+      log: { error: (text) => logged.push(text) },
+    }),
+    { code: 'EPERM' },
+  );
+  assert.equal(opens, 1);
+  assert.deepEqual(logged, [], 'no "Not up after five minutes"');
+});
+
+test('servers that do not answer in time are told, without the key; nothing once stopping', async () => {
+  const logged = [];
+  const log = { error: (text) => logged.push(text) };
+  const options = {
+    answer: proxy([null]),
+    open: () => assert.fail('opened'),
+    sleep: async () => {},
+  };
+
+  await openWhenUp(signInUrl('user', 'k3y'), { ...options, tries: 3, log });
+  assert.deepEqual(logged, [notUpText(signInUrl('user', 'k3y'))]);
+  assert.ok(!logged[0].includes('k3y'));
+
+  await openWhenUp(signInUrl('user', 'k3y'), { ...options, stopping: () => true, log });
+  assert.equal(logged.length, 1);
+});
+
+test("Windows' own rundll32 opens the browser, by its full path, never one in the current folder", () => {
+  assert.equal(rundll32({ SystemRoot: 'C:\\Windows' }), 'C:\\Windows\\System32\\rundll32.exe');
+  assert.equal(rundll32({ SYSTEMROOT: 'D:\\WINNT\\' }), 'D:\\WINNT\\System32\\rundll32.exe');
+  for (const root of [
+    undefined,
+    '',
+    'Windows',
+    '.\\Windows',
+    '\\\\server\\share',
+    'C:\\..\\x',
+    'C:',
+  ]) {
+    assert.equal(
+      rundll32(root === undefined ? {} : { SystemRoot: root }),
+      'C:\\Windows\\System32\\rundll32.exe',
+      String(root),
+    );
+  }
+});
+
+test("the run's key is new each run, and none while Node prints what it starts", () => {
+  const key = runKey({});
+  assert.match(key, /^[0-9a-f]{32}$/);
+  assert.notEqual(runKey({}), key);
+  for (const debug of [
+    'child_process',
+    'CHILD_PROCESS',
+    'http,child_process',
+    'net, child_process',
+    'child*',
+    '*',
+  ]) {
+    assert.equal(runKey({ NODE_DEBUG: debug }), null, debug);
+  }
+  for (const debug of ['', 'http', 'child', 'process', 'child_processes', 'child.process']) {
+    assert.match(runKey({ NODE_DEBUG: debug }), /^[0-9a-f]{32}$/, debug);
+  }
+});
+
 test("the backend learns the run's key only with the made-up users", () => {
   const env = { PATH: '/bin' };
   assert.deepEqual(backendEnv(true, 'k3y', env), { PATH: '/bin', [SIGN_IN_KEY_VARIABLE]: 'k3y' });
   assert.equal(SIGN_IN_KEY_VARIABLE, 'RRPG_DEV_SIGNINKEY');
   assert.equal(backendEnv(false, 'k3y', env), env);
   assert.deepEqual(env, { PATH: '/bin' }, 'its own environment is left as it was');
+
+  // A run without a key (NODE_DEBUG) hands none, never the word "null" nor one left in the environment.
+  assert.deepEqual(backendEnv(true, null, env), { PATH: '/bin' });
+  const leftOver = { PATH: '/bin', [SIGN_IN_KEY_VARIABLE]: 'old' };
+  assert.deepEqual(backendEnv(true, null, leftOver), { PATH: '/bin' });
+  assert.deepEqual(backendEnv(true, 'k3y', leftOver), {
+    PATH: '/bin',
+    [SIGN_IN_KEY_VARIABLE]: 'k3y',
+  });
 });
 
 test('the backend gets the dev-sign-in profile unless --open, on port 8082 either way', () => {

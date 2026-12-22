@@ -1,6 +1,8 @@
 package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -48,6 +50,8 @@ class DisplayNameTests {
     ParticipantRepository participants;
     @Autowired
     CampaignOrder order;
+    @Autowired
+    CountedSql.Counter sql;
 
     private static String tag() {
         return UUID.randomUUID().toString().substring(0, 8);
@@ -177,6 +181,68 @@ class DisplayNameTests {
         repository.save(admin);
         String name = "Admin Elrond " + tag();
         assertThat(users.setDisplayName(self(admin), admin.getId(), name).getDisplayName()).isEqualTo(name);
+    }
+
+    /**
+     * A name that shows as another's is taken: composed or not, with a no-break space or two spaces, with a joiner
+     * left out, in another case or in full-width letters.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"Zoe\u0308 %s", "Zo\u00EB\u00A0%s", "Zo\u00EB  %s", "Zo\u200D\u00EB %s", "ZO\u00CB %s",
+            "\uFF3Ao\u00EB %s"})
+    void aNameThatShowsAsAnothersIsTaken(String alike) {
+        String tag = tag();
+        signIn("Zo\u00EB " + tag);
+        AppUser other = signIn("Other " + tag());
+
+        assertThatThrownBy(() -> users.setDisplayName(self(other), other.getId(), alike.formatted(tag)))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.CONFLICT));
+    }
+
+    @Test
+    void aNameIsKeptTidied() {
+        AppUser user = signIn("Bombadil " + tag());
+        String tag = tag();
+
+        AppUser renamed = users.setDisplayName(self(user), user.getId(),
+                " Ol\u200Dle\u00A0\u00A0" + tag + "\u202E ");
+
+        assertThat(renamed.getDisplayName()).isEqualTo("Olle " + tag);
+        assertThat(repository.findById(user.getId()).orElseThrow().getDisplayNameKey()).isEqualTo("olle " + tag);
+    }
+
+    /** An invisible character inside a word hides no admin's word, from a user or from the provider's name. */
+    @Test
+    void anInvisibleCharacterHidesNoAdminsWord() {
+        AppUser user = signIn("Beorn " + tag());
+
+        assertThatThrownBy(() -> users.setDisplayName(self(user), user.getId(), "st\u200Daff " + tag()))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThat(signIn("R\u00F8\u200Cot " + tag()).getDisplayName()).startsWith("Player");
+    }
+
+    @Test
+    void aNewUserWhoseNameShowsAsAnothersIsNumbered() {
+        String tag = tag();
+        signIn("Zo\u00EB " + tag);
+
+        assertThat(signIn("Zoe\u0308\u00A0" + tag).getDisplayName()).isEqualTo("Zo\u00EB " + tag + " 2");
+    }
+
+    /** The numbers taken are asked about at once, not one query for each. */
+    @Test
+    void aNewUsersFreeNumberIsFoundInOneQuery() {
+        String name = "Quentin " + tag();
+        repository.save(new AppUser(null, name, name));
+        for (int n = 2; n <= 5; n++) {
+            repository.save(new AppUser(null, name, name + " " + n));
+        }
+        sql.clear();
+
+        AppUser user = signIn(name);
+
+        assertThat(user.getDisplayName()).isEqualTo(name + " 6");
+        assertThat(sql.statements()).filteredOn(statement -> statement.contains("display_name_key in")).hasSize(1);
     }
 
     /** Each campaign's event is published in the campaign's turn, so it goes out in the order of its changes. */

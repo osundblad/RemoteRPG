@@ -347,6 +347,25 @@ describe('TokenLayer', () => {
         expect(line(tokens).via).toEqual([]);
       });
 
+      it('finds the ways of a drag among the same walls while they stay, so their grid is made once', () => {
+        const open: Wall = { ...wall, id: 'open', kind: 'DOOR', doorOpen: true };
+        const { tokens, board } = routed([short, open]);
+        drag(tokens);
+        tokens.dragTo(new Point(385, 105), false);
+        const picked = tokens['wallsStopping']();
+        expect(picked).toEqual([short]);
+
+        tokens.dragTo(new Point(385, 175), false);
+        expect(line(tokens).via!.length).toBeGreaterThan(0);
+        expect(tokens['wallsStopping']()).toBe(picked);
+
+        // The walls change (the state gives a new array): picked again.
+        const state = board.state()!;
+        board.state = () => ({ ...state, walls: [...state.walls] });
+        expect(tokens['wallsStopping']()).not.toBe(picked);
+        expect(tokens['wallsStopping']()).toEqual([short]);
+      });
+
       it('goes straight on where the GM leaves the option off, or for the GM', () => {
         const off = walled({ wallsStop: true, wallsRoute: false }, [short]);
         drag(off.tokens);

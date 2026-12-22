@@ -5,7 +5,16 @@ import type { BoardPoint } from './distances';
 import { pathSquares } from './distances';
 import { tokenDrop } from './geometry';
 import type { Segment } from './geometry';
-import { findWay, firstWallOnWay, isClosedDoor, MinHeap, type WayOptions } from './path-finder';
+import {
+  findWay,
+  firstWallOnWay,
+  isClosedDoor,
+  MAX_CUT_CHECKS,
+  MinHeap,
+  simplified,
+  wallGridOf,
+  type WayOptions,
+} from './path-finder';
 import { firstWallHit } from './wall-stop';
 
 const SQUARE = 70;
@@ -244,5 +253,183 @@ describe('findWay', () => {
     expect(limited.via.length).toBeLessThanOrEqual(3);
     expect(limited.reached).toBe(false);
     expectClear(from, limited.via, limited.end, walls);
+  });
+});
+
+/**
+ * The quickest of five runs, after one more to warm up, in milliseconds: the quickest, so a pause of the test machine
+ * (another test file, the garbage collector) does not count, as it would not be the way finder's doing.
+ */
+function quickest(run: () => void): number {
+  run();
+  let best = Infinity;
+  for (let k = 0; k < 5; k++) {
+    const started = performance.now();
+    run();
+    best = Math.min(best, performance.now() - started);
+  }
+  return best;
+}
+
+/**
+ * How long a way may take to find, in milliseconds: a frame at 60 frames a second, as a drag calls it on a move of the
+ * pointer. The ways past huge walls below take about a millisecond on a laptop, where a wall in every cell of its
+ * bounding box took close to a second for one and over a second for the 50, so a test machine ten times slower still
+ * passes, and one with the old grid fails by far. The maze takes about 15 ms on that laptop (1.8 s with the old grid
+ * and straightening, even with its walls reaching only a little off the board), and may take ten frames.
+ */
+const FRAME = 16;
+
+/**
+ * A serpent of {@code count} walls two squares apart, every other one from far above the board down to two squares
+ * short of its bottom, the others from far below up to two squares short of its top: the way across goes up and down
+ * between them.
+ */
+function serpent(count: number, height: number): Wall[] {
+  return Array.from({ length: count }, (_, k) => {
+    const x = (k + 1) * 2 * SQUARE;
+    return k % 2 === 0 ? wall(x, -100000, x, height - 2 * SQUARE) : wall(x, 100000, x, 2 * SQUARE);
+  });
+}
+
+describe('findWay on huge walls and in mazes', () => {
+  /** The wall the server takes that reaches farthest: from one corner of what it takes to the other. */
+  const longest = wall(-100000, -100000, 100000, 100000);
+
+  it('puts a wall only into the cells it comes near, as far as the board goes', () => {
+    const cell = 2 * SQUARE;
+    // The board and a cell round it are 12 cells across: the diagonal is in those it crosses and those it comes within
+    // a pixel of, not the 2 million of its bounding box.
+    expect(wallGridOf([longest], cell, BOUNDS).entries).toBeLessThanOrEqual(12 * 3);
+    expect(wallGridOf([wall(0, 0, 1400, 0)], cell, BOUNDS).entries).toBeLessThanOrEqual(13 * 3);
+    // Off the board altogether: in no cell.
+    expect(wallGridOf([wall(-100000, -5000, 100000, -5000)], cell, BOUNDS).entries).toBe(0);
+  });
+
+  it('gives each way the walls it meets, whether near a cell edge, along it, or off the board', () => {
+    const cell = 2 * SQUARE;
+    let seed = 11;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    // Ends on the edges of cells and squares half the time, so ways and walls run along those edges and touch there.
+    const coordinate = (from: number, span: number) =>
+      random() < 0.5
+        ? from + Math.round(random() * (span / (SQUARE / 2))) * (SQUARE / 2)
+        : from + random() * span;
+    const walls: Wall[] = Array.from({ length: 300 }, () => {
+      const x = coordinate(-200, 1800);
+      const y = coordinate(-200, 1800);
+      const long = random() < 0.1 ? 100000 : 300;
+      return wall(x, y, x + (random() - 0.5) * long, y + (random() - 0.5) * long);
+    });
+    walls.push(longest, wall(140, 0, 140, 1400), wall(0, 280, 1400, 280));
+    const grid = wallGridOf(walls, cell, BOUNDS);
+    for (let k = 0; k < 3000; k++) {
+      const a = { x: coordinate(-300, 2000), y: coordinate(-300, 2000) };
+      const far = random() < 0.2 ? 1500 : 2 * SQUARE;
+      const b = {
+        x: random() < 0.3 ? a.x : a.x + (random() - 0.5) * far,
+        y: random() < 0.3 ? a.y : a.y + (random() - 0.5) * far,
+      };
+      expect(firstWallHit(a, b, grid.near(a, b)), `${a.x},${a.y} to ${b.x},${b.y}`).toBe(
+        firstWallHit(a, b, walls),
+      );
+    }
+  });
+
+  it('makes the grid of an array of walls once, for the same cells and board', () => {
+    const walls = [wall(280, 70, 280, 420)];
+    const grid = wallGridOf(walls, 2 * SQUARE, BOUNDS);
+    findWay(center(1, 3), center(6, 3), walls, options());
+    expect(wallGridOf(walls, 2 * SQUARE, { ...BOUNDS })).toBe(grid);
+    expect(wallGridOf([...walls], 2 * SQUARE, BOUNDS)).not.toBe(grid);
+    expect(wallGridOf(walls, 2 * SQUARE, { ...BOUNDS, width: 2800 })).not.toBe(grid);
+    expect(wallGridOf(walls, SQUARE, BOUNDS)).not.toBe(grid);
+  });
+
+  it('finds a way past the longest wall, within a frame', () => {
+    // Across the board from corner to corner: from below it there is no way to above it.
+    const shut = { from: center(1, 6), to: center(6, 1) };
+    let way = findWay(shut.from, shut.to, [longest], options());
+    expect(way.reached).toBe(false);
+    expect(way.end.y).toBeGreaterThan(way.end.x);
+    expectClear(shut.from, way.via, way.end, [longest]);
+    // Ending in the middle of the board: round its end.
+    const ending = wall(-100000, -100000, 700, 700);
+    way = findWay(shut.from, shut.to, [ending], options());
+    expect(way.reached).toBe(true);
+    expect(way.via.length).toBeGreaterThan(0);
+    expectClear(shut.from, way.via, way.end, [ending]);
+
+    // A new array each time, as the first move of a drag has: the grid is made anew.
+    expect(quickest(() => findWay(shut.from, shut.to, [longest], options()))).toBeLessThan(FRAME);
+    expect(quickest(() => findWay(shut.from, shut.to, [ending], options()))).toBeLessThan(FRAME);
+  });
+
+  it('finds a way past 50 walls reaching far off the board, within a frame', () => {
+    // Spokes of a wheel: from nearly as far off the board as the server takes to 500 pixels from its middle.
+    const side = 60 * SQUARE;
+    const bounds = { x: 0, y: 0, width: side, height: side };
+    const middle = side / 2;
+    const spoke = (angle: number, from: number, to: number) =>
+      wall(
+        middle + from * Math.cos(angle),
+        middle + from * Math.sin(angle),
+        middle + to * Math.cos(angle),
+        middle + to * Math.sin(angle),
+      );
+    const turn = (2 * Math.PI) / 50;
+    const walls = Array.from({ length: 50 }, (_, k) => spoke(k * turn, 500, 97000));
+    const spot = (angle: number) => {
+      const at = spoke(angle, middle - 2 * SQUARE, 0);
+      return tokenDrop(at.x1, at.y1, 'GRID', false, SQUARE, 1, 'SQUARES');
+    };
+    // From between the first two spokes to between the next two: in to the hub and out again.
+    const from = spot(turn / 2);
+    const to = spot(turn * 1.5);
+    const way = findWay(from, to, walls, options({ bounds }));
+    expect(way.reached).toBe(true);
+    expect(way.via.length).toBeGreaterThan(0);
+    expect(Math.min(...way.via.map((p) => Math.hypot(p.x - middle, p.y - middle)))).toBeLessThan(
+      600,
+    );
+    expectClear(from, way.via, way.end, walls);
+
+    expect(quickest(() => findWay(from, to, [...walls], options({ bounds })))).toBeLessThan(FRAME);
+  });
+
+  it('straightens a way through a maze of hundreds of bends with a bounded number of checks', () => {
+    // 200 walls: the way found goes by about 400 bends, each pair of which straightening could try to join.
+    const bounds = { x: 0, y: 0, width: 201 * 2 * SQUARE, height: 10 * SQUARE };
+    const walls = serpent(200, bounds.height);
+    const from = center(0, 5);
+    const to = center(401, 5);
+    const way = findWay(from, to, walls, options({ bounds }));
+    expect(way.reached).toBe(true);
+    expect(way.via.length).toBeGreaterThanOrEqual(200);
+    expectClear(from, way.via, way.end, walls);
+
+    // The same straightening on the way's every spot, counting how often it asks for the walls near a shortcut.
+    const grid = wallGridOf(walls, 2 * SQUARE, bounds);
+    let asked = 0;
+    const counting = {
+      near: (a: BoardPoint, b: BoardPoint) => {
+        asked++;
+        return grid.near(a, b);
+      },
+    };
+    const spots = [from, ...way.via, to];
+    const again = simplified(spots, true, counting, options({ bounds }));
+    expect(again.reached).toBe(true);
+    expectClear(from, again.via, again.end, walls);
+    expect(asked).toBeLessThanOrEqual(MAX_CUT_CHECKS);
+    asked = 0;
+    const limited = simplified(spots, true, counting, options({ bounds, maxVia: 30 }));
+    expect(limited.via.length).toBeLessThanOrEqual(30);
+    expect(asked).toBeLessThanOrEqual(2 * MAX_CUT_CHECKS);
+    expect(spots.length * (spots.length - 1)).toBeGreaterThan(20 * MAX_CUT_CHECKS); // far fewer than all pairs
+
+    expect(quickest(() => findWay(from, to, [...walls], options({ bounds })))).toBeLessThan(
+      10 * FRAME,
+    );
   });
 });

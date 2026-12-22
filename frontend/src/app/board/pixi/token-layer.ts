@@ -72,6 +72,8 @@ const LIGHT_BADGE_COLOR = 0xd97706;
 const MAX_STATE_BADGES = 4;
 /** The most waypoints one drag goes by, as the server takes them. */
 export const MAX_WAYPOINTS = 32;
+/** The walls of a board with no state yet. */
+const NO_WALLS: readonly Wall[] = [];
 const STATE_BADGE_RADIUS = 9;
 const STATE_ICON_SIZE = 12;
 const STATE_BADGE_COLOR = 0x5b2a86;
@@ -231,6 +233,11 @@ export class TokenLayer {
   private hoveredBadge: { id: string; key: string } | null = null;
   /** How long a square is, for how high a token is: from the last state shown. */
   private square: SquareScale | null = null;
+  /**
+   * The walls of the state that stop tokens, and the state's walls they were picked from: picked again only when those
+   * change, so a drag finds its ways on the same array, of which {@link findWay} makes its grid of walls only once.
+   */
+  private stopWalls: { of: readonly Wall[]; walls: Wall[] } | null = null;
 
   /**
    * Shows the tokens of the state. The one being dragged or turned ({@code turningId}) keeps where the pointer put
@@ -907,7 +914,7 @@ export class TokenLayer {
     if (!this.board.viewer.wallsStop) {
       return;
     }
-    const walls = (this.board.state()?.walls ?? []).filter(stopsTokens);
+    const walls = this.wallsStopping();
     const first = firstWallOnWay(from, to, walls);
     if (!first) {
       return;
@@ -939,6 +946,15 @@ export class TokenLayer {
       return;
     }
     drag.blocked = this.wallStopOf(drag, from, to, walls);
+  }
+
+  /** The walls of the state that stop tokens ({@link stopsTokens}): the same array while the state's walls stay. */
+  private wallsStopping(): Wall[] {
+    const of = this.board.state()?.walls ?? NO_WALLS;
+    if (this.stopWalls?.of !== of) {
+      this.stopWalls = { of, walls: of.filter(stopsTokens) };
+    }
+    return this.stopWalls.walls;
   }
 
   /** Where the walls stop a token dragged straight from {@code from} to {@code to}: see {@link wallStop}. */

@@ -1,15 +1,14 @@
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
 import {
   backendArgs,
   backendEnv,
   backendProcesses,
   browserUrl,
   devLocalOptions,
-  openBrowser,
+  openWhenUp,
   otherBackend,
+  runKey,
   stopProcesses,
-  notUpText,
 } from './dev-backends.mjs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -111,8 +110,13 @@ if (options.signIn) {
   );
 }
 // The run's key: the sign-in page sends a made-up user's form itself only from the address with it, which this
-// script opens, never from a link made elsewhere.
-const key = randomBytes(16).toString('hex');
+// script opens, never from a link made elsewhere, and once only.
+const key = runKey();
+if (options.signIn && options.as !== null && key === null) {
+  console.log(
+    "NODE_DEBUG names child_process, which prints the run's key: press the user's button on the page yourself.",
+  );
+}
 start(
   resolve(root, windows ? 'mvnw.cmd' : 'mvnw'),
   backendArgs(options.signIn),
@@ -128,24 +132,8 @@ start(
 );
 const opening = browserUrl(options, key);
 if (opening) {
-  void openWhenUp(opening);
-}
-
-/** Waits until the backend answers through Angular's proxy, then opens the browser at the URL. */
-async function openWhenUp(url) {
-  for (let tries = 0; tries < 300 && !stopping; tries++) {
-    try {
-      const answer = await fetch('http://localhost:4200/api/auth/status', {
-        signal: AbortSignal.timeout(1500),
-      });
-      if (answer.ok) {
-        openBrowser(url);
-        return;
-      }
-    } catch {
-      // Not up yet.
-    }
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-  }
-  if (!stopping) console.error(notUpText(url));
+  // Once both answer; a failure is told by its code alone, as its message may hold the address with the key.
+  openWhenUp(opening, { stopping: () => stopping }).catch((error) =>
+    console.error(`Could not open the browser (${error?.code ?? 'failed'}).`),
+  );
 }

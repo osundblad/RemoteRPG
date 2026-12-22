@@ -34,8 +34,8 @@ import java.util.concurrent.atomic.AtomicLong;
  * of those marked never reach the connection's queue (a frame cut short or not well formed, one the handler refuses):
  * once the message has been handed on, each marked command the handler did not queue is counted out (see
  * {@link Batch#settle}). Its commands are counted as they are read, so once a connection's waiting frames come to more
- * than {@link #MAX_BYTES} while a message is read, the rest of the message is not read: the handler takes it as a
- * message it cannot read, and queues none of it.
+ * than {@link #MAX_BYTES} while a message is read, the rest of the message is not read, and none of it is queued: the
+ * decoder ({@link ClientFrames}) reads it as holding no frames.
  * <p>
  * A connection's commands still wait once its socket has closed, and are handled in turn (or dropped, when it was
  * closed for having too much waiting): {@link Connection#closed} says when nothing of it waits any more, so that
@@ -56,8 +56,8 @@ public class WaitingFrames implements ExecutorChannelInterceptor, MessageHeaderI
 
     /**
      * Stops the STOMP handler reading a message once its connection's waiting frames come to more than
-     * {@link #MAX_BYTES}: the handler takes it as a message it cannot read. Without a stack trace, for the handler logs
-     * it.
+     * {@link #MAX_BYTES}: its decoder ({@link ClientFrames}) then reads the message as holding no frames. Without a
+     * stack trace, as nothing logs it.
      */
     static final class TooMuchWaiting extends RuntimeException {
         TooMuchWaiting() {
@@ -272,13 +272,13 @@ public class WaitingFrames implements ExecutorChannelInterceptor, MessageHeaderI
      * STOMP handler asks for no other messages but the DISCONNECT it sends for a closed connection, which goes to the
      * channel too. Once the connection's waiting frames come to more than {@link #MAX_BYTES}, the connection's
      * waiting commands are dropped and the rest of the message is not read ({@link TooMuchWaiting}); what is read
-     * after that (the DISCONNECT for the closed connection) goes on unmarked.
+     * after that (the DISCONNECT for a connection closed meanwhile) goes on unmarked.
      */
     @Override
     public void initHeaders(MessageHeaderAccessor accessor) {
         Batch batch = RECEIVING.get();
-        // Once the connection is dropped, what is read goes on unmarked: the DISCONNECT the handler makes as it then
-        // closes the connection, on this thread, reaches the channel and ends the connection there
+        // Once the connection is dropped, what is read goes on unmarked: the DISCONNECT the handler makes if the
+        // connection closes on this thread meanwhile reaches the channel and ends the connection there
         if (batch != null && !batch.connection.dropped) {
             accessor.setHeader(HEADER, batch.command(accessor));
             if (batch.connection.bytes.get() > MAX_BYTES) {

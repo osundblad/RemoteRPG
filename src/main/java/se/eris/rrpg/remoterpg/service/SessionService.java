@@ -70,6 +70,8 @@ public class SessionService {
     private final TimeKeeper time;
     private final UndoStash undo;
     private final LightService lights;
+    /** Where tokens on walls came from, forgotten with the campaign's maps. */
+    private final TokenApproaches approaches;
     /** The fights as the players last got them, forgotten with the campaign. */
     private final PlayersFights fights;
     private final PlayState state;
@@ -84,7 +86,8 @@ public class SessionService {
                           HitLocations hitLocations, CampaignStats campaignStats, DiceRolls diceRolls,
                           AppUserRepository users, CampaignMembers members, UndoStash undo, LightService lights,
                           PlayState state, Rests rests, SafetyCards safetyCards, TimeKeeper time,
-                          CalendarFeedRepository calendarFeeds, PlayersFights fights) {
+                          CalendarFeedRepository calendarFeeds, TokenApproaches approaches, PlayersFights fights) {
+        this.approaches = approaches;
         this.fights = fights;
         this.calendarFeeds = calendarFeeds;
         this.members = members;
@@ -229,6 +232,7 @@ public class SessionService {
             safetyCards.forgetCampaign(sessionId);
             undo.forgetCampaign(sessionId);
             lights.forget(mapIds);
+            approaches.forgetMaps(mapIds);
             fights.forget(mapIds);
         });
         return inIt;

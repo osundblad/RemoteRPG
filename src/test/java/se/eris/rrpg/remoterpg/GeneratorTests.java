@@ -1024,6 +1024,44 @@ class GeneratorTests {
         }
     }
 
+    /**
+     * A table or form file whose text holds the character NUL, which the database cannot store, is left out and said
+     * so, as text coming in is refused with it elsewhere: a table that would be kept to be fixed, a form, and one in a
+     * ZIP. The rest of the upload is added.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"gems.json", "gems.json5", "note.md", "forms/note.txt"})
+    void aFileHoldingNulIsLeftOutAndTheRestAdded(String name) throws Exception {
+        String content = name.contains("note")
+                ? "# A note\nwith a \u0000 in it"
+                : "{ table: {name: 'gems', entries: [{result: 'ru\u0000by'}]} }";
+        Map<String, byte[]> files = files("coins.json",
+                "{\"table\": {\"name\": \"coins\", \"entries\": [{\"result\": \"gold\"}]}}");
+        if (name.startsWith("forms/")) {
+            ByteArrayOutputStream zip = new ByteArrayOutputStream();
+            try (ZipOutputStream out = new ZipOutputStream(zip)) {
+                out.putNextEntry(new ZipEntry(name));
+                out.write(content.getBytes(StandardCharsets.UTF_8));
+                out.closeEntry();
+            }
+            files.put("nul.zip", zip.toByteArray());
+        } else {
+            files.put(name, content.getBytes(StandardCharsets.UTF_8));
+        }
+        GeneratorProjectDto p = project("Nul in " + name, false);
+
+        GeneratorUploadResult result = generator.upload(aliceGm, alice, p.id(), files, false);
+
+        String file = name.substring(name.lastIndexOf('/') + 1);
+        assertThat(result.errors())
+                .containsExactly(file + ": it holds the character NUL, which a table or form may not");
+        assertThat(result.added()).containsExactly("coins");
+        assertThat(result.toFix()).isEmpty();
+        assertThat(generator.tables(aliceGm, alice, p.id())).extracting(GeneratorTableSummaryDto::name)
+                .containsExactly("coins");
+        assertThat(generator.forms(aliceGm, alice, p.id())).isEmpty();
+    }
+
     @Test
     void aZipIsReadUpToTwoThousandFiles() throws Exception {
         ByteArrayOutputStream zip = new ByteArrayOutputStream();
