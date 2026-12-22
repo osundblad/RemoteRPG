@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.web;
 
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.WriteListener;
 import org.apache.catalina.connector.ClientAbortException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -17,7 +19,6 @@ import se.eris.rrpg.remoterpg.security.LetIn;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,6 +29,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -263,6 +265,39 @@ class ExportDownloadsTests {
         }
 
         @Test
+        void onceWritten_aCallerWhoMayNoLongerHaveIt_isSentNothing() throws IOException {
+            ExportDownloads exports = exports(4, DataSize.ofKilobytes(1));
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            assertRefused(() -> exports.send(browser(), response, "a.zip", out -> out.write(bytes(10)), () -> {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Campaign not found");
+            }), HttpStatus.NOT_FOUND, "Campaign not found");
+
+            assertThat(response.getContentAsByteArray()).isEmpty();
+            assertThat(files()).isEmpty();
+        }
+
+        @Test
+        void aCallerWhoMayNoLongerHaveIt_whileItIsSent_isCutOff() throws IOException {
+            ExportDownloads exports = exports(4, DataSize.ofMegabytes(16));
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            AtomicInteger asked = new AtomicInteger();
+
+            assertThatThrownBy(() -> exports.send(browser(), response, "a.zip",
+                    out -> out.write(new byte[3 * ExportDownloads.LET_IN_EVERY]), () -> {
+                        if (asked.incrementAndGet() > 1) {
+                            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Campaign not found");
+                        }
+                    }))
+                    .isInstanceOf(ClientAbortException.class)
+                    .hasMessageContaining("Campaign not found");
+
+            assertThat(asked).as("once written, then after its first megabyte").hasValue(2);
+            assertThat(response.getContentAsByteArray()).hasSize(ExportDownloads.LET_IN_EVERY);
+            assertThat(files()).isEmpty();
+        }
+
+        @Test
         void aRequestStillLetIn_isSentWhole() throws IOException {
             ExportDownloads exports = exports(4, DataSize.ofMegabytes(16));
             MockHttpServletResponse response = new MockHttpServletResponse();
@@ -271,32 +306,6 @@ class ExportDownloadsTests {
 
             assertThat(response.getContentAsByteArray()).hasSize(3 * ExportDownloads.LET_IN_EVERY);
             verify(letIn, times(2)).stillHolds(any());
-        }
-    }
-
-    @Nested
-    class Folder {
-
-        @Test
-        void withoutOne_theArchivesGoInTheSystemsTemporaryFolder() {
-            assertThat(ExportDownloads.folderOf(" ")).isEqualTo(Path.of(System.getProperty("java.io.tmpdir")));
-        }
-
-        @Test
-        void oneThatIsMissing_isMade() {
-            Path configured = folder.resolve("build").resolve("downloads");
-
-            assertThat(ExportDownloads.folderOf(" " + configured + " ")).isEqualTo(configured);
-            assertThat(configured).isDirectory();
-        }
-
-        @Test
-        void oneThatCannotBeMade_stopsTheStart() throws IOException {
-            Path file = Files.writeString(folder.resolve("taken"), "not a folder");
-
-            assertThatThrownBy(() -> ExportDownloads.folderOf(file.resolve("downloads").toString()))
-                    .isInstanceOf(UncheckedIOException.class)
-                    .hasMessageContaining("cannot be made");
         }
     }
 
@@ -346,6 +355,23 @@ class ExportDownloadsTests {
         }
 
         @Test
+        void anArchiveTheBrowserStopsReading_leavesNoFile() throws IOException {
+            ExportDownloads exports = exports(4, DataSize.ofKilobytes(1));
+            MockHttpServletResponse response = new MockHttpServletResponse() {
+                @Override
+                public ServletOutputStream getOutputStream() {
+                    return new BrokenOff();
+                }
+            };
+
+            // Cut off before its first byte reached the browser, so not as a client gone (ClientAbortException)
+            assertThatThrownBy(() -> exports.send(browser(), response, "a.zip", out -> out.write(bytes(10))))
+                    .isInstanceOf(IOException.class);
+
+            assertThat(files()).isEmpty();
+        }
+
+        @Test
         void thoseLeftBehindByAStoppedServer_areDeletedAtTheStart() throws IOException {
             Path old = file(ExportDownloads.PREFIX + "old.zip", NOW.minus(TIME).minus(Duration.ofHours(2)));
             Path recent = file(ExportDownloads.PREFIX + "recent.zip", NOW.minus(Duration.ofMinutes(5)));
@@ -356,6 +382,28 @@ class ExportDownloadsTests {
             assertThat(old).doesNotExist();
             assertThat(recent).exists();
             assertThat(other).exists();
+        }
+
+        @Test
+        void thoseLeftBehindWhileTheServerRuns_areDeletedWithinTheHour() throws IOException {
+            ExportDownloads exports = exports(4, DataSize.ofKilobytes(1));
+            Path old = file(ExportDownloads.PREFIX + "old.zip", NOW.minus(TIME).minus(Duration.ofHours(2)));
+            Path recent = file(ExportDownloads.PREFIX + "recent.zip", NOW.minus(Duration.ofMinutes(5)));
+
+            exports.deleteLeftBehind();
+
+            assertThat(old).doesNotExist();
+            assertThat(recent).exists();
+        }
+
+        @Test
+        void aFolderNoArchiveCanBeWrittenIn_stopsTheStart() {
+            Path missing = folder.resolve("missing");
+
+            assertThatThrownBy(() -> new ExportDownloads(4, TIME, DataSize.ofKilobytes(64), DataSize.ofKilobytes(1),
+                    Set.of(), users, letIn, missing, System::nanoTime, Clock.fixed(NOW, ZoneOffset.UTC)))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("No archive can be written in " + missing);
         }
 
         @Test
@@ -438,6 +486,29 @@ class ExportDownloadsTests {
             assertThat(e.getStatusCode()).isEqualTo(status);
             assertThat(e.getReason()).isEqualTo(reason);
         });
+    }
+
+    /** A response's body whose browser has gone: every write fails. */
+    private static final class BrokenOff extends ServletOutputStream {
+        @Override
+        public void write(int b) throws IOException {
+            throw new IOException("Broken pipe");
+        }
+
+        @Override
+        public void write(byte[] b, int off, int len) throws IOException {
+            throw new IOException("Broken pipe");
+        }
+
+        @Override
+        public boolean isReady() {
+            return true;
+        }
+
+        @Override
+        public void setWriteListener(WriteListener listener) {
+            throw new UnsupportedOperationException();
+        }
     }
 
     @FunctionalInterface

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.web;
 
+import org.apache.catalina.connector.ClientAbortException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -10,18 +11,27 @@ import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.util.unit.DataSize;
 import se.eris.rrpg.remoterpg.service.PicturePieces;
 import se.eris.rrpg.remoterpg.service.Thumbnails;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -36,7 +46,10 @@ class ImageResponsesTests {
     private final UUID id = UUID.randomUUID();
     private final Thumbnails thumbnails = mock(Thumbnails.class);
     private final PicturePieces pieces = mock(PicturePieces.class);
-    private final ImageResponses responses = new ImageResponses(thumbnails, pieces);
+    private final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/");
+    private final AtomicLong now = new AtomicLong();
+    private final ImageResponses responses = new ImageResponses(thumbnails, pieces, request, DataSize.ofKilobytes(2),
+            Duration.ofSeconds(30), now::get);
     @SuppressWarnings("unchecked")
     private final Supplier<byte[]> whole = mock(Supplier.class);
 
@@ -94,6 +107,46 @@ class ImageResponsesTests {
         HttpHeaders headers = responses.ofCampaign(campaign, id, "image/png", whole, null).getHeaders();
 
         assertThat(headers.getConnection()).isEqualTo(ends ? List.of("close") : List.of());
+    }
+
+    /** A HEAD request is answered with what a GET would be, without its body, and without reading the picture. */
+    @Test
+    void theHeadersAloneAreServedWithoutReadingThePicture() throws IOException {
+        request.setMethod("HEAD");
+        when(thumbnails.of(id, whole, 64)).thenReturn(new Thumbnails.Thumbnail("image/jpeg", SMALL));
+
+        headersOnly(responses.ofCampaign(campaign, id, "image/png", whole, null), ORIGINAL.length,
+                MediaType.IMAGE_PNG);
+        headersOnly(responses.ofLibrary(id, "image/gif", whole, null), SMALL.length, MediaType.IMAGE_GIF);
+        headersOnly(responses.ofCampaign(campaign, id, "image/png", whole, 64), SMALL.length, MediaType.IMAGE_JPEG);
+
+        verify(pieces, never()).piece(any(), anyInt(), anyInt());
+    }
+
+    /** A client that reads too slowly once the start has gone is cut off, a picture as its small copy. */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(ints = 64)
+    void aPictureReadTooSlowly_isCutOff(Integer size) throws IOException {
+        when(thumbnails.of(id, whole, 64)).thenReturn(new Thumbnails.Thumbnail("image/jpeg", ORIGINAL));
+        InputStream body = Objects.requireNonNull(responses.ofCampaign(campaign, id, "image/png", whole, size)
+                .getBody()).getInputStream();
+
+        assertThat(body.read()).isEqualTo(1);
+        now.addAndGet(Duration.ofSeconds(29).toNanos());
+        assertThat(body.read()).as("within the start").isEqualTo(2);
+        now.addAndGet(Duration.ofSeconds(2).toNanos());
+
+        assertThatThrownBy(body::read).isInstanceOf(ClientAbortException.class);
+    }
+
+    private static void headersOnly(ResponseEntity<InputStreamResource> response, int length, MediaType type)
+            throws IOException {
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(response.getHeaders().getContentType()).isEqualTo(type);
+        assertThat(response.getHeaders().getContentLength()).isEqualTo(length);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getInputStream().readAllBytes()).isEmpty();
     }
 
     private static void served(ResponseEntity<InputStreamResource> response, byte[] body, MediaType type)

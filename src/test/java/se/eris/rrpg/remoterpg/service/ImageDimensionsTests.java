@@ -15,6 +15,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,6 +68,48 @@ class ImageDimensionsTests {
         assertThat(dimensions.of(List.of(id))).containsOnlyKeys(id);
 
         verify(imageData, times(1)).bytesById(id);
+    }
+
+    /** Many listings at once of a campaign whose picture's header is not in its start load it once, not each. */
+    @Test
+    void aPictureAskedForByManyAtOnce_isReadWholeOnce() throws Exception {
+        UUID id = UUID.randomUUID();
+        byte[] whole = png(64, 48);
+        byte[] start = Arrays.copyOf(whole, 8);
+        when(imageData.startsOf(anyCollection(), anyInt()))
+                .thenReturn(List.<Object[]>of(new Object[]{id, whole.length, start}));
+        CountDownLatch reading = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(1);
+        when(imageData.bytesById(id)).thenAnswer(_ -> {
+            reading.countDown();
+            assertThat(done.await(10, TimeUnit.SECONDS)).isTrue();
+            return Optional.of(whole);
+        });
+
+        try (ExecutorService threads = Executors.newFixedThreadPool(2)) {
+            Future<Map<UUID, ImageDimensions.Dimensions>> first = threads.submit(() -> dimensions.of(List.of(id)));
+            assertThat(reading.await(10, TimeUnit.SECONDS)).isTrue();
+            Thread[] second = new Thread[1];
+            Future<Map<UUID, ImageDimensions.Dimensions>> other = threads.submit(() -> {
+                second[0] = Thread.currentThread();
+                return dimensions.of(List.of(id));
+            });
+            waitUntilWaiting(second);
+            done.countDown();
+
+            assertThat(first.get(10, TimeUnit.SECONDS)).containsEntry(id, new ImageDimensions.Dimensions(64, 48));
+            assertThat(other.get(10, TimeUnit.SECONDS)).containsEntry(id, new ImageDimensions.Dimensions(64, 48));
+        }
+        verify(imageData, times(1)).bytesById(id);
+    }
+
+    /** Waits until the thread (once it has started) waits for something, as one that waits for another's read does. */
+    private static void waitUntilWaiting(Thread[] thread) throws InterruptedException {
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (thread[0] == null || thread[0].getState() != Thread.State.WAITING) {
+            assertThat(System.nanoTime()).as("the second asker waits").isLessThan(until);
+            Thread.sleep(5);
+        }
     }
 
     @Test

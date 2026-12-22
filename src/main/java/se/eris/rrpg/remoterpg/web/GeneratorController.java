@@ -230,7 +230,9 @@ public class GeneratorController {
                          HttpServletResponse response) throws IOException {
         String name = generator.projectName(user.actor(), user.owner(), projectId);
         exports.send(request, response, Zips.fileName(name, "tables", ".tables.zip"),
-                out -> generator.download(user.actor(), user.owner(), projectId, out));
+                out -> generator.download(user.actor(), user.owner(), projectId, out),
+                // Still one the caller may read: a public project made private since is not sent on
+                () -> generator.projectName(user.actor(), user.owner(), projectId));
     }
 
     @PostMapping("/projects/{projectId}/roll")

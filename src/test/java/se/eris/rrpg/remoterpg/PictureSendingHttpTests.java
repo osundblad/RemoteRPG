@@ -11,11 +11,14 @@ import org.springframework.mock.web.MockMultipartFile;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.LibraryImage;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.dto.AddMapCommand;
+import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.repository.ImageDataRepository;
 import se.eris.rrpg.remoterpg.repository.LibraryImageRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.ImageService;
+import se.eris.rrpg.remoterpg.service.MapService;
 import tools.jackson.databind.JsonNode;
 
 import java.io.IOException;
@@ -40,6 +43,8 @@ class PictureSendingHttpTests {
 
     /** Many pieces, and more than the connection's buffers hold. */
     private static final int LARGE = 24 * 1024 * 1024 + 123;
+    /** How many bytes are read at a time (PictureStream's piece). */
+    private static final int PIECE = 256 * 1024;
 
     @LocalServerPort
     int port;
@@ -51,11 +56,16 @@ class PictureSendingHttpTests {
     ImageDataRepository imageData;
     @Autowired
     LibraryImageRepository library;
+    @Autowired
+    MapService maps;
+    @Autowired
+    CountedSql.Counter sql;
 
     private final List<UUID> inLibrary = new ArrayList<>();
     private HttpTestClient gm;
     private UUID campaign;
     private ParticipantPrincipal gmLogin;
+    private String joinCode;
 
     @BeforeEach
     void aCampaign() throws Exception {
@@ -63,6 +73,7 @@ class PictureSendingHttpTests {
         JsonNode created = HttpTestClient.json(gm.post("/api/sessions",
                 "{\"sessionName\":\"Pictures\",\"displayName\":\"GM\"}"));
         campaign = UUID.fromString(created.get("sessionId").asString());
+        joinCode = created.get("joinCode").asString();
         gmLogin = new ParticipantPrincipal(UUID.fromString(created.get("participantId").asString()), campaign,
                 Role.GM);
     }
@@ -115,6 +126,74 @@ class PictureSendingHttpTests {
 
             assertThat(readToItsEnd(in)).as("bytes that came after the picture was deleted").isLessThan(LARGE / 2);
         }
+    }
+
+    /** Each piece is read on its own, and none of the reads takes all of the picture. */
+    @Test
+    void eachPieceReadsOnlyItself() throws Exception {
+        byte[] ofCampaign = picture(2 * PIECE + 5);
+        UUID id = stored(ofCampaign);
+        byte[] ofLibrary = picture(PIECE + 9);
+        UUID libraryId = library.save(new LibraryImage("cave", "image/png", ofLibrary, 10, 10, null)).getId();
+        inLibrary.add(libraryId);
+
+        sql.clear();
+        cameWhole(get("/api/sessions/" + campaign + "/images/" + id), ofCampaign);
+        readInPieces(3, "image_data");
+
+        sql.clear();
+        cameWhole(get("/api/library/images/" + libraryId), ofLibrary);
+        readInPieces(2, "library_image");
+    }
+
+    /** The headers alone, without the picture's bytes read from the database. */
+    @Test
+    void aHeadRequestReadsNoneOfThePicture() throws Exception {
+        byte[] picture = picture(LARGE);
+        UUID id = stored(picture);
+
+        sql.clear();
+        HttpResponse<Void> head = gm.send(gm.request("/api/sessions/" + campaign + "/images/" + id)
+                .method("HEAD", HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding());
+
+        assertThat(head.statusCode()).isEqualTo(200);
+        assertThat(head.headers().firstValueAsLong("Content-Length")).hasValue(LARGE);
+        assertThat(sql.statements()).noneMatch(statement -> statement.contains("substring(data")
+                || statement.matches("(?s).*\\.data\\b.*"));
+    }
+
+    /**
+     * A map's picture reaches the players once they are shown the map, and not before: neither whole nor as a small
+     * copy, whose check is the only one before it is sent.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "?size=64"})
+    void aHiddenMapsPictureIsNotServedToPlayers(String size) throws Exception {
+        UUID picture = images.store(gmLogin, campaign, new MockMultipartFile("file", "map.png", "image/png",
+                TestImages.pngOfSize(300, 200)), ImageType.BACKGROUND);
+        UUID hidden = maps.addMap(gmLogin, campaign, new AddMapCommand("Crypt")).map().id();
+        maps.setImage(gmLogin, campaign, hidden, picture, 300, 200);
+        HttpTestClient player = new HttpTestClient(port);
+        assertThat(player.post("/api/sessions/join",
+                "{\"joinCode\":\"" + joinCode + "\",\"displayName\":\"Eve\"}").statusCode()).isEqualTo(200);
+        String path = "/api/sessions/" + campaign + "/images/" + picture + size;
+
+        assertThat(player.get(path).statusCode()).as("hidden").isEqualTo(404);
+        assertThat(gm.get(path).statusCode()).as("to the game master").isEqualTo(200);
+
+        maps.setRevealed(gmLogin, campaign, hidden, new RevealMapCommand(true));
+        assertThat(player.get(path).statusCode()).as("revealed").isEqualTo(200);
+    }
+
+    /**
+     * The statements of the last request that read pictures' bytes: {@code pieces} reads of a piece from the table,
+     * and none that reads a picture's bytes whole (a column named {@code data}).
+     */
+    private void readInPieces(int pieces, String table) {
+        List<String> statements = sql.statements();
+        assertThat(statements).filteredOn(statement -> statement.startsWith("select substring(data from ")
+                && statement.contains(" from " + table + " ")).hasSize(pieces);
+        assertThat(statements).noneMatch(statement -> statement.matches("(?s).*\\.data\\b.*"));
     }
 
     private UUID stored(byte[] picture) {

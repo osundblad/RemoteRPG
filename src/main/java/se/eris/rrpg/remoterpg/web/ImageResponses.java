@@ -1,13 +1,18 @@
 package se.eris.rrpg.remoterpg.web;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
+import org.springframework.util.unit.DataSize;
 import se.eris.rrpg.remoterpg.service.PicturePieces;
 import se.eris.rrpg.remoterpg.service.Thumbnails;
 
@@ -15,21 +20,43 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.time.Duration;
 import java.util.UUID;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
  * Serves a stored image, or a small copy of it when a size is asked for. Stored images never change. An image served
- * as it is is sent a piece at a time ({@link PictureStream}), also when a small copy was asked for and there is none.
+ * as it is is sent a piece at a time ({@link PictureStream}), also when a small copy was asked for and there is none,
+ * and either goes at least at a set pace ({@link PacedBody}): {@code rrpg.pictures.send-pace} (2 KB a second unless
+ * set) once {@code rrpg.pictures.send-start} (30 s unless set) has gone, slower than a browser that loads a board's
+ * pictures many at once over a poor line. A HEAD request is answered with the headers alone, without reading the
+ * picture.
  */
 @Component
 public class ImageResponses {
 
     private final Thumbnails thumbnails;
     private final PicturePieces pieces;
+    /** The request being answered (Spring's stand-in for the current one). */
+    private final HttpServletRequest request;
+    private final long minPerSecond;
+    private final Duration start;
+    private final LongSupplier nanos;
 
-    public ImageResponses(Thumbnails thumbnails, PicturePieces pieces) {
+    @Autowired
+    public ImageResponses(Thumbnails thumbnails, PicturePieces pieces, HttpServletRequest request,
+                          @Value("${rrpg.pictures.send-pace:2KB}") DataSize minPerSecond,
+                          @Value("${rrpg.pictures.send-start:30s}") Duration start) {
+        this(thumbnails, pieces, request, minPerSecond, start, System::nanoTime);
+    }
+
+    ImageResponses(Thumbnails thumbnails, PicturePieces pieces, HttpServletRequest request, DataSize minPerSecond,
+                   Duration start, LongSupplier nanos) {
         this.thumbnails = thumbnails;
         this.pieces = pieces;
+        this.request = request;
+        this.minPerSecond = minPerSecond.toBytes();
+        this.start = start;
+        this.nanos = nanos;
     }
 
     /**
@@ -56,13 +83,21 @@ public class ImageResponses {
             }
         }
         PicturePieces.Stored picture = stored.get();
+        if (head()) {
+            return answer(contentType, picture.size(), InputStream.nullInputStream());
+        }
         PictureStream stream = new PictureStream(picture.size(),
                 (from, length) -> pieces.piece(picture, from, length));
         return answer(contentType, stream.size(), stream);
     }
 
+    /** Whether the request asks for the headers alone, whose body the server would read only to throw it away. */
+    private boolean head() {
+        return HttpMethod.HEAD.matches(request.getMethod());
+    }
+
     /** An {@link InputStreamResource}, the one kind of resource Spring always sends whole, whatever range is asked. */
-    private static ResponseEntity<InputStreamResource> answer(String contentType, long length, InputStream body) {
+    private ResponseEntity<InputStreamResource> answer(String contentType, long length, InputStream body) {
         ResponseEntity.BodyBuilder answer = ResponseEntity.ok();
         if (length > PictureStream.PIECE) {
             // A picture of several pieces may break off. The connection then has to end for the client to notice at
@@ -73,6 +108,7 @@ public class ImageResponses {
                 .contentType(MediaType.parseMediaType(contentType))
                 .contentLength(length)
                 .cacheControl(CacheControl.maxAge(Duration.ofDays(1)).cachePrivate().immutable())
-                .body(new InputStreamResource(body));
+                .body(new InputStreamResource(head() ? InputStream.nullInputStream()
+                        : new PacedBody(body, minPerSecond, start, nanos)));
     }
 }

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.yaml.snakeyaml.Yaml;
 
 import java.io.IOException;
@@ -514,6 +515,33 @@ class DeployScriptTests {
             assertThat(log("scp.log")).singleElement().asString()
                     .startsWith("-q -o ForwardAgent=no production:/srv/backups/remoterpg-20261222.dump ");
             assertThat(log("restore.log")).singleElement().asString().endsWith("/remoterpg-20261222.dump .env.stage");
+        }
+
+        /** What production's host sends, named or said, reaches the terminal as plain printable text only. */
+        @Test
+        void showsWhatProductionSendsAsPlainTextOnly() throws Exception {
+            Files.writeString(fake.resolve("ssh-meanwhile"),
+                    "printf 'Welcome\\033]0;title\\007 \\233back\\n' >&2\n");
+
+            Run run = run("./stage-refresh.sh");
+
+            assertThat(run.exit()).as(run.err()).isZero();
+            assertThat(run.err()).contains("Welcome]0;title back").doesNotContain("\u001b", "\u0007", "\u009b");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"/srv/backups/remoterpg-1.dump\u001b]0;x\u0007", "/srv/other/remoterpg-1.dump",
+                "/srv/backups/../remoterpg-1.dump", "/srv/backups/sub/remoterpg-1.dump"})
+        void takesOnlyABackupOfTheFolderAskedFor(String named) throws Exception {
+            Files.writeString(fake.resolve("ssh-says"), named + "\n");
+
+            Run run = run("./stage-refresh.sh");
+
+            assertThat(run.exit()).isEqualTo(2);
+            assertThat(run.err()).contains("Not a backup in /srv/backups").doesNotContain("\u001b");
+            assertThat(run.out()).doesNotContain("Fetching");
+            assertThat(log("scp.log")).isEmpty();
+            assertThat(log("restore.log")).isEmpty();
         }
 
         @ParameterizedTest

@@ -240,6 +240,7 @@ class BlockingHttpTests {
         assertThat(laptop.get("/api/me/logins").body()).contains(gm);
         StompSession open = opened(connect(laptop, gm)); // her GM tab's
         HttpTestClient admin = admin();
+        assertThat(open.isConnected()).as("her GM tab's connection, before she is blocked").isTrue();
         assertThat(setStatus(admin, ulla, UserStatus.BLOCKED)).isEqualTo(200);
 
         long until = System.nanoTime() + Duration.ofSeconds(5).toNanos();
@@ -675,6 +676,7 @@ class BlockingHttpTests {
         HttpTestClient laptop = new HttpTestClient(port);
         signIn(laptop, ullaId, "Ulla");
         approve(ullaId, false);
+        assertThat(before.isConnected()).as("the GM's connection, before the place is hers").isTrue();
         assertThat(HttpTestClient.json(laptop.post("/api/sessions/join", rejoin)).get("participantId").asString())
                 .as("the place, hers now").isEqualTo(place);
 

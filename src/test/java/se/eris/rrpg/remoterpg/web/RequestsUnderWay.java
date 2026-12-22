@@ -51,9 +51,12 @@ public class RequestsUnderWay implements WebServerFactoryCustomizer<Configurable
      * Waits until so many requests for the path (its query aside) have had {@code bytes} of their body read: all that
      * was sent of it, so that the server waits for the rest. As the server itself counts them, whoever reads the body
      * (a filter, a handler, or the server for a form's fields or an upload's parts). No body is read before the
-     * filters have let the request in.
+     * filters have let the request in, so {@code bytes} is at least 1: none would be met before that.
      */
     public void awaitRead(String path, long bytes, int requests) {
+        if (bytes < 1) {
+            throw new IllegalArgumentException("A wait for no bytes read is met before the request is let in");
+        }
         int query = path.indexOf('?');
         String plain = query < 0 ? path : path.substring(0, query);
         await().alias("the server to read what was sent of " + plain).until(() -> underWay.stream()

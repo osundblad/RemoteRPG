@@ -8,6 +8,7 @@ import org.apache.catalina.connector.ClientAbortException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.server.ResponseStatusException;
@@ -19,7 +20,6 @@ import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.UncheckedIOException;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.nio.file.DirectoryStream;
@@ -47,7 +47,8 @@ import java.util.stream.Collectors;
  * login): a download outlives no block, sign-out or role taken away. The half for shared addresses leaves the others
  * a place only when at least two may go at once ({@code rrpg.exports.at-once}). Each file is named after the server
  * process that writes it, and those of a process that has ended (a server stopped while it sent them), or too old for
- * any download to be sending them, are deleted at the next start.
+ * any download to be sending them, are deleted at the start and every hour after; a folder the archives cannot be
+ * written in stops the start, rather than every export failing later.
  */
 @Slf4j
 @Component
@@ -67,33 +68,18 @@ public class ExportDownloads extends PacedDownloads {
     private final Path folder;
     private final String process;
     private final long maxPerArchive;
+    private final Duration maxTime;
+    private final Clock clock;
 
     @Autowired
     public ExportDownloads(@Value("${rrpg.exports.at-once:4}") int atOnce,
                            @Value("${rrpg.exports.download-time:PT1H}") Duration maxTime,
                            @Value("${rrpg.exports.download-pace:64KB}") DataSize minPerSecond,
                            @Value("${rrpg.exports.on-disk:2GB}") DataSize maxOnDisk,
-                           @Value("${rrpg.join.shared-addresses:}") Set<String> sharedAddresses,
-                           @Value("${rrpg.exports.folder:}") String folder, UserAccess users, LetIn letIn) {
-        this(atOnce, maxTime, minPerSecond, maxOnDisk, sharedAddresses, users, letIn, folderOf(folder),
-                System::nanoTime, Clock.systemUTC());
-    }
-
-    /**
-     * The folder the archives are written in: {@code rrpg.exports.folder}, made when it is missing, or the system's
-     * temporary folder when that is empty. The tests give theirs a folder of their own, so that no other server's
-     * archives (another test run's, the development server's) are counted as theirs.
-     */
-    static Path folderOf(String configured) {
-        if (configured.isBlank()) {
-            return Path.of(System.getProperty("java.io.tmpdir"));
-        }
-        Path folder = Path.of(configured.strip());
-        try {
-            return Files.createDirectories(folder);
-        } catch (IOException e) {
-            throw new UncheckedIOException("The folder for archives cannot be made: " + folder, e);
-        }
+                           @Value("${rrpg.join.shared-addresses:}") Set<String> sharedAddresses, UserAccess users,
+                           LetIn letIn) {
+        this(atOnce, maxTime, minPerSecond, maxOnDisk, sharedAddresses, users, letIn,
+                Path.of(System.getProperty("java.io.tmpdir")), System::nanoTime, Clock.systemUTC());
     }
 
     ExportDownloads(int atOnce, Duration maxTime, DataSize minPerSecond, DataSize maxOnDisk,
@@ -108,7 +94,19 @@ public class ExportDownloads extends PacedDownloads {
         this.folder = folder;
         this.process = processOf(ProcessHandle.current());
         this.maxPerArchive = maxOnDisk.toBytes() / atOnce;
-        deleteLeftBehind(clock.instant().minus(maxTime).minus(Duration.ofHours(1)).toEpochMilli());
+        this.maxTime = maxTime;
+        this.clock = clock;
+        deleteLeftBehind(folder, clock, maxTime);
+        checkWritable(folder);
+    }
+
+    /** Stops the start when no archive can be written in the folder. */
+    private static void checkWritable(Path folder) {
+        try {
+            Files.delete(Files.createTempFile(folder, PREFIX, ".zip"));
+        } catch (IOException e) {
+            throw new IllegalStateException("No archive can be written in " + folder, e);
+        }
     }
 
     /** What writes an archive: a service's export, in a transaction of its own that ends when it returns. */
@@ -126,6 +124,19 @@ public class ExportDownloads extends PacedDownloads {
      */
     public void send(HttpServletRequest request, HttpServletResponse response, String fileName, Archive archive)
             throws IOException {
+        send(request, response, fileName, archive, () -> {
+        });
+    }
+
+    /**
+     * As {@link #send(HttpServletRequest, HttpServletResponse, String, Archive)}, with {@code stillMay} asked again
+     * whenever the request is (once the archive is written, and as it is sent): it throws when the caller may no
+     * longer have the archive (a campaign handed to another owner, a table project made private), which refuses it
+     * before its first byte and cuts it off after. LetIn sees the sign-in and the campaign login alone, not those
+     * rights.
+     */
+    public void send(HttpServletRequest request, HttpServletResponse response, String fileName, Archive archive,
+                     Runnable stillMay) throws IOException {
         String caller = callerOf(request);
         boolean shared = caller.startsWith("s:");
         if (shared && !atSharedAddresses.tryAcquire()) {
@@ -140,10 +151,11 @@ public class ExportDownloads extends PacedDownloads {
                         archive.writeTo(written);
                     }
                     letIn.require(request);
+                    stillMay.run();
                     ZipDownloads.attach(response, fileName);
                     response.setContentLengthLong(Files.size(file));
                     try {
-                        copy(file, out, request);
+                        copy(file, out, request, stillMay);
                     } catch (IOException | RuntimeException e) {
                         // Once the answer has begun a stop can only cut it off, short of the size it gave, as a client
                         // gone (in one line of the log): the browser sees the download fail
@@ -165,7 +177,8 @@ public class ExportDownloads extends PacedDownloads {
     }
 
     /** Sends the file, looking every {@link #LET_IN_EVERY} bytes whether the request still counts as it was let in. */
-    private void copy(Path file, OutputStream out, HttpServletRequest request) throws IOException {
+    private void copy(Path file, OutputStream out, HttpServletRequest request, Runnable stillMay)
+            throws IOException {
         try (InputStream in = Files.newInputStream(file)) {
             byte[] buffer = new byte[CHUNK];
             long sinceLook = 0;
@@ -174,6 +187,7 @@ public class ExportDownloads extends PacedDownloads {
                     if (!letIn.stillHolds(request)) {
                         throw new IOException("The request no longer counts as it was let in");
                     }
+                    stillMay.run();
                     sinceLook = 0;
                 }
                 out.write(buffer, 0, n);
@@ -241,11 +255,17 @@ public class ExportDownloads extends PacedDownloads {
     }
 
     /**
-     * Deletes the archives of a server process that has ended, and those last written before {@code before}: no
-     * download under way can still be sending them. One that cannot be deleted (or looked at) is left, and the server
-     * starts all the same.
+     * Deletes the archives of a server process that has ended, and those last written longer ago than the longest
+     * download and an hour: no download under way can still be sending them. At the start and every hour after. One
+     * that cannot be deleted (or looked at) is left, and the server goes on all the same.
      */
-    private void deleteLeftBehind(long before) {
+    @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT1H")
+    void deleteLeftBehind() {
+        deleteLeftBehind(folder, clock, maxTime);
+    }
+
+    private static void deleteLeftBehind(Path folder, Clock clock, Duration maxTime) {
+        long before = clock.instant().minus(maxTime).minus(Duration.ofHours(1)).toEpochMilli();
         try (DirectoryStream<Path> files = Files.newDirectoryStream(folder, PREFIX + "*.zip")) {
             for (Path file : files) {
                 try {
