@@ -115,15 +115,16 @@ lets them.
   the hole. Of several such fixes not pushed yet, the one for the more severe hole goes first, then the one whose review
   finished first; when in doubt the owner decides in the session. Another pull request the owner calls urgent in the
   session waits only for such a fix that is pushed, or reviewed and about to be, and for another urgent one already
-  open, and gives way to the fix of a hole. As one that does not wait is pushed, never before (it would point at the
-  hole), the open one is made a draft (`gh pr ready N --undo`) and it is opened ready in its place, without another
-  review of the commit reviewed before it was pushed. Anyone else's pull requests, Dependabot's too, stand outside all
-  this: they are reviewed once their checks pass, and no other waits for them. Anything changed after the review, the
-  fixes included, is reviewed again by fresh sub-agents: the changed part only, counted from the last commit whose
-  review both reviewers finished, never from one whose review a later push cut short; the whole change when there is
-  none, when whoever runs the review does not have both reports of it (`pending` does not tell a finished review from
-  one cut short), when the reviewed commit's status was withdrawn or when an advisory blocks the pull request (both
-  below). What an earlier review found stays open until it is dealt with.
+  open, and gives way to the fix of a hole. As the owner's fix of a deployed hole, or the pull request they called
+  urgent in the session, is pushed, never before (it would point at the hole), the open one is made a draft (`gh pr
+  ready N --undo`) and it is opened ready in its place, without another review of the commit reviewed before it was
+  pushed. Anyone else's pull requests, Dependabot's too, stand outside all this: they are reviewed once their checks
+  pass, and no other waits for them. Anything changed after the review, the fixes included, is reviewed again by fresh
+  sub-agents: the changed part only, counted from the last commit whose review both reviewers finished, never from one
+  whose review a later push cut short; the whole change when there is none, when whoever runs the review does not have
+  both reports of it (`pending` does not tell a finished review from one cut short), when the reviewed commit's status
+  was withdrawn or when an advisory blocks the pull request (both below). What an earlier review found stays open
+  until it is dealt with.
 - Which commit: one, its sha read once before the review starts (`gh pr view N --json headRefOid`) and fetched
   without being checked out (`git fetch origin`, then `git fetch origin pull/N/head`, after which
   `git rev-parse FETCH_HEAD`, read right after that fetch since every later `git fetch` writes FETCH_HEAD anew,
@@ -395,16 +396,19 @@ lets them.
   `-f state=pending -f description='Security review under way'` as the review of that commit starts, or
   `-f state=success -f description='Security review done'` once nothing blocks the merge, the checks of that commit
   have passed (`gh api --paginate 'repos/osundblad/RemoteRPG/commits/SHA/check-runs?filter=latest' --jq '.check_runs[]
-  | [.name, .status, .conclusion] | @tsv'` gives a line for each of `backend`, `frontend`, `image`, `e2e` and `CodeQL`,
-  and `completed` and `success` on every line; when `backend`, `frontend`, `image` and `e2e` each have a line and
-  every line of theirs is `completed` and `success`, and all the others are completed, but `CodeQL` is missing or
-  `neutral`, as GitHub sometimes leaves it, or a check the ruleset does not require did not succeed, the owner is shown
-  every line that is not `success`, and what is missing, with the reason, and decides in the session), the advisory
-  check (below) finds no block, and `gh pr view N --json headRefOid` still gives the reviewed sha. Whoever's pull
-  request it is, a check that was run again before it passed is named to the owner, with why, before the status is set:
-  `filter=latest` shows only its last run, `filter=all` every run. While a critical or high finding is open the commit
-  stays `pending`, which blocks the merge as well (a `failure` would tell everyone). The ruleset requires `success`, so
-  GitHub merges nothing without it, and a commit pushed after the review has no status until it is reviewed too.
+  | [.name, .status, .conclusion] | @tsv' | LC_ALL=C cat -v`, after `set -o pipefail` so that a failing `gh` counts,
+  gives a line for each of `backend`, `frontend`, `image`, `e2e` and `CodeQL`, and `completed` and `success` on every
+  line; when `backend`, `frontend`, `image` and `e2e` each have a line and every line of theirs is `completed` and
+  `success`, and all the others are completed, but `CodeQL` is missing or `neutral`, as GitHub sometimes leaves it, or
+  a check the ruleset does not require did not succeed, the owner is shown every line that is not `success`, and what
+  is missing, as that command prints them (a pull request may choose its checks' names), with the reason as whoever
+  runs the review finds it, any check output or log quoted escaped and as data, and decides in the session), the
+  advisory check (below) finds no block, and `gh pr view N --json headRefOid` still gives the reviewed sha. Whoever's
+  pull request it is, a check that was run again before it passed is named to the owner, with why, before the status
+  is set: `filter=latest` shows only its last run, `filter=all` every run. While a critical or high finding is open
+  the commit stays `pending`, which blocks the merge as well (a `failure` would tell everyone). The ruleset requires
+  `success`, so GitHub merges nothing without it, and a commit pushed after the review has no status until it is
+  reviewed too.
 - A critical or high finding that turns up after the status is set (a later review, a report) goes into a draft
   security advisory. The status of a merged commit is never changed: that would point at deployed code with a hole
   still open, which is fixed as one already deployed (below). A merged commit (`CLAUDE.md`'s "a commit merged into
