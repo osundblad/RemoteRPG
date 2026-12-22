@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.web;
 
 import jakarta.validation.Valid;
 import org.jspecify.annotations.NonNull;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -23,7 +24,6 @@ import se.eris.rrpg.remoterpg.service.FloorCommands;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.LibraryService;
 import se.eris.rrpg.remoterpg.service.SamplePictures;
-import se.eris.rrpg.remoterpg.service.Thumbnails;
 
 import java.util.List;
 import java.util.UUID;
@@ -37,15 +37,15 @@ import java.util.UUID;
 public class CampaignImageController {
 
     private final ImageService images;
-    private final Thumbnails thumbnails;
+    private final ImageResponses imageResponses;
     private final LibraryService library;
     private final FloorCommands floorCommands;
     private final SamplePictures samples;
 
-    public CampaignImageController(ImageService images, Thumbnails thumbnails, LibraryService library,
+    public CampaignImageController(ImageService images, ImageResponses imageResponses, LibraryService library,
                                    FloorCommands floorCommands, SamplePictures samples) {
         this.images = images;
-        this.thumbnails = thumbnails;
+        this.imageResponses = imageResponses;
         this.library = library;
         this.floorCommands = floorCommands;
         this.samples = samples;
@@ -110,9 +110,10 @@ public class CampaignImageController {
 
     /** An image's bytes; with {@code size}, a small copy for lists (its shorter side about that many pixels). */
     @GetMapping("/sessions/{sessionId}/images/{imageId}")
-    public ResponseEntity<byte[]> image(@PathVariable UUID sessionId, @PathVariable UUID imageId,
-                                        @RequestParam(required = false) Integer size, ParticipantPrincipal actor) {
-        return ImageResponses.of(imageId, images.contentType(actor, sessionId, imageId),
-                () -> images.bytes(actor, sessionId, imageId), size, thumbnails);
+    public ResponseEntity<InputStreamResource> image(@PathVariable UUID sessionId, @PathVariable UUID imageId,
+                                                     @RequestParam(required = false) Integer size,
+                                                     ParticipantPrincipal actor) {
+        return imageResponses.ofCampaign(sessionId, imageId, images.contentType(actor, sessionId, imageId),
+                () -> images.bytes(actor, sessionId, imageId), size);
     }
 }

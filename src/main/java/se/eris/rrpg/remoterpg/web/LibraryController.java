@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.catalina.connector.ClientAbortException;
 import org.jspecify.annotations.NonNull;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -34,7 +35,6 @@ import se.eris.rrpg.remoterpg.dto.SamplePictureDto;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.LibraryService;
 import se.eris.rrpg.remoterpg.service.SamplePictures;
-import se.eris.rrpg.remoterpg.service.Thumbnails;
 
 import java.io.IOException;
 import java.security.Principal;
@@ -56,18 +56,18 @@ public class LibraryController {
     private final LibraryService library;
     private final Authorization authorization;
     private final UserAccess users;
-    private final Thumbnails thumbnails;
+    private final ImageResponses imageResponses;
     private final SamplePictures samples;
     private final LibraryDownloads downloads;
     private final LetIn letIn;
 
     public LibraryController(LibraryService library, Authorization authorization, UserAccess users,
-                             Thumbnails thumbnails, SamplePictures samples, LibraryDownloads downloads,
+                             ImageResponses imageResponses, SamplePictures samples, LibraryDownloads downloads,
                              LetIn letIn) {
         this.library = library;
         this.authorization = authorization;
         this.users = users;
-        this.thumbnails = thumbnails;
+        this.imageResponses = imageResponses;
         this.samples = samples;
         this.downloads = downloads;
         this.letIn = letIn;
@@ -100,11 +100,12 @@ public class LibraryController {
      * change the library.
      */
     @GetMapping("/images/{imageId}")
-    public ResponseEntity<byte[]> image(@PathVariable UUID imageId, @RequestParam(required = false) Integer size,
-                                        Principal principal) {
+    public ResponseEntity<InputStreamResource> image(@PathVariable UUID imageId,
+                                                     @RequestParam(required = false) Integer size,
+                                                     Principal principal) {
         boolean trashToo = authorization.libraryEditor(principal);
-        return ImageResponses.of(imageId, library.contentType(imageId, trashToo),
-                () -> library.image(imageId, trashToo).getData(), size, thumbnails);
+        return imageResponses.ofLibrary(imageId, library.contentType(imageId, trashToo),
+                () -> library.image(imageId, trashToo).getData(), size);
     }
 
     /**
