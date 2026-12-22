@@ -98,19 +98,24 @@ lets them.
   It takes the hint whole, for that pull request, and nothing beside it; a gh that words it otherwise fails the
   check until this section is brought up to date. It judges only the error output: the command's exit status still
   counts, and one other than 0 counts against the change whatever the file holds.
-- When: the pull request's code is done and its checks pass. When it is the only open pull request that is neither a
-  draft nor Dependabot's (`gh pr list --state open --limit 100 --json number,isDraft,author --jq '[.[] |
-  select((.isDraft | not) and .author.login != "app/dependabot") | .number]'` gives `[N]`), the review starts right
-  after each push to it instead (opening it, making a draft ready and Update branch count as pushes too), without
-  waiting for the checks: no other pull request is on its way to move `main`, which would call for another review. The
-  merge waits for both all the same, on the same commit, as the ruleset requires; when a check fails, its fix is a new
-  commit, reviewed as such. While such a pull request is open, a new one is opened as a draft (`gh pr create --draft`),
-  so that one at a time is on its way into `main`; once the open one is merged, a draft gets `main` (Update branch) and
-  is made ready (`gh pr ready N`), and its review starts. Dependabot's pull requests, which it never opens as drafts,
-  stand outside both: they are reviewed once their checks pass, and no other waits as a draft for them. Anything
-  changed after the review, the fixes included, is reviewed again by fresh sub-agents: the changed part only, unless
-  the reviewed commit's status was withdrawn or an advisory blocks the pull request (both below), when the whole change
-  is.
+- When: the pull request's code is done and its checks pass. When it is the owner's only open pull request into `main`
+  that is not a draft (`gh pr list --state open --base main --author osundblad --limit 100 --json number,isDraft --jq
+  '[.[] | select(.isDraft | not) | .number]'` gives `[N]`; any other output, or none, means it is not), the review
+  starts right after each push to it instead (opening it, making a draft ready and Update branch count as pushes too),
+  beside the checks: no other pull request of the owner's is on its way to move `main`, which would call for another
+  review. Its status is set to `success` only once every check of that commit has passed too (below), and the checks
+  before merging are made after that; when a check fails, its fix is a new commit, reviewed as such. While such a pull
+  request is open, or when that command fails, a new one of the owner's is opened as a draft (`gh pr create --draft`),
+  so that one at a time is on its way into `main`; once the open one is merged, closed or made a draft again, the
+  owner's next draft whose code is done and that no advisory holds back gets `main` (Update branch) and is made ready
+  (`gh pr ready N`), and its review starts. The fix of a hole already deployed (below) never waits: the open one is
+  made a draft (`gh pr ready N --undo`) and the fix is opened ready in its place, without another review of the commit
+  reviewed before it was pushed. Anyone else's pull requests, Dependabot's too, stand outside all this: they are
+  reviewed once their checks pass, and no other waits for them. Anything changed after the review, the fixes included,
+  is reviewed again by fresh sub-agents: the changed part only, counted from the last commit whose review both
+  reviewers finished, never from one whose review a later push cut short; the whole change when there is none, when the
+  reviewed commit's status was withdrawn or when an advisory blocks the pull request (both below). What an earlier
+  review found stays open until it is dealt with.
 - Which commit: one, its sha read once before the review starts (`gh pr view N --json headRefOid`) and fetched
   without being checked out (`git fetch origin`, then `git fetch origin pull/N/head`, after which
   `git rev-parse FETCH_HEAD`, read right after that fetch since every later `git fetch` writes FETCH_HEAD anew,
@@ -366,13 +371,15 @@ lets them.
   once. When that cannot be done in about the time a review takes, the owner decides in the session whether the
   pull request waits or is closed for now (its hold stays).
 - The result is the status `security-review` on the reviewed commit, set by whoever runs the review and never by a
-  reviewer, with `gh api repos/osundblad/RemoteRPG/statuses/SHA -f context=security-review` and either
-  `-f state=pending -f description='Security review under way'` as the review of that commit starts, or
-  `-f state=success -f description='Security review done'` once nothing blocks the merge, the advisory check (below)
-  finds no block, and `gh pr view N --json headRefOid` still gives the reviewed sha. While a critical or high finding
-  is open the commit stays `pending`, which blocks the merge as well (a `failure` would tell everyone). The ruleset
-  requires `success`, so GitHub merges nothing without it, and a commit pushed after the review has no status until
-  it is reviewed too.
+  reviewer, with `gh api repos/osundblad/RemoteRPG/statuses/SHA -f context=security-review` and either `-f
+  state=pending -f description='Security review under way'` as the review of that commit starts, or `-f state=success
+  -f description='Security review done'` once nothing blocks the merge, every check of that commit has passed (`gh api
+  --paginate 'repos/osundblad/RemoteRPG/commits/SHA/check-runs?filter=latest' --jq '.check_runs[] | [.name, .status,
+  .conclusion] | @tsv'` gives `completed` and `success` on every line, `backend`, `frontend`, `image`, `e2e` and
+  `CodeQL` among them), the advisory check (below) finds no block, and `gh pr view N --json headRefOid` still gives the
+  reviewed sha. While a critical or high finding is open the commit stays `pending`, which blocks the merge as well (a
+  `failure` would tell everyone). The ruleset requires `success`, so GitHub merges nothing without it, and a commit
+  pushed after the review has no status until it is reviewed too.
 - A critical or high finding that turns up after the status is set (a later review, a report) goes into a draft
   security advisory. The status of a merged commit is never changed: that would point at deployed code with a hole
   still open, which is fixed as one already deployed (below). A merged commit (`CLAUDE.md`'s "a commit merged into
@@ -434,18 +441,18 @@ lets them.
 - Before merging, whoever merges checks the commit to be merged, SHA, which is the one the latest review of the pull
   request passed, never an earlier one that kept its status. Its status is the owner's: `gh api
   repos/osundblad/RemoteRPG/commits/SHA/statuses --jq '[.[] | select(.context == "security-review")][0] | [.state,
-  .creator.login] | @tsv'` gives `success` and `osundblad`. No check run has its name, in any case or spelling, nor
-  a name outside plain ASCII: `gh api --paginate 'repos/osundblad/RemoteRPG/commits/SHA/check-runs?filter=all'
-  --jq '.check_runs[] | select((.name | ascii_downcase | gsub("[^a-z]"; "") == "securityreview") or
-  (.name | test("[^ -~]"))) | .name'` prints nothing. No advisory or report blocks the pull request (the advisory
-  check, below, run before the status is set too). Then it merges that commit alone
-  (`gh pr merge N --match-head-commit SHA`). The ruleset takes `security-review` from any source, and a fork's pull
-  request runs its own workflows, so a job of that name that just passes would satisfy GitHub: this check is what
-  stops it. The repository also holds every outside contributor's workflow runs until the owner approves them;
-  before that approval their changes to `.github/` are read, and a job or check named `security-review`, in any case
-  or spelling, or with a name outside plain ASCII, or a workflow allowed to write statuses (`statuses: write`), is a
-  finding and the run is not approved. Beyond that, only the owner's login, and so whatever runs under it, can set
-  the status, so it catches a forgotten review, not a skipped one.
+  .creator.login] | @tsv'` gives `success` and `osundblad`. No check run has its name, in any case or spelling, nor a
+  name outside plain ASCII: `gh api --paginate 'repos/osundblad/RemoteRPG/commits/SHA/check-runs?filter=all' --jq
+  '.check_runs[] | select((.name | ascii_downcase | gsub("[^a-z]"; "") == "securityreview") or (.name | test("[^
+  -~]"))) | .name'` prints nothing. No advisory or report blocks the pull request (the advisory check, below, run
+  before the status is set too), and the text check (above) is run again and passes, since a title or description can
+  change after the review. Then it merges that commit alone (`gh pr merge N --match-head-commit SHA`). The ruleset
+  takes `security-review` from any source, and a fork's pull request runs its own workflows, so a job of that name that
+  just passes would satisfy GitHub: this check is what stops it. The repository also holds every outside contributor's
+  workflow runs until the owner approves them; before that approval their changes to `.github/` are read, and a job or
+  check named `security-review`, in any case or spelling, or with a name outside plain ASCII, or a workflow allowed to
+  write statuses (`statuses: write`), is a finding and the run is not approved. Beyond that, only the owner's login,
+  and so whatever runs under it, can set the status, so it catches a forgotten review, not a skipped one.
 - The repository is public: the details of a hole that is not fixed yet stay out of pull requests, commits and
   issues, and so do the findings' counts. The status and the pull request say only that the review was done
   ("Security review done"), whatever it found: counts next to a commit would point at the diff that holds a hole
