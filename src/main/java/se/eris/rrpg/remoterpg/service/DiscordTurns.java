@@ -36,7 +36,8 @@ import java.util.stream.Collectors;
  * Pings a player in the campaign's Discord channel when it is their PC's turn in a fight and they are away from the
  * board (not connected, their browser showing another tab or window, or they said they are away), while a session is on (a player is on the board): once
  * the turn has stood a moment ({@link #STANDS}), so a GM going back and forth with Next and Previous posts nothing, and
- * once for each turn of a round. NPCs' turns are never posted, nor the rounds.
+ * once for each turn of a round. NPCs' turns are never posted, nor the rounds, nor anything of a fight on a map hidden
+ * from the players.
  */
 @Service
 public class DiscordTurns {
@@ -134,7 +135,7 @@ public class DiscordTurns {
                 return;
             }
             GameMap map = maps.findByIdAndSessionId(mapId, sessionId).orElse(null);
-            Combat combat = map == null ? null : map.getCombat();
+            Combat combat = map == null || !map.isRevealed() ? null : map.getCombat();
             CombatEntry entry = combat == null || combat.getStage() != Combat.Stage.RUNNING ? null
                     : combat.currentEntry().filter(e -> e.getId().equals(entryId)).orElse(null);
             Turn turn = entry == null ? null : new Turn(entryId, map.getTurn());

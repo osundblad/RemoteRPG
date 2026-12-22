@@ -269,12 +269,12 @@ class MultiMapTests {
         assertThat(filter.forPlayers(hiddenStroke)).isNull();
         assertThat(filter.forPlayers(hiddenClear)).isNull();
         // Token events reach players without the character id.
-        assertThat(filter.forPlayers(shownToken)).isEqualTo(BoardEvent.tokenAdded(town, shownToken.token().redacted(true)));
+        assertThat(filter.forPlayers(shownToken)).isEqualTo(BoardEvent.tokenAdded(town, shownToken.token().redacted(true, _ -> false)));
 
         // Hiding a map that was shown tells players to drop it; revealing tells them it exists.
         BoardEvent shown = maps.setRevealed(gm, sessionId, dungeon, new RevealMapCommand(true));
         assertThat(filter.forPlayers(shown)).isEqualTo(shown);
-        assertThat(filter.forPlayers(hiddenToken)).isEqualTo(BoardEvent.tokenAdded(dungeon, hiddenToken.token().redacted(true)));
+        assertThat(filter.forPlayers(hiddenToken)).isEqualTo(BoardEvent.tokenAdded(dungeon, hiddenToken.token().redacted(true, _ -> false)));
         BoardEvent hidden = maps.setRevealed(gm, sessionId, dungeon, new RevealMapCommand(false));
         BoardEvent forPlayers = filter.forPlayers(hidden);
         assertThat(forPlayers.type()).isEqualTo(EventType.MAP_REMOVED);

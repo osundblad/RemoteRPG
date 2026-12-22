@@ -258,6 +258,7 @@ public class TokenCommands {
         }
         double x = at.x();
         double y = at.y();
+        boolean knew = cmd.done() && fog.playersKnow(map, token);
         if (cmd.done()) {
             boolean moved = token.getX() != x || token.getY() != y;
             token.setX(x);
@@ -280,9 +281,10 @@ public class TokenCommands {
             // The rest of the drag is relayed from this, without the database (see DragSnapshots).
             drags.remember(actor, sessionId, mapId, token.getId(), checked);
         }
+        TokenDto placed = checked.placed(x, y, rotation);
         // Only a player's way is shown to the others: the GM's may go through what the players have not seen.
-        return BoardEvent.tokenMoved(mapId, checked.placed(x, y, rotation), cmd.done(),
-                cmd.done() || actor.isGm() ? null : waypoints);
+        return cmd.done() ? BoardEvent.tokenPutDown(mapId, placed, knew)
+                : BoardEvent.tokenMoved(mapId, placed, false, actor.isGm() ? null : waypoints);
     }
 
     /**
@@ -376,6 +378,7 @@ public class TokenCommands {
         requireColor(cmd.color());
         access.requireImageOrNone(sessionId, cmd.imageId());
         double size = tokenSize(cmd.size(), token.getSize());
+        boolean knew = fog.playersKnow(map, token);
         token.setLabel(label);
         token.setColor(cmd.color());
         token.setImageId(cmd.imageId());
@@ -398,7 +401,7 @@ public class TokenCommands {
                 approaches.moved(token.getId(), mapId, from, at, segments(mapId));
             }
         }
-        BoardEvent event = BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token)));
+        BoardEvent event = BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token)), knew);
         // A PC sees, and a light shines, further from a bigger token, and it stands somewhere else.
         if (resized && token.affectsVision()) {
             fog.autoRecalculate(mapId);
@@ -423,6 +426,7 @@ public class TokenCommands {
         if (kept != null) {
             sheets.orphanedWithout(token).ifPresent(kept.sheets::add);
         }
+        boolean knew = fog.playersKnow(map, token);
         tokens.delete(token);
         approaches.forget(token.getId());
         combats.tokenRemoved(map, token.getId());
@@ -437,7 +441,7 @@ public class TokenCommands {
         if (token.affectsVision()) {
             fog.autoRecalculate(mapId);
         }
-        return BoardEvent.tokenRemoved(mapId, token.getId());
+        return BoardEvent.tokenRemoved(mapId, token.getId(), knew);
     }
 
     /** GM only: reveals an NPC to the players, or hides it from them again. PCs are always known to the players. */
@@ -447,9 +451,10 @@ public class TokenCommands {
         if (token.getType() != TokenType.NPC) {
             throw Errors.badRequest("Only NPC tokens can be hidden from the players");
         }
+        boolean knew = fog.playersKnow(map, token);
         token.setRevealed(cmd.revealed());
         combats.tokenRevealed(map, token.getId());
-        return BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token)));
+        return BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token)), knew);
     }
 
     public BoardEvent setVision(ParticipantPrincipal actor, UUID sessionId, UUID mapId, SetVisionCommand cmd) {
@@ -540,7 +545,8 @@ public class TokenCommands {
      * its PCs and NPCs move into the new grid, each to the nearest place where it fits ({@link GridPlacement}); with
      * {@link MapGridCommand#restore()} (the GM's Undo of such a change), the tokens named go back exactly where they
      * were and none other moves. The tokens' changes come first and the map's last, so a client has them all when it
-     * sees the new grid.
+     * sees the new grid; with fog those of the big revealed NPCs that stay where they are too, as the squares or hexes
+     * they are seen on are others in another grid.
      *
      * @throws org.springframework.web.server.ResponseStatusException 400 without a shape, or for a place out of range;
      *                                                                404 for a token to restore that is not on the map
@@ -575,6 +581,7 @@ public class TokenCommands {
                                     Collectors.toList())));
             places.putAll(GridPlacement.settle(cmd.gridShape(), snapOf(map), pieces.get(true), pieces.get(false)));
         }
+        boolean reshaped = cmd.gridShape() != map.getGridShape();
         map.setGridShape(cmd.gridShape());
         List<BoardEvent> events = new ArrayList<>();
         boolean vision = false;
@@ -587,6 +594,13 @@ public class TokenCommands {
             token.setY(onBoard(place.getValue().y()));
             vision |= token.affectsVision();
             events.add(BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token)), knew));
+        }
+        if (reshaped && map.isFogEnabled()) {
+            tokens.findByMapIdOrderByCreatedAt(mapId).stream()
+                    .filter(t -> t.getType() == TokenType.NPC && t.isRevealed() && t.getSize() > 1
+                            && !places.containsKey(t.getId()))
+                    .forEach(t -> events.add(BoardEvent.tokenUpdated(mapId, tokenCache.dto(t),
+                            seen.tokenVisible(t.getType(), t.isRevealed(), t.getX(), t.getY(), t.getSize()))));
         }
         events.add(BoardEvent.mapUpdated(MapDto.from(map)));
         if (vision) {

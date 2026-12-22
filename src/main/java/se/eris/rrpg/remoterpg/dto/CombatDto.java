@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.domain.CombatEntry;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -69,7 +70,7 @@ public record CombatDto(Combat.Stage stage, UUID current, List<Entry> entries, I
      * entries, nor NPCs not revealed to them or out of their sight: an entry left with no token they know of is left
      * out, and so it is not anybody's turn for them while it is that entry's (the GM's turn). The value of an entry of
      * NPCs only is left out when the NPCs' values are the GM's, and so is its card. The problem with a value is shown
-     * when it is a PC's: that of the first PC/NPC of its entry, whose sheet the value is worked out from. How many
+     * when the first of its entry, whose sheet the value is worked out from, is a PC: an NPC's sheet is the GM's. How many
      * cards the deck has left is the GM's. What it says of the tokens ({@code seen}) is left out, so two are the same
      * when they show the players the same.
      */
@@ -92,9 +93,19 @@ public record CombatDto(Combat.Stage stage, UUID current, List<Entry> entries, I
             shown.add(new Entry(e.id(), knownTokens.stream().map(Seen::id).toList(), null,
                     valueShown ? e.value() : null, !valueShown && e.value() != null, valueShown ? e.card() : null,
                     e.extraOf(), e.acted(), e.passed(), e.held(), e.waited(), e.keepCard(), e.surprised(), false,
-                    pc && knownTokens.getFirst().equals(e.seen().getFirst()) ? e.problem() : null, List.of()));
+                    e.seen().getFirst().type() == TokenType.PC ? e.problem() : null, List.of()));
         }
         UUID shownCurrent = shown.stream().anyMatch(e -> e.id().equals(current)) ? current : null;
         return new CombatDto(stage, shownCurrent, List.copyOf(shown), null, npcValuesGmOnly);
+    }
+
+    /**
+     * Whether the entry of that id is in the fight as {@link #forPlayers} gives it to players who see what
+     * {@code known} lets them see, of the tokens {@code onMap}; false without a fight.
+     */
+    public static boolean playersKnow(@Nullable Combat combat, UUID entryId, List<TokenDto> onMap, FogContext known) {
+        return combat != null && combat.entry(entryId).filter(e -> e.isFree() ? !e.isHidden() : onMap.stream()
+                .anyMatch(t -> e.getTokens().contains(t.id()) && known.tokenVisible(t.type(), t.revealed(), t.x(),
+                        t.y(), t.size()))).isPresent();
     }
 }

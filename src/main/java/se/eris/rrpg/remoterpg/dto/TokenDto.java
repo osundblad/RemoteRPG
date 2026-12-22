@@ -8,6 +8,7 @@ import se.eris.rrpg.remoterpg.domain.TokenType;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * {@code description} is its character's Markdown description, shown to everybody who can see the token. {@code characterId} is shared by a token and its copies on other maps; null for players. {@code rotation} is the way
@@ -47,12 +48,14 @@ public record TokenDto(UUID id, TokenType type, String label, String description
     /**
      * The same token without what is for the GM only: its character id, which would tell the players which tokens on
      * other maps are the same character, the HP numbers of its wounds and the durability of its weapons, and, if
-     * {@code hideStateTurns}, how many turns its states have left.
+     * {@code hideStateTurns}, how many turns its states have left; if not, whose turns they count on when it is not an
+     * entry of the fight the players know of ({@code knownEntry}, asked with its id).
      */
-    public @NonNull TokenDto redacted(boolean hideStateTurns) {
-        List<TokenStateDto> shown = hideStateTurns
-                ? states.stream().map(s -> new TokenStateDto(s.stateId(), null, null)).toList()
-                : states;
+    public @NonNull TokenDto redacted(boolean hideStateTurns, Predicate<UUID> knownEntry) {
+        List<TokenStateDto> shown = states.stream().map(s -> hideStateTurns
+                ? new TokenStateDto(s.stateId(), null, null)
+                : s.turnOf() == null || knownEntry.test(s.turnOf()) ? s
+                : new TokenStateDto(s.stateId(), s.turnsLeft(), null)).toList();
         return new TokenDto(id, type, label, description, x, y, color, ownerParticipantId, imageId, visionRadius,
                 revealed, null, rotation, acted, shown, wounds.stream().map(WoundDto::redacted).toList(),
                 weapons.stream().map(WeaponDto::redacted).toList(), darkSight, light, size, resources, elevation);

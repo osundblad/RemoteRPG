@@ -4,6 +4,7 @@ import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.dto.CombatDto;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -48,6 +49,11 @@ public class PlayersFights {
             }
             return fight;
         });
+    }
+
+    /** The campaign's maps with a fight. */
+    public List<UUID> on(UUID sessionId) {
+        return combats.mapsWithAFight(sessionId);
     }
 
     /** The players have no fight on the maps any more: it is over, or the map is hidden from them or gone. */

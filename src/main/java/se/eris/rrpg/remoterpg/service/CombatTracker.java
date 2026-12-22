@@ -516,7 +516,10 @@ public class CombatTracker {
         split.setId(UUID.randomUUID());
         split.setTokens(new ArrayList<>(taken));
         split.setKeepCard(false);
-        entry.getTokens().removeAll(taken);
+        if (!split.getTokens().getFirst().equals(entry.getTokens().getFirst())) {
+            split.setProblem(null); // that of another's sheet
+        }
+        takeOut(entry, taken);
         fight.followed(entry);
         List<CombatEntry> entries = fight.combat.getEntries();
         entries.add(entries.indexOf(entry) + 1, split);
@@ -528,6 +531,17 @@ public class CombatTracker {
             fight.placed(split);
         }
         return fight.finish();
+    }
+
+    /**
+     * Takes PCs/NPCs out of the entry. The problem with its value was with the sheet of its first one, so it goes with
+     * that one: the players may not know of it.
+     */
+    private static void takeOut(CombatEntry entry, Set<UUID> taken) {
+        if (taken.contains(entry.getTokens().getFirst())) {
+            entry.setProblem(null);
+        }
+        entry.getTokens().removeAll(taken);
     }
 
     /**
@@ -565,12 +579,12 @@ public class CombatTracker {
         current.setCard(other.getCard());
         current.setTies(other.getTies());
         current.setTieRoll(other.getTieRoll());
-        current.setProblem(other.getProblem());
+        current.setProblem(null); // each was with the sheet of the one it was rolled for
         other.setValue(was.getValue());
         other.setCard(was.getCard());
         other.setTies(was.getTies());
         other.setTieRoll(was.getTieRoll());
-        other.setProblem(was.getProblem());
+        other.setProblem(null);
         current.setWaited(true);
         List<CombatEntry> entries = fight.combat.getEntries();
         int at = entries.indexOf(current);
@@ -654,7 +668,7 @@ public class CombatTracker {
             return;
         }
         Fight fight = new Fight(null, map, rulesOf(map.getSessionId()));
-        withToken.forEach(e -> e.getTokens().remove(tokenId));
+        withToken.forEach(e -> takeOut(e, Set.of(tokenId)));
         for (CombatEntry entry : withToken) {
             if (entry.getTokens().isEmpty() && combat.getEntries().contains(entry)) {
                 fight.leave(entry);
@@ -716,6 +730,13 @@ public class CombatTracker {
                     Kinds.GAME_SESSION.toEntity().apply(campaign).getRules().initiative())
                     .forPlayers(fog.context(mapId)));
         });
+    }
+
+    /** The campaign's maps with a fight, as last committed. */
+    public List<UUID> mapsWithAFight(UUID sessionId) {
+        CampaignRows rows = state.committed(sessionId);
+        return rows == null ? List.of() : rows.all(Kinds.GAME_MAP).map(Kinds.GAME_MAP.toEntity())
+                .filter(map -> map.getCombat() != null).map(GameMap::getId).toList();
     }
 
     /** The players' fight on a map, kept with each committed state of its campaign. */
@@ -803,9 +824,12 @@ public class CombatTracker {
             return campaign;
         }
 
-        /** A line for the fight's log, in this round; {@code gmOnly} when the players may not know of it. */
+        /**
+         * A line for the fight's log, in this round; {@code gmOnly} when the players may not know of it, as they may
+         * of nothing on a map hidden from them.
+         */
         void log(String text, boolean gmOnly) {
-            log.add(new CombatLogLine(Instant.now(), map.getTurn(), text, gmOnly));
+            log.add(new CombatLogLine(Instant.now(), map.getTurn(), text, gmOnly || !map.isRevealed()));
         }
 
         /**
@@ -823,7 +847,10 @@ public class CombatTracker {
             return fog.playersKnow(map, token);
         }
 
-        /** Whether the players do not know of the entry: a hidden free entry, or one of NPCs they do not see. */
+        /**
+         * Whether the players do not know of the entry: a hidden free entry, one of NPCs they do not see, or any on a
+         * map hidden from them.
+         */
         boolean hiddenFromPlayers(CombatEntry entry) {
             return !fog.playersKnow(map, entry, onMap.values());
         }
@@ -1027,10 +1054,13 @@ public class CombatTracker {
                     .allMatch(t -> t != null && t.getType() == TokenType.PC && t.getOwnerParticipantId() != null);
         }
 
-        /** Whether a roll of the entry is the GM's: of NPCs only, whose values the GM keeps, or not all in sight. */
+        /**
+         * Whether a roll of the entry is the GM's: any on a map hidden from the players; else one of NPCs only, whose
+         * values the GM keeps, or not all in sight.
+         */
         private boolean hiddenRoll(CombatEntry entry) {
-            return !hasPc(entry) && (rules.npcValuesGmOnly() || entry.getTokens().stream().map(onMap::get)
-                    .anyMatch(t -> t != null && !known(t)));
+            return !map.isRevealed() || !hasPc(entry) && (rules.npcValuesGmOnly() || entry.getTokens().stream()
+                    .map(onMap::get).anyMatch(t -> t != null && !known(t)));
         }
 
         /** The entries the command brings, checked against the map and the fight. */
@@ -1127,7 +1157,12 @@ public class CombatTracker {
 
         /** The entry's extra turns have its PCs/NPCs, after they changed. */
         void followed(CombatEntry entry) {
-            combat.extrasOf(entry).forEach(extra -> extra.setTokens(new ArrayList<>(entry.getTokens())));
+            combat.extrasOf(entry).forEach(extra -> {
+                if (!extra.getTokens().getFirst().equals(entry.getTokens().getFirst())) {
+                    extra.setProblem(null);
+                }
+                extra.setTokens(new ArrayList<>(entry.getTokens()));
+            });
         }
 
         /** Rolls an entry's value again, or draws its card again: the one it held goes back into the deck first. */

@@ -202,7 +202,8 @@ public class BoardSnapshots {
                 map.isWallsRouteTokens(),
                 onMap.stream()
                         .filter(t -> seesAll || known.tokenVisible(t.type(), t.revealed(), t.x(), t.y(), t.size()))
-                        .map(t -> seesAll ? t : t.redacted(map.isStateTurnsGmOnly())).toList(),
+                        .map(t -> seesAll ? t : t.redacted(map.isStateTurnsGmOnly(),
+                                entry -> CombatDto.playersKnow(map.getCombat(), entry, onMap, known))).toList(),
                 caches.strokes().onMap(map.getSessionId(), mapId).stream()
                         .filter(s -> known.strokeVisible(s.playerDrawn(), s.points()))
                         .toList(),
