@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 
@@ -12,9 +13,11 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -229,6 +232,151 @@ class DisplayNamesTests {
     void takesTheIotaSubscriptOffAsAMark(String name) {
         assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
         refused(() -> DisplayNames.checked(name, false), HttpStatus.BAD_REQUEST, "only for admins");
+    }
+
+    /**
+     * The case changes letter by letter, so no rule that looks at a letter's neighbors changes what it reads as: a
+     * small sigma (read as an o) stays one before a space or a sign, where the whole name's lower case would make it a
+     * final sigma (read as a c).
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"M\u03C3 derator", "M\u03A3 DERATOR", "Moderat\u03C3 r", "MODERAT\u03A3 R",
+            "M\u03C3-derator"})
+    void changesCaseLetterByLetter(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+        refused(() -> DisplayNames.checked(name, false), HttpStatus.BAD_REQUEST, "only for admins");
+    }
+
+    /**
+     * A capital or a compatibility character is read as the look-alike table reads it before its case or its form
+     * changes: the Greek capitals mu, nu and upsilon look like M, N and Y (their small letters like u, v and u), the
+     * mathematical capital mu like M, the long s like f.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"AD\u039CIN", "ADMI\u039D", "S\u03A5STEM", "\u039CODERATOR", "SUPERAD\u039CIN",
+            "S\u03D2STEM", "AD\uD835\uDEB3IN", "Sta\u017F\u017F"})
+    void readsCapitalsAndCompatibilityCharactersAsTheyLook(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+    }
+
+    /** A small l reads as the capital I it looks like, and "rn" as the m it looks like. */
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMlN", "SuperAdmln", "Admlnistrator", "ADM\uFF4CN", "ADM\u2113N", "Adrnin", "ADRNIN",
+            "Ad\u0560in"})
+    void readsASmallLAsAnIAndRnAsAnM(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+    }
+
+    /**
+     * The compatibility forms of a sign or of a letter drawn as a bar (the Arabic alef's) still keep words apart, as
+     * the sign itself does.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"AD\uFE8DMIN", "Ad\uFE8Dmin", "Mod\uFE8Derator", "Mod\uD83B\uDE00erator", "ROOT\uFE8D",
+            "Root\uFE8E", "Olle\uFE8DRoot"})
+    void compatibilityFormsOfBarsKeepWordsApart(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+    }
+
+    /**
+     * Characters that look like several letters ("oo", "rn" for m) or that their plain form hides (a square "ln"),
+     * accented capitals and the long s (an f or an s) are read as what they look like.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"R\u221Et", "R\uA74Ft", "R\uA699t", "R\uA698T", "R\uA74ET", "R\u3180t", "Ad\uD805\uDF00in",
+            "Ad\uD806\uDCE3in", "Sta\u1E9B\u1E9B", "ADM\u33D1", "adm\u33D1", "AD\u3396N", "Sy\u017Ftem", "\u017Ftaff",
+            "\u017Fystem", "Sy\u1E9Btem", "S\u038ESTEM", "S\u03ABSTEM", "S\u1FE8STEM", "S\u1F59STEM", "S\u03D3STEM",
+            "S\u03D4STEM", "S\u03A5\u0301STEM", "Ad\uAB51in", "Ad\u20A5in", "ADM\u0142N",
+            "Sta\u1E9C\u1E9C", "Sy\u1E9Ctem"})
+    void readsCharactersAsTheLettersTheyLookLike(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+    }
+
+    /**
+     * A name is also read as it was before letters were read as typed (by its key), so what that reading finds stays
+     * found: the Cyrillic capital ghe reads as an r through its small letter, and the infinity sign, the mill sign and
+     * other characters read as letters still keep words apart as signs.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"\u0413oot", "\u0413OOT", "mode\u0413ator", "moderato\u0413", "\u0492OOT", "Ad\u221Emin",
+            "Ad\u20A5min", "Ad\uA74Fmin", "Mod\u221Eerator", "Root\u221E", "Staff\u20A5", "Olle\u221ERoot",
+            "Olle\u0411Root"})
+    void findsWhatTheReadingByTheKeyFinds(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+    }
+
+    /**
+     * Each character is read in every way it can be, and a name is refused when some choice of them spells an admin
+     * word: two disguises that need different readings (a Greek capital read as typed, a Cyrillic one through its
+     * small letter, a sign as a space and another as letters, one long s as an s and another as an f) are found
+     * together too.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"\u039CODE\u0413ATOR", "\u039Coderato\u0413", "AD\u221E\u039CIN", "Ad\u20A5\u039Cin",
+            "Ad\u221Emln", "SuperAd\u221Emln", "Adm\u221Ei\u039D", "\u017Fta\u017F\u017F", "\u017Fta\u017Ff",
+            "Sta\u017F\u017F\u20A5", "Olle\u221ESta\u017F\u017F", "S\u03A5STEM\u221E", "Olle\u221ES\u03A5STEM",
+            "Olle\u221ER\u221Et", "\u0413\u221ET", "Olle\u20A5S\u03A5STEM"})
+    void findsDisguisesThatNeedDifferentReadingsTogether(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+    }
+
+    /**
+     * Any two characters of an admin word in capitals may be disguised at once, each with a look-alike that is
+     * refused alone, whichever reading finds it.
+     */
+    @ParameterizedTest
+    @MethodSource("twoDisguises")
+    void findsAnyTwoDisguisesInOneWord(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+    }
+
+    /** Capital look-alikes of letters of the admin words, found by different readings, each refused alone. */
+    private static final Map<Character, List<String>> CAPITAL_LOOKALIKES = Map.of(
+            'M', List.of("\u039C", "\uD835\uDEB3", "\u041C"), 'O', List.of("\u039F", "\u041E", "0"),
+            'R', List.of("\u0413", "\u0492"), 'Y', List.of("\u03A5", "\u038E", "\u04AE"),
+            'S', List.of("\u0405", "5"), 'T', List.of("\u03A4", "\u0422"),
+            'E', List.of("\u0395", "\u0415"), 'A', List.of("\u0391", "\u0410"),
+            'I', List.of("l", "\u0406", "1"), 'N', List.of("\u039D"));
+
+    static Stream<String> twoDisguises() {
+        Stream.Builder<String> names = Stream.builder();
+        for (String word : List.of("ADMIN", "MODERATOR", "ROOT", "SYSTEM")) {
+            for (int first = 0; first < word.length(); first++) {
+                for (int second = first + 1; second < word.length(); second++) {
+                    for (String one : CAPITAL_LOOKALIKES.getOrDefault(word.charAt(first), List.of())) {
+                        for (String other : CAPITAL_LOOKALIKES.getOrDefault(word.charAt(second), List.of())) {
+                            names.add(word.substring(0, first) + one + word.substring(first + 1, second) + other
+                                    + word.substring(second + 1));
+                        }
+                    }
+                }
+            }
+        }
+        return names.build();
+    }
+
+    /**
+     * Signs and marks the look-alike table has no letter for are read as what they show: the permanent paper sign
+     * as an infinity ("oo"), white circles and the spacing marks drawn as a small circle as o, the l with a middle dot
+     * as an i.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"R\u267ET", "R\u25CB\u25CBT", "adm\u0140n", "M\u0C02derator", "Moderat\u0C02r",
+            "R\u0C82\u0C82T", "M\u0D02DERATOR", "m\u1BEAderator", "R\u0D82\u0D82t", "R\uD804\uDF02\uD804\uDF02t"})
+    void readsCirclesInfinitiesAndDottedLsAsTheyLook(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+    }
+
+    /**
+     * The sharp s is one letter, read as the b it looks like, so it keeps a word whole as a Latin letter does
+     * ("RootB" passes too); and names with l and rn stay ordinary: "rn" is read as m only inside admin and moderator.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"Ma\u00DFsystem", "Schlie\u00DFsystem", "Fu\u00DFroot", "Root\u1E9E", "Olle",
+            "Gandalf the Grey", "Bernard", "Arnold", "Kernel Panic", "Lillemor", "Systern", "Lilla systern",
+            "\u0141ukasz", "W\u0142adys\u0142aw", "Gro\u00DFsystem", "Stra\u00DFe", "Ostern", "Moderna"})
+    void keepsTheSharpSAsALetter_andOrdinaryNamesWithLAndRn(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isFalse();
     }
 
     /** Digits and signs of other scripts that look like Latin letters are read as those inside a word. */

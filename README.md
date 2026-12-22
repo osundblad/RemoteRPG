@@ -130,8 +130,8 @@ Campaigns and table projects whose names start with **stable** (any case, e.g. "
 restarts; every other one is deleted when the backend starts, so each run begins clean apart from those. Another
 prefix: `./mvnw spring-boot:test-run -Dspring-boot.run.arguments=--rrpg.dev.keep-prefix=keep`. This needs
 `testcontainers.reuse.enable=true` in `~/.testcontainers.properties`: the Postgres container is then kept running
-between runs, and its data is in the Docker volume `rrpg-dev-db`, so it also survives a new container (after a
-Docker restart, say). To start over: stop the backend, `docker rm -f` the container that
+between runs, and its data is in the Docker volume `rrpg-dev-db`, so it also survives a new container. When a
+restart of Docker or the computer has stopped the container, the backend starts it again. To start over: stop the backend, `docker rm -f` the container that
 `docker ps -a --filter volume=rrpg-dev-db` lists, and `docker volume rm rrpg-dev-db`. The tests always get a new,
 empty database of their own.
 

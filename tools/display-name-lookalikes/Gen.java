@@ -41,7 +41,7 @@ public class Gen {
         if (a != 0) return target(a, true);
         String q = stripMarks(str(p));
         if (q.codePointCount(0, q.length()) == 1) {
-            String folded = q.toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT);
+            String folded = byLetter(q);
             if (folded.codePointCount(0, folded.length()) == 1) {
                 int f = folded.codePointAt(0);
                 int[] fp = protos.get(f);
@@ -64,15 +64,24 @@ public class Gen {
         return target(g.charAt(0), false);
     }
 
-    /** What plain() looks up for the text: decomposed, marks off, lower case. */
+    /** What plain() looks up for the text: decomposed, marks off, lower case letter by letter. */
     static String seen(String s) {
-        return Normalizer.normalize(s, Normalizer.Form.NFKD).replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT);
+        StringBuilder lower = new StringBuilder();
+        Normalizer.normalize(s, Normalizer.Form.NFKD).replaceAll("\\p{M}+", "").codePoints()
+                .forEach(cp -> lower.appendCodePoint(Character.toLowerCase(cp)));
+        return lower.toString();
     }
 
-    /** As key() folds: NFKC, upper then lower, NFKC. */
+    /** As the admin-name rule folds (DisplayNames.foldedByLetter): NFKC, upper then lower letter by letter, NFKC. */
     static String keyed(String s) {
-        String c = Normalizer.normalize(s, Normalizer.Form.NFKC);
-        return Normalizer.normalize(c.toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT), Normalizer.Form.NFKC);
+        return Normalizer.normalize(byLetter(Normalizer.normalize(s, Normalizer.Form.NFKC)), Normalizer.Form.NFKC);
+    }
+
+    /** Upper then lower case, letter by letter, as DisplayNames.foldedByLetter changes the case. */
+    static String byLetter(String s) {
+        StringBuilder folded = new StringBuilder();
+        s.codePoints().forEach(cp -> folded.appendCodePoint(Character.toLowerCase(Character.toUpperCase(cp))));
+        return folded.toString();
     }
 
     static boolean single(String s) { return !s.isEmpty() && s.codePointCount(0, s.length()) == 1 && s.codePointAt(0) >= 128; }
