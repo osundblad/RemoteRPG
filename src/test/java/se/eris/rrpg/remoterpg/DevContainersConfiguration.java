@@ -2,10 +2,13 @@ package se.eris.rrpg.remoterpg;
 
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.command.CreateContainerCmd;
+import com.github.dockerjava.api.command.InspectContainerResponse;
+import com.github.dockerjava.api.exception.NotModifiedException;
 import com.github.dockerjava.api.model.Container;
 import com.github.dockerjava.api.model.ContainerPort;
 import com.github.dockerjava.api.model.Bind;
 import com.github.dockerjava.api.model.ExposedPort;
+import com.github.dockerjava.api.model.HostConfig;
 import com.github.dockerjava.api.model.PortBinding;
 import com.github.dockerjava.api.model.Ports;
 import com.github.dockerjava.api.model.Volume;
@@ -78,9 +81,12 @@ class DevContainersConfiguration {
      * The container's one name: Docker makes no second container of a name while the first exists, so a backend that
      * would make the container otherwise than the kept one (another branch, an upgrade of Testcontainers that writes
      * the create command differently, two backends starting at once) fails to start instead of opening the same data
-     * beside it. Remove the container it names (the data stays in the volume) and start again.
+     * beside it. Remove the container it names (the data stays in the volume) and start again. One left stopped by a
+     * restart of Docker or the computer is started again first ({@link #startKept}).
      */
     static final String CONTAINER_NAME = "rrpg-dev-postgres";
+    /** Where the image keeps Postgres's data, which the volume is mounted as. */
+    static final String DATA_FOLDER = "/var/lib/postgresql";
 
     /** A container running on the data volume: its id, its label {@link #SETTINGS_LABEL} and its port's addresses. */
     record Running(String id, @Nullable String settings, List<String> addresses) {
@@ -89,13 +95,14 @@ class DevContainersConfiguration {
     @Bean
     @ServiceConnection
     PostgreSQLContainer postgresContainer() {
-        refuseOtherContainers(runningOnVolume(DockerClientFactory.instance().client(), VOLUME));
+        DockerClient docker = DockerClientFactory.instance().client();
+        startKept(docker, CONTAINER_NAME, VOLUME);
         return new PostgreSQLContainer(IMAGE)
                 .withReuse(true)
                 .withLabel(SETTINGS_LABEL, SETTINGS)
                 .withCreateContainerCmdModifier(cmd -> {
                     cmd.withName(CONTAINER_NAME);
-                    cmd.getHostConfig().withBinds(new Bind(VOLUME, new Volume("/var/lib/postgresql")));
+                    cmd.getHostConfig().withBinds(new Bind(VOLUME, new Volume(DATA_FOLDER)));
                     onThisMachineOnly(cmd);
                 })
                 // Postgres logs "ready" twice when it sets up an empty volume but once on a kept one; the port opens
@@ -114,6 +121,93 @@ class DevContainersConfiguration {
         cmd.getHostConfig()
                 .withPublishAllPorts(false)
                 .withPortBindings(new PortBinding(Ports.Binding.bindIp("127.0.0.1"), ExposedPort.tcp(POSTGRES_PORT)));
+    }
+
+    /**
+     * Readies the kept container: {@link #refuseOtherContainers} first, so nothing is started beside a container made
+     * otherwise that runs on the volume; then {@link #startIfStopped}, which looks at the stopped container before it
+     * starts it; then the guard again, which stops the container just started should it still turn out to be one the
+     * guard refuses or one that does not hold the volume.
+     *
+     * @throws IllegalStateException when a container this configuration would not make runs on the volume, or the
+     *                               kept one is not as this configuration makes it
+     */
+    static void startKept(DockerClient docker, String name, String volume) {
+        refuseOtherContainers(runningOnVolume(docker, volume));
+        String started = startIfStopped(docker, name, volume);
+        try {
+            List<Running> running = runningOnVolume(docker, volume);
+            refuseOtherContainers(running);
+            if (started != null && running.stream().noneMatch(container -> container.id().equals(started))) {
+                throw new IllegalStateException("The container " + name + " does not hold the volume " + volume
+                        + ", so this backend would not use it again. Stop every development backend, then remove it "
+                        + "with: docker rm -f " + started + " (the data stays in the volume)");
+            }
+        } catch (RuntimeException refused) {
+            // a refusal, or Docker failing on the way: either way the container just started is not left running
+            if (started != null) {
+                try {
+                    docker.stopContainerCmd(started).exec();
+                } catch (RuntimeException notStopped) {
+                    refused.addSuppressed(notStopped);
+                }
+            }
+            throw refused;
+        }
+    }
+
+    /**
+     * Starts the container of that name again when it was made as this configuration makes it ({@link #SETTINGS}) and
+     * a restart of Docker or the computer left it stopped: Testcontainers uses only a running container again, and
+     * would otherwise try to make a new one under the name, which Docker refuses. One with another label stays stopped,
+     * and the start fails on its name as before. One with today's label is looked at first, as the label is only a
+     * claim: it is started only when it holds the volume as its data folder and publishes its port on
+     * {@code 127.0.0.1} alone.
+     *
+     * @return the id of the container it started, or {@code null} when it started none
+     * @throws IllegalStateException when the stopped container has today's label but is not made so
+     */
+    static @Nullable String startIfStopped(DockerClient docker, String name, String volume) {
+        for (Container container : docker.listContainersCmd().withShowAll(true).withNameFilter(List.of(name)).exec()) {
+            // The filter matches names that contain this one, Docker's names start with a slash
+            boolean named = Arrays.asList(Objects.requireNonNullElse(container.getNames(), new String[0]))
+                    .contains("/" + name);
+            Map<String, String> labels = Objects.requireNonNullElse(container.getLabels(), Map.of());
+            if (named && !"running".equals(container.getState()) && SETTINGS.equals(labels.get(SETTINGS_LABEL))) {
+                if (!madeAsKept(docker.inspectContainerCmd(container.getId()).exec(), volume)) {
+                    throw new IllegalStateException("The stopped container " + name + " is not as this backend makes "
+                            + "it (the volume " + volume + " as its data, its port on 127.0.0.1 alone), so it is not "
+                            + "started. Remove it with: docker rm " + container.getId() + " (the data stays in the "
+                            + "volume)");
+                }
+                try {
+                    docker.startContainerCmd(container.getId()).exec();
+                    return container.getId();
+                } catch (NotModifiedException startedMeanwhile) {
+                    // another backend starting at the same moment started it
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Whether the container holds the volume as its data folder and nothing else, publishes Postgres on 127.0.0.1
+     * alone, and runs on a network of its own (on the host's network it would listen on every address whatever it
+     * publishes), not privileged.
+     */
+    static boolean madeAsKept(InspectContainerResponse container, String volume) {
+        List<InspectContainerResponse.Mount> mounts = Objects.requireNonNullElse(container.getMounts(), List.of());
+        boolean holdsVolume = !mounts.isEmpty() && mounts.stream().allMatch(mount -> volume.equals(mount.getName())
+                && mount.getDestination() != null && DATA_FOLDER.equals(mount.getDestination().getPath()));
+        HostConfig host = container.getHostConfig();
+        Map<ExposedPort, Ports.Binding[]> bindings = host == null || host.getPortBindings() == null ? Map.of()
+                : host.getPortBindings().getBindings();
+        boolean onThisMachine = host != null && !Boolean.TRUE.equals(host.getPublishAllPorts()) && !bindings.isEmpty()
+                && !"host".equals(host.getNetworkMode()) && !Boolean.TRUE.equals(host.getPrivileged())
+                && bindings.values().stream().allMatch(published -> published != null && published.length > 0
+                        && Arrays.stream(published).allMatch(binding -> "127.0.0.1".equals(binding.getHostIp())));
+        return holdsVolume && onThisMachine;
     }
 
     /**
