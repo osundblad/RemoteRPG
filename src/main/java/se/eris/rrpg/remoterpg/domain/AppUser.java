@@ -7,11 +7,13 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.DynamicUpdate;
 import org.jspecify.annotations.Nullable;
+import se.eris.rrpg.remoterpg.service.DisplayNames;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -42,9 +44,20 @@ public class AppUser extends NewEntity {
     /** The name a provider last gave. */
     private String name;
 
-    /** The name the user is shown by: unique ignoring case, changed by them or an admin (see AccessControl.md). */
+    /**
+     * The name the user is shown by: no other user's has the same {@link #displayNameKey}; changed by them or an admin
+     * (see AccessControl.md).
+     */
     @Column(nullable = false)
     private String displayName;
+
+    /**
+     * What the display name is compared by ({@link DisplayNames#key}), set with it: unique in the database, so that two
+     * users can never be given names that show the same, not even at the same moment.
+     */
+    @Setter(AccessLevel.NONE)
+    @Column(nullable = false)
+    private String displayNameKey;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -76,9 +89,16 @@ public class AppUser extends NewEntity {
         return settings == null ? UserSettings.NONE : settings;
     }
 
+    /** The name the user is shown by, and with it what it is compared by. */
+    public void setDisplayName(String displayName) {
+        this.displayName = displayName;
+        this.displayNameKey = DisplayNames.key(displayName);
+    }
+
     public AppUser(String email, String name, String displayName) {
         this.id = UUID.randomUUID();
         this.displayName = displayName;
+        this.displayNameKey = DisplayNames.key(displayName);
         this.email = email;
         this.name = name;
         this.status = UserStatus.PENDING;

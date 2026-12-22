@@ -105,11 +105,20 @@ npm run dev:local
 This starts Spring on `http://localhost:8082` and Angular on `http://localhost:4200`; Ctrl+C stops both. The local
 proxy config is `frontend/proxy.local.conf.json`. Only when port 8080 is taken by something else: a second
 development backend on the same reused database would delete what the first is using at startup (see the **stable**
-names below), so the script will not start while one answers on port 8082 or a `spring-boot:test-run` is running
-(that second check is skipped on Windows). `npm run dev:local -- --replace` stops your own first, as Ctrl+C would, so
-that it writes what it holds, and then starts (not on Windows).
+names below), so the script will not start while one answers on port 8082 or a development backend is running
+(`spring-boot:test-run` with `mvn` or `mvnd`, or `TestRemoteRpgApplication` from an IDE; that second check is skipped on
+Windows). `npm run dev:local -- --replace` stops your own first, as Ctrl+C would, so that it writes what it holds, and
+then starts (not on Windows).
 
 Open <http://localhost:4200>.
+
+The development backend listens on this machine only (`127.0.0.1`, the `loopback` profile that
+`TestRemoteRpgApplication` adds; Angular's server proxies to it on localhost): other devices on the network reach
+neither it nor the development data. To try the app from another device on purpose (a phone, a second computer), open
+both to the network yourself: start the backend with `SERVER_ADDRESS=0.0.0.0` in its environment (or
+`-Dspring-boot.run.arguments=--server.address=0.0.0.0`; with `dev:local`, `SERVER_ADDRESS=0.0.0.0 npm run dev:local`)
+and Angular with `npm start -- --host 0.0.0.0`. Only on a network you trust, and never with the made-up users (below):
+anyone there can then use the development server as you do.
 
 Campaigns and table projects whose names start with **stable** (any case, e.g. "Stable orcs") are kept between
 restarts; every other one is deleted when the backend starts, so each run begins clean apart from those. Another
@@ -132,13 +141,18 @@ your browser on the page to choose one once both servers are up. `--sign-in=<who
 instead: `super`, `admin`, `user` (or `gm`: an approved user, who becomes the GM of the campaigns they create),
 `pending` or `guest` (`picker`, the default, is the page itself). It opens
 <http://localhost:4200/api/auth/dev?as=user&key=...> (say), which sends that user's form itself: the key is made anew
-for each run and handed to the backend, so a link made anywhere else only marks the form, to press. Copy the address to
-a private window for a second person. The page answers this machine only (404 for others, for a host name other than
-localhost, and through a proxy or tunnel that says whom it forwards for), as the backend listens on every network
-interface; keep Angular's server and tunnels to it off the network (no `ng serve --host 0.0.0.0`), as a client there may
-name localhost itself. It will not start where Spring Boot is set to take addresses from forwarded headers
-(a forwarded-header strategy, Tomcat's remote IP headers, a cloud platform). `npm run dev:local --sign-in=gm` works too, and `-- --replace --sign-in=gm` restarts a running
-one with it. Without `dev:local`:
+for each run and handed to the backend, which lets it work once, within ten minutes of starting, so a link made
+anywhere else, and the same address opened again (from the browser's history, say), only marks the form, to press.
+Copy the address without the key to a private window for a second person, and press the user there. With
+`NODE_DEBUG=child_process`, which makes Node print the key, there is no key: press the user yourself. The page answers
+this machine only: for others, for a host name other than localhost, and through a proxy or tunnel that says whom it
+forwards for, it is not there, and the answer is the app's own for an unknown path. The backend listens on this
+machine only (see above), but a relay of this machine's loopback put on the network (`ng serve --host 0.0.0.0`,
+`ssh -L` or `-R` bound to every interface, `socat`, `kubectl port-forward --address 0.0.0.0`) connects from this
+machine, and a client there may name localhost itself: no header check can tell it apart, so keep those off the
+network while the made-up users are on. It will not start where Spring Boot is set to take addresses from forwarded
+headers (a forwarded-header strategy, Tomcat's remote IP headers, a cloud platform). `npm run dev:local --sign-in=gm`
+works too, and `-- --replace --sign-in=gm` restarts a running one with it. Without `dev:local`:
 
 ```bash
 ./mvnw spring-boot:test-run -Dspring-boot.run.profiles=dev-sign-in
@@ -617,13 +631,14 @@ for people you trust.
 cd frontend && npx ng test --watch=false      # frontend unit tests
 cd frontend && npm run test:coverage          # the same, with a coverage report in frontend/coverage/
 cd frontend && npx ng lint                    # ESLint, with the Angular template and accessibility rules
+cd frontend && npm run test:scripts           # the development scripts' own tests (dev:local)
 
 # End-to-end browser test (GM + player). Start the backend and `npm start` first:
 cd frontend && npx playwright install chromium   # once
 npm run e2e
 ```
 
-GitHub Actions runs the backend tests, the frontend checks (formatting, lint, types, unit tests, build), the Docker image build and the end-to-end tests on every push to `main` and every pull
+GitHub Actions runs the backend tests, the frontend checks (formatting, lint, types, unit tests, the development scripts' tests, build), the Docker image build and the end-to-end tests on every push to `main` and every pull
 request: see `.github/workflows/ci.yml`.
 ## Troubleshooting
 

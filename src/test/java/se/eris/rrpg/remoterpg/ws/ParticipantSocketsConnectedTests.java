@@ -49,7 +49,7 @@ class ParticipantSocketsConnectedTests {
     @BeforeEach
     void newSockets() {
         when(check.opening(any())).thenReturn(ConnectionCheck.Verdict.HOLDS);
-        sockets = new ParticipantSockets(check, frames);
+        sockets = new ParticipantSockets(check, frames, new ClientFrames());
         handler = sockets.decorate(mock(WebSocketHandler.class));
     }
 

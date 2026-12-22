@@ -11,7 +11,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
+import org.springframework.http.HttpMethod;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -26,9 +28,12 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -57,12 +62,16 @@ class DevSignInTests {
     AppUserRepository users;
     @Autowired
     MockMvc mvc;
+    @Autowired
+    DevSignInConfiguration.RunKey runKey;
 
     private HttpTestClient browser;
 
     @BeforeEach
     void newBrowser() {
         browser = new HttpTestClient(port);
+        // Each test as a new run of dev:local: the key not yet spent.
+        runKey.issue(KEY);
     }
 
     @Test
@@ -252,9 +261,11 @@ class DevSignInTests {
         assertThat(chosen.find()).as("only one form is sent").isFalse();
         assertThat(status().get("role").isNull()).as("a link alone signs nobody in").isTrue();
 
+        runKey.issue(KEY);
         String guest = opened("/api/auth/dev?as=guest&key=" + KEY, "none").body();
         assertThat(guest).contains("Signing out...")
-                .contains("<form method=\"post\" action=\"/api/auth/dev/sign-out\" id=\"chosen\">");
+                .contains("<form method=\"post\" action=\"/api/auth/dev/sign-out\" id=\"chosen\">")
+                .contains("<script>");
 
         String nobody = browser.get("/api/auth/dev?as=%3Cb%3E").body();
         assertThat(nobody).contains("No development user called &lt;b&gt;").doesNotContain("id=\"chosen\"")
@@ -278,6 +289,50 @@ class DevSignInTests {
             assertThat(guest).contains("Press Sign out below to sign out").doesNotContain("<script>");
         }
         assertThat(status().get("role").isNull()).isTrue();
+        // None of them spent the key: dev:local's own address still works.
+        assertThat(opened("/api/auth/dev?as=user" + withKey, "none").body()).contains("Signing in as Ulla...");
+    }
+
+    /**
+     * The key works once: the address dev:local opened, opened again (copied to a private window, found in the
+     * browser's history or in the arguments of the program that opened it), only marks the form, for every user;
+     * and the page without a user to send, or with one that does not exist, does not spend it.
+     */
+    @Test
+    void theKeyWorksOnce() throws Exception {
+        assertThat(opened("/api/auth/dev?key=" + KEY, "none").body()).doesNotContain("<script>");
+        assertThat(opened("/api/auth/dev?as=king&key=" + KEY, "none").body()).doesNotContain("<script>");
+
+        assertThat(opened("/api/auth/dev?as=user&key=" + KEY, "none").body()).contains("Signing in as Ulla...")
+                .contains("<script>");
+        for (String as : new String[] {"user", "admin", "guest"}) {
+            assertThat(opened("/api/auth/dev?as=" + as + "&key=" + KEY, "none").body()).as(as)
+                    .contains("below to sign").doesNotContain("<script>");
+        }
+    }
+
+    @Test
+    void theKeyIsGoodOnceAndForAWhileOnly() {
+        AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-22T10:00:00Z"));
+        DevSignInConfiguration.RunKey key = new DevSignInConfiguration.RunKey(KEY, now::get);
+
+        assertThat(key.spend(KEY.substring(1))).as("a wrong key").isFalse();
+        assertThat(key.spend("")).isFalse();
+        assertThat(key.spend(KEY)).as("which spends nothing").isTrue();
+        assertThat(key.spend(KEY)).as("once only").isFalse();
+
+        key.issue(KEY);
+        now.set(now.get().plus(DevSignInConfiguration.RunKey.LIFETIME));
+        assertThat(key.spend(KEY)).as("good to the end of its lifetime").isTrue();
+
+        key.issue(KEY);
+        now.set(now.get().plus(DevSignInConfiguration.RunKey.LIFETIME).plusSeconds(1));
+        assertThat(key.spend(KEY)).as("then no more").isFalse();
+        now.set(now.get().minus(DevSignInConfiguration.RunKey.LIFETIME));
+        assertThat(key.spend(KEY)).as("nor ever again, should the clock go back").isFalse();
+
+        DevSignInConfiguration.RunKey none = new DevSignInConfiguration.RunKey("", now::get);
+        assertThat(none.spend("")).as("without dev:local there is none").isFalse();
     }
 
     @Test
@@ -289,12 +344,10 @@ class DevSignInTests {
         assertThat(DevSignInConfiguration.isLoopback("localhost")).as("never looked up").isFalse();
         assertThat(DevSignInConfiguration.isLoopback(null)).isFalse();
 
-        // Through the page's filter chain: 404 for each of its routes, before its CSRF check would answer 403.
+        // Each of the page's routes is answered as an unknown path is, status and headers alike (a GET with 404, a
+        // POST by the app's CSRF check); the page's own filter chain, whose CSRF check reads the form, is not used.
         for (String address : new String[] {"192.168.1.20", "::ffff:192.168.1.20", "203.0.113.7"}) {
-            assertThat(answer(pageRequest(), address, "localhost")).as(address).isEqualTo(404);
-            assertThat(answer(formRequest(), address, "localhost")).as(address).isEqualTo(404);
-            assertThat(answer(MockMvcRequestBuilders.post(DevSignInConfiguration.PATH + "/sign-out"), address,
-                    "localhost")).as(address).isEqualTo(404);
+            assertRefusedAsAnUnknownPath(address, "localhost");
         }
         for (String address : new String[] {"127.0.0.1", "::1", "::ffff:127.0.0.1"}) {
             assertThat(answer(pageRequest(), address, "localhost")).as(address).isEqualTo(200);
@@ -315,8 +368,7 @@ class DevSignInTests {
 
         // DNS rebinding, and a browser on the network opening this machine's address through Angular's server.
         for (String host : new String[] {"attacker.example", "192.168.1.20"}) {
-            assertThat(answer(pageRequest(), "127.0.0.1", host)).as(host).isEqualTo(404);
-            assertThat(answer(formRequest(), "127.0.0.1", host)).as(host).isEqualTo(404);
+            assertRefusedAsAnUnknownPath("127.0.0.1", host);
         }
         for (String header : new String[] {"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Real-IP"}) {
             assertThat(answer(pageRequest().header(header, "203.0.113.7"), "127.0.0.1", "localhost")).as(header)
@@ -328,6 +380,85 @@ class DevSignInTests {
         HttpResponse<String> named = browser.send(browser.request("/api/auth/dev").header("X-Forwarded-For",
                 "203.0.113.7").GET().build(), HttpResponse.BodyHandlers.ofString());
         assertThat(named.statusCode()).isEqualTo(404);
+    }
+
+    /**
+     * A request turned away gets what a backend without the page gives: the app's own answer for an unknown path
+     * under /api/auth, on the real server, its headers and its error body too (but for the path it names and when).
+     */
+    @Test
+    void aRequestTurnedAwayCannotTellThePageIsThere() throws Exception {
+        for (String method : new String[] {"GET", "POST"}) {
+            for (String path : new String[] {DevSignInConfiguration.PATH, DevSignInConfiguration.PATH + "/sign-out"}) {
+                HttpResponse<String> refused = forwarded(method, path);
+                HttpResponse<String> unknown = forwarded(method, NO_SUCH_PATH);
+                String what = method + " " + path;
+                assertThat(refused.statusCode()).as(what).isEqualTo(unknown.statusCode())
+                        .isEqualTo("GET".equals(method) ? 404 : 403);
+                assertThat(comparable(refused.headers().map())).as(what)
+                        .isEqualTo(comparable(unknown.headers().map()));
+                assertThat(comparable(refused.body(), path)).as(what)
+                        .isEqualTo(comparable(unknown.body(), NO_SUCH_PATH));
+            }
+        }
+    }
+
+    /** A path under /api/auth that nothing answers. */
+    private static final String NO_SUCH_PATH = "/api/auth/no-such-page";
+
+    /** The request as a proxy forwards it for a client on the network, by a browser with no cookies yet. */
+    private HttpResponse<String> forwarded(String method, String path) throws Exception {
+        HttpTestClient fresh = new HttpTestClient(port);
+        return fresh.send(fresh.request(path).header("X-Forwarded-For", "203.0.113.7")
+                        .header("Content-Type", "application/x-www-form-urlencoded")
+                        .method(method, HttpRequest.BodyPublishers.ofString("as=superadmin")).build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    /**
+     * Each of the page's routes from the address for the host gets what the same request for an unknown path gets,
+     * through the server's filters.
+     */
+    private void assertRefusedAsAnUnknownPath(String address, String host) throws Exception {
+        String[][] requests = {{"GET", DevSignInConfiguration.PATH}, {"POST", DevSignInConfiguration.PATH},
+                {"POST", DevSignInConfiguration.PATH + "/sign-out"}};
+        for (String[] request : requests) {
+            MockHttpServletResponse refused = response(
+                    MockMvcRequestBuilders.request(HttpMethod.valueOf(request[0]), request[1])
+                            .param("as", "superadmin"), address, host);
+            MockHttpServletResponse unknown = response(
+                    MockMvcRequestBuilders.request(HttpMethod.valueOf(request[0]), NO_SUCH_PATH)
+                            .param("as", "superadmin"), address, host);
+            String what = "%s %s from %s for %s".formatted(request[0], request[1], address, host);
+            assertThat(refused.getStatus()).as(what).isEqualTo(unknown.getStatus())
+                    .isEqualTo("GET".equals(request[0]) ? 404 : 403);
+            assertThat(comparable(refused)).as(what).isEqualTo(comparable(unknown));
+            assertThat(refused.getContentAsString()).as(what).isEqualTo(unknown.getContentAsString());
+        }
+    }
+
+    /** The response's headers, each cookie by its name only (a new CSRF token each time), without the date. */
+    private static Map<String, List<String>> comparable(Map<String, List<String>> headers) {
+        Map<String, List<String>> kept = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        headers.forEach((name, values) -> {
+            if (!name.equalsIgnoreCase("Date")) {
+                kept.put(name, name.equalsIgnoreCase("Set-Cookie")
+                        ? values.stream().map(cookie -> cookie.substring(0, cookie.indexOf('='))).toList()
+                        : values);
+            }
+        });
+        return kept;
+    }
+
+    private static Map<String, List<String>> comparable(MockHttpServletResponse response) {
+        Map<String, List<String>> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        response.getHeaderNames().forEach(name -> headers.put(name, response.getHeaders(name)));
+        return comparable(headers);
+    }
+
+    /** The error body, with the path it names and the time it gives taken out. */
+    private static String comparable(String body, String path) {
+        return body.replace(path, "<path>").replaceAll("\"timestamp\":\"[^\"]*\"", "\"timestamp\":\"<time>\"");
     }
 
     /** The page, as MockMvc asks for it. */
@@ -342,11 +473,17 @@ class DevSignInTests {
 
     /** The status of the request through the server's filters, as coming from the address for the host. */
     private int answer(MockHttpServletRequestBuilder request, String address, String host) throws Exception {
+        return response(request, address, host).getStatus();
+    }
+
+    /** The response to the request through the server's filters, as coming from the address for the host. */
+    private MockHttpServletResponse response(MockHttpServletRequestBuilder request, String address, String host)
+            throws Exception {
         return mvc.perform(request.with(r -> {
             r.setRemoteAddr(address);
             r.setServerName(host);
             return r;
-        })).andReturn().getResponse().getStatus();
+        })).andReturn().getResponse();
     }
 
     @Test

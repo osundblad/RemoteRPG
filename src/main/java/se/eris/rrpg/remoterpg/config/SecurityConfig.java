@@ -26,6 +26,7 @@ import org.springframework.security.web.authentication.www.BasicAuthenticationFi
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.header.writers.CrossOriginOpenerPolicyHeaderWriter.CrossOriginOpenerPolicy;
 import org.springframework.security.web.savedrequest.NullRequestCache;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.security.CampaignLoginFilter;
@@ -69,6 +70,16 @@ class SecurityConfig {
             "base-uri 'self'",
             "form-action 'self'",
             "frame-ancestors 'none'");
+
+    /**
+     * The app's Cross-Origin-Opener-Policy: a page of another site that opens the app (with {@code window.open} or a
+     * link with a target) gets no handle on it, so it cannot send the board elsewhere, and the app is never put in the
+     * same group of windows as such a page, whose windows it could otherwise find by name (the help tab's). "Allow
+     * popups" keeps the app's own handle on the tabs it opens: the help tab, which its Board button closes again, and
+     * the calendar's tab, sent to Google once its address is known. Signing in (Google, Discord, Telegram) goes to the
+     * other site and back in the same tab, which needs no handle on any window.
+     */
+    static final CrossOriginOpenerPolicy OPENER_POLICY = CrossOriginOpenerPolicy.SAME_ORIGIN_ALLOW_POPUPS;
 
     /**
      * The OAuth2 clients set up, Google's and Discord's, in place of Spring Boot's list of every configured one: a way
@@ -140,8 +151,9 @@ class SecurityConfig {
                 .requestCache(cache -> cache.requestCache(new NullRequestCache()))
                 // POST /api/logout (SessionController) logs out only the tab's campaign.
                 .logout(AbstractHttpConfigurer::disable)
-                .headers(headers -> headers.contentSecurityPolicy(
-                        csp -> csp.policyDirectives(CONTENT_SECURITY_POLICY)));
+                .headers(headers -> headers
+                        .contentSecurityPolicy(csp -> csp.policyDirectives(CONTENT_SECURITY_POLICY))
+                        .crossOriginOpenerPolicy(coop -> coop.policy(OPENER_POLICY)));
 
         if (gateHosting && oauth2Clients) {
             http.oauth2Login(oauth -> oauth

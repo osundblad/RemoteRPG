@@ -59,7 +59,10 @@ class VisibleTextTests {
         assertThat(VisibleText.cleaned(name)).isEqualTo(seen);
     }
 
-    /** Emoji, flags and words with joiners stay whole, at the end too. */
+    /**
+     * Emoji, flags and words with joiners stay whole, at the end too, and so does a variation selector at the end that
+     * picks how an ideograph or a Mongolian letter looks.
+     */
     @ParameterizedTest
     @ValueSource(strings = {
             "Flag \uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F",
@@ -67,7 +70,10 @@ class VisibleTextTests {
             "Coder \uD83D\uDC69\u200D\uD83D\uDCBB",
             "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645",
             "Cafe\u0301",
-            "a\uFE0Eb"})
+            "a\uFE0Eb",
+            "Name \u845B\uDB40\uDD00",
+            "\u1820\u180B",
+            "Number 1\uFE0F\u20E3"})
     void emojiFlagsAndJoinedWordsStayWhole(String name) {
         assertThat(VisibleText.cleaned(name)).isEqualTo(name);
     }

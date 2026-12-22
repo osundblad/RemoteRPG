@@ -18,7 +18,8 @@ import org.jspecify.annotations.Nullable;
  *     flag such as England's) and the Hangul fillers in old Korean syllables.</li>
  *     <li>Left out at the ends: blanks (Unicode's spaces too), the fillers that look blank (U+115F, U+1160, U+3164,
  *     U+FFA0, U+2800), format characters, and the characters kept inside a name when they take part in nothing there:
- *     tag characters at the end that do not end a flag, and a variation selector that follows no emoji.</li>
+ *     tag characters at the end that do not end a flag, and a variation selector that selects nothing (see
+ *     {@link #selects}).</li>
  * </ul>
  * So a name of nothing that shows is empty, and a name cleaned again stays as it is.
  */
@@ -65,8 +66,8 @@ public final class VisibleText {
                 }
                 end = tags;
             } else if (isVariationSelector(cp)) {
-                if (before > start && Character.isExtendedPictographic(kept.codePointBefore(before))) {
-                    break; // how an emoji looks
+                if (before > start && selects(kept.codePointBefore(before), cp)) {
+                    break; // how an emoji or a letter looks
                 }
                 end = before;
             } else if (isBlank(cp) || isFormatOrIgnorable(cp)) {
@@ -119,27 +120,58 @@ public final class VisibleText {
         return Character.getType(cp) == Character.FORMAT || isDefaultIgnorable(cp);
     }
 
-    private static boolean isBlank(int cp) {
+    /** Shows as a blank: a space of any width, a tab or a line break, or a filler that looks blank. */
+    static boolean isBlank(int cp) {
         return Character.isWhitespace(cp) || Character.isSpaceChar(cp) || isFiller(cp);
     }
 
     /** Letters and signs that look blank: the Hangul fillers and the empty braille pattern. */
-    private static boolean isFiller(int cp) {
+    static boolean isFiller(int cp) {
         return cp == 0x115F || cp == 0x1160 || cp == 0x3164 || cp == 0xFFA0 || cp == 0x2800;
     }
 
     /** The zero-width joiner and non-joiner, which join emoji and shape letters. */
-    private static boolean isJoiner(int cp) {
+    static boolean isJoiner(int cp) {
         return cp == 0x200C || cp == 0x200D;
     }
 
     /** The variation selectors, the Mongolian ones among them. */
-    private static boolean isVariationSelector(int cp) {
-        return cp >= 0xFE00 && cp <= 0xFE0F || cp >= 0xE0100 && cp <= 0xE01EF || cp >= 0x180B && cp <= 0x180D
-                || cp == 0x180F;
+    static boolean isVariationSelector(int cp) {
+        return cp >= 0xFE00 && cp <= 0xFE0F || isIdeographicSelector(cp) || isMongolianSelector(cp);
     }
 
-    private static boolean isTag(int cp) {
+    /** The variation selectors 17 to 256, which pick a glyph of an ideograph. */
+    private static boolean isIdeographicSelector(int cp) {
+        return cp >= 0xE0100 && cp <= 0xE01EF;
+    }
+
+    /** The Mongolian free variation selectors, which pick a form of a Mongolian letter. */
+    private static boolean isMongolianSelector(int cp) {
+        return cp >= 0x180B && cp <= 0x180D || cp == 0x180F;
+    }
+
+    /**
+     * Whether the variation selector picks how the character before it looks: one of the first sixteen after an emoji
+     * (a digit too, for a keycap) or an ideograph, one of the ideographic ones after an ideograph, and a Mongolian one
+     * after a Mongolian letter.
+     */
+    static boolean selects(int base, int selector) {
+        if (isIdeographicSelector(selector)) {
+            return Character.isIdeographic(base);
+        }
+        if (isMongolianSelector(selector)) {
+            return Character.isLetter(base) && Character.UnicodeScript.of(base) == Character.UnicodeScript.MONGOLIAN;
+        }
+        return Character.isEmoji(base) || Character.isExtendedPictographic(base) || Character.isIdeographic(base);
+    }
+
+    /** The tag characters, which after a black flag make a flag of a region. */
+    static boolean isTag(int cp) {
         return cp >= 0xE0020 && cp <= 0xE007F;
+    }
+
+    /** The black flag, which tag characters after it make a flag of a region. */
+    static boolean isBlackFlag(int cp) {
+        return cp == BLACK_FLAG;
     }
 }

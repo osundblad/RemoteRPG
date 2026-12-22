@@ -20,6 +20,8 @@ import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -103,6 +105,9 @@ public class Users {
      * times, so it never counts, not even once they are let back in (see {@link AppUser#getTimesBlocked}).
      */
     public static final int NEVER_COUNTS = -1;
+
+    /** How many numbered names {@link #freeDisplayName} asks about at most in one query. */
+    private static final int MOST_NAMES_ASKED = 1024;
 
     private final AppUserRepository users;
     private final UserIdentityRepository identities;
@@ -250,38 +255,51 @@ public class Users {
     }
 
     /**
-     * A display name for a new user from the name a provider gave (else "Player"): trimmed and cut to length; not one
-     * that looks like an admin's unless they are a superadmin; and, if someone has it already (ignoring case),
-     * with " 2", " 3"... after it.
+     * A display name for a new user from the name a provider gave (else "Player"): tidied and cut to length; not one
+     * that looks like an admin's unless they are a superadmin; and, if someone has one with the same key (one that
+     * shows the same), with the first free " 2", " 3"... after it. The names are asked about many at a time: the first
+     * 64, then twice as many as the time before, so a sign-in with many "Player n" taken asks once or a few times.
      */
     private String freeDisplayName(@Nullable String base, boolean superadmin) {
         String name = usableName(base, DisplayNames.MAX_LENGTH, superadmin);
-        String candidate = name;
-        for (int n = 2; users.findByDisplayNameIgnoreCase(candidate).isPresent(); n++) {
-            String suffix = " " + n;
-            candidate = usableName(name, DisplayNames.MAX_LENGTH - suffix.length(), superadmin) + suffix;
+        int from = 1;
+        for (int batch = 64; ; batch = Math.min(batch * 2, MOST_NAMES_ASKED)) {
+            Map<String, String> byKey = new LinkedHashMap<>();
+            for (int n = from; n < from + batch; n++) {
+                String suffix = " " + n;
+                String candidate = n == 1 ? name
+                        : usableName(name, DisplayNames.MAX_LENGTH - suffix.length(), superadmin) + suffix;
+                byKey.putIfAbsent(DisplayNames.key(candidate), candidate);
+            }
+            Set<String> taken = new HashSet<>(users.takenDisplayNameKeys(byKey.keySet()));
+            for (Map.Entry<String, String> candidate : byKey.entrySet()) {
+                if (!taken.contains(candidate.getKey())) {
+                    return candidate.getValue();
+                }
+            }
+            from += batch;
         }
-        return candidate;
     }
 
     /**
-     * The name cleaned as one a user gives themselves (see {@link DisplayNames#clean}) and cut to at most
+     * The name tidied as one a user gives themselves (see {@link DisplayNames#tidied}) and cut to at most
      * {@code length} characters, then judged as it is kept: "Player" when nothing is left of it or it looks like an
      * admin's (for all but a superadmin).
      */
     private static String usableName(@Nullable String name, int length, boolean superadmin) {
-        String cleaned = VisibleText.cleaned(name);
+        String cleaned = DisplayNames.tidied(name);
         if (cleaned.length() > length) {
-            // Cleaned again: the cut may leave half a character, or blanks, at the end
-            cleaned = VisibleText.cleaned(cleaned.substring(0, length));
+            // Tidied again: the cut may leave half a character, or blanks or a joiner, at the end
+            cleaned = DisplayNames.tidied(cleaned.substring(0, length));
         }
         return cleaned.isEmpty() || (!superadmin && DisplayNames.looksLikeAdmin(cleaned)) ? "Player" : cleaned;
     }
 
     /**
      * Changes the name the user is shown by (see AccessControl.md): the user themselves, or an admin or superadmin
-     * for anyone. Trimmed; 409 when someone else has it (ignoring case); 400 when it looks like an admin's and the user
-     * is not an admin. The caller renames the user's participants in their campaigns.
+     * for anyone. Tidied ({@link DisplayNames#tidied}); 409 when someone else has one with the same key (one that shows
+     * the same, ignoring case); 400 when it looks like an admin's and the user is not an admin. The caller renames the
+     * user's participants in their campaigns.
      */
     public AppUser setDisplayName(Actor actor, UUID userId, String name) {
         if (actor == null || !(userId.equals(actor.userId()) || (actor.role() != null && actor.role().isAdmin()))) {
@@ -289,7 +307,7 @@ public class Users {
         }
         AppUser user = user(userId);
         String cleaned = DisplayNames.checked(name, isAdmin(user));
-        users.findByDisplayNameIgnoreCase(cleaned)
+        users.findByDisplayNameKey(DisplayNames.key(cleaned))
                 .filter(other -> !other.getId().equals(userId))
                 .ifPresent(other -> {
                     throw Errors.conflict("Someone is called " + cleaned + " already");

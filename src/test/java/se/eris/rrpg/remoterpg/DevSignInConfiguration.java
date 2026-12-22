@@ -1,8 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
-import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
@@ -21,10 +19,12 @@ import org.springframework.security.oauth2.client.authentication.OAuth2Authentic
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
-import org.springframework.security.web.session.DisableEncodeUrlFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
+import org.springframework.web.servlet.function.RequestPredicate;
 import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.RouterFunctions;
 import org.springframework.web.servlet.function.ServerRequest;
@@ -41,10 +41,14 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.InstantSource;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static org.springframework.web.util.HtmlUtils.htmlEscape;
@@ -101,40 +105,54 @@ class DevSignInConfiguration {
 
     @Bean
     @ConditionalOnBooleanProperty("rrpg.dev.sign-in")
-    RouterFunction<ServerResponse> devSignIn(Users users, AppUserRepository appUsers,
-                                             @Value("${rrpg.dev.sign-in-key:}") String key) {
+    RunKey devSignInKey(@Value("${rrpg.dev.sign-in-key:}") String key) {
+        return new RunKey(key, InstantSource.system());
+    }
+
+    /**
+     * The page's routes, there only for a request {@linkplain #fromThisMachine(HttpServletRequest) from this
+     * machine}: for any other the path is unknown, and the app answers it as it answers any unknown path under
+     * {@code /api/auth}, as a backend without the page would.
+     */
+    @Bean
+    @ConditionalOnBooleanProperty("rrpg.dev.sign-in")
+    RouterFunction<ServerResponse> devSignIn(Users users, AppUserRepository appUsers, RunKey key) {
         DevSignIn signIn = new DevSignIn(users, appUsers, key);
+        RequestPredicate thisMachine = request -> fromThisMachine(request.servletRequest());
         return RouterFunctions.route()
-                .GET(PATH, signIn::page)
-                .POST(PATH, signIn::signIn)
-                .POST(PATH + "/sign-out", signIn::signOut)
+                .GET(PATH, thisMachine, signIn::page)
+                .POST(PATH, thisMachine, signIn::signIn)
+                .POST(PATH + "/sign-out", thisMachine, signIn::signOut)
                 .build();
     }
 
     /**
-     * The made-up users' sign-in answers this machine only (Angular's development server proxies from it too): the
-     * backend listens on every network interface, and anyone on the same network could otherwise sign in as the made-up
-     * superadmin of the development data. Others get 404, as if the page were not there, before anything else of the
-     * page's filter chain looks at the request (its CSRF check would answer 403). The request must also name this
+     * The made-up users' sign-in answers this machine only (Angular's development server proxies from it too):
+     * anyone who reaches the backend from elsewhere could otherwise sign in as the made-up superadmin of the
+     * development data. The development backend listens on this machine's loopback address only (the
+     * {@code loopback} profile of {@link TestRemoteRpgApplication}), but a developer may open it to the network on
+     * purpose (see README), and the tests' servers listen on every network interface. For others the page is not there
+     * at all: neither its filter chain nor its routes match, so they get the app's own answer for an unknown path,
+     * headers and body alike, and cannot tell that a development backend runs here. The request must also name this
      * machine as its host, so that a web page whose own name was pointed at 127.0.0.1 (DNS rebinding) is turned away,
      * as is a browser on the network that opens this machine's address, and carry no forwarding header, so that what a
      * proxy on this machine says it forwards is too (Angular's proxy keeps the host, localhost, and adds none). The
      * host is what the client says: a relay of this machine's loopback put on the network (ng serve --host 0.0.0.0,
-     * ssh -R, socat) lets a client that writes "localhost" through, so keep those off the network.
+     * ssh -L or -R bound to every interface, socat, kubectl port-forward --address 0.0.0.0) connects from loopback and
+     * lets a client that writes "localhost" through, which no header check can tell apart, so keep those off the
+     * network.
      */
     static boolean fromThisMachine(HttpServletRequest request) {
         boolean forwarded = FORWARDING_HEADERS.stream().anyMatch(name -> request.getHeader(name) != null);
         return isLoopback(request.getRemoteAddr()) && namesThisMachine(request.getServerName()) && !forwarded;
     }
 
-    /** Answers 404 to a request not {@linkplain #fromThisMachine(HttpServletRequest) from this machine}. */
-    private static final Filter ONLY_FROM_THIS_MACHINE = (request, response, chain) -> {
-        if (fromThisMachine((HttpServletRequest) request)) {
-            chain.doFilter(request, response);
-        } else {
-            ((HttpServletResponse) response).setStatus(HttpServletResponse.SC_NOT_FOUND);
-        }
-    };
+    /** The page's paths: {@value #PATH} and what lies under it. */
+    private static final RequestMatcher PAGE_PATHS = PathPatternRequestMatcher.withDefaults().matcher(PATH + "/**");
+
+    /** The page's paths, for a request {@linkplain #fromThisMachine(HttpServletRequest) from this machine} only. */
+    private static final RequestMatcher PAGE_FROM_THIS_MACHINE =
+            request -> PAGE_PATHS.matches(request) && fromThisMachine(request);
 
     /**
      * Whether Spring Boot is set to take a request's address from the headers a proxy sends: Tomcat's RemoteIpValve
@@ -196,8 +214,7 @@ class DevSignInConfiguration {
                     + " address, which forwarded headers would set here: run it without a forwarded-header strategy,"
                     + " Tomcat's remote IP headers or a cloud platform");
         }
-        return http.securityMatcher(PATH, PATH + "/**")
-                .addFilterBefore(ONLY_FROM_THIS_MACHINE, DisableEncodeUrlFilter.class)
+        return http.securityMatcher(PAGE_FROM_THIS_MACHINE)
                 .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
@@ -205,34 +222,74 @@ class DevSignInConfiguration {
                 .build();
     }
 
+    /**
+     * The key of this run, which dev:local makes, hands the backend and puts in the address it opens; none without
+     * dev:local. It does its work once: the first time the page sends a form itself with it, it is forgotten, and it
+     * is no good after {@link #LIFETIME} either, as dev:local opens the address as soon as the servers answer. The
+     * address is seen elsewhere too (in the arguments of the program that opens the browser, in the browser's
+     * history), but by then it is spent.
+     */
+    static final class RunKey {
+
+        /** How long after the backend starts the key is still good. */
+        static final Duration LIFETIME = Duration.ofMinutes(10);
+
+        private final InstantSource clock;
+        /** The key and until when it is good, or null once spent, expired or never given. */
+        private final AtomicReference<@Nullable Issued> issued = new AtomicReference<>();
+
+        private record Issued(byte[] key, Instant until) {
+        }
+
+        RunKey(String key, InstantSource clock) {
+            this.clock = clock;
+            issue(key);
+        }
+
+        /** Takes the key (none when empty) as a new run's, good for {@link #LIFETIME} from now. */
+        void issue(String key) {
+            issued.set(key.isEmpty() ? null
+                    : new Issued(key.getBytes(StandardCharsets.UTF_8), clock.instant().plus(LIFETIME)));
+        }
+
+        /**
+         * Whether the given key is this run's and still good, spending it if so: it says yes once only, also to
+         * requests that come at the same time. A wrong key spends nothing.
+         */
+        boolean spend(String given) {
+            Issued current = issued.get();
+            if (current == null || !MessageDigest.isEqual(current.key(), given.getBytes(StandardCharsets.UTF_8))) {
+                return false;
+            }
+            if (clock.instant().isAfter(current.until())) {
+                issued.compareAndSet(current, null);
+                return false;
+            }
+            return issued.compareAndSet(current, null);
+        }
+    }
+
     /** The page and the sign-in itself. */
     static class DevSignIn {
 
         private final Users users;
         private final AppUserRepository appUsers;
-        /** The key of this run, which dev:local makes and puts in the address it opens; empty without dev:local. */
-        private final byte[] key;
+        private final RunKey key;
 
-        DevSignIn(Users users, AppUserRepository appUsers, String key) {
+        DevSignIn(Users users, AppUserRepository appUsers, RunKey key) {
             this.users = users;
             this.appUsers = appUsers;
-            this.key = key.getBytes(StandardCharsets.UTF_8);
-        }
-
-        /** Whether the address has this run's key: only dev:local knows it, so a link made elsewhere cannot. */
-        private boolean hasKey(ServerRequest request) {
-            return key.length > 0 && request.param("key")
-                    .map(given -> MessageDigest.isEqual(key, given.getBytes(StandardCharsets.UTF_8)))
-                    .orElse(false);
+            this.key = key;
         }
 
         /**
          * A form per persona, and one to sign out; each posts with the CSRF token the server checks. With
          * {@code ?as=} a persona's key (or {@code guest}, to sign out), as {@code npm run dev:local -- --sign-in=user}
          * opens it, the page sends that form itself once it has loaded: still a post with the token. Only when the
-         * address has this run's key, which dev:local adds, and the browser says nothing sent it there
-         * ({@code Sec-Fetch-Site} {@code none}): a link made anywhere else, in a page, a note or a mail, gets the page
-         * with that form marked, to press.
+         * browser says nothing sent it there ({@code Sec-Fetch-Site} {@code none}) and the address has this run's
+         * {@linkplain RunKey key}, which dev:local adds, which only dev:local knows and which works once: a link made
+         * anywhere else, in a page, a note or a mail, and the same address opened again, get the page with that form
+         * marked, to press.
          */
         ServerResponse page(ServerRequest request) {
             HttpServletRequest servlet = request.servletRequest();
@@ -246,7 +303,9 @@ class DevSignInConfiguration {
             Optional<String> asked = request.param("as");
             Optional<Persona> chosen = asked.flatMap(Persona::of);
             boolean guest = asked.filter(GUEST::equals).isPresent();
-            boolean byHand = "none".equals(servlet.getHeader("Sec-Fetch-Site")) && hasKey(request);
+            // The key is spent only when it does its work, so asked last.
+            boolean byHand = (chosen.isPresent() || guest) && "none".equals(servlet.getHeader("Sec-Fetch-Site"))
+                    && request.param("key").map(key::spend).orElse(false);
             String personas = Arrays.stream(Persona.values())
                     .map(p -> ("<form method=\"post\" action=\"%s\"%s>%s<input type=\"hidden\" name=\"as\""
                             + " value=\"%s\"><button type=\"submit\">%s</button> %s, %s</form>")
@@ -262,8 +321,8 @@ class DevSignInConfiguration {
                             : "<p><strong>Press Sign out below to sign out</strong>: a link signs nobody out by"
                             + " itself.</p>")
                             : Optional.empty())
-                    .or(() -> asked.map(key -> "<p><strong>No development user called "
-                            + htmlEscape(key) + "</strong>: pick one below.</p>"))
+                    .or(() -> asked.map(name -> "<p><strong>No development user called "
+                            + htmlEscape(name) + "</strong>: pick one below.</p>"))
                     .orElse("");
             // Sends the chosen form; this page's own filter chain sets no content security policy.
             String send = (chosen.isPresent() || guest) && byHand

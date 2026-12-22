@@ -1,7 +1,8 @@
 import { Component, ErrorHandler } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HELP_TAB, HelpTabLink, inHelpTab } from './help-tab';
+import { NoticeService } from '../ui/notices';
+import { HELP_TAB, HELP_TAB_TAKEN_TEXT, HelpTabLink, inHelpTab } from './help-tab';
 
 @Component({
   imports: [HelpTabLink],
@@ -61,21 +62,58 @@ describe('HelpTabLink', () => {
     expect(errors).toEqual([]);
   });
 
-  it("goes on quietly when the reused tab still shows another site's page, whose opener cannot be set", () => {
-    const tab = {} as Window;
-    Object.defineProperty(tab, 'opener', {
-      set: () => {
-        throw new DOMException(
-          'Blocked a frame from accessing a cross-origin frame.',
-          'SecurityError',
-        );
-      },
+  describe("when the tab of that name shows another site's page, whose opener cannot be set", () => {
+    /** A tab showing another site's page: setting its opener throws, as the browser's does. */
+    function otherSite(): Window {
+      const tab = {} as Window;
+      Object.defineProperty(tab, 'opener', {
+        set: () => {
+          throw new DOMException(
+            'Blocked a frame from accessing a cross-origin frame.',
+            'SecurityError',
+          );
+        },
+      });
+      return tab;
+    }
+
+    afterEach(() => TestBed.inject(NoticeService).clear());
+
+    it('opens the help in a new tab instead, with no handle on the board', () => {
+      const fresh = { opener: window as Window | null } as unknown as Window;
+      const { link, open, errors } = render();
+      open.mockReturnValueOnce(otherSite()).mockReturnValueOnce(fresh);
+
+      click(link);
+
+      expect(open.mock.calls).toEqual([
+        [link.href, HELP_TAB],
+        [link.href, '_blank'],
+      ]);
+      expect(fresh.opener).toBeNull();
+      expect(errors).toEqual([]);
+      expect(TestBed.inject(NoticeService).notices()).toEqual([]);
     });
-    const { link, open, errors } = render();
-    open.mockReturnValue(tab);
-    click(link);
-    expect(open).toHaveBeenCalledTimes(1);
-    expect(errors).toEqual([]);
+
+    it('says why nothing opened when the new tab is blocked too, with a button that opens it', () => {
+      const fresh = { opener: window as Window | null } as unknown as Window;
+      const { link, open, errors } = render();
+      open.mockReturnValueOnce(otherSite()).mockReturnValueOnce(null);
+
+      click(link);
+
+      const notices = TestBed.inject(NoticeService);
+      const [notice] = notices.notices();
+      expect(notice.text).toBe(HELP_TAB_TAKEN_TEXT);
+      expect(notice.action?.label).toBe('Open in a new tab');
+      expect(errors).toEqual([]);
+
+      open.mockReturnValueOnce(fresh);
+      notices.act(notice.id);
+      expect(open).toHaveBeenLastCalledWith(link.href, '_blank');
+      expect(fresh.opener).toBeNull();
+      expect(notices.notices()).toEqual([]);
+    });
   });
 
   it('marks the link noopener for the clicks left to the browser, which a named target would give a handle', () => {

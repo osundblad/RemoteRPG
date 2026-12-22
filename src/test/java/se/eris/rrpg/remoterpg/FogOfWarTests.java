@@ -263,13 +263,14 @@ class FogOfWarTests {
 
     /**
      * A PC moved many times in a row: the recalculations run in the background, merged, and the fog ends up as the last
-     * position has it. Positions in between may be merged away, so what they would have explored is not asked for.
+     * position has it. Positions in between may be merged away, so what they would have explored is not asked for. The
+     * moves stay within the burst a player's moves stopped by walls may make at once ({@code WallStopPace}).
      */
     @Test
     void manyMovesInARowEndWithTheFogOfTheLastPosition() {
         settings(true, true);
 
-        for (int i = 0; i < 30; i++) {
+        for (int i = 0; i < 18; i++) {
             tokenCommands.moveToken(player, sessionId, mapId, Dtos.moveToken(pc, i % 2 == 0 ? 1750 : 210, 1150, true));
         }
         tokenCommands.moveToken(player, sessionId, mapId, Dtos.moveToken(pc, 1750, 1150, true));

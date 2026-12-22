@@ -145,7 +145,7 @@ class RestoreDbScriptTests {
     @Test
     void aBackupThatDoesNotRestoreChangesNothing() throws Exception {
         migrated("remoterpg", "latest");
-        execute("remoterpg", insertUser("Ann"));
+        execute("remoterpg", insertLatestUser("Ann"));
         inContainer("pg_dump", "-Fc", "-f", "/tmp/whole.dump");
         inContainer("sh", "-c", "head -c $(($(stat -c %s /tmp/whole.dump) / 2)) /tmp/whole.dump > " + BACKUP);
 
@@ -232,13 +232,21 @@ class RestoreDbScriptTests {
                 "UPDATE backup_state SET last_started_at = now(), last_finished_at = null, last_succeeded = null");
         inContainer("pg_dump", "-Fc", "-f", BACKUP);
         migrate("remoterpg", "latest");
-        execute("remoterpg", insertUser("Bob"), "UPDATE backup_state SET destination = 'LOCAL', last_succeeded = true,"
-                + " last_finished_at = now(), last_file = 'remoterpg-2026-11-21-0400.dump'");
+        execute("remoterpg", insertLatestUser("Bob"), "UPDATE backup_state SET destination = 'LOCAL',"
+                + " last_succeeded = true, last_finished_at = now(), last_file = 'remoterpg-2026-11-21-0400.dump'");
     }
 
+    /** A user as schema version 85 holds one. */
     private static String insertUser(String name) {
         return "INSERT INTO app_user (id, email, status, created_at, last_signed_in_at, display_name) VALUES "
                 + "(gen_random_uuid(), '" + name.toLowerCase() + "@example.com', 'APPROVED', now(), now(), '" + name + "')";
+    }
+
+    /** A user as the newest schema holds one, with the key of their display name (plain letters: lower case). */
+    private static String insertLatestUser(String name) {
+        return "INSERT INTO app_user (id, email, status, created_at, last_signed_in_at, display_name,"
+                + " display_name_key) VALUES (gen_random_uuid(), '" + name.toLowerCase() + "@example.com', 'APPROVED',"
+                + " now(), now(), '" + name + "', '" + name.toLowerCase() + "')";
     }
 
     private static String found(String backup) throws Exception {

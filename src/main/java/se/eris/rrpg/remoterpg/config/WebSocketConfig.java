@@ -9,12 +9,14 @@ import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.event.SmartApplicationListener;
 import org.springframework.core.task.VirtualThreadTaskExecutor;
 import org.springframework.messaging.handler.invocation.HandlerMethodArgumentResolver;
 import org.springframework.messaging.simp.annotation.support.SimpAnnotationMethodMessageHandler;
 import org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler;
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
+import org.springframework.messaging.simp.user.SimpUserRegistry;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.WebSocketSession;
@@ -26,6 +28,7 @@ import org.springframework.web.socket.handler.WebSocketHandlerDecorator;
 import org.springframework.web.socket.messaging.StompSubProtocolHandler;
 import org.springframework.web.socket.messaging.SubProtocolWebSocketHandler;
 import se.eris.rrpg.remoterpg.ws.CampaignOrderInterceptor;
+import se.eris.rrpg.remoterpg.ws.ClientFrames;
 import se.eris.rrpg.remoterpg.ws.InboundGuard;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 import se.eris.rrpg.remoterpg.ws.StompLoginResolver;
@@ -43,15 +46,17 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private final CampaignOrderInterceptor campaignOrder;
     private final ParticipantSockets participantSockets;
     private final WaitingFrames waitingFrames;
+    private final ClientFrames clientFrames;
     private final String[] extraAllowedOrigins;
 
     WebSocketConfig(InboundGuard inboundGuard, CampaignOrderInterceptor campaignOrder,
-                    ParticipantSockets participantSockets, WaitingFrames waitingFrames,
+                    ParticipantSockets participantSockets, WaitingFrames waitingFrames, ClientFrames clientFrames,
                     @Value("${rrpg.allowed-origins:}") String allowedOrigins) {
         this.inboundGuard = inboundGuard;
         this.campaignOrder = campaignOrder;
         this.participantSockets = participantSockets;
         this.waitingFrames = waitingFrames;
+        this.clientFrames = clientFrames;
         this.extraAllowedOrigins = Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
@@ -105,24 +110,31 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     }
 
     /**
-     * Has the STOMP handler mark each command it reads with the WebSocket message it came in (see
-     * {@link WaitingFrames}), and publish only the events of connections (see {@link StompEventPublisher}), once every
-     * bean is made: the handler is made with the endpoint's registry, which gives it the application as its publisher.
+     * Has the STOMP handler read clients' frames in the order the app's client sends them (see {@link ClientFrames}),
+     * mark each command it reads with the WebSocket message it came in (see {@link WaitingFrames}), and publish only
+     * the events of connections (see {@link StompEventPublisher}), once every bean is made: the handler is made with
+     * the endpoint's registry, which gives it the application as its publisher.
      */
     @Bean
     SmartInitializingSingleton prepareStompHandler(
             @Qualifier("subProtocolWebSocketHandler") ObjectProvider<WebSocketHandler> handler,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events, ObjectProvider<SimpUserRegistry> userRegistry) {
         return () -> {
             SubProtocolWebSocketHandler subProtocols =
                     (SubProtocolWebSocketHandler) WebSocketHandlerDecorator.unwrap(handler.getObject());
+            // Spring's own registry of users, which hears of connections through the application's events
+            SmartApplicationListener registry = (SmartApplicationListener) userRegistry.getObject();
             subProtocols.getProtocolHandlers().stream()
                     .filter(StompSubProtocolHandler.class::isInstance)
                     .map(StompSubProtocolHandler.class::cast)
                     .forEach(stomp -> {
+                        // Before the header initializer, which is set on the decoder; each connection's decoder is
+                        // made with this one as it opens
+                        stomp.setDecoder(clientFrames);
                         // Spring sets none of its own
                         stomp.setHeaderInitializer(waitingFrames);
-                        stomp.setApplicationEventPublisher(new StompEventPublisher(events));
+                        stomp.setApplicationEventPublisher(
+                                new StompEventPublisher(events, registry::onApplicationEvent));
                     });
         };
     }

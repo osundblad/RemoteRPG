@@ -13,6 +13,7 @@ import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.messaging.simp.user.UserDestinationMessageHandler;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.web.socket.CloseStatus;
@@ -125,7 +126,7 @@ class InboundGuardTests {
     private static Map<String, Object> attributesOf(ParticipantPrincipal participant, boolean ended) throws Exception {
         ConnectionCheck opens = mock(ConnectionCheck.class);
         when(opens.opening(any())).thenReturn(ConnectionCheck.Verdict.HOLDS);
-        WebSocketHandler handler = new ParticipantSockets(opens, new WaitingFrames())
+        WebSocketHandler handler = new ParticipantSockets(opens, new WaitingFrames(), new ClientFrames())
                 .decorate(mock(WebSocketHandler.class));
         Map<String, Object> attributes = new ConcurrentHashMap<>();
         WebSocketSession session = mock(WebSocketSession.class);
@@ -434,6 +435,34 @@ class InboundGuardTests {
             @SuppressWarnings("unchecked")
             ArgumentCaptor<Message<?>> end = ArgumentCaptor.forClass(Message.class);
             verify(broker).handleMessage(end.capture());
+            assertThat(SimpMessageHeaderAccessor.getMessageType(end.getValue().getHeaders()))
+                    .isEqualTo(SimpMessageType.DISCONNECT);
+            assertThat(SimpMessageHeaderAccessor.getSessionId(end.getValue().getHeaders())).isEqualTo("tab-1");
+        }
+
+        /**
+         * The handler of user destinations may handle a subscription to one of the connection's own queues after the
+         * connection's DISCONNECT: it is then handed the end again, so that it keeps no sender for the connection.
+         * Only then, and only that handler.
+         */
+        @Test
+        void theHandlerOfUserDestinationsIsHandedTheEndAgainWhenItHandledASubscriptionAfterTheConnectionEnded() {
+            UserDestinationMessageHandler userDestinations = mock(UserDestinationMessageHandler.class);
+            SimpleBrokerMessageHandler broker = mock(SimpleBrokerMessageHandler.class);
+            Message<byte[]> subscribe = frame(StompCommand.SUBSCRIBE, "tab-1", "sub-1", "/user/queue/errors");
+            guard.afterMessageHandled(subscribe, null, userDestinations, null);
+            verify(userDestinations, never()).handleMessage(any());
+
+            guard.preSend(frame(StompCommand.DISCONNECT, "tab-1", null, null), null);
+            guard.afterMessageHandled(subscribe, null, broker, null);
+            guard.afterMessageHandled(frame(StompCommand.CONNECT, "tab-1", null, null), null, userDestinations, null);
+            verify(broker, never()).handleMessage(any());
+            verify(userDestinations, never()).handleMessage(any());
+
+            guard.afterMessageHandled(subscribe, null, userDestinations, null);
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<Message<?>> end = ArgumentCaptor.forClass(Message.class);
+            verify(userDestinations).handleMessage(end.capture());
             assertThat(SimpMessageHeaderAccessor.getMessageType(end.getValue().getHeaders()))
                     .isEqualTo(SimpMessageType.DISCONNECT);
             assertThat(SimpMessageHeaderAccessor.getSessionId(end.getValue().getHeaders())).isEqualTo("tab-1");

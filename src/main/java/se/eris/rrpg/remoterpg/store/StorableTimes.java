@@ -47,7 +47,8 @@ public final class StorableTimes {
 
     /**
      * Refuses, as a bad request, a thing whose row or a row of its children brings a time outside the years kept: one
-     * it held already ({@code before}, as last written) stays, as the database took it then.
+     * it held already ({@code before}, as committed in memory, whether written yet or not) stays, as it was either
+     * read from the database or passed this same check when it came.
      */
     static void check(Stored stored, @Nullable Stored before) {
         Set<Instant> held = new HashSet<>();
