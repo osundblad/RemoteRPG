@@ -34,18 +34,25 @@ const MAX_COMBINATIONS = 250;
  * Generators whose objects take long to draw: drawn with a smaller spread of combinations, and from a lighter design
  * than their defaults where there is one. EZ-Tree's trees have thousands of leaves, each a few curves; Limestone
  * stairs are textured pixel by pixel, a few hundred milliseconds a flight with coverage, so that a fifth of 250
- * combinations took most of the stairs' time (each option is still drawn on its own as well).
+ * combinations took most of the stairs' time (each option is still drawn on its own as well). So did the trees' and the
+ * furniture's, grown branch by branch and with their cloths' folds. A field in {@code skip} is left as it is: choosing
+ * an EZ-Tree preset by itself changes nothing drawn (it sets the other fields; ez-trees.spec.ts draws each).
  */
-const HEAVY: Partial<Record<string, { defaults?: Settings; combinations: number }>> = {
-  ezTree: { defaults: { leafCount: 2 }, combinations: 30 },
+const HEAVY: Partial<
+  Record<string, { defaults?: Settings; combinations: number; skip?: string[] }>
+> = {
+  ezTree: { defaults: { leafCount: 2 }, combinations: 30, skip: ['preset'] },
   stairs: { combinations: 60 },
+  tree: { combinations: 40 },
+  furniture: { combinations: 120 },
 };
 
 /**
  * Every combination of the generator's select options and checkboxes, from its defaults; for a generator with many,
- * each option on its own and a fixed spread of the combinations. Also each number at its smallest and largest.
+ * each option on its own ({@code designs}) and a fixed spread of the combinations ({@code spread}). Also each number at
+ * its smallest and largest.
  */
-function combinations(generator: ObjectGenerator): Settings[] {
+function combinations(generator: ObjectGenerator): { designs: Settings[]; spread: Settings[] } {
   // Effects are textured pixel by pixel: small ones keep the test quick.
   const heavy = HEAVY[generator.id];
   const defaults: Settings = {
@@ -57,7 +64,7 @@ function combinations(generator: ObjectGenerator): Settings[] {
   const extremes: Settings[] = [];
   /** The choices of each select and checkbox. */
   const choices: { key: string; values: SettingValue[] }[] = [];
-  for (const field of generator.fields) {
+  for (const field of generator.fields.filter((f) => !heavy?.skip?.includes(f.key))) {
     if (field.type === 'select') {
       singles.push(...field.options.map((o) => ({ ...defaults, [field.key]: o.value })));
       choices.push({ key: field.key, values: field.options.map((o) => o.value) });
@@ -78,22 +85,19 @@ function combinations(generator: ObjectGenerator): Settings[] {
     for (const { key, values } of choices) {
       all = all.flatMap((s) => values.map((value) => ({ ...s, [key]: value })));
     }
-    return [...all, ...extremes];
+    return { designs: [...all, ...extremes], spread: [] };
   }
   // Too many to list: a fixed spread of them, each choice picked at random (listing them all would not fit in memory).
   const pick = random(1);
-  return [
-    ...singles,
-    ...extremes,
-    ...Array.from(
-      { length: most },
-      () =>
-        Object.fromEntries([
-          ...Object.entries(defaults),
-          ...choices.map(({ key, values }) => [key, values[Math.floor(pick() * values.length)]]),
-        ]) as Settings,
-    ),
-  ];
+  const spread = Array.from(
+    { length: most },
+    () =>
+      Object.fromEntries([
+        ...Object.entries(defaults),
+        ...choices.map(({ key, values }) => [key, values[Math.floor(pick() * values.length)]]),
+      ]) as Settings,
+  );
+  return { designs: [...singles, ...extremes], spread };
 }
 
 function draw(
@@ -135,7 +139,8 @@ describe.each([...GENERATORS, TABLES].map((g) => [g.label, g] as const))(
   'the %s generator',
   (_, generator) => {
     it('describes objects the server takes, for every choice of its options', () => {
-      for (const settings of combinations(generator)) {
+      const { designs, spread } = combinations(generator);
+      for (const settings of [...designs, ...spread]) {
         const spec = generator.spec(settings);
         expect(spec.name.length).toBeGreaterThan(0);
         expect(spec.name.length).toBeLessThanOrEqual(50);
@@ -158,7 +163,8 @@ describe.each([...GENERATORS, TABLES].map((g) => [g.label, g] as const))(
     });
 
     it('draws every choice of its options, each picture on its canvas, the same for the same seed', () => {
-      for (const settings of combinations(generator)) {
+      const { designs, spread } = combinations(generator);
+      for (const [i, settings] of [...designs, ...spread].entries()) {
         const parts = partsOf(generator, settings);
         if (parts.length === 0) {
           expect(draw(generator, settings, 11).calls).toEqual([]);
@@ -167,11 +173,14 @@ describe.each([...GENERATORS, TABLES].map((g) => [g.label, g] as const))(
         for (const part of parts) {
           const first = draw(generator, settings, 11, part);
           expect(first.calls.length).toBeGreaterThan(0);
-          // Compared call by call rather than with toEqual, which took most of this test's time over millions of calls;
-          // a difference shows the first call that differs.
-          const again = draw(generator, settings, 11, part).calls;
-          const at = firstDifference(first.calls, again);
-          expect(at === -1 ? null : { at, first: first.calls[at], again: again[at] }).toBeNull();
+          if (i < designs.length) {
+            // Drawn again: each option, not their spread, whose drawings use the same options. Compared call by call
+            // rather than with toEqual, which took most of this test's time over millions of calls; a difference shows
+            // the first call that differs.
+            const again = draw(generator, settings, 11, part).calls;
+            const at = firstDifference(first.calls, again);
+            expect(at === -1 ? null : { at, first: first.calls[at], again: again[at] }).toBeNull();
+          }
           const w = first.spec.width * PX_PER_SQUARE;
           const h = first.spec.height * PX_PER_SQUARE;
           // Checked as one list, which is far quicker than an expectation per point.
@@ -181,8 +190,8 @@ describe.each([...GENERATORS, TABLES].map((g) => [g.label, g] as const))(
           expect(off).toEqual([]);
         }
       }
-      // Every combination of a generator's options is drawn twice: some seconds on CI, slower still with coverage (the
-      // furniture's over a minute there on 2026-12-02).
+      // Every option of a generator is drawn twice, and a spread of them together once: some seconds on CI, slower
+      // still with coverage.
     }, 180_000);
 
     it('draws another design for another seed', () => {

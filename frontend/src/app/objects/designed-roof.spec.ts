@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BuildingDesign, emptyDesign, setSquare } from './building-design';
 import { ROOFS, WALLS } from './buildings';
 import {
@@ -129,17 +129,33 @@ describe('the roof of a designed building', () => {
     });
 
     it('has holes where a ruined roof has fallen in, within the roof', () => {
-      let design = emptyDesign();
-      for (let c = 0; c < 8; c++) {
-        for (let r = 0; r < 6; r++) {
-          design = setSquare(design, c, r, true);
+      const design = squares(...block(5, 4));
+      // At full size, where the holes are made to fit the roof. (Whole otherwise: see the test above.)
+      const { data } = roofPicture(design, look({ condition: 'ruined' }));
+      let holes = 0;
+      for (let i = 3; i < data.length; i += 4) {
+        holes += data[i] === 0 ? 1 : 0;
+      }
+      expect(holes).toBeGreaterThan(0);
+      expect(holes).toBeLessThan(data.length / 4 / 2);
+    });
+
+    it.each(Object.keys(ROOFS))('is never past the footprint, of %s in any condition', (kind) => {
+      const design = squares([1, 1], [2, 1], [3, 1], [1, 2], [2, 2]);
+      const { heights } = roofHeights(design, PX);
+      for (const condition of ['kept', 'weathered', 'ruined']) {
+        for (const snow of [false, true]) {
+          const picture = roofPicture(
+            design,
+            look({ roofKind: kind, roof: ROOFS[kind], condition, snow }),
+            PX,
+          );
+          expect(
+            alpha(picture).every((a, i) => heights[i] > 0 || a === 0),
+            `${condition}, snow ${snow}`,
+          ).toBe(true);
         }
       }
-      // At full size, where the holes are made to fit the roof.
-      const ruined = alpha(roofPicture(design, look({ condition: 'ruined' })));
-      const kept = alpha(roofPicture(design, look()));
-      expect(kept.every((a) => a === 255)).toBe(true);
-      expect(ruined.filter((a) => a === 0).length).toBeGreaterThan(0);
     });
   });
 });
@@ -383,6 +399,35 @@ describe('a ruined roof of logs on a designed building', () => {
   });
 });
 
+describe('drawing the roof of a designed building', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('draws its picture, on an offscreen canvas of its size', () => {
+    const made: { width: number; height: number; drawn: boolean }[] = [];
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        constructor(
+          readonly width: number,
+          readonly height: number,
+        ) {}
+        getContext() {
+          return {
+            canvas: this,
+            createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+            putImageData: (image: { data: Uint8ClampedArray }) =>
+              made.push({ width: this.width, height: this.height, drawn: image.data[3] === 255 }),
+          };
+        }
+      },
+    );
+    const { ctx, calls } = recordingContext(PX_PER_SQUARE, PX_PER_SQUARE);
+    drawDesignedRoof(ctx, squares([0, 0]), look(), false);
+    expect(made).toEqual([{ width: PX_PER_SQUARE, height: PX_PER_SQUARE, drawn: true }]);
+    expect(calls.filter((c) => c.name === 'drawImage')).toHaveLength(1);
+  });
+});
+
 describe("the bushes on a designed building's sod roof", () => {
   const design = squares(...block(6, 5));
   const calls = (roofKind: string, condition: string) => {
@@ -395,6 +440,5 @@ describe("the bushes on a designed building's sod roof", () => {
     expect(calls('sod', 'weathered')).toBeGreaterThan(calls('sod', 'kept'));
     expect(calls('sod', 'ruined')).toBeGreaterThan(calls('sod', 'kept'));
     expect(calls('logs', 'weathered')).toBe(calls('logs', 'kept'));
-    // Five whole roofs drawn: over the default 5 s on CI with coverage.
-  }, 30_000);
+  });
 });

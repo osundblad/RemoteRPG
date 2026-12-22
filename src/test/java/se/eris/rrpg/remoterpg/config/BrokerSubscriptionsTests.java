@@ -20,8 +20,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
+import static se.eris.rrpg.remoterpg.QuickWaits.await;
 
 /**
  * The broker's subscriptions keep none of a connection that has disconnected, also one that reaches the broker after

@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.dto.CombatDto;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
@@ -15,12 +16,14 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -58,6 +61,22 @@ class DiscordTurnsTests {
         turns.combatUpdated(CAMPAIGN, MAP, running(UUID.randomUUID()));
 
         verify(timer).schedule(any(Runnable.class), eq(10_000L), eq(TimeUnit.MILLISECONDS));
+    }
+
+    /** The timer's one thread only starts the check, which reads the database. */
+    @Test
+    void onceItHasStoodItWaitsNoMoreAndIsLookedAt() {
+        UUID hero = UUID.randomUUID();
+        turns.combatUpdated(CAMPAIGN, MAP, running(hero));
+        assertThat(turns.waits(MAP, hero)).isTrue();
+        assertThat(turns.waits(MAP, UUID.randomUUID())).isFalse();
+        ArgumentCaptor<Runnable> stood = ArgumentCaptor.forClass(Runnable.class);
+        verify(timer).schedule(stood.capture(), anyLong(), any());
+
+        stood.getValue().run();
+
+        verify(discord, timeout(5_000)).postsTurns(CAMPAIGN);
+        assertThat(turns.waits(MAP, hero)).isFalse();
     }
 
     @Test

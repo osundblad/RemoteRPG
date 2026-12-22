@@ -155,8 +155,11 @@ describe('helpGuide', () => {
   });
 });
 
+/** The user guide as the help page shows it. */
+const GUIDE = helpGuide(usage);
+
 describe('the user guide', () => {
-  const { html, outline } = helpGuide(usage);
+  const { html, outline } = GUIDE;
   const doc = document.createElement('div');
   doc.innerHTML = html;
   const ids = new Set([...doc.querySelectorAll('[id]')].map((e) => e.id));
@@ -478,7 +481,7 @@ describe('HelpPage', () => {
   it('lists every part and section in its contents, sections under their parts, with their tags', async () => {
     const { root } = await open();
     const entries = [...root.querySelectorAll('nav#contents li')];
-    expect(entries.length).toBe(helpGuide(usage).outline.length);
+    expect(entries.length).toBe(GUIDE.outline.length);
     const sheet = entries.find((li) => li.textContent?.includes('Sheet layout'))!;
     expect(sheet.classList).toContain('sub');
     expect(sheet.querySelector('a')?.getAttribute('href')).toBe('#/help#sheet-layout-gm');
@@ -569,7 +572,7 @@ describe('HelpPage', () => {
   it('marks the section being read in its contents', async () => {
     const { harness, root } = await open();
     // It watches every part's and section's heading, and stops once the page is closed.
-    expect(watched).toEqual(helpGuide(usage).outline.map((e) => e.id));
+    expect(watched).toEqual(GUIDE.outline.map((e) => e.id));
     const heading = root.querySelector('#rolling-dice')!;
     observed!([{ isIntersecting: true, target: heading, boundingClientRect: { top: 40 } }]);
     harness.detectChanges();
@@ -621,7 +624,7 @@ describe('HelpPage', () => {
         getBoundingClientRect: { value: () => ({ top: 20 * i - scrollTop }) },
       }),
     );
-    const outline = helpGuide(usage).outline;
+    const outline = GUIDE.outline;
     expect(outline.length).toBeGreaterThan(40);
     const read = (i: number) => {
       const heading = root.querySelector(`[id="${outline[i].id}"]`)!;
