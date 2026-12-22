@@ -23,6 +23,15 @@ class ZipDownloadsTests {
     }
 
     @Test
+    void theConnectionEndsWithTheArchive() {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        ZipDownloads.attach(response, "a.zip");
+
+        assertThat(response.getHeader(HttpHeaders.CONNECTION)).isEqualTo("close");
+    }
+
+    @Test
     void anUploadIsAMultipartBody_inAnyCase() {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/library/images");
         assertThat(Multipart.is(request)).as("no content type").isFalse();

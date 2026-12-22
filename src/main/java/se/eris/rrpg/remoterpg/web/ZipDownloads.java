@@ -17,10 +17,13 @@ public final class ZipDownloads {
 
     /**
      * Makes the response a ZIP archive saved as {@code fileName}, which may have any characters: it is sent in UTF-8
-     * too, for the browsers that read that.
+     * too, for the browsers that read that. The connection ends with it: one that stops part-way is cut off short of
+     * the size it gave, and on a connection kept open the browser would wait for the rest until it timed out, rather
+     * than see the download fail.
      */
     public static void attach(HttpServletResponse response, String fileName) {
         response.setContentType("application/zip");
+        response.setHeader(HttpHeaders.CONNECTION, "close");
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
                 .filename(fileName, StandardCharsets.UTF_8)
                 .build()

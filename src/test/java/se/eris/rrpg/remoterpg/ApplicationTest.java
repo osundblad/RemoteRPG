@@ -34,7 +34,10 @@ import java.lang.annotation.Target;
  *     context; the first one never signs in, as the first superadmin's sign-in is given every campaign without an
  *     owner, and the shared database holds those of every test class;</li>
  *     <li>what players may fill a campaign with, small enough for ImageLibraryTests to reach;</li>
- *     <li>the largest library image, small enough for LibraryTests to reach without a large picture.</li>
+ *     <li>the largest library image, small enough for LibraryTests to reach without a large picture;</li>
+ *     <li>the server's address, the machine's own only (the tests reach it as localhost), so that no other program
+ *     on the network, nor one listening on another of the machine's addresses with the same port, takes the tests'
+ *     requests or sends its own (see TestServerAddressHttpTests).</li>
  * </ul>
  */
 @Target(ElementType.TYPE)
@@ -44,7 +47,8 @@ import java.lang.annotation.Target;
         "rrpg.auth.superadmins=nobody.signs.in@example.com, chief@example.com, root@example.com, head@example.com, "
                 + "first.head@example.com",
         "rrpg.images.player-campaign-limit=25MB",
-        "rrpg.library.max-upload=1MB"})
+        "rrpg.library.max-upload=1MB",
+        "server.address=127.0.0.1"})
 @Import({TestcontainersConfiguration.class, FogChangeRecorder.class, BrokerMessageRecorder.class, CountedSql.class,
         MockMvcAsServed.class, FakeDiscord.class})
 @AutoConfigureMockMvc
