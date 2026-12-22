@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -40,6 +41,8 @@ class ExportDownloadsTests {
 
     private static final Instant NOW = Instant.parse("2026-12-22T12:00:00Z");
     private static final Duration TIME = Duration.ofHours(1);
+    /** An address that stands for many people, such as Docker Desktop's gateway. */
+    private static final String SHARED = "192.168.65.1";
 
     @TempDir
     Path folder;
@@ -104,6 +107,22 @@ class ExportDownloadsTests {
                         again -> again.write(1)), HttpStatus.TOO_MANY_REQUESTS,
                         "Your last download is still under way; wait for it to finish");
                 exports.send(elsewhere, new MockHttpServletResponse(), "c.zip", other -> other.write(1));
+            });
+        }
+
+        @Test
+        void forEachBrowser_atAnAddressThatStandsForMany() throws IOException {
+            ExportDownloads exports = exports(4, DataSize.ofKilobytes(1));
+            MockHttpServletRequest first = browser();
+            first.setRemoteAddr(SHARED);
+            MockHttpServletRequest second = browser();
+            second.setRemoteAddr(SHARED);
+
+            exports.send(first, new MockHttpServletResponse(), "a.zip", out -> {
+                exports.send(second, new MockHttpServletResponse(), "b.zip", other -> other.write(1));
+                assertRefused(() -> exports.send(first, new MockHttpServletResponse(), "c.zip",
+                        again -> again.write(1)), HttpStatus.TOO_MANY_REQUESTS,
+                        "Your last download is still under way; wait for it to finish");
             });
         }
 
@@ -194,8 +213,8 @@ class ExportDownloadsTests {
     }
 
     private ExportDownloads exports(int atOnce, DataSize onDisk) {
-        return new ExportDownloads(atOnce, TIME, DataSize.ofKilobytes(64), onDisk, users, folder, System::nanoTime,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+        return new ExportDownloads(atOnce, TIME, DataSize.ofKilobytes(64), onDisk, Set.of(" " + SHARED + " ", ""),
+                users, folder, System::nanoTime, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     /** A request from a browser of its own. */

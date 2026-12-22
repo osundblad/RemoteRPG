@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.catalina.connector.ClientAbortException;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,13 +23,16 @@ import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Set;
 import java.util.function.LongSupplier;
+import java.util.stream.Collectors;
 
 /**
  * The ZIP archives under way that the browser downloads as a file: a campaign, a map, a table project. Each is written
  * into a temporary file first, in its export's transaction, and sent from there once it is whole, so that a client
  * that reads slowly (or not at all) holds no database connection. So each caller (the user, signed in; else the
- * address the request comes from) has one at a time, the server a few in all, each must go at a set pace and end
+ * address the request comes from, or the browser's session at an address that stands for many people) has one at a
+ * time, the server a few in all, each must go at a set pace and end
  * within a set time ({@link PacedDownloads}), and the files together may hold no more than a set number of bytes on the
  * server's disk: each archive may hold its share of it (the whole divided by how many may go at once), and one larger
  * is refused (507) and its file deleted, so that no one archive keeps the others from theirs. Files left behind by a
@@ -42,6 +46,7 @@ public class ExportDownloads extends PacedDownloads {
     static final String PREFIX = "rrpg-download-";
 
     private final UserAccess users;
+    private final Set<String> sharedAddresses;
     private final Path folder;
     private final long maxPerArchive;
 
@@ -49,15 +54,18 @@ public class ExportDownloads extends PacedDownloads {
     public ExportDownloads(@Value("${rrpg.exports.at-once:4}") int atOnce,
                            @Value("${rrpg.exports.download-time:PT1H}") Duration maxTime,
                            @Value("${rrpg.exports.download-pace:64KB}") DataSize minPerSecond,
-                           @Value("${rrpg.exports.on-disk:2GB}") DataSize maxOnDisk, UserAccess users) {
-        this(atOnce, maxTime, minPerSecond, maxOnDisk, users, Path.of(System.getProperty("java.io.tmpdir")),
-                System::nanoTime, Clock.systemUTC());
+                           @Value("${rrpg.exports.on-disk:2GB}") DataSize maxOnDisk,
+                           @Value("${rrpg.join.shared-addresses:}") Set<String> sharedAddresses, UserAccess users) {
+        this(atOnce, maxTime, minPerSecond, maxOnDisk, sharedAddresses, users,
+                Path.of(System.getProperty("java.io.tmpdir")), System::nanoTime, Clock.systemUTC());
     }
 
-    ExportDownloads(int atOnce, Duration maxTime, DataSize minPerSecond, DataSize maxOnDisk, UserAccess users,
-                    Path folder, LongSupplier nanos, Clock clock) {
+    ExportDownloads(int atOnce, Duration maxTime, DataSize minPerSecond, DataSize maxOnDisk,
+                    Set<String> sharedAddresses, UserAccess users, Path folder, LongSupplier nanos, Clock clock) {
         super(atOnce, maxTime, minPerSecond, nanos);
         this.users = users;
+        this.sharedAddresses = sharedAddresses.stream().map(String::strip).filter(a -> !a.isEmpty())
+                .collect(Collectors.toUnmodifiableSet());
         this.folder = folder;
         this.maxPerArchive = maxOnDisk.toBytes() / atOnce;
         deleteLeftBehind(clock.instant().minus(maxTime).minus(Duration.ofHours(1)).toEpochMilli());
@@ -99,10 +107,16 @@ public class ExportDownloads extends PacedDownloads {
 
     /**
      * Who an export counts for: the user, signed in; else the address the request comes from (the client's, behind the
-     * proxy), so that more browsers, or campaign logins, at one address count as one.
+     * proxy), so that more browsers, or campaign logins, at one address count as one; but at an address that stands for
+     * many people ({@code rrpg.join.shared-addresses}, such as Docker Desktop's gateway, see {@link JoinThrottle}), the
+     * browser's session, so that they do not wait for each other.
      */
     private String callerOf(HttpServletRequest request) {
-        return users.currentUserId(request).map(id -> "u:" + id).orElseGet(() -> "a:" + request.getRemoteAddr());
+        return users.currentUserId(request).map(id -> "u:" + id).orElseGet(() -> {
+            String address = request.getRemoteAddr();
+            HttpSession session = request.getSession(false);
+            return sharedAddresses.contains(address) && session != null ? "s:" + session.getId() : "a:" + address;
+        });
     }
 
     /**
