@@ -1,0 +1,134 @@
+package se.eris.rrpg.remoterpg;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.LibraryImage;
+import se.eris.rrpg.remoterpg.domain.SignInProvider;
+import se.eris.rrpg.remoterpg.domain.UserStatus;
+import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.LibraryImageRepository;
+import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
+import tools.jackson.databind.ObjectMapper;
+
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.Socket;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static se.eris.rrpg.remoterpg.security.TelegramLoginTests.signedByTelegram;
+
+/**
+ * With the sign-in gate, as production runs: several library pictures download as one archive only for an approved
+ * user, one at a time for each user, whichever of their browsers asks; a guest or a pending user downloads one
+ * picture at a time.
+ */
+@SignInRequiredTest
+class LibraryDownloadSignInHttpTests {
+
+    private static final int PICTURES = 20;
+
+    @LocalServerPort
+    int port;
+    @Autowired
+    LibraryImageRepository library;
+    @Autowired
+    AppUserRepository users;
+    @Autowired
+    UserIdentityRepository identities;
+
+    private final ObjectMapper json = new ObjectMapper();
+    private final List<UUID> pictures = new ArrayList<>();
+    private String path;
+
+    @AfterEach
+    void deletePictures() {
+        library.deleteAllById(pictures);
+    }
+
+    @Test
+    void aPendingUserOrAGuest_downloadsOnePictureAtATime() throws Exception {
+        pictures();
+        HttpTestClient pending = new HttpTestClient(port);
+        signIn(pending, System.nanoTime(), "Pia");
+        long gmId = System.nanoTime();
+        HttpTestClient gm = new HttpTestClient(port);
+        signIn(gm, gmId, "Gus");
+        approve(gmId);
+        String code = HttpTestClient.json(gm.post("/api/sessions", "{\"sessionName\":\"Downloads\"}"))
+                .get("joinCode").asString();
+        HttpTestClient guest = new HttpTestClient(port);
+        assertThat(guest.post("/api/sessions/join", "{\"joinCode\":\"" + code + "\",\"displayName\":\"Gil\"}")
+                .statusCode()).isEqualTo(200);
+
+        for (HttpTestClient browser : List.of(pending, guest)) {
+            assertThat(HttpTestClient.json(browser.get("/api/library")).get("canDownloadSeveral").asBoolean())
+                    .isFalse();
+            assertThat(status(browser)).isEqualTo(403);
+            assertThat(browser.get("/api/library/images/" + pictures.getFirst()).statusCode()).isEqualTo(200);
+        }
+        assertThat(HttpTestClient.json(gm.get("/api/library")).get("canDownloadSeveral").asBoolean()).isTrue();
+    }
+
+    @Test
+    void anApprovedUser_downloadsOneArchiveAtATime_fromAllTheirBrowsers() throws Exception {
+        pictures();
+        long ullaId = System.nanoTime();
+        HttpTestClient laptop = new HttpTestClient(port);
+        signIn(laptop, ullaId, "Ulla");
+        approve(ullaId);
+        HttpTestClient tablet = new HttpTestClient(port);
+        signIn(tablet, ullaId, "Ulla");
+
+        try (Socket stalled = new Socket("localhost", port)) {
+            stalled.setReceiveBufferSize(4096);
+            OutputStream out = stalled.getOutputStream();
+            out.write(("GET " + path + " HTTP/1.1\r\nHost: localhost:" + port + "\r\nCookie: "
+                    + laptop.cookieHeader() + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            out.flush();
+            InputStream in = stalled.getInputStream();
+            assertThat(new String(in.readNBytes(12), StandardCharsets.US_ASCII)).isEqualTo("HTTP/1.1 200");
+
+            assertThat(status(tablet)).as("another browser of the same user").isEqualTo(429);
+        }
+    }
+
+    /** Pictures in the library, all zeros, enough not to fit in the sockets' buffers. */
+    private void pictures() {
+        for (int i = 0; i < PICTURES; i++) {
+            pictures.add(library.save(new LibraryImage("map " + i, "image/png", new byte[1024 * 1024], 10, 10, null))
+                    .getId());
+        }
+        path = "/api/library/images/download?" + String.join("&", pictures.stream().map(id -> "id=" + id).toList());
+    }
+
+    private int status(HttpTestClient browser) throws Exception {
+        return browser.send(browser.request(path).build(), HttpResponse.BodyHandlers.discarding()).statusCode();
+    }
+
+    private void signIn(HttpTestClient on, long telegramId, String name) throws Exception {
+        HttpResponse<String> started = on.post("/api/auth/telegram/start", "{}");
+        assertThat(started.statusCode()).isEqualTo(200);
+        Map<String, Object> body = new HashMap<>();
+        body.put("nonce", json.readTree(started.body()).get("nonce").asString());
+        body.put("result", signedByTelegram("123456:test-secret", Instant.now(), telegramId, name));
+        assertThat(on.post("/api/auth/telegram", json.writeValueAsString(body)).statusCode()).isEqualTo(200);
+    }
+
+    private void approve(long telegramId) {
+        AppUser user = identities.findByProviderAndSubject(SignInProvider.TELEGRAM, String.valueOf(telegramId))
+                .flatMap(identity -> users.findById(identity.getUserId())).orElseThrow();
+        user.setStatus(UserStatus.APPROVED);
+        users.save(user);
+    }
+}

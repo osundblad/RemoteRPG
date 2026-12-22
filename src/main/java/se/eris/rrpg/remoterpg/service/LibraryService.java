@@ -25,6 +25,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -136,12 +137,27 @@ public class LibraryService {
     }
 
     /**
-     * A download of several pictures as one ZIP archive: each picture's id and the name it has in the archive. It is
-     * written by {@link #write}, which reads each picture as it goes.
+     * A download of several pictures as one ZIP archive: each picture's id, the name it has in the archive and its
+     * size. It is written by {@link #write}, which reads each picture as it goes.
      */
     public record Download(List<Entry> entries) {
         /** A picture in the archive. */
-        public record Entry(UUID id, String name) {
+        public record Entry(UUID id, String name, long size) {
+        }
+
+        /**
+         * How large the archive is, to the byte, known before it is written: its entries are stored as they are, each
+         * with a header (30 bytes and its name) and an entry in the archive's directory (46 bytes and its name), and
+         * the directory ends with 22 bytes. A download that stops part-way then comes short of it, and the browser
+         * sees it fail rather than take it for the whole archive.
+         */
+        public long size() {
+            long size = 22;
+            for (Entry entry : entries) {
+                long name = entry.name().getBytes(StandardCharsets.UTF_8).length;
+                size += 30 + name + entry.size() + 46 + name;
+            }
+            return size;
         }
     }
 
@@ -173,7 +189,8 @@ public class LibraryService {
         Set<String> used = new HashSet<>();
         return new Download(wanted.stream()
                 .map(found::get)
-                .map(s -> new Download.Entry(s.getId(), entryName(s.getName(), s.getContentType(), used)))
+                .map(s -> new Download.Entry(s.getId(), entryName(s.getName(), s.getContentType(), used),
+                        s.getSize()))
                 .toList());
     }
 
@@ -195,12 +212,15 @@ public class LibraryService {
     /**
      * Writes the download's pictures into a ZIP archive straight to {@code out}, one at a time (read by {@code data}),
      * so that neither a file on the server's disk nor more than one picture in memory is needed. A picture gone since
-     * the download was planned stops it part-way.
+     * the download was planned, or no longer of the size planned, stops it part-way.
      */
     public static void write(Download download, PictureData data, OutputStream out) throws IOException {
         ZipOutputStream zip = new ZipOutputStream(out);
         for (Download.Entry entry : download.entries()) {
             byte[] bytes = data.of(entry.id());
+            if (bytes.length != entry.size()) {
+                throw new IOException("A picture changed while it was downloaded");
+            }
             zip.putNextEntry(stored(entry.name(), bytes));
             zip.write(bytes);
             zip.closeEntry();

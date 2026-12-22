@@ -328,7 +328,11 @@ class BodyArrivedCheckHttpTests {
 
                 assertThat(browser.post("/api/auth/sign-out", "").statusCode()).isEqualTo(200);
 
-                assertThat(zipEntries(in.readAllBytes())).as("pictures sent").isLessThan(pictures.size());
+                byte[] received = in.readAllBytes();
+                assertThat(zipEntries(received)).as("pictures sent").isLessThan(pictures.size());
+                assertThat(new String(received, received.length - 5, 5, StandardCharsets.US_ASCII))
+                        .as("the end of a whole answer, which the browser would take for the archive's")
+                        .isNotEqualTo("0\r\n\r\n");
             }
         } finally {
             libraryImages.deleteAllById(pictures);

@@ -380,6 +380,7 @@ interface Deleting {
           [labels]="labels()"
           [editing]="editing()"
           [trash]="trash()"
+          [zip]="canDownloadSeveral()"
           [create]="createSelectionLabel"
           (renamed)="rename($event.image, $event.name)"
           (labelAdded)="addLabel($event)"
@@ -658,6 +659,8 @@ export class LibraryBrowser {
   readonly pick = input(false);
   /** Whether the viewer may change the library (an admin). */
   readonly canEdit = input(false);
+  /** Whether the viewer may download several pictures at once as one archive (an approved user). */
+  readonly canDownloadSeveral = input(false);
   /** A picture chosen, when picking. */
   readonly picked = output<LibraryImage>();
   /** Which sample pictures to show: all of them, those for one use, or none. */

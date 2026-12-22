@@ -46,6 +46,8 @@ const PLAIN = { unlabeled: false, trash: false };
 function setup(
   options: {
     canEdit?: boolean;
+    /** Whether the viewer may download several pictures at once (an approved user). */
+    canDownloadSeveral?: boolean;
     pick?: boolean;
     more?: boolean;
     labels?: LibraryLabel[];
@@ -125,6 +127,7 @@ function setup(
   TestBed.configureTestingModule({ providers: [...provideApi(api)] });
   const fixture = TestBed.createComponent(LibraryBrowser);
   fixture.componentRef.setInput('canEdit', !!options.canEdit);
+  fixture.componentRef.setInput('canDownloadSeveral', !!options.canDownloadSeveral);
   fixture.componentRef.setInput('pick', !!options.pick);
   if (options.sampleChoice) {
     fixture.componentRef.setInput('samples', options.sampleChoice);
@@ -450,7 +453,7 @@ describe('LibraryBrowser', () => {
     });
 
     it('downloads one picture as its file, and several as one archive', async () => {
-      const { el, settle, select } = setup();
+      const { el, settle, select } = setup({ canDownloadSeveral: true });
       await settle();
 
       await select('Lion');
@@ -464,6 +467,23 @@ describe('LibraryBrowser', () => {
       expect(link.getAttribute('href')).toBe('/zip?a,b');
       // Browsing, not changing the library: nothing to delete or rename.
       expect(el.querySelector('.details button.danger')).toBeNull();
+    });
+
+    it('offers several pictures as one archive only to an approved user', async () => {
+      const { el, settle, select } = setup();
+      await settle();
+
+      await select('Lion');
+      expect(el.querySelector('.details .actions a')?.textContent?.trim()).toBe('Download');
+      await select('Stone lion', { metaKey: true });
+
+      expect(el.querySelector('.details .actions a')).toBeNull();
+      const button = el.querySelector<HTMLButtonElement>('.details .actions button')!;
+      expect(button.disabled).toBe(true);
+      expect(button.textContent?.trim()).toBe('Download 2 pictures');
+      expect(el.querySelector('.details .actions .hint')?.textContent).toContain(
+        'approved account',
+      );
     });
 
     it('keeps the selected pictures still shown after another search, saying how many went', async () => {

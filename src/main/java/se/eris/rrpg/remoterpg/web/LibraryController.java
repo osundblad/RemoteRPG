@@ -3,6 +3,8 @@ package se.eris.rrpg.remoterpg.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.catalina.connector.ClientAbortException;
 import org.jspecify.annotations.NonNull;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
@@ -46,6 +48,7 @@ import java.util.UUID;
  * The image library (see AccessControl.md): anyone signed in (with an account, or a campaign login) browses it; admins
  * change it. Signing in is required by the security configuration for all of /api.
  */
+@Slf4j
 @RestController
 @RequestMapping("/api/library")
 public class LibraryController {
@@ -73,7 +76,7 @@ public class LibraryController {
     /** What the caller may do with the library. */
     @GetMapping
     public @NonNull LibraryAccessDto access(Principal principal) {
-        return new LibraryAccessDto(authorization.libraryEditor(principal));
+        return new LibraryAccessDto(authorization.libraryEditor(principal), authorization.mayHost(principal));
     }
 
     /**
@@ -110,19 +113,34 @@ public class LibraryController {
      * written, each picture read in a transaction of its own, so nothing is kept on the server's disk and no database
      * connection is held while a client reads slowly; {@link LibraryDownloads} limits how many are under way and how
      * long and slowly each may go. Before each picture the request must still count as it was let in ({@link LetIn}):
-     * a download outlives no block, sign-out or role taken away.
+     * a download outlives no block, sign-out or role taken away. Only for approved users (anyone without the sign-in
+     * gate), one at a time each: a guest or a pending user downloads one picture at a time.
      */
     @GetMapping("/images/download")
     public void download(@RequestParam("id") List<UUID> ids, Principal principal, HttpServletRequest request,
                          HttpServletResponse response) throws IOException {
+        authorization.requireHost(principal);
         boolean trashToo = authorization.libraryEditor(principal);
-        downloads.run(LibraryDownloads.callerOf(request, principal), response::getOutputStream, out -> {
+        String caller = users.currentUserId(request).map(id -> "u:" + id)
+                .orElseGet(() -> LibraryDownloads.callerOf(request, principal));
+        downloads.run(caller, response::getOutputStream, out -> {
             LibraryService.Download download = library.download(ids, trashToo);
             ZipDownloads.attach(response, "library-" + LocalDate.now(ZoneOffset.UTC) + ".zip");
-            LibraryService.write(download, id -> {
-                letIn.require(request);
-                return library.downloadData(id, trashToo);
-            }, out);
+            response.setContentLengthLong(download.size());
+            try {
+                LibraryService.write(download, id -> {
+                    letIn.require(request);
+                    return library.downloadData(id, trashToo);
+                }, out);
+            } catch (IOException | RuntimeException e) {
+                // Once the answer has begun a stop can only cut it off, short of the size it gave, as a client gone
+                // (in one line of the log): the browser sees the download fail
+                if (!response.isCommitted()) {
+                    throw e;
+                }
+                log.info("A download of library pictures stopped part-way: {}", e.getMessage());
+                throw new ClientAbortException(e);
+            }
         });
     }
 

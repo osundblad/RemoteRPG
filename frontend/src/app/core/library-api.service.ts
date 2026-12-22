@@ -23,8 +23,8 @@ export class LibraryApiService {
   private readonly http = inject(HttpClient);
 
   /** Whether the caller may change the image library (an admin; without the sign-in gate any game master). */
-  libraryAccess(): Observable<{ canEdit: boolean }> {
-    return this.http.get<{ canEdit: boolean }>('/api/library');
+  libraryAccess(): Observable<{ canEdit: boolean; canDownloadSeveral: boolean }> {
+    return this.http.get<{ canEdit: boolean; canDownloadSeveral: boolean }>('/api/library');
   }
 
   /**

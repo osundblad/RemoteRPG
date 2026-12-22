@@ -221,6 +221,25 @@ class LibraryTests {
         }
 
         @Test
+        void knowsTheArchivesSize_toTheByte_beforeItIsWritten() throws IOException {
+            LibraryImageDto first = upload(tag + " goblin");
+            LibraryImageDto second = upload(tag + " Goblin");
+            LibraryImageDto odd = upload("a/b\u00e5 c");
+            List<UUID> ids = List.of(first.id(), second.id(), odd.id());
+
+            assertThat((long) downloaded(ids, false).length).isEqualTo(library.download(ids, false).size());
+        }
+
+        @Test
+        void stops_whenAPictureIsNoLongerOfThePlannedSize() {
+            LibraryImageDto lion = upload(tag + " lion");
+            LibraryService.Download planned = library.download(List.of(lion.id()), false);
+
+            assertThatThrownBy(() -> LibraryService.write(planned, id -> new byte[1], new ByteArrayOutputStream()))
+                    .isInstanceOf(IOException.class).hasMessage("A picture changed while it was downloaded");
+        }
+
+        @Test
         void knowsEachPicturesSize_withoutReadingIt() {
             LibraryImageDto lion = upload(tag + " lion");
 

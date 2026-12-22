@@ -151,6 +151,15 @@ const STRIP_LIMIT = 12;
             <a class="button" [href]="url(image)" [download]="image.name">
               <app-icon name="export" [size]="16" /> Download
             </a>
+          } @else if (!zip()) {
+            <button
+              type="button"
+              disabled
+              title="Downloading several at once needs an approved account"
+            >
+              <app-icon name="export" [size]="16" /> Download {{ countText() }}
+            </button>
+            <span class="hint">Needs an approved account; download them one at a time.</span>
           } @else if (images().length <= maxDownload) {
             <a class="button" [href]="zipUrl()" download>
               <app-icon name="export" [size]="16" /> Download {{ countText() }}
@@ -303,6 +312,8 @@ export class LibraryDetails {
   readonly editing = input(false);
   /** Whether the pictures are those in the trash. */
   readonly trash = input(false);
+  /** Whether the viewer may download several pictures at once as one archive (an approved user). */
+  readonly zip = input(false);
   /** Creates a label and puts it on the selected pictures, with the label search's +; null for none. */
   readonly create = input<((name: string) => Promise<boolean>) | null>(null);
 

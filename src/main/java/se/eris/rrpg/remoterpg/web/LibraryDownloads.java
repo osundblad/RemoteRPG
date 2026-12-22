@@ -21,9 +21,12 @@ import java.util.function.LongSupplier;
 
 /**
  * The downloads of several library pictures under way. Each is sent as it is written, holding one picture in memory and
- * a request thread for as long as the client takes to read it. So each caller (their browser's session; without one,
- * their login) has one at a time, the server a number in all, and each must go at least at a set pace and end within a
- * set time, so that someone who starts some and reads them slowly cannot keep the others' downloads waiting for long.
+ * a request thread for as long as the client takes to read it. So each caller (the user; else their browser's session,
+ * else their login) has one at a time, the server a number in all, and each must go at least at a set pace and end
+ * within a set time, so that someone who starts some and reads them slowly cannot keep the others' downloads waiting
+ * for long. The pace and the time are looked at between writes: a write the client takes nothing of is ended by the
+ * server's write timeout, which nothing else can cut short (Tomcat's blocking write ignores an interrupt). So that one
+ * person cannot take every place by stalling several, only approved users download this way (LibraryController).
  */
 @Component
 public class LibraryDownloads {

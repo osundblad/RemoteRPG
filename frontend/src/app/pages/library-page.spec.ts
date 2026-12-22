@@ -1,17 +1,19 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { provideApi } from '../../testing/api';
 
+import { LibraryBrowser } from '../library/library-browser';
 import { LibraryPage } from './library-page';
 
-async function render(canEdit: boolean) {
+async function render(canEdit: boolean, canDownloadSeveral = false) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
       ...provideApi({
-        libraryAccess: () => of({ canEdit }),
+        libraryAccess: () => of({ canEdit, canDownloadSeveral }),
         libraryLabels: () => of([]),
         libraryImages: () => of({ images: [], more: false }),
         libraryImageUrl: () => '',
@@ -22,14 +24,14 @@ async function render(canEdit: boolean) {
   fixture.detectChanges();
   await fixture.whenStable();
   fixture.detectChanges();
-  return fixture.nativeElement as HTMLElement;
+  return fixture;
 }
 
 describe('LibraryPage', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   it('lets everyone browse', async () => {
-    const el = await render(false);
+    const el = (await render(false)).nativeElement as HTMLElement;
     expect(el.querySelector('h1')?.textContent).toContain('Image library');
     // Says to press the button that the pickers show: Library.
     expect(el.textContent).toContain('press Library wherever you pick a picture');
@@ -38,8 +40,17 @@ describe('LibraryPage', () => {
   });
 
   it('gives an admin the tools for changing the library', async () => {
-    const el = await render(true);
+    const el = (await render(true)).nativeElement as HTMLElement;
     expect(el.querySelector('input[name="libraryUpload"]')).not.toBeNull();
     expect(el.querySelector('button[aria-label="New label"]')).not.toBeNull();
+  });
+
+  it('lets an approved user download several pictures at once, as the server says', async () => {
+    const browser = (fixture: Awaited<ReturnType<typeof render>>) =>
+      fixture.debugElement.query(By.directive(LibraryBrowser)).componentInstance as LibraryBrowser;
+
+    expect(browser(await render(false, true)).canDownloadSeveral()).toBe(true);
+    TestBed.resetTestingModule();
+    expect(browser(await render(false, false)).canDownloadSeveral()).toBe(false);
   });
 });
