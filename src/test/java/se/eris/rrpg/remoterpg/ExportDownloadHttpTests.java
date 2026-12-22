@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import se.eris.rrpg.remoterpg.domain.ImageData;
 import se.eris.rrpg.remoterpg.domain.ImageType;
@@ -45,6 +46,9 @@ class ExportDownloadHttpTests {
     StoredImageRepository images;
     @Autowired
     ImageDataRepository imageData;
+    /** The folder the server writes its archives in, the tests' own (see {@link ApplicationTest}). */
+    @Value("${rrpg.exports.folder}")
+    String folder;
 
     private final List<StoredImage> saved = new ArrayList<>();
 
@@ -68,7 +72,7 @@ class ExportDownloadHttpTests {
 
             assertThat(status(gm, path)).as("a second archive while the first is under way").isEqualTo(429);
             assertThat(status(gm, path)).as("and a third").isEqualTo(429);
-            assertThat(archives()).as("archives kept on the server's disk").hasSize(before.size() + 1);
+            assertThat(archivesSince(before)).as("archives kept on the server's disk").hasSize(1);
         }
 
         int status = 0;
@@ -77,7 +81,14 @@ class ExportDownloadHttpTests {
             status = status(gm, path);
         }
         assertThat(status).as("an archive once the first has ended").isEqualTo(200);
-        assertThat(archives()).as("archives left on the server's disk").isEqualTo(before);
+        // The server deletes an archive once it has sent its last byte, which the browser may have read a moment
+        // before: give it that moment.
+        List<Path> left = archivesSince(before);
+        for (int tries = 0; tries < 50 && !left.isEmpty(); tries++) {
+            Thread.sleep(100);
+            left = archivesSince(before);
+        }
+        assertThat(left).as("archives left on the server's disk").isEmpty();
     }
 
     /** Pictures of random bytes in the campaign, which the archive cannot make smaller. */
@@ -118,9 +129,14 @@ class ExportDownloadHttpTests {
         return line.toString();
     }
 
-    private static List<Path> archives() throws IOException {
-        try (Stream<Path> files = Files.list(Path.of(System.getProperty("java.io.tmpdir")))) {
+    private List<Path> archives() throws IOException {
+        try (Stream<Path> files = Files.list(Path.of(folder))) {
             return files.filter(p -> p.getFileName().toString().startsWith("rrpg-download-")).sorted().toList();
         }
+    }
+
+    /** The archives on the server's disk that were not there {@code before}. */
+    private List<Path> archivesSince(List<Path> before) throws IOException {
+        return archives().stream().filter(p -> !before.contains(p)).toList();
     }
 }
