@@ -17,6 +17,7 @@ import se.eris.rrpg.remoterpg.security.LetIn;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -270,6 +271,32 @@ class ExportDownloadsTests {
 
             assertThat(response.getContentAsByteArray()).hasSize(3 * ExportDownloads.LET_IN_EVERY);
             verify(letIn, times(2)).stillHolds(any());
+        }
+    }
+
+    @Nested
+    class Folder {
+
+        @Test
+        void withoutOne_theArchivesGoInTheSystemsTemporaryFolder() {
+            assertThat(ExportDownloads.folderOf(" ")).isEqualTo(Path.of(System.getProperty("java.io.tmpdir")));
+        }
+
+        @Test
+        void oneThatIsMissing_isMade() {
+            Path configured = folder.resolve("build").resolve("downloads");
+
+            assertThat(ExportDownloads.folderOf(" " + configured + " ")).isEqualTo(configured);
+            assertThat(configured).isDirectory();
+        }
+
+        @Test
+        void oneThatCannotBeMade_stopsTheStart() throws IOException {
+            Path file = Files.writeString(folder.resolve("taken"), "not a folder");
+
+            assertThatThrownBy(() -> ExportDownloads.folderOf(file.resolve("downloads").toString()))
+                    .isInstanceOf(UncheckedIOException.class)
+                    .hasMessageContaining("cannot be made");
         }
     }
 

@@ -19,6 +19,7 @@ import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.nio.file.DirectoryStream;
@@ -72,10 +73,27 @@ public class ExportDownloads extends PacedDownloads {
                            @Value("${rrpg.exports.download-time:PT1H}") Duration maxTime,
                            @Value("${rrpg.exports.download-pace:64KB}") DataSize minPerSecond,
                            @Value("${rrpg.exports.on-disk:2GB}") DataSize maxOnDisk,
-                           @Value("${rrpg.join.shared-addresses:}") Set<String> sharedAddresses, UserAccess users,
-                           LetIn letIn) {
-        this(atOnce, maxTime, minPerSecond, maxOnDisk, sharedAddresses, users, letIn,
-                Path.of(System.getProperty("java.io.tmpdir")), System::nanoTime, Clock.systemUTC());
+                           @Value("${rrpg.join.shared-addresses:}") Set<String> sharedAddresses,
+                           @Value("${rrpg.exports.folder:}") String folder, UserAccess users, LetIn letIn) {
+        this(atOnce, maxTime, minPerSecond, maxOnDisk, sharedAddresses, users, letIn, folderOf(folder),
+                System::nanoTime, Clock.systemUTC());
+    }
+
+    /**
+     * The folder the archives are written in: {@code rrpg.exports.folder}, made when it is missing, or the system's
+     * temporary folder when that is empty. The tests give theirs a folder of their own, so that no other server's
+     * archives (another test run's, the development server's) are counted as theirs.
+     */
+    static Path folderOf(String configured) {
+        if (configured.isBlank()) {
+            return Path.of(System.getProperty("java.io.tmpdir"));
+        }
+        Path folder = Path.of(configured.strip());
+        try {
+            return Files.createDirectories(folder);
+        } catch (IOException e) {
+            throw new UncheckedIOException("The folder for archives cannot be made: " + folder, e);
+        }
     }
 
     ExportDownloads(int atOnce, Duration maxTime, DataSize minPerSecond, DataSize maxOnDisk,
