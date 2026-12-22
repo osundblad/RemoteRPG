@@ -79,12 +79,14 @@ public class AdminSessionController {
     private final SessionLogin logins;
     private final BoardEventPublisher publisher;
     private final ParticipantSockets sockets;
+    private final ExportDownloads exports;
 
     public AdminSessionController(SessionService sessions, CampaignMembers members, ImageService images,
                                   CampaignPictures pictures, ArchiveService archives, VttCampaigns vttCampaigns,
                                   Thumbnails thumbnails, Authorization authorization, UserAccess users,
                                   Users userService, SessionLogin logins, BoardEventPublisher publisher,
-                                  ParticipantSockets sockets) {
+                                  ParticipantSockets sockets, ExportDownloads exports) {
+        this.exports = exports;
         this.members = members;
         this.pictures = pictures;
         this.logins = logins;
@@ -176,7 +178,7 @@ public class AdminSessionController {
     public void export(@PathVariable UUID sessionId, Principal principal, Optional<ParticipantPrincipal> login,
                        HttpServletRequest request, HttpServletResponse response) throws IOException {
         requireCanOpen(principal, login, request, sessionId);
-        ZipDownloads.send(response, ArchiveService.fileName(archives.exportName(sessionId)),
+        exports.send(request, response, ArchiveService.fileName(archives.exportName(sessionId)),
                 out -> archives.export(sessionId, out));
     }
 

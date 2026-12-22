@@ -110,11 +110,27 @@ class LibraryDownloadsTests {
         ByteArrayOutputStream body = new ByteArrayOutputStream();
 
         assertThatThrownBy(() -> downloads.run("eve", () -> body, out -> {
+            out.write(1);
             now.addAndGet(LibraryDownloads.START.plusSeconds(1).toNanos());
             out.write(new byte[LibraryDownloads.CHUNK * 4]);
         })).isInstanceOf(IOException.class);
 
-        assertThat(body.size()).isEqualTo(LibraryDownloads.CHUNK);
+        assertThat(body.size()).isEqualTo(1 + LibraryDownloads.CHUNK);
+    }
+
+    @Test
+    void countsTheTime_fromTheFirstByte_notWhatIsMadeReadyBefore() throws IOException {
+        LibraryDownloads downloads = downloads(1);
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+
+        downloads.run("eve", () -> body, out -> {
+            now.addAndGet(TIME.plus(LibraryDownloads.START).toNanos());
+            out.write(new byte[(int) PACE.toBytes()]);
+            now.addAndGet(Duration.ofSeconds(1).toNanos());
+            out.write(new byte[(int) PACE.toBytes()]);
+        });
+
+        assertThat(body.size()).isEqualTo(2 * PACE.toBytes());
     }
 
     @Test
