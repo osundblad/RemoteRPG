@@ -2,7 +2,6 @@ package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.catalina.connector.ClientAbortException;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,24 +16,23 @@ import java.io.BufferedOutputStream;
 import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.io.UncheckedIOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 
 /**
  * The ZIP archives under way that the browser downloads as a file: a campaign, a map, a table project. Each is written
  * into a temporary file first, in its export's transaction, and sent from there once it is whole, so that a client
- * that reads slowly (or not at all) holds no database connection. So each caller (the user; else their browser's
- * session) has one at a time, the server a few in all, each must go at a set pace and end within a set time
- * ({@link PacedDownloads}), and the files together may hold no more than a set number of bytes on the server's disk:
- * an export that would pass it is refused (503) and its file deleted. Files left behind by a server stopped while it
- * sent them are deleted at the next start.
+ * that reads slowly (or not at all) holds no database connection. So each caller (the user, signed in; else the
+ * address the request comes from) has one at a time, the server a few in all, each must go at a set pace and end
+ * within a set time ({@link PacedDownloads}), and the files together may hold no more than a set number of bytes on the
+ * server's disk: each archive may hold its share of it (the whole divided by how many may go at once), and one larger
+ * is refused (507) and its file deleted, so that no one archive keeps the others from theirs. Files left behind by a
+ * server stopped while it sent them are deleted at the next start.
  */
 @Slf4j
 @Component
@@ -45,8 +43,7 @@ public class ExportDownloads extends PacedDownloads {
 
     private final UserAccess users;
     private final Path folder;
-    private final long maxOnDisk;
-    private final AtomicLong onDisk = new AtomicLong();
+    private final long maxPerArchive;
 
     @Autowired
     public ExportDownloads(@Value("${rrpg.exports.at-once:4}") int atOnce,
@@ -62,7 +59,7 @@ public class ExportDownloads extends PacedDownloads {
         super(atOnce, maxTime, minPerSecond, nanos);
         this.users = users;
         this.folder = folder;
-        this.maxOnDisk = maxOnDisk.toBytes();
+        this.maxPerArchive = maxOnDisk.toBytes() / atOnce;
         deleteLeftBehind(clock.instant().minus(maxTime).minus(Duration.ofHours(1)).toEpochMilli());
     }
 
@@ -82,10 +79,8 @@ public class ExportDownloads extends PacedDownloads {
             throws IOException {
         run(callerOf(request), response::getOutputStream, out -> {
             Path file = Files.createTempFile(folder, PREFIX, ".zip");
-            Counted counted = null;
             try {
                 try (Counted written = new Counted(new BufferedOutputStream(Files.newOutputStream(file)))) {
-                    counted = written;
                     archive.writeTo(written);
                 }
                 ZipDownloads.attach(response, fileName);
@@ -98,40 +93,39 @@ public class ExportDownloads extends PacedDownloads {
                 }
             } finally {
                 Files.deleteIfExists(file);
-                if (counted != null) {
-                    onDisk.addAndGet(-counted.reserved);
-                }
             }
         });
     }
 
-    /** How many bytes the archives under way hold on the server's disk. */
-    long onDisk() {
-        return onDisk.get();
-    }
-
-    /** Who an export counts for: the user, signed in; else the browser's session, else its address. */
+    /**
+     * Who an export counts for: the user, signed in; else the address the request comes from (the client's, behind the
+     * proxy), so that more browsers, or campaign logins, at one address count as one.
+     */
     private String callerOf(HttpServletRequest request) {
-        return users.currentUserId(request).map(id -> "u:" + id).orElseGet(() -> {
-            HttpSession session = request.getSession(false);
-            return session != null ? "s:" + session.getId() : "a:" + request.getRemoteAddr();
-        });
+        return users.currentUserId(request).map(id -> "u:" + id).orElseGet(() -> "a:" + request.getRemoteAddr());
     }
 
-    /** Deletes the archives last written before {@code before}: no download under way can still be sending them. */
+    /**
+     * Deletes the archives last written before {@code before}: no download under way can still be sending them. One
+     * that cannot be deleted (or looked at) is left, and the server starts all the same.
+     */
     private void deleteLeftBehind(long before) {
         try (DirectoryStream<Path> files = Files.newDirectoryStream(folder, PREFIX + "*.zip")) {
             for (Path file : files) {
-                if (Files.getLastModifiedTime(file).compareTo(FileTime.fromMillis(before)) < 0) {
-                    Files.deleteIfExists(file);
+                try {
+                    if (Files.getLastModifiedTime(file).compareTo(FileTime.fromMillis(before)) < 0) {
+                        Files.deleteIfExists(file);
+                    }
+                } catch (IOException e) {
+                    log.warn("An archive left behind could not be deleted: {}", e.toString());
                 }
             }
         } catch (IOException e) {
-            throw new UncheckedIOException("The archives left behind could not be deleted", e);
+            log.warn("The archives left behind could not be looked for: {}", e.toString());
         }
     }
 
-    /** An archive's file as it is written, its bytes counted against what all may hold on the disk. */
+    /** An archive's file as it is written, its bytes counted against what one archive may hold on the disk. */
     private final class Counted extends FilterOutputStream {
 
         private long reserved;
@@ -153,10 +147,10 @@ public class ExportDownloads extends PacedDownloads {
         }
 
         private void reserve(long bytes) {
-            if (onDisk.addAndGet(bytes) > maxOnDisk) {
-                onDisk.addAndGet(-bytes);
-                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                        "Too many downloads under way; try again in a moment");
+            if (reserved + bytes > maxPerArchive) {
+                throw new ResponseStatusException(HttpStatus.INSUFFICIENT_STORAGE,
+                        "This archive is larger than the server sends (" + DataSize.ofBytes(maxPerArchive).toMegabytes()
+                                + " MB)");
             }
             reserved += bytes;
         }

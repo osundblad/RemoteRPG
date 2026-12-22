@@ -63,7 +63,6 @@ class ExportDownloadsTests {
         assertThat(response.getContentAsByteArray()).isEqualTo(bytes(10));
         assertThat(response.getContentLengthLong()).isEqualTo(10);
         assertThat(files()).isEmpty();
-        assertThat(exports.onDisk()).isZero();
     }
 
     @Nested
@@ -93,11 +92,11 @@ class ExportDownloadsTests {
         }
 
         @Test
-        void forEachAddress_withoutASession() throws IOException {
+        void forEachAddress_withoutASignIn_howeverManyBrowsers() throws IOException {
             ExportDownloads exports = exports(4, DataSize.ofKilobytes(1));
-            MockHttpServletRequest first = new MockHttpServletRequest();
-            MockHttpServletRequest second = new MockHttpServletRequest();
-            MockHttpServletRequest elsewhere = new MockHttpServletRequest();
+            MockHttpServletRequest first = browser();
+            MockHttpServletRequest second = browser();
+            MockHttpServletRequest elsewhere = browser();
             elsewhere.setRemoteAddr("192.0.2.7");
 
             exports.send(first, new MockHttpServletResponse(), "a.zip", out -> {
@@ -111,9 +110,11 @@ class ExportDownloadsTests {
         @Test
         void aFewInAll() throws IOException {
             ExportDownloads exports = exports(1, DataSize.ofKilobytes(1));
+            MockHttpServletRequest elsewhere = browser();
+            elsewhere.setRemoteAddr("192.0.2.7");
 
             exports.send(browser(), new MockHttpServletResponse(), "a.zip",
-                    out -> assertRefused(() -> exports.send(browser(), new MockHttpServletResponse(), "b.zip",
+                    out -> assertRefused(() -> exports.send(elsewhere, new MockHttpServletResponse(), "b.zip",
                             again -> again.write(1)), HttpStatus.TOO_MANY_REQUESTS,
                             "Too many downloads under way; try again in a moment"));
         }
@@ -123,35 +124,33 @@ class ExportDownloadsTests {
     class OnTheDisk {
 
         @Test
-        void anArchiveLargerThanAllowed_isRefused_andItsFileDeleted() throws IOException {
-            ExportDownloads exports = exports(4, DataSize.ofBytes(10));
+        void anArchiveLargerThanItsShare_isRefused_andItsFileDeleted() throws IOException {
+            ExportDownloads exports = exports(2, DataSize.ofMegabytes(10));
 
             assertRefused(() -> exports.send(browser(), new MockHttpServletResponse(), "a.zip",
-                    out -> out.write(bytes(11))), HttpStatus.SERVICE_UNAVAILABLE,
-                    "Too many downloads under way; try again in a moment");
+                    out -> out.write(new byte[(int) DataSize.ofMegabytes(5).toBytes() + 1])),
+                    HttpStatus.INSUFFICIENT_STORAGE, "This archive is larger than the server sends (5 MB)");
 
             assertThat(files()).isEmpty();
-            assertThat(exports.onDisk()).isZero();
-            exports.send(browser(), new MockHttpServletResponse(), "b.zip", out -> out.write(bytes(10)));
+            exports.send(browser(), new MockHttpServletResponse(), "b.zip",
+                    out -> out.write(new byte[(int) DataSize.ofMegabytes(5).toBytes()]));
         }
 
         @Test
-        void theArchivesUnderWay_shareWhatIsAllowed() throws IOException {
-            ExportDownloads exports = exports(4, DataSize.ofBytes(10));
+        void oneArchiveAtItsShare_leavesRoomForTheOthers() throws IOException {
+            ExportDownloads exports = exports(4, DataSize.ofBytes(1000));
+            MockHttpServletRequest other = browser();
+            other.setRemoteAddr("192.0.2.7");
 
             exports.send(browser(), new MockHttpServletResponse(), "a.zip", out -> {
-                out.write(bytes(6));
-                assertRefused(() -> exports.send(browser(), new MockHttpServletResponse(), "b.zip",
-                        again -> again.write(bytes(6))), HttpStatus.SERVICE_UNAVAILABLE,
-                        "Too many downloads under way; try again in a moment");
-                exports.send(browser(), new MockHttpServletResponse(), "c.zip", other -> {
-                    other.write(bytes(4));
+                out.write(bytes(250));
+                exports.send(other, new MockHttpServletResponse(), "b.zip", again -> {
+                    again.write(bytes(250));
                     assertThat(files()).as("the files of the two under way").hasSize(2);
                 });
             });
 
             assertThat(files()).isEmpty();
-            assertThat(exports.onDisk()).isZero();
         }
 
         @Test
@@ -164,7 +163,6 @@ class ExportDownloadsTests {
             })).hasMessage("the export failed");
 
             assertThat(files()).isEmpty();
-            assertThat(exports.onDisk()).isZero();
         }
 
         @Test
@@ -178,6 +176,20 @@ class ExportDownloadsTests {
             assertThat(old).doesNotExist();
             assertThat(recent).exists();
             assertThat(other).exists();
+        }
+
+        @Test
+        void oneLeftBehindThatCannotBeDeleted_keepsNoneFromStarting() throws IOException {
+            Path stuck = Files.createDirectory(folder.resolve(ExportDownloads.PREFIX + "stuck.zip"));
+            Files.write(stuck.resolve("inside"), bytes(3));
+            Files.setLastModifiedTime(stuck, FileTime.from(NOW.minus(Duration.ofDays(1))));
+            Path old = file(ExportDownloads.PREFIX + "old.zip", NOW.minus(Duration.ofDays(1)));
+
+            ExportDownloads exports = exports(4, DataSize.ofKilobytes(1));
+
+            assertThat(stuck).exists();
+            assertThat(old).doesNotExist();
+            exports.send(browser(), new MockHttpServletResponse(), "a.zip", out -> out.write(1));
         }
     }
 
