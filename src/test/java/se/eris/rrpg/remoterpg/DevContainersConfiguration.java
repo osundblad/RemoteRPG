@@ -1,6 +1,9 @@
 package se.eris.rrpg.remoterpg;
 
+import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.command.CreateContainerCmd;
+import com.github.dockerjava.api.model.Container;
+import com.github.dockerjava.api.model.ContainerPort;
 import com.github.dockerjava.api.model.Bind;
 import com.github.dockerjava.api.model.ExposedPort;
 import com.github.dockerjava.api.model.PortBinding;
@@ -14,6 +17,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.event.EventListener;
+import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -25,8 +29,12 @@ import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
 
 /**
  * The database of {@link TestRemoteRpgApplication}: a Postgres container that is kept between runs (Testcontainers
@@ -55,6 +63,7 @@ class DevContainersConfiguration {
     @Bean
     @ServiceConnection
     PostgreSQLContainer postgresContainer() {
+        refuseOtherContainers(runningOnVolume(DockerClientFactory.instance().client(), VOLUME));
         return new PostgreSQLContainer(IMAGE)
                 .withReuse(true)
                 .withCreateContainerCmdModifier(cmd -> {
@@ -69,14 +78,48 @@ class DevContainersConfiguration {
     /**
      * Publishes the database's port on this computer's loopback address alone, as the backend listens there too
      * (README, "Development"): Docker would otherwise publish it on every network interface, where another device on
-     * the network could sign in with the container's default user. A container made before this rule was kept by
-     * Testcontainers under its old settings: stop it once, with no development backend running, so that the next start
-     * makes a new one on the same volume.
+     * the network could sign in with the container's default user. Testcontainers finds the container it keeps by
+     * how it was made, so one made before this rule is not used again: {@link #refuseOtherContainers} stops the start
+     * while it still runs, rather than letting a second Postgres open the same data.
      */
     static void onThisMachineOnly(CreateContainerCmd cmd) {
         cmd.getHostConfig()
                 .withPublishAllPorts(false)
                 .withPortBindings(new PortBinding(Ports.Binding.bindIp("127.0.0.1"), ExposedPort.tcp(POSTGRES_PORT)));
+    }
+
+    /**
+     * The containers running with {@code volume} mounted, each by its id with the host addresses its Postgres port is
+     * published on (none when it is not published).
+     */
+    static Map<String, List<String>> runningOnVolume(DockerClient docker, String volume) {
+        Map<String, List<String>> running = new TreeMap<>();
+        for (Container container : docker.listContainersCmd().withVolumeFilter(List.of(volume)).exec()) {
+            ContainerPort[] ports = Objects.requireNonNullElse(container.getPorts(), new ContainerPort[0]);
+            running.put(container.getId(), Arrays.stream(ports)
+                    .filter(port -> Objects.equals(port.getPrivatePort(), POSTGRES_PORT) && port.getIp() != null)
+                    .map(ContainerPort::getIp).toList());
+        }
+        return running;
+    }
+
+    /**
+     * Stops the start while a container that this configuration would not make runs on the data volume: one published
+     * anywhere but on {@code 127.0.0.1} alone, such as one made before {@link #onThisMachineOnly}. Testcontainers
+     * would not use it again but make a new one beside it, and two Postgres servers on one data folder spoil it (each
+     * runs as the first process of its own container, so neither sees that the other holds the folder). The message
+     * names the containers to remove; the data stays in the volume.
+     */
+    static void refuseOtherContainers(Map<String, List<String>> running) {
+        List<String> others = running.entrySet().stream()
+                .filter(container -> container.getValue().isEmpty()
+                        || !container.getValue().stream().allMatch("127.0.0.1"::equals))
+                .map(Map.Entry::getKey).toList();
+        if (!others.isEmpty()) {
+            throw new IllegalStateException("A database container this backend would not use again runs on the volume "
+                    + VOLUME + ", and a second one there would spoil its data. Stop every development backend, then "
+                    + "remove it with: docker rm -f " + String.join(" ", others) + " (the data stays in the volume)");
+        }
     }
 
     @Bean

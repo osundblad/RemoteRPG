@@ -1,21 +1,30 @@
 package se.eris.rrpg.remoterpg;
 
+import com.github.dockerjava.api.DockerClient;
+import com.github.dockerjava.api.model.Bind;
 import com.github.dockerjava.api.model.ExposedPort;
 import com.github.dockerjava.api.model.Ports;
+import com.github.dockerjava.api.model.Volume;
 import org.junit.jupiter.api.Test;
+import org.testcontainers.DockerClientFactory;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The development database ({@link DevContainersConfiguration}) is published on this computer's loopback address
- * alone, never on the network. Tried on a throwaway container with the tests' image, so the development volume is
- * never touched.
+ * alone, never on the network, and it does not start beside a container it would not use again. Tried on throwaway
+ * containers and volumes with the tests' image, so the development volume is never touched.
  */
 class DevDatabaseAddressTests {
 
@@ -33,5 +42,49 @@ class DevDatabaseAddressTests {
                 assertThat(one.next()).isTrue();
             }
         }
+    }
+
+    @Test
+    void aContainerPublishedOnTheNetworkStopsTheStart_namingWhatToRemove() {
+        Map<String, List<String>> running = Map.of("0ld", List.of("0.0.0.0", "::"), "n3w", List.of("127.0.0.1"));
+
+        assertThatThrownBy(() -> DevContainersConfiguration.refuseOtherContainers(running))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("docker rm -f 0ld (")
+                .hasMessageNotContaining("n3w");
+    }
+
+    @Test
+    void aContainerNotPublishedAtAllStopsTheStartToo() {
+        assertThatThrownBy(() -> DevContainersConfiguration.refuseOtherContainers(Map.of("unpublished", List.of())))
+                .hasMessageContaining("docker rm -f unpublished");
+    }
+
+    @Test
+    void theContainerThisConfigurationMakes_orNoneAtAll_letsItStart() {
+        assertThatCode(() -> DevContainersConfiguration.refuseOtherContainers(Map.of())).doesNotThrowAnyException();
+        assertThatCode(() -> DevContainersConfiguration.refuseOtherContainers(Map.of("n3w", List.of("127.0.0.1"))))
+                .doesNotThrowAnyException();
+    }
+
+    /** The guard sees the containers on a volume as Docker gives them: here a throwaway one on a volume of its own. */
+    @Test
+    void theContainersOnAVolumeAreFoundWithTheAddressesTheyArePublishedOn() {
+        String volume = "rrpg-guard-test-" + UUID.randomUUID();
+        DockerClient docker = DockerClientFactory.instance().client();
+        // Mounted beside the data folder, not as it: only the listing by volume is tried here.
+        try (PostgreSQLContainer postgres = new PostgreSQLContainer(TestcontainersConfiguration.POSTGRES)
+                .withCreateContainerCmdModifier(cmd -> {
+                    cmd.getHostConfig().withBinds(new Bind(volume, new Volume("/guard")));
+                    DevContainersConfiguration.onThisMachineOnly(cmd);
+                })) {
+            postgres.start();
+
+            assertThat(DevContainersConfiguration.runningOnVolume(docker, volume))
+                    .containsExactly(Map.entry(postgres.getContainerId(), List.of("127.0.0.1")));
+        } finally {
+            docker.removeVolumeCmd(volume).exec();
+        }
+        assertThat(DevContainersConfiguration.runningOnVolume(docker, volume)).isEmpty();
     }
 }

@@ -91,6 +91,8 @@ public class Gen {
         int fromConf = 0, fromNames = 0;
         for (int cp = 0x80; cp <= 0x10FFFF; cp++) {
             if (seen(str(cp)).isEmpty()) continue; // a mark: plain() takes those off before it looks
+            // Letters only: a sign read as a letter would join the words around it ("Staff" + dash + "Olle").
+            if (!Character.isLetter(cp)) continue;
             char t = fromConfusables(cp);
             if (t != 0) { direct.put(cp, t); fromConf++; continue; }
             t = fromName(cp);
@@ -103,6 +105,7 @@ public class Gen {
             for (String form : List.of(seen(s), seen(keyed(s)))) {
                 if (!single(form)) continue;
                 int f = form.codePointAt(0);
+                if (!Character.isLetter(f)) continue;
                 Character had = all.get(f);
                 if (had == null) { all.put(f, e.getValue()); folded++; }
                 else if (had != e.getValue() && !direct.containsKey(f)) {

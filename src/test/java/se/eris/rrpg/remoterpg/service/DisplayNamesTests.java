@@ -7,7 +7,14 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -187,6 +194,18 @@ class DisplayNamesTests {
         refused(() -> DisplayNames.checked(name, false), HttpStatus.BAD_REQUEST, "only for admins");
     }
 
+    /**
+     * A sign between words keeps them apart, whatever letter it looks like: the look-alike table holds letters alone,
+     * so an em dash (which looks like a bar, so like an l or an I), a box-drawing bar or a multiplication sign never
+     * joins an admin word to the next one.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"Staff\u2014Olle", "System\u2014Bot", "Olle\u2014Root", "\u2502ROOT\u2502", "ROOT\u00D7",
+            "Adm\u2014in"})
+    void signsBetweenWordsDoNotHideAnAdminWord(String name) {
+        assertThat(DisplayNames.looksLikeAdmin(name)).as(name).isTrue();
+    }
+
     /** The look-alike table turns letters of other scripts into Latin ones, but ordinary names stay ordinary. */
     @ParameterizedTest
     @ValueSource(strings = {
@@ -208,7 +227,7 @@ class DisplayNamesTests {
     @Nested
     class LookalikeTable {
 
-        /** The table from Unicode's confusables has a couple of thousand entries (2121 from its version 18.0.0). */
+        /** The table from Unicode's confusables has a couple of thousand entries (1815 from its version 18.0.0). */
         @Test
         void loadsWithAllItsEntries() {
             assertThat(DisplayNames.lookalikeCount()).isBetween(1500, 5000);
@@ -228,10 +247,24 @@ class DisplayNamesTests {
 
             assertThat(table).allSatisfy((codePoint, letter) -> {
                 assertThat(codePoint).isGreaterThan(0x7F);
+                assertThat(Character.isLetter(codePoint)).as("U+%04X is a letter", codePoint).isTrue();
                 assertThat(Character.toString(letter)).matches("[a-z0-9]");
                 assertThat(DisplayNames.plain(Character.toString(codePoint))).as("U+%04X", codePoint)
                         .matches("[a-z0-9]");
             });
+        }
+
+        /** The table is made with the JDK the app runs on, whose character names and case folding it holds. */
+        @Test
+        void isMadeWithTheJavaTheAppRunsOn() throws IOException {
+            String pom = Files.readString(Path.of("pom.xml"));
+            Matcher target = Pattern.compile("<java.version>(\\d+)</java.version>").matcher(pom);
+            assertThat(target.find()).isTrue();
+            try (InputStream in = DisplayNames.class.getResourceAsStream("/" + DisplayNames.LOOKALIKES_FILE)) {
+                assertThat(in).isNotNull();
+                String table = new String(in.readAllBytes(), StandardCharsets.US_ASCII);
+                assertThat(table).contains("as Java " + target.group(1) + " has them");
+            }
         }
 
         @Test

@@ -369,7 +369,8 @@ lets them.
   still open, which is fixed as one already deployed (below). A merged commit (`CLAUDE.md`'s "a commit merged into
   `main`") is one `main` holds or one whose change reached `main` another way, as these steps decide for a commit X,
   in this order, after `git fetch origin` and `git fetch origin X`, with MAIN read again. A fetch that fails, or a
-  MAIN command that prints an error, stops the steps until they are made again; no status is written meanwhile.
+  MAIN command that prints an error, stops the steps until they are made again; no status is written meanwhile, and
+  the answer is unknown (below), with its one withdrawal.
   1. When `git merge-base --is-ancestor X MAIN` succeeds, `main` holds it: merged.
   2. Otherwise, when `git merge-base --is-ancestor MAIN X` succeeds, it is based on `main`'s tip, which no commit of a
      merged pull request can be (the ruleset merges only a branch up to date with `main`, and every merge adds a
@@ -395,10 +396,10 @@ lets them.
   unknown, as do a `gh api` call that fails, a check of the lookup in step 3 that does not print what it should, and
   a patch id command that fails. An unknown answer, at any step, writes no `success` to X, and no withdrawal either
   but in one case: here alone a command that fails means unknown rather than counting against the change, since a
-  withdrawal could point at deployed code. The case is the head of a pull request that is open
-  (`gh pr view N --json state,headRefOid` gives `OPEN` and X, N its number): its status is withdrawn all the same
-  when the hole lies in what the change adds, since GitHub would merge it with `success` and only the advisory check
-  would stop that. Until the steps are made again and answer, X
+  withdrawal could point at deployed code. The case is the head of a pull request not merged, open or closed
+  (`gh pr view N --json state,headRefOid` gives `OPEN` or `CLOSED`, not `MERGED`, and X, N its number): its status
+  is withdrawn all the same when the hole lies in what the change adds, since GitHub would merge it with `success`,
+  reopened if need be, and only the advisory check would stop that. Until the steps are made again and answer, X
   counts for nothing (not for stage, nor for a shorter review after Update branch, nor for a merge), and its pull
   request's draft advisory (below) holds the line `Blocks SHA: merged lookup pending` for it. The steps are made
   again before any use of X's status; when they answer not merged and the hole lies in what the change adds, X's

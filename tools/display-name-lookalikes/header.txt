@@ -8,10 +8,10 @@ Made from Unicode's confusables data (UTS #39, Unicode Security Mechanisms):
   Date: @DATE@
 and from the character names of the Unicode Character Database, as Java @JAVA@ has them.
 
-- Every single code point (not ASCII, and not a mark, which plain() takes off) whose prototype in confusables.txt
-  is one ASCII letter or digit, marks left out (n with a comma below is n); or whose prototype is one letter whose
-  lower case has such a prototype (Canadian syllabics NA looks like Armenian capital VO, whose small letter looks
-  like n).
+- Every single letter (not ASCII; no mark, which plain() takes off, and no sign, which would join the words around
+  it) whose prototype in confusables.txt is one ASCII letter or digit, marks left out (n with a comma below is n);
+  or whose prototype is one letter whose lower case has such a prototype (Canadian syllabics NA looks like Armenian
+  capital VO, whose small letter looks like n).
 - Failing that, a Latin letter named "LATIN SMALL/CAPITAL LETTER X WITH ..." or "LATIN LETTER SMALL CAPITAL X"
   (a with stroke, m with hook, d with middle tilde) reads as x, when no accent taken off makes it plain.
 - Upper case is lower case; digits are what plain() makes of them (0 o, 1 i, 3 e, 4 a, 5 s, 7 t; 2, 6, 8 and 9

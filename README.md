@@ -115,10 +115,12 @@ Open <http://localhost:4200>.
 The development backend listens on this machine only (`127.0.0.1`, the `loopback` profile that
 `TestRemoteRpgApplication` adds; Angular's server proxies to it on localhost), and so does its database container
 (published on `127.0.0.1` alone, `DevContainersConfiguration`): other devices on the network reach neither it nor
-the development data. A database container made before that rule keeps its old settings: stop the backend, then
-`docker rm -f` the `postgres:18-alpine` container once, and the next start makes a new one on the same volume, with
-the data kept. To try the app from another device on purpose (a phone, a second computer), open
-both to the network yourself: start the backend with `SERVER_ADDRESS=0.0.0.0` in its environment (or
+the development data. A database container made before that rule is not used again, and the backend refuses to start
+while it runs, naming it: stop every development backend, then `docker rm -f` the container it names (the one
+`docker ps -a --filter volume=rrpg-dev-db` lists, never one picked by its image, which stage and the tests use too),
+and the next start makes a new one on the same volume, with the data kept. To try the app from another device on
+purpose (a phone, a second computer), open both to the network yourself: start the backend with
+`SERVER_ADDRESS=0.0.0.0` in its environment (or
 `-Dspring-boot.run.arguments=--server.address=0.0.0.0`; with `dev:local`, `SERVER_ADDRESS=0.0.0.0 npm run dev:local`)
 and Angular with `npm start -- --host 0.0.0.0`. Only on a network you trust, and never with the made-up users (below):
 anyone there can then use the development server as you do.
@@ -128,8 +130,9 @@ restarts; every other one is deleted when the backend starts, so each run begins
 prefix: `./mvnw spring-boot:test-run -Dspring-boot.run.arguments=--rrpg.dev.keep-prefix=keep`. This needs
 `testcontainers.reuse.enable=true` in `~/.testcontainers.properties`: the Postgres container is then kept running
 between runs, and its data is in the Docker volume `rrpg-dev-db`, so it also survives a new container (after a
-Docker restart, say). To start over: stop the backend, `docker rm -f` the `postgres:18-alpine` container it used and
-`docker volume rm rrpg-dev-db`. The tests always get a new, empty database of their own.
+Docker restart, say). To start over: stop the backend, `docker rm -f` the container that
+`docker ps -a --filter volume=rrpg-dev-db` lists, and `docker volume rm rrpg-dev-db`. The tests always get a new,
+empty database of their own.
 
 To try the GM and a player on one machine, open the GM in a normal window and the player in a private/incognito
 window. Each browser profile holds one login.
