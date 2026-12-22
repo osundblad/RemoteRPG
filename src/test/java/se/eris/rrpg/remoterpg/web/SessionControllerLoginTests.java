@@ -15,7 +15,6 @@ import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignPicture;
 import se.eris.rrpg.remoterpg.service.SessionService;
-import se.eris.rrpg.remoterpg.service.Thumbnails;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
@@ -48,7 +47,7 @@ class SessionControllerLoginTests {
     private final ParticipantSockets sockets = mock(ParticipantSockets.class);
     private final SessionController controller = new SessionController(sessions, members, login,
             mock(BoardEventPublisher.class), joinThrottle, users, mock(Users.class), sockets,
-            mock(CampaignPicture.class), mock(Thumbnails.class));
+            mock(CampaignPicture.class), mock(ImageResponses.class));
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final ParticipantPrincipal place = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(),
             Role.GM);

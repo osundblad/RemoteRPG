@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.NonNull;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,7 +29,6 @@ import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignPicture;
 import se.eris.rrpg.remoterpg.service.SessionService;
-import se.eris.rrpg.remoterpg.service.Thumbnails;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
@@ -56,14 +56,14 @@ public class SessionController {
     private final Users userService;
     private final ParticipantSockets sockets;
     private final CampaignPicture campaignPicture;
-    private final Thumbnails thumbnails;
+    private final ImageResponses imageResponses;
 
     public SessionController(SessionService sessions, CampaignMembers members, SessionLogin login,
                              BoardEventPublisher publisher, JoinThrottle joinThrottle, UserAccess users,
                              Users userService, ParticipantSockets sockets, CampaignPicture campaignPicture,
-                             Thumbnails thumbnails) {
+                             ImageResponses imageResponses) {
         this.campaignPicture = campaignPicture;
-        this.thumbnails = thumbnails;
+        this.imageResponses = imageResponses;
 
         this.sessions = sessions;
         this.members = members;
@@ -153,12 +153,13 @@ public class SessionController {
      * small copy (its shorter side about that many pixels). For the home page, which is in none of them.
      */
     @GetMapping("/me/logins/{participantId}/picture")
-    public ResponseEntity<byte[]> picture(@PathVariable UUID participantId,
-                                          @RequestParam(required = false) Integer size, HttpServletRequest request) {
+    public ResponseEntity<InputStreamResource> picture(@PathVariable UUID participantId,
+                                                       @RequestParam(required = false) Integer size,
+                                                       HttpServletRequest request) {
         CampaignPicture.Picture picture = campaignPicture.of(login.all(request),
                 users.currentUserId(request).orElse(null), participantId);
-        return ImageResponses.of(picture.imageId(), picture.contentType(), () -> campaignPicture.data(picture), size,
-                thumbnails);
+        return imageResponses.ofCampaign(picture.sessionId(), picture.imageId(), picture.contentType(),
+                () -> campaignPicture.data(picture), size);
     }
 
     /**
