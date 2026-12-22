@@ -10,7 +10,9 @@ campaign can be improved in the app. What is still to do is in [todo.md](todo.md
   here and its pictures to `generate.mjs`.
 - `practice/`: **Practice game**, a third campaign in the same form, for the other guides' pictures and the small ones
   beside the help's text: the **Crypt** (walls, a door, PCs and hidden goblins), the **Inn** (objects), the **Village**
-  (a generated background and a cottage with a roof) and the **Cellar** (a dark map, hidden from the players).
+  (a generated background and a cottage with a roof), the **Cellar** (a dark map, hidden from the players) and
+  **River crossing** (the sample background, with sample tokens: the first game guide's, taken in a practice game of its
+  own).
 - `campaign/`: the campaign as **Download campaign** makes it, unzipped. `campaign.json` holds its maps, tokens,
   walls, floors, rules and so on; `images/` holds its pictures. Kept unzipped so a change to it is a diff you can
   read.

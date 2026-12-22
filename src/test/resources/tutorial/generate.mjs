@@ -20,7 +20,14 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PEOPLE_PICTURE, peoplePicture, PRACTICE_PICTURES, practicePictures } from './practice.mjs';
+import {
+  FIRST_GAME_PICTURES,
+  firstGamePictures,
+  PEOPLE_PICTURE,
+  peoplePicture,
+  PRACTICE_PICTURES,
+  practicePictures,
+} from './practice.mjs';
 
 const { chromium, request } = createRequire(`${process.cwd()}/package.json`)('playwright');
 
@@ -307,8 +314,12 @@ async function takePictures(browser) {
   if (PRACTICE_PICTURES.some(wanted)) {
     await practicePictures({ ...tools, enter: enterPractice(GM) });
   }
+  if (FIRST_GAME_PICTURES.some(wanted)) {
+    await firstGamePictures({ ...tools, enter: enterPractice(GM) });
+  }
   // Only those of the practice game: no need for the other campaigns.
-  if (names.length === 0 || names.some((name) => !PRACTICE_PICTURES.includes(name))) {
+  const practiceOnes = [...PRACTICE_PICTURES, ...FIRST_GAME_PICTURES];
+  if (names.length === 0 || names.some((name) => !practiceOnes.includes(name))) {
     // The GM makes a game of their own first, as a newcomer does: the pictures of making one, and the name the
     // tutorial campaign's GM gets when they import it (the name they have in the game they are in).
     let gm = await (await context(browser)).newPage();
