@@ -214,6 +214,24 @@ class BodyArrivedCheckHttpTests {
         assertThat(nameOf(game.campaign())).isEqualTo("Ulla's game");
     }
 
+    /**
+     * As above, the body held for longer than the server takes to read what was sent: what was let in a while ago is
+     * checked as closely as what was let in a moment ago.
+     */
+    @Test
+    void aChangeHeldForAWhileIsNotMadeOnceItsUserHasBeenBlocked() throws Exception {
+        Game game = game();
+        HttpTestClient admin = admin();
+        String body = "{\"name\":\"Renamed\"}";
+        Socket request = held(game.browser(), game.gm(), "PUT", "/api/sessions/" + game.campaign() + "/name", body);
+        Thread.sleep(1500);
+
+        block(admin, game.ulla());
+
+        assertThat(finish(request, body)).isEqualTo(401);
+        assertThat(nameOf(game.campaign())).isEqualTo("Ulla's game");
+    }
+
     /** A guest's login of a place a signed-in user has taken over since (joining with its rejoin key) counts no more. */
     @Test
     void aChangeIsNotMadeOnceThePlaceIsSomebodyElses() throws Exception {

@@ -9,7 +9,6 @@ import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ScheduledExecutorService;
@@ -49,7 +48,7 @@ class DiscordTurnsTests {
         doReturn(check).when(timer).schedule(any(Runnable.class), anyLong(), any());
         turns = new DiscordTurns(discord, mock(GameMapRepository.class), mock(TokenRepository.class),
                 mock(ParticipantRepository.class), mock(PresenceTracker.class), new TableSignals(), timer,
-                Duration.ofSeconds(10));
+                DiscordTurns.STANDS);
     }
 
     private static CombatDto running(UUID current) {

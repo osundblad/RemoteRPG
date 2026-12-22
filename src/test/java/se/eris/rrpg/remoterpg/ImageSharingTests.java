@@ -210,6 +210,20 @@ class ImageSharingTests {
                     .isNotEqualTo(described(ours).dataId());
         }
 
+        /** A picture is looked up within the campaign asked through, the GM's and the admin page's ways alike. */
+        @Test
+        void anotherCampaignsPicture_isNotFoundThroughThisOne() {
+            TestCampaign other = TestCampaign.create(sessions, snapshots, "Other pictures");
+            UUID theirs = images.store(other.gm(), other.sessionId(),
+                    new MockMultipartFile("file", "goblin.png", "image/png", picture(2)), ImageType.TOKEN);
+
+            refused(() -> images.bytes(gm, sessionId, theirs), HttpStatus.NOT_FOUND, "Image not found");
+            refused(() -> images.contentType(gm, sessionId, theirs), HttpStatus.NOT_FOUND, "Image not found");
+            refused(() -> images.bytesForAdmin(sessionId, theirs), HttpStatus.NOT_FOUND, "Image not found");
+            refused(() -> images.contentTypeForAdmin(sessionId, theirs), HttpStatus.NOT_FOUND, "Image not found");
+            assertThat(images.bytes(other.gm(), other.sessionId(), theirs)).isEqualTo(picture(2));
+        }
+
         @Test
         void aLibraryPictureTheCampaignHas_isThatPicture_knownAsTheLibrarys() throws IOException {
             byte[] lion = realPng();
