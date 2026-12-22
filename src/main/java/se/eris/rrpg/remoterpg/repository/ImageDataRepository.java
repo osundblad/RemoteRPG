@@ -35,6 +35,26 @@ public interface ImageDataRepository extends JpaRepository<ImageData, UUID> {
         return Optional.ofNullable(findBytesOf(imageId, sessionId));
     }
 
+    /** Where the bytes a campaign's picture shows are, and how many, without reading them. */
+    interface Stored {
+        UUID getId();
+
+        int getSize();
+    }
+
+    /** {@link Stored} for a campaign's picture, if it has it. */
+    @Query("select d.id as id, d.size as size from ImageData d, StoredImage i"
+            + " where i.id = :imageId and i.sessionId = :sessionId and d.id = i.dataId")
+    Optional<Stored> storedOf(@Param("imageId") UUID imageId, @Param("sessionId") UUID sessionId);
+
+    /**
+     * At most {@code length} of these bytes, from number {@code start} (the first is 1); null when they are gone.
+     * Postgres reads no more of them than that, as they are stored uncompressed (V126).
+     */
+    @Query(value = "select substring(data from :start for :length) from image_data where id = :id",
+            nativeQuery = true)
+    byte @Nullable [] findPieceOf(@Param("id") UUID id, @Param("start") int start, @Param("length") int length);
+
     /** The bytes a picture shows, by its id alone, for a campaign's export (which has its pictures' ids). */
     @Query("select d.data from ImageData d, StoredImage i where i.id = :imageId and d.id = i.dataId")
     byte @Nullable [] findBytesOfImage(@Param("imageId") UUID imageId);

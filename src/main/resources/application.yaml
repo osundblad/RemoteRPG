@@ -15,8 +15,8 @@ spring:
       # a change of hit points is kept in memory and written later (see rrpg.store), and needs none.
       auto-commit: false
       # More than one caller may have requests under way at once (rrpg.requests-in-flight, see RequestsInFlight), so
-      # no one caller can take them all. A request holds one only while it reads or writes: a picture is loaded in
-      # its transaction and sent after. Postgres allows 100 unless told otherwise.
+      # no one caller can take them all. A request holds one only while it reads or writes: a picture is sent a
+      # piece at a time, each read in a transaction of its own. Postgres allows 100 unless told otherwise.
       maximum-pool-size: 20
   jpa:
     open-in-view: false

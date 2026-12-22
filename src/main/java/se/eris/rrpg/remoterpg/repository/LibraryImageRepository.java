@@ -100,6 +100,15 @@ public interface LibraryImageRepository extends JpaRepository<LibraryImage, UUID
         return Optional.ofNullable(findDataOf(id, trashToo));
     }
 
+    /** How many bytes an image is, in the library or in the trash, without reading them (in SQL, as {@link #sizes}). */
+    @Query(value = "select octet_length(data) from library_image where id = :id", nativeQuery = true)
+    Optional<Integer> sizeOf(@Param("id") UUID id);
+
+    /** At most {@code length} of an image's bytes, as {@link ImageDataRepository#findPieceOf} reads a campaign's. */
+    @Query(value = "select substring(data from :start for :length) from library_image where id = :id",
+            nativeQuery = true)
+    byte @Nullable [] findPieceOf(@Param("id") UUID id, @Param("start") int start, @Param("length") int length);
+
     /** How many of the images with these ids are in the library (not in the trash). */
     @Query("select count(i) from LibraryImage i where i.id in :ids and i.trashedAt is null")
     long countLive(@Param("ids") Collection<UUID> ids);

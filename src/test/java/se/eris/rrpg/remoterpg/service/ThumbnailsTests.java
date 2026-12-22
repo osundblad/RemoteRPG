@@ -1,6 +1,8 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -10,6 +12,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
@@ -25,11 +28,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ThumbnailsTests {
 
+    /** The start of a WebP picture, which the JDK cannot decode. */
+    private static final byte[] WEBP = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'E', 'B', 'P', 1, 2, 3};
+
     private final Thumbnails thumbnails = new Thumbnails();
 
-    /** The image scaled down so its shorter side is about {@code size} pixels, as an image response serves it. */
+    /** The image scaled down so its shorter side is about {@code size} pixels; null when the original is served. */
     private Thumbnails.Thumbnail of(Picture image, int size) {
-        return thumbnails.of(image.id(), image.contentType(), image::data, size);
+        return thumbnails.of(image.id(), image::data, size);
     }
 
     /** Making copies writes no temporary files: ImageIO keeps its buffers in memory. */
@@ -66,31 +72,22 @@ class ThumbnailsTests {
 
     @Test
     void smallImagesAreNeverScaledUp() throws IOException {
-        Picture icon = image("image/png", encode(noise(40, 40, false), "png"));
-
-        BufferedImage decoded = decode(of(icon, 128).data());
-
-        assertThat(decoded.getWidth()).isEqualTo(40);
+        assertThat(of(image("image/png", encode(noise(40, 40, false), "png")), 128)).isNull();
     }
 
     @Test
     void imagesTheJdkCannotReadAreServedAsTheyAre() {
-        byte[] webp = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'E', 'B', 'P', 1, 2, 3};
-        Picture image = image("image/webp", webp);
-
-        Thumbnails.Thumbnail thumbnail = of(image, 64);
-
-        assertThat(thumbnail.contentType()).isEqualTo("image/webp");
-        assertThat(thumbnail.data()).isEqualTo(webp);
+        assertThat(of(image("image/webp", WEBP), 64)).isNull();
     }
 
     /** Only that the original is served is remembered, never the original itself. */
     @Test
     void originalsAreNeverCached_soLargeUndecodableUploadsCannotFillTheMemory() {
-        byte[] webp = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'E', 'B', 'P', 1, 2, 3};
-        Picture image = image("image/webp", webp);
+        byte[] large = Arrays.copyOf(WEBP, 100_000);
 
-        assertThat(of(image, 64)).isNotSameAs(of(image, 64));
+        assertThat(of(image("image/webp", large), 64)).isNull();
+
+        assertThat(thumbnails.cachedBytes()).isPositive().isLessThan(1_000);
     }
 
     @Test
@@ -101,8 +98,7 @@ class ThumbnailsTests {
         byte[] bomb = pngHeader(1, 100_000_000);
 
         assertThat(Thumbnails.read(bomb, 64)).isNull();
-        Thumbnails.Thumbnail thumbnail = of(image("image/png", bomb), 64);
-        assertThat(thumbnail.data()).isEqualTo(bomb);
+        assertThat(of(image("image/png", bomb), 64)).isNull();
     }
 
     @Test
@@ -127,8 +123,7 @@ class ThumbnailsTests {
             assertThat(Thread.interrupted()).isTrue();
         }
 
-        assertThat(interrupted.contentType()).isEqualTo("image/png");
-        assertThat(interrupted.data()).isEqualTo(map.data());
+        assertThat(interrupted).isNull();
         assertThat(of(map, 100).contentType()).isEqualTo("image/jpeg");
     }
 
@@ -145,16 +140,16 @@ class ThumbnailsTests {
         byte[] vast = pngHeader(46_000, 46_000);
 
         assertThat(Thumbnails.read(vast, 64)).isNull();
-        assertThat(of(image("image/png", vast), 64).data()).isEqualTo(vast);
+        assertThat(of(image("image/png", vast), 64)).isNull();
     }
 
     @Test
     void aCachedCopyIsServedWithoutLoadingTheOriginal() throws IOException {
         byte[] map = encode(noise(600, 400, false), "png");
         UUID id = UUID.randomUUID();
-        Thumbnails.Thumbnail made = thumbnails.of(id, "image/png", () -> map, 128);
+        Thumbnails.Thumbnail made = thumbnails.of(id, () -> map, 128);
 
-        Thumbnails.Thumbnail again = thumbnails.of(id, "image/png", () -> {
+        Thumbnails.Thumbnail again = thumbnails.of(id, () -> {
             throw new AssertionError("the original was loaded");
         }, 128);
 
@@ -173,7 +168,7 @@ class ThumbnailsTests {
             for (int i = 0; i < 8; i++) {
                 asked.add(pool.submit(() -> {
                     start.await();
-                    return thumbnails.of(id, "image/png", () -> {
+                    return thumbnails.of(id, () -> {
                         loads.incrementAndGet();
                         return map;
                     }, 256);
@@ -188,6 +183,25 @@ class ThumbnailsTests {
         assertThat(loads).hasValue(1);
     }
 
+    /** A copy over the limit is not kept, be it a PNG or a JPEG, and the picture is served. */
+    @ParameterizedTest
+    @CsvSource({"800, true", "5000, false"})
+    void aCopyThatIsNotSmall_isNotKept(int width, boolean alpha) throws IOException {
+        Picture picture = image("image/png", encode(noise(width, 520, alpha), "png"));
+
+        assertThat(of(picture, 512)).isNull();
+        assertThat(thumbnails.cachedBytes()).isPositive().isLessThan(1_000);
+        assertThat(of(picture, 64)).isNotNull();
+    }
+
+    @Test
+    void aCopyJustUnderTheLimit_isKept() throws IOException {
+        Thumbnails.Thumbnail copy = of(image("image/png", encode(noise(520, 520, true), "png")), 512);
+
+        assertThat(copy).isNotNull();
+        assertThat(copy.data().length).isBetween(900_000, 1024 * 1024);
+    }
+
     /** A picture no larger than the size is served as it is; that is remembered, so it is not decoded again. */
     @Test
     void aSmallPictureIsServedAsItIs_andNotDecodedAgain() throws IOException {
@@ -195,18 +209,14 @@ class ThumbnailsTests {
         UUID id = UUID.randomUUID();
         AtomicInteger loads = new AtomicInteger();
 
-        thumbnails.of(id, "image/png", () -> {
-            loads.incrementAndGet();
-            return icon;
-        }, 128);
-        assertThat(loads).hasValue(1); // to decode it, and those bytes are served
-        Thumbnails.Thumbnail again = thumbnails.of(id, "image/png", () -> {
-            loads.incrementAndGet();
-            return icon;
-        }, 128);
+        for (int i = 0; i < 2; i++) {
+            assertThat(thumbnails.of(id, () -> {
+                loads.incrementAndGet();
+                return icon;
+            }, 128)).isNull();
+        }
 
-        assertThat(again.data()).isEqualTo(icon);
-        assertThat(loads).hasValue(2); // only to serve it
+        assertThat(loads).hasValue(1);
     }
 
     /**
@@ -222,7 +232,7 @@ class ThumbnailsTests {
         try (ExecutorService pool = Executors.newFixedThreadPool(Thumbnails.MAX_DECODING)) {
             List<Future<Thumbnails.Thumbnail>> taking = new ArrayList<>();
             for (int i = 0; i < Thumbnails.MAX_DECODING; i++) {
-                taking.add(pool.submit(() -> thumbnails.of(UUID.randomUUID(), "image/png", () -> {
+                taking.add(pool.submit(() -> thumbnails.of(UUID.randomUUID(), () -> {
                     bothLoading.countDown();
                     try {
                         letGo.await();
@@ -235,7 +245,7 @@ class ThumbnailsTests {
             Thread waiting;
             try {
                 assertThat(bothLoading.await(10, TimeUnit.SECONDS)).isTrue();
-                waiting = Thread.ofPlatform().start(() -> thumbnails.of(UUID.randomUUID(), "image/png", () -> {
+                waiting = Thread.ofPlatform().start(() -> thumbnails.of(UUID.randomUUID(), () -> {
                     waitingLoads.incrementAndGet();
                     return map;
                 }, 128));
@@ -263,14 +273,14 @@ class ThumbnailsTests {
         byte[] map = encode(noise(600, 400, false), "png");
         Thumbnails small = new Thumbnails(20_000);
         UUID first = UUID.randomUUID();
-        small.of(first, "image/png", () -> map, 256);
+        small.of(first, () -> map, 256);
         for (int i = 0; i < 10; i++) {
-            small.of(UUID.randomUUID(), "image/png", () -> map, 256);
+            small.of(UUID.randomUUID(), () -> map, 256);
         }
 
         assertThat(small.cachedBytes()).isLessThanOrEqualTo(20_000);
         AtomicInteger loads = new AtomicInteger();
-        small.of(first, "image/png", () -> {
+        small.of(first, () -> {
             loads.incrementAndGet();
             return map;
         }, 256);
