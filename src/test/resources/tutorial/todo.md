@@ -73,7 +73,8 @@ form, and the PC seems to be selected again a moment later). Whether a person ca
 ## The pictures
 
 Each picture sits beside the sentence that describes how something looks: small, floating right on a wide window.
-Until a picture exists, a small "Picture to come" box stands in its place.
+Until a picture exists, a small "Picture to come" box stands in its place. The ones taken (2026-12-22) come from the
+**Practice game** (`practice/`), each scene taken once for its guide and for the help.
 - [x] **Small mocks:** `![what it shows](help/<name>.jpg "mock small")` is a small "Picture to come" box, and
   `"small"` a small real picture, both floating to the right of the paragraph or list item they start (full width
   below 640px). Headings clear them, so a picture stays in its section.
@@ -82,36 +83,37 @@ Until a picture exists, a small "Picture to come" box stands in its place.
 
 | Done | Picture (`help/<name>.jpg`) | Help section | What is on the board |
 |------|----------------------------|--------------|----------------------|
-| [ ] | `turn-rings`: gold ring on whose turn it is, a fainter one on the next | Fights | A fight started with 3 tokens in order, their rows in **Turns** |
-| [ ] | `your-turn`: the **Your turn** banner with **End turn** | Fights | A player's view during their PC's turn |
+| [x] | `turn-rings`: gold ring on whose turn it is, a fainter one on the next | Fights | A fight started with 3 tokens in order, their rows in **Turns** |
+| [x] | `your-turn`: the **Your turn** banner with **End turn** | Fights | A player's view during their PC's turn |
 | [ ] | `state-badges`: states as purple badges along the rim, the blood drop first | The PC/NPC panel | An NPC with 2 states and wounded (Total HP) |
-| [ ] | `state-ring`: the campaign's states in a ring around a token, with turn numbers | The PC/NPC panel | The ring opened on a token during a fight |
+| [x] | `state-ring`: the campaign's states in a ring around a token, with turn numbers | The PC/NPC panel | The ring opened on a token during a fight |
 | [ ] | `npc-filter`: the NPC filter's eye and crossed-out eye, and the slashed eye on a blind PC | The PC/NPC panel | One NPC shown and one hidden, fog on, a PC with vision off |
-| [ ] | `people-roles`: gold crown (owner), crown (GM), shield (admin), dashed person (guest), connection dots | Owner, GMs and players | Four people with those roles |
+| [x] | `people-roles`: gold crown (owner), crown (GM), shield (admin), dashed person (guest), connection dots | Owner, GMs and players | Four people with those roles |
 | [ ] | `doors`: a closed door filled, an open one outlined, a secret door dashed purple, a window | Fog of war | The map's doors, GM view |
 | [ ] | `fog-explored`: what is seen, what was explored, what is not | Fog of war | Fog on, a PC that has walked part of the map |
-| [ ] | `dark-map`: the lit area round a PC on a dark map | Light and darkness | The dark map, a PC carrying light |
-| [ ] | `roof-fade`: a house's roof fading over a PC inside | The Objects panel | The house object, a PC inside |
+| [x] | `dark-map`: the lit area round a PC on a dark map | Light and darkness | The dark map, a PC carrying light |
+| [x] | `roof-fade`: a house's roof fading over a PC inside | The Objects panel | The house object, a PC inside |
 | [ ] | `darkness-object`: the floor darkened where the PCs look into darkness | The Objects panel | A darkness object, fog on |
 | [ ] | `selected-outline`: selected objects outlined, a selected wall glowing | The Objects panel, Fog of war | 2 objects selected, a wall selected |
 | [ ] | `ping`: the ping's ring, and its marker at the window's edge when off-screen | Pinging a spot | A ping in the middle of the board |
-| [ ] | `preview-pc`: the amber Preview PC in the player view | Player view | Player view, fog on |
+| [x] | `preview-pc`: the amber Preview PC in the player view | Player view | Player view, fog on |
 | [ ] | `hand-drawn-pencil` and `hand-drawn-pen`: pencil and pen, with Dyson hatching | Hand-drawn picture of the map | The map with walls and floors |
 | [ ] | `placement-areas`: the PCs, NPCs and Objects areas | Maps | The three areas drawn |
 | [ ] | `token-names`: names in full, faded behind others, larger when zoomed out | Controls | 4 tokens close together |
-| [ ] | `map-tabs`: a shown map's tab and a hidden one's crossed-out eye | Maps | 2–3 maps, one hidden |
+| [x] | `map-tabs`: a shown map's tab and a hidden one's crossed-out eye | Maps | 2–3 maps, one hidden |
 
 ## The step-by-step guides
 
 The guides (`guides/*.md`, shown at `#/guide`; the list, their order and the guide each needs are in
 `frontend/src/app/pages/guides/guide-list.ts`) take one topic a page. The first two reuse the help's Start here
-pictures. Each guide still to write gets its pictures from this campaign, in `frontend/public/guide/` (`"mock"` until
-taken).
+pictures, and the others use pictures of the **Practice game** (`practice/`) and **Guide maps** (`maps/`), all in
+`frontend/public/help/`.
 - [x] **Start a game and invite your players**, and **Tokens and a background** (the help's pictures).
 - [x] **Dyson hatching** (2026-12-09), from its own map in **Guide maps** (`maps/`): five pictures in
   `frontend/public/help/dyson-*.jpg`. Guides on what the board does whatever the game system add their maps there.
-- [ ] **Draw on the map**, **Put objects on the map**, **Walls, doors and fog of war**: the next ones in the order.
-- [ ] The rest of the map, one at a time, each checked against USAGE.md for what it needs first.
+- [x] **Draw on the map**.
+- [x] **All the others** (2026-12-22), in groups on the overview, with their order settled by a UX review.
+- [ ] Pictures for the guides that have none yet, where one would help.
 
 ## Later
 

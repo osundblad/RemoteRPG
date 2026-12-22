@@ -11,7 +11,9 @@ import java.nio.file.Path;
 /**
  * A server for the tutorial campaign (src/test/resources/tutorial): the app on its own fresh Postgres, as the tests
  * have it, on port 18299, open to guests (hosting needs no sign-in), so the campaign can be imported, photographed for
- * the help and changed. It runs until {@code target/tutorial/stop} exists.
+ * the help and changed. It runs until {@code target/tutorial/stop} exists. With the {@code dev-sign-in} profile, which
+ * generate.sh turns on for the picture of the People box alone, hosting needs a sign-in and the made-up users can sign
+ * in, from this machine only ({@link DevSignInConfiguration}).
  * <p>
  * Not a test: its name matches none of Surefire's patterns, so {@code ./mvnw test} leaves it out, and it runs only
  * when {@code RRPG_TUTORIAL_SERVER=1} is set, so a runner that ignores those patterns (the IDE running every test in
@@ -19,7 +21,7 @@ import java.nio.file.Path;
  * {@code -Dtest=TutorialServer}.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT, properties = "server.port=18299")
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, DevSignInConfiguration.class})
 @EnabledIfEnvironmentVariable(named = "RRPG_TUTORIAL_SERVER", matches = "1")
 class TutorialServer {
 

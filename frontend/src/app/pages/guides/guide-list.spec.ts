@@ -4,6 +4,7 @@ import { isIconName } from '../../ui/icon-svg';
 import { helpGuide, usageHtml } from '../markdown-guide';
 import {
   childrenOf,
+  GUIDE_GROUPS,
   GUIDES,
   guideById,
   guideHref,
@@ -11,6 +12,7 @@ import {
   nextOf,
   previousOf,
   stepOf,
+  topsOf,
 } from './guide-list';
 
 /** The ids of the help's sections, which the guides link to. */
@@ -19,8 +21,6 @@ const helpIds = (() => {
   template.innerHTML = usageHtml(usage);
   return new Set([...template.content.querySelectorAll('[id]')].map((e) => e.id));
 })();
-
-const written = GUIDES.filter((g) => g.markdown !== null);
 
 describe('the list of guides', () => {
   it('names each guide once, and each needs a guide that is on the list', () => {
@@ -56,61 +56,83 @@ describe('the list of guides', () => {
     }
   });
 
-  it("starts with the user's suggested order", () => {
-    expect(GUIDES.slice(0, 10).map((g) => g.id)).toEqual([
+  it('has the suggested order: a game to play first, then the map, the characters and the play', () => {
+    expect(GUIDES.filter((g) => g.order !== null).map((g) => g.id)).toEqual([
       'start-a-game',
       'first-game',
       'drawing',
+      'several-maps',
       'objects',
       'walls-and-fog',
+      'player-view',
       'object-generator',
       'background-generator',
       'characters',
       'hit-points',
       'initiative',
-    ]);
-  });
-
-  it('puts Hit points and Initiative under Characters, and the players in a map of their own', () => {
-    expect(childrenOf('characters').map((g) => g.id)).toEqual(['hit-points', 'initiative']);
-    // Dyson hatching after Player view, which it uses to show the players' side.
-    expect(childrenOf('walls-and-fog').map((g) => g.id)).toEqual([
+      'states',
+      'dice',
+      'random-tables',
       'light-and-darkness',
-      'player-view',
       'dyson-hatching',
-    ]);
-    expect(childrenOf(null).map((g) => g.id)).toEqual(['start-a-game']);
-    expect(childrenOf(null, 'player').map((g) => g.id)).toEqual(['join-and-play']);
-  });
-
-  it('has the first three, Dyson hatching and the hex map picture written, the second one where a game can be played', () => {
-    expect(written.map((g) => g.id)).toEqual([
-      'start-a-game',
-      'first-game',
-      'drawing',
-      'dyson-hatching',
+      'people-and-roles',
+      'campaign-files',
       'hex-map-picture',
     ]);
     expect(guideById('first-game')?.milestone).toBe('You can play now');
   });
 
-  it('goes back and on among the written guides, in the suggested order', () => {
+  it("has every Game Master's guide in a group, and the players' in a list of its own", () => {
+    const tops = GUIDE_GROUPS.map((group) => [group.title, topsOf(group.id).map((g) => g.id)]);
+    expect(tops).toEqual([
+      ['First steps', ['start-a-game']],
+      [
+        'Your map',
+        [
+          'drawing',
+          'several-maps',
+          'objects',
+          'walls-and-fog',
+          'background-generator',
+          'hex-map-picture',
+        ],
+      ],
+      ['Running the game', ['initiative', 'states', 'dice']],
+      ['Characters', ['characters']],
+      ['Your campaign', ['people-and-roles', 'campaign-files']],
+    ]);
+    expect(childrenOf('walls-and-fog').map((g) => g.id)).toEqual([
+      'player-view',
+      'light-and-darkness',
+      'dyson-hatching',
+    ]);
+    expect(childrenOf(null).map((g) => g.id)).toEqual(['start-a-game']);
+    expect(childrenOf(null, 'player').map((g) => g.id)).toEqual(['join-and-play']);
+    expect(GUIDES.filter((g) => g.group === null).map((g) => g.id)).toEqual(['join-and-play']);
+  });
+
+  it('needs, outside its own group, only the first steps, as the overview says', () => {
+    for (const guide of GUIDES) {
+      const parent = guideById(guide.parent);
+      if (parent && parent.group !== guide.group) {
+        expect(parent.group, guide.id).toBe('first');
+      }
+    }
+  });
+
+  it('goes back and on in the suggested order, and nowhere from a guide outside it', () => {
     expect(previousOf('start-a-game')).toBeUndefined();
     expect(nextOf('start-a-game')?.id).toBe('first-game');
-    expect(previousOf('first-game')?.id).toBe('start-a-game');
-    expect(nextOf('first-game')?.id).toBe('drawing');
-    expect(previousOf('drawing')?.id).toBe('first-game');
-    // The guides between are still to come: Draw on the map leads on to Dyson hatching.
-    expect(nextOf('drawing')?.id).toBe('dyson-hatching');
-    expect(previousOf('dyson-hatching')?.id).toBe('drawing');
-    expect(nextOf('dyson-hatching')?.id).toBe('hex-map-picture');
-    expect(previousOf('hex-map-picture')?.id).toBe('dyson-hatching');
+    expect(previousOf('several-maps')?.id).toBe('drawing');
+    expect(nextOf('several-maps')?.id).toBe('objects');
     expect(nextOf('hex-map-picture')).toBeUndefined();
+    expect(previousOf('join-and-play')).toBeUndefined();
+    expect(nextOf('join-and-play')).toBeUndefined();
     expect(nextOf('no-such-guide')).toBeUndefined();
   });
 
   it('says where a guide is in the order, and nothing for one outside it', () => {
-    expect(stepOf('first-game')).toBe('Step 2 of 19');
+    expect(stepOf('first-game')).toBe('Step 2 of 20');
     expect(stepOf('join-and-play')).toBeNull();
     expect(stepOf('no-such-guide')).toBeNull();
   });
@@ -133,8 +155,8 @@ describe('guideLink', () => {
   });
 });
 
-describe.each(written.map((g) => [g.id, g] as const))('the guide %s', (_id, guide) => {
-  const markdown = guide.markdown!;
+describe.each(GUIDES.map((g) => [g.id, g] as const))('the guide %s', (_id, guide) => {
+  const markdown = guide.markdown;
   const template = document.createElement('template');
   template.innerHTML = helpGuide(markdown, guideLink).html;
   const parts = [...template.content.children];
@@ -150,6 +172,9 @@ describe.each(written.map((g) => [g.id, g] as const))('the guide %s', (_id, guid
     expect(parts[0].tagName).toBe('H1');
     expect(parts[0].textContent).toBe(guide.title);
     expect(parts[1].tagName).toBe('P');
+    // The overview shows the sentence as it is, so it has no marks or links in it.
+    expect(guide.goal).toBe(parts[1].textContent?.replace(/\s+/g, ' ').trim());
+    expect(guide.goal).toMatch(/^[A-Z][^*`[\]]+\.$/);
   });
 
   it('has 3 to 6 steps, a Try it and the places in the help with more', () => {
@@ -172,7 +197,7 @@ describe.each(written.map((g) => [g.id, g] as const))('the guide %s', (_id, guid
     expect(words.length).toBeLessThanOrEqual(300);
   });
 
-  it('links only to sections of the help and to written guides, none lost on the way', () => {
+  it('links only to sections of the help and to guides on the list, none lost on the way', () => {
     const links = [...markdown.matchAll(/(?<!!)\[[^\]]*\]\(([^)\s]+)\)/g)].map((m) => m[1]);
     expect(links.length).toBeGreaterThan(0);
     for (const href of links) {
@@ -181,7 +206,7 @@ describe.each(written.map((g) => [g.id, g] as const))('the guide %s', (_id, guid
       if (target!.startsWith('#/help#')) {
         expect(helpIds.has(target!.slice('#/help#'.length)), href).toBe(true);
       } else {
-        expect(guideById(target!.slice('#/guide/'.length))?.markdown, href).toBeTruthy();
+        expect(guideById(target!.slice('#/guide/'.length)), href).toBeDefined();
       }
     }
     expect(template.content.querySelectorAll('a').length).toBe(links.length);

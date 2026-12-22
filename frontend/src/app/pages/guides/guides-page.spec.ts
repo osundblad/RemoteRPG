@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { provideBoardStore } from '../../../testing/board-store';
+import { guideHref, GUIDES } from './guide-list';
 import { GuidesPage } from './guides-page';
 
 /** The overview of the guides. */
@@ -12,51 +13,67 @@ function open(): HTMLElement {
   return fixture.nativeElement as HTMLElement;
 }
 
-/** The text of a guide's card on the map, spaces made single. */
-function cardText(li: Element): string {
-  return li.querySelector(':scope > .card')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+/** The titles of the guides right under an element: a list's own, or those under a guide. */
+function titles(list: Element | null | undefined): string[] {
+  return [...(list?.querySelectorAll(':scope > li > .card > a') ?? [])].map(
+    (a) => a.textContent ?? '',
+  );
+}
+
+/** The list of a group, by its title. */
+function listOf(root: HTMLElement, title: string): Element {
+  return root.querySelector(`ul.tree[aria-label="${title}"]`)!;
+}
+
+/** The list under a guide's card. */
+function under(root: HTMLElement, title: string): Element | null {
+  const link = [...root.querySelectorAll('.tree a')].find((a) => a.textContent === title)!;
+  return link.closest('li')!.querySelector(':scope > ul');
 }
 
 describe('GuidesPage', () => {
-  it("draws the Game Masters' guides as a tree, each under the guide it needs", () => {
-    const tree = open().querySelector('ul.tree[aria-label="Guides for Game Masters"]')!;
-    const roots = tree.querySelectorAll(':scope > li');
-    expect([...roots].map(cardText)).toEqual(['1 Start a game and invite your players']);
-    const second = roots[0].querySelectorAll(':scope > ul > li');
-    expect([...second].map(cardText)).toEqual([
-      '2 Tokens and a background ★ You can play now',
-      '17 Co-GMs, players and guests to come',
-      '18 Save and share a campaign to come',
+  it("has the Game Masters' guides in groups, each a tree with every guide under the one it needs", () => {
+    const root = open();
+    expect([...root.querySelectorAll('h3')].map((h) => h.textContent)).toEqual([
+      'First steps',
+      'Your map',
+      'Running the game',
+      'Characters',
+      'Your campaign',
     ]);
-    const characters = [...tree.querySelectorAll('li')].find((li) =>
-      cardText(li).includes('Characters'),
-    )!;
-    expect([...characters.querySelectorAll(':scope > ul > li')].map(cardText)).toEqual([
-      '9 Hit points to come',
-      '10 Initiative and fights to come',
+    expect(titles(listOf(root, 'First steps'))).toEqual(['Start a game and invite your players']);
+    // Those of other groups are in theirs, not under the first steps they need.
+    expect(titles(under(root, 'Start a game and invite your players'))).toEqual([
+      'Tokens and a background',
     ]);
-    expect(tree.querySelectorAll('li').length).toBe(19);
+    expect(under(root, 'Tokens and a background')).toBeNull();
+    expect(titles(listOf(root, 'Your map'))).toEqual([
+      'Draw on the map',
+      'Several maps',
+      'Put objects on the map',
+      'Walls, doors and fog of war',
+      'Make a background with the generator',
+      'Use a hex map picture',
+    ]);
+    expect(titles(under(root, 'Walls, doors and fog of war'))).toEqual([
+      'See what the players see',
+      'Light and darkness',
+      'Dyson hatching',
+    ]);
+    expect(titles(under(root, 'Roll dice'))).toEqual(['Random tables']);
+    expect(titles(under(root, 'Characters: sheets and stats'))).toEqual(['Hit points']);
   });
 
-  it('links the written guides, and marks the others as to come, unlinked', () => {
-    const root = open();
-    const linked = [...root.querySelectorAll('.tree a')].map((a) => [
-      a.textContent?.trim(),
-      a.getAttribute('href'),
-    ]);
-    expect(linked).toEqual([
-      ['Start a game and invite your players', '#/guide/start-a-game'],
-      ['Tokens and a background', '#/guide/first-game'],
-      ['Draw on the map', '#/guide/drawing'],
-      ['Dyson hatching', '#/guide/dyson-hatching'],
-      ['Use a hex map picture', '#/guide/hex-map-picture'],
-    ]);
-    const planned = root.querySelectorAll('.tree .card.soon');
-    expect(planned.length).toBe(15);
-    for (const card of planned) {
-      expect(card.querySelector('a')).toBeNull();
-      expect(card.querySelector('.to-come')?.textContent).toBe('to come');
+  it('shows every guide once, linked, with what it gets its reader', () => {
+    const cards = [...open().querySelectorAll('.tree .card')];
+    expect(cards.map((card) => card.querySelector('a')?.getAttribute('href')).sort()).toEqual(
+      GUIDES.map((g) => guideHref(g.id)).sort(),
+    );
+    for (const card of cards) {
+      expect(card.querySelector('.goal')?.textContent).toMatch(/\w.*\.$/);
     }
+    const second = cards.find((card) => card.textContent?.includes('Tokens and a background'))!;
+    expect(second.querySelector('.milestone')?.textContent).toBe('★ You can play now');
   });
 
   it('starts with the links among the support pages, the guides marked, and the way back home, and ends with it', () => {
@@ -72,10 +89,7 @@ describe('GuidesPage', () => {
 
   it("has the players' own map, and leads to the help for the quickest start", () => {
     const root = open();
-    const players = root.querySelector('ul.tree[aria-label="Guides for players"]')!;
-    expect([...players.querySelectorAll('li')].map(cardText)).toEqual([
-      'Join a game and play to come',
-    ]);
+    expect(titles(listOf(root, 'Guides for players'))).toEqual(['Join a game and play']);
     expect(root.querySelector('a[href="#/help#start-here"]')?.textContent).toBe('Start here');
   });
 });
