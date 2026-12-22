@@ -216,9 +216,10 @@ lets them.
   changed since. Every git command in this section that takes a path, `git show SHA:path` above included, runs as
   `git -c core.precomposeunicode=false`, so that the path is the one the change has.
 - A `.gitattributes`, in any folder and any letter case (`git -c core.quotepath=false ls-tree -r -z --name-only
-  MAIN | grep -ziE '(^|/)\.gitattributes$' | tr '\0' '\n'`, each read with `git show MAIN:PATH`, and
-  the same for SHA), holds no line but comments, blank lines and the two that `main`'s has now, `/mvnw text eol=lf`
-  and `*.cmd text eol=crlf`: any other line (`diff`, `-diff`, `binary`, `merge`, `filter`, `ident`,
+  MAIN | command grep -ziE '(^|/)\.gitattributes$' | tr '\0' '\n'`, `command` so that an agent's shell runs the
+  system's grep, whose `-z` reads names ended by NUL, and no other program by that name, each read with `git show
+  MAIN:PATH`, and the same for SHA), holds no line but comments, blank lines and the two that `main`'s has now, `/mvnw
+  text eol=lf` and `*.cmd text eol=crlf`: any other line (`diff`, `-diff`, `binary`, `merge`, `filter`, `ident`,
   `working-tree-encoding`, `crlf`, `-text`, a macro, or `eol=` on another pattern) can make git show a text file as
   binary, out of the text check's sight, or change it on the way in or out (a script given `eol=crlf` runs
   differently), so that the file on disk is not the text the reviewers read. One in the
@@ -275,10 +276,13 @@ lets them.
   included (`F` is the fingerprint of the owner's signing key, `ssh-keygen -lf ~/.ssh/git_signing.pub`, the only key
   in the file `git config gpg.ssh.allowedSignersFile` names, and `M` is `main` as GitHub gives it, read and checked as
   MAIN is above; the check also makes sure that `~/.ssh/git_signing.pub` is F, that the allowed signers file holds one
-  line, the owner's address, then at most the option `namespaces="git"` written so, then the key F, with no quote or
-  backslash elsewhere and nothing after it, and nothing else but blank lines and comments, in plain printable ASCII,
-  spaces and tabs only, so that no other option, quoted principal or line git reads but the check skips can hide
-  another key):
+  line, a principal (the owner's address; the check does not compare it, only the key counts), then at most the option
+  `namespaces="git"` written so, then the key F, with no quote or backslash elsewhere and nothing after it, not even a
+  comment, and nothing else but blank lines and comments, in plain printable ASCII, spaces and tabs only and lines that
+  end in a line feed alone, so that no other option, quoted principal or line git reads but the check skips can hide
+  another key; the file is written exactly so (the option with one space on each side), and one written otherwise,
+  harmless or not, fails the check. It reads the file with `awk` and `tr`, not `grep`, which an agent's shell may run as
+  another program that reads text otherwise, a byte order mark dropped):
 
   ```
   { S=SHA; F='SHA256:RRB0l/50NtEkqrGtXgYHWeNpCTwJ69GkQST4q7/W3tw'; n=0
@@ -291,8 +295,8 @@ lets them.
     { echo "error: main is not GitHub's"; n=1; M=x; }
   [ "$(ssh-keygen -lf ~/.ssh/git_signing.pub | cut -d' ' -f2)" = "$F" ] &&
     W=$(git config gpg.ssh.allowedSignersFile) && [ -n "$W" ] &&
-    E=$(grep -vE '^[[:space:]]*(#|$)' "$W") && [ "$(printf '%s\n' "$E" | wc -l | tr -d ' ')" = 1 ] &&
-    ! LC_ALL=C grep -q "[^ -~$(printf '\t')]" "$W" &&
+    E=$(awk '!/^[ \t]*(#|$)/' "$W") && [ "$(printf '%s\n' "$E" | wc -l | tr -d ' ')" = 1 ] &&
+    [ "$(LC_ALL=C tr -d ' -~\t\n' < "$W" | wc -c | tr -d ' ')" = 0 ] &&
     [ "$(printf '%s\n' "$E" | awk '{ i = $2 == "namespaces=\"git\"" ? 3 : 2; l = $0; sub(/ namespaces="git" /, " ", l) }
       NF == i + 1 && l !~ /["\\]/ && $i ~ /^(ssh-|ecdsa-|sk-)/ { print $i, $(i + 1) }' | ssh-keygen -lf - |
       cut -d' ' -f2)" = "$F" ] ||

@@ -124,6 +124,19 @@ public class ExportDownloads extends PacedDownloads {
      */
     public void send(HttpServletRequest request, HttpServletResponse response, String fileName, Archive archive)
             throws IOException {
+        send(request, response, fileName, archive, () -> {
+        });
+    }
+
+    /**
+     * As {@link #send(HttpServletRequest, HttpServletResponse, String, Archive)}, with {@code stillMay} asked again
+     * whenever the request is (once the archive is written, and as it is sent): it throws when the caller may no
+     * longer have the archive (a campaign handed to another owner, a table project made private), which refuses it
+     * before its first byte and cuts it off after. LetIn sees the sign-in and the campaign login alone, not those
+     * rights.
+     */
+    public void send(HttpServletRequest request, HttpServletResponse response, String fileName, Archive archive,
+                     Runnable stillMay) throws IOException {
         String caller = callerOf(request);
         boolean shared = caller.startsWith("s:");
         if (shared && !atSharedAddresses.tryAcquire()) {
@@ -138,10 +151,11 @@ public class ExportDownloads extends PacedDownloads {
                         archive.writeTo(written);
                     }
                     letIn.require(request);
+                    stillMay.run();
                     ZipDownloads.attach(response, fileName);
                     response.setContentLengthLong(Files.size(file));
                     try {
-                        copy(file, out, request);
+                        copy(file, out, request, stillMay);
                     } catch (IOException | RuntimeException e) {
                         // Once the answer has begun a stop can only cut it off, short of the size it gave, as a client
                         // gone (in one line of the log): the browser sees the download fail
@@ -163,7 +177,8 @@ public class ExportDownloads extends PacedDownloads {
     }
 
     /** Sends the file, looking every {@link #LET_IN_EVERY} bytes whether the request still counts as it was let in. */
-    private void copy(Path file, OutputStream out, HttpServletRequest request) throws IOException {
+    private void copy(Path file, OutputStream out, HttpServletRequest request, Runnable stillMay)
+            throws IOException {
         try (InputStream in = Files.newInputStream(file)) {
             byte[] buffer = new byte[CHUNK];
             long sinceLook = 0;
@@ -172,6 +187,7 @@ public class ExportDownloads extends PacedDownloads {
                     if (!letIn.stillHolds(request)) {
                         throw new IOException("The request no longer counts as it was let in");
                     }
+                    stillMay.run();
                     sinceLook = 0;
                 }
                 out.write(buffer, 0, n);

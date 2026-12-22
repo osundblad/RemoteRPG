@@ -179,7 +179,9 @@ public class AdminSessionController {
                        HttpServletRequest request, HttpServletResponse response) throws IOException {
         requireCanOpen(principal, login, request, sessionId);
         exports.send(request, response, ArchiveService.fileName(archives.exportName(sessionId)),
-                out -> archives.export(sessionId, out));
+                out -> archives.export(sessionId, out),
+                // Still one the caller may open: a campaign handed to another owner since is not sent on
+                () -> requireCanOpen(principal, login, request, sessionId));
     }
 
     /**

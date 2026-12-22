@@ -31,14 +31,31 @@ if [ -z "$BACKUP" ]; then
   # SSH_HOST reaches ssh and DIR the server's shell: plain names only, so neither can be read as an option or a command
   case "$SSH_HOST" in -*|*[!A-Za-z0-9@._-]*) echo "Not a host name: $SSH_HOST" >&2; exit 2 ;; esac
   case "$DIR" in -*|*[!A-Za-z0-9/._-]*) echo "Not a plain folder name: $DIR" >&2; exit 2 ;; esac
-  NEWEST="$(ssh -a -o ForwardAgent=no "$SSH_HOST" "ls -1t '$DIR'/remoterpg-*.dump | head -n 1")"
-  if [ -z "$NEWEST" ]; then
-    echo "No backups in $SSH_HOST:$DIR" >&2; exit 1
-  fi
   # A folder Docker Desktop shares with its containers (restore.sh mounts the file into one)
   TMP="$(mktemp -d)"
+  # What production's host sends reaches the terminal as plain printable text only, as deploy-production.sh's does,
+  # and of what it names only a backup of the folder asked for is taken
+  plain() {
+    LC_ALL=C tr -cd ' -~\n' < "$1" >&2
+  }
+  STATUS=0
+  NEWEST="$(ssh -a -o ForwardAgent=no "$SSH_HOST" "ls -1t '$DIR'/remoterpg-*.dump | head -n 1" 2>"$TMP/err")" ||
+    STATUS=$?
+  plain "$TMP/err"
+  if [ "$STATUS" -ne 0 ] || [ -z "$NEWEST" ]; then
+    echo "No backups in $SSH_HOST:$DIR" >&2; exit 1
+  fi
+  case "$NEWEST" in
+    "$DIR"/remoterpg-*.dump) ;;
+    *) echo "Not a backup in $DIR, of what $SSH_HOST named" >&2; exit 2 ;;
+  esac
+  case "${NEWEST#"$DIR"/}" in
+    *[!A-Za-z0-9._-]*) echo "Not a backup in $DIR, of what $SSH_HOST named" >&2; exit 2 ;;
+  esac
   echo "Fetching $SSH_HOST:$NEWEST"
-  scp -q -o ForwardAgent=no "$SSH_HOST:$NEWEST" "$TMP/"
+  scp -q -o ForwardAgent=no "$SSH_HOST:$NEWEST" "$TMP/" 2>"$TMP/err" || STATUS=$?
+  plain "$TMP/err"
+  [ "$STATUS" -eq 0 ] || exit "$STATUS"
   BACKUP="$TMP/$(basename "$NEWEST")"
 fi
 

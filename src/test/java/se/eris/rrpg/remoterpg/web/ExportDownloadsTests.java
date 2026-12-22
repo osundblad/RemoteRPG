@@ -29,6 +29,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -261,6 +262,39 @@ class ExportDownloadsTests {
                     .hasMessageContaining("the database is gone");
 
             assertThat(response.getContentAsByteArray()).hasSize(ExportDownloads.LET_IN_EVERY);
+        }
+
+        @Test
+        void onceWritten_aCallerWhoMayNoLongerHaveIt_isSentNothing() throws IOException {
+            ExportDownloads exports = exports(4, DataSize.ofKilobytes(1));
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            assertRefused(() -> exports.send(browser(), response, "a.zip", out -> out.write(bytes(10)), () -> {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Campaign not found");
+            }), HttpStatus.NOT_FOUND, "Campaign not found");
+
+            assertThat(response.getContentAsByteArray()).isEmpty();
+            assertThat(files()).isEmpty();
+        }
+
+        @Test
+        void aCallerWhoMayNoLongerHaveIt_whileItIsSent_isCutOff() throws IOException {
+            ExportDownloads exports = exports(4, DataSize.ofMegabytes(16));
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            AtomicInteger asked = new AtomicInteger();
+
+            assertThatThrownBy(() -> exports.send(browser(), response, "a.zip",
+                    out -> out.write(new byte[3 * ExportDownloads.LET_IN_EVERY]), () -> {
+                        if (asked.incrementAndGet() > 1) {
+                            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Campaign not found");
+                        }
+                    }))
+                    .isInstanceOf(ClientAbortException.class)
+                    .hasMessageContaining("Campaign not found");
+
+            assertThat(asked).as("once written, then after its first megabyte").hasValue(2);
+            assertThat(response.getContentAsByteArray()).hasSize(ExportDownloads.LET_IN_EVERY);
+            assertThat(files()).isEmpty();
         }
 
         @Test
