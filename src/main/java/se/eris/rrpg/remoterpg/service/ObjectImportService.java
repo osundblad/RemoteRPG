@@ -251,7 +251,7 @@ public class ObjectImportService {
                     BoardValidation.round(start[1]), BoardValidation.round(end[0]), BoardValidation.round(end[1]),
                     entryWall.kind());
             wall.setDoorOpen(Boolean.TRUE.equals(entryWall.open())
-                    && (entryWall.kind() == WallKind.DOOR || entryWall.kind() == WallKind.WINDOW));
+                    && entryWall.kind().isDoorOrWindow());
             wall.setColor(entryWall.color() == null ? null
                     : BoardValidation.wallColor(entryWall.color(), "Wall color of object \"" + object.getName() + "\""));
             wall.setThickness(entryWall.thickness() == null ? WallThickness.THIN : entryWall.thickness());

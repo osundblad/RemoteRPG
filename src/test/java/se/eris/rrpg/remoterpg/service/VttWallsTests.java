@@ -84,12 +84,7 @@ class VttWallsTests {
     }
 
     private static double distance(VttFile.Point point, Segment wall) {
-        double dx = wall.x2() - wall.x1();
-        double dy = wall.y2() - wall.y1();
-        double px = point.x() * 70 - wall.x1();
-        double py = point.y() * 70 - wall.y1();
-        double t = Math.clamp((px * dx + py * dy) / (dx * dx + dy * dy), 0.0, 1.0);
-        return Math.hypot(px - t * dx, py - t * dy);
+        return wall.distanceTo(point.x() * 70, point.y() * 70);
     }
 
     private static final List<VttFile.Point> SQUARE = line(0, 0, 1, 0, 1, 1, 0, 1, 0, 0);

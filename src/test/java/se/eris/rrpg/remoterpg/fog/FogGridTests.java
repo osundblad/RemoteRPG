@@ -289,7 +289,7 @@ class FogGridTests {
     }
 
     /**
-     * The cells a polygon sets are exactly those whose center {@link Visibility#contains} puts inside it and that lie
+     * The cells a polygon sets are exactly those whose center {@link Polygon#contains} puts inside it and that lie
      * in the circle: checked one cell at a time, as the fill did before it worked a row at a time, on the fields of
      * vision of random rooms, with walls touching cell centers and running along rows.
      */
@@ -322,7 +322,7 @@ class FogGridTests {
             for (int col = 0; col < grid.cols(); col++) {
                 double cx = (col + 0.5) * grid.cell();
                 double cy = (row + 0.5) * grid.cell();
-                boolean expected = Visibility.contains(polygon, cx, cy)
+                boolean expected = Polygon.contains(polygon, cx, cy)
                         && (cx - ox) * (cx - ox) + (cy - oy) * (cy - oy) <= radius * radius
                         || col == (int) Math.floor(ox / grid.cell()) && row == (int) Math.floor(oy / grid.cell());
                 assertThat(grid.get(col, row)).as("cell %d, %d", col, row).isEqualTo(expected);

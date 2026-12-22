@@ -82,16 +82,17 @@ public final class Visibility {
         // The box guarantees every ray hits something. Walls are cut off at it, so a ray also passes where a wall
         // leaves the box: otherwise the nearest hit could switch from the wall to the box between two rays.
         double r = radius * 1.5;
+        Box box = new Box(ox - r, oy - r, ox + r, oy + r);
         List<Segment> segments = new ArrayList<>();
         List<Integer> wallIndexes = new ArrayList<>();
-        clipToBox(walls, ox, oy, r, segments, wallIndexes);
+        clipToBox(walls, box, segments, wallIndexes);
 
         List<Darkness> near = new ArrayList<>();
         List<Boolean> inside = new ArrayList<>();
         for (Darkness area : darkness) {
-            if (overlapsBox(area.outline(), ox - r, oy - r, ox + r, oy + r)) {
+            if (Box.of(area.outline()).overlaps(box)) {
                 near.add(area);
-                inside.add(contains(area.outline(), ox, oy));
+                inside.add(Polygon.contains(area.outline(), ox, oy));
             }
         }
 
@@ -123,26 +124,26 @@ public final class Visibility {
     }
 
     /**
-     * The walls that reach into the box of half side {@code r} around the origin, cut off at it, and the box's own four
-     * sides after them; with the index in {@code walls} of each wall kept.
+     * The walls that reach into the box around the origin, cut off at it, and the box's own four sides after them;
+     * with the index in {@code walls} of each wall kept.
      */
-    private static void clipToBox(List<Segment> walls, double ox, double oy, double r, List<Segment> segments,
-                                  List<Integer> wallIndexes) {
+    private static void clipToBox(List<Segment> walls, Box box, List<Segment> segments, List<Integer> wallIndexes) {
         for (int i = 0; i < walls.size(); i++) {
             Segment wall = walls.get(i);
-            if (outsideBox(wall, ox - r, oy - r, ox + r, oy + r)) {
+            // Most walls lie beyond one of the box's sides: cheaper to tell than to clip them.
+            if (box.misses(wall)) {
                 continue;
             }
-            Segment clipped = clip(wall, ox - r, oy - r, ox + r, oy + r);
+            Segment clipped = clip(wall, box);
             if (clipped != null) {
                 segments.add(clipped);
                 wallIndexes.add(i);
             }
         }
-        segments.add(new Segment(ox - r, oy - r, ox + r, oy - r));
-        segments.add(new Segment(ox + r, oy - r, ox + r, oy + r));
-        segments.add(new Segment(ox + r, oy + r, ox - r, oy + r));
-        segments.add(new Segment(ox - r, oy + r, ox - r, oy - r));
+        segments.add(new Segment(box.minX(), box.minY(), box.maxX(), box.minY()));
+        segments.add(new Segment(box.maxX(), box.minY(), box.maxX(), box.maxY()));
+        segments.add(new Segment(box.maxX(), box.maxY(), box.minX(), box.maxY()));
+        segments.add(new Segment(box.minX(), box.maxY(), box.minX(), box.minY()));
     }
 
     /** The first {@code count} of {@code values} are the angles of the rays, in order. */
@@ -192,9 +193,8 @@ public final class Visibility {
             if (hit[i] != hit[j] || hit[i] == IN_DARKNESS || hit[i] >= wallIndexes.size()) {
                 continue;
             }
-            Segment face = insideCircle(
-                    new Segment(polygon[2 * i], polygon[2 * i + 1], polygon[2 * j], polygon[2 * j + 1]), ox, oy, radius);
-            if (face == null || Math.hypot(face.x2() - face.x1(), face.y2() - face.y1()) < MIN_SEEN_LENGTH) {
+            Segment face = insideCircle(Polygon.edge(polygon, i), ox, oy, radius);
+            if (face == null || face.length() < MIN_SEEN_LENGTH) {
                 continue;
             }
             int index = wallIndexes.get(hit[i]);
@@ -359,46 +359,13 @@ public final class Visibility {
         return leave - enter > area.depth() ? enter + area.depth() : Double.POSITIVE_INFINITY;
     }
 
-    /** Whether any part of the polygon's bounding box lies in the box. */
-    private static boolean overlapsBox(double[] outline, double minX, double minY, double maxX, double maxY) {
-        double left = Double.POSITIVE_INFINITY;
-        double top = Double.POSITIVE_INFINITY;
-        double right = Double.NEGATIVE_INFINITY;
-        double bottom = Double.NEGATIVE_INFINITY;
-        for (int i = 0; i + 1 < outline.length; i += 2) {
-            left = Math.min(left, outline[i]);
-            right = Math.max(right, outline[i]);
-            top = Math.min(top, outline[i + 1]);
-            bottom = Math.max(bottom, outline[i + 1]);
-        }
-        return left <= maxX && right >= minX && top <= maxY && bottom >= minY;
-    }
-
     /** The part of the segment within the circle, or null if none of it is. */
     private static @Nullable Segment insideCircle(Segment s, double cx, double cy, double radius) {
         double[] stretch = s.insideCircle(cx, cy, radius);
         if (stretch == null) {
             return null;
         }
-        double[] start = s.pointAt(stretch[0]);
-        double[] end = s.pointAt(stretch[1]);
-        return new Segment(start[0], start[1], end[0], end[1]);
-    }
-
-    /** Even-odd test of a point against a flat polygon. */
-    public static boolean contains(double[] polygon, double px, double py) {
-        boolean inside = false;
-        int count = polygon.length / 2;
-        for (int i = 0, j = count - 1; i < count; j = i++) {
-            double xi = polygon[2 * i];
-            double yi = polygon[2 * i + 1];
-            double xj = polygon[2 * j];
-            double yj = polygon[2 * j + 1];
-            if ((yi > py) != (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) {
-                inside = !inside;
-            }
-        }
-        return inside;
+        return s.between(stretch[0], stretch[1]);
     }
 
     /** Distance along the ray (unit direction) to the segment, or infinity if it misses. */
@@ -419,21 +386,9 @@ public final class Visibility {
         return t;
     }
 
-    /** Whether the segment lies beyond one of the box's sides, as most do: cheaper to tell than to {@link #clip} it. */
-    private static boolean outsideBox(Segment s, double minX, double minY, double maxX, double maxY) {
-        return s.x1() < minX && s.x2() < minX || s.x1() > maxX && s.x2() > maxX
-                || s.y1() < minY && s.y2() < minY || s.y1() > maxY && s.y2() > maxY;
-    }
-
     /** The part of the segment inside the box, or null if none of it is. */
-    private static @Nullable Segment clip(Segment s, double minX, double minY, double maxX, double maxY) {
-        double[] inside = s.insideBox(minX, minY, maxX, maxY);
-        if (inside == null) {
-            return null;
-        }
-        double dx = s.x2() - s.x1();
-        double dy = s.y2() - s.y1();
-        return new Segment(s.x1() + dx * inside[0], s.y1() + dy * inside[0], s.x1() + dx * inside[1],
-                s.y1() + dy * inside[1]);
+    private static @Nullable Segment clip(Segment s, Box box) {
+        double[] inside = s.insideBox(box.minX(), box.minY(), box.maxX(), box.maxY());
+        return inside == null ? null : s.between(inside[0], inside[1]);
     }
 }

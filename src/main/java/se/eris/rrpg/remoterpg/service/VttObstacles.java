@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.BoardGrid;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.MapObject;
+import se.eris.rrpg.remoterpg.fog.Box;
 import se.eris.rrpg.remoterpg.fog.Segment;
 
 import java.util.ArrayList;
@@ -66,7 +67,7 @@ final class VttObstacles {
 
     /** What the line encloses as the shape of an object, when it is one: closed, and a rectangle or a disc. */
     static @Nullable Shape shape(double[][] line) {
-        if (line.length < 5 || distance(line[0], line[line.length - 1]) >= 1) {
+        if (line.length < 5 || VttWalls.distance(line[0], line[line.length - 1]) >= 1) {
             return null;
         }
         List<double[]> corners = corners(Arrays.asList(line).subList(0, line.length - 1));
@@ -136,7 +137,7 @@ final class VttObstacles {
             return null;
         }
         double[] center = {c.getFirst()[0] + x / (3 * area), c.getFirst()[1] + y / (3 * area)};
-        double radius = c.stream().mapToDouble(p -> distance(p, center)).average().orElse(0);
+        double radius = c.stream().mapToDouble(p -> VttWalls.distance(p, center)).average().orElse(0);
         double turned = 0;
         for (int i = 0; i < c.size(); i++) {
             double[] a = minus(c.get(i), center);
@@ -154,17 +155,9 @@ final class VttObstacles {
 
     /** The box round the segments, as far as an object can be so small or large. */
     private static @NonNull Shape box(List<Segment> segments) {
-        double left = Double.POSITIVE_INFINITY;
-        double top = Double.POSITIVE_INFINITY;
-        double right = Double.NEGATIVE_INFINITY;
-        double bottom = Double.NEGATIVE_INFINITY;
-        for (Segment s : segments) {
-            left = Math.min(left, Math.min(s.x1(), s.x2()));
-            top = Math.min(top, Math.min(s.y1(), s.y2()));
-            right = Math.max(right, Math.max(s.x1(), s.x2()));
-            bottom = Math.max(bottom, Math.max(s.y1(), s.y2()));
-        }
-        return new Shape((left + right) / 2, (top + bottom) / 2, size(right - left), size(bottom - top), 0, false);
+        Box box = Box.of(segments);
+        return new Shape((box.minX() + box.maxX()) / 2, (box.minY() + box.maxY()) / 2, size(box.maxX() - box.minX()),
+                size(box.maxY() - box.minY()), 0, false);
     }
 
     private static double size(double pixels) {
@@ -177,9 +170,5 @@ final class VttObstacles {
 
     private static double length(double[] v) {
         return Math.hypot(v[0], v[1]);
-    }
-
-    private static double distance(double[] a, double[] b) {
-        return length(minus(a, b));
     }
 }

@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import se.eris.rrpg.remoterpg.fog.Box;
 import se.eris.rrpg.remoterpg.fog.Segment;
 
 import java.util.ArrayList;
@@ -30,7 +31,7 @@ final class StrokePieces {
      * a single point is a dot, which goes whole. No piece has more points than the line.
      */
     static @Nullable List<double[]> outside(double[] points, double[] path, double reach) {
-        if (points.length < 2 || !Box.of(points, 0, points.length).near(Box.of(path, 0, path.length), reach)) {
+        if (points.length < 2 || !Box.of(points).near(Box.of(path), reach)) {
             return null;
         }
         List<double[]> bands = bandsNear(points, path, reach);
@@ -68,15 +69,11 @@ final class StrokePieces {
 
     /** The stretches of the segment within reach of the bands, as fractions along it, in order. */
     private static List<double[]> cuts(Segment s, List<double[]> bands, double reach) {
-        double length = Math.hypot(s.x2() - s.x1(), s.y2() - s.y1());
-        double minX = Math.min(s.x1(), s.x2()) - reach;
-        double maxX = Math.max(s.x1(), s.x2()) + reach;
-        double minY = Math.min(s.y1(), s.y2()) - reach;
-        double maxY = Math.max(s.y1(), s.y2()) + reach;
+        double length = s.length();
+        Box near = Box.of(s).widened(reach);
         List<double[]> cuts = new ArrayList<>();
         for (double[] band : bands) {
-            if (Math.max(band[0], band[2]) < minX || Math.min(band[0], band[2]) > maxX
-                    || Math.max(band[1], band[3]) < minY || Math.min(band[1], band[3]) > maxY) {
+            if (near.misses(band[0], band[1], band[2], band[3])) {
                 continue;
             }
             double[] cut = insideBand(s, band, reach);
@@ -90,7 +87,7 @@ final class StrokePieces {
 
     /** The steps of the path that come near the line at all, as x1, y1, x2, y2; a path of one point is one step. */
     private static List<double[]> bandsNear(double[] points, double[] path, double reach) {
-        Box line = Box.of(points, 0, points.length);
+        Box line = Box.of(points);
         if (path.length == 2) {
             return List.of(new double[]{path[0], path[1], path[0], path[1]});
         }
@@ -172,29 +169,6 @@ final class StrokePieces {
             if (length(piece) >= MIN_LENGTH) {
                 pieces.add(piece);
             }
-        }
-    }
-
-    /** The box around some points. */
-    private record Box(double minX, double minY, double maxX, double maxY) {
-
-        static @NonNull Box of(double[] points, int from, int to) {
-            double minX = Double.POSITIVE_INFINITY;
-            double minY = Double.POSITIVE_INFINITY;
-            double maxX = Double.NEGATIVE_INFINITY;
-            double maxY = Double.NEGATIVE_INFINITY;
-            for (int i = from; i + 1 < to; i += 2) {
-                minX = Math.min(minX, points[i]);
-                maxX = Math.max(maxX, points[i]);
-                minY = Math.min(minY, points[i + 1]);
-                maxY = Math.max(maxY, points[i + 1]);
-            }
-            return new Box(minX, minY, maxX, maxY);
-        }
-
-        boolean near(Box other, double reach) {
-            return other.minX <= maxX + reach && other.maxX >= minX - reach
-                    && other.minY <= maxY + reach && other.maxY >= minY - reach;
         }
     }
 }

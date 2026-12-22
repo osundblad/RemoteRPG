@@ -294,7 +294,7 @@ class FogLightTests {
                 for (int i = 0; i < lamps.size(); i++) {
                     Lamp lamp = lamps.get(i);
                     lit |= Math.hypot(x - lamp.x(), y - lamp.y()) <= lamp.radius()
-                            && Visibility.contains(shining.get(i), x, y);
+                            && Polygon.contains(shining.get(i), x, y);
                 }
                 assertThat(visible.get(col, row)).isEqualTo(lit && day.get(col, row));
             }
@@ -311,7 +311,7 @@ class FogLightTests {
                 double distance = Math.hypot(view[i] - eye.x(), view[i + 1] - eye.y());
                 if (distance > 0.1) {
                     // The corners lie on the edge of the daylight view, where rounding takes them to either side of it.
-                    assertThat(Visibility.contains(dayView, view[i], view[i + 1])
+                    assertThat(Polygon.contains(dayView, view[i], view[i + 1])
                             || offEdge(dayView, view[i], view[i + 1]) < 0.1).isTrue();
                     assertThat(seesNear(view[i], view[i + 1])).isTrue();
                 }

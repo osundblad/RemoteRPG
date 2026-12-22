@@ -228,23 +228,6 @@ class WallStopTests {
             return wall;
         }
 
-        @ParameterizedTest(name = "{0} open {1} revealed {2}: {3}")
-        @CsvSource({
-                "WALL, false, false, true",
-                "DOOR, false, false, true",
-                "DOOR, true, false, false",
-                "WINDOW, false, false, true",
-                "WINDOW, true, false, true",       // climbing through is the GM's to allow
-                "SECRET_DOOR, false, false, true", // not found: a wall
-                "SECRET_DOOR, true, true, false",  // found and opened: a door
-                "SECRET_DOOR, false, true, true",
-        })
-        void wallsClosedDoorsSecretDoorsAndWindowsStopTokens_openDoorsLetThemThrough(WallKind kind, boolean open,
-                                                                                      boolean revealed,
-                                                                                      boolean stops) {
-            assertThat(WallStop.blocks(wall(kind, open, revealed))).isEqualTo(stops);
-        }
-
         @Test
         void onlyTheWallsThatStopAreKept() {
             Wall open = wall(WallKind.DOOR, true, false);

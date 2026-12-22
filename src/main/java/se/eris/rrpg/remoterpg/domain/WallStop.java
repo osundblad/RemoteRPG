@@ -53,14 +53,9 @@ public final class WallStop {
     private WallStop() {
     }
 
-    /** Whether the wall stops a token: walls, closed doors, secret doors not found, and windows, open or not. */
-    public static boolean blocks(Wall wall) {
-        return wall.getKind() == WallKind.WINDOW || wall.blocksVision();
-    }
-
     /** The lines of the walls that stop tokens, of those given. */
     public static @NonNull List<Segment> stopping(List<Wall> walls) {
-        return walls.stream().filter(WallStop::blocks).map(Wall::segment).toList();
+        return walls.stream().filter(Wall::blocksTokens).map(Wall::segment).toList();
     }
 
     /**
@@ -87,17 +82,17 @@ public final class WallStop {
         if (hit < 0) {
             return to;
         }
-        double length = Math.hypot(to.x() - from.x(), to.y() - from.y());
+        double length = from.distanceTo(to);
         double atWall = hit * length;
         if (snap == TokenSnap.FREE) {
             double back = Math.max(0, atWall - size * SQUARE / 2);
-            BoardPoint stop = along(from, to, back / length);
+            BoardPoint stop = from.towards(to, back / length);
             // Rounding may put a stop very near the wall on its far side: then it stays where it was.
             return firstHit(from, stop, walls, cameFrom) < 0 ? stop : from;
         }
         double d = atWall;
         for (int tries = 0; tries < MAX_TRIES && d > 0; tries++, d -= STEP_BACK) {
-            BoardPoint near = along(from, to, d / length);
+            BoardPoint near = from.towards(to, d / length);
             BoardPoint spot = keep.apply(snap.snap(shape, near.x(), near.y(), size));
             if (firstHit(from, spot, walls, cameFrom) < 0) {
                 return spot;
@@ -274,9 +269,5 @@ public final class WallStop {
     private static double distance(Segment s, double x, double y) {
         double t = Math.clamp(projection(s, x, y), 0, 1);
         return Math.hypot(s.x1() + (s.x2() - s.x1()) * t - x, s.y1() + (s.y2() - s.y1()) * t - y);
-    }
-
-    private static @NonNull BoardPoint along(BoardPoint from, BoardPoint to, double t) {
-        return new BoardPoint(from.x() + (to.x() - from.x()) * t, from.y() + (to.y() - from.y()) * t);
     }
 }

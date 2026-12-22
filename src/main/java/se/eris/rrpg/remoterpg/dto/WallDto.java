@@ -96,12 +96,12 @@ public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallK
 
     /** Whether this can be opened and closed (a door or window), as opposed to a wall or a still hidden secret door. */
     public boolean isOpenable() {
-        return kind == WallKind.DOOR || kind == WallKind.WINDOW || (kind == WallKind.SECRET_DOOR && revealed);
+        return kind != null && kind.opens(revealed);
     }
 
     /** Whether it stops the PCs' sight: everything but an open door or window. */
     public boolean blocksVision() {
-        return !isOpenable() || !doorOpen;
+        return kind == null || kind.blocksVision(revealed, doorOpen);
     }
 
     /** The wall as a line for the fog's calculation. */

@@ -162,7 +162,7 @@ public final class FogGrid {
 
     /**
      * Sets every cell whose center lies inside both the polygon and the circle around the origin. Inside the polygon
-     * means what {@link Visibility#contains} says, worked out a row at a time: where the row's center line crosses the
+     * means what {@link Polygon#contains} says, worked out a row at a time: where the row's center line crosses the
      * polygon's edges, sorted, and a cell is inside when an odd number of crossings lie beyond its center. That is the
      * same test, but for a whole row at once instead of every edge for every cell.
      * <p>
@@ -206,20 +206,11 @@ public final class FogGrid {
      */
     public boolean touches(double[] polygon) {
         int corners = polygon.length / 2;
-        double minX = Double.POSITIVE_INFINITY;
-        double maxX = Double.NEGATIVE_INFINITY;
-        double minY = Double.POSITIVE_INFINITY;
-        double maxY = Double.NEGATIVE_INFINITY;
-        for (int i = 0; i < corners; i++) {
-            minX = Math.min(minX, polygon[2 * i]);
-            maxX = Math.max(maxX, polygon[2 * i]);
-            minY = Math.min(minY, polygon[2 * i + 1]);
-            maxY = Math.max(maxY, polygon[2 * i + 1]);
-        }
-        int minRow = Math.max(0, (int) Math.floor((minY - originY) / cell));
-        int maxRow = Math.min(rows - 1, (int) Math.floor((maxY - originY) / cell));
-        int minCol = Math.max(0, (int) Math.floor((minX - originX) / cell));
-        int maxCol = Math.min(cols - 1, (int) Math.floor((maxX - originX) / cell));
+        Box box = Box.of(polygon);
+        int minRow = Math.max(0, (int) Math.floor((box.minY() - originY) / cell));
+        int maxRow = Math.min(rows - 1, (int) Math.floor((box.maxY() - originY) / cell));
+        int minCol = Math.max(0, (int) Math.floor((box.minX() - originX) / cell));
+        int maxCol = Math.min(cols - 1, (int) Math.floor((box.maxX() - originX) / cell));
         double[] crossings = new double[corners];
         List<Segment> edges = Polygon.edges(polygon);
         boolean anyInside = false;
@@ -293,12 +284,8 @@ public final class FogGrid {
         int count = 0;
         int corners = polygon.length / 2;
         for (int i = 0, j = corners - 1; i < corners; j = i++) {
-            double xi = polygon[2 * i];
-            double yi = polygon[2 * i + 1];
-            double xj = polygon[2 * j];
-            double yj = polygon[2 * j + 1];
-            if ((yi > y) != (yj > y)) {
-                crossings[count++] = (xj - xi) * (y - yi) / (yj - yi) + xi; // as Visibility.contains has it
+            if (Polygon.crosses(polygon, i, j, y)) {
+                crossings[count++] = Polygon.crossingX(polygon, i, j, y); // as Polygon.contains has it
             }
         }
         Arrays.sort(crossings, 0, count);

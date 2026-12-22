@@ -14,5 +14,23 @@ public enum WallKind {
      * Seen by players once the area is explored, like a DOOR. Open (no shutters or curtains) it lets vision through;
      * closed it blocks vision until the GM opens it.
      */
-    WINDOW
+    WINDOW;
+
+    /** Whether it is a door or a window, which players see once the area is explored. */
+    public boolean isDoorOrWindow() {
+        return this == DOOR || this == WINDOW;
+    }
+
+    /**
+     * Whether a wall of this kind can be opened and closed: a door, a window, or a secret door once it is revealed
+     * ({@code revealed}, which only matters for secret doors).
+     */
+    public boolean opens(boolean revealed) {
+        return isDoorOrWindow() || (this == SECRET_DOOR && revealed);
+    }
+
+    /** Whether a wall of this kind stops the PCs' sight: everything but an open door or window ({@code open}). */
+    public boolean blocksVision(boolean revealed, boolean open) {
+        return !opens(revealed) || !open;
+    }
 }
