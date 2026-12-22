@@ -8,6 +8,7 @@ import org.apache.catalina.connector.ClientAbortException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.server.ResponseStatusException;
@@ -36,7 +37,8 @@ import java.util.stream.Collectors;
  * within a set time ({@link PacedDownloads}), and the files together may hold no more than a set number of bytes on the
  * server's disk: each archive may hold its share of it (the whole divided by how many may go at once), and one larger
  * is refused (507) and its file deleted, so that no one archive keeps the others from theirs. Files left behind by a
- * server stopped while it sent them are deleted at the next start.
+ * server stopped while it sent them, or by one that could not delete them, are deleted at the start and every hour
+ * after; a folder the archives cannot be written in stops the start, rather than every export failing later.
  */
 @Slf4j
 @Component
@@ -49,6 +51,8 @@ public class ExportDownloads extends PacedDownloads {
     private final Set<String> sharedAddresses;
     private final Path folder;
     private final long maxPerArchive;
+    private final Duration maxTime;
+    private final Clock clock;
 
     @Autowired
     public ExportDownloads(@Value("${rrpg.exports.at-once:4}") int atOnce,
@@ -68,7 +72,19 @@ public class ExportDownloads extends PacedDownloads {
                 .collect(Collectors.toUnmodifiableSet());
         this.folder = folder;
         this.maxPerArchive = maxOnDisk.toBytes() / atOnce;
-        deleteLeftBehind(clock.instant().minus(maxTime).minus(Duration.ofHours(1)).toEpochMilli());
+        this.maxTime = maxTime;
+        this.clock = clock;
+        deleteLeftBehind(folder, clock, maxTime);
+        checkWritable(folder);
+    }
+
+    /** Stops the start when no archive can be written in the folder. */
+    private static void checkWritable(Path folder) {
+        try {
+            Files.delete(Files.createTempFile(folder, PREFIX, ".zip"));
+        } catch (IOException e) {
+            throw new IllegalStateException("No archive can be written in " + folder, e);
+        }
     }
 
     /** What writes an archive: a service's export, in a transaction of its own that ends when it returns. */
@@ -120,10 +136,16 @@ public class ExportDownloads extends PacedDownloads {
     }
 
     /**
-     * Deletes the archives last written before {@code before}: no download under way can still be sending them. One
-     * that cannot be deleted (or looked at) is left, and the server starts all the same.
+     * Deletes the archives last written longer ago than the longest download and an hour: no download under way can
+     * still be sending them. One that cannot be deleted (or looked at) is left, and the server goes on all the same.
      */
-    private void deleteLeftBehind(long before) {
+    @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT1H")
+    void deleteLeftBehind() {
+        deleteLeftBehind(folder, clock, maxTime);
+    }
+
+    private static void deleteLeftBehind(Path folder, Clock clock, Duration maxTime) {
+        long before = clock.instant().minus(maxTime).minus(Duration.ofHours(1)).toEpochMilli();
         try (DirectoryStream<Path> files = Files.newDirectoryStream(folder, PREFIX + "*.zip")) {
             for (Path file : files) {
                 try {

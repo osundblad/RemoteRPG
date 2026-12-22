@@ -217,6 +217,28 @@ class ExportDownloadsTests {
         }
 
         @Test
+        void thoseLeftBehindWhileTheServerRuns_areDeletedWithinTheHour() throws IOException {
+            ExportDownloads exports = exports(4, DataSize.ofKilobytes(1));
+            Path old = file(ExportDownloads.PREFIX + "old.zip", NOW.minus(TIME).minus(Duration.ofHours(2)));
+            Path recent = file(ExportDownloads.PREFIX + "recent.zip", NOW.minus(Duration.ofMinutes(5)));
+
+            exports.deleteLeftBehind();
+
+            assertThat(old).doesNotExist();
+            assertThat(recent).exists();
+        }
+
+        @Test
+        void aFolderNoArchiveCanBeWrittenIn_stopsTheStart() {
+            Path missing = folder.resolve("missing");
+
+            assertThatThrownBy(() -> new ExportDownloads(4, TIME, DataSize.ofKilobytes(64), DataSize.ofKilobytes(1),
+                    Set.of(), users, missing, System::nanoTime, Clock.fixed(NOW, ZoneOffset.UTC)))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("No archive can be written in " + missing);
+        }
+
+        @Test
         void oneLeftBehindThatCannotBeDeleted_keepsNoneFromStarting() throws IOException {
             Path stuck = Files.createDirectory(folder.resolve(ExportDownloads.PREFIX + "stuck.zip"));
             Files.write(stuck.resolve("inside"), bytes(3));
