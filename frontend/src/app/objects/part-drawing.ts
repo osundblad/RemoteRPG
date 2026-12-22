@@ -7,7 +7,7 @@ import { drawStuffed, Stuffed } from './pillows';
 import { softInk, withCastShadow } from './realism';
 import { Point } from './shapes';
 import { grimeAt, PATCHED, wornColor } from './worn-wood';
-import { boxOf, middleOf, Ornament, Part, PartLook, Shape, Strand } from './parts';
+import { Box, boxOf, middleOf, Ornament, Part, PartLook, Shape, Strand } from './parts';
 import { woodTexture } from './wood-texture';
 
 /**
@@ -544,7 +544,7 @@ function drawTrim(ctx: CanvasRenderingContext2D, shape: Shape, u: number): void 
 /** A crack across a worn seat: a dark, jagged line from one side towards the other. */
 function drawCrack(
   ctx: CanvasRenderingContext2D,
-  box: { x: number; y: number; w: number; h: number },
+  box: Box,
   c: PartLook,
   u: number,
   ink: number,

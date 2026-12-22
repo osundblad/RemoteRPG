@@ -4,7 +4,7 @@
  * drawn.
  */
 import type { IconName } from '../ui/icons';
-import type { WallCap, WallThickness } from '../core/models';
+import type { WallCap, WallKind, WallThickness } from '../core/models';
 
 /** Pictures are drawn at twice the board's 70 pixels per square, so they stay sharp when zoomed in. */
 export const PX_PER_SQUARE = 140;
@@ -138,7 +138,7 @@ export interface ObjectWall {
   y1: number;
   x2: number;
   y2: number;
-  kind: 'WALL' | 'DOOR' | 'WINDOW' | 'SECRET_DOOR';
+  kind: WallKind;
   open: boolean;
   /** The color it is drawn in on the map (#rrggbb); the default look without it. */
   color?: string;
@@ -238,6 +238,12 @@ export function drawPart(
 export function text(settings: Settings, key: string, otherwise = ''): string {
   const value = settings[key];
   return typeof value === 'string' ? value : otherwise;
+}
+
+/** The setting as a {@code #rrggbb} color, or {@code otherwise}. */
+export function color(settings: Settings, key: string, otherwise: string): string {
+  const value = text(settings, key);
+  return /^#[0-9a-f]{6}$/i.test(value) ? value : otherwise;
 }
 
 /** The setting as a number within [min, max], or its default when missing (see {@link numberSetting}). */

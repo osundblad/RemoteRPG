@@ -1,5 +1,7 @@
 import type { Graphics } from 'pixi.js';
 import type { Wall, WallCap, WallThickness } from '../../core/models';
+import { isOpening } from '../../core/walls';
+import { colorAlpha, colorNumber } from '../color';
 import { Segment, wallAroundOpenings } from '../geometry';
 
 /** How wide a thin wall is drawn, in map pixels: as every wall was before walls had a thickness. */
@@ -145,6 +147,17 @@ export function windowThickness(doorThickness: number): number {
   return Math.max(4, doorThickness / 2);
 }
 
+/**
+ * How wide a wall, door or window is drawn across its line, in board pixels: one drawn as a plain wall as thick as it
+ * is (see {@link wallWidth}), a window as {@link windowThickness} has it, and a door as thick as the map's doors.
+ */
+export function wallDrawnWidth(wall: Wall, widths: WallWidths, doorThickness: number): number {
+  if (!isOpening(wall)) {
+    return wallWidth(wall.thickness, widths);
+  }
+  return wall.kind === 'WINDOW' ? windowThickness(doorThickness) : doorThickness;
+}
+
 /** A darker shade of a light color or a lighter shade of a dark one, so lines on top of it always show. */
 export function contrastTone(color: number): number {
   const r = (color >> 16) & 0xff;
@@ -205,15 +218,6 @@ const MEETS = 2;
 export function newWallPieces(segments: readonly Segment[], walls: readonly Wall[]): Segment[] {
   const openings = walls.filter((w) => w.kind !== 'WALL');
   return segments.flatMap((s) => wallAroundOpenings(s, openings));
-}
-
-/** Whether a wall is drawn as an opening in the walls: a door, a window or a revealed secret door. */
-export function isOpening(wall: Wall): boolean {
-  return (
-    wall.kind === 'DOOR' ||
-    wall.kind === 'WINDOW' ||
-    (wall.kind === 'SECRET_DOOR' && !!wall.revealed)
-  );
 }
 
 /** How far from the line of a door or window a wall may turn and still run on into it: about 10 degrees. */
@@ -402,14 +406,4 @@ export function wallPath(g: Graphics, points: readonly number[]): void {
   if (closed) {
     g.closePath();
   }
-}
-
-/** A {@code #rrggbb} color as a number; of a see-through {@code #rrggbbaa} one, its color without the alpha. */
-export function colorNumber(color: string): number {
-  return parseInt(color.slice(1, 7), 16);
-}
-
-/** How opaque a {@code #rrggbb} or {@code #rrggbbaa} color is, 0 (wholly see-through) to 1. */
-export function colorAlpha(color: string): number {
-  return color.length === 9 ? parseInt(color.slice(7, 9), 16) / 255 : 1;
 }

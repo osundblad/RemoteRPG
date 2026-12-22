@@ -48,6 +48,47 @@ class SegmentTests {
     }
 
     @ParameterizedTest
+    @CsvSource({"50,30,0.5", "0,-7,0", "-30,40,-0.3", "130,-40,1.3", "100,0,1"})
+    void theProjectionGoesOnPastTheEnds_alongItsLine(double x, double y, double projection) {
+        assertThat(new Segment(0, 0, 100, 0).projection(x, y)).isCloseTo(projection, within(1e-12));
+        assertThat(new Segment(100, 0, 0, 0).projection(x, y)).isCloseTo(1 - projection, within(1e-12));
+    }
+
+    @Test
+    void theProjectionOnASegmentOfNoLengthIsItsStart() {
+        assertThat(new Segment(10, 10, 10, 10).projection(40, 50)).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,0,30,40,50", "30,40,0,0,50", "10,10,10,10,0", "-5,0,5,0,10"})
+    void theLengthRunsFromEndToEnd(double x1, double y1, double x2, double y2, double length) {
+        assertThat(new Segment(x1, y1, x2, y2).length()).isEqualTo(length);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"50,10,1000", "50,-10,-1000", "150,0,0", "-20,0,0", "0,5,500"})
+    void theSideIsPositiveToTheRightOfTheWayItRuns_onABoardWhoseYRunsDown(double x, double y, double side) {
+        assertThat(new Segment(0, 0, 100, 0).side(x, y)).isCloseTo(side, within(1e-9));
+        assertThat(new Segment(100, 0, 0, 0).side(x, y)).isCloseTo(-side, within(1e-9));
+    }
+
+    @Test
+    void theSideIsOnTheSameSideAsTheNormal() {
+        Segment segment = new Segment(10, 20, 40, 60);
+        double[] normal = segment.normal(5);
+
+        assertThat(segment.side(25 + normal[0], 40 + normal[1])).isPositive();
+        assertThat(segment.side(25 - normal[0], 40 - normal[1])).isNegative();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,1,10,20,40,60", "0.25,0.75,17.5,30,32.5,50", "0.5,0.5,25,40,25,40", "1,0,40,60,10,20"})
+    void thePieceBetweenTwoFractionsRunsBetweenThePointsSoFarAlong(double from, double to, double x1, double y1,
+                                                                   double x2, double y2) {
+        assertThat(new Segment(10, 20, 40, 60).between(from, to)).isEqualTo(new Segment(x1, y1, x2, y2));
+    }
+
+    @ParameterizedTest
     @CsvSource({
             "-50,50,150,50,0.25,0.75",   // across the box, both ends outside
             "20,20,80,80,0,1",           // wholly inside

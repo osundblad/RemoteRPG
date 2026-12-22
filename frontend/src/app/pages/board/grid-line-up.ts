@@ -2,7 +2,6 @@ import { computed, effect, inject, Injectable, signal, untracked } from '@angula
 import { SQUARE_PX } from '../../board/board-growth';
 import {
   alongTheGrid,
-  BoardPoint,
   linedUp,
   MAX_IMAGE_OFFSET,
   MAX_SCALE_PERCENT,
@@ -10,6 +9,7 @@ import {
   PicturePlacement,
   stepsGuess,
 } from '../../board/line-up';
+import type { BoardPoint } from '../../board/distances';
 import { BoardStore } from '../../core/board.store';
 import { MapCommands } from '../../core/commands/map-commands';
 import { isHexes } from '../../core/hexes';

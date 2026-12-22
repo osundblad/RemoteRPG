@@ -9,7 +9,7 @@ import {
   squaresText,
 } from '../distances';
 import { riseText } from '../elevation';
-import { parseColor } from '../geometry';
+import { parseColor } from '../color';
 import { RenderScheduler } from '../render-scheduler';
 import type { MeasureLine } from './board-api';
 import { GRID_SIZE, tokenRadius } from './board-context';

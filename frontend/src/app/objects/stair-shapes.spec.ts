@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { inPolygon } from '../board/floor-geometry';
+import type { Point } from './shapes';
 import {
   along,
   Hand,
-  inside,
   isSpiral,
   pathLength,
   PILLAR_PIECES,
   planWalls,
   spiralTurn,
   WIDEST_PILLAR,
-  Pt,
   spiralSteps,
   StairPlan,
   stairPlan,
@@ -32,10 +32,10 @@ const SIZES = {
 /** A spiral open from the right round to the bottom: three quarters of a turn of steps. */
 const THREE_QUARTERS = { ...SIZES, openFrom: 90, openTo: 180 };
 const SHAPES: StairShape[] = ['straight', 'quarter', 'lTurn', 'spiral'];
-const near = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-6;
+const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-6;
 
 /** Whether the point lies on the outline's edge. */
-function onOutline(outline: Pt[], p: Pt): boolean {
+function onOutline(outline: Point[], p: Point): boolean {
   return outline.some((a, i) => {
     const b = outline[(i + 1) % outline.length];
     const cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
@@ -46,7 +46,7 @@ function onOutline(outline: Pt[], p: Pt): boolean {
 }
 
 /** The middle of the outline's corners. */
-const middleOf = (outline: Pt[]): Pt => ({
+const middleOf = (outline: Point[]): Point => ({
   x: outline.reduce((s, p) => s + p.x, 0) / outline.length,
   y: outline.reduce((s, p) => s + p.y, 0) / outline.length,
 });
@@ -82,8 +82,8 @@ describe('the shapes of stairs', () => {
     const last = plan.treads[plan.treads.length - 1].outline;
     const start = along(plan.path, 0.01).at;
     const end = along(plan.path, pathLength(plan.path) - 0.01).at;
-    expect(inside(first, start.x, start.y)).toBe(true);
-    expect(inside(last, end.x, end.y)).toBe(true);
+    expect(inPolygon(first, start)).toBe(true);
+    expect(inPolygon(last, end)).toBe(true);
   });
 
   it('runs a straight flight up the picture, three steps a square', () => {
@@ -147,7 +147,7 @@ describe('the shapes of stairs', () => {
     expect(spiralSteps(2)).toBe(16);
     // Open from 165 to 195 degrees: a step's room at the bottom, the way in.
     expect(plan.treads).toHaveLength(15);
-    expect(plan.treads.some((t) => inside(t.outline, 1, 1.8))).toBe(false);
+    expect(plan.treads.some((t) => inPolygon(t.outline, { x: 1, y: 1.8 }))).toBe(false);
     // Turning right it is walked clockwise, from the opening's end: the first step just left of it, the last just
     // right.
     expect(middleOf(plan.treads[0].outline).x).toBeLessThan(1);
@@ -158,13 +158,13 @@ describe('the shapes of stairs', () => {
     const plan = stairPlan('spiral', 'right', THREE_QUARTERS);
     expect(plan.treads).toHaveLength(12);
     // From the right round to the bottom: the bottom right is open, the rest is steps.
-    expect(plan.treads.some((t) => inside(t.outline, 1.5, 1.5))).toBe(false);
+    expect(plan.treads.some((t) => inPolygon(t.outline, { x: 1.5, y: 1.5 }))).toBe(false);
     for (const [x, y] of [
       [0.5, 1.5],
       [0.5, 0.5],
       [1.5, 0.5],
     ]) {
-      expect(plan.treads.some((t) => inside(t.outline, x, y))).toBe(true);
+      expect(plan.treads.some((t) => inPolygon(t.outline, { x, y }))).toBe(true);
     }
     // Walked from the bottom, clockwise round the left and the top, to the right.
     expect(plan.path[0].x).toBeCloseTo(1);
@@ -174,8 +174,8 @@ describe('the shapes of stairs', () => {
     expect(end.y).toBeCloseTo(1);
     // The opening may run past straight up.
     const top = stairPlan('spiral', 'right', { ...SIZES, openFrom: 315, openTo: 45 });
-    expect(top.treads.some((t) => inside(t.outline, 1, 0.2))).toBe(false);
-    expect(top.treads.some((t) => inside(t.outline, 1, 1.8))).toBe(true);
+    expect(top.treads.some((t) => inPolygon(t.outline, { x: 1, y: 0.2 }))).toBe(false);
+    expect(top.treads.some((t) => inPolygon(t.outline, { x: 1, y: 1.8 }))).toBe(true);
   });
 
   it('walks a spiral turning left the other way round, over the same steps', () => {
@@ -237,9 +237,9 @@ describe('the shapes of stairs', () => {
   });
 
   describe('walls', () => {
-    const length = (walls: [Pt, Pt][]) =>
+    const length = (walls: [Point, Point][]) =>
       walls.reduce((sum, [a, b]) => sum + Math.hypot(b.x - a.x, b.y - a.y), 0);
-    const has = (walls: [Pt, Pt][], a: Pt, b: Pt) =>
+    const has = (walls: [Point, Point][], a: Point, b: Point) =>
       walls.some(([p, q]) => (near(p, a) && near(q, b)) || (near(p, b) && near(q, a)));
 
     it('runs along both sides of a straight flight, its ends open', () => {
@@ -296,7 +296,7 @@ describe('the shapes of stairs', () => {
   });
 
   describe('lines', () => {
-    const line: Pt[] = [
+    const line: Point[] = [
       { x: 0, y: 0 },
       { x: 3, y: 0 },
       { x: 3, y: 4 },
@@ -323,17 +323,6 @@ describe('the shapes of stairs', () => {
         { x: 3, y: 0 },
         { x: 2, y: 0 },
       ]);
-    });
-
-    it('tells inside from outside', () => {
-      const square: Pt[] = [
-        { x: 0, y: 0 },
-        { x: 1, y: 0 },
-        { x: 1, y: 1 },
-        { x: 0, y: 1 },
-      ];
-      expect(inside(square, 0.5, 0.5)).toBe(true);
-      expect(inside(square, 1.5, 0.5)).toBe(false);
     });
   });
 

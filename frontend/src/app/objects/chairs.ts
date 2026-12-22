@@ -11,6 +11,7 @@ import { Point } from './shapes';
 import {
   band,
   bar,
+  Box,
   BROKEN,
   circle,
   middleOf,
@@ -172,14 +173,6 @@ export function chairParts(c: Chair): Part[] {
       break;
   }
   return broken(c, parts, rand, Math.min(W, H));
-}
-
-/** The box a chair is laid out in. */
-interface Box {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
 }
 
 const wood = (

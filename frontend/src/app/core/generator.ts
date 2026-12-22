@@ -1,4 +1,5 @@
 import { RandomTable, TableEntry, TableType, TableVariable } from './generator-models';
+import { isYamlName } from './file-names';
 import { HIT_LOCATIONS_TYPE } from './hit-tables';
 
 /**
@@ -84,7 +85,7 @@ export function isHitLocationsForm(name: string, text: string): boolean {
  * aside); null for a form that is not YAML or starts otherwise.
  */
 function formType(name: string, text: string): string | null {
-  if (!/\.ya?ml$/i.test(name)) {
+  if (!isYamlName(name)) {
     return null;
   }
   const first = text

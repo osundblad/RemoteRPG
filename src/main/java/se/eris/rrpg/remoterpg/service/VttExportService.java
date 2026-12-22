@@ -61,8 +61,8 @@ public class VttExportService {
             if (wall.getObjectId() != null && !shownIds.contains(wall.getObjectId())) {
                 continue;
             }
-            if (wall.getKind() == WallKind.WALL || wall.getKind() == WallKind.SECRET_DOOR && !wall.isRevealed()) {
-                plain.add(new Segment(wall.getX1(), wall.getY1(), wall.getX2(), wall.getY2()));
+            if (!wall.isOpenable()) {
+                plain.add(wall.segment());
             } else {
                 portals.add(portal(map, wall));
             }

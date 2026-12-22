@@ -1,7 +1,8 @@
 import { Container, Graphics } from 'pixi.js';
 import { Stroke } from '../../core/models';
-import { cutPolyline, parseColor } from '../geometry';
-import { Point2 } from '../pinch';
+import { parseColor } from '../color';
+import { cutPolyline } from '../geometry';
+import type { Point } from '../../core/point';
 import type { RenderState } from './board-api';
 import { BoardContext, SELECTION_COLOR } from './board-context';
 
@@ -190,7 +191,7 @@ export class StrokeLayer {
   }
 
   /** The pen pressed at {@code p}: a line starts there. */
-  start(p: Point2): void {
+  start(p: Point): void {
     this.drawing = [p.x, p.y];
     this.drawPreview();
   }
@@ -199,7 +200,7 @@ export class StrokeLayer {
    * The pen moved to {@code p}: the line goes on there once it is a little away from the last point. A very long
    * line is sent in pieces, the next one going on from where the last one ended.
    */
-  extend(p: Point2): void {
+  extend(p: Point): void {
     const n = this.drawing.length;
     const minDistance = 2 / this.board.view.scale;
     if (Math.hypot(p.x - this.drawing[n - 2], p.y - this.drawing[n - 1]) >= minDistance) {
@@ -213,7 +214,7 @@ export class StrokeLayer {
   }
 
   /** A straight line, drawn at once. */
-  line(from: Point2, to: Point2): void {
+  line(from: Point, to: Point): void {
     this.drawing = [from.x, from.y, to.x, to.y];
     this.drawPreview();
     this.finish();

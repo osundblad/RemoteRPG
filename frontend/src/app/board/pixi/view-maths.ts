@@ -1,9 +1,13 @@
-import { Point2 } from '../pinch';
+import type { Point } from '../../core/point';
+import type { Rect } from '../rect';
 
 export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 5;
 
-/** A view of the board: the zoom, and where the board's origin is on the screen (canvas pixels). */
+/**
+ * A view of the board, or of what another canvas that zooms and pans shows: the zoom, and where the board's origin (the
+ * content's top left corner) is on the screen, in canvas pixels.
+ */
 export interface View {
   scale: number;
   x: number;
@@ -11,20 +15,10 @@ export interface View {
 }
 
 /** A rectangle of the board: its top left corner and its size, in board pixels. */
-export interface WorldRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+export type WorldRect = Rect;
 
 /** A rectangle of the canvas, in its pixels. */
-export interface ScreenRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+export type ScreenRect = Rect;
 
 /** How far the panels lying over the board reach in from the canvas's left and right edges, in canvas pixels. */
 export interface Covered {
@@ -124,7 +118,7 @@ export function resizeShift(previous: Placement, now: Placement): { dx: number; 
  * (radians, clockwise from the right).
  */
 export function edgeArrow(
-  s: Point2,
+  s: Point,
   area: ScreenRect,
   margin: number,
 ): { x: number; y: number; angle: number } {

@@ -32,9 +32,7 @@ final class WallPieces {
      * side, as fractions along the wall: {@code [from, to]} with 0 at its start and 1 at its end.
      */
     static double @NonNull [] pieceAt(Segment wall, List<Segment> others, double px, double py) {
-        double dx = wall.x2() - wall.x1();
-        double dy = wall.y2() - wall.y1();
-        double length = Math.hypot(dx, dy);
+        double length = wall.length();
         if (length == 0) {
             return new double[]{0, 1};
         }
@@ -48,7 +46,7 @@ final class WallPieces {
             }
         }
         cuts.sort(Double::compare);
-        double at = Math.clamp(((px - wall.x1()) * dx + (py - wall.y1()) * dy) / (length * length), 0.0, 1.0);
+        double at = Math.clamp(along(wall, px, py, length), 0.0, 1.0);
         double from = 0;
         for (double t : cuts) {
             if (t < 1 && t <= at) {
@@ -79,10 +77,9 @@ final class WallPieces {
         if (from >= to) {
             return;
         }
-        double[] start = wall.pointAt(from);
-        double[] end = wall.pointAt(to);
-        if (Math.hypot(end[0] - start[0], end[1] - start[1]) >= MIN_LENGTH) {
-            pieces.add(new Segment(start[0], start[1], end[0], end[1]));
+        Segment piece = wall.between(from, to);
+        if (piece.length() >= MIN_LENGTH) {
+            pieces.add(piece);
         }
     }
 
@@ -92,14 +89,12 @@ final class WallPieces {
      * length; null when it does not (a door that only crosses the wall, or lies beyond its ends).
      */
     static double @Nullable [] stretchUnder(Segment wall, Segment door) {
-        double rx = wall.x2() - wall.x1();
-        double ry = wall.y2() - wall.y1();
-        double length = Math.hypot(rx, ry);
+        double length = wall.length();
         if (length == 0) {
             return null;
         }
         for (double[] end : new double[][]{{door.x1(), door.y1()}, {door.x2(), door.y2()}}) {
-            if (Math.abs((end[0] - wall.x1()) * ry - (end[1] - wall.y1()) * rx) / length > ALONG_TOLERANCE) {
+            if (Math.abs(wall.side(end[0], end[1])) / length > ALONG_TOLERANCE) {
                 return null;
             }
         }
@@ -118,7 +113,7 @@ final class WallPieces {
         double sy = other.y2() - other.y1();
         double qx = other.x1() - wall.x1();
         double qy = other.y1() - wall.y1();
-        double otherLength = Math.hypot(sx, sy);
+        double otherLength = other.length();
         if (otherLength == 0) {
             return List.of();
         }
@@ -131,12 +126,18 @@ final class WallPieces {
             return t >= -slackT && t <= 1 + slackT && u >= -slackU && u <= 1 + slackU ? List.of(t) : List.of();
         }
         // Parallel: only a segment on the same line can touch, and then its ends cut the wall.
-        if (Math.abs(qx * ry - qy * rx) / length > TOLERANCE) {
+        if (Math.abs(wall.side(other.x1(), other.y1())) / length > TOLERANCE) {
             return List.of();
         }
         return List.of(along(wall, other.x1(), other.y1(), length), along(wall, other.x2(), other.y2(), length));
     }
 
+    /**
+     * Where along {@code wall} (0 at its start, 1 at its end, beyond them past its ends) the point nearest
+     * ({@code x}, {@code y}) on its line is, for a wall {@code length} long. It divides by {@code length * length}
+     * rather than by the sum of squares {@link Segment#projection} divides by, which may differ in the last bit: the
+     * cuts and the spot asked about are all found this way, so a spot on a cut compares equal to it.
+     */
     private static double along(Segment wall, double x, double y, double length) {
         return ((x - wall.x1()) * (wall.x2() - wall.x1()) + (y - wall.y1()) * (wall.y2() - wall.y1()))
                 / (length * length);

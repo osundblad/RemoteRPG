@@ -1,6 +1,7 @@
 import { hexSpot, isHexes } from '../core/hexes';
 import type { GridShape, TokenSnap } from '../core/models';
 import { footprintSquares } from '../core/token-size';
+import type { BoardBox } from './rect';
 
 /** Distance from point (px, py) to the segment (ax, ay)-(bx, by). */
 export function distanceToSegment(
@@ -21,6 +22,7 @@ export function distanceToSegment(
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
+/** A straight line from (x1, y1) to (x2, y2), in board pixels. */
 export interface Segment {
   x1: number;
   y1: number;
@@ -412,7 +414,7 @@ export function cutPolyline(
   if (!bands.length) {
     return null;
   }
-  if (line.minX === line.maxX && line.minY === line.maxY) {
+  if (line.left === line.right && line.top === line.bottom) {
     const dot = { x1: points[0], y1: points[1], x2: points[0], y2: points[1] };
     return bands.some((band) => insideBand(dot, band, reach))
       ? { kept: [], removed: [[points[0], points[1]]] }
@@ -639,50 +641,25 @@ function lengthOf(points: readonly number[]): number {
   return length;
 }
 
-interface Box {
-  minX: number;
-  minY: number;
-  maxX: number;
-  maxY: number;
-}
-
 /** The box around the points of a flat list from index {@code from} up to {@code to}. */
-function boxOf(points: readonly number[], from: number, to: number): Box {
-  const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+function boxOf(points: readonly number[], from: number, to: number): BoardBox {
+  const box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
   for (let i = from; i + 1 < to; i += 2) {
-    box.minX = Math.min(box.minX, points[i]);
-    box.maxX = Math.max(box.maxX, points[i]);
-    box.minY = Math.min(box.minY, points[i + 1]);
-    box.maxY = Math.max(box.maxY, points[i + 1]);
+    box.left = Math.min(box.left, points[i]);
+    box.right = Math.max(box.right, points[i]);
+    box.top = Math.min(box.top, points[i + 1]);
+    box.bottom = Math.max(box.bottom, points[i + 1]);
   }
   return box;
 }
 
-function boxesNear(a: Box, b: Box, reach: number): boolean {
+function boxesNear(a: BoardBox, b: BoardBox, reach: number): boolean {
   return (
-    b.minX <= a.maxX + reach &&
-    b.maxX >= a.minX - reach &&
-    b.minY <= a.maxY + reach &&
-    b.maxY >= a.minY - reach
+    b.left <= a.right + reach &&
+    b.right >= a.left - reach &&
+    b.top <= a.bottom + reach &&
+    b.bottom >= a.top - reach
   );
-}
-
-/** Parses "#rrggbb" or "#rrggbbaa" into a numeric color and an alpha in 0..1. */
-export function parseColor(hex: string): { color: number; alpha: number } {
-  const match = /^#([0-9a-fA-F]{6})([0-9a-fA-F]{2})?$/.exec(hex);
-  if (!match) {
-    return { color: 0xffffff, alpha: 1 };
-  }
-  return {
-    color: parseInt(match[1], 16),
-    alpha: match[2] ? parseInt(match[2], 16) / 255 : 1,
-  };
-}
-
-/** How bright a #rrggbb color looks, from 0 (black) to 1 (white), as the server works it out. */
-export function brightness(hex: string): number {
-  const { color } = parseColor(hex);
-  return (0.299 * (color >> 16) + 0.587 * ((color >> 8) & 0xff) + 0.114 * (color & 0xff)) / 255;
 }
 
 /** Two letters to show inside a token. */
@@ -794,7 +771,7 @@ export function snapObjectCenter(
   };
 }
 
-/** An object's place, size and form, as {@link insideObject} needs them. */
+/** An object's place, size and form, as {@link insideObject} and the footprints (object-footprint.ts) need them. */
 export interface ObjectFootprint {
   /** The center, in board pixels. */
   x: number;
@@ -833,31 +810,4 @@ export function insideObject(
     Math.abs(along) <= (object.width * square) / 2 + edge &&
     Math.abs(across) <= (object.height * square) / 2 + edge
   );
-}
-
-/**
- * The smallest rectangle along the axes that holds the object, turned as it is, in board pixels. {@code square} is
- * the size of a square in board pixels.
- */
-export function objectBounds(
-  object: ObjectFootprint,
-  square: number,
-): { left: number; top: number; right: number; bottom: number } {
-  let halfWidth = (object.width * square) / 2;
-  let halfHeight = object.round ? halfWidth : (object.height * square) / 2;
-  if (!object.round) {
-    const radians = (object.rotation * Math.PI) / 180;
-    const cos = Math.abs(Math.cos(radians));
-    const sin = Math.abs(Math.sin(radians));
-    [halfWidth, halfHeight] = [
-      halfWidth * cos + halfHeight * sin,
-      halfWidth * sin + halfHeight * cos,
-    ];
-  }
-  return {
-    left: object.x - halfWidth,
-    top: object.y - halfHeight,
-    right: object.x + halfWidth,
-    bottom: object.y + halfHeight,
-  };
 }

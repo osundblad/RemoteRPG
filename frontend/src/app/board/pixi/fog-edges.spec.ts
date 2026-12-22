@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { wall } from '../../../testing/pixi-board';
 import { Fog, Wall } from '../../core/models';
-import { blocksView, fogPicture } from './fog-edges';
+import { fogPicture } from './fog-edges';
 
 /** Fog of 10 by 4 cells of 14 pixels; the cells left of column {@code edge} explored (60), the rest not (255). */
 function fogOf(edge: number): { fog: Fog; alphas: Uint8ClampedArray } {
@@ -74,11 +74,7 @@ describe('fogPicture', () => {
       x2: 70,
       y2: 70,
     });
-    expect(blocksView(open)).toBe(false);
     expect(at(fogPicture(fog, alphas, 0, [open]), fog, 72, 20)).toBeLessThan(255);
-    for (const kind of ['WALL', 'SECRET_DOOR', 'DOOR', 'WINDOW'] as const) {
-      expect(blocksView(wall({ id: kind, kind }))).toBe(true);
-    }
   });
 
   it('keeps its size, and its pixels, within 2048 on a large board', () => {

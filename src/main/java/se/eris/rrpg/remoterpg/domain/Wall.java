@@ -69,14 +69,23 @@ public class Wall {
         this.createdAt = Instant.now();
     }
 
+    /** Whether it stops the PCs' sight: everything but an open door or window (see {@link WallKind#blocksVision}). */
     public boolean blocksVision() {
-        return !isOpenable() || !doorOpen;
+        return kind == null || kind.blocksVision(revealed, doorOpen);
+    }
+
+    /**
+     * Whether it stops a token, on a map whose walls stop the players' tokens: walls, closed doors, secret doors not
+     * found, and windows, open or not.
+     */
+    public boolean blocksTokens() {
+        return kind == WallKind.WINDOW || blocksVision();
     }
 
     /** Something that can be opened and closed: a door, a window, or a secret door that has been revealed. */
     @SuppressWarnings("BooleanMethodIsAlwaysInverted")
     public boolean isOpenable() {
-        return kind == WallKind.DOOR || kind == WallKind.WINDOW || (kind == WallKind.SECRET_DOOR && revealed);
+        return kind != null && kind.opens(revealed);
     }
 
     /** Reveals a secret door; it is closed afterwards and works as an ordinary door but stays dashed. */

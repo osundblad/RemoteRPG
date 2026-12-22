@@ -14,7 +14,8 @@ import { Clock, ClockKind } from '../core/models';
 import { readString, write } from '../core/storage';
 import { BoardUndo } from '../pages/board/board-undo';
 import { Icon } from '../ui/icon';
-import { ClockChanges, clockText } from './clock-changes';
+import { ClockChanges } from './clock-changes';
+import { clockTitle, mayFillClock } from '../core/clocks';
 import { ClockPie } from './clock-pie';
 
 /** Where this browser keeps whether the GM's last new clock was shown to the players. */
@@ -469,13 +470,10 @@ export class ClockList {
 
   /** Whether the viewer may fill the clock: the GM any, a player a shown one the GM lets the players fill. */
   protected mayFill(clock: Clock): boolean {
-    return this.isGm() || (clock.shown && clock.playersFill);
+    return mayFillClock(clock, this.isGm());
   }
 
-  /** What a clock's pie and name say when pointed at: its kind and how much is filled. */
-  protected title(clock: Clock): string {
-    return `${clock.kind === 'DANGER' ? 'Danger' : 'Progress'} · ${clockText(clock, clock.filled)}`;
-  }
+  protected readonly title = clockTitle;
 
   protected patch(change: Partial<ClockForm>): void {
     this.form.update((f) => ({ ...f, ...change }));

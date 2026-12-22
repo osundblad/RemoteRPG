@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.ws;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import se.eris.rrpg.remoterpg.service.DragKey;
 
 import java.util.UUID;
 import java.util.function.LongSupplier;
@@ -19,10 +20,7 @@ public class DragRelays {
     /** How long an idle entry is kept before the sweep forgets it. */
     static final long FORGET_AFTER_MS = 60_000;
 
-    private record Key(UUID participantId, UUID itemId) {
-    }
-
-    private final MinInterval<Key> relayed;
+    private final MinInterval<DragKey> relayed;
 
     public DragRelays() {
         this(System::currentTimeMillis);
@@ -34,7 +32,7 @@ public class DragRelays {
 
     /** Whether to pass on this position of the participant's drag of the item. */
     public boolean allow(UUID participantId, UUID itemId, boolean done) {
-        Key key = new Key(participantId, itemId);
+        DragKey key = new DragKey(participantId, itemId);
         if (done) {
             relayed.forget(key);
             return true;
@@ -47,7 +45,7 @@ public class DragRelays {
      * there, say), so nothing of it went out to pace.
      */
     public void forget(UUID participantId, UUID itemId) {
-        relayed.forget(new Key(participantId, itemId));
+        relayed.forget(new DragKey(participantId, itemId));
     }
 
     /** Forgets drags that stopped without a final position (e.g. a closed tab). */

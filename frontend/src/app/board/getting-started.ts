@@ -15,7 +15,6 @@ import {
 } from '@angular/core';
 import { BoardTool } from '../core/board-tools';
 import { HelpTabLink } from '../core/help-tab';
-import { MapState } from '../core/models';
 import { keyLabel, SettingsService } from '../core/settings.service';
 import { readString, write } from '../core/storage';
 import { Icon } from '../ui/icon';
@@ -32,29 +31,6 @@ export function gettingStartedDismissed(): boolean {
 /** Without storage the card just comes back the next time the board is opened. */
 export function dismissGettingStarted(): void {
   write(DISMISSED_KEY, 'true');
-}
-
-/**
- * Whether a map has nothing drawn on it yet: no picture, walls, drawings, objects or notes, so the getting-started
- * card's first step is still to do. PCs and NPCs do not count: placing the party first does not make the map.
- */
-export function mapIsEmpty(map: MapState): boolean {
-  return (
-    !map.mapImageId &&
-    map.walls.length === 0 &&
-    map.strokes.length === 0 &&
-    map.objects.length === 0 &&
-    !map.floors?.length &&
-    map.notes.length === 0
-  );
-}
-
-/**
- * Whether a map holds nothing at all: empty as {@link mapIsEmpty} says, and no PCs or NPCs either. A map file chosen
- * for such a map takes its place (the map is removed once the import has worked), as nothing on it is lost.
- */
-export function mapIsBlank(map: MapState): boolean {
-  return mapIsEmpty(map) && map.tokens.length === 0;
 }
 
 /** A player who has joined and controls no PC yet, as the Controlled by list names them. */

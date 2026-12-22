@@ -6,6 +6,7 @@ import {
   hexCenter,
   hexesWithin,
   hexFootprint,
+  HexShape,
   hexSteps,
   isHexes,
   nearestHexCorner,
@@ -31,6 +32,7 @@ import {
   levelsOf,
   nearestLevels,
 } from './elevation';
+import { inPolygon } from './floor-geometry';
 import { distanceToSegment, Segment } from './geometry';
 
 /** The shapes in the order the Play section offers them: the line of fire first, used every round. */
@@ -474,7 +476,7 @@ export function tokensTouched<T extends Pick<Token, 'id' | 'x' | 'y' | 'size'>>(
   return tokens.filter(
     (token) =>
       token.id !== originTokenId &&
-      (contains(shape, token) || distanceToEdge(shape, token) < radius * sizeOf(token)),
+      (inPolygon(shape, token) || distanceToEdge(shape, token) < radius * sizeOf(token)),
   );
 }
 
@@ -535,19 +537,6 @@ function arc(
     const angle = from + ((to - from) * i) / steps;
     return { x: center.x + radius * Math.cos(angle), y: center.y + radius * Math.sin(angle) };
   });
-}
-
-/** Whether a point is inside a shape given by the points round its edge. */
-function contains(shape: readonly BoardPoint[], p: BoardPoint): boolean {
-  let inside = false;
-  for (let i = 0, j = shape.length - 1; i < shape.length; j = i++) {
-    const a = shape[i];
-    const b = shape[j];
-    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) {
-      inside = !inside;
-    }
-  }
-  return inside;
 }
 
 /** How far a point is from the nearest edge of a shape given by the points round it. */
@@ -893,11 +882,7 @@ export function wallCrossings(
  * A cone or line from a hex's middle is from that hex, as from a PC or NPC of one hex: it starts on the hex's edge,
  * the way it points, and leaves the hex out, so it takes whole hexes along a row.
  */
-function hexOrigin(
-  shape: TemplateShape,
-  point: BoardPoint,
-  grid: 'HEX_FLAT' | 'HEX_POINTY',
-): TemplateOrigin {
+function hexOrigin(shape: TemplateShape, point: BoardPoint, grid: HexShape): TemplateOrigin {
   const middle = hexCenter(grid, hexAt(grid, point.x, point.y));
   if (shape === 'LINE_OF_FIRE') {
     return middle;
@@ -919,7 +904,7 @@ function hexSize(
   shape: TemplateShape,
   origin: TemplateOrigin,
   pointer: BoardPoint,
-  grid: 'HEX_FLAT' | 'HEX_POINTY',
+  grid: HexShape,
   free: boolean,
 ): number {
   if (shape === 'CIRCLE') {
@@ -945,11 +930,7 @@ function hexSize(
  * inside its real shape, a cone also those its middle line runs through. An area from a PC or NPC never takes the
  * hexes the token stands on.
  */
-function hexArea(
-  template: Template,
-  rules: TemplateRules,
-  grid: 'HEX_FLAT' | 'HEX_POINTY',
-): TemplateArea {
+function hexArea(template: Template, rules: TemplateRules, grid: HexShape): TemplateArea {
   const { shape, origin, size } = template;
   const own = origin.size ? hexFootprint(grid, origin.x, origin.y, origin.size) : [];
   const ownKeys = new Set(own.map((hex) => squareKey(hex.q, hex.r)));
@@ -989,7 +970,7 @@ function hexArea(
       center.x <= right &&
       center.y >= top &&
       center.y <= bottom &&
-      hexCovered(grid, center, (x, y) => contains(outline, { x, y }))
+      hexCovered(grid, center, (x, y) => inPolygon(outline, { x, y }))
     ) {
       take(hex);
     }
@@ -1017,7 +998,7 @@ function asSquares(hexes: readonly Hex[]): GridSquare[] {
  * A circle's real shape on hexes: the hexagon the ruler counts within {@code reach} pixels of its center, its corners
  * the way the hexes' neighbors lie.
  */
-function hexRing(center: BoardPoint, reach: number, grid: 'HEX_FLAT' | 'HEX_POINTY'): BoardPoint[] {
+function hexRing(center: BoardPoint, reach: number, grid: HexShape): BoardPoint[] {
   const first = grid === 'HEX_FLAT' ? Math.PI / 6 : 0;
   return Array.from({ length: 6 }, (_, i) => {
     const angle = first + (i * Math.PI) / 3;
@@ -1043,7 +1024,7 @@ const HEX_SAMPLES: readonly BoardPoint[] = (() => {
 
 /** Whether at least half of the hex round {@code center} is inside a shape, tried at points spread evenly over it. */
 function hexCovered(
-  grid: 'HEX_FLAT' | 'HEX_POINTY',
+  grid: HexShape,
   center: BoardPoint,
   inside: (x: number, y: number) => boolean,
 ): boolean {

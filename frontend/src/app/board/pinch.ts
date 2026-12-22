@@ -1,26 +1,16 @@
-/** A point on the screen (canvas pixels) or the board (board pixels). */
-export interface Point2 {
-  x: number;
-  y: number;
-}
+import type { Point } from '../core/point';
+import type { View } from './pixi/view-maths';
 
 /** Where a pinch began: how far apart the two fingers were, the board point between them, and the zoom then. */
 export interface PinchStart {
   distance: number;
   /** The board point between the fingers when the pinch began; it stays between them as they move. */
-  boardPoint: Point2;
+  boardPoint: Point;
   scale: number;
-}
-
-/** The view a pinch gives: the zoom, and where the board's origin is on the screen. */
-export interface PinchView {
-  scale: number;
-  x: number;
-  y: number;
 }
 
 /** The distance between two fingers and the point halfway between them. */
-export function fingers(a: Point2, b: Point2): { distance: number; middle: Point2 } {
+export function fingers(a: Point, b: Point): { distance: number; middle: Point } {
   return {
     distance: Math.hypot(a.x - b.x, a.y - b.y),
     middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
@@ -35,10 +25,10 @@ export function fingers(a: Point2, b: Point2): { distance: number; middle: Point
 export function pinchView(
   start: PinchStart,
   distance: number,
-  middle: Point2,
+  middle: Point,
   min: number,
   max: number,
-): PinchView {
+): View {
   const ratio = start.distance > 0 ? distance / start.distance : 1;
   const scale = Math.min(max, Math.max(min, start.scale * ratio));
   return {

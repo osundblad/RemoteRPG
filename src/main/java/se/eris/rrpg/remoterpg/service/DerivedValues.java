@@ -5,9 +5,7 @@ import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
-import se.eris.rrpg.remoterpg.domain.GearEffects;
 import se.eris.rrpg.remoterpg.domain.SheetField;
-import se.eris.rrpg.remoterpg.domain.SheetGear;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.generator.ValidatingVariableContext;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
@@ -228,14 +226,6 @@ public final class DerivedValues {
      * as numbers for those that hold numbers, else as text; stats and attributes it has no value for are not set.
      */
     static VariableContext variables(List<CampaignStat> stats, List<SheetField> fields, CharacterSheet sheet) {
-        Map<UUID, Integer> gear = new HashMap<>();
-        for (SheetGear g : sheet.getGear()) {
-            if (g.active()) {
-                for (GearEffects.StatChange change : g.effects().stats()) {
-                    gear.merge(change.statId(), change.change(), Integer::sum);
-                }
-            }
-        }
         Map<UUID, String> abbreviations = new HashMap<>();
         stats.forEach(s -> abbreviations.put(s.getId(), s.getAbbreviation()));
         VariableContext variables = VariableContext.newInstance();
@@ -247,7 +237,8 @@ public final class DerivedValues {
         for (CharacterSheet.StatValue v : sheet.getStats()) {
             String abbreviation = abbreviations.get(v.getStatId());
             if (abbreviation != null) {
-                variables.put(abbreviation, (double) (v.getValue() + v.getModifier() + gear.getOrDefault(v.getStatId(), 0)));
+                variables.put(abbreviation,
+                        (double) (v.getValue() + v.getModifier() + sheet.gearStatChange(v.getStatId())));
             }
         }
         return variables;

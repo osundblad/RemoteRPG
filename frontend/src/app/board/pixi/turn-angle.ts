@@ -1,4 +1,4 @@
-import { Point2 } from '../pinch';
+import type { Point } from '../../core/point';
 
 /** Turning a token or object by dragging is free; with Alt held it snaps to this many degrees. */
 export const ROTATE_SNAP_DEGREES = 15;
@@ -11,7 +11,7 @@ export function normalizeDegrees(degrees: number): number {
 }
 
 /** The direction of {@code pointer} from {@code center}, in degrees clockwise from straight up. */
-export function angleFrom(center: Point2, pointer: Point2): number {
+export function angleFrom(center: Point, pointer: Point): number {
   return (Math.atan2(pointer.y - center.y, pointer.x - center.x) * 180) / Math.PI + 90;
 }
 

@@ -1,5 +1,5 @@
 import { Container, Graphics, Point, Text } from 'pixi.js';
-import { parseColor } from '../geometry';
+import { parseColor } from '../color';
 import { PING_DURATION_MS, pingLook, prefersReducedMotion } from '../ping-look';
 import { RenderScheduler } from '../render-scheduler';
 import { edgeArrow } from './view-maths';

@@ -1,4 +1,5 @@
 import { Graphics, Point, PointData } from 'pixi.js';
+import type { BoardBox } from '../rect';
 import { addsToSelection } from '../selection-keys';
 import { BoardContext, SELECTION_COLOR } from './board-context';
 import { strokesTouching, wallsTouching } from './hit-tests';
@@ -138,11 +139,7 @@ export class BoxSelect {
 }
 
 /** The rectangle between two corners, whichever way it was drawn. */
-/** The rectangle between two corners, whichever way it was drawn. */
-export function boxRect(
-  a: PointData,
-  b: PointData,
-): { left: number; top: number; right: number; bottom: number } {
+export function boxRect(a: PointData, b: PointData): BoardBox {
   return {
     left: Math.min(a.x, b.x),
     top: Math.min(a.y, b.y),

@@ -1,20 +1,13 @@
 import type { MapObject, Wall } from '../core/models';
 import { inPolygon, isFloor, MAX_FLOOR_CORNERS, signedArea, tidied } from './floor-geometry';
-import type { Point2 } from './pinch';
+import type { Segment } from './geometry';
+import { objectOutline } from './object-footprint';
+import type { Point } from '../core/point';
 import { GRID_SIZE } from './pixi/board-context';
 import { WALL_SNAP } from './pixi/segment-points';
 
 /** Wall ends nearer each other than this, or nearer a wall, meet: a tenth of a square. */
 const GAP = GRID_SIZE / 10;
-/** How many sides an object's disc is taken for. */
-const DISC_SIDES = 24;
-
-interface Line {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-}
 
 /**
  * The outline of the room around a point: the smallest shape that the walls around it close, doors and windows taken as
@@ -22,10 +15,10 @@ interface Line {
  * the objects that block the view count as well. Null when the point is in no closed room.
  */
 export function roomOutline(
-  point: Point2,
+  point: Point,
   walls: readonly Pick<Wall, 'x1' | 'y1' | 'x2' | 'y2'>[],
   objects: readonly MapObject[] = [],
-): Point2[] | null {
+): Point[] | null {
   const outline = enclosing(point, walls);
   if (outline) {
     return outline;
@@ -34,27 +27,9 @@ export function roomOutline(
   return sides.length ? enclosing(point, [...walls, ...sides]) : null;
 }
 
-function sidesOf(object: MapObject): Line[] {
-  const radians = (object.rotation * Math.PI) / 180;
-  const cos = Math.cos(radians);
-  const sin = Math.sin(radians);
-  const w = (object.width * GRID_SIZE) / 2;
-  const h = (object.height * GRID_SIZE) / 2;
-  const local: Point2[] = object.round
-    ? Array.from({ length: DISC_SIDES }, (_, i) => {
-        const a = (2 * Math.PI * i) / DISC_SIDES;
-        return { x: Math.cos(a) * w, y: Math.sin(a) * w };
-      })
-    : [
-        { x: -w, y: -h },
-        { x: w, y: -h },
-        { x: w, y: h },
-        { x: -w, y: h },
-      ];
-  const corners = local.map((p) => ({
-    x: object.x + p.x * cos - p.y * sin,
-    y: object.y + p.x * sin + p.y * cos,
-  }));
+/** The sides of an object's outline, turned as it is. */
+function sidesOf(object: MapObject): Segment[] {
+  const corners = objectOutline(object, GRID_SIZE);
   return corners.map((a, i) => {
     const b = corners[(i + 1) % corners.length];
     return { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
@@ -63,7 +38,7 @@ function sidesOf(object: MapObject): Line[] {
 
 /** Points, each standing for all those within {@link GAP} of it. */
 class Nodes {
-  readonly points: Point2[] = [];
+  readonly points: Point[] = [];
   private readonly cells = new Map<string, number[]>();
 
   /** The point that stands for this one, made if there is none. */
@@ -98,7 +73,7 @@ function onGrid(x: number, y: number): boolean {
 }
 
 /** The smallest shape the lines close around the point. */
-function enclosing(point: Point2, lines: readonly Line[]): Point2[] | null {
+function enclosing(point: Point, lines: readonly Segment[]): Point[] | null {
   const nodes = new Nodes();
   // Ends on the grid first, so that those just beside it are drawn onto it.
   const ends = lines.flatMap((l) => [
@@ -126,7 +101,7 @@ function enclosing(point: Point2, lines: readonly Line[]): Point2[] | null {
 const keyOf = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
 
 /** The lines cut where they meet or cross, as pairs of nodes, each once. */
-function cut(lines: readonly Line[], nodes: Nodes): [number, number][] {
+function cut(lines: readonly Segment[], nodes: Nodes): [number, number][] {
   const cuts: { t: number; node: number }[][] = lines.map(() => []);
   lines.forEach((l, i) => {
     cuts[i].push({ t: 0, node: nodes.at(l.x1, l.y1) }, { t: 1, node: nodes.at(l.x2, l.y2) });
@@ -160,7 +135,7 @@ function cut(lines: readonly Line[], nodes: Nodes): [number, number][] {
 }
 
 /** Whether the boxes around two lines are too far apart for them to meet. */
-function apart(a: Line, b: Line): boolean {
+function apart(a: Segment, b: Segment): boolean {
   return (
     Math.max(a.x1, a.x2) + GAP < Math.min(b.x1, b.x2) ||
     Math.max(b.x1, b.x2) + GAP < Math.min(a.x1, a.x2) ||
@@ -169,7 +144,7 @@ function apart(a: Line, b: Line): boolean {
   );
 }
 
-function crossingOf(a: Line, b: Line): { x: number; y: number; t: number; u: number } | null {
+function crossingOf(a: Segment, b: Segment): { x: number; y: number; t: number; u: number } | null {
   const dx = a.x2 - a.x1;
   const dy = a.y2 - a.y1;
   const ex = b.x2 - b.x1;
@@ -184,7 +159,12 @@ function crossingOf(a: Line, b: Line): { x: number; y: number; t: number; u: num
 }
 
 /** Cuts the line where an end of the other one lies on it, or nearly. */
-function touch(line: Line, cuts: { t: number; node: number }[], other: Line, nodes: Nodes): void {
+function touch(
+  line: Segment,
+  cuts: { t: number; node: number }[],
+  other: Segment,
+  nodes: Nodes,
+): void {
   const dx = line.x2 - line.x1;
   const dy = line.y2 - line.y1;
   const lengthSquared = dx * dx + dy * dy;
@@ -208,7 +188,7 @@ function touch(line: Line, cuts: { t: number; node: number }[], other: Line, nod
  */
 function facesOf(
   links: readonly [number, number][],
-  points: readonly Point2[],
+  points: readonly Point[],
 ): { outlines: number[][]; bridges: Set<string> } {
   const around = new Map<number, number[]>();
   for (const [a, b] of links) {
@@ -254,7 +234,7 @@ function facesOf(
 }
 
 /** The outline as a floor's corners, coarser when it has more than a floor may have; null if it is none even so. */
-function simplified(outline: readonly Point2[]): Point2[] | null {
+function simplified(outline: readonly Point[]): Point[] | null {
   const round = (v: number) => Math.round(v * 100) / 100;
   let polygon = tidied(outline.map((p) => ({ x: round(p.x), y: round(p.y) })));
   for (let tolerance = 1; polygon.length > MAX_FLOOR_CORNERS; tolerance *= 2) {

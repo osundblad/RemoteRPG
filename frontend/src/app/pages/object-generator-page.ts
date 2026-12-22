@@ -4,14 +4,15 @@ import { TabPanel, Tabs } from '../ui/tabs';
 import { downloadBlob, safeFileName } from '../core/download';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { blockSpot, objectRect, placementAreas } from '../board/placement-areas';
+import { objectRect } from '../board/object-footprint';
+import { blockSpot, placementAreas } from '../board/placement-areas';
 import { BoardStore } from '../core/board.store';
 import { ObjectCommands } from '../core/commands/object-commands';
 import { tabParticipant } from '../core/tab-login';
 import { uploadFailure } from '../core/upload-failure';
 import { isRecord } from '../core/plain-values';
 import { readJson, writeJson } from '../core/storage';
-import { random } from '../objects/noise';
+import { newSeed, random } from '../objects/noise';
 import {
   Field,
   GeneratorId,
@@ -64,11 +65,6 @@ export const SET_WIDTH = { default: 360, min: 300, max: 560 } as const;
 
 /** The level of detail chosen when none has been: the most detailed the generators draw so far. */
 export const DEFAULT_DETAIL = 3;
-
-/** A new design's seed: any 32-bit number. */
-function newSeed(): number {
-  return Math.floor(Math.random() * 2 ** 32);
-}
 
 function storedSetWidth(): number {
   const width = readJson(SET_WIDTH_KEY, (v: unknown): v is number => typeof v === 'number', NaN);

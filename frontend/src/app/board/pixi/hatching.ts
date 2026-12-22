@@ -1,7 +1,8 @@
 import type { Floor, Wall } from '../../core/models';
+import { isThinWall } from '../../core/walls';
 import { between, perlin, random } from '../../objects/noise';
 import { boundsOf, inPolygon, pointsOf } from '../floor-geometry';
-import type { Point2 } from '../pinch';
+import type { Point } from '../../core/point';
 import { GRID_SIZE } from './board-context';
 import type { Rect } from '../rect';
 
@@ -53,14 +54,8 @@ export interface Hatching {
   strokes: number[][];
 }
 
-/** Whether the wall is drawn as a thin line: a thin plain wall, or a hidden secret door, which looks like one. */
-export function isThinWall(wall: Wall): boolean {
-  const thin = !wall.thickness || wall.thickness === 'THIN';
-  return thin && (wall.kind === 'WALL' || (wall.kind === 'SECRET_DOOR' && !wall.revealed));
-}
-
 /** What is room: whether a point lies under one of the floors. */
-function roomTest(floors: readonly Floor[]): (p: Point2) => boolean {
+function roomTest(floors: readonly Floor[]): (p: Point) => boolean {
   const shapes = floors.map((f) => {
     const polygon = pointsOf(f.points);
     return { polygon, bounds: boundsOf(polygon) };
@@ -82,7 +77,7 @@ function roomTest(floors: readonly Floor[]): (p: Point2) => boolean {
  */
 function edgesOf(
   walls: readonly Wall[],
-  isRoom: (p: Point2) => boolean,
+  isRoom: (p: Point) => boolean,
   colorOf: (wall: Wall) => number,
 ): Edge[] {
   const edges: Edge[] = [];
@@ -123,7 +118,7 @@ function edgesOf(
 }
 
 /** The distance from p to the segment of the edge, and whether p lies on its rock side (or on its line). */
-function toEdge(e: Edge, p: Point2): { distance: number; outside: boolean } {
+function toEdge(e: Edge, p: Point): { distance: number; outside: boolean } {
   const dx = e.x2 - e.x1;
   const dy = e.y2 - e.y1;
   const t = Math.max(0, Math.min(1, ((p.x - e.x1) * dx + (p.y - e.y1) * dy) / (dx * dx + dy * dy)));
@@ -159,7 +154,7 @@ export interface CellRange {
 
 /** What the hatching of some walls and floors needs, worked out once: where the band is, and how a stroke is cut to it. */
 interface Prepared {
-  bandAt: (p: Point2) => Edge | null;
+  bandAt: (p: Point) => Edge | null;
   clipped: (ax: number, ay: number, bx: number, by: number) => number[] | null;
   seed: number;
 }
@@ -203,7 +198,7 @@ function prepare(
   }
 
   /** The edge whose band p lies in (the nearest), or null: p in the rock, no farther from the wall than the band. */
-  const bandAt = (p: Point2): Edge | null => {
+  const bandAt = (p: Point): Edge | null => {
     if (isRoom(p)) {
       return null;
     }

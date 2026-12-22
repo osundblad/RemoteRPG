@@ -1,5 +1,5 @@
 import { computed, inject, Injectable, Signal, signal } from '@angular/core';
-import { Bounds } from '../../board/board-growth';
+import type { BoardBox } from '../../board/rect';
 import { LeftOff, leftOff } from '../../board/pixi/off-board';
 import { StackPlace } from '../../board/object-menu';
 import { Adding, MadeText } from '../../board/add-to-map';
@@ -97,7 +97,7 @@ export class BoardActions {
     this.campaignCommands.rejoinLink(participant);
 
   /** The area covered by everything on the shown map, for Fit to content. */
-  contentBounds(): Bounds | null {
+  contentBounds(): BoardBox | null {
     return this.view().contentBounds();
   }
 
@@ -208,16 +208,16 @@ export class BoardActions {
    * What the shown map's board would leave off it, of what is on it now, were it moved to {@code to}; null when no map
    * is shown.
    */
-  leftOffBoard(to: Bounds): LeftOff | null {
+  leftOffBoard(to: BoardBox): LeftOff | null {
     const map = this.store.activeMap();
     return map
       ? leftOff(
           { ...map, floors: map.floors ?? [] },
           {
-            minX: map.originX,
-            minY: map.originY,
-            maxX: map.originX + map.worldWidth,
-            maxY: map.originY + map.worldHeight,
+            left: map.originX,
+            top: map.originY,
+            right: map.originX + map.worldWidth,
+            bottom: map.originY + map.worldHeight,
           },
           to,
         )

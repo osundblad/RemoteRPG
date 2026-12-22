@@ -1,12 +1,12 @@
 import { FederatedPointerEvent, Graphics } from 'pixi.js';
-import { Point2 } from '../pinch';
+import type { Point } from '../../core/point';
 import type { BoardContext } from './board-context';
 import { rectangleSegments, Segment } from '../geometry';
 import { circleOf, drawSnapRing, ellipseOf, placedPoint } from './segment-points';
 import { paintStroke } from './stroke-layer';
 import { ctrlSnapTarget, isLineTool } from './tools';
+import { colorNumber } from '../color';
 import {
-  colorNumber,
   doorRectangle,
   newWallPieces,
   openingEnds,
@@ -29,9 +29,9 @@ export class SegmentTool {
    * The running end of a wall or straight-line polyline: each click drops a connected segment from here, so the
    * chain keeps going without re-clicking the start. Null when no chain is in progress. Escape or Space ends it.
    */
-  private wallAnchor: Point2 | null = null;
+  private wallAnchor: Point | null = null;
   /** The line end the next straight-line point snaps to while Ctrl is held; ringed in the preview. */
-  private lineSnap: Point2 | null = null;
+  private lineSnap: Point | null = null;
 
   /** @param preview where the segment to come is shown, shared with the pen */
   constructor(
@@ -91,7 +91,7 @@ export class SegmentTool {
     e: FederatedPointerEvent,
     minLength: number,
     chain: boolean,
-    commit: (from: Point2, to: Point2) => void,
+    commit: (from: Point, to: Point) => void,
   ): void {
     const p = this.linePoint(e);
     const anchor = this.wallAnchor;
@@ -132,7 +132,7 @@ export class SegmentTool {
   }
 
   /** Where a straight line, wall or door point lands (see {@link placedPoint}); remembers what it snapped to. */
-  private linePoint(e: FederatedPointerEvent): Point2 {
+  private linePoint(e: FederatedPointerEvent): Point {
     const { point, snap } = placedPoint(
       this.board,
       e,

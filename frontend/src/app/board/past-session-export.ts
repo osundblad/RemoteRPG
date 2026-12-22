@@ -1,7 +1,7 @@
 import { PastFight, PastFightLine, PastSession, PastSessionLog, Roll } from '../core/models';
 import { safeFileName } from '../core/download';
 import { clockTime, dayName } from '../core/session-times';
-import { outcomeOf } from './panels/dice-panel';
+import { outcomeOf } from '../core/rolls';
 
 /** What a past session's log shows, or a copy of it holds. */
 export interface LogView {

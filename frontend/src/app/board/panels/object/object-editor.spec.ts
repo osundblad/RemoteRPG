@@ -3,40 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { provideBoardActions } from '../../../../testing/board-actions';
 import { mapObject } from '../../../../testing/pixi-board';
 import { MapObject } from '../../../core/models';
-import { ObjectEditor, objectCommand } from './object-editor';
+import { objectCommand } from '../../../core/commands/object-commands';
+import { ObjectEditor } from './object-editor';
 
 const crate = mapObject({ id: 'o1', name: 'Crate', description: 'Old.', rotation: 30 });
-
-describe('objectCommand', () => {
-  it('keeps every field of the object but the ones changed', () => {
-    expect(objectCommand(crate, { revealed: false })).toEqual({
-      objectId: 'o1',
-      name: 'Crate',
-      imageId: crate.imageId,
-      width: crate.width,
-      height: crate.height,
-      playersCanMove: crate.playersCanMove,
-      locked: crate.locked,
-      revealed: false,
-      blocksVision: crate.blocksVision,
-      round: crate.round,
-      color: crate.color,
-      description: 'Old.',
-      visionLimit: crate.visionLimit,
-      opacity: crate.opacity,
-      overheadImageId: crate.overheadImageId,
-      light: null,
-    });
-  });
-
-  it('sends an object without a name or description with empty ones', () => {
-    const command = objectCommand(
-      { ...crate, name: null, description: null } as unknown as MapObject,
-      {},
-    );
-    expect([command.name, command.description]).toEqual(['', '']);
-  });
-});
 
 describe('ObjectEditor', () => {
   function create(object: MapObject = crate) {

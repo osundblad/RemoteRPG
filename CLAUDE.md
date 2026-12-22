@@ -115,6 +115,11 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
   It does so in Java, never by casting the text with `::jsonb`: text stored before JSON coming in was refused NUL may
   hold its escape, which JSONB refuses, and the migration would stop the startup (the app reads it without the NUL,
   `store/StoredJson`).
+- A Java migration copies the app code it relies on, so that it stays what it was when it ran first. The exception is
+  a value the app works out and looks rows up by (a key, a normal form): there the migration calls the app's own
+  code, since a frozen copy would store values the app no longer finds, as V125 does with `DisplayNames`. Its
+  Javadoc says so, and a later change to that code comes with a migration of its own that works the stored values
+  out again.
 - The play state's rows are records of their tables (`store/Rows`, mapped in `store/Kinds`), and the foreign keys'
   cascades are done in memory too (`store/Cascades`): a migration that changes those tables changes them in the same
   change. `StoreSchemaTests` fails until they match.

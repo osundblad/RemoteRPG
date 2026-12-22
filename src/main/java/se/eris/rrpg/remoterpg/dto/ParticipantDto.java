@@ -15,12 +15,12 @@ public record ParticipantDto(UUID id, String displayName, Role role, Presence pr
                              boolean owner, boolean admin) {
 
     /**
-     * The participant as they are now: {@code ownerUserId} is the campaign's owner, {@code admin} whether their user is
+     * The participant as they are now: {@code owner} whether they own the campaign, {@code admin} whether their user is
      * an admin or superadmin.
      */
-    public static @NonNull ParticipantDto from(Participant p, Presence presence, UUID ownerUserId, boolean admin) {
+    public static @NonNull ParticipantDto from(Participant p, Presence presence, boolean owner, boolean admin) {
         return new ParticipantDto(p.getId(), p.getDisplayName(), p.getRole(), presence, p.getUserId() != null,
-                p.getUserId() != null && p.getUserId().equals(ownerUserId), admin);
+                owner, admin);
     }
 
     /** Only who it is, e.g. for a presence change. */

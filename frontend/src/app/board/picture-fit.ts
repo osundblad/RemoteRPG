@@ -1,4 +1,6 @@
-import { Bounds, SQUARE_PX } from './board-growth';
+import { SQUARE_PX } from './board-growth';
+import type { BoardBox } from './rect';
+import { listed } from '../core/words';
 
 /**
  * How far past a square's edge a picture's edge may reach and still be taken as on it, in pixels, so a lined-up
@@ -19,12 +21,12 @@ export interface PictureOnBoard {
 }
 
 /** Where the picture covers the board, in board pixels. */
-export function pictureBounds(picture: PictureOnBoard): Bounds {
+export function pictureBounds(picture: PictureOnBoard): BoardBox {
   return {
-    minX: picture.offsetX,
-    minY: picture.offsetY,
-    maxX: picture.offsetX + picture.width * picture.scale,
-    maxY: picture.offsetY + picture.height * picture.scale,
+    left: picture.offsetX,
+    top: picture.offsetY,
+    right: picture.offsetX + picture.width * picture.scale,
+    bottom: picture.offsetY + picture.height * picture.scale,
   };
 }
 
@@ -33,11 +35,11 @@ export function pictureBounds(picture: PictureOnBoard): Bounds {
  * whole squares just around the picture, a picture's edge at most {@link FIT_TOLERANCE} pixels past a square's taken as
  * on it; at least one square each way.
  */
-export function fittedBoard(picture: PictureOnBoard): Bounds {
+export function fittedBoard(picture: PictureOnBoard): BoardBox {
   const covered = pictureBounds(picture);
-  const [minX, maxX] = fittedSide(covered.minX, covered.maxX);
-  const [minY, maxY] = fittedSide(covered.minY, covered.maxY);
-  return { minX, minY, maxX, maxY };
+  const [left, right] = fittedSide(covered.left, covered.right);
+  const [top, bottom] = fittedSide(covered.top, covered.bottom);
+  return { left, top, right, bottom };
 }
 
 function fittedSide(start: number, end: number): [number, number] {
@@ -60,7 +62,7 @@ const SIDES: readonly BoardSide[] = ['left', 'top', 'right', 'bottom'];
  * How the board does not fit the picture, side by side; null when it does: all of the picture shows, and board color
  * at most in the part of a square the picture leaves at its edge.
  */
-export function mismatchOf(board: Bounds, picture: PictureOnBoard): PictureMismatch | null {
+export function mismatchOf(board: BoardBox, picture: PictureOnBoard): PictureMismatch | null {
   const covered = pictureBounds(picture);
   const fitted = fittedBoard(picture);
   const cutOff = SIDES.filter((side) => inward(side, board, covered) > FIT_TOLERANCE);
@@ -69,16 +71,16 @@ export function mismatchOf(board: Bounds, picture: PictureOnBoard): PictureMisma
 }
 
 /** How far the board's edge on this side lies inside the other's (negative: outside it). */
-function inward(side: BoardSide, board: Bounds, other: Bounds): number {
+function inward(side: BoardSide, board: BoardBox, other: BoardBox): number {
   switch (side) {
     case 'left':
-      return board.minX - other.minX;
+      return board.left - other.left;
     case 'top':
-      return board.minY - other.minY;
+      return board.top - other.top;
     case 'right':
-      return other.maxX - board.maxX;
+      return other.right - board.right;
     case 'bottom':
-      return other.maxY - board.maxY;
+      return other.bottom - board.bottom;
   }
 }
 
@@ -95,18 +97,11 @@ export function mismatchWords(mismatch: PictureMismatch): string {
 }
 
 /** Whether the fitted board leaves out part of the board as it is now: its edge moves in on some side. */
-export function shrinks(board: Bounds, fitted: Bounds): boolean {
+export function shrinks(board: BoardBox, fitted: BoardBox): boolean {
   return (
-    fitted.minX > board.minX ||
-    fitted.minY > board.minY ||
-    fitted.maxX < board.maxX ||
-    fitted.maxY < board.maxY
+    fitted.left > board.left ||
+    fitted.top > board.top ||
+    fitted.right < board.right ||
+    fitted.bottom < board.bottom
   );
-}
-
-/** Words listed as "a", "a and b", "a, b and c". */
-export function listed(words: readonly string[]): string {
-  return words.length < 2
-    ? (words[0] ?? '')
-    : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
 }

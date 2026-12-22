@@ -25,6 +25,7 @@ import { DesignHistory } from '../backgrounds/design-history';
 import { MaterialSelect } from '../backgrounds/material-select';
 import { SQUARE } from '../backgrounds/materials';
 import { BackgroundSettings, PATCH_SIZES } from '../backgrounds/settings';
+import { newSeed } from '../objects/noise';
 import { BackgroundDesigns } from '../core/background-designs.service';
 import { BoardStore } from '../core/board.store';
 import { MapCommands } from '../core/commands/map-commands';
@@ -48,11 +49,6 @@ const KIND_NAMES: Record<FeatureKind, string> = {
   area: 'Area',
   boundary: 'Boundary',
 };
-
-/** A new seed: any 32-bit number. */
-function newSeed(): number {
-  return Math.floor(Math.random() * 2 ** 32);
-}
 
 /** A whole number of squares within what a generated background allows. */
 function squares(value: number): number {

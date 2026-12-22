@@ -127,7 +127,7 @@ public class TurnTracker {
         for (Token token : tokens.findByMapIdOrderByCreatedAt(mapId)) {
             boolean wasActed = token.isActed();
             boolean changed = map.isStatesEnabled() && countDown(token, state -> counts.test(token, state), ended);
-            token.setActed(heldBack(token, noAction));
+            token.setActed(token.inAnyState(noAction));
             if (changed || token.isActed() != wasActed) {
                 events.add(BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token))));
             }
@@ -207,7 +207,7 @@ public class TurnTracker {
         if (switchedOn && map.isTurnsEnabled()) {
             Set<UUID> noAction = noActionStates(map);
             for (Token token : tokens.findByMapIdOrderByCreatedAt(mapId)) {
-                if (!token.isActed() && heldBack(token, noAction)) {
+                if (!token.isActed() && token.inAnyState(noAction)) {
                     token.setActed(true);
                     events.removeIf(e -> e.token() != null && e.token().id().equals(token.getId()));
                     events.add(BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token))));
@@ -283,7 +283,7 @@ public class TurnTracker {
         Set<UUID> noAction = noActionStates(map);
         List<BoardEvent> events = new ArrayList<>();
         for (Token token : tokens.findByMapIdOrderByCreatedAt(map.getId())) {
-            boolean acted = heldBack(token, noAction);
+            boolean acted = token.inAnyState(noAction);
             if (token.isActed() != acted) {
                 token.setActed(acted);
                 events.add(BoardEvent.tokenUpdated(map.getId(), tokenCache.dto(tokens.save(token))));
@@ -308,11 +308,6 @@ public class TurnTracker {
                 .filter(s -> !s.isMayAct())
                 .map(CampaignState::getId)
                 .collect(Collectors.toSet());
-    }
-
-    /** Whether the token is in one of the states {@code noAction}, which keep it from acting. */
-    static boolean heldBack(Token token, Set<UUID> noAction) {
-        return token.getStates().stream().anyMatch(s -> noAction.contains(s.getStateId()));
     }
 
     /** The token on the map; 400 without an id, 404 when there is none. */

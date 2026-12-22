@@ -15,7 +15,7 @@ import { BoardActions } from '../../pages/board/board-actions';
 import { isHexes } from '../../core/hexes';
 import { ColorPicker } from '../color-picker';
 import { ConfirmDialog } from '../confirm-dialog';
-import { brightness } from '../geometry';
+import { brightness } from '../color';
 import { InfoTip } from '../../ui/info-tip';
 import { checkedOf } from '../../ui/dom-events';
 import { MAP_FOLDS_KEY, SheetSection } from './sheet-section';

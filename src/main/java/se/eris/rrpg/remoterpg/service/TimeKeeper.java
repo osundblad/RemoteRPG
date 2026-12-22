@@ -301,7 +301,7 @@ public class TimeKeeper {
             return sent.withBurnsFor(null).withOutAt(null).withLeft(null);
         }
         boolean sameLength = before != null && burnsFor.equals(before.burnsFor());
-        Long left = sameLength ? left(before, now) : null;
+        Long left = sameLength ? before.leftAt(now) : null;
         if (sent.lit()) {
             if (sameLength && before.lit()) {
                 return sent.withBurnsFor(burnsFor).withOutAt(before.outAt()).withLeft(null);
@@ -311,23 +311,6 @@ public class TimeKeeper {
                     : sent.withBurnsFor(burnsFor).withOutAt(now + burns).withLeft(null);
         }
         return sent.withBurnsFor(burnsFor).withOutAt(null).withLeft(left);
-    }
-
-    /** A new light in place of the old: lit, burning for as long as it burns from new. */
-    static Light relit(Light light, @Nullable Long now) {
-        boolean burns = light.burnsFor() != null && now != null;
-        return light.withLit(true).withOutAt(burns ? now + light.burnsFor() : null).withLeft(null);
-    }
-
-    /** How long a light has left to burn at {@code now}, in seconds; null for as long as a new one. */
-    static @Nullable Long left(@Nullable Light light, @Nullable Long now) {
-        if (light == null || light.burnsFor() == null) {
-            return null;
-        }
-        if (!light.lit()) {
-            return light.left();
-        }
-        return light.outAt() == null || now == null ? null : Math.max(0, light.outAt() - now);
     }
 
     /**

@@ -1,20 +1,12 @@
 import { inject, Injectable } from '@angular/core';
 import { BoardStore } from '../board.store';
+import { batches } from './batches';
 
 /**
  * Drawing on the shown map, and clearing drawings.
  */
 /** How many drawings the server takes in one command. */
 const STROKES_PER_COMMAND = 128;
-
-/** The ids in batches the server takes, in order. */
-function batches(ids: readonly string[]): string[][] {
-  const out: string[][] = [];
-  for (let i = 0; i < ids.length; i += STROKES_PER_COMMAND) {
-    out.push(ids.slice(i, i + STROKES_PER_COMMAND));
-  }
-  return out;
-}
 
 /** A change to how drawings look: each part left out stays as it is. */
 export interface StrokeStyleChange {
@@ -51,14 +43,14 @@ export class DrawingCommands {
 
   /** Changes how drawings already made look; what {@code change} leaves out stays as it is. */
   styleStrokes(strokeIds: readonly string[], change: StrokeStyleChange): void {
-    for (const ids of batches(strokeIds)) {
+    for (const ids of batches(strokeIds, STROKES_PER_COMMAND)) {
       this.store.sendToMap('stroke/style', { strokeIds: ids, ...change });
     }
   }
 
   /** Moves drawings already made together, each by {@code dx} and {@code dy} (board pixels). */
   moveStrokes(strokeIds: readonly string[], dx: number, dy: number): void {
-    for (const ids of batches(strokeIds)) {
+    for (const ids of batches(strokeIds, STROKES_PER_COMMAND)) {
       this.store.sendToMap('stroke/move', { strokeIds: ids, dx, dy });
     }
   }

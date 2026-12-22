@@ -2,42 +2,10 @@ import { SettingsService } from '../core/settings.service';
 import { TestBed } from '@angular/core/testing';
 import { HELP_TAB } from '../core/help-tab';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MapState } from '../core/models';
 import { ICONS } from '../ui/icons';
 import { BoardTool } from '../core/board-tools';
-import {
-  dismissGettingStarted,
-  GettingStarted,
-  gettingStartedDismissed,
-  mapIsEmpty,
-} from './getting-started';
+import { dismissGettingStarted, GettingStarted, gettingStartedDismissed } from './getting-started';
 import { GettingStartedMemory, GettingStartedRecord } from './getting-started-memory';
-
-describe('mapIsEmpty', () => {
-  const empty = {
-    mapImageId: null,
-    walls: [],
-    strokes: [],
-    objects: [],
-    notes: [],
-    tokens: [],
-  } as unknown as MapState;
-
-  it('holds for a map with nothing drawn on it, PCs and NPCs or not', () => {
-    expect(mapIsEmpty(empty)).toBe(true);
-    expect(mapIsEmpty({ ...empty, tokens: [{}] } as unknown as MapState)).toBe(true);
-  });
-
-  it.each([
-    ['a picture', { mapImageId: 'img' }],
-    ['walls', { walls: [{}] }],
-    ['drawings', { strokes: [{}] }],
-    ['objects', { objects: [{}] }],
-    ['notes', { notes: [{}] }],
-  ])('does not hold for a map with %s', (_, change) => {
-    expect(mapIsEmpty({ ...empty, ...change } as unknown as MapState)).toBe(false);
-  });
-});
 
 describe('gettingStartedDismissed', () => {
   afterEach(() => localStorage.clear());

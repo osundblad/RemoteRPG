@@ -11,10 +11,10 @@ import { expandRange, isRange } from '../core/range-names';
 import { SettingsService } from '../core/settings.service';
 import { sheetFromYaml } from '../core/sheet-yaml';
 import { Spot } from './free-spots';
+import { objectRect } from './object-footprint';
 import { RecordAdding } from './undo-history';
 import {
   areaSpots,
-  objectRect,
   PlacementKind,
   placementAreas,
   tokenKind,

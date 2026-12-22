@@ -29,6 +29,39 @@ final class Polygon {
         return new Segment(polygon[2 * corner], polygon[2 * corner + 1], polygon[2 * next], polygon[2 * next + 1]);
     }
 
+    /**
+     * Whether the point is inside the polygon, by the even-odd rule: a line from it crosses the sides an odd number of
+     * times.
+     */
+    static boolean contains(double[] polygon, double px, double py) {
+        boolean inside = false;
+        int count = polygon.length / 2;
+        for (int i = 0, j = count - 1; i < count; j = i++) {
+            if (crosses(polygon, i, j, py) && px < crossingX(polygon, i, j, py)) {
+                inside = !inside;
+            }
+        }
+        return inside;
+    }
+
+    /**
+     * Whether the side between the corners {@code i} and {@code j} crosses the line across the board at {@code y}, a
+     * corner on the line counting as on the side of the smaller y, so a line through a corner the outline goes on
+     * across is crossed once.
+     */
+    static boolean crosses(double[] polygon, int i, int j, double y) {
+        return (polygon[2 * i + 1] > y) != (polygon[2 * j + 1] > y);
+    }
+
+    /** The x where the side between the corners {@code i} and {@code j} crosses the line at {@code y}, if it does. */
+    static double crossingX(double[] polygon, int i, int j, double y) {
+        double xi = polygon[2 * i];
+        double yi = polygon[2 * i + 1];
+        double xj = polygon[2 * j];
+        double yj = polygon[2 * j + 1];
+        return (xj - xi) * (y - yi) / (yj - yi) + xi;
+    }
+
     /** Every side, in the order of the corners they start at (see {@link #edge}). */
     static List<Segment> edges(double[] polygon) {
         int corners = polygon.length / 2;

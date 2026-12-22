@@ -145,11 +145,11 @@ public final class FogCalculator {
     /** A PC standing on a blocking object looks out over it. */
     private static Blockers blockers(Scene scene, double x, double y) {
         List<double[]> outlines = scene.outlines();
-        if (outlines.stream().noneMatch(outline -> Visibility.contains(outline, x, y))) {
+        if (outlines.stream().noneMatch(outline -> Polygon.contains(outline, x, y))) {
             return scene.all();
         }
         return blockers(scene.all().segments().subList(0, scene.blocking().size()), outlines,
-                outline -> !Visibility.contains(outline, x, y));
+                outline -> !Polygon.contains(outline, x, y));
     }
 
     private static @NonNull Blockers blockers(List<Segment> wallSegments, List<double[]> outlines,
@@ -194,10 +194,8 @@ public final class FogCalculator {
      * ({@code x}, {@code y}) looks from.
      */
     private static List<double[]> litStretches(Segment face, double from, double to, Lit lit, double x, double y) {
-        double dx = face.x2() - face.x1();
-        double dy = face.y2() - face.y1();
-        double length = Math.hypot(dx, dy);
-        double side = (x - face.x1()) * -dy + (y - face.y1()) * dx >= 0 ? BESIDE : -BESIDE;
+        double length = face.length();
+        double side = face.side(x, y) >= 0 ? BESIDE : -BESIDE;
         double[] normal = face.normal(side);
         double nx = normal[0];
         double ny = normal[1];

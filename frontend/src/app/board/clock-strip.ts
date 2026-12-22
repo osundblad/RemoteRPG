@@ -12,7 +12,8 @@ import {
 import { Clock } from '../core/models';
 import { Icon } from '../ui/icon';
 import { NoticeService } from '../ui/notices';
-import { ClockChanges, clockText } from './clock-changes';
+import { ClockChanges } from './clock-changes';
+import { clockTitle, mayFillClock } from '../core/clocks';
 import { ClockPie } from './clock-pie';
 
 /** The most clocks stacked on the board; the rest are behind "+N more". */
@@ -202,13 +203,12 @@ export class ClockStrip {
     inject(DestroyRef).onDestroy(() => this.timers.forEach(clearTimeout));
   }
 
+  /** Whether the viewer may fill the clock: the GM any, a player a shown one the GM lets the players fill. */
   protected mayFill(clock: Clock): boolean {
-    return this.isGm() || (clock.shown && clock.playersFill);
+    return mayFillClock(clock, this.isGm());
   }
 
-  protected title(clock: Clock): string {
-    return `${clock.kind === 'DANGER' ? 'Danger' : 'Progress'} · ${clockText(clock, clock.filled)}`;
-  }
+  protected readonly title = clockTitle;
 
   /** Tells of each clock that filled up since it was last seen (not of one seen full from the start). */
   private watch(clocks: readonly Clock[]): void {

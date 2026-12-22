@@ -16,7 +16,7 @@ import {
 } from '@angular/core';
 import { fillDerived } from '../../core/derived-references';
 import { experienceStepNames } from '../../core/experience';
-import { describeGear, gearOfKind } from '../../core/gear';
+import { describeGear, gearOfKind, gearProblem } from '../../core/gear';
 import {
   CampaignSkill,
   CampaignStat,
@@ -91,7 +91,6 @@ import { SheetPlayEdits } from './sheet/sheet-play-edits';
 import { SheetWeaponList } from './sheet/sheet-weapon-list';
 import { ResourceChange, SheetResources } from './sheet/sheet-resources';
 import { ResourceChanges } from '../resource-changes';
-import { gearProblem } from '../../ui/gear-editor';
 import { Icon } from '../../ui/icon';
 import { CARD_CORNER_STYLES } from './card-corner-styles';
 

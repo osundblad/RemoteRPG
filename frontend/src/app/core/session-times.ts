@@ -7,6 +7,7 @@
  */
 
 import { InjectionToken } from '@angular/core';
+import { twoDigits } from './words';
 
 /** The viewer's clock: their time zone. */
 export interface ViewerClock {
@@ -109,12 +110,12 @@ export function instantOf(wall: WallTime, zone: string): Date {
 
 /** The wall time's date as an input of type date takes it: 2026-12-20. */
 export function dateValue(wall: WallTime): string {
-  return `${wall.year}-${pad(wall.month)}-${pad(wall.day)}`;
+  return `${wall.year}-${twoDigits(wall.month)}-${twoDigits(wall.day)}`;
 }
 
 /** The wall time's time as an input of type time takes it: 19:00. */
 export function timeValue(wall: WallTime): string {
-  return `${pad(wall.hour)}:${pad(wall.minute)}`;
+  return `${twoDigits(wall.hour)}:${twoDigits(wall.minute)}`;
 }
 
 /** The wall time of a date input's and a time input's values; null when either is not a whole one. */
@@ -131,10 +132,6 @@ export function wallOf(date: string, time: string): WallTime | null {
     hour: Number(t[1]),
     minute: Number(t[2]),
   };
-}
-
-function pad(n: number): string {
-  return String(n).padStart(2, '0');
 }
 
 /** The wall time some days on, at the same hour. */

@@ -1,18 +1,11 @@
 package se.eris.rrpg.remoterpg.store;
 
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
-import java.lang.reflect.RecordComponent;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -31,16 +24,8 @@ public final class StorableTimes {
     /** The first time past those kept. */
     static final Instant PAST_LAST = Instant.parse("+10000-01-01T00:00:00Z");
 
-    /** The time components of each kind of row, read once. */
-    private static final ClassValue<List<MethodHandle>> TIMES = new ClassValue<>() {
-        @Override
-        protected @NonNull List<MethodHandle> computeValue(Class<?> type) {
-            return Arrays.stream(type.getRecordComponents())
-                    .filter(component -> component.getType() == Instant.class)
-                    .map(StorableTimes::accessor)
-                    .toList();
-        }
-    };
+    /** The time components of the rows. */
+    private static final RecordComponents<Instant> TIMES = RecordComponents.ofType(Instant.class);
 
     private StorableTimes() {
     }
@@ -53,54 +38,17 @@ public final class StorableTimes {
     static void check(Stored stored, @Nullable Stored before) {
         Set<Instant> held = new HashSet<>();
         if (before != null) {
-            rows(before).forEach(row -> held.addAll(times(row)));
+            before.forEachRow(row -> TIMES.forEachValue(row, held::add));
         }
-        rows(stored).forEach(row -> times(row).forEach(time -> {
+        stored.forEachRow(row -> TIMES.forEachValue(row, time -> {
             if (!isStorable(time) && !held.contains(time)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, REFUSED);
             }
         }));
     }
 
-    /** The thing's row and the rows of its children. */
-    private static List<Record> rows(Stored stored) {
-        List<Record> rows = new ArrayList<>();
-        rows.add(stored.row());
-        stored.children().forEach(rows::addAll);
-        return rows;
-    }
-
-    private static List<Instant> times(Record row) {
-        List<Instant> times = new ArrayList<>();
-        for (MethodHandle time : TIMES.get(row.getClass())) {
-            Instant value = read(time, row);
-            if (value != null) {
-                times.add(value);
-            }
-        }
-        return times;
-    }
-
     /** Whether the time is none, or in the years 1 to 9999. */
     public static boolean isStorable(@Nullable Instant time) {
         return time == null || !time.isBefore(FIRST) && time.isBefore(PAST_LAST);
-    }
-
-    private static MethodHandle accessor(RecordComponent component) {
-        try {
-            return MethodHandles.publicLookup().unreflect(component.getAccessor());
-        } catch (IllegalAccessException e) {
-            throw new IllegalStateException("Cannot read " + component, e);
-        }
-    }
-
-    private static Instant read(MethodHandle time, Record row) {
-        try {
-            return (Instant) time.invoke(row);
-        } catch (RuntimeException | Error e) {
-            throw e;
-        } catch (Throwable e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

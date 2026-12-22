@@ -11,7 +11,7 @@ final class Lit {
         boolean reaches(double x, double y) {
             double dx = x - lamp.x();
             double dy = y - lamp.y();
-            return dx * dx + dy * dy <= lamp.radius() * lamp.radius() && Visibility.contains(polygon, x, y);
+            return dx * dx + dy * dy <= lamp.radius() * lamp.radius() && Polygon.contains(polygon, x, y);
         }
     }
 

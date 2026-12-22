@@ -1,17 +1,10 @@
 import { PlacementArea } from '../core/models';
 import { SQUARE_PX } from './board-growth';
+import type { Board } from './rect';
 import { clamp } from '../core/clamp';
 
 /** What part of a placement area is dragged: the whole of it, or one of its corners to resize it. */
 export type AreaGrip = 'move' | 'nw' | 'ne' | 'sw' | 'se';
-
-/** The board an area must stay on. */
-interface Board {
-  originX: number;
-  originY: number;
-  worldWidth: number;
-  worldHeight: number;
-}
 
 /**
  * The area after dragging {@code grip} by ({@code dx}, {@code dy}) board pixels from where it was at the start: moved

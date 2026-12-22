@@ -8,6 +8,8 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.domain.Wall;
+import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.time.Clock;
@@ -485,5 +487,30 @@ class UndoStashTests {
         stash.entry(undoId, session, map, gm).strokes.add(strokeOf(10));
 
         assertThat(stash.peek(undoId, session, gm).strokes).hasSize(2);
+    }
+
+    @Test
+    void puttingBackChangesWhatThePcsSee_onlyWithPcsLightsWallsOrObjectsThatBlockTheView() {
+        UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, new TestClock());
+        UndoStash.Deleted npcAndChest = stash.entry(UUID.randomUUID(), session, map, gm);
+        npcAndChest.tokens.add(new Token(session, map, TokenType.NPC, "Goblin", 0, 0, "#00ff00", null, null));
+        npcAndChest.objects.add(new MapObject(session, map, "Chest", null, 0, 0, 1, 1, 1));
+        npcAndChest.strokes.add(strokeOf(10));
+        UndoStash.Deleted pc = stash.entry(UUID.randomUUID(), session, map, gm);
+        pc.tokens.add(new Token(session, map, TokenType.PC, "Hero", 0, 0, "#00ff00", null, null));
+        UndoStash.Deleted wall = stash.entry(UUID.randomUUID(), session, map, gm);
+        wall.walls.add(new Wall(session, map, 0, 0, 100, 0, WallKind.WALL));
+        UndoStash.Deleted erasedInPart = stash.entry(UUID.randomUUID(), session, map, gm);
+        erasedInPart.addedWalls.add(UUID.randomUUID());
+        UndoStash.Deleted boulder = stash.entry(UUID.randomUUID(), session, map, gm);
+        MapObject blocking = new MapObject(session, map, "Boulder", null, 0, 0, 1, 1, 1);
+        blocking.setBlocksVision(true);
+        boulder.objects.add(blocking);
+
+        assertThat(npcAndChest.affectsVision()).isFalse();
+        assertThat(pc.affectsVision()).isTrue();
+        assertThat(wall.affectsVision()).isTrue();
+        assertThat(erasedInPart.affectsVision()).isTrue();
+        assertThat(boulder.affectsVision()).isTrue();
     }
 }

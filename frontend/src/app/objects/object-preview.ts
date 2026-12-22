@@ -12,7 +12,6 @@ import {
 } from '@angular/core';
 import { ObjectRenderer, PreviewFrame } from './object-renderer';
 import { FITTED, PanZoom, View } from '../ui/pan-zoom';
-import { Point2 } from '../board/pinch';
 import { SetItem, specOf } from './objects-archive';
 import { TOKEN_RADIUS } from './sample-token';
 import { Point } from './shapes';
@@ -222,7 +221,7 @@ export class ObjectPreview {
   }
 
   /** The pointer's place on the canvas, in its own pixels. */
-  private canvasPoint(event: MouseEvent): Point2 {
+  private canvasPoint(event: MouseEvent): Point {
     const box = this.canvas().nativeElement.getBoundingClientRect();
     const scale = box.width > 0 ? this.size() / box.width : 1;
     return { x: (event.clientX - box.left) * scale, y: (event.clientY - box.top) * scale };

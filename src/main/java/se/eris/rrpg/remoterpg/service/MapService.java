@@ -409,7 +409,7 @@ public class MapService {
                     UndoStash.Board.of(map, fog.kept(mapId),
                             new UndoStash.Left(imageId, width, height, fog.shownOnExploredLand(map)))));
         }
-        becomePicture(map, imageId, 1.0, width, height); // a new picture starts at its natural size
+        map.becomePicture(imageId, 1.0, width, height); // a new picture starts at its natural size
         fog.onWorldSizeChanged(map, before);
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
@@ -419,19 +419,6 @@ public class MapService {
         if (width < 100 || height < 100 || width > MAX_WORLD_SIZE || height > MAX_WORLD_SIZE) {
             throw Errors.badRequest("Map size must be between 100 and " + MAX_WORLD_SIZE + " pixels");
         }
-    }
-
-    /** Makes the picture, drawn at {@code scale}, the map's background, and the board {@code width} by {@code height}. */
-
-    static void becomePicture(GameMap map, UUID imageId, double scale, int width, int height) {
-        map.setMapImageId(imageId);
-        map.setImageScale(scale);
-        map.setImageOffsetX(0);
-        map.setImageOffsetY(0);
-        map.setOriginX(0); // the board becomes the picture again
-        map.setOriginY(0);
-        map.setWorldWidth(width);
-        map.setWorldHeight(height);
     }
 
     /** Removes the background image. The board keeps its size, so nothing on it moves. */

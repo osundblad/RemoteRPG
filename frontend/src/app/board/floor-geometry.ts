@@ -1,5 +1,5 @@
 import type { Floor } from '../core/models';
-import type { Point2 } from './pinch';
+import type { Point } from '../core/point';
 import { GRID_SIZE } from './pixi/board-context';
 
 /** The most corners a floor may have; the server takes no more (FloorValues.MAX_CORNERS). */
@@ -20,8 +20,8 @@ export interface TextureMatrix {
 }
 
 /** A flat list of corners (x0, y0, x1, y1, ...) as points. */
-export function pointsOf(flat: readonly number[]): Point2[] {
-  const points: Point2[] = [];
+export function pointsOf(flat: readonly number[]): Point[] {
+  const points: Point[] = [];
   for (let i = 0; i + 1 < flat.length; i += 2) {
     points.push({ x: flat[i], y: flat[i + 1] });
   }
@@ -29,12 +29,12 @@ export function pointsOf(flat: readonly number[]): Point2[] {
 }
 
 /** Points as a flat list, as a floor has its corners. */
-export function flatOf(points: readonly Point2[]): number[] {
+export function flatOf(points: readonly Point[]): number[] {
   return points.flatMap((p) => [p.x, p.y]);
 }
 
 /** The area of a polygon; negative when its corners run the other way round. */
-export function signedArea(polygon: readonly Point2[]): number {
+export function signedArea(polygon: readonly Point[]): number {
   let sum = 0;
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
     sum += polygon[j].x * polygon[i].y - polygon[i].x * polygon[j].y;
@@ -43,7 +43,7 @@ export function signedArea(polygon: readonly Point2[]): number {
 }
 
 /** Whether a point is in a polygon (even-odd, as the fog of war has it). */
-export function inPolygon(polygon: readonly Point2[], p: Point2): boolean {
+export function inPolygon(polygon: readonly Point[], p: Point): boolean {
   let inside = false;
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
     const a = polygon[i];
@@ -56,7 +56,7 @@ export function inPolygon(polygon: readonly Point2[], p: Point2): boolean {
 }
 
 /** The box around a polygon. */
-export function boundsOf(polygon: readonly Point2[]): {
+export function boundsOf(polygon: readonly Point[]): {
   left: number;
   top: number;
   width: number;
@@ -69,16 +69,16 @@ export function boundsOf(polygon: readonly Point2[]): {
   return { left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
 }
 
-const same = (a: Point2, b: Point2) => Math.hypot(a.x - b.x, a.y - b.y) < SAME_POINT;
+const same = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) < SAME_POINT;
 
-const cross = (a: Point2, b: Point2, c: Point2) =>
+const cross = (a: Point, b: Point, c: Point) =>
   (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 
 /**
  * The polygon without corners that are none: the same one twice, one on the straight line between its neighbors, and
  * the tip of a line drawn out and back again.
  */
-export function tidied(polygon: readonly Point2[]): Point2[] {
+export function tidied(polygon: readonly Point[]): Point[] {
   let points = [...polygon];
   for (;;) {
     const kept = points.filter((p, i) => {
@@ -105,7 +105,7 @@ export function tidied(polygon: readonly Point2[]): Point2[] {
 }
 
 /** Whether a polygon is one the server takes as a floor, but for its sides crossing. */
-export function isFloor(polygon: readonly Point2[]): boolean {
+export function isFloor(polygon: readonly Point[]): boolean {
   return (
     polygon.length >= 3 &&
     polygon.length <= MAX_FLOOR_CORNERS &&
@@ -114,9 +114,9 @@ export function isFloor(polygon: readonly Point2[]): boolean {
 }
 
 /** Whether two sides of a polygon cross, rather than only touch. */
-export function crossesItself(polygon: readonly Point2[]): boolean {
+export function crossesItself(polygon: readonly Point[]): boolean {
   const n = polygon.length;
-  const apart = (a: Point2, b: Point2, c: Point2, d: Point2) =>
+  const apart = (a: Point, b: Point, c: Point, d: Point) =>
     Math.sign(cross(a, b, c)) * Math.sign(cross(a, b, d)) < 0;
   for (let i = 0; i < n; i++) {
     for (let j = i + 2; j < n; j++) {
@@ -130,7 +130,7 @@ export function crossesItself(polygon: readonly Point2[]): boolean {
 }
 
 /** Where a line from {@code from} to {@code to} first meets the line a-b, as a part of it from 0 to 1; null if nowhere. */
-function meets(from: Point2, to: Point2, a: Point2, b: Point2): number | null {
+function meets(from: Point, to: Point, a: Point, b: Point): number | null {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const ex = b.x - a.x;
@@ -163,9 +163,9 @@ function meets(from: Point2, to: Point2, a: Point2, b: Point2): number | null {
  * point. Otherwise {@code corners} is the outline so far.
  */
 export function withCorner(
-  corners: readonly Point2[],
-  p: Point2,
-): { corners: Point2[]; closed: Point2[] | null } {
+  corners: readonly Point[],
+  p: Point,
+): { corners: Point[]; closed: Point[] | null } {
   const last = corners.at(-1);
   if (!last) {
     return { corners: [p], closed: null };
@@ -196,18 +196,18 @@ export function withCorner(
 }
 
 /** The outline closed back to its first corner, or where that line meets it before; null while it is no floor yet. */
-export function closedOutline(corners: readonly Point2[]): Point2[] | null {
+export function closedOutline(corners: readonly Point[]): Point[] | null {
   return corners.length < 3 ? null : withCorner(corners, corners[0]).closed;
 }
 
 /** The rectangle between two opposite corners, or null when it is too small for a floor. */
-export function rectangle(a: Point2, b: Point2): Point2[] | null {
+export function rectangle(a: Point, b: Point): Point[] | null {
   const polygon = [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }];
   return isFloor(polygon) ? polygon : null;
 }
 
 /** The uppermost floor at a point, or null; the floors are listed bottom first. */
-export function floorAt(floors: readonly Floor[], p: Point2): Floor | null {
+export function floorAt(floors: readonly Floor[], p: Point): Floor | null {
   for (let i = floors.length - 1; i >= 0; i--) {
     if (inPolygon(pointsOf(floors[i].points), p)) {
       return floors[i];

@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { alphaOf, ColorPicker, hexToHsv, hsvToHex, normalizeHex, withAlpha } from './color-picker';
+import { ColorPicker, hexToHsv, hsvToHex, normalizeHex } from './color-picker';
 
 @Component({
   imports: [ColorPicker],
@@ -332,14 +332,6 @@ describe('color conversion', () => {
     expect(normalizeHex('#ff0000FF')).toBe('#ff0000');
     expect(normalizeHex('#12345')).toBeNull();
     expect(normalizeHex('red')).toBeNull();
-  });
-
-  it('reads and adds the opacity of a color', () => {
-    expect(alphaOf('#ff0000')).toBe(1);
-    expect(alphaOf('#ff000080')).toBeCloseTo(0.5, 2);
-    expect(withAlpha('#ff0000', 1)).toBe('#ff0000');
-    expect(withAlpha('#ff0000', 0.25)).toBe('#ff000040');
-    expect(withAlpha('#ff0000', 0)).toBe('#ff000000');
   });
 
   it('converts between hex and hue, saturation and value without losing the color', () => {

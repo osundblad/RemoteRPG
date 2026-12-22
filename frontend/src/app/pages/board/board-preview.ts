@@ -3,7 +3,7 @@ import { firstValueFrom } from 'rxjs';
 import { SQUARE_PX } from '../../board/board-growth';
 import { Spot } from '../../board/free-spots';
 import { areaHexSpots, areaSpots, placementAreas, tokenRect } from '../../board/placement-areas';
-import { contains, overlaps, Rect } from '../../board/rect';
+import { boardRect, contains, containsPoint, overlaps, Rect } from '../../board/rect';
 import { CampaignApiService } from '../../core/campaign-api.service';
 import { BoardStore } from '../../core/board.store';
 import { clamp } from '../../core/clamp';
@@ -211,11 +211,8 @@ export function previewStart(map: MapState, view: Rect | null): Spot {
 
 /** The free places for a token of one square around a point on the board, as far as the search goes. */
 function candidates(map: MapState, middle: Spot): Spot[] {
-  const onBoard = (p: Spot) =>
-    p.x >= map.originX &&
-    p.x <= map.originX + map.worldWidth &&
-    p.y >= map.originY &&
-    p.y <= map.originY + map.worldHeight;
+  const board = boardRect(map);
+  const onBoard = (p: Spot) => containsPoint(board, p);
   const shape = map.gridShape;
   if (isHexes(shape)) {
     const key = (q: number, r: number) => `${q},${r}`;

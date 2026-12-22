@@ -1,7 +1,7 @@
 import { Application, Container, Point, PointData } from 'pixi.js';
 import { orientationFlipped } from '../orientation';
 import type { Rect } from '../rect';
-import { fingers, PinchStart, pinchView, Point2 } from '../pinch';
+import { fingers, PinchStart, pinchView } from '../pinch';
 import {
   centerdView,
   Covered,
@@ -30,7 +30,7 @@ export class Viewport {
   /** The board's top left corner and size, in board pixels. */
   private worldSize: WorldRect = { ...DEFAULT_WORLD };
   /** The fingers on the board, by pointer id, where they are (canvas pixels): two of them pinch to zoom. */
-  readonly touches = new Map<number, Point2>();
+  readonly touches = new Map<number, PointData>();
   /** How the pinch under way began; null while fewer than two fingers are on the board. */
   private pinch: PinchStart | null = null;
   private panStart: { pointer: Point; position: Point } | null = null;
@@ -82,7 +82,7 @@ export class Viewport {
   }
 
   /** Where a pointer event is on the canvas, in its pixels (as Pixi's screen coordinates). */
-  canvasPoint(e: { clientX: number; clientY: number }): Point2 {
+  canvasPoint(e: { clientX: number; clientY: number }): PointData {
     const rect = this.app.canvas.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   }

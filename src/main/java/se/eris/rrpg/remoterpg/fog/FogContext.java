@@ -129,7 +129,7 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
         if (wall.isOpenable() && (!enabled || centerExplored(wall))) {
             return wall;
         }
-        if (wall.kind() == WallKind.DOOR || wall.kind() == WallKind.WINDOW) {
+        if (wall.kind().isDoorOrWindow()) {
             return null;
         }
         WallDto plain = wall.kind() == WallKind.WALL ? wall : wall.asPlainWallAmong(walls);

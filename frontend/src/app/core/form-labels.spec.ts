@@ -1,5 +1,5 @@
 import cases from './form-labels.cases.json';
-import { formLabels, isYamlForm, labelsBlock, withFormLabels, withoutLabels } from './form-labels';
+import { formLabels, labelsBlock, withFormLabels, withoutLabels } from './form-labels';
 
 /** A case's form under a name of its kind. */
 const nameOf = (yaml: boolean) => (yaml ? 'form.yaml' : 'form.txt');
@@ -76,12 +76,5 @@ describe('form labels', () => {
     const labeled = withFormLabels('orch.yaml', 'type: NPC\nname: Orch\n', ['Svartfolk', '12']);
 
     expect(formLabels('orch.yaml', labeled)).toEqual(['Svartfolk', '12']);
-  });
-
-  it('are kept as an entry by YAML forms only', () => {
-    expect(isYamlForm('orch.yaml')).toBe(true);
-    expect(isYamlForm('Orch.YML')).toBe(true);
-    expect(isYamlForm('fälla.txt')).toBe(false);
-    expect(isYamlForm('notes.md')).toBe(false);
   });
 });

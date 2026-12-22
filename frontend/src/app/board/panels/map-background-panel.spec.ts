@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardGrowth, ImageInfo, MapInfo } from '../../core/models';
-import { Bounds } from '../board-growth';
+import type { BoardBox } from '../rect';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 import { chooseFile, clearImage, pickColor } from '../../../testing/dom-helpers';
 import { Router } from '@angular/router';
@@ -57,7 +57,7 @@ describe('MapBackgroundPanel', () => {
     revealed: true,
   });
 
-  function setup(info: MapInfo, content: Bounds | null = null) {
+  function setup(info: MapInfo, content: BoardBox | null = null) {
     const fixture = TestBed.createComponent(MapBackgroundPanel);
     const actions = providedBoardActions();
     fixture.componentRef.setInput('map', info);
@@ -709,10 +709,10 @@ describe('MapBackgroundPanel', () => {
       fixture.detectChanges();
 
       expect(providedBoardActions().leftOffBoard).toHaveBeenCalledWith({
-        minX: 0,
-        minY: 0,
-        maxX: 350,
-        maxY: 350,
+        left: 0,
+        top: 0,
+        right: 350,
+        bottom: 350,
       });
       expect(providedBoardActions().fitBoardToPicture).toHaveBeenCalledOnce();
     });

@@ -183,4 +183,16 @@ public class GameMap {
     public int ambientVision(int vision) {
         return Math.round(100 * brightness(ambientLight)) >= ambientSight ? (vision + 1) / 2 : 0;
     }
+
+    /** Makes the picture, drawn at {@code scale}, the background, and the board {@code width} by {@code height}. */
+    public void becomePicture(UUID imageId, double scale, int width, int height) {
+        mapImageId = imageId;
+        imageScale = scale;
+        imageOffsetX = 0;
+        imageOffsetY = 0;
+        originX = 0; // the board becomes the picture again
+        originY = 0;
+        worldWidth = width;
+        worldHeight = height;
+    }
 }

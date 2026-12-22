@@ -1,3 +1,4 @@
+import { inPolygon } from '../board/floor-geometry';
 import { between, perlin, pickOne, random, Random, wholeBetween } from './noise';
 import {
   baseSpec,
@@ -13,7 +14,7 @@ import {
   text,
 } from './object-generator';
 import { mottle, softInk, withCastShadow } from './realism';
-import { along, cloud, inside, offset, Point, shore, traceLobed, tracePolygon } from './shapes';
+import { along, cloud, offset, Point, shore, traceLobed, tracePolygon } from './shapes';
 
 /** Ponds of water, lava and worse, with a natural shore: rectangular objects, see-through around the pond. */
 
@@ -280,7 +281,7 @@ function pointInside(pool: Pool, fromShore: number): Point | null {
   for (let attempt = 0; attempt < 30; attempt++) {
     const x = pool.rand() * pool.w;
     const y = pool.rand() * pool.h;
-    if (inside(inner, x, y)) {
+    if (inPolygon(inner, { x, y })) {
       return { x, y };
     }
   }
@@ -343,7 +344,7 @@ function texture(pool: Pool, liquid: string): void {
         const nx = x + Math.cos(angle) * size * 0.06;
         const ny = y + Math.sin(angle) * size * 0.06;
         // A crack ends at the shore rather than running out of the ice.
-        if (!inside(pool.outline, nx, ny)) {
+        if (!inPolygon(pool.outline, { x: nx, y: ny })) {
           break;
         }
         x = nx;

@@ -302,7 +302,7 @@ public final class SheetImporter {
     private static Map<UUID, ResourceValue> resources(CampaignRules rules, CharacterSheet sheet, SheetInput input) {
         Map<UUID, ResourceValue> values = new HashMap<>(sheet.getResources());
         if (input.resourceMax() != null) {
-            input.resourceMax().forEach((name, max) -> SheetResources.named(rules, name)
+            input.resourceMax().forEach((name, max) -> rules.resourceNamed(name)
                     .filter(Resource::ownMax).ifPresent(resource -> {
                         ResourceValue kept = values.get(resource.id());
                         Integer current = kept == null ? null : kept.current();
@@ -314,7 +314,7 @@ public final class SheetImporter {
                     }));
         }
         if (input.resources() != null) {
-            input.resources().forEach((name, current) -> SheetResources.named(rules, name)
+            input.resources().forEach((name, current) -> rules.resourceNamed(name)
                     .filter(_ -> valid(current)).ifPresent(resource -> {
                         ResourceValue kept = values.get(resource.id());
                         values.put(resource.id(), new ResourceValue(current, kept == null ? null : kept.max()));

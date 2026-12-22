@@ -125,7 +125,7 @@ public class SessionService {
         List<GameSession> all = sessions.findAllByOrderByCreatedAtDesc();
         Map<UUID, String> ownerEmails = users.findAllById(all.stream().map(GameSession::getOwnerUserId)
                         .filter(Objects::nonNull).collect(Collectors.toSet())).stream()
-                .collect(Collectors.toMap(AppUser::getId, Users::label));
+                .collect(Collectors.toMap(AppUser::getId, AppUser::label));
         // As committed, from the database: the list does not read every campaign into memory.
         Map<UUID, List<Participant>> membersOf = participants.findAllCommitted().stream()
                 .collect(Collectors.groupingBy(Participant::getSessionId));
@@ -248,7 +248,7 @@ public class SessionService {
         GameSession session = sessions.require(sessionId);
         Participant gm = participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
                 .filter(member -> member.getRole() == Role.GM)
-                .min(Comparator.comparing((Participant member) -> !isOwner(session, member)))
+                .min(Comparator.comparing((Participant member) -> !session.isOwnedBy(member)))
                 .orElseThrow(() -> Errors.notFound("The campaign has no game master"));
         return info(session, gm);
     }
@@ -337,7 +337,7 @@ public class SessionService {
     public boolean ownsOrRuns(ParticipantPrincipal actor, UUID sessionId) {
         return actor.isGm() && actor.sessionId().equals(sessionId) && sessions.findById(sessionId)
                 .map(session -> session.getOwnerUserId() == null || participants.findById(actor.participantId())
-                        .map(p -> isOwner(session, p)).orElse(false))
+                        .map(session::isOwnedBy).orElse(false))
                 .orElse(false);
     }
 
@@ -365,15 +365,10 @@ public class SessionService {
                 participant.getDisplayName(),
                 role,
                 participant.getRejoinKey(),
-                isOwner(session, participant),
+                session.isOwnedBy(participant),
                 asPlayer && participant.getRole() == Role.GM,
                 session.getRules().campaignImageId(),
                 null);
-    }
-
-    /** Whether the participant is the campaign's owner. */
-    static boolean isOwner(GameSession session, Participant participant) {
-        return participant.getUserId() != null && participant.getUserId().equals(session.getOwnerUserId());
     }
 
     /** A join code no session uses yet. */

@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  fittedBoard,
-  listed,
-  mismatchOf,
-  mismatchWords,
-  PictureOnBoard,
-  shrinks,
-} from './picture-fit';
+import { fittedBoard, mismatchOf, mismatchWords, PictureOnBoard, shrinks } from './picture-fit';
 
 describe('picture fit', () => {
   const picture = (
@@ -16,11 +9,11 @@ describe('picture fit', () => {
     offsetX = 0,
     offsetY = 0,
   ): PictureOnBoard => ({ width, height, scale, offsetX, offsetY });
-  const board = (minX: number, minY: number, maxX: number, maxY: number) => ({
-    minX,
-    minY,
-    maxX,
-    maxY,
+  const board = (left: number, top: number, right: number, bottom: number) => ({
+    left,
+    top,
+    right,
+    bottom,
   });
 
   describe('fittedBoard', () => {
@@ -34,8 +27,8 @@ describe('picture fit', () => {
     });
 
     it('takes an edge at most two pixels past a square as on it', () => {
-      expect(fittedBoard(picture(702, 700)).maxX).toBe(700);
-      expect(fittedBoard(picture(703, 700)).maxX).toBe(770);
+      expect(fittedBoard(picture(702, 700)).right).toBe(700);
+      expect(fittedBoard(picture(703, 700)).right).toBe(770);
       expect(fittedBoard(picture(700, 700, 1, -2, 2))).toEqual(board(0, 0, 700, 700));
     });
 
@@ -81,12 +74,5 @@ describe('picture fit', () => {
     expect(shrinks(board(0, 0, 700, 700), board(0, 0, 770, 770))).toBe(false);
     expect(shrinks(board(0, 0, 700, 700), board(70, 0, 770, 770))).toBe(true);
     expect(shrinks(board(0, 0, 700, 700), board(0, 0, 700, 630))).toBe(true);
-  });
-
-  it('lists words with commas and a last "and"', () => {
-    expect(listed([])).toBe('');
-    expect(listed(['a'])).toBe('a');
-    expect(listed(['a', 'b'])).toBe('a and b');
-    expect(listed(['a', 'b', 'c'])).toBe('a, b and c');
   });
 });

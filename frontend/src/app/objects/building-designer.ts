@@ -12,7 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { ConfirmDialog } from '../board/confirm-dialog';
-import { Point2 } from '../board/pinch';
+import type { Point } from '../core/point';
 import { SettingsService } from '../core/settings.service';
 import { valueOf } from '../ui/dom-events';
 import { Icon } from '../ui/icon';
@@ -320,9 +320,9 @@ export class BuildingDesigner {
   protected readonly past = signal<BuildingDesign[]>([]);
   protected readonly future = signal<BuildingDesign[]>([]);
   /** Where a wall, door or window started: the first click, in half squares. */
-  protected readonly anchor = signal<{ x: number; y: number } | null>(null);
+  protected readonly anchor = signal<Point | null>(null);
   /** Where the pointer is, in half squares. */
-  protected readonly hover = signal<{ x: number; y: number } | null>(null);
+  protected readonly hover = signal<Point | null>(null);
   protected readonly message = signal<string | null>(null);
   protected readonly confirmingDrop = signal(false);
   /** How far the plan is zoomed in, and which part of it shows. */
@@ -405,7 +405,7 @@ export class BuildingDesigner {
   }
 
   /** The pointer's place on the canvas, in its own pixels (as many as the fitted workspace has). */
-  private canvasPoint(event: MouseEvent): Point2 {
+  private canvasPoint(event: MouseEvent): Point {
     const canvas = this.canvas().nativeElement;
     const rect = canvas.getBoundingClientRect();
     const scale = rect.width > 0 ? CANVAS_PX / rect.width : 1;
@@ -413,13 +413,13 @@ export class BuildingDesigner {
   }
 
   /** The pointer's place in half squares of the workspace, as the plan is zoomed. */
-  private pointAt(event: MouseEvent): { x: number; y: number } {
+  private pointAt(event: MouseEvent): Point {
     const c = this.canvasPoint(event);
     const p = contentPoint(this.view(), c.x, c.y);
     return { x: p.x / HALF_PX, y: p.y / HALF_PX };
   }
 
-  private snapped(p: { x: number; y: number }): { x: number; y: number } {
+  private snapped(p: Point): Point {
     return {
       x: Math.max(0, Math.min(HALVES, Math.round(p.x))),
       y: Math.max(0, Math.min(HALVES, Math.round(p.y))),
@@ -527,7 +527,7 @@ export class BuildingDesigner {
   }
 
   /** A click with the wall or an opening tool: the first end, or the line from the first end to here. */
-  private place(p: { x: number; y: number }): void {
+  private place(p: Point): void {
     const start = this.anchor();
     if (!start) {
       this.anchor.set(p);

@@ -5,11 +5,7 @@
  * mirror image of one to the right, a spiral to the left is walked round the other way.
  */
 
-/** A point, in squares from the top left corner of the object. */
-export interface Pt {
-  x: number;
-  y: number;
-}
+import type { Point } from './shapes';
 
 /** The shapes, in the order they are offered. */
 export type StairShape = 'straight' | 'quarter' | 'lTurn' | 'spiral';
@@ -19,8 +15,8 @@ export type Hand = 'right' | 'left';
 
 /** One step: its outline, and the edge it shares with the step before it (none for the first). */
 export interface Tread {
-  outline: Pt[];
-  front: [Pt, Pt] | null;
+  outline: Point[];
+  front: [Point, Point] | null;
 }
 
 /** A flight of stairs laid out: its size, its steps from where it starts, and the line walked along it. */
@@ -32,12 +28,12 @@ export interface StairPlan {
   flight: number;
   treads: Tread[];
   /** The line walked along the flight, down its middle, from where it starts to where it ends. */
-  path: Pt[];
+  path: Point[];
   /** A spiral's pillar, in its middle; none without one. */
   post: { x: number; y: number; r: number } | null;
   /** The edge it is entered by, and the one it is left by, which its walls leave open. */
-  entry: [Pt, Pt];
-  exit: [Pt, Pt];
+  entry: [Point, Point];
+  exit: [Point, Point];
 }
 
 /** The sizes a plan is made from, in squares; each shape uses those it has. */
@@ -169,7 +165,7 @@ function turning(width: number, length: number, second: number): StairPlan {
   const pivot = { x: width, y: width };
   const cut = second > 0 ? width / 2 : 0;
   // The turn's outer edge, from the bottom left of the turn round to its top right.
-  const edge: Pt[] =
+  const edge: Point[] =
     cut > 0
       ? [
           { x: 0, y: width },
@@ -223,7 +219,7 @@ function turning(width: number, length: number, second: number): StairPlan {
     }
   }
   const middle = width / 2;
-  const path: Pt[] = [{ x: middle, y: length }];
+  const path: Point[] = [{ x: middle, y: length }];
   // Round the turn's inner corner, half the flight's width out.
   for (let k = 0; k <= 12; k++) {
     const angle = Math.PI + ((Math.PI / 2) * k) / 12;
@@ -257,7 +253,7 @@ function turning(width: number, length: number, second: number): StairPlan {
 }
 
 /** How far along the outline's edges its corner {@code i} is. */
-function edgeLength(edge: Pt[], i: number): number {
+function edgeLength(edge: Point[], i: number): number {
   let s = 0;
   for (let j = 1; j <= i; j++) {
     s += Math.hypot(edge[j].x - edge[j - 1].x, edge[j].y - edge[j - 1].y);
@@ -266,9 +262,9 @@ function edgeLength(edge: Pt[], i: number): number {
 }
 
 /** Where a ray from {@code from} meets the edge, and how far along the edge that is. */
-function edgeHit(edge: Pt[], from: Pt, direction: Pt): { at: Pt; s: number } {
+function edgeHit(edge: Point[], from: Point, direction: Point): { at: Point; s: number } {
   let s = 0;
-  let best: { at: Pt; s: number; t: number } | null = null;
+  let best: { at: Point; s: number; t: number } | null = null;
   for (let i = 1; i < edge.length; i++) {
     const a = edge[i - 1];
     const b = edge[i];
@@ -309,7 +305,7 @@ function spiral(
   const step = turn / count;
   // Angles on the map, y down, from pointing right: growing angles go clockwise, and straight up is -90 degrees.
   const first = ((openTo - 90) * Math.PI) / 180;
-  const at = (angle: number, r: number): Pt => ({
+  const at = (angle: number, r: number): Point => ({
     x: middle.x + Math.cos(angle) * r,
     y: middle.y + Math.sin(angle) * r,
   });
@@ -336,8 +332,8 @@ function spiral(
   const path = Array.from({ length: samples + 1 }, (_, p) =>
     at(first + (turn * p) / samples, walked),
   );
-  const start: [Pt, Pt] = [at(first, post), at(first, radius)];
-  const end: [Pt, Pt] = [at(last, post), at(last, radius)];
+  const start: [Point, Point] = [at(first, post), at(first, radius)];
+  const end: [Point, Point] = [at(last, post), at(last, radius)];
   return {
     width: diameter,
     height: diameter,
@@ -352,7 +348,7 @@ function spiral(
 
 /** The plan seen in a mirror: turning left rather than right. */
 function mirrored(plan: StairPlan): StairPlan {
-  const flip = (p: Pt): Pt => ({ x: plan.width - p.x, y: p.y });
+  const flip = (p: Point): Point => ({ x: plan.width - p.x, y: p.y });
   return {
     ...plan,
     treads: plan.treads.map((t) => ({
@@ -370,11 +366,11 @@ function mirrored(plan: StairPlan): StairPlan {
  * The walls round a flight, in squares: every edge of its steps that no other step shares, but those it is entered
  * and left by, pieces in a line joined; and a spiral's pillar all the way round, past its opening too.
  */
-export function planWalls(plan: StairPlan): [Pt, Pt][] {
-  const key = (p: Pt) => `${p.x.toFixed(5)},${p.y.toFixed(5)}`;
-  const edgeKey = (a: Pt, b: Pt) => [key(a), key(b)].sort().join(' ');
+export function planWalls(plan: StairPlan): [Point, Point][] {
+  const key = (p: Point) => `${p.x.toFixed(5)},${p.y.toFixed(5)}`;
+  const edgeKey = (a: Point, b: Point) => [key(a), key(b)].sort().join(' ');
   const count = new Map<string, number>();
-  const edges: [Pt, Pt][] = [];
+  const edges: [Point, Point][] = [];
   for (const tread of plan.treads) {
     tread.outline.forEach((a, i) => {
       const b = tread.outline[(i + 1) % tread.outline.length];
@@ -388,7 +384,7 @@ export function planWalls(plan: StairPlan): [Pt, Pt][] {
   }
   const open = new Set([edgeKey(...plan.entry), edgeKey(...plan.exit)]);
   const post = plan.post;
-  const onPost = (p: Pt) =>
+  const onPost = (p: Point) =>
     post !== null && Math.abs(Math.hypot(p.x - post.x, p.y - post.y) - post.r) < 1e-6;
   const outer = edges.filter(([a, b]) => {
     const k = edgeKey(a, b);
@@ -402,8 +398,8 @@ export function planWalls(plan: StairPlan): [Pt, Pt][] {
 export const PILLAR_PIECES = 24;
 
 /** A circle as {@code pieces} straight walls. */
-function circle(middle: { x: number; y: number; r: number }, pieces: number): [Pt, Pt][] {
-  const at = (k: number): Pt => ({
+function circle(middle: { x: number; y: number; r: number }, pieces: number): [Point, Point][] {
+  const at = (k: number): Point => ({
     x: middle.x + Math.cos((k * Math.PI * 2) / pieces) * middle.r,
     y: middle.y + Math.sin((k * Math.PI * 2) / pieces) * middle.r,
   });
@@ -411,10 +407,10 @@ function circle(middle: { x: number; y: number; r: number }, pieces: number): [P
 }
 
 /** The pieces, those that meet end to end in a straight line joined into one. */
-function joined(pieces: [Pt, Pt][]): [Pt, Pt][] {
-  const out = pieces.map(([a, b]) => [a, b] as [Pt, Pt]);
-  const near = (p: Pt, q: Pt) => Math.hypot(p.x - q.x, p.y - q.y) < 1e-6;
-  const inLine = (a: Pt, b: Pt, c: Pt) =>
+function joined(pieces: [Point, Point][]): [Point, Point][] {
+  const out = pieces.map(([a, b]) => [a, b] as [Point, Point]);
+  const near = (p: Point, q: Point) => Math.hypot(p.x - q.x, p.y - q.y) < 1e-6;
+  const inLine = (a: Point, b: Point, c: Point) =>
     Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) < 1e-6;
   let merged = true;
   while (merged) {
@@ -424,7 +420,7 @@ function joined(pieces: [Pt, Pt][]): [Pt, Pt][] {
         const [a, b] = out[i];
         const [c, d] = out[j];
         // The point they share, and their far ends.
-        const ends: [Pt, Pt, Pt] | null = near(b, c)
+        const ends: [Point, Point, Point] | null = near(b, c)
           ? [a, b, d]
           : near(b, d)
             ? [a, b, c]
@@ -444,21 +440,8 @@ function joined(pieces: [Pt, Pt][]): [Pt, Pt][] {
   return out;
 }
 
-/** Whether the point is inside the outline (even-odd). */
-export function inside(outline: Pt[], x: number, y: number): boolean {
-  let hit = false;
-  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
-    const a = outline[i];
-    const b = outline[j];
-    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) {
-      hit = !hit;
-    }
-  }
-  return hit;
-}
-
 /** How long a line through the points is. */
-export function pathLength(path: Pt[]): number {
+export function pathLength(path: Point[]): number {
   let s = 0;
   for (let i = 1; i < path.length; i++) {
     s += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
@@ -467,7 +450,7 @@ export function pathLength(path: Pt[]): number {
 }
 
 /** The point {@code s} along the line, and which way it runs there. */
-export function along(path: Pt[], s: number): { at: Pt; direction: Pt } {
+export function along(path: Point[], s: number): { at: Point; direction: Point } {
   let walked = 0;
   for (let i = 1; i < path.length; i++) {
     const a = path[i - 1];
@@ -486,9 +469,9 @@ export function along(path: Pt[], s: number): { at: Pt; direction: Pt } {
 }
 
 /** The part of the line from {@code from} to {@code to} along it; walked backwards when {@code to} is less. */
-export function subPath(path: Pt[], from: number, to: number): Pt[] {
+export function subPath(path: Point[], from: number, to: number): Point[] {
   const [low, high] = from <= to ? [from, to] : [to, from];
-  const part: Pt[] = [along(path, low).at];
+  const part: Point[] = [along(path, low).at];
   let walked = 0;
   for (let i = 1; i < path.length; i++) {
     walked += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
