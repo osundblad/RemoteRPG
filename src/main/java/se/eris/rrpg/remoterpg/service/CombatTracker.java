@@ -4,6 +4,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.dice.DiceNotation;
 import se.eris.rrpg.remoterpg.domain.Combat;
@@ -40,8 +41,11 @@ import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.store.CampaignRows;
 import se.eris.rrpg.remoterpg.store.JsonColumn;
+import se.eris.rrpg.remoterpg.store.Kinds;
 import se.eris.rrpg.remoterpg.store.PlayState;
+import se.eris.rrpg.remoterpg.store.Stored;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -54,10 +58,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * The fights on the maps of a campaign that uses initiative (see {@link Combat}): who acts when, and whose turn it is.
@@ -101,13 +107,16 @@ public class CombatTracker {
     private final PlayState state;
     /** The in-game time, which each round moves on. */
     private final TimeKeeper time;
+    /** What the players see of a map, which decides what they learn of the fight on it. */
+    private final FogService fog;
 
     public CombatTracker(BoardAccess access, GameMapRepository maps, TokenRepository tokens,
                          GameSessionRepository sessions, ParticipantRepository participants, TurnTracker turns,
                          TokenCache tokenCache, SheetCampaigns sheetCampaigns, InitiativeRolls rolls,
                          ApplicationEventPublisher publisher, FightLog fightLog, FightHistory history,
-                         PlayState state, TimeKeeper time) {
+                         PlayState state, TimeKeeper time, FogService fog) {
         this.access = access;
+        this.fog = fog;
         this.time = time;
         this.maps = maps;
         this.tokens = tokens;
@@ -126,7 +135,7 @@ public class CombatTracker {
     /**
      * What a command did: the events to send, in order (the map, the tokens whose acted marks or states changed, the
      * fight, the states that ran out, the lines added to the fight's log), and the rolls it made, for the dice log; a
-     * roll of NPCs whose values the GM keeps, or of hidden NPCs, is hidden.
+     * roll of NPCs whose values the GM keeps, or of NPCs the players do not see, is hidden.
      */
     public record Change(List<BoardEvent> events, List<RollDto> rolls) {
     }
@@ -328,7 +337,7 @@ public class CombatTracker {
                 fight.markActed(entry);
                 combat.setCurrent(entry.getId());
                 combat.setStage(Combat.Stage.RUNNING);
-                fight.log("Back to " + fight.logName(entry) + "'s turn", fight.hiddenFromPlayers(entry));
+                fight.log("Back to %s's turn", entry);
                 return fight.finish();
             }
         }
@@ -375,7 +384,7 @@ public class CombatTracker {
         fight.requireControls(current, "You can only hold your own turn");
         fight.recordTurn();
         current.setHeld(true);
-        fight.log(fight.logName(current) + " holds", fight.hiddenFromPlayers(current));
+        fight.log("%s holds", current);
         fight.advance(fight.indexOf(current));
         return fight.finish();
     }
@@ -401,8 +410,7 @@ public class CombatTracker {
             throw Errors.badRequest("It is its turn already");
         }
         fight.recordTurn();
-        fight.log(fight.logName(entry) + (cmd.isAfter() ? " acts after this turn" : " acts now"),
-                fight.hiddenFromPlayers(entry));
+        fight.log(cmd.isAfter() ? "%s acts after this turn" : "%s acts now", entry);
         entry.setHeld(false);
         entry.setActed(false);
         entry.setPassed(false);
@@ -433,7 +441,7 @@ public class CombatTracker {
         Fight fight = fight(actor, sessionId, mapId, true);
         List<CombatEntry> added = fight.newEntries(cmd);
         fight.combat.getEntries().addAll(added);
-        added.forEach(e -> fight.log(fight.logName(e) + " joins the fight", fight.hiddenFromPlayers(e)));
+        added.forEach(e -> fight.log("%s joins the fight", e));
         fight.gather(added).forEach(fight::placed);
         fight.beginIfGathered();
         return fight.finish();
@@ -443,7 +451,7 @@ public class CombatTracker {
     public Change remove(ParticipantPrincipal actor, UUID sessionId, UUID mapId, @Nullable CombatEntryCommand cmd) {
         Fight fight = fight(actor, sessionId, mapId, true);
         CombatEntry entry = fight.entry(cmd == null ? null : cmd.entryId());
-        fight.log(fight.logName(entry) + " leaves the fight", fight.hiddenFromPlayers(entry));
+        fight.log("%s leaves the fight", entry);
         fight.leave(entry);
         return fight.finish();
     }
@@ -551,8 +559,7 @@ public class CombatTracker {
             throw Errors.badRequest("It has no value to swap yet");
         }
         fight.recordTurn();
-        fight.log(fight.logName(current) + " waits: " + fight.logName(other) + " acts first",
-                fight.hiddenFromPlayers(current) || fight.hiddenFromPlayers(other));
+        fight.log("%s waits: %s acts first", current, other);
         CombatEntry was = current.copy();
         current.setValue(other.getValue());
         current.setCard(other.getCard());
@@ -686,6 +693,35 @@ public class CombatTracker {
                 Function.identity(), (a, _) -> a)), shown.npcValuesGmOnly(), cardsLeft);
     }
 
+    /**
+     * The fight on the map as the players see it now (see {@link CombatDto#forPlayers}), as last committed, whatever
+     * the transaction under way changed; empty when there is none, or they do not know the map. Worked out once per
+     * committed state of the campaign.
+     */
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public Optional<CombatDto> playersFight(UUID mapId) {
+        UUID sessionId = state.campaignOf(Kinds.GAME_MAP, mapId);
+        CampaignRows rows = state.committed(sessionId);
+        if (rows == null) {
+            return Optional.empty();
+        }
+        return rows.view(new PlayersFight(mapId), () -> {
+            Stored map = rows.get(Kinds.GAME_MAP, mapId);
+            Stored campaign = rows.get(Kinds.GAME_SESSION, sessionId);
+            GameMap committed = map == null ? null : Kinds.GAME_MAP.toEntity().apply(map);
+            if (campaign == null || committed == null || !committed.isRevealed() || committed.getCombat() == null) {
+                return Optional.empty();
+            }
+            return Optional.of(dto(committed, tokenCache.committedOnMap(sessionId, mapId),
+                    Kinds.GAME_SESSION.toEntity().apply(campaign).getRules().initiative())
+                    .forPlayers(fog.context(mapId)));
+        });
+    }
+
+    /** The players' fight on a map, kept with each committed state of its campaign. */
+    private record PlayersFight(UUID mapId) {
+    }
+
     private BoardEvent event(GameMap map, InitiativeRules rules) {
         return BoardEvent.combatUpdated(map.getId(),
                 dto(map, tokenCache.onMap(map.getSessionId(), map.getId()), rules));
@@ -772,18 +808,24 @@ public class CombatTracker {
             log.add(new CombatLogLine(Instant.now(), map.getTurn(), text, gmOnly));
         }
 
-        /** An entry as the log names it: a free entry's label, or its PCs'/NPCs' names. */
-        String logName(CombatEntry entry) {
-            return entry.isFree() ? entry.getLabel() : name(entry);
+        /**
+         * A line for the fight's log about entries, whose names go in {@code text} in order: the GM's, with every name,
+         * when the players do not know of one of them; else everybody's, naming the PCs/NPCs the players know of.
+         */
+        void log(String text, CombatEntry... about) {
+            boolean gmOnly = Stream.of(about).anyMatch(this::hiddenFromPlayers);
+            log(text.formatted(Stream.of(about).map(e -> e.isFree() ? e.getLabel() : name(e, gmOnly)).toArray()),
+                    gmOnly);
         }
 
-        /** Whether the players do not know of the entry: a hidden free entry, or one of NPCs hidden from them. */
+        /** Whether the players know of the PC/NPC now, as the board shows it to them. */
+        private boolean known(Token token) {
+            return fog.playersKnow(map, token);
+        }
+
+        /** Whether the players do not know of the entry: a hidden free entry, or one of NPCs they do not see. */
         boolean hiddenFromPlayers(CombatEntry entry) {
-            if (entry.isFree()) {
-                return entry.isHidden();
-            }
-            return entry.getTokens().stream().map(onMap::get).filter(Objects::nonNull)
-                    .allMatch(t -> t.getType() != TokenType.PC && !t.isRevealed());
+            return !fog.playersKnow(map, entry, onMap.values());
         }
 
         /** The campaign's states by id. */
@@ -921,8 +963,11 @@ public class CombatTracker {
                 }
             });
             CombatEntry current = combat.currentEntry().orElse(null);
-            log(current == null ? "Back to round " + map.getTurn() : "Back to " + logName(current) + "'s turn",
-                    current != null && hiddenFromPlayers(current));
+            if (current == null) {
+                log("Back to round " + map.getTurn(), false);
+            } else {
+                log("Back to %s's turn", current);
+            }
         }
 
         void requireGm(String message) {
@@ -942,24 +987,31 @@ public class CombatTracker {
             }
         }
 
+        /** The entry with the id; for a player only one the players know of, as if there were no other. */
         @NonNull CombatEntry entry(UUID id) {
             if (id == null) {
                 throw Errors.badRequest("Entry id is required");
             }
-            return combat.entry(id).orElseThrow(() -> Errors.notFound("Entry not found"));
+            return combat.entry(id).filter(e -> actor == null || actor.isGm() || !hiddenFromPlayers(e))
+                    .orElseThrow(() -> Errors.notFound("Entry not found"));
         }
 
         int indexOf(CombatEntry entry) {
             return combat.getEntries().indexOf(entry);
         }
 
-        /** The entry whose turn it is, which must be the one the command names, when it names one. */
+        /**
+         * The entry whose turn it is, which must be the one the command names, when it names one; a player names only
+         * those the players know of, and is told the same of any other.
+         */
         CombatEntry turnOf(@Nullable CombatEntryCommand cmd) {
             CombatEntry current = combat.currentEntry().orElse(null);
             if (current == null) {
                 throw Errors.badRequest("It is nobody's turn");
             }
-            if (cmd != null && cmd.entryId() != null && !cmd.entryId().equals(current.getId())) {
+            boolean named = cmd != null && cmd.entryId() != null;
+            if (named && (!cmd.entryId().equals(current.getId())
+                    || actor != null && !actor.isGm() && hiddenFromPlayers(current))) {
                 throw Errors.conflict("That turn is over already");
             }
             return current;
@@ -975,10 +1027,10 @@ public class CombatTracker {
                     .allMatch(t -> t != null && t.getType() == TokenType.PC && t.getOwnerParticipantId() != null);
         }
 
-        /** Whether a roll of the entry is the GM's: of NPCs only, whose values the GM keeps, or not all revealed. */
+        /** Whether a roll of the entry is the GM's: of NPCs only, whose values the GM keeps, or not all in sight. */
         private boolean hiddenRoll(CombatEntry entry) {
             return !hasPc(entry) && (rules.npcValuesGmOnly() || entry.getTokens().stream().map(onMap::get)
-                    .anyMatch(t -> t != null && !t.isRevealed()));
+                    .anyMatch(t -> t != null && !known(t)));
         }
 
         /** The entries the command brings, checked against the map and the fight. */
@@ -1104,8 +1156,7 @@ public class CombatTracker {
             entry.setTieRoll(roll.tieRoll());
             entry.setProblem(roll.problem());
             if (roll.dice() != null) {
-                rolled.computeIfAbsent(new RollKey(roll.formula(), hiddenRoll(entry)), _ -> new ArrayList<>())
-                        .add(new RollDto.PcRoll(entry.getTokens().getFirst(), name(entry), List.of(roll.dice())));
+                rolled(entry, roll.formula(), List.of(roll.dice()));
             }
         }
 
@@ -1125,9 +1176,16 @@ public class CombatTracker {
             String what = drawn.drawn().size() == 1 ? "1 card"
                     : drawn.drawn().size() + " cards, keeping the " + (rules.order() == InitiativeRules.Order
                     .HIGHEST_FIRST ? "highest" : "lowest");
-            rolled.computeIfAbsent(new RollKey(what, hiddenRoll(entry)), _ -> new ArrayList<>())
-                    .add(new RollDto.PcRoll(entry.getTokens().getFirst(), name(entry), drawn.drawn().stream()
-                            .map(card -> InitiativeCards.shown(rules.deck(), card)).toList()));
+            rolled(entry, what, drawn.drawn().stream().map(card -> InitiativeCards.shown(rules.deck(), card)).toList());
+        }
+
+        /** Notes what was rolled for the entry; a roll everybody gets names only the PCs/NPCs the players know of. */
+        private void rolled(CombatEntry entry, String what, List<DiceNotation.RolledRoll> results) {
+            boolean hidden = hiddenRoll(entry);
+            UUID of = entry.getTokens().stream().filter(id -> hidden || onMap.containsKey(id) && known(onMap.get(id)))
+                    .findFirst().orElseThrow();
+            rolled.computeIfAbsent(new RollKey(what, hidden), _ -> new ArrayList<>())
+                    .add(new RollDto.PcRoll(of, name(entry, hidden), results));
         }
 
         /** The entry holds the card, which is its value; its tie-breakers are worked out from its first PC/NPC. */
@@ -1169,10 +1227,10 @@ public class CombatTracker {
             return entry.isFree() ? null : onMap.get(entry.getTokens().getFirst());
         }
 
-        /** An entry as the dice log names it: its PCs'/NPCs' names. */
-        private String name(CombatEntry entry) {
-            String names = entry.getTokens().stream().map(onMap::get).filter(Objects::nonNull).map(Token::getLabel)
-                    .collect(Collectors.joining(", "));
+        /** An entry as the logs name it: its PCs'/NPCs' names, {@code all} of them or those the players know of. */
+        private String name(CombatEntry entry, boolean all) {
+            String names = entry.getTokens().stream().map(onMap::get).filter(Objects::nonNull)
+                    .filter(t -> all || known(t)).map(Token::getLabel).collect(Collectors.joining(", "));
             return names.length() > MAX_ROLL_NAME ? names.substring(0, MAX_ROLL_NAME - 1) + "…" : names;
         }
 
@@ -1221,12 +1279,12 @@ public class CombatTracker {
                     entry.setPassed(true);
                     turnEnds(entry);
                     markActed(entry);
-                    log(logName(entry) + " is passed over", hiddenFromPlayers(entry));
+                    log("%s is passed over", entry);
                     continue;
                 }
                 combat.setCurrent(entry.getId());
                 combat.setStage(Combat.Stage.RUNNING);
-                log(logName(entry) + "'s turn", hiddenFromPlayers(entry));
+                log("%s's turn", entry);
                 return;
             }
             combat.setCurrent(null);
@@ -1367,7 +1425,8 @@ public class CombatTracker {
             for (UUID id : touched) {
                 Token token = onMap.get(id);
                 if (token != null) {
-                    events.add(BoardEvent.tokenUpdated(map.getId(), tokenCache.dto(token)));
+                    // A fight moves nobody, so whom the players know now is whom they knew
+                    events.add(BoardEvent.tokenUpdated(map.getId(), tokenCache.dto(token), known(token)));
                 }
             }
             events.add(event(map, rules));
@@ -1378,7 +1437,7 @@ public class CombatTracker {
                     CampaignState was = states().get(e.stateId());
                     log("%s is over: %s".formatted(was == null ? "A state" : was.getName(),
                             token == null ? "?" : token.getLabel()), map.isStateTurnsGmOnly()
-                            || token == null || token.getType() != TokenType.PC && !token.isRevealed());
+                            || token == null || !known(token));
                 }
                 events.add(BoardEvent.statesEnded(mapId, ended));
             }

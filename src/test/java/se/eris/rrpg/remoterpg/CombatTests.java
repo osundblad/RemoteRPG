@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -27,6 +28,7 @@ import se.eris.rrpg.remoterpg.dto.CombatEntryCommand;
 import se.eris.rrpg.remoterpg.dto.CombatLogLine;
 import se.eris.rrpg.remoterpg.dto.DeleteLogRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
+import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.GroupEntriesCommand;
 import se.eris.rrpg.remoterpg.dto.KeepCardCommand;
@@ -59,23 +61,30 @@ import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignStates;
 import se.eris.rrpg.remoterpg.service.CombatTracker;
 import se.eris.rrpg.remoterpg.service.FightLog;
+import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.PastSessions;
+import se.eris.rrpg.remoterpg.service.PlayersFights;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
+import se.eris.rrpg.remoterpg.ws.BoardMessageController;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
+
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -117,6 +126,16 @@ class CombatTests {
     FightLogRepository fightLogs;
     @Autowired
     PastSessions pastSessions;
+    @Autowired
+    FogService fog;
+    @Autowired
+    BoardEventPublisher publisher;
+    @Autowired
+    JsonMapper json;
+    @Autowired
+    BoardMessageController board;
+    @Autowired
+    PlayersFights fights;
 
     /** AGI is each one's value; who has no sheet has theirs typed. The players roll their own. */
     static final InitiativeRules RULES = InitiativeRules.DEFAULT.withFormula("$AGI").withWithoutSheet("")
@@ -754,6 +773,285 @@ class CombatTests {
                 });
             }
             assertThat(playersCombat().entries()).flatExtracting(CombatDto.Entry::tokenIds).contains(ghost);
+        }
+    }
+
+    /** On a map with fog of war: the hero sees the orcs beside it, and an ogre stands far off. */
+    @Nested
+    class InSight {
+
+        static final InitiativeRules SHOWN = RULES.withNpcValuesGmOnly(false);
+
+        /** A revealed NPC, AGI 20, out of the hero's sight. */
+        UUID ogre;
+
+        @BeforeEach
+        void fog() {
+            tokenCommands.setVision(gm, sessionId, mapId, Dtos.setVision(hero, 6));
+            ogre = add(TokenType.NPC, "Ogre", 20, null);
+            tokenCommands.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(ogre, true));
+            place(ogre, 1800, 1200);
+            maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, false));
+            fog.recalculateNow(mapId);
+            assertThat(board(snapshots, player, sessionId).maps().getFirst().tokens()).extracting(TokenDto::id)
+                    .contains(hero, orc1).doesNotContain(ogre);
+        }
+
+        /** Moves the token and sends it, as a drag that ends there does. */
+        private void place(UUID token, double x, double y) {
+            publisher.publish(sessionId, tokenCommands.moveToken(gm, sessionId, mapId,
+                    Dtos.moveToken(token, x, y, true)));
+        }
+
+        /** What the players get of a command's events and rolls, as text. */
+        private String playersGet(CombatTracker.Change change) {
+            return Stream.concat(change.events().stream(), change.rolls().stream().map(BoardEvent::rolled))
+                    .map(filter::forPlayers).filter(Objects::nonNull).map(json::writeValueAsString)
+                    .collect(Collectors.joining("\n"));
+        }
+
+        private List<String> playersLog() {
+            return board(snapshots, player, sessionId).maps().getFirst().combatLog().stream()
+                    .map(CombatLogLine::text).toList();
+        }
+
+        private List<UUID> playersOrder() {
+            return playersCombat().entries().stream().flatMap(e -> e.tokenIds().stream()).toList();
+        }
+
+        @Test
+        void thePlayersGetTheFightOfThoseTheySee() {
+            rules(SHOWN);
+            String started = playersGet(start(hero, orc1, ogre));
+            String rolled = playersGet(combats.roll(player, sessionId, mapId,
+                    new RollInitiativeCommand(List.of(entryId(hero)), null)));
+
+            assertThat(turn()).isEqualTo(ogre);
+            assertThat(started).contains("Orc 1", orc1.toString());
+            assertThat(started + rolled).doesNotContain("Ogre", ogre.toString());
+            assertThat(playersOrder()).containsExactly(hero, orc1);
+            assertThat(playersCombat().current()).isNull();
+            assertThat(playersGet(combats.next(gm, sessionId, mapId, new CombatEntryCommand(null))))
+                    .contains("Hero's turn").doesNotContain("Ogre", ogre.toString());
+            assertThat(playersLog()).containsExactly("The fight starts", "Round 1", "Hero's turn");
+            assertThat(map().combatLog()).extracting(CombatLogLine::text)
+                    .containsExactly("The fight starts", "Round 1", "Ogre's turn", "Hero's turn");
+        }
+
+        @Test
+        void aGroupIsNamedByThoseThePlayersSee_andItsRollIsTheGms() {
+            rules(SHOWN);
+            CombatTracker.Change change = start(of(ogre, orc1, ghost), of(orc2));
+
+            assertThat(playersGet(change)).contains("Orc 1's turn")
+                    .doesNotContain("Ogre", "Ghost", ogre.toString(), ghost.toString());
+            assertThat(playersOrder()).containsExactly(orc1, orc2);
+            assertThat(change.rolls()).filteredOn(RollDto::hidden).singleElement()
+                    .satisfies(roll -> assertThat(roll.pcs()).extracting(RollDto.PcRoll::name)
+                            .containsExactly("Ogre, Orc 1, Ghost"));
+        }
+
+        @Test
+        void aPcsRollIsEverybodys_namingThoseInItsGroupThePlayersSee() {
+            CombatTracker.Change change = start(of(ogre, hero, ghost));
+
+            assertThat(change.rolls().stream().flatMap(r -> r.pcs().stream())).isNotEmpty().allSatisfy(pc -> {
+                assertThat(pc.name()).isEqualTo("Hero");
+                assertThat(pc.tokenId()).isEqualTo(hero);
+            });
+            assertThat(playersGet(change)).contains("Hero")
+                    .doesNotContain("Ogre", "Ghost", ogre.toString(), ghost.toString());
+        }
+
+        @Test
+        void cardsDrawnAreEverybodysForThoseTheySee() {
+            rules(CARDS.withNpcValuesGmOnly(false));
+            CombatTracker.Change change = start(orc1, ogre);
+
+            assertThat(change.rolls()).filteredOn(roll -> !roll.hidden())
+                    .flatExtracting(RollDto::pcs).extracting(RollDto.PcRoll::name).containsExactly("Orc 1");
+            assertThat(change.rolls()).filteredOn(RollDto::hidden)
+                    .flatExtracting(RollDto::pcs).extracting(RollDto.PcRoll::name).containsExactly("Ogre");
+        }
+
+        @Test
+        void onAMapThePlayersDoNotKnow_theLogAndTheRollsOfNpcsAreTheGms() {
+            rules(SHOWN);
+            maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(false));
+            CombatTracker.Change change = start(orc1);
+
+            assertThat(change.rolls()).isNotEmpty().allMatch(RollDto::hidden);
+            maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(true));
+            assertThat(playersLog()).containsExactly("The fight starts", "Round 1");
+        }
+
+        @Test
+        void anNpcThatComesIntoSightTakesItsPlace_andLeavesItOutOfSight() {
+            publishAll(start(hero, orc1, ogre));
+            assertThat(playersOrder()).doesNotContain(ogre);
+            try (BrokerMessageRecorder.Watch watch = broker.watch(BoardEventPublisher.playersTopic(sessionId))) {
+                place(ogre, 105, 35);
+                assertThat(fights(watch)).singleElement(InstanceOfAssertFactories.STRING).contains(ogre.toString());
+                place(ogre, 105, 105); // still in sight: nothing new of the fight
+                assertThat(fights(watch)).hasSize(1);
+                place(ogre, 1800, 1200);
+                assertThat(fights(watch)).hasSize(2).last(InstanceOfAssertFactories.STRING)
+                        .doesNotContain(ogre.toString());
+                place(ogre, 1800, 1100); // where nobody sees it: nothing
+                assertThat(fights(watch)).hasSize(2);
+            }
+        }
+
+        @Test
+        void aChangeOfTheFogTellsThePlayersOfTheFight_whenItChangesWhoTheySee() {
+            publishAll(start(hero, orc1, ogre));
+            try (BrokerMessageRecorder.Watch watch = broker.watch(BoardEventPublisher.playersTopic(sessionId))) {
+                fog.recalculateNow(mapId); // the same fog
+                assertThat(fights(watch)).isEmpty();
+                place(hero, 1765, 1200);
+                fog.recalculateNow(mapId);
+                assertThat(fights(watch)).singleElement(InstanceOfAssertFactories.STRING).contains(ogre.toString())
+                        .doesNotContain(orc1.toString());
+                maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(false, false));
+                assertThat(fights(watch)).hasSize(2).last(InstanceOfAssertFactories.STRING)
+                        .contains(ogre.toString(), orc1.toString());
+            }
+        }
+
+        @Test
+        void withoutAFight_orOnAMapThePlayersDoNotKnow_aMoveTellsNothingOfOne() {
+            try (BrokerMessageRecorder.Watch watch = broker.watch(BoardEventPublisher.playersTopic(sessionId))) {
+                place(ogre, 105, 35);
+                publishAll(start(hero, ogre));
+                assertThat(fights(watch)).hasSize(1);
+                publisher.publish(sessionId, maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(false)));
+                place(ogre, 1800, 1200);
+                assertThat(fights(watch)).hasSize(1);
+                publisher.publish(sessionId, maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(true)));
+                publishAll(combats.end(gm, sessionId, mapId));
+                assertThat(fights(watch)).hasSize(2);
+                place(ogre, 105, 35);
+                assertThat(fights(watch)).hasSize(2);
+            }
+        }
+
+        @Test
+        void theNpcsRollsAreTheGms_whenAPlayerEndsTheRound() {
+            rules(RULES.withWhen(When.EVERY_ROUND).withRoundStartsItself(true).withOrder(Order.LOWEST_FIRST));
+            board.startCombat(sessionId, mapId, new CombatEntriesCommand(List.of(of(hero), of(orc1), of(orc2))), gm);
+            board.rollInitiative(sessionId, mapId, new RollInitiativeCommand(List.of(entryId(hero)), null), player);
+            next(gm);
+            next(gm);
+            assertThat(turn()).isEqualTo(hero);
+            board.nextCombatTurn(sessionId, mapId, new CombatEntryCommand(null), player);
+
+            assertThat(map().turn()).isEqualTo(2);
+            assertThat(board(snapshots, gm, sessionId).rolls()).flatExtracting(RollDto::pcs)
+                    .extracting(RollDto.PcRoll::name)
+                    .containsExactlyInAnyOrder("Orc 1", "Orc 2", "Hero", "Orc 1", "Orc 2");
+            assertThat(board(snapshots, player, sessionId).rolls()).flatExtracting(RollDto::pcs)
+                    .extracting(RollDto.PcRoll::name).containsExactly("Hero");
+            Instant now = Instant.now();
+            assertThat(pastSessions.log(player, sessionId, now.minusSeconds(3600), now.plusSeconds(60)).rolls())
+                    .flatExtracting(RollDto::pcs).extracting(RollDto.PcRoll::name).containsExactly("Hero");
+        }
+
+        @Test
+        void aPlayerNamesOnlyEntriesOfThoseTheySee() {
+            rules(RULES.withSwap(true));
+            place(ogre, 105, 35);
+            start(hero, orc1, ogre);
+            combats.setValue(gm, sessionId, mapId, new SetInitiativeCommand(entryId(ogre), 10));
+            heroRolls();
+            UUID unseen = entryId(ogre);
+            place(ogre, 1800, 1200);
+
+            for (UUID id : List.of(unseen, UUID.randomUUID())) {
+                refused(() -> combats.swap(player, sessionId, mapId, new SwapEntriesCommand(null, id)),
+                        HttpStatus.NOT_FOUND, "Entry not found");
+                refused(() -> combats.roll(player, sessionId, mapId, new RollInitiativeCommand(List.of(id), null)),
+                        HttpStatus.NOT_FOUND, "Entry not found");
+            }
+            assertThat(entry(hero).value()).isEqualTo(14);
+            next(player);
+            next(gm);
+            assertThat(turn()).isEqualTo(ogre);
+            for (UUID id : List.of(unseen, entryId(orc1), UUID.randomUUID())) {
+                refused(() -> combats.next(player, sessionId, mapId, new CombatEntryCommand(id)),
+                        HttpStatus.CONFLICT, "That turn is over already");
+            }
+            combats.next(gm, sessionId, mapId, new CombatEntryCommand(unseen));
+            assertThat(combat().stage()).isEqualTo(Stage.ROUND_OVER);
+        }
+
+        @Test
+        void aPlayersStateCountsOnTheTurnsOfThoseTheySee() {
+            List<CampaignStateDto> states = new ArrayList<>(campaignStates.list(sessionId));
+            states.add(new CampaignStateDto(null, "Marked", "frightened", true, true, CountsAt.TURN_START));
+            campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(states));
+            UUID marked = campaignStates.list(sessionId).stream().filter(s -> s.name().equals("Marked")).findFirst()
+                    .orElseThrow().id();
+            turnTracker.setStatesEnabled(gm, sessionId, mapId, new StatesCommand(true, false));
+            start(hero, orc1, ogre);
+            heroRolls();
+
+            refused(() -> turnTracker.setTokenState(player, sessionId, mapId,
+                            new SetTokenStateCommand(hero, marked, true, 1, entryId(ogre))),
+                    HttpStatus.BAD_REQUEST, "an entry of the fight going on");
+            turnTracker.setTokenState(player, sessionId, mapId,
+                    new SetTokenStateCommand(hero, marked, true, 1, entryId(orc1)));
+            turnTracker.setTokenState(gm, sessionId, mapId,
+                    new SetTokenStateCommand(hero, marked, true, 1, entryId(ogre)));
+        }
+
+        @Test
+        void theProblemWithAValueIsShown_whenItIsAPcs() {
+            UUID bard = add(TokenType.PC, "Bard", null, null);
+            start(of(ghost, hero), of(bard));
+
+            assertThat(combat().entries()).allSatisfy(e -> assertThat(e.problem()).isNotNull());
+            assertThat(playersCombat().entries()).filteredOn(e -> e.tokenIds().contains(hero)).singleElement()
+                    .satisfies(e -> assertThat(e.problem()).isNull());
+            assertThat(playersCombat().entries()).filteredOn(e -> e.tokenIds().contains(bard)).singleElement()
+                    .satisfies(e -> assertThat(e.problem()).isNotNull());
+        }
+
+        @Test
+        void turnsThatShowThePlayersNothingNewAreNotSent() {
+            rules(RULES);
+            publishAll(start(hero, ogre, ghost));
+            publishAll(combats.setValue(gm, sessionId, mapId, new SetInitiativeCommand(entryId(ghost), 19)));
+            publishAll(combats.roll(player, sessionId, mapId,
+                    new RollInitiativeCommand(List.of(entryId(hero)), null)));
+            assertThat(turn()).isEqualTo(ogre);
+            try (BrokerMessageRecorder.Watch watch = broker.watch(BoardEventPublisher.playersTopic(sessionId))) {
+                publishAll(combats.next(gm, sessionId, mapId, new CombatEntryCommand(null)));
+                assertThat(turn()).isEqualTo(ghost);
+                assertThat(watch.payloads()).isEmpty();
+                publishAll(combats.next(gm, sessionId, mapId, new CombatEntryCommand(null)));
+                assertThat(turn()).isEqualTo(hero);
+                assertThat(fights(watch)).hasSize(1);
+            }
+        }
+
+        @Test
+        void theFightThePlayersHaveIsForgottenWithTheCampaign() {
+            publishAll(start(hero, orc1));
+            List<CombatDto> sent = new ArrayList<>();
+            fights.sendIfChanged(mapId, sent::add);
+            assertThat(sent).isEmpty();
+            sessions.deleteCampaign(sessionId);
+            fights.send(mapId, new CombatDto(Stage.RUNNING, null, List.of(), null, true), sent::add);
+            assertThat(sent).hasSize(1);
+            fights.forget(List.of(mapId));
+        }
+
+        private void publishAll(CombatTracker.Change change) {
+            change.events().forEach(publisher.to(sessionId));
+        }
+
+        private static List<String> fights(BrokerMessageRecorder.Watch watch) {
+            return watch.payloads().stream().filter(p -> p.contains("COMBAT_UPDATED")).toList();
         }
     }
 

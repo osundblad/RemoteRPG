@@ -66,10 +66,12 @@ public record CombatDto(Combat.Stage stage, UUID current, List<Entry> entries, I
 
     /**
      * The fight as the players may know it, who see what {@code known} lets them see. They do not get hidden free
-     * entries, nor NPCs not revealed to them: an entry left with no token they know of is left out, and so it is not
-     * anybody's turn for them while it is that entry's (the GM's turn). The value of an entry of NPCs only is left out
-     * when the NPCs' values are the GM's, or none of its NPCs is in view; and so are its card and the problem with it.
-     * How many cards the deck has left is the GM's.
+     * entries, nor NPCs not revealed to them or out of their sight: an entry left with no token they know of is left
+     * out, and so it is not anybody's turn for them while it is that entry's (the GM's turn). The value of an entry of
+     * NPCs only is left out when the NPCs' values are the GM's, and so is its card. The problem with a value is shown
+     * when it is a PC's: that of the first PC/NPC of its entry, whose sheet the value is worked out from. How many
+     * cards the deck has left is the GM's. What it says of the tokens ({@code seen}) is left out, so two are the same
+     * when they show the players the same.
      */
     public @NonNull CombatDto forPlayers(FogContext known) {
         List<Entry> shown = new ArrayList<>(entries.size());
@@ -80,18 +82,17 @@ public record CombatDto(Combat.Stage stage, UUID current, List<Entry> entries, I
                 }
                 continue;
             }
-            List<Seen> knownTokens = e.seen().stream().filter(t -> t.type() == TokenType.PC || t.revealed()).toList();
+            List<Seen> knownTokens = e.seen().stream().filter(t -> known.tokenVisible(t.type(), t.revealed(),
+                    t.x(), t.y(), t.size())).toList();
             if (knownTokens.isEmpty()) {
                 continue;
             }
             boolean pc = e.seen().stream().anyMatch(t -> t.type() == TokenType.PC);
-            boolean inView = knownTokens.stream().anyMatch(t -> known.tokenVisible(t.type(), t.revealed(), t.x(),
-                    t.y(), t.size()));
-            boolean valueShown = pc || (!npcValuesGmOnly && inView);
+            boolean valueShown = pc || !npcValuesGmOnly;
             shown.add(new Entry(e.id(), knownTokens.stream().map(Seen::id).toList(), null,
                     valueShown ? e.value() : null, !valueShown && e.value() != null, valueShown ? e.card() : null,
                     e.extraOf(), e.acted(), e.passed(), e.held(), e.waited(), e.keepCard(), e.surprised(), false,
-                    pc ? e.problem() : null, knownTokens));
+                    pc && knownTokens.getFirst().equals(e.seen().getFirst()) ? e.problem() : null, List.of()));
         }
         UUID shownCurrent = shown.stream().anyMatch(e -> e.id().equals(current)) ? current : null;
         return new CombatDto(stage, shownCurrent, List.copyOf(shown), null, npcValuesGmOnly);

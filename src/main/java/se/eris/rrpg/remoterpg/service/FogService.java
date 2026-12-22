@@ -11,7 +11,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.FogState;
+import se.eris.rrpg.remoterpg.domain.CombatEntry;
 import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenSize;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
@@ -207,6 +209,23 @@ public class FogService {
     @Transactional(propagation = Propagation.SUPPORTS)
     public boolean stateTurnsHidden(UUID mapId) {
         return known(mapId).stateTurnsHidden();
+    }
+
+    /** Whether the players know of the PC/NPC on the map: a PC, or an NPC revealed and in sight on a map they know. */
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public boolean playersKnow(GameMap map, Token token) {
+        return token.getType() == TokenType.PC || map.isRevealed() && context(map.getId()).tokenVisible(token.getType(),
+                token.isRevealed(), token.getX(), token.getY(), token.getSize());
+    }
+
+    /**
+     * Whether the players know of the entry of the fight on the map: a free entry that is not hidden, or one with a
+     * PC/NPC they know of, among the map's tokens {@code onMap}.
+     */
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public boolean playersKnow(GameMap map, CombatEntry entry, Collection<Token> onMap) {
+        return entry.isFree() ? !entry.isHidden() : onMap.stream()
+                .anyMatch(t -> entry.getTokens().contains(t.getId()) && playersKnow(map, t));
     }
 
     /** What the players know of a map as committed; ids that are no map's (they come from clients too) know nothing. */
