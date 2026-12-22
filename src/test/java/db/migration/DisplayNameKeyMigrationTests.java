@@ -15,9 +15,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Users' display names stored before V124 are tidied as a name given now is, and get the key they are unique by from
+ * Users' display names stored before V125 are tidied as a name given now is, and get the key they are unique by from
  * then on; names that then show the same are numbered, and guests' and members' names follow (see
- * {@link V124__display_name_keys}).
+ * {@link V125__display_name_keys}).
  */
 class DisplayNameKeyMigrationTests {
 
@@ -54,7 +54,7 @@ class DisplayNameKeyMigrationTests {
 
     @BeforeAll
     static void migratedWithOldNames() throws Exception {
-        db.migrate("123");
+        db.migrate("124");
         user(1, "Bob", 1);
         user(2, "Mallory\u202E", 2);
         user(3, "Zoe\u0301", 3); // decomposed: shows as Zo\u00E9, which user 4 is called
@@ -86,7 +86,7 @@ class DisplayNameKeyMigrationTests {
         member(7, 0, "Plain Guest");
         member(8, 0, "\uA4E3\uA4F3\uA4F3\uA4D4"); // Lisu ROOT
 
-        db.migrate("124");
+        db.migrate("125");
     }
 
     @Test
@@ -156,17 +156,17 @@ class DisplayNameKeyMigrationTests {
                 .containsEntry(memberId(8), "Player");
     }
 
-    /** The check of admins' names before V124, which the migration keeps names by, as it was. */
+    /** The check of admins' names before V125, which the migration keeps names by, as it was. */
     @ParameterizedTest
     @ValueSource(strings = {"Admin Olle", "4dm1n", "the staff", "\u0410dmin"})
     void theCheckBeforeSawThese(String name) {
-        assertThat(V124__display_name_keys.lookedLikeAdminBefore(name)).isTrue();
+        assertThat(V125__display_name_keys.lookedLikeAdminBefore(name)).isTrue();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"Olle", "st\u200Daff", "R\u00F8\u00F8t", "Adm\u0131n", "Staffan",
             "\uA4EE\uA4D3\uA4DF\uA4F2\uA4E0"})
     void theCheckBeforeMissedThese(String name) {
-        assertThat(V124__display_name_keys.lookedLikeAdminBefore(name)).isFalse();
+        assertThat(V125__display_name_keys.lookedLikeAdminBefore(name)).isFalse();
     }
 }

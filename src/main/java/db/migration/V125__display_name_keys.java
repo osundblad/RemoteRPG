@@ -43,7 +43,7 @@ import java.util.regex.Pattern;
  * then keys as the app of that time does. Only the check of admins' names as it was before this migration is copied
  * here ({@link #lookedLikeAdminBefore}), as it must stay what it was.
  */
-public class V124__display_name_keys extends BaseJavaMigration {
+public class V125__display_name_keys extends BaseJavaMigration {
 
     private static final Set<String> ANYWHERE = Set.of("admin", "moderator");
     private static final Set<String> WORDS = Set.of("staff", "root", "system");
