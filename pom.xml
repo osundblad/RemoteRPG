@@ -108,6 +108,12 @@
             <artifactId>spring-boot-starter-security-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- For TestTemporaryFolder, a listener of the test run that makes the tests' temporary folder. -->
+        <dependency>
+            <groupId>org.junit.platform</groupId>
+            <artifactId>junit-platform-launcher</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -220,11 +226,16 @@
                     </execution>
                 </executions>
             </plugin>
+            <!--
+                The tests' temporary files go in a folder of the build's own (made by TestTemporaryFolder), so that
+                no other server on the machine (another checkout's test run, the development server) shares it: the
+                download tests count the archives the server leaves there.
+            -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
-                    <argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar}</argLine>
+                    <argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar} -Djava.io.tmpdir=${project.build.directory}/test-tmp</argLine>
                 </configuration>
             </plugin>
             <!-- The copy of the sample tables below is emptied first: a file since removed from systems/ would stay in

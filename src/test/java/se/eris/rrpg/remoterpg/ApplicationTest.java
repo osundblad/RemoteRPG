@@ -34,10 +34,7 @@ import java.lang.annotation.Target;
  *     context; the first one never signs in, as the first superadmin's sign-in is given every campaign without an
  *     owner, and the shared database holds those of every test class;</li>
  *     <li>what players may fill a campaign with, small enough for ImageLibraryTests to reach;</li>
- *     <li>the largest library image, small enough for LibraryTests to reach without a large picture;</li>
- *     <li>a folder of the build's own for the download archives, so that ExportDownloadHttpTests and
- *     LibraryDownloadHttpTests count no archive of another server (another test run, the development server) that
- *     shares the system's temporary folder.</li>
+ *     <li>the largest library image, small enough for LibraryTests to reach without a large picture.</li>
  * </ul>
  */
 @Target(ElementType.TYPE)
@@ -47,8 +44,7 @@ import java.lang.annotation.Target;
         "rrpg.auth.superadmins=nobody.signs.in@example.com, chief@example.com, root@example.com, head@example.com, "
                 + "first.head@example.com",
         "rrpg.images.player-campaign-limit=25MB",
-        "rrpg.library.max-upload=1MB",
-        "rrpg.exports.folder=${user.dir}/target/test-downloads"})
+        "rrpg.library.max-upload=1MB"})
 @Import({TestcontainersConfiguration.class, FogChangeRecorder.class, BrokerMessageRecorder.class, CountedSql.class,
         MockMvcAsServed.class, FakeDiscord.class})
 @AutoConfigureMockMvc

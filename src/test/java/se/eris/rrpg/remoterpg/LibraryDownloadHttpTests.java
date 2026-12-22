@@ -3,7 +3,6 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import se.eris.rrpg.remoterpg.domain.LibraryImage;
 import se.eris.rrpg.remoterpg.repository.LibraryImageRepository;
@@ -41,9 +40,6 @@ class LibraryDownloadHttpTests {
     int port;
     @Autowired
     LibraryImageRepository library;
-    /** The folder the server writes its archives in, the tests' own (see {@link ApplicationTest}). */
-    @Value("${rrpg.exports.folder}")
-    String folder;
 
     private final ObjectMapper json = new ObjectMapper();
     private final List<UUID> pictures = new ArrayList<>();
@@ -60,7 +56,7 @@ class LibraryDownloadHttpTests {
         HttpTestClient player = campaignWithPictures();
         String first = join(player, "Eve");
         String second = join(player, "Eve again");
-        List<Path> before = archives();
+        List<Path> before = files();
 
         try (Socket stalled = startDownload(player, first)) {
             assertThat(statusLine(stalled.getInputStream())).isEqualTo("HTTP/1.1 200 ");
@@ -69,7 +65,7 @@ class LibraryDownloadHttpTests {
             assertThat(status(player)).as("a second download while the first is under way").isEqualTo(429);
             player.participant(second);
             assertThat(status(player)).as("one by another login of the same browser").isEqualTo(429);
-            assertThat(archives()).as("archives kept on the server's disk").isEqualTo(before);
+            assertThat(files()).as("files kept on the server's disk").isEqualTo(before);
         }
 
         int status = 0;
@@ -128,9 +124,13 @@ class LibraryDownloadHttpTests {
         return line.toString();
     }
 
-    private List<Path> archives() throws IOException {
-        try (Stream<Path> files = Files.list(Path.of(folder))) {
-            return files.filter(p -> p.getFileName().toString().startsWith("rrpg-download-")).sorted().toList();
+    /**
+     * The files in the temporary folder, whatever they are named: the tests' own (see {@code TestTemporaryFolder}),
+     * which only this server writes in.
+     */
+    private static List<Path> files() throws IOException {
+        try (Stream<Path> files = Files.list(Path.of(System.getProperty("java.io.tmpdir")))) {
+            return files.sorted().toList();
         }
     }
 }

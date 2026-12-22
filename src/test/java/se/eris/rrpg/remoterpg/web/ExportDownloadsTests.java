@@ -1,5 +1,8 @@
 package se.eris.rrpg.remoterpg.web;
 
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.WriteListener;
+import org.apache.catalina.connector.ClientAbortException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -13,7 +16,6 @@ import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -141,32 +143,6 @@ class ExportDownloadsTests {
     }
 
     @Nested
-    class Folder {
-
-        @Test
-        void withoutOne_theArchivesGoInTheSystemsTemporaryFolder() {
-            assertThat(ExportDownloads.folderOf(" ")).isEqualTo(Path.of(System.getProperty("java.io.tmpdir")));
-        }
-
-        @Test
-        void oneThatIsMissing_isMade() {
-            Path configured = folder.resolve("build").resolve("downloads");
-
-            assertThat(ExportDownloads.folderOf(" " + configured + " ")).isEqualTo(configured);
-            assertThat(configured).isDirectory();
-        }
-
-        @Test
-        void oneThatCannotBeMade_stopsTheStart() throws IOException {
-            Path file = Files.writeString(folder.resolve("taken"), "not a folder");
-
-            assertThatThrownBy(() -> ExportDownloads.folderOf(file.resolve("downloads").toString()))
-                    .isInstanceOf(UncheckedIOException.class)
-                    .hasMessageContaining("cannot be made");
-        }
-    }
-
-    @Nested
     class OnTheDisk {
 
         @Test
@@ -207,6 +183,22 @@ class ExportDownloadsTests {
                 out.write(bytes(5));
                 throw new IOException("the export failed");
             })).hasMessage("the export failed");
+
+            assertThat(files()).isEmpty();
+        }
+
+        @Test
+        void anArchiveTheBrowserStopsReading_leavesNoFile() throws IOException {
+            ExportDownloads exports = exports(4, DataSize.ofKilobytes(1));
+            MockHttpServletResponse response = new MockHttpServletResponse() {
+                @Override
+                public ServletOutputStream getOutputStream() {
+                    return new BrokenOff();
+                }
+            };
+
+            assertThatThrownBy(() -> exports.send(browser(), response, "a.zip", out -> out.write(bytes(10))))
+                    .isInstanceOf(ClientAbortException.class);
 
             assertThat(files()).isEmpty();
         }
@@ -272,6 +264,29 @@ class ExportDownloadsTests {
             assertThat(e.getStatusCode()).isEqualTo(status);
             assertThat(e.getReason()).isEqualTo(reason);
         });
+    }
+
+    /** A response's body whose browser has gone: every write fails. */
+    private static final class BrokenOff extends ServletOutputStream {
+        @Override
+        public void write(int b) throws IOException {
+            throw new IOException("Broken pipe");
+        }
+
+        @Override
+        public void write(byte[] b, int off, int len) throws IOException {
+            throw new IOException("Broken pipe");
+        }
+
+        @Override
+        public boolean isReady() {
+            return true;
+        }
+
+        @Override
+        public void setWriteListener(WriteListener listener) {
+            throw new UnsupportedOperationException();
+        }
     }
 
     @FunctionalInterface
