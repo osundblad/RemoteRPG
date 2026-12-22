@@ -129,10 +129,13 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
         if (wall.isOpenable() && (!enabled || centerExplored(wall))) {
             return wall;
         }
-        if (wall.kind().isDoorOrWindow()) {
+        // A wall without a kind (none is stored: every way a wall comes in refuses one) is a plain wall, as WallDto's
+        // isOpenable and blocksVision count it.
+        WallKind kind = wall.kind();
+        if (kind != null && kind.isDoorOrWindow()) {
             return null;
         }
-        WallDto plain = wall.kind() == WallKind.WALL ? wall : wall.asPlainWallAmong(walls);
+        WallDto plain = kind == WallKind.WALL ? wall : wall.asPlainWallAmong(walls);
         if (!enabled) {
             return plain;
         }
