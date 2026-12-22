@@ -252,9 +252,7 @@ lets them.
   included (`F` is the fingerprint of the owner's signing key, `ssh-keygen -lf ~/.ssh/git_signing.pub`, the only key
   in the file `git config gpg.ssh.allowedSignersFile` names, and `M` is `main` as GitHub gives it, read and checked as
   MAIN is above; the check also makes sure that `~/.ssh/git_signing.pub` is F, that the allowed signers file holds one
-  key, F, and nothing else but blank lines and comments, and that ssh-agent, which must answer, lists no key with
-  fingerprint F, as a copy there would sign without the passphrase; a locked agent hides its keys, so the key is never
-  added to one):
+  key, F, and nothing else but blank lines and comments):
 
   ```
   { S=SHA; F='SHA256:RRB0l/50NtEkqrGtXgYHWeNpCTwJ69GkQST4q7/W3tw'; n=0
@@ -269,8 +267,7 @@ lets them.
     W=$(git config gpg.ssh.allowedSignersFile) && [ -n "$W" ] &&
     E=$(grep -vE '^[[:space:]]*(#|$)' "$W") && [ "$(printf '%s\n' "$E" | wc -l | tr -d ' ')" = 1 ] &&
     [ "$(printf '%s\n' "$E" | awk '{ for (i = 2; i < NF; i++) if ($i ~ /^(ssh-|ecdsa-|sk-)/) {
-      print $i, $(i + 1); exit } }' | ssh-keygen -lf - | cut -d' ' -f2)" = "$F" ] &&
-    { G=$(ssh-add -l 2>/dev/null); [ $? -le 1 ]; } && ! printf '%s\n' "$G" | grep -qF -e "$F" ||
+      print $i, $(i + 1); exit } }' | ssh-keygen -lf - | cut -d' ' -f2)" = "$F" ] ||
     { echo "error: the signing key is not as these rules say"; n=1; }
   S=$(printf '%s\n' "$S" | awk 'length($0) == 40 && /^[0-9a-f]+$/ { s = $0 } END { if (NR == 1) print s }')
   [ -n "$S" ] && git rev-parse --verify -q "$S^{commit}" >/dev/null || { echo "error: no such commit"; n=1; S=x; }
@@ -290,15 +287,17 @@ lets them.
   never run on a change's), checked here and not by GitHub's `verified`, which takes
   any signing key of the account, a certificate for the owner's address and a Codespaces signature too; or when it
   is a merge of `main` that adds nothing, its second parent on `main` and its tree the one git makes of its two
-  parents without a conflict, as Update branch makes it. The key, made on 2026-12-21, has always needed a passphrase,
-  which the owner types for each signature and which neither ssh-agent nor the keychain keeps. The key before it
-  (`SHA256:wOkYPujrDQC1K2+4V5PYEHkI/cSdi2hRSPs4Rb9HkFo`), which had none until that day, was retired then: it is in
-  neither `allowed_signers` nor the account's signing keys, so a copy of it signs nothing that passes this check (GitHub
-  keeps commits it verified before the key left the account), and a commit signed with it counts as unsigned: it is
-  signed again only as an unsigned one of the owner's is (below). So a signature shows a commit made with the owner's
-  key, by the owner or by anything running as them (which can catch or guess the passphrase, or change what checks it)
-  or holding the key file and its passphrase, and says nothing of where its content came from. The owner's commit,
-  wherever these rules speak of one (pictures too), is one that passes this check, and a commit reviewed before it is
+  parents without a conflict, as Update branch makes it. The key, made on 2026-12-21, has a passphrase; since 2026-12-22
+  the owner may keep it in ssh-agent and the macOS keychain (`ssh-add --apple-use-keychain`), so that they can sign
+  while they work remotely, and while the agent holds it anything running as them signs without the passphrase. The key
+  before it (`SHA256:wOkYPujrDQC1K2+4V5PYEHkI/cSdi2hRSPs4Rb9HkFo`), which had none until 2026-12-21, was retired then:
+  it is in neither `allowed_signers` nor the account's signing keys, so a copy of it signs nothing that passes this
+  check (GitHub keeps commits it verified before the key left the account), and a commit signed with it counts as
+  unsigned: it is signed again only as an unsigned one of the owner's is (below). So a signature shows a commit made
+  with the owner's key, by the owner or by anything running as them (which can sign through ssh-agent while it holds the
+  key, catch or guess the passphrase, or change what checks it) or holding the key file and its passphrase, and says
+  nothing of where its content came from. The owner's commit, wherever these rules speak of one (pictures too), is one
+  that passes this check, and a commit reviewed before it is
   pushed is checked the same way, with SHA the sha `git rev-parse HEAD` gave, read once as the review starts (another
   session may commit in that checkout meanwhile); the owner's word in the session adds to it and never stands in for it
   (a commit's date proves nothing: an unsigned one of the owner's is signed again, by a rebase here, before it counts,
