@@ -1,6 +1,7 @@
 import type { Graphics } from 'pixi.js';
 import type { Wall, WallCap, WallThickness } from '../../core/models';
 import { isOpening } from '../../core/walls';
+import { colorAlpha, colorNumber } from '../color';
 import { Segment, wallAroundOpenings } from '../geometry';
 
 /** How wide a thin wall is drawn, in map pixels: as every wall was before walls had a thickness. */
@@ -405,14 +406,4 @@ export function wallPath(g: Graphics, points: readonly number[]): void {
   if (closed) {
     g.closePath();
   }
-}
-
-/** A {@code #rrggbb} color as a number; of a see-through {@code #rrggbbaa} one, its color without the alpha. */
-export function colorNumber(color: string): number {
-  return parseInt(color.slice(1, 7), 16);
-}
-
-/** How opaque a {@code #rrggbb} or {@code #rrggbbaa} color is, 0 (wholly see-through) to 1. */
-export function colorAlpha(color: string): number {
-  return color.length === 9 ? parseInt(color.slice(7, 9), 16) / 255 : 1;
 }

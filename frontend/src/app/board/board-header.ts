@@ -28,7 +28,7 @@ import { BoardActions } from '../pages/board/board-actions';
 import { CopyButton } from '../ui/copy-button';
 import { Icon } from '../ui/icon';
 import { ToolDisplay } from './tool-buttons';
-import { solidColor } from './color-box';
+import { solidColor } from './color';
 import { ConfirmDialog } from './confirm-dialog';
 import { inviteLink } from './invite-link';
 import { PeoplePanel } from './panels/people-panel';

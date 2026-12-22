@@ -1,6 +1,7 @@
 import { Container, Graphics } from 'pixi.js';
 import { Stroke } from '../../core/models';
-import { cutPolyline, parseColor } from '../geometry';
+import { parseColor } from '../color';
+import { cutPolyline } from '../geometry';
 import type { Point } from '../../core/point';
 import type { RenderState } from './board-api';
 import { BoardContext, SELECTION_COLOR } from './board-context';

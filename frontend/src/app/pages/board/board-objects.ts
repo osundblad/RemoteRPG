@@ -5,7 +5,7 @@ import { GRID_SIZE } from '../../board/pixi/board-context';
 import { ObjectMove } from '../../board/board-canvas';
 import { restacked, stackEnds, StackPlace } from '../../board/object-menu';
 import { NewObject, ObjectPictureFile } from '../../board/panels/object-panel';
-import { objectCommand } from '../../board/panels/object/object-editor';
+import { objectCommand } from '../../core/commands/object-commands';
 import { objectRect } from '../../board/object-footprint';
 import { placementAreas, areaSpots } from '../../board/placement-areas';
 import { normalizeDegrees } from '../../board/pixi-board';

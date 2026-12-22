@@ -6,8 +6,8 @@ import { HATCH_WIDTH, hatching } from './hatching';
 import { LineCap, LineEnds, PencilLine, polylines } from './pencil';
 import type { Rect } from '../rect';
 import { edgeSeed, SKETCH } from './sketched-grid';
+import { colorNumber } from '../color';
 import {
-  colorNumber,
   contrastTone,
   DEFAULT_WALL_WIDTHS,
   doorColor,

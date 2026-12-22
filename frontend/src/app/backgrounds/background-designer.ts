@@ -17,6 +17,7 @@ import { Icon } from '../ui/icon';
 import { IconName } from '../ui/icons';
 import { FITTED, PanZoom, View, ViewLimits, zoomedView } from '../ui/pan-zoom';
 import { valueOf } from '../ui/dom-events';
+import { newSeed } from '../objects/noise';
 import { BackgroundRendering, Region } from './background-rendering';
 import { Flat, flatten, nearestOnFlat } from './curves';
 import {
@@ -137,11 +138,6 @@ function newId(kind: FeatureKind, design: BackgroundDesign): string {
     id = `${kind}-${Math.random().toString(36).slice(2, 8)}`;
   } while (design.features.some((f) => f.id === id));
   return id;
-}
-
-/** A new feature's seed: any 32-bit number. */
-function newSeed(): number {
-  return Math.floor(Math.random() * 2 ** 32);
 }
 
 /** Eight points round an oval between two corners, a little uneven, as a lake or area to start from. */

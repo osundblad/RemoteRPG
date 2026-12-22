@@ -5,8 +5,8 @@ import { rectangleSegments, Segment } from '../geometry';
 import { circleOf, drawSnapRing, ellipseOf, placedPoint } from './segment-points';
 import { paintStroke } from './stroke-layer';
 import { ctrlSnapTarget, isLineTool } from './tools';
+import { colorNumber } from '../color';
 import {
-  colorNumber,
   doorRectangle,
   newWallPieces,
   openingEnds,

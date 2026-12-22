@@ -5,6 +5,7 @@ import {
   BLOCKS_VISION_FIELD,
   baseSpec,
   channels,
+  color,
   Field,
   flag,
   NumberField,
@@ -266,12 +267,6 @@ export interface RockLook extends PatternLook {
   lichen: number;
   snow: number;
   wet: boolean;
-}
-
-/** The setting as a {@code #rrggbb} color, or {@code otherwise}. */
-function color(settings: Settings, key: string, otherwise: string): string {
-  const value = text(settings, key);
-  return /^#[0-9a-f]{6}$/i.test(value) ? value : otherwise;
 }
 
 const unit = (hex: string): [number, number, number] =>

@@ -1,4 +1,5 @@
 import { Bounds, SQUARE_PX } from './board-growth';
+import { listed } from '../core/words';
 
 /**
  * How far past a square's edge a picture's edge may reach and still be taken as on it, in pixels, so a lined-up
@@ -102,11 +103,4 @@ export function shrinks(board: Bounds, fitted: Bounds): boolean {
     fitted.maxX < board.maxX ||
     fitted.maxY < board.maxY
   );
-}
-
-/** Words listed as "a", "a and b", "a, b and c". */
-export function listed(words: readonly string[]): string {
-  return words.length < 2
-    ? (words[0] ?? '')
-    : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
 }

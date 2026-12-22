@@ -3,12 +3,12 @@ import { Component, computed, inject, linkedSignal, signal } from '@angular/core
 import { downloadText, sheetFileName } from '../core/download';
 import { BoardStore } from '../core/board.store';
 import { CampaignCommands } from '../core/commands/campaign-commands';
-import { gearOfKind } from '../core/gear';
+import { cleanGear, copyGear, gearOfKind, gearProblem } from '../core/gear';
 import { locationsByNumber } from '../core/hit-tables';
 import { fileData, mergeByName, readGearFiles } from '../core/gear-files';
 import { gearLibraryToYaml } from '../core/gear-yaml';
 import { Gear } from '../core/models';
-import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../ui/gear-editor';
+import { GearEditor, MAX_GEAR } from '../ui/gear-editor';
 import { SaveBar } from '../ui/save-bar';
 import { sameJson } from '../core/same-json';
 import { SaveRun } from '../ui/save-run';
@@ -133,8 +133,8 @@ export class CampaignGearEditor {
   private readonly storedGear = computed(() => sortedByName(gearOfKind(this.stored(), false)));
   private readonly storedWeapons = computed(() => sortedByName(gearOfKind(this.stored(), true)));
   /** The library's gear and weapons being edited; start again from the saved ones whenever they change. */
-  protected readonly draft = linkedSignal<Gear[]>(() => this.storedGear().map(copy));
-  protected readonly weaponsDraft = linkedSignal<Gear[]>(() => this.storedWeapons().map(copy));
+  protected readonly draft = linkedSignal<Gear[]>(() => this.storedGear().map(copyGear));
+  protected readonly weaponsDraft = linkedSignal<Gear[]>(() => this.storedWeapons().map(copyGear));
   protected readonly all = computed(() => [...this.draft(), ...this.weaponsDraft()]);
   protected readonly room = computed(() => MAX_GEAR - this.all().length);
   protected readonly stats = computed(() => this.board.board()?.stats ?? []);
@@ -162,8 +162,8 @@ export class CampaignGearEditor {
   private readonly notices = inject(NoticeService);
 
   protected revert(): void {
-    this.draft.set(this.storedGear().map(copy));
-    this.weaponsDraft.set(this.storedWeapons().map(copy));
+    this.draft.set(this.storedGear().map(copyGear));
+    this.weaponsDraft.set(this.storedWeapons().map(copyGear));
     this.saveRun.error.set(null);
   }
 
@@ -261,13 +261,4 @@ function sortedByName(list: readonly Gear[]): Gear[] {
     ),
     ...list.filter((g) => !g.name.trim()),
   ];
-}
-
-function copy(g: Gear): Gear {
-  return {
-    ...g,
-    armor: g.armor.map((a) => ({ ...a })),
-    stats: g.stats.map((s) => ({ ...s })),
-    skills: g.skills.map((s) => ({ ...s })),
-  };
 }

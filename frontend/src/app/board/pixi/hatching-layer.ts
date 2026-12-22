@@ -12,7 +12,8 @@ import {
   Hatching,
   hatchingInCells,
 } from './hatching';
-import { colorNumber, wallColor } from './wall-shapes';
+import { colorNumber } from '../color';
+import { wallColor } from './wall-shapes';
 
 /** How many cells of the hatching wide and high a part of the board drawn on its own is: about nine squares. */
 export const CHUNK_CELLS = 32;

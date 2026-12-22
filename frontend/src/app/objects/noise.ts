@@ -7,6 +7,11 @@
 /** A random number generator: each call gives the next number in [0, 1). */
 export type Random = () => number;
 
+/** A new seed, for a design or a feature of one: any 32-bit number. */
+export function newSeed(): number {
+  return Math.floor(Math.random() * 2 ** 32);
+}
+
 /** Mulberry32: a small, fast generator whose sequence is fixed by the seed. */
 export function random(seed: number): Random {
   let state = seed >>> 0;

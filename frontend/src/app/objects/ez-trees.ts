@@ -21,6 +21,7 @@ import { random } from './noise';
 import {
   BLOCKS_VISION_FIELD,
   baseSpec,
+  color,
   Field,
   flag,
   NumberField,
@@ -470,12 +471,6 @@ export function ezScheme(settings: Settings): Scheme {
   const scheme = TREE_SCHEMES[chosen] ?? TREE_SCHEMES['summer'];
   // Needles stay green in autumn, as a pine's do.
   return schemeFor(scheme, text(settings, 'leafType') === 'pine' ? 'pine' : 'leafy');
-}
-
-/** The setting as a {@code #rrggbb} color, or {@code otherwise}. */
-function color(settings: Settings, key: string, otherwise: string): string {
-  const value = text(settings, key);
-  return /^#[0-9a-f]{6}$/i.test(value) ? value : otherwise;
 }
 
 export const EZ_TREES: ObjectGenerator = {

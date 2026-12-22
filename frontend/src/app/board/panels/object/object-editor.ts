@@ -7,7 +7,8 @@ import {
   output,
   computed,
 } from '@angular/core';
-import { MapObject, MAX_VISION_RADIUS, UpdateObjectCommand } from '../../../core/models';
+import { MapObject, MAX_VISION_RADIUS } from '../../../core/models';
+import { objectCommand } from '../../../core/commands/object-commands';
 import { lengthText } from '../../distances';
 import { readNumberField } from '../../../core/number-field';
 import { BoardActions } from '../../../pages/board/board-actions';
@@ -36,32 +37,6 @@ export interface ObjectPictureFile {
   file: File;
   /** The picture drawn over the tokens rather than the one beneath them. */
   overhead?: boolean;
-}
-
-/** The update command for an object with some fields changed. */
-export function objectCommand(
-  o: MapObject,
-  change: Partial<UpdateObjectCommand>,
-): UpdateObjectCommand {
-  return {
-    objectId: o.id,
-    name: o.name ?? '',
-    imageId: o.imageId,
-    width: o.width,
-    height: o.height,
-    playersCanMove: o.playersCanMove,
-    locked: o.locked,
-    revealed: o.revealed,
-    blocksVision: o.blocksVision,
-    round: o.round,
-    color: o.color,
-    description: o.description ?? '',
-    visionLimit: o.visionLimit,
-    opacity: o.opacity,
-    overheadImageId: o.overheadImageId,
-    light: o.light ?? null,
-    ...change,
-  };
 }
 
 /**

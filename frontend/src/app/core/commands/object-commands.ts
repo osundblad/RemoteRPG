@@ -5,6 +5,32 @@ import { withMap, withObjectOrder, withObjectPlacement } from '../board-state';
 import { AddedThing, AddObjectCommand, MapObject, UpdateObjectCommand } from '../models';
 import { BoardStore } from '../board.store';
 
+/** The update command for an object with some fields changed. */
+export function objectCommand(
+  o: MapObject,
+  change: Partial<UpdateObjectCommand>,
+): UpdateObjectCommand {
+  return {
+    objectId: o.id,
+    name: o.name ?? '',
+    imageId: o.imageId,
+    width: o.width,
+    height: o.height,
+    playersCanMove: o.playersCanMove,
+    locked: o.locked,
+    revealed: o.revealed,
+    blocksVision: o.blocksVision,
+    round: o.round,
+    color: o.color,
+    description: o.description ?? '',
+    visionLimit: o.visionLimit,
+    opacity: o.opacity,
+    overheadImageId: o.overheadImageId,
+    light: o.light ?? null,
+    ...change,
+  };
+}
+
 /**
  * Objects on the shown map: placing, moving, editing, restacking and removing them, and importing generated
  * ones.

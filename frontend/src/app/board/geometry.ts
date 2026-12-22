@@ -662,24 +662,6 @@ function boxesNear(a: Bounds, b: Bounds, reach: number): boolean {
   );
 }
 
-/** Parses "#rrggbb" or "#rrggbbaa" into a numeric color and an alpha in 0..1. */
-export function parseColor(hex: string): { color: number; alpha: number } {
-  const match = /^#([0-9a-fA-F]{6})([0-9a-fA-F]{2})?$/.exec(hex);
-  if (!match) {
-    return { color: 0xffffff, alpha: 1 };
-  }
-  return {
-    color: parseInt(match[1], 16),
-    alpha: match[2] ? parseInt(match[2], 16) / 255 : 1,
-  };
-}
-
-/** How bright a #rrggbb color looks, from 0 (black) to 1 (white), as the server works it out. */
-export function brightness(hex: string): number {
-  const { color } = parseColor(hex);
-  return (0.299 * (color >> 16) + 0.587 * ((color >> 8) & 0xff) + 0.114 * (color & 0xff)) / 255;
-}
-
 /** Two letters to show inside a token. */
 export function initials(label: string): string {
   const words = label.trim().split(/\s+/).filter(Boolean);

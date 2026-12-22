@@ -1,7 +1,7 @@
 import { Container, Sprite, Texture } from 'pixi.js';
 import type { Glow } from '../../core/models';
 import { decodePolygon, decodeSights } from '../fog-mask';
-import { parseColor } from '../geometry';
+import { parseColor, withAlphaByte } from '../color';
 import type { RenderState } from './board-api';
 import { clipToCircle, tracePolygon } from './sight-paths';
 
@@ -164,13 +164,13 @@ export function paintLight(ctx: CanvasRenderingContext2D, scene: LightScene, sca
 export function paintShade(ctx: CanvasRenderingContext2D, scene: LightScene, scale: number): void {
   ctx.scale(scale, scale);
   ctx.translate(-scene.originX, -scene.originY);
-  ctx.fillStyle = withAlpha('#000000', 1 - brightest(scene.ambient));
+  ctx.fillStyle = withAlphaByte('#000000', 1 - brightest(scene.ambient));
   ctx.fillRect(scene.originX, scene.originY, scene.width, scene.height);
   ctx.globalCompositeOperation = 'destination-out';
   const dark = 1 - brightest(scene.ambient);
   const dim = 1 - brightest(DARK_SIGHT_COLOR);
   if (dark > dim) {
-    ctx.fillStyle = withAlpha('#ffffff', 1 - dim / dark);
+    ctx.fillStyle = withAlphaByte('#ffffff', 1 - dim / dark);
     fillSights(ctx, scene);
   }
   paintGlows(ctx, scene, () => '#ffffff');
@@ -199,7 +199,7 @@ function paintGlows(
     ctx.clip();
     const fade = ctx.createRadialGradient(glow.x, glow.y, 0, glow.x, glow.y, glow.radius);
     for (const [at, strength] of FADE) {
-      fade.addColorStop(at, withAlpha(color(glow), strength * glow.intensity));
+      fade.addColorStop(at, withAlphaByte(color(glow), strength * glow.intensity));
     }
     ctx.fillStyle = fade;
     ctx.fillRect(glow.x - glow.radius, glow.y - glow.radius, 2 * glow.radius, 2 * glow.radius);
@@ -220,13 +220,4 @@ const FADE: readonly (readonly [number, number])[] = [
 function brightest(color: string): number {
   const { color: rgb } = parseColor(color);
   return Math.max(rgb >> 16, (rgb >> 8) & 0xff, rgb & 0xff) / 255;
-}
-
-function withAlpha(color: string, alpha: number): string {
-  return (
-    color +
-    Math.round(alpha * 255)
-      .toString(16)
-      .padStart(2, '0')
-  );
 }

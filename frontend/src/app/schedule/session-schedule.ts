@@ -9,18 +9,12 @@ import { Menu, MenuItem } from '../ui/menu';
 import { NoticeService } from '../ui/notices';
 import { CalendarAddressDialog } from './calendar-address-dialog';
 import { PlanSessionDialog } from './plan-session-dialog';
+import { listed } from '../core/words';
 
 /** How often the lines look at the clock, so "Today" and "On now" follow it. */
 const TICK_MS = 60_000;
 /** Within this of its start, a player is told their Google calendar may still show a session's old time. */
 const LAG_SHOWN_MS = 48 * 60 * 60_000;
-
-/** A list of names as a sentence: "Bo", "Bo and Cy", "Bo, Cy and Di". */
-export function namesSentence(names: readonly string[]): string {
-  return names.length < 2
-    ? (names[0] ?? '')
-    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
 
 /**
  * A game's planned sessions, on its row of the home page and in the board's People box, for everybody in it: the next
@@ -57,7 +51,7 @@ export function namesSentence(names: readonly string[]): string {
         <p class="note">{{ n.note }}</p>
       }
       @if (othersAbsent(n).length) {
-        <p class="absent">{{ namesSentence(othersAbsent(n)) }} can't make it.</p>
+        <p class="absent">{{ listed(othersAbsent(n)) }} can't make it.</p>
       }
       <div class="actions">
         @if (player()) {
@@ -220,7 +214,7 @@ export class SessionSchedule {
   protected readonly busy = signal(false);
   protected readonly planning = signal<{ session: PlannedSession | null } | null>(null);
   protected readonly addressOpen = signal(false);
-  protected readonly namesSentence = namesSentence;
+  protected readonly listed = listed;
 
   protected readonly gm = computed(() => this.schedule().gm && this.canPlan());
   protected readonly player = computed(() => !this.schedule().gm);

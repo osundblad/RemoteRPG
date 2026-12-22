@@ -14,7 +14,7 @@ import {
   text,
 } from './object-generator';
 import { ROCK_TYPES } from './rock-types';
-import type { Point } from './shapes';
+import { tracePolygon, type Point } from './shapes';
 import {
   along,
   Hand,
@@ -968,13 +968,6 @@ export function pathArrowOutline(
   ];
 }
 
-/** Traces the outline as a path, closed. */
-function trace(ctx: CanvasRenderingContext2D, outline: Point[]): void {
-  ctx.beginPath();
-  outline.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-  ctx.closePath();
-}
-
 /**
  * A flight of any shape but the straight one, from its plan: its steps filled (or for transparent ink, only shadowed),
  * a rock's textured, the lighter edge of the higher of each two, the lines round each step, a spiral's post, the
@@ -1030,7 +1023,7 @@ function drawPlan(ctx: CanvasRenderingContext2D, settings: Settings, seed: numbe
       const low = lows[i];
       if (material.color === null) {
         if (shadow && low > 0) {
-          trace(ctx, tread.outline);
+          tracePolygon(ctx, tread.outline);
           ctx.fillStyle = `rgba(0, 0, 0, ${(low * 0.35).toFixed(3)})`;
           ctx.fill();
         }
@@ -1038,12 +1031,12 @@ function drawPlan(ctx: CanvasRenderingContext2D, settings: Settings, seed: numbe
       }
       const tint = (rand() - 0.5) * (material.edges ? 0.08 : 0);
       const dark = shadow ? low * (material.edges ? 0.45 : 0.25) : 0;
-      trace(ctx, tread.outline);
+      tracePolygon(ctx, tread.outline);
       ctx.fillStyle = shade(material.color, tint - dark);
       ctx.fill();
       if (material === STAIR_MATERIALS['wood'] || material === STAIR_MATERIALS['stone']) {
         ctx.save();
-        trace(ctx, tread.outline);
+        tracePolygon(ctx, tread.outline);
         ctx.clip();
         const box = bounds(tread.outline);
         if (material === STAIR_MATERIALS['wood']) {
@@ -1087,9 +1080,9 @@ function drawPlan(ctx: CanvasRenderingContext2D, settings: Settings, seed: numbe
         y: Math.max(0, Math.min(height, p.y)),
       });
       ctx.save();
-      trace(ctx, higher.outline);
+      tracePolygon(ctx, higher.outline);
       ctx.clip();
-      trace(ctx, [
+      tracePolygon(ctx, [
         a,
         b,
         within({ x: b.x + n.x * line, y: b.y + n.y * line }),
@@ -1105,7 +1098,7 @@ function drawPlan(ctx: CanvasRenderingContext2D, settings: Settings, seed: numbe
   ctx.lineWidth = line;
   ctx.lineJoin = 'round';
   for (const tread of treads) {
-    trace(ctx, tread.outline);
+    tracePolygon(ctx, tread.outline);
     ctx.stroke();
   }
   if (plan.post) {

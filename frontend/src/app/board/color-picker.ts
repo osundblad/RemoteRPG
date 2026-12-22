@@ -16,7 +16,7 @@ import {
 import { clamp } from '../core/clamp';
 import { SettingsService } from '../core/settings.service';
 import { placeInViewport } from '../ui/viewport';
-import { solidColor } from './color-box';
+import { colorAlpha, solidColor, withAlpha } from './color';
 import { numberOf } from '../ui/dom-events';
 
 /** A color as hue (0 to 360), saturation and value (both 0 to 1). */
@@ -385,7 +385,7 @@ export class ColorPicker {
     const color = this.read(this.color()) ?? '#000000';
     this.committed = color;
     this.hsv.set(hexToHsv(color));
-    this.opacity.set(alphaOf(color));
+    this.opacity.set(colorAlpha(color));
     const rect = this.trigger().nativeElement.getBoundingClientRect();
     this.position.set({ top: rect.bottom + GAP, left: rect.left });
     this.open.set(true);
@@ -499,7 +499,7 @@ export class ColorPicker {
   protected pick(color: string): void {
     const hex = this.read(color);
     if (hex) {
-      this.update(hexToHsv(hex), alphaOf(hex));
+      this.update(hexToHsv(hex), colorAlpha(hex));
       this.close(true);
     }
   }
@@ -576,7 +576,7 @@ export class ColorPicker {
     const hex = this.read(field.value);
     if (hex) {
       if (hex !== this.current()) {
-        this.update(hexToHsv(hex), alphaOf(hex));
+        this.update(hexToHsv(hex), colorAlpha(hex));
       }
       this.commit();
     }
@@ -646,17 +646,6 @@ export function normalizeHex(text: string): string | null {
     return null;
   }
   return hex.endsWith('ff') && hex.length === 9 ? hex.slice(0, 7) : hex;
-}
-
-/** The opacity of a normalized color, from 0 to 1: 1 without an alpha byte. */
-export function alphaOf(hex: string): number {
-  return hex.length === 9 ? parseInt(hex.slice(7), 16) / 255 : 1;
-}
-
-/** A #rrggbb color with the given opacity (0 to 1): unchanged when solid, else with an alpha byte. */
-export function withAlpha(solid: string, opacity: number): string {
-  const byte = Math.round(clamp(opacity, 0, 1) * 255);
-  return byte === 255 ? solid : solid + byte.toString(16).padStart(2, '0');
 }
 
 export function hexToHsv(hex: string): Hsv {

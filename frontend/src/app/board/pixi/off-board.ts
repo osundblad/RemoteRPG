@@ -1,6 +1,6 @@
 import { Bounds } from '../board-growth';
 import { FogMask } from '../fog-mask';
-import { listed } from '../picture-fit';
+import { listed } from '../../core/words';
 import type { RenderState } from './board-api';
 
 /** What a smaller board leaves past its edges that was on the board before, counted by kind. */

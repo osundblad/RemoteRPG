@@ -1,5 +1,5 @@
 import { fillDerived } from '../../../core/derived-references';
-import { armorPoints, armorTitle, skillGear, statGear } from '../../../core/gear';
+import { armorPoints, armorTitle, signed, skillGear, statGear } from '../../../core/gear';
 import { everyRoll, rollsOf, tableOf } from '../../../core/hit-tables';
 import { CampaignStat, CharacterSheet, Gear, HitPoints } from '../../../core/models';
 import { HpRow } from './sheet-hit-points';
@@ -10,10 +10,6 @@ import { WeaponRow } from './sheet-weapon-list';
 
 /** The key of the Total HP row; a hit location's row has the location's id. */
 export const TOTAL_HP_KEY = 'total';
-
-function signed(n: number): string {
-  return n > 0 ? `+${n}` : String(n);
-}
 
 /** E.g. "Charisma: 16 lowered to 12 (Dragonskin -4)"; just the name when nothing changes it. */
 export function changeTitle(

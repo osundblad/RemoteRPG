@@ -2,6 +2,7 @@ import { gearFromInput } from './gear';
 import { CampaignStat, Gear, SheetInput } from './models';
 import { withoutUnknownNames } from './sheet-yaml';
 import { gearFromYaml } from './gear-yaml';
+import { isYamlName } from './file-names';
 
 /** A file to read gear from: its name and contents. */
 export interface GearFileData {
@@ -85,11 +86,6 @@ export async function readZipBytes(bytes: Uint8Array): Promise<Map<string, Uint8
   return files;
 }
 
-/** Whether a file name is a YAML file's. */
-function isYaml(name: string): boolean {
-  return /\.ya?ml$/i.test(name);
-}
-
 /**
  * Reads the gear and weapons in files: YAML files (gear, weapons, sheet or campaign settings files) and ZIP archives of
  * them. With {@code weapons} a file of nothing but pieces by name is weapons, else gear. Stats and hit locations the
@@ -113,7 +109,7 @@ export async function readGearFiles(
       try {
         const entries = await readZip(file.bytes);
         for (const [name, text] of entries) {
-          if (isYaml(name)) {
+          if (isYamlName(name)) {
             texts.push({ name: `${file.name}: ${name}`, text });
           }
         }

@@ -1,4 +1,5 @@
 import { Document, isScalar, isSeq, parseDocument } from 'yaml';
+import { isYamlName } from './file-names';
 import { tidyLabels } from './labels';
 
 /**
@@ -8,11 +9,6 @@ import { tidyLabels } from './labels';
  * at its top ({@code ---}, the entry, {@code ---}). The entry is found by its lines, as a form is not YAML until its
  * tags are filled in; only the entry itself is read as YAML.
  */
-
-/** Whether the form of this name is YAML (by its extension), and keeps its labels as an entry of its own. */
-export function isYamlForm(name: string): boolean {
-  return /\.ya?ml$/i.test(name);
-}
 
 /** The first line of the entry: the key at the start of a line, then its value or nothing. */
 const ENTRY = /^labels[ \t]*:(?:[ \t].*)?$/;
@@ -84,7 +80,7 @@ function offset(lines: readonly Line[], line: number, text: string): number {
 /** Where the form's labels are, as the server finds them; null when it has none. */
 export function labelsBlock(name: string, text: string): LabelsBlock | null {
   const lines = linesOf(text);
-  if (isYamlForm(name)) {
+  if (isYamlName(name)) {
     const at = lines.findIndex((line) => ENTRY.test(line.text));
     if (at < 0) {
       return null;
@@ -135,7 +131,7 @@ export function formLabels(name: string, text: string | null | undefined): reado
   if (!text?.includes('labels')) {
     return [];
   }
-  const key = (isYamlForm(name) ? 'y' : 't') + text;
+  const key = (isYamlName(name) ? 'y' : 't') + text;
   const known = read.get(key);
   if (known) {
     return known;
@@ -181,7 +177,7 @@ export function withFormLabels(name: string, text: string, labels: readonly stri
   const block = labelsBlock(name, text);
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
   const entry = tidy.length ? `labels: ${flowList(tidy)}` : null;
-  if (!isYamlForm(name)) {
+  if (!isYamlName(name)) {
     const front = entry ? `---${eol}${entry}${eol}---${eol}` : '';
     if (block) {
       return text.slice(0, block.start) + front + text.slice(block.end);

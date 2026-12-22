@@ -2,9 +2,42 @@ import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { boardSession } from '../../../testing/board-session';
-import { objectCommand } from '../../board/panels/object/object-editor';
-import { AddObjectCommand } from '../models';
-import { ObjectCommands } from './object-commands';
+import { mapObject } from '../../../testing/pixi-board';
+import { AddObjectCommand, MapObject } from '../models';
+import { objectCommand, ObjectCommands } from './object-commands';
+
+const crate = mapObject({ id: 'o1', name: 'Crate', description: 'Old.', rotation: 30 });
+
+describe('objectCommand', () => {
+  it('keeps every field of the object but the ones changed', () => {
+    expect(objectCommand(crate, { revealed: false })).toEqual({
+      objectId: 'o1',
+      name: 'Crate',
+      imageId: crate.imageId,
+      width: crate.width,
+      height: crate.height,
+      playersCanMove: crate.playersCanMove,
+      locked: crate.locked,
+      revealed: false,
+      blocksVision: crate.blocksVision,
+      round: crate.round,
+      color: crate.color,
+      description: 'Old.',
+      visionLimit: crate.visionLimit,
+      opacity: crate.opacity,
+      overheadImageId: crate.overheadImageId,
+      light: null,
+    });
+  });
+
+  it('sends an object without a name or description with empty ones', () => {
+    const command = objectCommand(
+      { ...crate, name: null, description: null } as unknown as MapObject,
+      {},
+    );
+    expect([command.name, command.description]).toEqual(['', '']);
+  });
+});
 
 describe('ObjectCommands', () => {
   beforeEach(() => vi.useFakeTimers());

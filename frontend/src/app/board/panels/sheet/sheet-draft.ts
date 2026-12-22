@@ -1,5 +1,5 @@
 import { attributeValue } from '../../../core/attributes';
-import { gearFromInput, gearOfKind, gearToInput } from '../../../core/gear';
+import { cleanGear, copyGear, gearFromInput, gearOfKind, gearToInput } from '../../../core/gear';
 import { tableOf } from '../../../core/hit-tables';
 import {
   CampaignStat,
@@ -15,7 +15,6 @@ import {
   SheetInput,
 } from '../../../core/models';
 import { MAX_EXPERIENCE, MAX_SHEET_VALUE, sheetTable } from '../../../core/sheet-yaml';
-import { cleanGear } from '../../../ui/gear-editor';
 
 /**
  * The values being edited in Edit sheet, as typed: stats, max HP and base armor points by id; empty means not set.
@@ -74,15 +73,6 @@ export interface DraftContext {
   fields?: readonly SheetField[];
   /** The campaign's resources (missing: none), which the form's are saved by the names of. */
   resources?: readonly Resource[];
-}
-
-function copyGear(g: Gear): Gear {
-  return {
-    ...g,
-    armor: g.armor.map((a) => ({ ...a })),
-    stats: g.stats.map((s) => ({ ...s })),
-    skills: g.skills.map((s) => ({ ...s })),
-  };
 }
 
 function sheetValue(text: string): number | null {

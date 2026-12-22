@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CampaignStat, Gear } from '../core/models';
-import { cleanGear, GearEditor } from './gear-editor';
+import { GearEditor } from './gear-editor';
 
 const STR: CampaignStat = { id: 'str', name: 'Strength', abbreviation: 'STR' };
 
@@ -341,28 +341,6 @@ describe('GearEditor', () => {
 
         enter(label, '-7', 'insertText');
         expect(gear().skills[0].change).toBe(-7);
-      });
-
-      it('and are left out when saved, if they are from before', () => {
-        const [piece] = cleanGear(
-          [
-            {
-              ...SHIELD,
-              stats: [
-                { statId: 'str', change: 0 },
-                { statId: 'str', change: 2 },
-              ],
-              skills: [
-                { name: 'Dodge', change: 0 },
-                { name: 'Sneak', change: -3 },
-              ],
-            },
-          ],
-          [STR],
-        );
-
-        expect(piece.stats).toEqual([{ statId: 'str', change: 2 }]);
-        expect(piece.skills).toEqual([{ name: 'Sneak', change: -3 }]);
       });
     });
 

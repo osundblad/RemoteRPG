@@ -5,6 +5,8 @@ import {
   MAX_COMBAT_LOG,
   BoardState,
   campaignOf,
+  mapIsBlank,
+  mapIsEmpty,
   needsSync,
   sameCampaign,
   withNotePosition,
@@ -988,5 +990,55 @@ describe('sameCampaign', () => {
     expect(sameCampaign(null, null)).toBe(true);
     expect(sameCampaign(campaignOf(empty), null)).toBe(false);
     expect(sameCampaign(null, campaignOf(empty))).toBe(false);
+  });
+});
+
+describe('mapIsEmpty', () => {
+  const empty = {
+    mapImageId: null,
+    walls: [],
+    strokes: [],
+    objects: [],
+    notes: [],
+    tokens: [],
+  } as unknown as MapState;
+
+  it('holds for a map with nothing drawn on it, PCs and NPCs or not', () => {
+    expect(mapIsEmpty(empty)).toBe(true);
+    expect(mapIsEmpty({ ...empty, tokens: [{}] } as unknown as MapState)).toBe(true);
+  });
+
+  it.each([
+    ['a picture', { mapImageId: 'img' }],
+    ['walls', { walls: [{}] }],
+    ['drawings', { strokes: [{}] }],
+    ['objects', { objects: [{}] }],
+    ['notes', { notes: [{}] }],
+  ])('does not hold for a map with %s', (_, change) => {
+    expect(mapIsEmpty({ ...empty, ...change } as unknown as MapState)).toBe(false);
+  });
+});
+
+describe('mapIsBlank', () => {
+  const blank = {
+    mapImageId: null,
+    walls: [],
+    strokes: [],
+    objects: [],
+    notes: [],
+    tokens: [],
+  } as unknown as MapState;
+
+  it('holds for a map with nothing on it at all', () => {
+    expect(mapIsBlank(blank)).toBe(true);
+  });
+
+  it.each([
+    ['PCs or NPCs', { tokens: [{}] }],
+    ['a picture', { mapImageId: 'img' }],
+    ['walls', { walls: [{}] }],
+    ['floors', { floors: [{}] }],
+  ])('does not hold for a map with %s', (_, change) => {
+    expect(mapIsBlank({ ...blank, ...change } as unknown as MapState)).toBe(false);
   });
 });

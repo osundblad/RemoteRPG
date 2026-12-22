@@ -43,10 +43,10 @@ import {
   dismissGettingStarted,
   GettingStarted,
   gettingStartedDismissed,
-  mapIsEmpty,
   WaitingPlayer,
 } from '../board/getting-started';
 import { GettingStartedMemory } from '../board/getting-started-memory';
+import { mapIsEmpty } from '../core/board-state';
 import { BoardTool, TOOL_INFO } from '../core/board-tools';
 import { ToolSwitch } from '../core/tool-switch';
 import type { ToolSection } from '../board/board-toolbar';

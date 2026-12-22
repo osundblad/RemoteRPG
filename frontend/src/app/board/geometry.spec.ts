@@ -9,7 +9,6 @@ import {
   initials,
   insideObject,
   mergeSpans,
-  parseColor,
   nextRotationStep,
   segmentSpan,
   snapObjectCenter,
@@ -487,12 +486,6 @@ describe('geometry', () => {
     expect(distanceToPolyline(5, 5, [0, 0, 10, 0, 10, 10])).toBe(5);
     expect(distanceToPolyline(3, 4, [0, 0])).toBe(5);
     expect(distanceToPolyline(0, 0, [])).toBe(Infinity);
-  });
-
-  it('parses colors with and without alpha', () => {
-    expect(parseColor('#ff0000')).toEqual({ color: 0xff0000, alpha: 1 });
-    expect(parseColor('#00ff0080').alpha).toBeCloseTo(0.5, 1);
-    expect(parseColor('nonsense')).toEqual({ color: 0xffffff, alpha: 1 });
   });
 
   it('builds initials', () => {

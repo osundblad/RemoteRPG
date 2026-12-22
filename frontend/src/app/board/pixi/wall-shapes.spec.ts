@@ -1,8 +1,6 @@
 import { Graphics, GraphicsPath } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import {
-  colorAlpha,
-  colorNumber,
   contrastTone,
   dashedLine,
   doorRectangle,
@@ -86,21 +84,9 @@ describe('wall shapes', () => {
     expect(contrastTone(0xffffff)).toBe(0x737373);
     expect(contrastTone(0x000000)).toBe(0x8c8c8c);
   });
-
-  it('reads a #rrggbb color as a number', () => {
-    expect(colorNumber('#5b8db8')).toBe(0x5b8db8);
-  });
 });
 
 describe('wall colors', () => {
-  it('read a color as its number and its opacity, a see-through one too', () => {
-    expect(colorNumber('#123456')).toBe(0x123456);
-    expect(colorNumber('#12345680')).toBe(0x123456);
-    expect(colorAlpha('#123456')).toBe(1);
-    expect(colorAlpha('#12345680')).toBeCloseTo(128 / 255);
-    expect(colorAlpha('#12345600')).toBe(0);
-  });
-
   it("give a wall its own color and opacity, the old look without one; only a wholly see-through one isn't drawn", () => {
     const wall = (color: string | null) =>
       ({

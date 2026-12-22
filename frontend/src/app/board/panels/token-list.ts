@@ -57,7 +57,7 @@ import {
   shownStates,
   shownTurnsText,
 } from '../token-states';
-import { solidColor } from '../color-box';
+import { solidColor } from '../color';
 import { ENTITY_ROW_STYLES, LIST_FILTER_FROM } from './entity-row-styles';
 import { SheetSection } from './sheet-section';
 import { CombatStart } from './combat-start';

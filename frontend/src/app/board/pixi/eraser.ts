@@ -1,10 +1,10 @@
 import { Graphics, Point, StrokeStyle } from 'pixi.js';
 import { Stroke, Wall } from '../../core/models';
 import { wallWidth } from './wall-shapes';
+import { parseColor } from '../color';
 import {
   cutPolyline,
   mergeSpans,
-  parseColor,
   Segment,
   segmentSpan,
   Span,

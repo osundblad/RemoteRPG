@@ -16,7 +16,7 @@ import { Roll, RolledPart, RolledTerm, RollResult } from '../../core/models';
 import { keyLabel, MAX_CUSTOM_DICE, SettingsService } from '../../core/settings.service';
 import { BoardActions } from '../../pages/board/board-actions';
 import { Icon } from '../../ui/icon';
-import { MAX_ROLLS } from '../../core/rolls';
+import { cardDrawn, MAX_ROLLS, outcomeOf } from '../../core/rolls';
 import { logDividers, rolledWhen } from '../../core/log-times';
 import { clockTime, VIEWER_CLOCK } from '../../core/session-times';
 import { DescriptionTip } from '../description-tip';
@@ -701,36 +701,6 @@ export class DicePanel {
 /** When a roll was made, as hh:mm on a 24-hour clock in the viewer's time zone. */
 export function rollTime(at: string, zone: string): string {
   return clockTime(new Date(at), zone);
-}
-
-/**
- * The card a result is, for a card drawn for initiative: a single part with its name and no dice or numbers; null for
- * a roll of the dice.
- */
-export function cardDrawn(result: RollResult): string | null {
-  const [part, ...others] = result.parts;
-  return part && !others.length && part.label && !part.terms.length && !part.formula
-    ? part.label
-    : null;
-}
-
-/**
- * The total of a result as the log shows it: the card drawn ("K♠"), Success or Failure for a test, a formula's text,
- * or the number. A test rolled from a sheet that reached a level has it first: "Special, Success", or with the total
- * when there was nothing to succeed at ("Natural 20 (23)").
- */
-export function outcomeOf(result: RollResult): string {
-  const card = cardDrawn(result);
-  if (card !== null) {
-    return card;
-  }
-  const level = result.level || null;
-  if (result.success != null) {
-    const outcome = result.success ? 'Success' : 'Failure';
-    return level ? `${level}, ${outcome}` : outcome;
-  }
-  const total = result.text ?? String(result.total);
-  return level ? `${level} (${total})` : total;
 }
 
 /** A piece of what came up: text, or one die that was dropped or that succeeded, which shows so. */

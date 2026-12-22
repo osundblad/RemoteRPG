@@ -4,7 +4,7 @@ import { sizeOf } from '../../core/token-size';
 import { blocksView } from '../../core/walls';
 import { BoardPoint, distanceLabel } from '../distances';
 import { riseText } from '../elevation';
-import { parseColor } from '../geometry';
+import { parseColor } from '../color';
 import { RenderScheduler } from '../render-scheduler';
 import {
   apexOf,

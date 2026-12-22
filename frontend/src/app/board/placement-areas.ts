@@ -1,6 +1,14 @@
 import { MapInfo, PlacementArea, Token, TokenType } from '../core/models';
 import { clamp } from '../core/clamp';
-import { Hex, hexCenter, hexCorners, hexesIn, hexFootprint, hexSpot } from '../core/hexes';
+import {
+  Hex,
+  hexCenter,
+  hexCorners,
+  hexesIn,
+  hexFootprint,
+  HexShape,
+  hexSpot,
+} from '../core/hexes';
 import { footprintSquares, sizeOf } from '../core/token-size';
 import { SQUARE_PX } from './board-growth';
 import { Spot } from './free-spots';
@@ -169,7 +177,7 @@ export function areaHexSpots(
   board: Board,
   sizes: readonly number[],
   tokens: readonly Pick<Token, 'x' | 'y' | 'size'>[],
-  shape: 'HEX_FLAT' | 'HEX_POINTY',
+  shape: HexShape,
 ): Spot[] {
   const key = (hex: Hex) => `${hex.q},${hex.r}`;
   const taken = new Set(tokens.flatMap((t) => hexFootprint(shape, t.x, t.y, sizeOf(t)).map(key)));

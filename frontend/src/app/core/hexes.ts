@@ -28,8 +28,11 @@ export interface Hex {
 /** A point on the board, in board pixels, that is not to be changed. */
 export type HexPoint = Readonly<Point>;
 
+/** A grid of hexes: with a flat side at the top, or a corner. */
+export type HexShape = Exclude<GridShape, 'SQUARES'>;
+
 /** Whether a map's grid is made of hexes. */
-export function isHexes(shape: GridShape | null | undefined): shape is 'HEX_FLAT' | 'HEX_POINTY' {
+export function isHexes(shape: GridShape | null | undefined): shape is HexShape {
   return shape === 'HEX_FLAT' || shape === 'HEX_POINTY';
 }
 

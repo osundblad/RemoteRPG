@@ -8,7 +8,7 @@ import {
   output,
   untracked,
 } from '@angular/core';
-import { solidColor } from './color-box';
+import { solidColor } from './color';
 import { ColorPicker } from './color-picker';
 import { gridStep } from './grid-step';
 

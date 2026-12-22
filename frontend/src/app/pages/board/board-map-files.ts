@@ -9,7 +9,7 @@ import { BoardUndo } from './board-undo';
 import { NoticeService } from '../../ui/notices';
 import { BoardTool, mapContentTools } from '../../core/board-tools';
 import { ToolSwitch } from '../../core/tool-switch';
-import { mapIsBlank } from '../../board/getting-started';
+import { mapIsBlank } from '../../core/board-state';
 
 /** Said when a RemoteRPG map took the place of the empty map that was shown. */
 export const REPLACED_BLANK = 'The imported map took the place of the empty one.';
