@@ -64,9 +64,9 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static se.eris.rrpg.remoterpg.MockMvcCsrf.xsrfToken;
+import static se.eris.rrpg.remoterpg.QuickWaits.await;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
 /**

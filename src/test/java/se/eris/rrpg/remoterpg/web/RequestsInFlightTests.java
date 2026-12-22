@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
+import static se.eris.rrpg.remoterpg.QuickWaits.await;
 
 /** Each caller has at most so many requests handled at once; more wait for a while, then are refused with 429. */
 class RequestsInFlightTests {

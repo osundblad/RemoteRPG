@@ -20,6 +20,9 @@ import usage from '../../../../USAGE.md' with { loader: 'text' };
 /** Wide enough for the contents beside the guide; narrower, they fold up above it. */
 export const WIDE_HELP = '(min-width: 1000px)';
 
+/** The guide as the page shows it: made once, as the page loads, however often it is opened. */
+const GUIDE = helpGuide(usage);
+
 /**
  * The user guide (USAGE.md), for everybody: the top bar's Help opens it in a new tab, so the game stays open. Its
  * contents are a sidebar beside it on a wide window (the section being read marked) and a list to unfold above it on
@@ -147,7 +150,7 @@ export const WIDE_HELP = '(min-width: 1000px)';
   ],
 })
 export class HelpPage {
-  protected readonly guide = helpGuide(usage);
+  protected readonly guide = GUIDE;
   /** Sanitized by {@link usageHtml}; {@link helpGuide} only adds tags, addresses, boxes and attributes to it. */
   protected readonly html = inject(DomSanitizer).bypassSecurityTrustHtml(this.guide.html);
 

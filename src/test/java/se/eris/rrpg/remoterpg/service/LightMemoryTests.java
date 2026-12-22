@@ -16,7 +16,7 @@ import java.time.Duration;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
+import static se.eris.rrpg.remoterpg.QuickWaits.await;
 
 /** What was last sent about the light of a map is forgotten once the map is gone, deleted or with its campaign. */
 @ApplicationTest

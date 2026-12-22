@@ -58,7 +58,6 @@ import java.util.zip.ZipInputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.awaitility.Awaitility.await;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
 
@@ -724,16 +723,19 @@ class DiscordTests {
             assertThat(postedBeforeATest()).isEmpty();
         }
 
+        /** The wait itself, ten seconds and what follows it, is {@code DiscordTurnsTests}'. */
         @Test
-        void aFightsEventWaitsForItsTurnToStand() {
+        void aFightsEventWaitsForItsTurnToStand() throws Exception {
             presence.ping(sessionId, carol.participantId(), false);
+            assertThat(turns.waits(mapId, current())).isFalse();
 
             publisher.publish(sessionId, BoardEvent.combatUpdated(mapId, combat()));
 
-            // It stands ten seconds first: nothing yet.
+            assertThat(turns.waits(mapId, current())).isTrue();
             assertThat(fake.posted(webhookId)).isEmpty();
-            await().atMost(15, TimeUnit.SECONDS).until(() -> !fake.posted(webhookId).isEmpty());
-            assertThat(posted()).containsExactly("⚔️ **Hero**'s turn (round 1): Alice.");
+            stood();
+            assertThat(turns.waits(mapId, current())).isFalse();
+            assertThat(postedBeforeATest()).containsExactly("⚔️ **Hero**'s turn (round 1): Alice.");
         }
     }
 }

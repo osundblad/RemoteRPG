@@ -20,6 +20,15 @@ const sack = (more: Partial<BagCut> = {}): BagCut => ({
   ...more,
 });
 
+/** The bags filled, each once however many tests look at it: filling one takes a while. */
+const filledBefore = new Map<string, BagShape>();
+function filled(cut: BagCut): BagShape {
+  const key = JSON.stringify(cut);
+  const shape = filledBefore.get(key) ?? fillBag(cut);
+  filledBefore.set(key, shape);
+  return shape;
+}
+
 /** The point of a sheet in a column and a row, given as shares of them. */
 function at(shape: BagShape, u: number, v: number, sheet: 'top' | 'bottom' = 'top') {
   const i = Math.round(u * (shape.cols - 1));
@@ -48,12 +57,12 @@ describe('the most a bag holds', () => {
 
 describe('a stuffed bag', () => {
   it('is the same for the same cut, and another for another seed', () => {
-    expect(fillBag(pillow()).top).toEqual(fillBag(pillow()).top);
-    expect(fillBag(pillow({ seed: 9 })).top).not.toEqual(fillBag(pillow()).top);
+    expect(fillBag(pillow()).top).toEqual(filled(pillow()).top);
+    expect(filled(pillow({ seed: 9 })).top).not.toEqual(filled(pillow()).top);
   });
 
   it('is sewn together along its edge, its upper sheet above its lower one', () => {
-    const shape = fillBag(pillow());
+    const shape = filled(pillow());
     for (const t of [0, 0.3, 0.7, 1]) {
       for (const [u, v] of [
         [t, 0],
@@ -69,7 +78,7 @@ describe('a stuffed bag', () => {
 
   it('has its sides drawn in between its corners, which stay behind as points', () => {
     for (const seed of [1, 2, 3]) {
-      const shape = fillBag(pillow({ seed }));
+      const shape = filled(pillow({ seed }));
       for (const u of [0, 1]) {
         const corners = (Math.abs(at(shape, u, 0).x) + Math.abs(at(shape, u, 1).x)) / 2;
         expect(corners - Math.abs(at(shape, u, 0.5).x)).toBeGreaterThan(0.02);
@@ -82,7 +91,7 @@ describe('a stuffed bag', () => {
   });
 
   it('is rounded all the way over, not a slab: it goes on rising from its edge to its middle', () => {
-    const shape = fillBag(pillow({ loose: 0 }));
+    const shape = filled(pillow({ loose: 0 }));
     const heights = [0, 0.12, 0.3, 0.5].map((v) => at(shape, 0.5, v).z);
     expect(heights).toEqual([...heights].sort((a, b) => a - b));
     // A third of the way in, where a slab has reached its top, it still has a way to go.
@@ -90,17 +99,17 @@ describe('a stuffed bag', () => {
   });
 
   it('is taller the fuller, and flatter and wider the heavier its filling', () => {
-    const tall = (more: Partial<BagCut>) => fillBag(pillow(more)).tall;
+    const tall = (more: Partial<BagCut>) => filled(pillow(more)).tall;
     expect(tall({ fill: 1 })).toBeGreaterThan(tall({ fill: 0.75 }) + 0.02);
     expect(tall({ fill: 0.75 })).toBeGreaterThan(tall({ fill: 0.5 }) + 0.02);
-    expect(fillBag(sack({ heavy: 1, tied: undefined })).tall).toBeLessThan(
-      fillBag(sack({ heavy: 0, tied: undefined })).tall,
+    expect(filled(sack({ heavy: 1, tied: undefined })).tall).toBeLessThan(
+      filled(sack({ heavy: 0, tied: undefined })).tall,
     );
   });
 
   it('is of cloth, which bends but hardly stretches', () => {
     const cut = pillow({ loose: 0, fill: 1 });
-    const shape = fillBag(cut);
+    const shape = filled(cut);
     const stretched: number[] = [];
     for (let j = 1; j < shape.rows - 1; j++) {
       for (let i = 1; i < shape.cols - 2; i++) {
@@ -120,7 +129,7 @@ describe('a stuffed bag', () => {
 
   it('lies on the floor, its middle within its extent', () => {
     for (const cut of [pillow(), sack(), pillow({ round: true, width: 1 })]) {
-      const shape = fillBag(cut);
+      const shape = filled(cut);
       const all = [...shape.top, ...shape.bottom];
       const of = (k: number) => all.filter((_, i) => i % 3 === k);
       expect(Math.min(...of(2))).toBeGreaterThanOrEqual(0);
@@ -135,7 +144,7 @@ describe('a stuffed bag', () => {
   });
 
   it('is a disc when cut round', () => {
-    const shape = fillBag(pillow({ width: 1, round: true, loose: 0 }));
+    const shape = filled(pillow({ width: 1, round: true, loose: 0 }));
     const far: number[] = [];
     for (let i = 0; i < shape.cols; i++) {
       const p = at(shape, i / (shape.cols - 1), 0);
@@ -148,20 +157,20 @@ describe('a stuffed bag', () => {
   });
 
   it('is drawn down in its middle by a button, and pressed in by a head', () => {
-    const plain = fillBag(pillow({ width: 1 }));
-    const buttoned = fillBag(pillow({ width: 1, button: true }));
+    const plain = filled(pillow({ width: 1 }));
+    const buttoned = filled(pillow({ width: 1, button: true }));
     expect(at(buttoned, 0.5, 0.5).z).toBeLessThan(at(plain, 0.5, 0.5).z - 0.1);
     expect(at(buttoned, 0.25, 0.25).z).toBeGreaterThan(at(buttoned, 0.5, 0.5).z + 0.05);
     const dent = { x: 0.4, y: 0.5, radius: 0.22, depth: 0.5 };
-    const slept = fillBag(pillow({ dent }));
-    expect(at(slept, 0.4, 0.5).z).toBeLessThan(at(fillBag(pillow()), 0.4, 0.5).z - 0.04);
+    const slept = filled(pillow({ dent }));
+    expect(at(slept, 0.4, 0.5).z).toBeLessThan(at(filled(pillow()), 0.4, 0.5).z - 0.04);
   });
 });
 
 describe('a tied sack', () => {
   it('is narrow at its cord, wider in its ruff past it and widest in its body', () => {
     for (const seed of [1, 2, 3]) {
-      const shape = fillBag(sack({ seed }));
+      const shape = filled(sack({ seed }));
       const neck = widthOf(shape, shape.tie!);
       expect(shape.tie).toBeCloseTo(0.16, 1);
       expect(neck).toBeLessThan(0.3);
@@ -171,7 +180,7 @@ describe('a tied sack', () => {
   });
 
   it('is open at its ruff, its sheets apart, and sewn at its other end', () => {
-    const shape = fillBag(sack());
+    const shape = filled(sack());
     const apart = (v: number) => {
       const a = at(shape, 0.5, v);
       const b = at(shape, 0.5, v, 'bottom');
@@ -179,13 +188,13 @@ describe('a tied sack', () => {
     };
     expect(apart(0)).toBeGreaterThan(0.02);
     expect(apart(1)).toBe(0);
-    expect(fillBag(sack({ tied: undefined })).tie).toBeNull();
+    expect(filled(sack({ tied: undefined })).tie).toBeNull();
   });
 });
 
 describe('a mat rolled up', () => {
   it('is round, as long as it is cut, and drawn in by its straps', () => {
-    const roll = fillBag({
+    const roll = filled({
       width: 6,
       height: 1,
       fill: 1,
