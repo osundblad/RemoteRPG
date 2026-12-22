@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import se.eris.rrpg.remoterpg.domain.LibraryImage;
 import se.eris.rrpg.remoterpg.repository.LibraryImageRepository;
@@ -40,6 +41,9 @@ class LibraryDownloadHttpTests {
     int port;
     @Autowired
     LibraryImageRepository library;
+    /** The folder the server writes its archives in, the tests' own (see {@link ApplicationTest}). */
+    @Value("${rrpg.exports.folder}")
+    String folder;
 
     private final ObjectMapper json = new ObjectMapper();
     private final List<UUID> pictures = new ArrayList<>();
@@ -124,8 +128,8 @@ class LibraryDownloadHttpTests {
         return line.toString();
     }
 
-    private static List<Path> archives() throws IOException {
-        try (Stream<Path> files = Files.list(Path.of(System.getProperty("java.io.tmpdir")))) {
+    private List<Path> archives() throws IOException {
+        try (Stream<Path> files = Files.list(Path.of(folder))) {
             return files.filter(p -> p.getFileName().toString().startsWith("rrpg-download-")).sorted().toList();
         }
     }
