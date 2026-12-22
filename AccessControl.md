@@ -112,6 +112,9 @@ All five phases below are built.
   in none of, so each comes from `GET /api/me/logins/{participantId}/picture`: only for one of the browser's own
   campaign logins or a membership of the user signed in (404 for anybody else), and whatever map uses it, as the GM
   chose it to be seen by everybody in the campaign.
+- **Archive downloads** (a campaign, a map, a table project): whoever may download one gets one at a time for each
+  user (for each browser without a sign-in), a few in all on the server, and the archives under way may together hold
+  no more than a set size on the server's disk; each is ended past an hour or below a set pace.
 - **Image library:** server-wide pictures with labels. Anyone signed in (with an account or a campaign login) browses
   it, and downloads its pictures one at a time; an approved user (anyone without the sign-in gate) also several at
   once as one archive (at most 50; one such download at a time for each user, a number in all, each ended past 20

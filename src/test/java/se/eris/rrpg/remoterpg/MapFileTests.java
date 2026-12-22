@@ -9,6 +9,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
 import se.eris.rrpg.remoterpg.domain.ImageType;
@@ -425,7 +426,7 @@ class MapFileTests {
         maps.renameMap(gm, sessionId, mapId, new RenameMapCommand("Cellar: 1/2"));
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        controller.exportMap(sessionId, mapId, false, false, gm, response);
+        controller.exportMap(sessionId, mapId, false, false, gm, new MockHttpServletRequest(), response);
 
         assertThat(response.getContentType()).isEqualTo("application/zip");
         assertThat(response.getHeader("Content-Disposition")).contains("Cellar_ 1_2.rrpgmap.zip");

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.web;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.NonNull;
@@ -46,9 +47,12 @@ public class MapFileController {
     private final VttImportService vttImports;
     private final MapFileService mapFiles;
     private final VttExportService vttExports;
+    private final ExportDownloads exports;
 
     public MapFileController(MapService maps, BoardEventPublisher publisher, ObjectImportService objectImports,
-                             VttImportService vttImports, MapFileService mapFiles, VttExportService vttExports) {
+                             VttImportService vttImports, MapFileService mapFiles, VttExportService vttExports,
+                             ExportDownloads exports) {
+        this.exports = exports;
         this.maps = maps;
         this.publisher = publisher;
         this.objectImports = objectImports;
@@ -167,8 +171,8 @@ public class MapFileController {
     public void exportMap(@PathVariable UUID sessionId, @PathVariable UUID mapId,
                           @RequestParam(value = "npcs", defaultValue = "false") boolean npcs,
                           @RequestParam(value = "pcs", defaultValue = "false") boolean pcs, ParticipantPrincipal actor,
-                          HttpServletResponse response) throws IOException {
-        ZipDownloads.send(response, MapFileService.fileName(mapFiles.exportName(actor, sessionId, mapId)),
+                          HttpServletRequest request, HttpServletResponse response) throws IOException {
+        exports.send(request, response, MapFileService.fileName(mapFiles.exportName(actor, sessionId, mapId)),
                 out -> mapFiles.export(actor, sessionId, mapId, npcs, pcs, out));
     }
 

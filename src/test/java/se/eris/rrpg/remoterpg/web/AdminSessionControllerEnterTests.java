@@ -53,7 +53,8 @@ class AdminSessionControllerEnterTests {
     private final AdminSessionController controller = new AdminSessionController(sessions,
             mock(CampaignMembers.class), mock(ImageService.class), mock(CampaignPictures.class),
             mock(ArchiveService.class), mock(VttCampaigns.class), mock(Thumbnails.class), authorization,
-            users, mock(Users.class), logins, publisher, mock(ParticipantSockets.class));
+            users, mock(Users.class), logins, publisher, mock(ParticipantSockets.class),
+            mock(ExportDownloads.class));
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final UUID sessionId = UUID.randomUUID();
     private final SessionInfo gm = new SessionInfo(sessionId, "Campaign", "CODE", UUID.randomUUID(), "GM", Role.GM,

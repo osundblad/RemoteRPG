@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.web;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
@@ -55,9 +56,11 @@ public class GeneratorController {
     private final CharacterSheets characterSheets;
     private final BoardEventPublisher publisher;
     private final SampleTables samples;
+    private final ExportDownloads exports;
 
     public GeneratorController(GeneratorService generator, GeneratorRolls rolls, CharacterSheets characterSheets,
-                               BoardEventPublisher publisher, SampleTables samples) {
+                               BoardEventPublisher publisher, SampleTables samples, ExportDownloads exports) {
+        this.exports = exports;
         this.samples = samples;
         this.generator = generator;
         this.rolls = rolls;
@@ -223,10 +226,10 @@ public class GeneratorController {
 
     /** Every table of the project as magic-item table files in a ZIP. */
     @GetMapping("/projects/{projectId}/download")
-    public void download(@PathVariable UUID projectId, GeneratorUser user, HttpServletResponse response)
-            throws IOException {
+    public void download(@PathVariable UUID projectId, GeneratorUser user, HttpServletRequest request,
+                         HttpServletResponse response) throws IOException {
         String name = generator.projectName(user.actor(), user.owner(), projectId);
-        ZipDownloads.send(response, Zips.fileName(name, "tables", ".tables.zip"),
+        exports.send(request, response, Zips.fileName(name, "tables", ".tables.zip"),
                 out -> generator.download(user.actor(), user.owner(), projectId, out));
     }
 
