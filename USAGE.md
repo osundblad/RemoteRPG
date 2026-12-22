@@ -792,7 +792,7 @@ round 1 and clears who has acted.
 The fight then heads the PC/NPC list in place of the turn bar:
 
 - **Gathering the values.** The server rolls the NPCs at once, with their rolls in the Dice log (hidden when the
-  NPCs' values are the GM's, and always for NPCs hidden from the players), and the PCs whose players do not roll
+  NPCs' values are the GM's, and always for NPCs the players do not see), and the PCs whose players do not roll
   their own. A player rolls for their PC with the dice button on its row, or clicks its value and types what their
   own dice showed. The GM sees **Waiting for:** whom, and has **Roll the rest** and **Start round**, which starts
   before every value is in: those without one go last. A PC/NPC whose sheet the formula cannot be worked out for is
@@ -824,8 +824,9 @@ The fight then heads the PC/NPC list in place of the turn bar:
   PC/NPC gets a place of its own, with the same value) and **Take out**.
 - **+ Add to fight** (GM) adds PCs/NPCs not in it yet, or free entries, as at the start. One whose place has passed
   this round acts from the next, or when the GM lets it act now.
-- **Players** see the order of what they know: not hidden NPCs or hidden free entries (while one of those has its
-  turn, the tracker says **The GM's turn**), and the NPCs' values only when the GM shows them (a **?** otherwise).
+- **Players** see the order of what they know: the PCs, the NPCs in their sight and the free entries that are not
+  hidden (while another has its turn, the tracker says **The GM's turn**), and the NPCs' values only when the GM shows
+  them (a **?** otherwise). An NPC takes its place in their order as it comes into sight.
 - **Cards.** When the values are drawn from a deck, the server deals the NPCs' cards at once, and every card drawn
   is in the Dice log by its name (**7**, **K♠**, **Joker**). The players draw their own with the button on their
   PC's row when the rules say so; nobody types or picks their own. A card is worth its place in the order: of the ten

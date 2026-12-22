@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import se.eris.rrpg.remoterpg.dice.DiceNotation;
 
@@ -11,7 +12,8 @@ import java.util.UUID;
 /**
  * A roll in the campaign's dice log: who rolled ({@code name} as shown when they rolled), what they wrote, and in
  * {@code results} every die of each separate roll with its total: one result for {@code 2d6+1}, three for
- * {@code d20 d20 d6+1}. A {@code hidden} roll is seen only by the game master and the roller. A roll for all PCs has
+ * {@code d20 d20 d6+1}. A {@code hidden} roll is seen only by the game master and the roller, or by the game master
+ * alone (see {@link #gmsOwn}). A roll for all PCs has
  * the results for each PC in {@code pcs}, sorted by name, and no results of its own. A {@code preview} roll was made by
  * a game master in the player view: it is hidden too, and game masters see it even while they look as the players.
  * {@code label} says what the roll is for, e.g. "Hit location of Orc"; null for an ordinary roll. A roll made from a
@@ -41,6 +43,16 @@ public record RollDto(UUID id, UUID participantId, String name, String notation,
     public RollDto(UUID id, UUID participantId, String name, String notation, List<DiceNotation.RolledRoll> results,
                    boolean hidden, Instant at, List<PcRoll> pcs, boolean preview, String label) {
         this(id, participantId, name, notation, results, hidden, at, pcs, preview, label, null, null, false);
+    }
+
+    /**
+     * Whether a hidden roll is the game master's alone, whoever is named as its roller: one for the PCs/NPCs in
+     * {@code pcs}, such as the NPCs' initiative, which a player's Next rolls when it starts a round. A line that is no
+     * roll, and a roll made in the player view, are not.
+     */
+    @JsonIgnore
+    public boolean gmsOwn() {
+        return hidden && !preview && note == null && pcs != null && !pcs.isEmpty();
     }
 
     /** The dice rolled for one PC: its token, its name on the map and its results. */

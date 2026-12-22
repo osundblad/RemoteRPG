@@ -310,7 +310,8 @@ public class DiceRolls {
     }
 
     /**
-     * Whether a viewer may see a roll: everybody a public one, a hidden one only the GM and the roller. A GM seeing
+     * Whether a viewer may see a roll: everybody a public one, a hidden one only the GM and the roller, or the GM alone
+     * (see {@link RollDto#gmsOwn}). A GM seeing
      * the board as the players do sees only the public ones, their own hidden rolls included, and the rolls made in
      * the player view, which only GMs see.
      */
@@ -324,7 +325,7 @@ public class DiceRolls {
         if (viewer.isGm()) {
             return !asPlayers;
         }
-        return roll.participantId().equals(viewer.participantId());
+        return !roll.gmsOwn() && roll.participantId().equals(viewer.participantId());
     }
 
     /**
