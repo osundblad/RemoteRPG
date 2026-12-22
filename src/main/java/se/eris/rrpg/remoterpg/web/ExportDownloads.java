@@ -45,9 +45,9 @@ import java.util.stream.Collectors;
  * may go at once), and one larger is refused (507) and its file deleted, so that no one archive keeps the others from
  * theirs. While it is sent the request must still count as it was let in ({@link LetIn}, its sign-in and campaign
  * login): a download outlives no block, sign-out or role taken away. The half for shared addresses leaves the others
- * a place only when at least two may go at once ({@code rrpg.exports.at-once}). Each file is named after the server process that writes it, and those of a
- * process that has ended (a server stopped while it sent them), or too old for any download to be sending them, are
- * deleted at the next start.
+ * a place only when at least two may go at once ({@code rrpg.exports.at-once}). Each file is named after the server
+ * process that writes it, and those of a process that has ended (a server stopped while it sent them), or too old for
+ * any download to be sending them, are deleted at the next start.
  */
 @Slf4j
 @Component
@@ -202,8 +202,8 @@ public class ExportDownloads extends PacedDownloads {
     /**
      * The caller an address counts as: an IPv6 address by its /48, the most one client is given as a whole (a home
      * line's /56, a tunnel's /48) and could otherwise take as many addresses as it likes from, so that those on one
-     * large network count as one, as those behind one IPv4 address do; an IPv4 one as it is, however written (an IPv4-mapped IPv6
-     * address too); anything else as it is.
+     * large network count as one, as those behind one IPv4 address do; an IPv4 one as it is, however written (an
+     * IPv4-mapped IPv6 address too); anything else as it is.
      */
     static String addressOf(String address) {
         try {

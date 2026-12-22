@@ -315,7 +315,8 @@ lets them.
   while they work remotely, and while the agent holds it anything running as them signs without the passphrase. The
   agent is never forwarded to another host, where whoever holds that host could sign with it: every `ssh` and `scp` a
   script of the repository runs turns forwarding off (`-a`, `-o ForwardAgent=no`), and `~/.ssh/config` forwards it to
-  no host. The key before it (`SHA256:wOkYPujrDQC1K2+4V5PYEHkI/cSdi2hRSPs4Rb9HkFo`), which had none until 2026-12-21, was retired then:
+  no host. The key
+  before it (`SHA256:wOkYPujrDQC1K2+4V5PYEHkI/cSdi2hRSPs4Rb9HkFo`), which had none until 2026-12-21, was retired then:
   it is in neither `allowed_signers` nor the account's signing keys, so a copy of it signs nothing that passes this
   check (GitHub keeps commits it verified before the key left the account), and a commit signed with it counts as
   unsigned: it is signed again only as an unsigned one of the owner's is (below). So a signature shows a commit made
