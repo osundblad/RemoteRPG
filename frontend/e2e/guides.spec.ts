@@ -23,15 +23,21 @@ test('the step-by-step guides lead from the help, one guide to the next, into th
   await page.getByRole('link', { name: 'Step-by-step guides', exact: true }).click();
 
   await expect(page).toHaveURL(/#\/guide$/);
-  const map = page.getByRole('list', { name: 'Guides for Game Masters' });
-  await expect(map.getByText('Initiative and fights')).toBeVisible();
-  await map.getByRole('link', { name: 'Start a game and invite your players' }).click();
+  await expect(
+    page
+      .getByRole('list', { name: 'Running the game' })
+      .getByRole('link', { name: 'Initiative and fights' }),
+  ).toBeVisible();
+  const first = page.getByRole('list', { name: 'First steps' });
+  await first.getByRole('link', { name: 'Start a game and invite your players' }).click();
 
   await expect(page).toHaveURL(/#\/guide\/start-a-game$/);
-  await expect(page.getByText('Step 1 of 19')).toBeVisible();
+  await expect(page.getByText('Step 1 of 20')).toBeVisible();
   await picturesLoad(page);
   // Next, at the bottom, opens the next guide at its top.
-  await page.getByRole('link', { name: 'Next: Tokens and a background →' }).click();
+  await page
+    .getByRole('link', { name: 'Next in the suggested order: Tokens and a background →' })
+    .click();
   await expect(page).toHaveURL(/#\/guide\/first-game$/);
   await expect(page.getByRole('heading', { name: 'Tokens and a background' })).toBeInViewport();
   await picturesLoad(page);
@@ -56,17 +62,35 @@ test('the Dyson hatching guide opens from its card under Walls, doors and fog of
 }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto('/#/guide');
-  const map = page.getByRole('list', { name: 'Guides for Game Masters' });
+  const map = page.getByRole('list', { name: 'Your map' });
   const walls = map
     .getByRole('listitem')
     .filter({ hasText: 'Walls, doors and fog of war' })
     .first();
   await walls.getByRole('link', { name: 'Dyson hatching' }).click();
   await expect(page).toHaveURL(/#\/guide\/dyson-hatching$/);
-  await expect(page.getByText('Step 16 of 19')).toBeVisible();
+  await expect(page.getByText('Step 17 of 20')).toBeVisible();
   // The rooms alone, what the hatching needs, the GM's board, and a player's before and after the secret door.
   await expect(page.locator('article.guide img[srcset*="help/dyson-"]')).toHaveCount(5);
   await picturesLoad(page);
+});
+
+test('every guide opens from the overview, with its pictures', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto('/#/guide');
+  const cards = page.locator('.tree .card a');
+  await expect(cards).toHaveCount(21);
+  const addresses = await cards.evaluateAll((links) => links.map((a) => a.getAttribute('href')!));
+  for (const address of addresses) {
+    await page.goto(`/${address}`);
+    await expect(page.locator('article.guide h1')).toBeVisible();
+    if (await page.locator('article.guide img').count()) {
+      await picturesLoad(page);
+    }
+  }
+  expect(errors).toEqual([]);
 });
 
 test('on a narrow window the map of the guides fits without scrolling sideways', async ({
