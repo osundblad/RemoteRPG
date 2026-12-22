@@ -44,7 +44,7 @@ New here? Pick your path. Each step links to the part of the reference below tha
    **Library...** opens the [image library](#image-library), whose **Samples** has a map to start with, and
    **Generate...** the [background generator](#background-generator). ([Maps](#maps))
 
-   ![The Getting started card in the corner of an empty board: put a map on the board, add the PCs, add the NPCs, invite the players, give each PC to its player](help/getting-started.jpg "slim")
+   ![The Getting started card in the corner of an empty board: put a map on the board, add the PCs, add the NPCs, then Try it on my own and Ready for players](help/getting-started.jpg "slim")
 
 3. **Add the PCs.** Press **+ PC** in **PCs/NPCs**, one for each player; you can make them before anyone has joined.
    ([The PC/NPC panel](#the-pcnpc-panel))
@@ -307,7 +307,7 @@ the campaign lacks brings it from the table projects when it is saved or added (
 unsaved changes rather than discarding them. Renaming a table asks first, and names the campaign creatures whose forms
 name it by the old name.
 
-![The campaign's states in a ring around a token, with turn numbers outside it](help/state-ring.jpg "mock small")
+![The campaign's states in a ring around a token, with turn numbers outside it](help/state-ring.jpg "small")
 On a map with **Track states** on (Map › **Turns and states**), **Shift+click** a PC/NPC you may mark (the GM any, a player their own) to open
 the ring of the campaign's states around it: a click sets a state until cleared, or clears it. Resting on a state that
 can last turns, on a map that counts turns, shows turn numbers outside the ring, which set it for that many turns (a
@@ -798,8 +798,8 @@ The fight then heads the PC/NPC list in place of the turn bar:
   before every value is in: those without one go last. A PC/NPC whose sheet the formula cannot be worked out for is
   rolled by the formula without a sheet, or waits for a typed value; a red **!** on its row tells the GM why. Once
   the last value is in, the round starts.
-- ![A fight's turn order: a gold ring on the PC whose turn it is, on its row and on the board, and a fainter one on the next](help/turn-rings.jpg "mock small")
-  ![A player's board on their PC's turn: Your turn at the top, with End turn](help/your-turn.jpg "mock small")
+- ![A fight's turn order: a gold ring on the PC whose turn it is, on its row and on the board, and a fainter one on the next](help/turn-rings.jpg "small")
+  ![A player's board on their PC's turn: Your turn at the top, with End turn](help/your-turn.jpg "small")
   **Whose turn it is** is ringed in gold, on its row and around its token on the board, for everybody; the next
   one's ring is fainter. A player is told **Your turn**, with **End turn**, at the top of the board (the browser
   tab's title says so too while another tab is shown), and **You're next** before that. **Next** (GM), **End turn**
@@ -1146,7 +1146,7 @@ Below the list the GM also finds:
   `Objects/Forest`), to reuse for other objects. **Make objects** opens the object generator, whose **Add to Map** puts a set on the map
   without the zip; its **Board** button returns to the board.
 
-![A house's roof fading over the PC inside it](help/roof-fade.jpg "mock small")
+![A house's roof fading over the PC inside it](help/roof-fade.jpg "small")
 **Over the tokens:** an object can have a second picture drawn over the tokens, such as a tree's crown or a house's
 roof. It turns see-through (to 35% of its opacity) while the center of a token is under it, so the token shows, and
 covers the object again when the token leaves; it follows the token as it is dragged. For each viewer it fades over
@@ -1347,7 +1347,7 @@ working; players already in the game stay in it.
 
 ### Light and darkness
 
-![A dark map: the lit area around a PC carrying light, walls casting shadows](help/dark-map.jpg "mock small")
+![A dark map: the lit area around a PC carrying light, walls casting shadows](help/dark-map.jpg "small")
 Tick **Dark** on the **Light** line of the Map section to make a map dark. With fog of war the PCs then see only what is in
 their field of vision _and_ lit, or within their own **Dark sight**; hidden in the dark are NPCs, objects and drawings
 too, and walls whose face no light falls on. What they have explored stays explored. Without fog of war, darkness and
@@ -1429,7 +1429,7 @@ notice has **Undo**.
 
 ### Owner, GMs and players
 
-![The People box: a gold crown for the owner, a crown for another GM, a shield for an admin, a dashed person for a guest, each with their connection dot](help/people-roles.jpg "mock small")
+![The People box: a gold crown for the owner, a crown for another GM, a shield for an admin, a dashed person for a guest, each with their connection dot](help/people-roles.jpg "small")
 On a server where people sign in (Google, Discord or Telegram; [AccessControl.md](AccessControl.md)), the campaign belongs to whoever
 created it: its **owner**. In the **People** box of the top bar, icons after each name show who is who: a crown for each GM (gold for the
 owner), a shield for an admin of the server, and a dashed person for a guest who joined without signing in. A person
@@ -1541,7 +1541,7 @@ controls: you can move every PC token and draw, even while the players' moves ar
 by the fog and **Clear player drawings** removes it. The view is remembered in the browser tab until you switch back.
 **Handouts** lists those revealed to all players, as they read them.
 
-![The amber Preview PC in the player view, and what the players would see from where it stands](help/preview-pc.jpg "mock small")
+![The amber Preview PC in the player view, and what the players would see from where it stands](help/preview-pc.jpg "small")
 The player view also gives you a **Preview PC**, an amber PC only you see, on a free square of the map's PCs
 placement area when that is in view, else on the free square nearest the middle of your view. It sees as far as the map's **Default vision**: drag it, and the board shows what the players would
 see if a PC stood there, on top of what they already see and have explored (the NPCs, objects and walls it brings into
@@ -2107,7 +2107,7 @@ that shows it.
 
 A campaign has one or more maps, shown as **tabs** along the top of the board:
 
-- ![Map tabs along the top of the board: a shown map, and a hidden one with its crossed-out eye](help/map-tabs.jpg "mock small")
+- ![Map tabs along the top of the board: a shown map, and a hidden one with its crossed-out eye](help/map-tabs.jpg "small")
   Click a tab to look at that map. Tokens, drawings, walls, doors and fog belong to one map; [what players may
   do](#what-players-may-do) (which PCs they move, adding PCs, drawing) applies to the whole campaign, while each map
   has its own **Fog of war**, **Light** and **Turns and states**, in the Map section. The browser

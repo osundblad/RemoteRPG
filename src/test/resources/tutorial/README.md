@@ -8,11 +8,15 @@ campaign can be improved in the app. What is still to do is in [todo.md](todo.md
   does whatever the game system (the first: **Dyson hatching**, for `guides/dyson-hatching.md`). Its own campaign so
   the Start here pictures show no tabs of its maps; its rules are never shown. A new guide of that kind adds its map
   here and its pictures to `generate.mjs`.
+- `practice/`: **Practice game**, a third campaign in the same form, for the other guides' pictures and the small ones
+  beside the help's text: the **Crypt** (walls, a door, PCs and hidden goblins), the **Inn** (objects), the **Village**
+  (a generated background and a cottage with a roof) and the **Cellar** (a dark map, hidden from the players).
 - `campaign/`: the campaign as **Download campaign** makes it, unzipped. `campaign.json` holds its maps, tokens,
   walls, floors, rules and so on; `images/` holds its pictures. Kept unzipped so a change to it is a diff you can
   read.
 - `generate.sh`: starts the app with the campaign and runs `generate.mjs`.
 - `generate.mjs`: what the generator does: the help's pictures, and serving the campaign to change it.
+- `practice.mjs`: the scenes of the practice game's pictures, one after the other, run by `generate.mjs`.
 
 Both commands need Docker (the server is the tests', on a fresh Postgres of its own) and the frontend's packages
 (`npm ci` in `frontend/`). They use ports 18299 (server) and 4499 (frontend). Building the server recompiles the
@@ -23,9 +27,16 @@ project, which restarts a development server running from it (DevTools).
 ```sh
 src/test/resources/tutorial/generate.sh                 # all of them
 src/test/resources/tutorial/generate.sh pictures invite # only those named
+src/test/resources/tutorial/generate.sh people          # the People box, which all of them leaves out
 ```
 
-The generator plays a Game Master (Gwen) and a player (Alice) in two browsers:
+The script's exit status says whether every picture was taken.
+
+`people` has a server of its own, with the development sign-in (`DevSignInConfiguration`): the box tells the owner,
+another Game Master, an admin and a guest apart only where people sign in, and the other pictures' people are guests.
+
+The generator plays a Game Master (Gwen) and a player (Alice) in two browsers. First the practice game, scene by scene
+(`practice.mjs`), then the others:
 - **Gwen:** makes a game of her own (the **Game Master tools** and **Getting started** pictures), then imports the
   tutorial campaign.
 - **Alice:** joins with its invitation code (**Join a game**).
@@ -36,15 +47,17 @@ The generator plays a Game Master (Gwen) and a player (Alice) in two browsers:
   them): the rooms without the hatching or the fog, then with them, her screen with the wall tools and the option,
   and her board. **Alice** joins it and gets Aron: her board before and after Gwen reveals and opens the secret door.
 
-Pictures are taken at twice the screen's size (the help shows them at half) and saved as JPEG; the same steps give
-the same picture, so `git diff` shows which ones changed. When something goes wrong, what each page showed is in
-`target/tutorial/failed-*.png`.
+Pictures are taken at twice the screen's size (the help shows them at half) and saved as JPEG; the same steps give the
+same picture, so `git diff` shows which ones changed. Those with rolled dice (`dice`, `sheet-roll`, `random-table`,
+`player-board`) differ every time, as the server rolls: put them back when nothing else changed. When something goes
+wrong, what each page showed is in `target/tutorial/failed-*.png`.
 
 ## Changing the campaign
 
 ```sh
-src/test/resources/tutorial/generate.sh serve        # The Sunken Keep
-src/test/resources/tutorial/generate.sh serve maps   # Guide maps
+src/test/resources/tutorial/generate.sh serve          # The Sunken Keep
+src/test/resources/tutorial/generate.sh serve maps     # Guide maps
+src/test/resources/tutorial/generate.sh serve practice # Practice game
 ```
 
 It puts the campaign on the server and prints the GM's link (and the players' invite link). Open it, change the

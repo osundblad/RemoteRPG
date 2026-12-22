@@ -13,6 +13,7 @@ import { GUIDE_STYLES, PICTURE_STYLES } from '../page-styles';
 import { SupportNav } from '../support-nav';
 import {
   childrenOf,
+  GUIDE_GROUPS,
   guideById,
   guideHref,
   guideLink,
@@ -23,8 +24,8 @@ import {
 
 /**
  * One step-by-step guide (`#/guide/first-game`): its place in the suggested order, the guide to follow before it, its
- * text (from guides/, as the help shows USAGE.md), what it opens up, and the guides before and after it. A guide still
- * to come says so; an unknown name leads back to all the guides.
+ * text (from guides/, as the help shows USAGE.md), what it opens up, and the guides before and after it, or for one
+ * outside the order (the players') the way back to all the guides. An unknown name leads back to them too.
  */
 @Component({
   selector: 'app-guide-page',
@@ -39,50 +40,45 @@ import {
         }
       </nav>
       @if (entry(); as guide) {
-        @if (html(); as html) {
-          @if (parent(); as parent) {
-            <p class="before">
-              Before you start: <a [href]="href(parent.id)">{{ parent.title }}</a>
-            </p>
-          }
-          <article class="guide" [innerHTML]="html"></article>
-          @if (guide.milestone || opens().length) {
-            <section class="after" aria-labelledby="after-heading">
-              <h2 id="after-heading">What comes next</h2>
-              @if (guide.milestone) {
-                <p class="milestone">★ {{ guide.milestone }}.</p>
-              }
-              @if (opens().length) {
-                <p>Once this works, these guides build on it:</p>
-                <ul>
-                  @for (other of opens(); track other.id) {
-                    <li>
-                      @if (other.markdown) {
-                        <a [href]="href(other.id)">{{ other.title }}</a>
-                      } @else {
-                        {{ other.title }} <span class="to-come">(to come)</span>
-                      }
-                    </li>
-                  }
-                </ul>
-              }
-            </section>
-          }
-          <nav class="pager" aria-label="Previous and next guide">
-            @if (previous(); as previous) {
-              <a class="previous" [href]="href(previous.id)">← Previous: {{ previous.title }}</a>
-            }
-            @if (next(); as next) {
-              <a class="next" [href]="href(next.id)">Next: {{ next.title }} →</a>
-            }
-          </nav>
-        } @else {
-          <h1>{{ guide.title }}</h1>
-          <p>
-            This guide is still to come. Until then, the <a href="#/help">help</a> has the details,
-            and <a href="#/guide">all step-by-step guides</a> shows the ones there are.
+        @if (parent(); as parent) {
+          <p class="before">
+            Before you start: <a [href]="href(parent.id)">{{ parent.title }}</a>
           </p>
         }
+        <article class="guide" [innerHTML]="html()"></article>
+        @if (guide.milestone || opens().length) {
+          <section class="after" aria-labelledby="after-heading">
+            <h2 id="after-heading">What comes next</h2>
+            @if (guide.milestone) {
+              <p class="milestone">★ {{ guide.milestone }}.</p>
+            }
+            <p>Once this works, these guides build on it:</p>
+            @for (group of opens(); track group.id) {
+              @if (opens().length > 1) {
+                <h3>{{ group.title }}</h3>
+              }
+              <ul>
+                @for (other of group.guides; track other.id) {
+                  <li>
+                    <a [href]="href(other.id)">{{ other.title }}</a>
+                  </li>
+                }
+              </ul>
+            }
+          </section>
+        }
+        <nav class="pager" aria-label="Previous and next guide">
+          @if (previous(); as previous) {
+            <a class="previous" [href]="href(previous.id)">← Previous: {{ previous.title }}</a>
+          }
+          @if (next(); as next) {
+            <a class="next" [href]="href(next.id)"
+              >Next in the suggested order: {{ next.title }} →</a
+            >
+          } @else {
+            <a class="next" href="#/guide">All step-by-step guides</a>
+          }
+        </nav>
       } @else {
         <h1>No such guide</h1>
         <p>
@@ -118,8 +114,12 @@ import {
         font-weight: 600;
         color: var(--gold);
       }
-      .to-come {
-        color: var(--muted);
+      .after h3 {
+        margin: var(--space-md) 0 0;
+        font-size: 1em;
+      }
+      .after ul {
+        margin-top: var(--space-xs);
       }
       .after h2 {
         margin-top: 2.5rem;
@@ -155,10 +155,14 @@ export class GuidePage {
   });
   protected readonly step = computed(() => stepOf(this.entry()?.id ?? ''));
   protected readonly parent = computed(() => guideById(this.entry()?.parent));
-  /** The guides that need this one. */
+  /** The guides that need this one, in their groups. */
   protected readonly opens = computed(() => {
     const id = this.entry()?.id;
-    return id ? childrenOf(id) : [];
+    const children = id ? childrenOf(id) : [];
+    return GUIDE_GROUPS.map((group) => ({
+      ...group,
+      guides: children.filter((child) => child.group === group.id),
+    })).filter((group) => group.guides.length);
   });
   protected readonly previous = computed(() => previousOf(this.entry()?.id ?? ''));
   protected readonly next = computed(() => nextOf(this.entry()?.id ?? ''));
