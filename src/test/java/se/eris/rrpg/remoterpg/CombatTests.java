@@ -5,6 +5,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -1225,6 +1226,26 @@ class CombatTests {
             }
             assertThat(entryId(hero)).isEqualTo(entry);
             assertThat(entryId(ogre)).isNotEqualTo(entry);
+        }
+
+        /** Once with rolled values and two turns a round, once with cards. */
+        @ParameterizedTest
+        @CsvSource({"true, false", "false, false", "true, true", "false, true"})
+        void aSplitWhileTheMapIsHiddenLeavesThePlayersEntryAsItWas(boolean seenOut, boolean cards) {
+            rules((cards ? CARDS : RULES.withTurns("2")).withPlayersRoll(false));
+            for (UUID seen : List.of(hero, orc1)) {
+                publishAll(start(of(ogre, seen), of(seen.equals(hero) ? orc1 : hero)));
+                CombatDto before = board(snapshots, player, sessionId).maps().getFirst().combat();
+                UUID entry = entryId(seen);
+                showMap(false);
+                publishAll(combats.split(gm, sessionId, mapId,
+                        new SplitEntryCommand(entry, List.of(seenOut ? seen : ogre))));
+                showMap(true);
+
+                assertThat(board(snapshots, player, sessionId).maps().getFirst().combat()).isEqualTo(before);
+                assertThat(entryId(ogre)).isNotEqualTo(entry);
+                publishAll(combats.end(gm, sessionId, mapId));
+            }
         }
 
         @Test

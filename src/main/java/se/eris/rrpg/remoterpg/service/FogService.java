@@ -254,8 +254,14 @@ public class FogService {
     /** Whether the players know of the PC/NPC: on a map shown to them, a PC, or an NPC revealed and in sight. */
     @Transactional(propagation = Propagation.SUPPORTS)
     public boolean playersKnow(GameMap map, Token token) {
-        return map.isRevealed() && (token.getType() == TokenType.PC || context(map.getId()).tokenVisible(
-                token.getType(), token.isRevealed(), token.getX(), token.getY(), token.getSize()));
+        return map.isRevealed() && playersKnowOnceShown(map, token);
+    }
+
+    /** Whether the players know of the PC/NPC when the map is shown to them, as it may not be now. */
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public boolean playersKnowOnceShown(GameMap map, Token token) {
+        return token.getType() == TokenType.PC || context(map.getId()).tokenVisible(
+                token.getType(), token.isRevealed(), token.getX(), token.getY(), token.getSize());
     }
 
     /**
