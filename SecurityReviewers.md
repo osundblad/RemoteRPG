@@ -270,8 +270,10 @@ lets them.
   included (`F` is the fingerprint of the owner's signing key, `ssh-keygen -lf ~/.ssh/git_signing.pub`, the only key
   in the file `git config gpg.ssh.allowedSignersFile` names, and `M` is `main` as GitHub gives it, read and checked as
   MAIN is above; the check also makes sure that `~/.ssh/git_signing.pub` is F, that the allowed signers file holds one
-  line, the owner's address, then at most the option `namespaces="git"` written so, then the key F, and nothing else
-  but blank lines and comments, so that no other option, quoted or not, can hide another key):
+  line, the owner's address, then at most the option `namespaces="git"` written so, then the key F, with no quote or
+  backslash elsewhere and nothing after it, and nothing else but blank lines and comments, in plain printable ASCII,
+  spaces and tabs only, so that no other option, quoted principal or line git reads but the check skips can hide
+  another key):
 
   ```
   { S=SHA; F='SHA256:RRB0l/50NtEkqrGtXgYHWeNpCTwJ69GkQST4q7/W3tw'; n=0
@@ -285,8 +287,10 @@ lets them.
   [ "$(ssh-keygen -lf ~/.ssh/git_signing.pub | cut -d' ' -f2)" = "$F" ] &&
     W=$(git config gpg.ssh.allowedSignersFile) && [ -n "$W" ] &&
     E=$(grep -vE '^[[:space:]]*(#|$)' "$W") && [ "$(printf '%s\n' "$E" | wc -l | tr -d ' ')" = 1 ] &&
-    [ "$(printf '%s\n' "$E" | awk '{ i = $2 == "namespaces=\"git\"" ? 3 : 2 }
-      NF > i && $i ~ /^(ssh-|ecdsa-|sk-)/ { print $i, $(i + 1) }' | ssh-keygen -lf - | cut -d' ' -f2)" = "$F" ] ||
+    ! LC_ALL=C grep -q "[^ -~$(printf '\t')]" "$W" &&
+    [ "$(printf '%s\n' "$E" | awk '{ i = $2 == "namespaces=\"git\"" ? 3 : 2; l = $0; sub(/ namespaces="git" /, " ", l) }
+      NF == i + 1 && l !~ /["\\]/ && $i ~ /^(ssh-|ecdsa-|sk-)/ { print $i, $(i + 1) }' | ssh-keygen -lf - |
+      cut -d' ' -f2)" = "$F" ] ||
     { echo "error: the signing key is not as these rules say"; n=1; }
   S=$(printf '%s\n' "$S" | awk 'length($0) == 40 && /^[0-9a-f]+$/ { s = $0 } END { if (NR == 1) print s }')
   [ -n "$S" ] && git rev-parse --verify -q "$S^{commit}" >/dev/null || { echo "error: no such commit"; n=1; S=x; }

@@ -37,13 +37,14 @@ import java.util.stream.Collectors;
  * The ZIP archives under way that the browser downloads as a file: a campaign, a map, a table project. Each is written
  * into a temporary file first, in its export's transaction, and sent from there once it is whole, so that a client
  * that reads slowly (or not at all) holds no database connection. So each caller (the user, signed in; else the
- * address the request comes from, an IPv6 one's /64 as a whole, or the browser's session at an address that stands for
+ * address the request comes from, an IPv6 one's /48 as a whole, or the browser's session at an address that stands for
  * many people) has one at a time, the server a few in all, of which the browsers at such addresses share half, each
  * must go at a set pace and end within a set time ({@link PacedDownloads}), and the files together may hold no more
  * than a set number of bytes on the server's disk: each archive may hold its share of it (the whole divided by how many
  * may go at once), and one larger is refused (507) and its file deleted, so that no one archive keeps the others from
- * theirs. While it is sent the request must still count as it was let in ({@link LetIn}): a download outlives no
- * block, sign-out or role taken away. Each file is named after the server process that writes it, and those of a
+ * theirs. While it is sent the request must still count as it was let in ({@link LetIn}, its sign-in and campaign
+ * login): a download outlives no block, sign-out or role taken away. The half for shared addresses leaves the others
+ * a place only when at least two may go at once ({@code rrpg.exports.at-once}). Each file is named after the server process that writes it, and those of a
  * process that has ended (a server stopped while it sent them), or too old for any download to be sending them, are
  * deleted at the next start.
  */
@@ -125,7 +126,12 @@ public class ExportDownloads extends PacedDownloads {
                     response.setContentLengthLong(Files.size(file));
                     try {
                         copy(file, out, request);
-                    } catch (IOException e) {
+                    } catch (IOException | RuntimeException e) {
+                        // Once the answer has begun a stop can only cut it off, short of the size it gave, as a client
+                        // gone (in one line of the log): the browser sees the download fail
+                        if (!response.isCommitted()) {
+                            throw e;
+                        }
                         log.info("A download of an archive stopped part-way: {}", e.getMessage());
                         throw new ClientAbortException(e);
                     }
@@ -176,14 +182,15 @@ public class ExportDownloads extends PacedDownloads {
     }
 
     /**
-     * The caller an address counts as: an IPv6 address by its /64, which one client is given as a whole and could
-     * otherwise take as many addresses as it likes from; an IPv4 one as it is, however written (an IPv4-mapped IPv6
+     * The caller an address counts as: an IPv6 address by its /48, the most one client is given as a whole (a home
+     * line's /56, a tunnel's /48) and could otherwise take as many addresses as it likes from, so that those on one
+     * large network count as one, as those behind one IPv4 address do; an IPv4 one as it is, however written (an IPv4-mapped IPv6
      * address too); anything else as it is.
      */
     static String addressOf(String address) {
         try {
             InetAddress parsed = InetAddress.ofLiteral(address);
-            return parsed instanceof Inet6Address v6 ? "a:" + HexFormat.of().formatHex(v6.getAddress(), 0, 8) + "::/64"
+            return parsed instanceof Inet6Address v6 ? "a:" + HexFormat.of().formatHex(v6.getAddress(), 0, 6) + "::/48"
                     : "a:" + parsed.getHostAddress();
         } catch (IllegalArgumentException e) {
             // Not an address written as numbers: counted as it is

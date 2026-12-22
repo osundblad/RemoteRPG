@@ -173,14 +173,14 @@ class ExportDownloadsTests {
         }
 
         @Test
-        void forEachIpv6Network_ofSixtyFourBits() throws IOException {
+        void forEachIpv6Network_ofFortyEightBits() throws IOException {
             ExportDownloads exports = exports(4, DataSize.ofKilobytes(1));
             MockHttpServletRequest first = browser();
             first.setRemoteAddr("2001:db8:1:2:0:0:0:1");
             MockHttpServletRequest sameNetwork = browser();
-            sameNetwork.setRemoteAddr("2001:db8:1:2:ffff:0:0:9");
+            sameNetwork.setRemoteAddr("2001:db8:1:ffff:1:0:0:9");
             MockHttpServletRequest nextNetwork = browser();
-            nextNetwork.setRemoteAddr("2001:db8:1:3:0:0:0:1");
+            nextNetwork.setRemoteAddr("2001:db8:2:2:0:0:0:1");
 
             exports.send(first, new MockHttpServletResponse(), "a.zip", out -> {
                 assertRefused(() -> exports.send(sameNetwork, new MockHttpServletResponse(), "b.zip",
@@ -194,9 +194,9 @@ class ExportDownloadsTests {
         @CsvSource({
                 "192.0.2.7, a:192.0.2.7",
                 "::ffff:192.0.2.7, a:192.0.2.7",
-                "2001:db8:1:2:0:0:0:1, a:20010db800010002::/64",
-                "2001:db8:1:2::abcd, a:20010db800010002::/64",
-                "0:0:0:0:0:0:0:1, a:0000000000000000::/64",
+                "2001:db8:1:2:0:0:0:1, a:20010db80001::/48",
+                "2001:db8:1:ffff::abcd, a:20010db80001::/48",
+                "0:0:0:0:0:0:0:1, a:000000000000::/48",
                 "not-an-address, a:not-an-address"})
         void anAddressCounts(String address, String caller) {
             assertThat(ExportDownloads.addressOf(address)).isEqualTo(caller);
@@ -245,6 +245,20 @@ class ExportDownloadsTests {
             assertThat(response.getContentAsByteArray()).hasSize(ExportDownloads.LET_IN_EVERY);
             assertThat(response.getContentLengthLong()).isEqualTo(3L * ExportDownloads.LET_IN_EVERY);
             assertThat(files()).isEmpty();
+        }
+
+        @Test
+        void aLookThatFails_whileItIsSent_cutsItOff() {
+            when(letIn.stillHolds(any())).thenThrow(new IllegalStateException("the database is gone"));
+            ExportDownloads exports = exports(4, DataSize.ofMegabytes(16));
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            assertThatThrownBy(() -> exports.send(browser(), response, "a.zip",
+                    out -> out.write(new byte[3 * ExportDownloads.LET_IN_EVERY])))
+                    .isInstanceOf(ClientAbortException.class)
+                    .hasMessageContaining("the database is gone");
+
+            assertThat(response.getContentAsByteArray()).hasSize(ExportDownloads.LET_IN_EVERY);
         }
 
         @Test

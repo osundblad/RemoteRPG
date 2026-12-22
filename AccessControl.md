@@ -118,11 +118,11 @@ All five phases below are built.
   campaign logins or a membership of the user signed in (404 for anybody else), and whatever map uses it, as the GM
   chose it to be seen by everybody in the campaign.
 - **Archive downloads** (a campaign, a map, a table project): whoever may download one gets one at a time for each
-  user (without a sign-in, for each address, an IPv6 one's /64 as a whole, and for each browser at an address that
+  user (without a sign-in, for each address, an IPv6 one's /48 as a whole, and for each browser at an address that
   stands for many people, those browsers together holding at most half the places), a few in all on the server, each
   archive no larger than its share of a set size on the server's disk (512 MB as it is set), and each ended past an
-  hour, below a set pace, or once the request no longer counts as it was let in (a block, a sign-out, a role taken
-  away).
+  hour, below a set pace, or once its sign-in or campaign login no longer counts as it was let in (a block, a sign-out,
+  a lower role, a game master's place taken away).
 - **Image library:** server-wide pictures with labels. Anyone signed in (with an account or a campaign login) browses
   it, and downloads its pictures one at a time; an approved user (anyone without the sign-in gate) also several at
   once as one archive (at most 50; one such download at a time for each user, a number in all, each ended past 20

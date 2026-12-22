@@ -28,6 +28,9 @@ if [ -z "$BACKUP" ]; then
   if [ -z "$SSH_HOST" ] || [ -z "$DIR" ]; then
     echo "Set STAGE_PROD_SSH and STAGE_PROD_BACKUP_DIR in $ENV_FILE, or give a backup file" >&2; exit 1
   fi
+  # SSH_HOST reaches ssh and DIR the server's shell: plain names only, so neither can be read as an option or a command
+  case "$SSH_HOST" in -*|*[!A-Za-z0-9@._-]*) echo "Not a host name: $SSH_HOST" >&2; exit 2 ;; esac
+  case "$DIR" in -*|*[!A-Za-z0-9/._-]*) echo "Not a plain folder name: $DIR" >&2; exit 2 ;; esac
   NEWEST="$(ssh -a -o ForwardAgent=no "$SSH_HOST" "ls -1t '$DIR'/remoterpg-*.dump | head -n 1")"
   if [ -z "$NEWEST" ]; then
     echo "No backups in $SSH_HOST:$DIR" >&2; exit 1

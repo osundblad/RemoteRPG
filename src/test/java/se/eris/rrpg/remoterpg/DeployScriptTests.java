@@ -515,6 +515,24 @@ class DeployScriptTests {
                     .startsWith("-q -o ForwardAgent=no production:/srv/backups/remoterpg-20261222.dump ");
             assertThat(log("restore.log")).singleElement().asString().endsWith("/remoterpg-20261222.dump .env.stage");
         }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+                "-oProxyCommand=touch_x | /srv/backups | Not a host name",
+                "production;id | /srv/backups | Not a host name",
+                "production | /srv/backups'; touch x; echo ' | Not a plain folder name",
+                "production | -rf | Not a plain folder name"})
+        void refusesAHostOrFolderThatIsNotAPlainName(String host, String folder, String message) throws Exception {
+            Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\nSTAGE_PROD_SSH=" + host
+                    + "\nSTAGE_PROD_BACKUP_DIR=" + folder + "\n");
+
+            Run run = run("./stage-refresh.sh");
+
+            assertThat(run.exit()).isEqualTo(2);
+            assertThat(run.err()).contains(message);
+            assertThat(log("ssh.log")).isEmpty();
+            assertThat(log("restore.log")).isEmpty();
+        }
     }
 
     /** docker-compose.yaml's app service: the management endpoints on the loopback port connected.sh asks, 8081. */
