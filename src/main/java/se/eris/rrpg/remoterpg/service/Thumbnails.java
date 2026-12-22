@@ -28,15 +28,16 @@ import java.util.function.Supplier;
 /**
  * Small copies of stored images for lists (image search, token list, administration), so a search that matches twenty
  * map backgrounds does not download twenty full-size maps. Stored images never change, so the copies are cached.
- * WebP, which the JDK cannot decode, anything that fails to decode, and images too large to decode safely (more than
- * {@link #MAX_SOURCE_PIXELS} in all, or {@link #MAX_DECODED_PIXELS} even when subsampled) are served as the original;
- * the cache remembers that too, so such an image is not tried again, and only ever holds small copies.
+ * WebP, which the JDK cannot decode, anything that fails to decode, images too large to decode safely (more than
+ * {@link #MAX_SOURCE_PIXELS} in all, or {@link #MAX_DECODED_PIXELS} even when subsampled), and those whose copy would
+ * not be small ({@link #MAX_COPY_BYTES}) have no copy, and the original is served; the cache remembers that too, so
+ * such an image is not tried again, and only ever holds small copies.
  * <p>
  * Decoding is costly in time and memory, so each copy is made once even when it is asked for by many at the same
  * moment, at most {@link #MAX_DECODING} are made at a time, and the cache holds at most {@link #MAX_CACHED_BYTES}.
- * The original is loaded only when a copy has to be made, or when it is what is served, and once a request may decode:
- * those waiting their turn hold no originals. A request that loaded the original to find it is what is served serves
- * those bytes rather than loading them again.
+ * The original is loaded only when a copy has to be made, and once a request may decode: those waiting their turn hold
+ * no originals, and none is kept once it is decoded (one that is to be served is read anew, a piece at a time, see
+ * {@link PicturePieces}).
  */
 @Component
 public class Thumbnails {
@@ -52,6 +53,8 @@ public class Thumbnails {
     /** What the cached copies may take together unless told otherwise, each entry counting at least 200 bytes. */
     static final long MAX_CACHED_BYTES = 64L * 1024 * 1024;
     private static final long ENTRY_BYTES = 200;
+    /** The largest copy kept: more than most take, and little enough to send whole. */
+    static final int MAX_COPY_BYTES = 1024 * 1024;
     /** How many copies are made at the same time; more wait their turn. */
     static final int MAX_DECODING = 2;
     private static final float JPEG_QUALITY = 0.85f;
@@ -95,50 +98,40 @@ public class Thumbnails {
 
     /**
      * A picture known by {@code id} (a campaign's image or a library image; their ids never collide) scaled down so
-     * its shorter side is about {@code size} pixels; never scaled up. {@code original} loads the picture, which is done
-     * only when the copy is not cached or the original is what is served.
+     * its shorter side is about {@code size} pixels, never scaled up; null when the original is to be served instead.
+     * {@code original} loads the picture, which is done only when the copy is not cached.
      */
-    public Thumbnail of(UUID id, String contentType, Supplier<byte[]> original, int size) {
+    public @Nullable Thumbnail of(UUID id, Supplier<byte[]> original, int size) {
         Key key = new Key(id, snap(size));
         Thumbnail cached;
         synchronized (cache) {
             cached = cache.get(key);
         }
-        Made made = cached == null ? make(key, original) : new Made(cached, null);
-        if (made.thumbnail() != ORIGINAL) {
-            return made.thumbnail();
-        }
-        return new Thumbnail(contentType, made.original() != null ? made.original() : original.get());
+        Thumbnail copy = cached == null ? make(key, original) : cached;
+        return copy == ORIGINAL ? null : copy;
     }
 
-    /**
-     * A copy, or {@link #ORIGINAL}, with the original when this request loaded it (to serve it without loading it
-     * again), else null.
-     */
-    private record Made(Thumbnail thumbnail, byte[] original) {
-    }
-
-    /** Makes the copy once for everybody who asks for it meanwhile, and caches it. */
-    private @NonNull Made make(Key key, Supplier<byte[]> original) {
+    /** Makes the copy, or {@link #ORIGINAL}, once for everybody who asks for it meanwhile, and caches it. */
+    private @NonNull Thumbnail make(Key key, Supplier<byte[]> original) {
         CompletableFuture<Thumbnail> mine = new CompletableFuture<>();
         CompletableFuture<Thumbnail> running = making.putIfAbsent(key, mine);
         if (running != null) {
             try {
-                return new Made(running.join(), null);
+                return running.join();
             } catch (CompletionException e) {
                 throw e.getCause() instanceof RuntimeException cause ? cause : e;
             }
         }
         try {
-            Made made = decodeInTurn(original, key.size());
-            if (made.thumbnail() == NOT_MADE) {
+            Thumbnail made = decodeInTurn(original, key.size());
+            if (made == NOT_MADE) {
                 mine.complete(ORIGINAL);
-                return new Made(ORIGINAL, null);
+                return ORIGINAL;
             }
-            Thumbnail kept = made.thumbnail() == null ? ORIGINAL : made.thumbnail();
+            Thumbnail kept = made == null ? ORIGINAL : made;
             remember(key, kept);
             mine.complete(kept);
-            return new Made(kept, made.original());
+            return kept;
         } catch (RuntimeException e) {
             mine.completeExceptionally(e);
             throw e;
@@ -151,16 +144,15 @@ public class Thumbnails {
      * Loads the original and makes the copy once it is this request's turn, so those waiting hold no originals; the
      * copy is null when the original is to be served, and {@link #NOT_MADE} when the wait was interrupted.
      */
-    private @NonNull Made decodeInTurn(Supplier<byte[]> original, int size) {
+    private @Nullable Thumbnail decodeInTurn(Supplier<byte[]> original, int size) {
         try {
             decoding.acquire();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return new Made(NOT_MADE, null);
+            return NOT_MADE;
         }
         try {
-            byte[] loaded = original.get();
-            return new Made(make(loaded, size), loaded);
+            return make(original.get(), size);
         } finally {
             decoding.release();
         }
@@ -227,8 +219,8 @@ public class Thumbnails {
                 g.dispose();
             }
             byte[] data = alpha ? writePng(scaled) : writeJpeg(scaled);
-            // A tiny original can be smaller than its re-encoded copy.
-            if (data.length >= original.length) {
+            // A tiny original can be smaller than its re-encoded copy; nor is a copy kept that is not small.
+            if (data.length >= original.length || data.length > MAX_COPY_BYTES) {
                 return null;
             }
             return new Thumbnail(alpha ? "image/png" : "image/jpeg", data);

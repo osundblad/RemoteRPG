@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.NonNull;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -42,7 +43,6 @@ import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignPictures;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.SessionService;
-import se.eris.rrpg.remoterpg.service.Thumbnails;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.service.VttCampaigns;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
@@ -72,7 +72,7 @@ public class AdminSessionController {
     private final CampaignPictures pictures;
     private final ArchiveService archives;
     private final VttCampaigns vttCampaigns;
-    private final Thumbnails thumbnails;
+    private final ImageResponses imageResponses;
     private final Authorization authorization;
     private final UserAccess users;
     private final Users userService;
@@ -83,7 +83,7 @@ public class AdminSessionController {
 
     public AdminSessionController(SessionService sessions, CampaignMembers members, ImageService images,
                                   CampaignPictures pictures, ArchiveService archives, VttCampaigns vttCampaigns,
-                                  Thumbnails thumbnails, Authorization authorization, UserAccess users,
+                                  ImageResponses imageResponses, Authorization authorization, UserAccess users,
                                   Users userService, SessionLogin logins, BoardEventPublisher publisher,
                                   ParticipantSockets sockets, ExportDownloads exports) {
         this.exports = exports;
@@ -99,7 +99,7 @@ public class AdminSessionController {
         this.images = images;
         this.archives = archives;
         this.vttCampaigns = vttCampaigns;
-        this.thumbnails = thumbnails;
+        this.imageResponses = imageResponses;
     }
 
     /** The campaigns the caller manages, each saying whether they may switch to it and download it. */
@@ -287,12 +287,12 @@ public class AdminSessionController {
     }
 
     @GetMapping("/{sessionId}/images/{imageId}/data")
-    public ResponseEntity<byte[]> imageData(@PathVariable UUID sessionId, @PathVariable UUID imageId,
-                                            @RequestParam(required = false) Integer size, Principal principal,
-                                            Optional<ParticipantPrincipal> login) {
+    public ResponseEntity<InputStreamResource> imageData(@PathVariable UUID sessionId, @PathVariable UUID imageId,
+                                                         @RequestParam(required = false) Integer size,
+                                                         Principal principal, Optional<ParticipantPrincipal> login) {
         authorization.requireAdminOf(principal, login.orElse(null), sessionId);
-        return ImageResponses.of(imageId, images.contentTypeForAdmin(sessionId, imageId),
-                () -> images.bytesForAdmin(sessionId, imageId), size, thumbnails);
+        return imageResponses.ofCampaign(sessionId, imageId, images.contentTypeForAdmin(sessionId, imageId),
+                () -> images.bytesForAdmin(sessionId, imageId), size);
     }
 
     private void requireCanOpen(Principal principal, Optional<ParticipantPrincipal> login, HttpServletRequest request,

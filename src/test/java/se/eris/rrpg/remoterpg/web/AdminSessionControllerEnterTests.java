@@ -16,7 +16,6 @@ import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.CampaignPictures;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.SessionService;
-import se.eris.rrpg.remoterpg.service.Thumbnails;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.service.VttCampaigns;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
@@ -52,7 +51,7 @@ class AdminSessionControllerEnterTests {
     private final Authorization authorization = mock(Authorization.class);
     private final AdminSessionController controller = new AdminSessionController(sessions,
             mock(CampaignMembers.class), mock(ImageService.class), mock(CampaignPictures.class),
-            mock(ArchiveService.class), mock(VttCampaigns.class), mock(Thumbnails.class), authorization,
+            mock(ArchiveService.class), mock(VttCampaigns.class), mock(ImageResponses.class), authorization,
             users, mock(Users.class), logins, publisher, mock(ParticipantSockets.class),
             mock(ExportDownloads.class));
     private final MockHttpServletRequest request = new MockHttpServletRequest();

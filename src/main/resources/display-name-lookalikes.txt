@@ -17,9 +17,10 @@
 # - Upper case is lower case; digits are what plain() makes of them (0 o, 1 i, 3 e, 4 a, 5 s, 7 t; 2, 6, 8 and 9
 #   stay digits). The prototype l is i: confusables.txt gives l for I, l, 1 and |, which plain() reads as i, and no
 #   admin word holds an l.
-# - Each such code point is also listed in the forms DisplayNames.key and plain() turn it into (NFKC, upper then
-#   lower case, NFKC; then NFKD, marks off, lower case), when that is one other code point: the Cherokee capitals
-#   are looked up as their small letters.
+# - Each such code point is also listed in the forms the admin-name rule turns it into
+#   (DisplayNames.foldedByLetter: NFKC, upper then lower case letter by letter, NFKC; then plain(): NFKD, marks off,
+#   lower case letter by letter), when that is one other code point: the Cherokee capitals are looked up as their
+#   small letters.
 #
 # Unicode's terms of use: https://www.unicode.org/terms_of_use.html. The data files are under the Unicode License v3:
 #

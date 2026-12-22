@@ -30,7 +30,7 @@ import java.util.stream.Collectors;
 /**
  * Lets each caller have at most {@code rrpg.requests-in-flight} (16 unless set) requests handled at once. Each request
  * has a virtual thread of its own, so nothing else bounds them: one browser could otherwise send enough at once to take
- * every database connection (each large picture is loaded whole while it holds one) or fill the memory with bodies
+ * every database connection (each reads its piece of a picture while it holds one) or fill the memory with bodies
  * waiting for a campaign's turn. A request past the limit waits for one of the caller's others to end, up to
  * {@code rrpg.requests-in-flight-wait} (10 s unless set), so a board loading many pictures at once over HTTP/2 still
  * gets them all; one that waits longer is refused with 429 Too Many Requests.

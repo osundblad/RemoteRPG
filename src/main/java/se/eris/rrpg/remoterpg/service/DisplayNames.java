@@ -8,8 +8,11 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -33,6 +36,11 @@ public final class DisplayNames {
     private static final Set<String> ANYWHERE = Set.of("admin", "moderator");
     /** Found as a word only, as they are inside ordinary names: Staffan, Grootbeard, Ecosystem. */
     private static final Set<String> WORDS = Set.of("staff", "root", "system");
+    /**
+     * Admin and moderator with "rn" for the m, as Unicode's confusables give it ("Adrnin"); only for these, as "rn" is
+     * common inside words ("Lilla systern", the little sister).
+     */
+    private static final Set<String> ANYWHERE_RN = Set.of("adrnin", "rnoderator");
     private static final Pattern MARKS = Pattern.compile("\\p{M}+");
     /**
      * The look-alike table on the classpath: made from Unicode's confusables data, each line a code point in hex and
@@ -42,6 +50,26 @@ public final class DisplayNames {
     private static final Pattern LOOKALIKE_LINE = Pattern.compile("([0-9A-F]{4,6}) ([a-z0-9])");
     /** Characters that look like a plain letter or digit, each with the one it reads as, from the table. */
     private static final Map<Integer, Integer> LOOKALIKES = lookalikes(LOOKALIKES_FILE);
+    /**
+     * Characters that look like letters the table cannot hold, read as those first: Unicode's confusables give
+     * several letters for them ("oo" for the infinity sign, "rn", which looks like m, for the Armenian small turned
+     * ayb, which looks like an m, as do the turned ui and the mill sign), the table reads them as another letter than
+     * they show (the small l with a stroke, or with a middle dot), or it has none for them: the permanent paper sign
+     * and other infinities, white circles, and the spacing marks drawn as a small circle (the anusvara of Telugu,
+     * Kannada, Malayalam, Sinhala and Grantha, a Batak vowel sign), which would go with the accents.
+     */
+    private static final Map<Integer, String> SPELLED = Map.ofEntries(Map.entry(0x221E, "oo"), Map.entry(0xA74E, "oo"),
+            Map.entry(0xA74F, "oo"), Map.entry(0xA698, "oo"), Map.entry(0xA699, "oo"), Map.entry(0x3180, "oo"),
+            Map.entry(0x1147, "oo"), Map.entry(0x11EE, "oo"), Map.entry(0x267E, "oo"), Map.entry(0x29DC, "oo"),
+            Map.entry(0x29DD, "oo"), Map.entry(0x29DE, "oo"), Map.entry(0x25CB, "o"), Map.entry(0x25EF, "o"),
+            Map.entry(0x0C02, "o"), Map.entry(0x0C82, "o"), Map.entry(0x0D02, "o"), Map.entry(0x0D82, "o"),
+            Map.entry(0x11302, "o"), Map.entry(0x1BEA, "o"), Map.entry(0x0560, "m"), Map.entry(0x11700, "m"),
+            Map.entry(0x118E3, "m"), Map.entry(0xAB51, "m"), Map.entry(0x20A5, "m"), Map.entry(0x0142, "i"),
+            Map.entry(0x0140, "i"));
+    /**
+     * The long s, plain, with a dot above and with a stroke: it looks like an f, and is an s, so it is read as either.
+     */
+    private static final Set<Integer> LONG_S = Set.of(0x017F, 0x1E9B, 0x1E9C);
     /** The tag that ends the tags of a flag of a region. */
     private static final int CANCEL_TAG = 0xE007F;
     /**
@@ -107,6 +135,28 @@ public final class DisplayNames {
      * superscript digit) and case folded (upper case, then lower: "Stra\u00dfe" is "strasse", a dotless i an i).
      */
     public static @NonNull String key(@Nullable String name) {
+        return spacesFolded(foldedWhole(compatible(name))).strip();
+    }
+
+    /** The text with its case folded as one string (upper case, then lower), then as its plain characters (NFKC). */
+    private static String foldedWhole(String text) {
+        return Normalizer.normalize(text.toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT), Normalizer.Form.NFKC);
+    }
+
+    /**
+     * The text with its case folded letter by letter (upper, then lower), so that no rule looking at a letter's
+     * neighbors changes it (the whole name's lower case makes a small sigma before a space a final sigma, which looks
+     * like a c rather than an o), then as its plain characters (NFKC).
+     */
+    private static String foldedByLetter(String text) {
+        StringBuilder folded = new StringBuilder(text.length());
+        Normalizer.normalize(text, Normalizer.Form.NFKC).codePoints()
+                .forEach(cp -> folded.appendCodePoint(Character.toLowerCase(Character.toUpperCase(cp))));
+        return Normalizer.normalize(folded, Normalizer.Form.NFKC);
+    }
+
+    /** The name {@linkplain #tidied tidied}, without its invisible characters, as it shows. */
+    private static String visible(@Nullable String name) {
         String tidied = tidied(name);
         StringBuilder visible = new StringBuilder(tidied.length());
         tidied.codePoints()
@@ -114,54 +164,152 @@ public final class DisplayNames {
                         && !VisibleText.isTag(cp) && !VisibleText.isFiller(cp)
                         && Character.getType(cp) != Character.FORMAT && !VisibleText.isDefaultIgnorable(cp))
                 .forEach(visible::appendCodePoint);
-        String compatible = Normalizer.normalize(visible, Normalizer.Form.NFKC);
-        String folded = compatible.toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT);
-        return spacesFolded(Normalizer.normalize(folded, Normalizer.Form.NFKC)).strip();
+        return visible.toString();
+    }
+
+    /** The name {@linkplain #visible as it shows}, with compatibility characters as their plain ones (NFKC). */
+    private static String compatible(@Nullable String name) {
+        return Normalizer.normalize(visible(name), Normalizer.Form.NFKC);
     }
 
     /**
-     * Whether the name looks like an admin's (see the class description), judged by its {@link #key}. A look-alike
-     * may stand for the letter it looks like or, when it is a sign, a digit or a letter drawn as a bar, for a space
-     * between words, whichever finds a word: "R00t" and "Root!" are root, and so is "Olle" and "R00t" joined by an em
-     * dash, whose zeros are letters while the dash keeps the words apart.
+     * Whether the name looks like an admin's (see the class description). Each character is read in every way it can
+     * be ({@link #readings}), and the name looks like one when some choice of a reading for each character finds an
+     * admin word: "\u039cODE\u0413ATOR" needs the Greek capital mu read as it is typed and the Cyrillic capital ghe
+     * through its small letter. The whole name is also read as its {@link #key}, as it was read before characters
+     * were read one by one, so nothing found that way is missed. A look-alike may stand for the letter it looks like
+     * or, when it is a sign, a digit or a letter drawn as a bar, for a space between words, whichever finds a word:
+     * "R00t" and "Root!" are root, and so is "Olle" and "R00t" joined by an em dash, whose zeros are letters while
+     * the dash keeps the words apart.
      */
     public static boolean looksLikeAdmin(String name) {
-        // Marks off before the key changes case, which would turn the Greek iota subscript (a small mark under or
-        // after a letter) into a full iota, read as an i
-        int[] chars = unaccented(key(unaccented(name))).codePoints().toArray();
-        int[] asLetter = new int[chars.length];
-        boolean[] canBreak = new boolean[chars.length];
-        for (int i = 0; i < chars.length; i++) {
-            int letter = lookalike(chars[i]);
-            asLetter[i] = letter >= 'a' && letter <= 'z' ? letter : -1;
-            boolean bar = (letter == 'i' || letter == 'l') && !Character.isLowerCase(chars[i])
-                    && !Character.isUpperCase(chars[i]);
-            canBreak[i] = asLetter[i] < 0 || !Character.isLetter(chars[i]) || bar;
+        // Marks off before the case changes, which would turn the Greek iota subscript (a small mark under or after a
+        // letter) into a full iota, read as an i
+        List<Set<List<Unit>>> byKey = new ArrayList<>();
+        unaccented(key(unaccented(name))).codePoints().forEach(c -> byKey.add(Set.of(List.of(unit(c)))));
+        List<Set<List<Unit>>> byCharacter = new ArrayList<>();
+        visible(name).codePoints().forEach(cp -> byCharacter.add(readings(cp)));
+        return holdsAnAdminWord(byKey) || holdsAnAdminWord(byCharacter);
+    }
+
+    /**
+     * A character as one way of reading it gives it: the plain letter it reads as ({@code -1} for none), and whether
+     * it can stand for a space between words.
+     */
+    private record Unit(int letter, boolean canBreak) {
+    }
+
+    /**
+     * The character as the admin-name rule reads it: its look-alike letter; it can stand for a space when it is no
+     * letter of the name's (a sign, a digit, an unknown letter) or a letter drawn as a bar (neither small nor
+     * capital, read as an i or an l).
+     */
+    private static Unit unit(int c) {
+        int letter = lookalike(c);
+        int asLetter = letter >= 'a' && letter <= 'z' ? letter : -1;
+        boolean bar = (letter == 'i' || letter == 'l') && !Character.isLowerCase(c) && !Character.isUpperCase(c);
+        return new Unit(asLetter, asLetter < 0 || !Character.isLetter(c) || bar);
+    }
+
+    /** The text's characters as units, one each. */
+    private static List<Unit> units(String text) {
+        List<Unit> units = new ArrayList<>();
+        text.codePoints().forEach(c -> units.add(unit(c)));
+        return units;
+    }
+
+    /**
+     * The ways one character of a name can be read, each as the units it becomes (none for a mark or an accent, two
+     * for a ligature or the infinity sign read as "oo"): through its case folded as a word's ({@link #foldedWhole}:
+     * the Cyrillic capital ghe reads as an r through its small letter), {@linkplain #asTyped as typed} with its case
+     * folded letter by letter (the Greek capital mu as M), with a long s as an f and as an s, and as itself when the
+     * look-alike table reads it as a letter.
+     */
+    private static Set<List<Unit>> readings(int cp) {
+        String character = Character.toString(cp);
+        Set<List<Unit>> readings = new LinkedHashSet<>();
+        readings.add(units(unaccented(foldedWhole(unaccented(character)))));
+        readings.add(units(unaccented(foldedByLetter(unaccented(asTyped(character, true))))));
+        readings.add(units(unaccented(foldedByLetter(unaccented(asTyped(character, false))))));
+        Unit itself = unit(cp);
+        if (itself.letter() >= 0) {
+            readings.add(List.of(itself));
         }
-        return ANYWHERE.stream().anyMatch(word -> anywhere(word, asLetter, canBreak))
-                || WORDS.stream().anyMatch(word -> asAWord(word, asLetter, canBreak));
+        return readings;
+    }
+
+    /** Whether some choice of a reading for each character holds an admin word anywhere, or another as a word. */
+    private static boolean holdsAnAdminWord(List<Set<List<Unit>>> name) {
+        return ANYWHERE.stream().anyMatch(word -> anywhere(word, name))
+                || ANYWHERE_RN.stream().anyMatch(word -> anywhere(word, name))
+                || WORDS.stream().anyMatch(word -> asAWord(word, name));
+    }
+
+    /**
+     * The name with each character read as the look-alike table reads it where changing its case or its
+     * compatibility form first would hide what it looks like: a capital (the Greek capital nu looks like N, its small
+     * letter like v; the mathematical capital mu like M) or a compatibility character (the long s looks like f, its
+     * plain form is s); signs and caseless letters (an Arabic alef, drawn as a bar) are left as they are, to keep
+     * words apart. A small l, or a letter whose plain form is one, reads as the i it shows like in the fonts the app
+     * uses, and so does an l in the plain letters of a compatibility character (the square "ln"); no admin word holds
+     * an l. A letter the table does not list is looked up by its plain form too (the Greek capital upsilon with an
+     * accent looks like Y). {@link #SPELLED} come first, and the {@link #LONG_S} is read as an f or as an s.
+     */
+    private static String asTyped(String name, boolean longSAsF) {
+        StringBuilder read = new StringBuilder(name.length());
+        name.codePoints().forEach(cp -> {
+            String plain = MARKS.matcher(Normalizer.normalize(Character.toString(cp), Normalizer.Form.NFKD))
+                    .replaceAll("");
+            Integer listed = LOOKALIKES.containsKey(cp) || plain.codePointCount(0, plain.length()) != 1
+                    ? LOOKALIKES.get(cp) : LOOKALIKES.get(plain.codePointAt(0));
+            boolean cased = Character.isUpperCase(cp) || Character.isTitleCase(cp) || Character.isLowerCase(cp);
+            boolean compatibility = !plain.equals(Character.toString(cp));
+            if (LONG_S.contains(cp)) {
+                read.append(longSAsF ? 'f' : 's');
+            } else if (SPELLED.containsKey(cp)) {
+                read.append(SPELLED.get(cp));
+            } else if (plain.equals("l")) {
+                read.append('i');
+            } else if (compatibility && plain.length() > 1 && plain.indexOf('l') >= 0
+                    && plain.chars().allMatch(c -> c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z')) {
+                read.append(plain.replace('l', 'i'));
+            } else if (listed != null && listed >= 'a' && listed <= 'z' && cased
+                    && (Character.isUpperCase(cp) || Character.isTitleCase(cp) || compatibility)) {
+                read.appendCodePoint(listed);
+            } else {
+                read.appendCodePoint(cp);
+            }
+        });
+        return read.toString();
     }
 
     /**
      * Whether the word's letters follow each other in the name, with nothing between them but characters that can
-     * stand for a space: "a d m i n" and "Adm-in" with an em dash are admin, "SuperAdmin" holds it.
+     * stand for a space: "a d m i n" and "Adm-in" with an em dash are admin, "SuperAdmin" holds it. The name is a
+     * list of characters, each with the ways it can be read; a word is found when some choice of them spells it.
      */
-    private static boolean anywhere(String word, int[] asLetter, boolean[] canBreak) {
+    private static boolean anywhere(String word, List<Set<List<Unit>>> name) {
         // the lengths of the word's beginning that the name so far can end in
         boolean[] matched = new boolean[word.length() + 1];
-        for (int i = 0; i < asLetter.length; i++) {
+        for (Set<List<Unit>> readings : name) {
             boolean[] next = new boolean[word.length() + 1];
-            matched[0] = true;
-            for (int k = 0; k < word.length(); k++) {
-                if (matched[k] && asLetter[i] == word.charAt(k)) {
-                    next[k + 1] = true;
+            for (List<Unit> reading : readings) {
+                boolean[] here = matched.clone();
+                for (Unit unit : reading) {
+                    here[0] = true;
+                    boolean[] after = new boolean[word.length() + 1];
+                    for (int k = 0; k < word.length(); k++) {
+                        after[k + 1] |= here[k] && unit.letter() == word.charAt(k);
+                        after[k] |= here[k] && unit.canBreak();
+                    }
+                    if (after[word.length()]) {
+                        return true;
+                    }
+                    here = after;
                 }
-                if (matched[k] && canBreak[i]) {
-                    next[k] = true;
+                for (int k = 0; k <= word.length(); k++) {
+                    next[k] |= here[k];
                 }
-            }
-            if (next[word.length()]) {
-                return true;
             }
             matched = next;
         }
@@ -170,21 +318,35 @@ public final class DisplayNames {
 
     /**
      * Whether the word stands in the name as a word of its own: its letters in a row, with the name's start or end, or
-     * a character that can stand for a space, on either side (so "Staffan" is not staff).
+     * a character that can stand for a space, on either side (so "Staffan" is not staff), for some choice of the ways
+     * each character can be read.
      */
-    private static boolean asAWord(String word, int[] asLetter, boolean[] canBreak) {
-        for (int start = 0; start + word.length() <= asLetter.length; start++) {
-            int end = start + word.length();
-            boolean apart = (start == 0 || canBreak[start - 1]) && (end == asLetter.length || canBreak[end]);
-            int k = 0;
-            while (apart && k < word.length() && asLetter[start + k] == word.charAt(k)) {
-                k++;
+    private static boolean asAWord(String word, List<Set<List<Unit>>> name) {
+        // 0: where a word may begin (the start, or after a character that can stand for a space); k: k of its letters
+        boolean[] matched = new boolean[word.length() + 1];
+        matched[0] = true;
+        for (Set<List<Unit>> readings : name) {
+            boolean[] next = new boolean[word.length() + 1];
+            for (List<Unit> reading : readings) {
+                boolean[] here = matched.clone();
+                for (Unit unit : reading) {
+                    if (here[word.length()] && unit.canBreak()) {
+                        return true;
+                    }
+                    boolean[] after = new boolean[word.length() + 1];
+                    for (int k = 0; k < word.length(); k++) {
+                        after[k + 1] = here[k] && unit.letter() == word.charAt(k);
+                    }
+                    after[0] = unit.canBreak();
+                    here = after;
+                }
+                for (int k = 0; k <= word.length(); k++) {
+                    next[k] |= here[k];
+                }
             }
-            if (apart && k == word.length()) {
-                return true;
-            }
+            matched = next;
         }
-        return false;
+        return matched[word.length()];
     }
 
     /**
@@ -367,10 +529,16 @@ public final class DisplayNames {
         return plain.toString();
     }
 
-    /** The name decomposed, with its accents and other marks taken off, in lower case. */
+    /**
+     * The name decomposed, with its accents and other marks taken off, in lower case letter by letter (as in
+     * {@link #foldedByLetter}: the whole name's lower case would make a sigma before a space a final sigma).
+     */
     private static String unaccented(@Nullable String name) {
         String decomposed = Normalizer.normalize(name == null ? "" : name, Normalizer.Form.NFKD);
-        return MARKS.matcher(decomposed).replaceAll("").toLowerCase(Locale.ROOT);
+        StringBuilder lower = new StringBuilder(decomposed.length());
+        MARKS.matcher(decomposed).replaceAll("").codePoints()
+                .forEach(cp -> lower.appendCodePoint(Character.toLowerCase(cp)));
+        return lower.toString();
     }
 
     /** The plain letter or digit the character looks like (lower case, accents off), or the character itself. */
@@ -421,6 +589,8 @@ public final class DisplayNames {
                 case '\u1d1c', '\u028b' -> 'u';
                 case '\u1d20' -> 'v';
                 case '\u028f' -> 'y';
+                // the sharp s, small or capital, looks like a b and is one letter, as in "Ma\u00dfsystem"
+                case '\u00df' -> 'b';
                 // the rest from Unicode's confusables: Lisu, Cherokee, Canadian syllabics, Latin with hooks and more
                 default -> LOOKALIKES.getOrDefault(c, c);
             };
