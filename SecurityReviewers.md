@@ -99,20 +99,20 @@ lets them.
   check until this section is brought up to date. It judges only the error output: the command's exit status still
   counts, and one other than 0 counts against the change whatever the file holds.
 - When: the pull request's code is done and its checks pass. When it is the owner's only open pull request into `main`
-  that is not a draft (`gh pr list --state open --base main --limit 1000 --json number,isDraft,author --jq '[.[] |
-  select((.isDraft | not) and .author.login == "osundblad") | .number]'` gives `[N]`; any other output, or none, means
-  it is not), the review starts right after each push to it instead (opening it, making a draft ready and Update branch
-  count as pushes too), beside the checks: no other pull request of the owner's is on its way to move `main`, which
-  would call for another review. Its status is set to `success` only once the checks of that commit have passed too
-  (below), and the checks before merging are made after that; a check that fails is run again when the change is not
-  the cause, and the owner is told which one it was and why before the status is set; otherwise it is fixed in a new
-  commit, reviewed as such. While any of the owner's that is not a draft is open, or when that command fails, a new one
-  of the owner's is opened as a draft (`gh pr create --draft`), so that one at a time is on its way into `main`; once
-  the open one is merged, closed or made a draft again, the owner's next draft whose code is done and that no advisory
-  holds back gets `main` (Update branch) and is made ready (`gh pr ready N`), and its review starts. The fix of a hole
-  already deployed (below) waits only for the fix of another such hole that is already pushed and that no advisory
-  holds back, which is merged and deployed first; it stays unpushed meanwhile, never a draft, which would show the
-  hole. Of several such fixes not pushed yet, the one for the more severe hole goes first, then the one whose review
+  that is not a draft (`gh pr list --state open --base main --author osundblad --limit 1000 --json number,isDraft,author
+  --jq '[.[] | select((.isDraft | not) and .author.login == "osundblad") | .number]'` gives `[N]`; any other output, or
+  none, means it is not), the review starts right after each push to it instead (opening it, making a draft ready and
+  Update branch count as pushes too), beside the checks: no other pull request of the owner's is on its way to move
+  `main`, which would call for another review. Its status is set to `success` only once the checks of that commit have
+  passed too (below), and the checks before merging are made after that; a check that fails is run again when the change
+  is not the cause, and the owner is told which one it was and why before the status is set; otherwise it is fixed in a
+  new commit, reviewed as such. While any of the owner's that is not a draft is open, or when that command fails, a new
+  one of the owner's is opened as a draft (`gh pr create --draft`), so that one at a time is on its way into `main`;
+  once the open one is merged, closed or made a draft again, the owner's next draft whose code is done and that no
+  advisory holds back gets `main` (Update branch) and is made ready (`gh pr ready N`), and its review starts. The fix of
+  a hole already deployed (below) waits only for the fix of another such hole that is already pushed and that no
+  advisory holds back, which is merged and deployed first; it stays unpushed meanwhile, never a draft, which would show
+  the hole. Of several such fixes not pushed yet, the one for the more severe hole goes first, then the one whose review
   finished first; when in doubt the owner decides in the session. Another pull request the owner calls urgent in the
   session waits only for such a fix that is pushed, or reviewed and about to be, and for another urgent one already
   open, and gives way to the fix of a hole. As one that does not wait is pushed, never before (it would point at the
