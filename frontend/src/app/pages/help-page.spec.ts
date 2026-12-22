@@ -282,7 +282,12 @@ describe('the user guide', () => {
   });
 
   it('shows the pictures of Start here, none still to come there', () => {
-    expect([...doc.querySelectorAll('img')].map((img) => img.getAttribute('srcset'))).toEqual([
+    const startHere = [...section('im-a-player'), ...section('im-a-game-master')];
+    expect(
+      startHere
+        .flatMap((e) => [...e.querySelectorAll('img')])
+        .map((img) => img.getAttribute('srcset')),
+    ).toEqual([
       'help/join-a-game.jpg 2x',
       'help/player-board.jpg 2x',
       'help/gm-tools.jpg 2x',
@@ -290,11 +295,7 @@ describe('the user guide', () => {
       'help/invite.jpg 2x',
       'help/pc-controlled-by.jpg 2x',
     ]);
-    expect(
-      [...section('im-a-player'), ...section('im-a-game-master')].some((e) =>
-        e.querySelector('.picture-mock'),
-      ),
-    ).toBe(false);
+    expect(startHere.some((e) => e.querySelector('.picture-mock'))).toBe(false);
   });
 
   it('sets each picture of Start here in the step it shows, the slim ones beside the step', () => {
@@ -335,27 +336,22 @@ describe('the user guide', () => {
     expect(mocks.every((m) => m.classList.contains('small'))).toBe(true);
     expect(mocks.map((m) => m.querySelector('.mock-file')?.textContent)).toEqual([
       'help/npc-filter.jpg',
-      'help/state-ring.jpg',
       'help/state-badges.jpg',
-      'help/turn-rings.jpg',
-      'help/your-turn.jpg',
       'help/selected-outline.jpg',
-      'help/roof-fade.jpg',
       'help/darkness-object.jpg',
       'help/token-names.jpg',
       'help/fog-explored.jpg',
       'help/doors.jpg',
-      'help/dark-map.jpg',
-      'help/people-roles.jpg',
-      'help/preview-pc.jpg',
       'help/hand-drawn-pencil.jpg',
       'help/hand-drawn-pen.jpg',
       'help/ping.jpg',
-      'help/map-tabs.jpg',
       'help/placement-areas.jpg',
     ]);
-    // Each one beside the text it starts: "Whose turn it is" right after its ring.
-    const ring = mocks.find((m) => m.textContent?.includes('help/turn-rings.jpg'))!;
+  });
+
+  it('sets small pictures beside what they show, in the reference', () => {
+    // Beside the text it starts: "Whose turn it is" right after its ring.
+    const ring = doc.querySelector('img.small[srcset*="help/turn-rings.jpg"]')!;
     expect(ring.closest('li')?.textContent).toContain('Whose turn it is');
   });
 

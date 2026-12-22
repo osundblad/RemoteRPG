@@ -1,7 +1,10 @@
 package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.catalina.connector.ClientAbortException;
 import org.jspecify.annotations.NonNull;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
@@ -18,10 +21,13 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import se.eris.rrpg.remoterpg.security.Authorization;
+import se.eris.rrpg.remoterpg.security.LetIn;
 import se.eris.rrpg.remoterpg.dto.LabelRequest;
 import se.eris.rrpg.remoterpg.dto.LibraryAccessDto;
 import se.eris.rrpg.remoterpg.dto.LibraryImageDto;
+import se.eris.rrpg.remoterpg.dto.LibraryImagesRequest;
 import se.eris.rrpg.remoterpg.dto.LibraryLabelDto;
+import se.eris.rrpg.remoterpg.dto.LibraryLabelsRequest;
 import se.eris.rrpg.remoterpg.dto.LibraryPage;
 import se.eris.rrpg.remoterpg.dto.RenameImageRequest;
 import se.eris.rrpg.remoterpg.dto.SamplePictureDto;
@@ -30,8 +36,11 @@ import se.eris.rrpg.remoterpg.service.LibraryService;
 import se.eris.rrpg.remoterpg.service.SamplePictures;
 import se.eris.rrpg.remoterpg.service.Thumbnails;
 
+import java.io.IOException;
 import java.security.Principal;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -39,6 +48,7 @@ import java.util.UUID;
  * The image library (see AccessControl.md): anyone signed in (with an account, or a campaign login) browses it; admins
  * change it. Signing in is required by the security configuration for all of /api.
  */
+@Slf4j
 @RestController
 @RequestMapping("/api/library")
 public class LibraryController {
@@ -48,35 +58,90 @@ public class LibraryController {
     private final UserAccess users;
     private final Thumbnails thumbnails;
     private final SamplePictures samples;
+    private final LibraryDownloads downloads;
+    private final LetIn letIn;
 
     public LibraryController(LibraryService library, Authorization authorization, UserAccess users,
-                             Thumbnails thumbnails, SamplePictures samples) {
+                             Thumbnails thumbnails, SamplePictures samples, LibraryDownloads downloads,
+                             LetIn letIn) {
         this.library = library;
         this.authorization = authorization;
         this.users = users;
         this.thumbnails = thumbnails;
         this.samples = samples;
+        this.downloads = downloads;
+        this.letIn = letIn;
     }
 
     /** What the caller may do with the library. */
     @GetMapping
     public @NonNull LibraryAccessDto access(Principal principal) {
-        return new LibraryAccessDto(authorization.libraryEditor(principal));
+        return new LibraryAccessDto(authorization.libraryEditor(principal), authorization.mayHost(principal));
     }
 
-    /** Images whose name contains {@code name} and that carry every label in {@code label}, newest first. */
+    /**
+     * Images whose name contains {@code name} and that carry every label in {@code label} (or with {@code unlabeled}
+     * no label), newest first; with {@code trash}, for those who may change the library, the pictures in the trash.
+     */
     @GetMapping("/images")
     public LibraryPage search(@RequestParam(required = false) String name,
                               @RequestParam(value = "label", required = false) List<UUID> labels,
-                              @RequestParam(defaultValue = "0") int page) {
-        return library.search(name, labels, page);
+                              @RequestParam(defaultValue = "false") boolean unlabeled,
+                              @RequestParam(defaultValue = "false") boolean trash,
+                              @RequestParam(defaultValue = "0") int page, Principal principal) {
+        if (trash) {
+            authorization.requireLibraryEditor(principal);
+        }
+        return library.search(name, labels, unlabeled, trash, page);
     }
 
-    /** A library image's bytes; with {@code size}, a small copy for lists. */
+    /**
+     * A library image's bytes; with {@code size}, a small copy for lists. One in the trash only for those who may
+     * change the library.
+     */
     @GetMapping("/images/{imageId}")
-    public ResponseEntity<byte[]> image(@PathVariable UUID imageId, @RequestParam(required = false) Integer size) {
-        return ImageResponses.of(imageId, library.contentType(imageId), () -> library.image(imageId).getData(), size,
-                thumbnails);
+    public ResponseEntity<byte[]> image(@PathVariable UUID imageId, @RequestParam(required = false) Integer size,
+                                        Principal principal) {
+        boolean trashToo = authorization.libraryEditor(principal);
+        return ImageResponses.of(imageId, library.contentType(imageId, trashToo),
+                () -> library.image(imageId, trashToo).getData(), size, thumbnails);
+    }
+
+    /**
+     * Several library images as one ZIP archive (see {@link LibraryService#download}), saved as
+     * library-2026-12-22.zip; one in the trash only for those who may change the library. It is sent as it is
+     * written, each picture read in a transaction of its own, so nothing is kept on the server's disk and no database
+     * connection is held while a client reads slowly; {@link LibraryDownloads} limits how many are under way and how
+     * long and slowly each may go. Before each picture the request must still count as it was let in ({@link LetIn}):
+     * a download outlives no block, sign-out or role taken away. Only for approved users (anyone without the sign-in
+     * gate), one at a time each: a guest or a pending user downloads one picture at a time.
+     */
+    @GetMapping("/images/download")
+    public void download(@RequestParam("id") List<UUID> ids, Principal principal, HttpServletRequest request,
+                         HttpServletResponse response) throws IOException {
+        authorization.requireHost(principal);
+        boolean trashToo = authorization.libraryEditor(principal);
+        String caller = users.currentUserId(request).map(id -> "u:" + id)
+                .orElseGet(() -> LibraryDownloads.callerOf(request, principal));
+        downloads.run(caller, response::getOutputStream, out -> {
+            LibraryService.Download download = library.download(ids, trashToo);
+            ZipDownloads.attach(response, "library-" + LocalDate.now(ZoneOffset.UTC) + ".zip");
+            response.setContentLengthLong(download.size());
+            try {
+                LibraryService.write(download, id -> {
+                    letIn.require(request);
+                    return library.downloadData(id, trashToo);
+                }, out);
+            } catch (IOException | RuntimeException e) {
+                // Once the answer has begun a stop can only cut it off, short of the size it gave, as a client gone
+                // (in one line of the log): the browser sees the download fail
+                if (!response.isCommitted()) {
+                    throw e;
+                }
+                log.info("A download of library pictures stopped part-way: {}", e.getMessage());
+                throw new ClientAbortException(e);
+            }
+        });
     }
 
     /** The sample pictures that come with the app, shown next to the library's own. */
@@ -116,6 +181,7 @@ public class LibraryController {
         return library.rename(imageId, body.name());
     }
 
+    /** Moves the picture to the trash, where it waits 7 days before it is deleted for good. */
     @DeleteMapping("/images/{imageId}")
     public void delete(@PathVariable UUID imageId, Principal principal) {
         authorization.requireLibraryEditor(principal);
@@ -133,6 +199,34 @@ public class LibraryController {
                                        Principal principal) {
         authorization.requireLibraryEditor(principal);
         return library.removeLabel(imageId, labelId);
+    }
+
+    /** Puts labels on several pictures and takes others off them at once; the pictures as they are now. */
+    @PostMapping("/images/labels")
+    public List<LibraryImageDto> changeLabels(@Valid @RequestBody LibraryLabelsRequest body, Principal principal) {
+        authorization.requireLibraryEditor(principal);
+        return library.changeLabels(body.imageIds(), body.add(), body.remove());
+    }
+
+    /** Moves several pictures to the trash; how many went. */
+    @PostMapping("/images/trash")
+    public int trash(@Valid @RequestBody LibraryImagesRequest body, Principal principal) {
+        authorization.requireLibraryEditor(principal);
+        return library.trash(body.ids());
+    }
+
+    /** Puts pictures in the trash back in the library; the pictures as they are now. */
+    @PostMapping("/images/restore")
+    public List<LibraryImageDto> restore(@Valid @RequestBody LibraryImagesRequest body, Principal principal) {
+        authorization.requireLibraryEditor(principal);
+        return library.restore(body.ids());
+    }
+
+    /** Deletes pictures in the trash for good; how many went. */
+    @PostMapping("/images/delete")
+    public int deleteForGood(@Valid @RequestBody LibraryImagesRequest body, Principal principal) {
+        authorization.requireLibraryEditor(principal);
+        return library.deleteForGood(body.ids());
     }
 
     @PostMapping("/labels")

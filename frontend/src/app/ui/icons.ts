@@ -1191,6 +1191,28 @@ export const ICONS = {
       'M17 14h3a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1Z',
     ],
   },
+  /** Four large squares: pictures shown as large icons. */
+  'view-large': {
+    paths: ['M4 4h7v7H4Z', 'M13 4h7v7h-7Z', 'M4 13h7v7H4Z', 'M13 13h7v7h-7Z'],
+  },
+  /** Nine small squares: pictures shown as small icons, more at once. */
+  'view-small': {
+    paths: [
+      'M3 3h4v4H3Z',
+      'M10 3h4v4h-4Z',
+      'M17 3h4v4h-4Z',
+      'M3 10h4v4H3Z',
+      'M10 10h4v4h-4Z',
+      'M17 10h4v4h-4Z',
+      'M3 17h4v4H3Z',
+      'M10 17h4v4h-4Z',
+      'M17 17h4v4h-4Z',
+    ],
+  },
+  /** A small square before each of three lines: pictures shown as a list, one line each. */
+  'view-list': {
+    paths: ['M3 4h4v4H3Z', 'M3 10h4v4H3Z', 'M3 16h4v4H3Z', 'M10 6h11', 'M10 12h11', 'M10 18h11'],
+  },
 } satisfies Record<string, IconDef>;
 
 /** The name of any icon in {@link ICONS}; using it as an input type makes typos a compile error. */

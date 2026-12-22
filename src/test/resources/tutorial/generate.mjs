@@ -1,8 +1,9 @@
 // The tutorial campaign's generator (see README.md), run by generate.sh with the app at the address given:
 //   node generate.mjs <address> pictures [name...]   takes the help's pictures (all, or those named)
-//   node generate.mjs <address> serve [maps]          opens the campaign to change in the app, then saves it here
-//   node generate.mjs - tidy <folder> [maps]          saves a campaign (a download unzipped, or edited) here, tidied
-// With maps, serve and tidy work on the guides' map campaign (maps/) instead of The Sunken Keep.
+//   node generate.mjs <address> serve [campaign]      opens the campaign to change in the app, then saves it here
+//   node generate.mjs - tidy <folder> [campaign]      saves a campaign (a download unzipped, or edited) here, tidied
+// The campaign is maps (the guides' map campaign, maps/), practice (the guides' practice game, practice/), or The
+// Sunken Keep when none is named.
 // Run from frontend/, whose packages have Playwright.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -19,6 +20,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PEOPLE_PICTURE, peoplePicture, PRACTICE_PICTURES, practicePictures } from './practice.mjs';
 
 const { chromium, request } = createRequire(`${process.cwd()}/package.json`)('playwright');
 
@@ -27,11 +29,16 @@ const here = dirname(fileURLToPath(import.meta.url));
  * The campaigns, each as a campaign download unzipped (campaign.json and images/): The Sunken Keep, which the Start
  * here pictures come from, and Guide maps, a map for each step-by-step guide on what the board does whatever the game
  * system (walls, floors, hatching...), so a guide's pictures can be taken again from its own map. Kept apart so the
- * Start here pictures show no tabs of those maps.
+ * Start here pictures show no tabs of those maps. Practice game is the small game the other guides build, step by
+ * step: a crypt, an inn, a village and a dark cellar, with the same few PCs and NPCs.
  */
-const CAMPAIGNS = { keep: join(here, 'campaign'), maps: join(here, 'maps') };
-/** The campaign folder a command names (maps), The Sunken Keep's when it names none. */
-const campaignDirOf = (name) => (name === 'maps' ? CAMPAIGNS.maps : CAMPAIGNS.keep);
+const CAMPAIGNS = { keep: join(here, 'campaign'), maps: join(here, 'maps'), practice: join(here, 'practice') };
+/** The campaign folder a command names (maps, practice), The Sunken Keep's when it names none. */
+const campaignDirOf = (name) => {
+  const dir = CAMPAIGNS[name ?? 'keep'];
+  if (!dir) throw new Error(`Unknown campaign ${name}: ${Object.keys(CAMPAIGNS).join(', ')}`);
+  return dir;
+};
 const helpDir = join(here, '../../../../frontend/public/help');
 const work = join(here, '../../../../target/tutorial');
 const [base, command = 'pictures', ...names] = process.argv.slice(2);
@@ -179,12 +186,77 @@ async function connected(page) {
   await page.getByRole('status', { name: 'Connected' }).waitFor({ timeout: 30_000 });
 }
 
-/** Shows the section of the board's side panels, unless it is shown. */
-async function show(page, section) {
-  const icon = page.getByRole('button', { name: `${section} section`, exact: true });
-  if ((await icon.getAttribute('aria-pressed')) !== 'true') {
-    await icon.click();
+/**
+ * Shows the section of the board's side panels, or hides it, unless it is so already. Waits until its icon says so:
+ * asked again before that, it would be clicked back.
+ */
+async function show(page, section, shown = true) {
+  const icon = (pressed) => page.getByRole('button', { name: `${section} section`, exact: true, pressed });
+  if (await icon(!shown).count()) {
+    await icon(!shown).click();
   }
+  await icon(shown).waitFor();
+}
+
+/** Puts the Getting started card away for good, as the guides' readers have long since: it would cover the board. */
+async function putCardAway(page) {
+  const card = page.getByRole('region', { name: 'Getting started' });
+  await card.getByRole('button', { name: "Got it, don't show this again" }).click();
+  await card.waitFor({ state: 'detached' });
+}
+
+/** Unfolds a part of the Map section, unless it is open; gives the part. */
+async function unfold(page, part) {
+  await show(page, 'Map');
+  const group = page.getByRole('group', { name: part, exact: true });
+  const folded = group.locator('button.fold[aria-expanded="false"]');
+  await group.waitFor();
+  if (await folded.count()) {
+    await folded.click();
+  }
+  return group;
+}
+
+/** Puts the campaign on the server as the page's own, and opens it there as its GM, by the name if one is given. */
+async function enter(page, campaignDir, name) {
+  const campaign = await putCampaign(page.context().request, campaignDir);
+  await page.goto(gmLink({ ...campaign, displayName: name ?? campaign.displayName }));
+  await page.getByRole('button', { name: /Rejoin as Game Master|Join game/ }).click();
+  await connected(page);
+  return campaign;
+}
+
+/** Joins the campaign from the front page with its invitation code: with the name, or signed in, under their own. */
+async function joinGame(page, campaign, name) {
+  // Typed once the front page has settled: typed while it starts, the fields come out empty.
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  const joinForm = page.locator('form.join');
+  await joinForm.getByLabel('Invitation code').fill(campaign.joinCode);
+  if (name) {
+    await joinForm.getByLabel('Your name').fill(name);
+  }
+  await joinForm.getByRole('button', { name: /Join game/ }).click();
+  await connected(page);
+}
+
+/**
+ * Widens the side panel until the part of it is as wide as the guides show a slim picture: from its narrowest, a step
+ * of its handle at a time. Each step waits for the handle's width, drawn with the panel's, before the part is measured
+ * again. Gives the handle: a double click on it gives the panel its usual width back.
+ */
+async function widenPanel(page, part) {
+  const resizer = page.getByRole('separator', { name: 'Resize the side panel' });
+  const handle = await resizer.elementHandle();
+  await resizer.focus();
+  await page.keyboard.press('Home');
+  await page.waitForFunction((el) => el.ariaValueNow === el.ariaValueMin, handle);
+  while ((await part.boundingBox()).width < SLIM_WIDTH) {
+    const before = Number(await resizer.getAttribute('aria-valuenow'));
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForFunction(([el, was]) => Number(el.ariaValueNow) > was, [handle, before]);
+  }
+  return resizer;
 }
 
 /** Puts away what typing and pointing leave on a picture: the focus ring, hover cards. */
@@ -225,14 +297,25 @@ async function pictures() {
 }
 
 async function takePictures(browser) {
-  {
+  // The practice game's GM is Gwen too, unless they have signed in.
+  const enterPractice = (name) => (page) => enter(page, CAMPAIGNS.practice, name);
+  const tools = { browser, context, join: joinGame, putCardAway, show, unfold, settle, frameBoard, widenPanel, wanted, picture };
+  if (names.includes(PEOPLE_PICTURE)) {
+    await peoplePicture({ ...tools, enter: enterPractice() });
+    return;
+  }
+  if (PRACTICE_PICTURES.some(wanted)) {
+    await practicePictures({ ...tools, enter: enterPractice(GM) });
+  }
+  // Only those of the practice game: no need for the other campaigns.
+  if (names.length === 0 || names.some((name) => !PRACTICE_PICTURES.includes(name))) {
     // The GM makes a game of their own first, as a newcomer does: the pictures of making one, and the name the
     // tutorial campaign's GM gets when they import it (the name they have in the game they are in).
     let gm = await (await context(browser)).newPage();
     await gm.goto('/');
     const tools = gm.locator('details.gm-tools');
     if (!(await tools.evaluate((d) => d.open))) {
-      await tools.locator('summary').click();
+      await tools.locator(':scope > summary').click();
     }
     const create = gm.locator('form.create');
     await create.getByLabel('Campaign name').fill(CAMPAIGN);
@@ -277,19 +360,8 @@ async function takePictures(browser) {
     const form = gm.locator('app-add-token-panel');
     await form.getByLabel('Name', { exact: true }).fill('Nina');
     await form.getByLabel('Controlled by').selectOption({ label: PLAYER });
-    // As wide as the guides show it beside its step, so it is sharp there: the side panel widened for it from its
-    // narrowest, a step of its handle at a time, and put back to its usual width after. Each step waits for the
-    // handle's width, drawn with the panel's, before the form is measured again.
-    const resizer = gm.getByRole('separator', { name: 'Resize the side panel' });
-    const handle = await resizer.elementHandle();
-    await resizer.focus();
-    await gm.keyboard.press('Home');
-    await gm.waitForFunction((el) => el.ariaValueNow === el.ariaValueMin, handle);
-    while ((await form.boundingBox()).width < SLIM_WIDTH) {
-      const before = Number(await resizer.getAttribute('aria-valuenow'));
-      await gm.keyboard.press('ArrowLeft');
-      await gm.waitForFunction(([el, was]) => Number(el.ariaValueNow) > was, [handle, before]);
-    }
+    // As wide as the guides show it beside its step, so it is sharp there.
+    const resizer = await widenPanel(gm, form);
     await settle(gm);
     await picture('pc-controlled-by', (path) => form.screenshot({ path, ...SHOT }));
     await resizer.dblclick();
@@ -314,10 +386,9 @@ async function takePictures(browser) {
     await show(player, 'PCs/NPCs');
     await player.getByRole('button', { name: 'Select Lina', exact: true }).dblclick({ delay: 150 });
     await player.waitForTimeout(800);
-    const sheet = player.getByRole('button', { name: 'Sheet section', exact: true });
-    if ((await sheet.getAttribute('aria-pressed')) === 'true') {
-      await sheet.click(); // an empty sheet says nothing here
-    }
+    await show(player, 'Sheet', false); // an empty sheet says nothing here
+    // The whole board again: the double click brought Lina to the middle.
+    await player.getByRole('button', { name: 'Fit view' }).click();
     const roller = player.locator('form.roller');
     await roller.locator('input.notation-field').fill('d20');
     await roller.getByRole('button', { name: 'Roll', exact: true }).click();
@@ -355,30 +426,30 @@ async function visibleBoard(page) {
 }
 
 /**
- * Fits the Dyson hatching map's board, which is just its rooms, in the part of the canvas in sight (Fit view: centered,
- * at 95% of what fits, see view-maths.ts fittedView), with Move in hand, and gives the function from a point on the
- * board to where it is on the screen. Done anew for each picture, as the panels and the player view change the view.
+ * Fits the board (its corner and size, in its own pixels) in the part of the canvas in sight (Fit view: centered, at
+ * 95% of what fits, see view-maths.ts fittedView), with Move in hand, and gives the function from a point on the board
+ * to where it is on the screen. Done anew for each picture, as the panels and the player view change the view.
  */
-async function frameRooms(page) {
+async function frameBoard(page, board) {
   await show(page, 'Play');
   // Move in hand: with another tool (a wall's, left by the Walls section) a click would draw rather than open a door.
   await page.getByRole('button', { name: 'Move', exact: true }).click();
   await page.getByRole('button', { name: 'Fit view' }).click();
-  // The hatching is drawn a part at a time after a change of view.
+  // Hatching is drawn a part at a time after a change of view.
   await page.waitForTimeout(1500);
   const area = await visibleBoard(page);
-  const scale = Math.min(area.width / DYSON_BOARD.width, area.height / DYSON_BOARD.height) * 0.95;
+  const scale = Math.min(area.width / board.width, area.height / board.height) * 0.95;
   const middle = { x: area.x + area.width / 2, y: area.y + area.height / 2 };
   return (p) => ({
-    x: middle.x + (p.x - DYSON_BOARD.x - DYSON_BOARD.width / 2) * scale,
-    y: middle.y + (p.y - DYSON_BOARD.y - DYSON_BOARD.height / 2) * scale,
+    x: middle.x + (p.x - board.x - board.width / 2) * scale,
+    y: middle.y + (p.y - board.y - board.height / 2) * scale,
   });
 }
 
 /** The rooms of the Dyson hatching map, framed, as a picture. */
 async function roomsPicture(page, name) {
   if (!wanted(name)) return;
-  const at = await frameRooms(page);
+  const at = await frameBoard(page, DYSON_BOARD);
   await settle(page);
   const from = at(DYSON_BOARD);
   const to = at({ x: DYSON_BOARD.x + DYSON_BOARD.width, y: DYSON_BOARD.y + DYSON_BOARD.height });
@@ -391,8 +462,8 @@ const DYSON_PICTURES = ['dyson-plain', 'dyson-setup', 'dyson-gm', 'dyson-player-
 
 /** Ticks or unticks the map's Dyson hatching and its fog of war, in the Map section. */
 async function hatchingAndFog(page, on) {
-  await show(page, 'Map');
-  for (const box of [page.locator('input[name=hatching]'), page.getByRole('checkbox', { name: 'Fog of war' })]) {
+  const hatching = await unfold(page, 'Dyson hatching');
+  for (const box of [hatching.locator('input[name=hatching]'), page.getByRole('checkbox', { name: 'Fog of war' })]) {
     await box.setChecked(on);
   }
   await page.waitForTimeout(800);
@@ -406,11 +477,9 @@ async function hatchingAndFog(page, on) {
  */
 async function dysonPictures(browser, gmContext) {
   if (!DYSON_PICTURES.some(wanted)) return;
-  const maps = await putCampaign(gmContext.request, CAMPAIGNS.maps);
   const gm = await gmContext.newPage();
-  await gm.goto(gmLink(maps));
-  await gm.getByRole('button', { name: /Rejoin as Game Master|Join game/ }).click();
-  await connected(gm);
+  const maps = await enter(gm, CAMPAIGNS.maps);
+  await putCardAway(gm);
   await gm.getByRole('tab', { name: /Dyson hatching/ }).click();
   await gm.waitForTimeout(800);
   // The map comes without fog (its board was fitted to the rooms): what the PC sees, worked out anew with Update FoW,
@@ -435,11 +504,10 @@ async function dysonPictures(browser, gmContext) {
   // What it needs: the walls' tools with Thin picked, the floored rooms, and the option ticked under Map.
   if (wanted('dyson-setup')) {
     await show(gm, 'PCs/NPCs');
-    await frameRooms(gm);
+    await frameBoard(gm, DYSON_BOARD);
     // Thin picked under the wall tools, as the hatching needs.
     await show(gm, 'Walls');
-    await show(gm, 'Map');
-    await gm.locator('fieldset').filter({ hasText: 'Dyson hatching' }).scrollIntoViewIfNeeded();
+    await (await unfold(gm, 'Dyson hatching')).scrollIntoViewIfNeeded();
     await settle(gm);
     await picture('dyson-setup', (path) => gm.screenshot({ path, ...SHOT }));
   }
@@ -451,14 +519,7 @@ async function dysonPictures(browser, gmContext) {
   if (!wanted('dyson-player-hidden') && !wanted('dyson-player-found')) return;
   // A player joins with the invitation code, and the GM gives them Aron.
   const player = await (await context(browser)).newPage();
-  // Typed once the front page has settled: typed while it starts, the fields come out empty.
-  await player.goto('/');
-  await player.waitForLoadState('networkidle');
-  const joinForm = player.locator('form.join');
-  await joinForm.getByLabel('Invitation code').fill(maps.joinCode);
-  await joinForm.getByLabel('Your name').fill(PLAYER);
-  await joinForm.getByRole('button', { name: /Join game/ }).click();
-  await connected(player);
+  await joinGame(player, maps, PLAYER);
   await show(gm, 'PCs/NPCs');
   await gm.getByRole('button', { name: 'Select Aron', exact: true }).click();
   await gm.locator('app-selected-token-panel').getByRole('button', { name: 'Edit Aron' }).click();
@@ -470,7 +531,7 @@ async function dysonPictures(browser, gmContext) {
 
   // The GM reveals the secret door (a click with Move) and opens it (another): the PC sees into the room.
   if (wanted('dyson-player-found')) {
-    const at = await frameRooms(gm);
+    const at = await frameBoard(gm, DYSON_BOARD);
     const door = at(DYSON_SECRET_DOOR);
     // Each click waits for the server's answer: one too soon after the reveal reveals it again rather than open it.
     await gm.mouse.click(door.x, door.y);
@@ -524,6 +585,6 @@ if (command === 'pictures') {
 } else if (command === 'tidy') {
   tidy(names[0], campaignDirOf(names[1]));
 } else {
-  console.error(`Unknown command ${command}: pictures [name...], serve or tidy <folder>`);
+  console.error(`Unknown command ${command}: pictures [name...], serve [campaign] or tidy <folder> [campaign]`);
   process.exit(1);
 }

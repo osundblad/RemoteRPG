@@ -215,6 +215,11 @@ export class LabelPicker {
     this.creating.set(false);
   }
 
+  /** Puts the focus in the search once it is drawn, to type a label at once (as after an upload). */
+  focusSearch(): void {
+    this.focusAfterRender(() => this.search());
+  }
+
   protected typed(event: Event): void {
     this.query.set(valueOf(event));
   }

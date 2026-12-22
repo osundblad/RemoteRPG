@@ -86,6 +86,8 @@ export interface LibraryImage {
   height: number | null;
   labels: { id: string; name: string }[];
   createdAt: string;
+  /** When an admin deleted it: it waits in the trash for 7 days, where it can be restored; null in the library. */
+  trashedAt: string | null;
 }
 
 /**

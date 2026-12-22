@@ -33,7 +33,7 @@ describe('GuidePage', () => {
   it('shows the guide, its place in the order and the guide to follow before it', () => {
     const root = open('first-game');
     expect(root.querySelector('h1')?.textContent).toBe('Tokens and a background');
-    expect(root.querySelector('.trail')?.textContent).toContain('Step 2 of 19');
+    expect(root.querySelector('.trail')?.textContent).toContain('Step 2 of 20');
     expect(links(root.querySelector('.trail'))).toEqual([['All step-by-step guides', '#/guide']]);
     expect(links(root.querySelector('.before'))).toEqual([
       ['Start a game and invite your players', '#/guide/start-a-game'],
@@ -51,48 +51,60 @@ describe('GuidePage', () => {
     expect(end?.querySelector('a.back')?.getAttribute('href')).toBe('#/');
   });
 
-  it('says what comes next: the milestone, and the guides that build on it, written or to come', () => {
+  it('says what comes next: the milestone, and the guides that build on it, in their groups', () => {
     const after = open('first-game').querySelector('.after')!;
     expect(after.querySelector('.milestone')?.textContent).toBe('★ You can play now.');
-    const items = [...after.querySelectorAll('li')].map((li) =>
-      li.textContent?.replace(/\s+/g, ' ').trim(),
-    );
-    expect(items.slice(0, 3)).toEqual([
-      'Draw on the map',
-      'Put objects on the map (to come)',
-      'Walls, doors and fog of war (to come)',
+    const groups = [...after.querySelectorAll('h3')].map((h) => [
+      h.textContent,
+      links(h.nextElementSibling).map(([title]) => title),
     ]);
-    expect(links(after)).toEqual([
-      ['Draw on the map', '#/guide/drawing'],
-      ['Use a hex map picture', '#/guide/hex-map-picture'],
+    expect(groups).toEqual([
+      [
+        'Your map',
+        [
+          'Draw on the map',
+          'Several maps',
+          'Put objects on the map',
+          'Walls, doors and fog of war',
+          'Make a background with the generator',
+          'Use a hex map picture',
+        ],
+      ],
+      ['Running the game', ['Initiative and fights', 'States', 'Roll dice']],
+      ['Characters', ['Characters: sheets and stats']],
     ]);
   });
 
-  it('links to the written guides before and after it', () => {
+  it('lists the guides that build on it without a heading when they are all in one group', () => {
+    const after = open('characters').querySelector('.after')!;
+    expect(after.querySelector('h3')).toBeNull();
+    expect(links(after)).toEqual([['Hit points', '#/guide/hit-points']]);
+    expect(open('hit-points').querySelector('.after')).toBeNull();
+  });
+
+  it('links to the guides before and after it, and says that the next one is a suggestion', () => {
     const first = open('start-a-game');
     expect(first.querySelector('.before')).toBeNull();
     expect(links(first.querySelector('.pager'))).toEqual([
-      ['Next: Tokens and a background →', '#/guide/first-game'],
+      ['Next in the suggested order: Tokens and a background →', '#/guide/first-game'],
     ]);
-    expect(links(first.querySelector('.after'))).toEqual([
-      ['Tokens and a background', '#/guide/first-game'],
-    ]);
-    expect(links(open('first-game').querySelector('.pager'))).toEqual([
-      ['← Previous: Start a game and invite your players', '#/guide/start-a-game'],
-      ['Next: Draw on the map →', '#/guide/drawing'],
-    ]);
-    expect(links(open('drawing').querySelector('.pager'))).toEqual([
-      ['← Previous: Tokens and a background', '#/guide/first-game'],
-      ['Next: Dyson hatching →', '#/guide/dyson-hatching'],
+    expect(links(open('several-maps').querySelector('.pager'))).toEqual([
+      ['← Previous: Draw on the map', '#/guide/drawing'],
+      ['Next in the suggested order: Put objects on the map →', '#/guide/objects'],
     ]);
   });
 
-  it('says a planned guide is still to come', () => {
-    const root = open('objects');
-    expect(root.querySelector('h1')?.textContent).toBe('Put objects on the map');
-    expect(root.textContent).toContain('This guide is still to come.');
-    expect(root.querySelector('article')).toBeNull();
-    expect(root.querySelector('.trail')?.textContent).toContain('Step 4 of 19');
+  it("leads back to all the guides from the last one and from the players', which have no next", () => {
+    expect(links(open('hex-map-picture').querySelector('.pager'))).toEqual([
+      ['← Previous: Save and share a campaign', '#/guide/campaign-files'],
+      ['All step-by-step guides', '#/guide'],
+    ]);
+    const players = open('join-and-play');
+    expect(players.querySelector('.trail')?.textContent).not.toContain('Step');
+    expect(players.querySelector('.before')).toBeNull();
+    expect(links(players.querySelector('.pager'))).toEqual([
+      ['All step-by-step guides', '#/guide'],
+    ]);
   });
 
   it('puts the slim pictures beside their steps, and the wide ones under theirs', () => {

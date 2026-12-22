@@ -1,0 +1,1664 @@
+{
+  "formatVersion": 1,
+  "exportedAt": "2026-12-22T09:10:00.229480Z",
+  "name": "Practice game",
+  "playersMoveAnyPc": true,
+  "playersAddTokens": true,
+  "playersDraw": true,
+  "doorThickness": 16,
+  "createdAt": "2026-12-22T09:00:19.465664Z",
+  "images": [
+    {
+      "id": "8feb7ade-4fab-49dc-854e-bab0246eda9d",
+      "name": "Dwarf fighter",
+      "folder": "Samples",
+      "type": "TOKEN",
+      "contentType": "image/webp",
+      "file": "images/8feb7ade-4fab-49dc-854e-bab0246eda9d.webp",
+      "createdAt": "2026-12-22T09:00:22.136299Z",
+      "floor": null,
+      "builtin": null
+    },
+    {
+      "id": "473aaef4-f51f-4f11-85d9-2907d630c7ba",
+      "name": "Elf ranger",
+      "folder": "Samples",
+      "type": "TOKEN",
+      "contentType": "image/webp",
+      "file": "images/473aaef4-f51f-4f11-85d9-2907d630c7ba.webp",
+      "createdAt": "2026-12-22T09:00:23.959272Z",
+      "floor": null,
+      "builtin": null
+    },
+    {
+      "id": "ffc91028-b443-44ee-ae02-855b543cb741",
+      "name": "Goblin rogue",
+      "folder": "Samples",
+      "type": "TOKEN",
+      "contentType": "image/webp",
+      "file": "images/ffc91028-b443-44ee-ae02-855b543cb741.webp",
+      "createdAt": "2026-12-22T09:00:25.859057Z",
+      "floor": null,
+      "builtin": null
+    },
+    {
+      "id": "16925d68-987b-42f9-868a-a45cf10d1596",
+      "name": "Goblin chief",
+      "folder": "Samples",
+      "type": "TOKEN",
+      "contentType": "image/webp",
+      "file": "images/16925d68-987b-42f9-868a-a45cf10d1596.webp",
+      "createdAt": "2026-12-22T09:00:27.793061Z",
+      "floor": null,
+      "builtin": null
+    },
+    {
+      "id": "c973396d-1166-4796-920b-4b26947ff9d0",
+      "name": "Flagstones",
+      "folder": "Floors",
+      "type": "BACKGROUND",
+      "contentType": "image/webp",
+      "file": "images/c973396d-1166-4796-920b-4b26947ff9d0.webp",
+      "createdAt": "2026-12-22T09:00:35.685491Z",
+      "floor": true,
+      "builtin": "flagstones@1"
+    },
+    {
+      "id": "cab83369-b1f4-4f69-991b-a283f7622013",
+      "name": "Wooden planks",
+      "folder": "Floors",
+      "type": "BACKGROUND",
+      "contentType": "image/webp",
+      "file": "images/cab83369-b1f4-4f69-991b-a283f7622013.webp",
+      "createdAt": "2026-12-22T09:04:52.485756Z",
+      "floor": true,
+      "builtin": "planks@1"
+    },
+    {
+      "id": "9ee48dbb-35ff-4642-8192-c6d557b7c3dd",
+      "name": "grass-155924180",
+      "folder": "",
+      "type": "BACKGROUND",
+      "contentType": "image/webp",
+      "file": "images/9ee48dbb-35ff-4642-8192-c6d557b7c3dd.webp",
+      "createdAt": "2026-12-22T09:05:08.482450Z",
+      "floor": null,
+      "builtin": null
+    },
+    {
+      "id": "0608f719-7cb5-4877-89b0-68b5362fab83",
+      "name": "Wooden cottage",
+      "folder": "Objects/Objects",
+      "type": "OBJECT",
+      "contentType": "image/png",
+      "file": "images/0608f719-7cb5-4877-89b0-68b5362fab83.png",
+      "createdAt": "2026-12-22T09:05:20.955753Z",
+      "floor": null,
+      "builtin": null
+    },
+    {
+      "id": "bbd3028c-eb7e-4cce-93b1-6634102e232c",
+      "name": "Wooden cottage overhead",
+      "folder": "Objects/Objects",
+      "type": "OBJECT",
+      "contentType": "image/png",
+      "file": "images/bbd3028c-eb7e-4cce-93b1-6634102e232c.png",
+      "createdAt": "2026-12-22T09:05:20.965581Z",
+      "floor": null,
+      "builtin": null
+    }
+  ],
+  "maps": [
+    {
+      "id": "90a793ea-f055-43c3-b631-2fdc83dfb99f",
+      "name": "Crypt",
+      "mapImageId": null,
+      "worldWidth": 770,
+      "worldHeight": 350,
+      "originX": 420,
+      "originY": 280,
+      "showGrid": true,
+      "imageScale": 1,
+      "imageOffsetX": 0,
+      "imageOffsetY": 0,
+      "gridOpacity": 0.5,
+      "gridColor": "#ffffff",
+      "fogEnabled": true,
+      "autoRecalculateFog": false,
+      "revealed": true,
+      "sortOrder": 0,
+      "createdAt": "2026-12-22T09:00:19.466254Z",
+      "tokens": [
+        {
+          "type": "PC",
+          "label": "Brom",
+          "description": "",
+          "x": 595,
+          "y": 385,
+          "color": "#3b82f6",
+          "imageId": "8feb7ade-4fab-49dc-854e-bab0246eda9d",
+          "visionRadius": 6,
+          "createdAt": "2026-12-22T09:00:22.670912Z",
+          "revealed": true,
+          "characterId": "94d61d30-bf97-459d-97ec-ce1feed2fcd9",
+          "rotation": 0,
+          "acted": false,
+          "states": [],
+          "darkSight": 0,
+          "light": null,
+          "id": "94d61d30-bf97-459d-97ec-ce1feed2fcd9",
+          "size": 1,
+          "elevation": 0
+        },
+        {
+          "type": "PC",
+          "label": "Lina",
+          "description": "",
+          "x": 665,
+          "y": 525,
+          "color": "#3b82f6",
+          "imageId": "473aaef4-f51f-4f11-85d9-2907d630c7ba",
+          "visionRadius": 6,
+          "createdAt": "2026-12-22T09:00:24.502805Z",
+          "revealed": true,
+          "characterId": "5d17b88d-7a5c-4269-8cae-72096c4183d2",
+          "rotation": 0,
+          "acted": false,
+          "states": [],
+          "darkSight": 0,
+          "light": null,
+          "id": "5d17b88d-7a5c-4269-8cae-72096c4183d2",
+          "size": 1,
+          "elevation": 0
+        },
+        {
+          "type": "NPC",
+          "label": "Goblin 1",
+          "description": "",
+          "x": 945,
+          "y": 385,
+          "color": "#3b82f6",
+          "imageId": "ffc91028-b443-44ee-ae02-855b543cb741",
+          "visionRadius": 0,
+          "createdAt": "2026-12-22T09:00:26.404474Z",
+          "revealed": false,
+          "characterId": "03a7dc7e-b647-487d-baad-2d5d8b6ea40d",
+          "rotation": 0,
+          "acted": false,
+          "states": [],
+          "darkSight": 0,
+          "light": null,
+          "id": "03a7dc7e-b647-487d-baad-2d5d8b6ea40d",
+          "size": 1,
+          "elevation": 0
+        },
+        {
+          "type": "NPC",
+          "label": "Goblin 2",
+          "description": "",
+          "x": 1015,
+          "y": 525,
+          "color": "#3b82f6",
+          "imageId": "ffc91028-b443-44ee-ae02-855b543cb741",
+          "visionRadius": 0,
+          "createdAt": "2026-12-22T09:00:26.413255Z",
+          "revealed": false,
+          "characterId": "cef2a27c-119d-451a-b81c-cbcb1478a5a7",
+          "rotation": 0,
+          "acted": false,
+          "states": [],
+          "darkSight": 0,
+          "light": null,
+          "id": "cef2a27c-119d-451a-b81c-cbcb1478a5a7",
+          "size": 1,
+          "elevation": 0
+        },
+        {
+          "type": "NPC",
+          "label": "Gnash",
+          "description": "",
+          "x": 1085,
+          "y": 385,
+          "color": "#3b82f6",
+          "imageId": "16925d68-987b-42f9-868a-a45cf10d1596",
+          "visionRadius": 0,
+          "createdAt": "2026-12-22T09:00:28.334368Z",
+          "revealed": false,
+          "characterId": "1009f889-21a8-46f3-923e-50a2e3563610",
+          "rotation": 0,
+          "acted": false,
+          "states": [],
+          "darkSight": 0,
+          "light": null,
+          "id": "1009f889-21a8-46f3-923e-50a2e3563610",
+          "size": 1,
+          "elevation": 0
+        }
+      ],
+      "walls": [
+        {
+          "id": "fe8cd955-35e0-4e69-8f71-a941bd0b1558",
+          "x1": 420,
+          "y1": 280,
+          "x2": 840,
+          "y2": 280,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-22T09:00:37.494076Z",
+          "objectId": null,
+          "thickness": "MEDIUM",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "8fbbdeca-41ca-4c90-81e5-ebc9d75a9fab",
+          "x1": 840,
+          "y1": 630,
+          "x2": 420,
+          "y2": 630,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-22T09:00:37.496180Z",
+          "objectId": null,
+          "thickness": "MEDIUM",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "a345000f-3084-4e01-b9f6-250d6f462ce7",
+          "x1": 420,
+          "y1": 630,
+          "x2": 420,
+          "y2": 280,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-22T09:00:37.496623Z",
+          "objectId": null,
+          "thickness": "MEDIUM",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "28026b38-8a9c-4318-83e8-d7f212cc51a4",
+          "x1": 840,
+          "y1": 280,
+          "x2": 1190,
+          "y2": 280,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-22T09:00:38.193062Z",
+          "objectId": null,
+          "thickness": "MEDIUM",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "954d5feb-9ba1-401e-806f-32db49cd9b6a",
+          "x1": 1190,
+          "y1": 280,
+          "x2": 1190,
+          "y2": 630,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-22T09:00:38.194880Z",
+          "objectId": null,
+          "thickness": "MEDIUM",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "4c3f33dc-9f71-41a6-b81c-22e5b0d2473d",
+          "x1": 1190,
+          "y1": 630,
+          "x2": 840,
+          "y2": 630,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-22T09:00:38.195534Z",
+          "objectId": null,
+          "thickness": "MEDIUM",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "381ac4ea-9c79-42ef-bbe6-d27b36276c46",
+          "x1": 840,
+          "y1": 350,
+          "x2": 840,
+          "y2": 420,
+          "kind": "DOOR",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#6b4f2a",
+          "createdAt": "2026-12-22T09:00:39.010823Z",
+          "objectId": null,
+          "thickness": "MEDIUM",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "99df08a5-7d0c-4f08-9e05-0004908370cd",
+          "x1": 840,
+          "y1": 280,
+          "x2": 840,
+          "y2": 350,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-22T09:00:39.013059Z",
+          "objectId": null,
+          "thickness": "MEDIUM",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "62b33f39-682c-4145-a639-e13b62e76461",
+          "x1": 840,
+          "y1": 420,
+          "x2": 840,
+          "y2": 630,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-22T09:00:39.013067Z",
+          "objectId": null,
+          "thickness": "MEDIUM",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "62759443-9b4e-4319-9f6a-33b2518442bc",
+          "x1": 840,
+          "y1": 630,
+          "x2": 840,
+          "y2": 420,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-22T09:00:39.013077Z",
+          "objectId": null,
+          "thickness": "MEDIUM",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "18b0bfd5-b564-415b-895d-6464e2414f57",
+          "x1": 840,
+          "y1": 350,
+          "x2": 840,
+          "y2": 280,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-22T09:00:39.013081Z",
+          "objectId": null,
+          "thickness": "MEDIUM",
+          "cap": "SQUARE"
+        }
+      ],
+      "strokes": [],
+      "notes": [],
+      "fog": {
+        "visible": "////PwAAgP///x8AAMD///8PAADg////BwAA8P///wMAAPj///8BAAD8////AAAA/v//fwAAAP///z8AAID///8fAADA////DwAA4P///wcAAPD///8DAAD4////AQAA/P///wAAAP7//38AAAD///8/AACA////HwAAwP///w8AAOD///8HAADw////AwAA+P///wEAAPz///8AAAD+//9/AAAA////Pw==",
+        "explored": "////PwAAgP///x8AAMD///8PAADg////BwAA8P///wMAAPj///8BAAD8////AAAA/v//fwAAAP///z8AAID///8fAADA////DwAA4P///wcAAPD///8DAAD4////AQAA/P///wAAAP7//38AAAD///8/AACA////HwAAwP///w8AAOD///8HAADw////AwAA+P///wEAAPz///8AAAD+//9/AAAA////Pw==",
+        "seenWalls": "j7veykHKTJCB5evJ11qfqwAC/w+Z3wilfQxPCJ4FAASQg3DNAAEDo0UADzCETgG59iUNb0Ys5wAC/wP+jNlVNeBOaY9xqUG9CxVYAAL/DzgaxOqceULvu+bSezYnbEYAAQNisz85aCxBRaY54Tti52RhAAE/",
+        "sight": "RBTAAEPAgABD0gAAQrQAAEPSAABDjABOQ9IAAEOMAE5D0gAAQ4wAAEPSAABDjAAAQ9IAgkOMAABD0gCCQ4wAAEP0/7tDjAAAQ/T/u0OMAABD9QAAQ4wAAEP1AABDjAAAQ/UARUOMAABD9QBFQ4wAAEQu/95DjAAARC7/3kOMAABELwAAQ4wAAEQvAABDjAAARC8AIkOMAABELwAiQ4wAAERR/5FDjAAARFH/kUOMAABEUf+RQ4wAAERR/5FDjAAARFIAAEOMAABEUgAAQ4wAAERSAABDjAAARFIAAEOMAABEUgAAQ4wAX0RSAABDjABfRFIAAEOMAF9EUgAAQ4wAX0RSAABDquGPRFIAAEOq4Y9EUgAAQ6rh4kRSAABDquHiRFIAAEOq4jVEUgAAQ6riNURSAABDrv+uRFIAAEOu/65EUgAAQ67/rkRSAABDrwAARFIAAEOvAABEUgAAQ68AAERSAABDrwBSRFIAAEOvAFJEUgAAQ68AUkRSAABD0f+uRFIAAEPR/65EUgAAQ9H/rkRSAABD0gAARFIAAEPSAABEUgAAQ9IAAERSAABD0gBSRFIAAEPSAFJEUgAAQ9IAUkRSAABD8vCTRFIAAEPy8JNEUgAAQ/Lw8URSAABD8vDxRFIAAEPy8U9EUgAAQ/LxT0RSAABEHX+wRFIAAEQdf7BEUgAARB1/sERSAABEHX+wRFIAAEQdf7BEUgAARB1/sERSAABEHYAARFIAAEQdgABEUgAARB2AAERSAABEHYAARFIAAEQdgABEUgAARB2AAERR/7BEHYAARFH/sEQdgABEUf+wRB2AAERR/7BEHYAARFH/sEQdgABEUf+wRB2AAEPSAHlEHYAAQ9IAeUQdgABD0gAARB2AAEPSAABEHYAAQ9IAAEQdf6tD0gAARB1/q0PSAABEDAA5Q9IAAEQMADlD0gAARAwAAEPSAABEDAAAQ9IAAEQL/8dD0gAARAv/x0QmQABEA0AAQ9IAAEK0AABD0gAAQ4wAoUPSAABDjAChQ9IAAEOMAKFD0gAAQ4wAoUPSAABDjAAAQ9IAAEOMAABD0gAAQ4wAAEPSAABDjAAAQ9IAoUOMAABD0gChQ4wAAEPSAKFDjAAAQ9IAoUOMAABEUf/DQ4wAAERR/8NDjAAARFH/w0OMAABEUf/DQ4wAAERSAABDjAAARFIAAEOMAABEUgAAQ4wAAERSAABDjAAARFIAAEOMAKpEUgAAQ4wAqkRSAABDjACqRFIAAEOMAKpEUgAAQ67/jURSAABDrv+NRFIAAEOu/41EUgAAQ67/jURSAABDrv+NRFIAAEOvAABEUgAAQ68AAERSAABDrwAARFIAAEOvAABEUgAAQ68AAERSAABDrwBzRFIAAEOvAHNEUgAAQ68Ac0RSAABDrwBzRFIAAEOvAHNEUgAAQ9H/skRSAABD0f+yRFIAAEPR/7JEUgAAQ9IAAERSAABD0gAARFIAAEPSAABEUgAAQ9IATkRSAABD0gBORFIAAEPSAE5EUgAAQ92qZURSAABD3aplRFIAAEPdqqtEUgAAQ92qq0RSAABD3arwRFIAAEPdqvBEUgAARAv/4kRSAABEC//iRFIAAEQMAABEUgAARAwAAERSAABEDAAeRFIAAEQMAB5EUgAARB1/2URSAABEHX/ZRFIAAEQdf9lEUgAARB1/2URSAABEHYAARFIAAEQdgABEUgAARB2AAERSAABEHYAARFH/v0QdgABEUf+/RB2AAERR/79EHYAARFH/v0QdgABEQIAiRB2AAERAgCJEHYAARECAAEQdgABEQIAARB2AAERAf95EHYAAREB/3kQdgABEDAAiRB2AAEQMACJEHYAARAwAAEQdgABEDAAARB2AAEQL/95EHYAARAv/3kQdgABD0gDeRB2AAEPSAN5EHYAAQ9IAAEQdgABD0gAARB2AAEPSAABEHX/QQ9IAAEQdf9A=",
+        "litSight": null
+      },
+      "objects": [],
+      "backgroundColor": "#2b2d36",
+      "defaultVisionRadius": 6,
+      "turnsEnabled": false,
+      "turn": 1,
+      "statesEnabled": false,
+      "stateTurnsGmOnly": true,
+      "pcArea": null,
+      "npcArea": null,
+      "objectArea": null,
+      "dark": false,
+      "ambientLight": "#1c1e2c",
+      "bakedLighting": false,
+      "ambientSight": 25,
+      "floors": [
+        {
+          "name": "Flagstones",
+          "points": [
+            420,
+            280,
+            840,
+            280,
+            840,
+            630,
+            420,
+            630
+          ],
+          "imageId": "c973396d-1166-4796-920b-4b26947ff9d0",
+          "tileSquares": 16,
+          "rotation": 0,
+          "offsetX": 0,
+          "offsetY": 0,
+          "softEdge": 0,
+          "opacity": 1,
+          "createdAt": "2026-12-22T09:00:35.697533Z"
+        },
+        {
+          "name": "Flagstones",
+          "points": [
+            840,
+            280,
+            1190,
+            280,
+            1190,
+            630,
+            840,
+            630
+          ],
+          "imageId": "c973396d-1166-4796-920b-4b26947ff9d0",
+          "tileSquares": 16,
+          "rotation": 0,
+          "offsetX": 0,
+          "offsetY": 0,
+          "softEdge": 0,
+          "opacity": 1,
+          "createdAt": "2026-12-22T09:00:35.823997Z"
+        }
+      ],
+      "combat": null,
+      "hatching": false,
+      "hatchingColor": null,
+      "backgroundDesign": null,
+      "scale": null,
+      "tokenSnap": null,
+      "highestAbove": 0,
+      "deepestBelow": 0,
+      "gridShape": "SQUARES",
+      "wallsStopTokens": true,
+      "wallsRouteTokens": true
+    },
+    {
+      "id": "66f86c9b-7284-4192-8758-25ba637e2700",
+      "name": "Inn",
+      "mapImageId": null,
+      "worldWidth": 560,
+      "worldHeight": 350,
+      "originX": 420,
+      "originY": 280,
+      "showGrid": true,
+      "imageScale": 1,
+      "imageOffsetX": 0,
+      "imageOffsetY": 0,
+      "gridOpacity": 0.5,
+      "gridColor": "#ffffff",
+      "fogEnabled": false,
+      "autoRecalculateFog": false,
+      "revealed": false,
+      "sortOrder": 1,
+      "createdAt": "2026-12-22T09:00:56.040920Z",
+      "tokens": [],
+      "walls": [],
+      "strokes": [],
+      "notes": [],
+      "fog": null,
+      "objects": [
+        {
+          "name": "Table",
+          "imageId": null,
+          "x": 700,
+          "y": 455,
+          "width": 2,
+          "height": 1,
+          "rotation": 0,
+          "playersCanMove": false,
+          "revealed": true,
+          "createdAt": "2026-12-22T09:04:53.667968Z",
+          "blocksVision": false,
+          "round": false,
+          "color": "#7a4a21",
+          "description": "",
+          "visionLimit": null,
+          "opacity": 1,
+          "overheadImageId": null,
+          "id": "9e3848ff-0231-4bcd-a6f3-5ed5216b19ab",
+          "locked": false,
+          "light": null
+        },
+        {
+          "name": "Chair 1",
+          "imageId": null,
+          "x": 648,
+          "y": 403,
+          "width": 0.5,
+          "height": 0.5,
+          "rotation": 0,
+          "playersCanMove": false,
+          "revealed": true,
+          "createdAt": "2026-12-22T09:04:54.833572Z",
+          "blocksVision": false,
+          "round": false,
+          "color": "#a9743f",
+          "description": "",
+          "visionLimit": null,
+          "opacity": 1,
+          "overheadImageId": null,
+          "id": "ac5bb594-c5c9-4aa7-8e39-ab0539c187ee",
+          "locked": false,
+          "light": null
+        },
+        {
+          "name": "Chair 2",
+          "imageId": null,
+          "x": 753,
+          "y": 403,
+          "width": 0.5,
+          "height": 0.5,
+          "rotation": 0,
+          "playersCanMove": false,
+          "revealed": true,
+          "createdAt": "2026-12-22T09:04:54.837850Z",
+          "blocksVision": false,
+          "round": false,
+          "color": "#a9743f",
+          "description": "",
+          "visionLimit": null,
+          "opacity": 1,
+          "overheadImageId": null,
+          "id": "bd99152a-cfae-49d6-939c-f09214cd54e3",
+          "locked": false,
+          "light": null
+        },
+        {
+          "name": "Chair 3",
+          "imageId": null,
+          "x": 648,
+          "y": 508,
+          "width": 0.5,
+          "height": 0.5,
+          "rotation": 0,
+          "playersCanMove": false,
+          "revealed": true,
+          "createdAt": "2026-12-22T09:04:54.840771Z",
+          "blocksVision": false,
+          "round": false,
+          "color": "#a9743f",
+          "description": "",
+          "visionLimit": null,
+          "opacity": 1,
+          "overheadImageId": null,
+          "id": "8baf30e9-c98c-4e86-bdba-dca254134f78",
+          "locked": false,
+          "light": null
+        },
+        {
+          "name": "Chair 4",
+          "imageId": null,
+          "x": 753,
+          "y": 508,
+          "width": 0.5,
+          "height": 0.5,
+          "rotation": 0,
+          "playersCanMove": false,
+          "revealed": true,
+          "createdAt": "2026-12-22T09:04:54.844291Z",
+          "blocksVision": false,
+          "round": false,
+          "color": "#a9743f",
+          "description": "",
+          "visionLimit": null,
+          "opacity": 1,
+          "overheadImageId": null,
+          "id": "19324d46-ead6-4e38-958d-5a104748c099",
+          "locked": false,
+          "light": null
+        }
+      ],
+      "backgroundColor": "#2b2d36",
+      "defaultVisionRadius": 6,
+      "turnsEnabled": false,
+      "turn": 1,
+      "statesEnabled": false,
+      "stateTurnsGmOnly": true,
+      "pcArea": null,
+      "npcArea": null,
+      "objectArea": null,
+      "dark": false,
+      "ambientLight": "#1c1e2c",
+      "bakedLighting": false,
+      "ambientSight": 25,
+      "floors": [
+        {
+          "name": "Flagstones",
+          "points": [
+            420,
+            280,
+            980,
+            280,
+            980,
+            630,
+            420,
+            630
+          ],
+          "imageId": "c973396d-1166-4796-920b-4b26947ff9d0",
+          "tileSquares": 16,
+          "rotation": 0,
+          "offsetX": 0,
+          "offsetY": 0,
+          "softEdge": 0,
+          "opacity": 1,
+          "createdAt": "2026-12-22T09:06:31.506436Z"
+        }
+      ],
+      "combat": null,
+      "hatching": false,
+      "hatchingColor": null,
+      "backgroundDesign": null,
+      "scale": null,
+      "tokenSnap": null,
+      "highestAbove": 0,
+      "deepestBelow": 0,
+      "gridShape": "SQUARES",
+      "wallsStopTokens": true,
+      "wallsRouteTokens": true
+    },
+    {
+      "id": "1f013a84-6cb0-408f-9d4c-acd84539f5b3",
+      "name": "Village",
+      "mapImageId": "9ee48dbb-35ff-4642-8192-c6d557b7c3dd",
+      "worldWidth": 1120,
+      "worldHeight": 700,
+      "originX": 0,
+      "originY": 0,
+      "showGrid": true,
+      "imageScale": 1,
+      "imageOffsetX": 0,
+      "imageOffsetY": 0,
+      "gridOpacity": 0.5,
+      "gridColor": "#ffffff",
+      "fogEnabled": false,
+      "autoRecalculateFog": false,
+      "revealed": false,
+      "sortOrder": 2,
+      "createdAt": "2026-12-22T09:01:15.907398Z",
+      "tokens": [
+        {
+          "type": "PC",
+          "label": "Brom",
+          "description": "",
+          "x": 455,
+          "y": 245,
+          "color": "#3b82f6",
+          "imageId": "8feb7ade-4fab-49dc-854e-bab0246eda9d",
+          "visionRadius": 0,
+          "createdAt": "2026-12-22T09:07:19.205932Z",
+          "revealed": true,
+          "characterId": "94d61d30-bf97-459d-97ec-ce1feed2fcd9",
+          "rotation": 0,
+          "acted": false,
+          "states": [],
+          "darkSight": 0,
+          "light": null,
+          "id": "efa26616-8a31-427b-b8ba-57feff4897f6",
+          "size": 1,
+          "elevation": 0
+        },
+        {
+          "type": "PC",
+          "label": "Lina",
+          "description": "",
+          "x": 315,
+          "y": 525,
+          "color": "#3b82f6",
+          "imageId": "473aaef4-f51f-4f11-85d9-2907d630c7ba",
+          "visionRadius": 0,
+          "createdAt": "2026-12-22T09:07:19.206286Z",
+          "revealed": true,
+          "characterId": "5d17b88d-7a5c-4269-8cae-72096c4183d2",
+          "rotation": 0,
+          "acted": false,
+          "states": [],
+          "darkSight": 0,
+          "light": null,
+          "id": "d09c7493-77a8-415a-b2fc-74caeb1b84c5",
+          "size": 1,
+          "elevation": 0
+        }
+      ],
+      "walls": [
+        {
+          "id": "86d450d7-3df1-4cdc-a1aa-cd85dfb40813",
+          "x1": 293.65,
+          "y1": 153.65,
+          "x2": 340.9,
+          "y2": 153.65,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#00000000",
+          "createdAt": "2026-12-22T09:05:20.955568Z",
+          "objectId": "30fb1b7b-8e9a-493e-bbbe-358d182b9aec",
+          "thickness": "THIN",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "2fd86684-0c09-447b-ba17-b071001e6355",
+          "x1": 340.9,
+          "y1": 153.65,
+          "x2": 375.9,
+          "y2": 153.65,
+          "kind": "WINDOW",
+          "doorOpen": true,
+          "revealed": false,
+          "color": "#000000",
+          "createdAt": "2026-12-22T09:05:20.955590Z",
+          "objectId": "30fb1b7b-8e9a-493e-bbbe-358d182b9aec",
+          "thickness": "THIN",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "69cdb7a0-3918-41d2-8496-f60772ce74fa",
+          "x1": 375.9,
+          "y1": 153.65,
+          "x2": 480.9,
+          "y2": 153.65,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#00000000",
+          "createdAt": "2026-12-22T09:05:20.955593Z",
+          "objectId": "30fb1b7b-8e9a-493e-bbbe-358d182b9aec",
+          "thickness": "THIN",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "d5112865-3a55-4c5a-adc0-3ade5df1188a",
+          "x1": 480.9,
+          "y1": 153.65,
+          "x2": 515.9,
+          "y2": 153.65,
+          "kind": "WINDOW",
+          "doorOpen": true,
+          "revealed": false,
+          "color": "#000000",
+          "createdAt": "2026-12-22T09:05:20.955596Z",
+          "objectId": "30fb1b7b-8e9a-493e-bbbe-358d182b9aec",
+          "thickness": "THIN",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "32c72856-67b1-4cf4-ae83-c64e8bea6cbf",
+          "x1": 515.9,
+          "y1": 153.65,
+          "x2": 546.35,
+          "y2": 153.65,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#00000000",
+          "createdAt": "2026-12-22T09:05:20.955598Z",
+          "objectId": "30fb1b7b-8e9a-493e-bbbe-358d182b9aec",
+          "thickness": "THIN",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "ae8231a4-67f5-4235-afd2-2e5cdb097043",
+          "x1": 293.65,
+          "y1": 336.35,
+          "x2": 389.32,
+          "y2": 336.35,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#00000000",
+          "createdAt": "2026-12-22T09:05:20.955600Z",
+          "objectId": "30fb1b7b-8e9a-493e-bbbe-358d182b9aec",
+          "thickness": "THIN",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "efb4defb-ea86-4091-a0e7-af2101437065",
+          "x1": 389.32,
+          "y1": 336.35,
+          "x2": 445.32,
+          "y2": 336.35,
+          "kind": "DOOR",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#000000",
+          "createdAt": "2026-12-22T09:05:20.955603Z",
+          "objectId": "30fb1b7b-8e9a-493e-bbbe-358d182b9aec",
+          "thickness": "THIN",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "c7ffbeae-e6b4-4395-b64f-3886fcaabfb2",
+          "x1": 445.32,
+          "y1": 336.35,
+          "x2": 480.9,
+          "y2": 336.35,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#00000000",
+          "createdAt": "2026-12-22T09:05:20.955604Z",
+          "objectId": "30fb1b7b-8e9a-493e-bbbe-358d182b9aec",
+          "thickness": "THIN",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "081b51dd-d4ce-49e4-a30e-76e07ee3f82d",
+          "x1": 480.9,
+          "y1": 336.35,
+          "x2": 515.9,
+          "y2": 336.35,
+          "kind": "WINDOW",
+          "doorOpen": true,
+          "revealed": false,
+          "color": "#000000",
+          "createdAt": "2026-12-22T09:05:20.955606Z",
+          "objectId": "30fb1b7b-8e9a-493e-bbbe-358d182b9aec",
+          "thickness": "THIN",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "269d3c90-794c-41f4-9532-9df310757d8e",
+          "x1": 515.9,
+          "y1": 336.35,
+          "x2": 546.35,
+          "y2": 336.35,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#00000000",
+          "createdAt": "2026-12-22T09:05:20.955608Z",
+          "objectId": "30fb1b7b-8e9a-493e-bbbe-358d182b9aec",
+          "thickness": "THIN",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "8d84b5b6-d515-4fe3-92d1-562bde9c1ca9",
+          "x1": 293.65,
+          "y1": 153.65,
+          "x2": 293.65,
+          "y2": 336.35,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#00000000",
+          "createdAt": "2026-12-22T09:05:20.955611Z",
+          "objectId": "30fb1b7b-8e9a-493e-bbbe-358d182b9aec",
+          "thickness": "THIN",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "32e0e41d-7a7b-43bb-9ec0-7525a2634086",
+          "x1": 546.35,
+          "y1": 153.65,
+          "x2": 546.35,
+          "y2": 336.35,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#00000000",
+          "createdAt": "2026-12-22T09:05:20.955613Z",
+          "objectId": "30fb1b7b-8e9a-493e-bbbe-358d182b9aec",
+          "thickness": "THIN",
+          "cap": "SQUARE"
+        }
+      ],
+      "strokes": [],
+      "notes": [],
+      "fog": null,
+      "objects": [
+        {
+          "name": "Wooden cottage",
+          "imageId": "0608f719-7cb5-4877-89b0-68b5362fab83",
+          "x": 420,
+          "y": 245,
+          "width": 6,
+          "height": 5,
+          "rotation": 0,
+          "playersCanMove": false,
+          "revealed": true,
+          "createdAt": "2026-12-22T09:05:20.955223Z",
+          "blocksVision": false,
+          "round": false,
+          "color": "#8a5f38",
+          "description": "",
+          "visionLimit": null,
+          "opacity": 1,
+          "overheadImageId": "bbd3028c-eb7e-4cce-93b1-6634102e232c",
+          "id": "30fb1b7b-8e9a-493e-bbbe-358d182b9aec",
+          "locked": false,
+          "light": null
+        }
+      ],
+      "backgroundColor": "#2b2d36",
+      "defaultVisionRadius": 6,
+      "turnsEnabled": false,
+      "turn": 1,
+      "statesEnabled": false,
+      "stateTurnsGmOnly": true,
+      "pcArea": null,
+      "npcArea": null,
+      "objectArea": null,
+      "dark": false,
+      "ambientLight": "#1c1e2c",
+      "bakedLighting": false,
+      "ambientSight": 25,
+      "floors": [],
+      "combat": null,
+      "hatching": false,
+      "hatchingColor": null,
+      "backgroundDesign": {
+        "imageId": "9ee48dbb-35ff-4642-8192-c6d557b7c3dd",
+        "design": {
+          "version": 1,
+          "base": {
+            "material": "grass",
+            "patch": null,
+            "patchAmount": 0.3,
+            "widthSquares": 16,
+            "heightSquares": 10,
+            "seed": 155924180
+          },
+          "features": [
+            {
+              "id": "river-nvhyzg",
+              "name": "",
+              "seed": 164893926,
+              "curve": {
+                "points": [
+                  {
+                    "x": 12.7439990234375,
+                    "y": -0.92
+                  },
+                  {
+                    "x": 10.846398925781251,
+                    "y": 2.7799999999999994
+                  },
+                  {
+                    "x": 12.7439990234375,
+                    "y": 6.479999999999999
+                  },
+                  {
+                    "x": 11.320800781250002,
+                    "y": 11.215999755859373
+                  }
+                ],
+                "closed": false,
+                "mode": "smooth"
+              },
+              "kind": "river",
+              "width": 2,
+              "shallows": 0.5,
+              "bank": "mud",
+              "bankWidth": 0.4
+            },
+            {
+              "id": "road-a749fy",
+              "name": "",
+              "seed": 3683312480,
+              "curve": {
+                "points": [
+                  {
+                    "x": -2.0479998779296875,
+                    "y": 8.255999755859374
+                  },
+                  {
+                    "x": 5.068000488281249,
+                    "y": 7.368000488281249
+                  },
+                  {
+                    "x": 17.40239990234375,
+                    "y": 7.959999999999999
+                  }
+                ],
+                "closed": false,
+                "mode": "smooth"
+              },
+              "kind": "road",
+              "material": "dirt",
+              "width": 2,
+              "verge": 0.5,
+              "roughness": 0.3
+            }
+          ]
+        }
+      },
+      "scale": null,
+      "tokenSnap": null,
+      "highestAbove": 0,
+      "deepestBelow": 0,
+      "gridShape": "SQUARES",
+      "wallsStopTokens": true,
+      "wallsRouteTokens": true
+    },
+    {
+      "id": "95acca68-bca3-4641-94f1-83fc9cedd1ed",
+      "name": "Cellar",
+      "mapImageId": null,
+      "worldWidth": 840,
+      "worldHeight": 490,
+      "originX": 420,
+      "originY": 280,
+      "showGrid": true,
+      "imageScale": 1,
+      "imageOffsetX": 0,
+      "imageOffsetY": 0,
+      "gridOpacity": 0.5,
+      "gridColor": "#ffffff",
+      "fogEnabled": true,
+      "autoRecalculateFog": false,
+      "revealed": false,
+      "sortOrder": 3,
+      "createdAt": "2026-12-22T09:08:05.229475Z",
+      "tokens": [
+        {
+          "type": "PC",
+          "label": "Brom",
+          "description": "",
+          "x": 595,
+          "y": 525,
+          "color": "#3b82f6",
+          "imageId": "8feb7ade-4fab-49dc-854e-bab0246eda9d",
+          "visionRadius": 12,
+          "createdAt": "2026-12-22T09:08:12.246985Z",
+          "revealed": true,
+          "characterId": "94d61d30-bf97-459d-97ec-ce1feed2fcd9",
+          "rotation": 0,
+          "acted": false,
+          "states": [],
+          "darkSight": 0,
+          "light": {
+            "range": 4,
+            "color": "#ffcc88",
+            "intensity": 1,
+            "shadows": true,
+            "lit": true,
+            "burnsFor": null,
+            "outAt": null,
+            "left": null
+          },
+          "id": "4b08c1c8-042a-4f75-ae56-73c04f8f13d0",
+          "size": 1,
+          "elevation": 0
+        },
+        {
+          "type": "NPC",
+          "label": "Gnash",
+          "description": "",
+          "x": 1155,
+          "y": 455,
+          "color": "#3b82f6",
+          "imageId": "16925d68-987b-42f9-868a-a45cf10d1596",
+          "visionRadius": 0,
+          "createdAt": "2026-12-22T09:08:12.247232Z",
+          "revealed": true,
+          "characterId": "1009f889-21a8-46f3-923e-50a2e3563610",
+          "rotation": 0,
+          "acted": false,
+          "states": [],
+          "darkSight": 0,
+          "light": null,
+          "id": "23dc6b8f-bb3d-40c0-a55b-f34caa572273",
+          "size": 1,
+          "elevation": 0
+        }
+      ],
+      "walls": [
+        {
+          "id": "110aba9b-792b-4551-bc45-d913ae302085",
+          "x1": 420,
+          "y1": 280,
+          "x2": 1260,
+          "y2": 280,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-22T09:08:09.814818Z",
+          "objectId": null,
+          "thickness": "MEDIUM",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "9ef71907-ebbd-47a4-8e7b-1b78862f0ce1",
+          "x1": 1260,
+          "y1": 280,
+          "x2": 1260,
+          "y2": 770,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-22T09:08:09.816931Z",
+          "objectId": null,
+          "thickness": "MEDIUM",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "5425716c-c2df-481b-aaff-15e48faa7a2a",
+          "x1": 1260,
+          "y1": 770,
+          "x2": 420,
+          "y2": 770,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-22T09:08:09.817389Z",
+          "objectId": null,
+          "thickness": "MEDIUM",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "02b8a3b6-8569-49fe-b761-440ba9efebcb",
+          "x1": 420,
+          "y1": 770,
+          "x2": 420,
+          "y2": 280,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-22T09:08:09.817770Z",
+          "objectId": null,
+          "thickness": "MEDIUM",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "8cf60606-44dc-4ca6-89e5-df8dd0031797",
+          "x1": 770,
+          "y1": 280,
+          "x2": 770,
+          "y2": 490,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-22T09:08:10.563670Z",
+          "objectId": null,
+          "thickness": "MEDIUM",
+          "cap": "SQUARE"
+        },
+        {
+          "id": "03e2df72-feb1-47c6-82dd-0f98700b153a",
+          "x1": 980,
+          "y1": 770,
+          "x2": 980,
+          "y2": 560,
+          "kind": "WALL",
+          "doorOpen": false,
+          "revealed": false,
+          "color": "#8b8680",
+          "createdAt": "2026-12-22T09:08:11.611310Z",
+          "objectId": null,
+          "thickness": "MEDIUM",
+          "cap": "SQUARE"
+        }
+      ],
+      "strokes": [],
+      "notes": [],
+      "fog": {
+        "visible": "/P9/AAAAAPD//x8AAAAA////AQAAAPD//x8AAAAA////AQAAAPD//x8AAAAA////AQAAAPD//x8AAAAA////AQAAAPz//x8AAAD+////AQAA/////x8AgP//////AcD//////x+A////////8fD///////8P/////////+D///////8f/v///////8D///////8P+P///////wDA//////8PAADg/////wAAAPD///8PAAAA////fwAAAPD///8HAAAA////PwAAAPD///8DAAAA////HwAAAPD///8BAAAA////DwAAAPD//38AAAAA////AwAAAPD//x8AAAAA/P9/",
+        "explored": "/P9/AAAAAPD//x8AAAAA////AQAAAPD//x8AAAAA////AQAAAPD//x8AAAAA////AQAAAPD//x8AAAAA////AQAAAPz//x8AAAD+////AQAA/////x8AgP//////AcD//////x+A////////8fD///////8P/////////+D///////8f/v///////8D///////8P+P///////wDA//////8PAADg/////wAAAPD///8PAAAA////fwAAAPD///8HAAAA////PwAAAPD///8DAAAA////HwAAAPD///8BAAAA////DwAAAPD//38AAAAA////AwAAAPD//x8AAAAA/P9/",
+        "seenWalls": "jPYGBkTcTKaJ5d+N0AMXlwABP573GQfrvUekjnsbeIYvDOEAAvgBArijtoVpSf63YUQLqe/rywAC/z8RCrqbeStFUbxF2ROuMCCFAAL+AVQlcWzC30gbqv8V5I+qeioAAwCAfw==",
+        "sight": "",
+        "litSight": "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RDTVLERAgABENC9ARECAAEQziVREQIAARDLjaERAgABEMj18RECAAEQxl49EQIAARDDxo0RAgABEMEu3RECAAEQvpctEQIAARC7/30RAgABELlnzRECAAEQttAZEQIAARC0OGkRAgABELGguRECAAEQrwkJEQIAARCscVkRAgABEKnZqRECAAEQp0H1EQIAARCkqkURAgABEKISlRECAAEQn3rlEQIAARCc4zURAgABEJpLhRECAAEQl7PREQIAARCVHCERAgABEJKEcRECAAEQj+zBEQIAARCNVRERAgABEIq9YRECAAEQiCWtEQIAARCFjf0RAgABEIL2TRECAAEQgF6dEQIAARB9xu0RAgABEHsvPRECAAEQeJeJEQIAARB1/9kRAgABEHNoKRECAAEQcNB5EQIAARBuOMkRAgABEGuhGRECAAEQaQllEQIAARBmcbURAgABEGPaBRECAAEQYUJVEQIAARBeqqURAgABEFwS8RECAAEQWXtBEQIAARBW45ERAgABEFRL4RECAAEQUbQxEQIAARBPHIERAgABEEyEzRECAAEQSe0dEQIAARBHVW0RAgABEES9vRECAAEQQiYNEQIAARA/jl0RAgABEDz2qRECAAEQOl75EQIAARA3x0kRAgABEDUvmRECAAEQMpfpEQIAARAwADkRAgABEC1ohRECAAEQKtDVEQIAARAoOSURAgABECWhdRECAAEQIwnFEQIAARAgchURAgABEB3aYRECAAEQG0KxEQIAARAYqwERAgABEBYTURECAAEQE3uhEQIAARAQ4/ERAgABEA5MPRECAAEQC7SNEQIAARAJHN0RAgABEAaFLRECAAEQA+19EQIAARABVc0RAgABD/18NRECAAEP+EzVEQIAAQ/zHXERAgABD+3uERECAAEP6L6xEQIAAQ/jj00RAgABD95f7RECAAEP2TCNEQIAAQ/UASkRAgABD87RyRECAAEPyaJpEQIAAQ/EcwURAgABD79DpRECAAEPuhRFEQIAAQ+05OERAgABD6+1gRECAAEPqoYhEQIAAQ+lVr0RAgABD6AnXRECAAEPmvf9EQIAAQ+VyJkRAgABD5CZORECAAEPi2nZEQIAAQ+GOnURAgABD4ELFRECAAEPe9u1EQIAAQ92rFERAgABD3F88RECAAEPbE2REQIAAQ9nHi0RAgABD2Huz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"
+      },
+      "objects": [
+        {
+          "name": "Lamp",
+          "imageId": null,
+          "x": 1173,
+          "y": 368,
+          "width": 0.5,
+          "height": 0.5,
+          "rotation": 0,
+          "playersCanMove": false,
+          "revealed": true,
+          "createdAt": "2026-12-22T09:08:48.316960Z",
+          "blocksVision": false,
+          "round": false,
+          "color": "#e0b040",
+          "description": "",
+          "visionLimit": null,
+          "opacity": 1,
+          "overheadImageId": null,
+          "id": "ed82163d-6d4c-4520-951d-01e634c268d7",
+          "locked": false,
+          "light": {
+            "range": 4,
+            "color": "#ffcc88",
+            "intensity": 1,
+            "shadows": true,
+            "lit": true,
+            "burnsFor": null,
+            "outAt": null,
+            "left": null
+          }
+        }
+      ],
+      "backgroundColor": "#2b2d36",
+      "defaultVisionRadius": 6,
+      "turnsEnabled": false,
+      "turn": 1,
+      "statesEnabled": false,
+      "stateTurnsGmOnly": true,
+      "pcArea": null,
+      "npcArea": null,
+      "objectArea": null,
+      "dark": true,
+      "ambientLight": "#1c1e2c",
+      "bakedLighting": false,
+      "ambientSight": 25,
+      "floors": [
+        {
+          "name": "Flagstones",
+          "points": [
+            420,
+            280,
+            1260,
+            280,
+            1260,
+            770,
+            420,
+            770
+          ],
+          "imageId": "c973396d-1166-4796-920b-4b26947ff9d0",
+          "tileSquares": 16,
+          "rotation": 0,
+          "offsetX": 0,
+          "offsetY": 0,
+          "softEdge": 0,
+          "opacity": 1,
+          "createdAt": "2026-12-22T09:08:08.946126Z"
+        }
+      ],
+      "combat": null,
+      "hatching": false,
+      "hatchingColor": null,
+      "backgroundDesign": null,
+      "scale": null,
+      "tokenSnap": null,
+      "highestAbove": 0,
+      "deepestBelow": 0,
+      "gridShape": "SQUARES",
+      "wallsStopTokens": true,
+      "wallsRouteTokens": true
+    }
+  ],
+  "states": [
+    {
+      "name": "Stunned",
+      "icon": "stunned",
+      "hasDuration": true,
+      "mayAct": false,
+      "countsAt": "NEW_ROUND"
+    },
+    {
+      "name": "Prone",
+      "icon": "prone",
+      "hasDuration": true,
+      "mayAct": true,
+      "countsAt": "NEW_ROUND"
+    },
+    {
+      "name": "Blind",
+      "icon": "blind",
+      "hasDuration": true,
+      "mayAct": true,
+      "countsAt": "NEW_ROUND"
+    },
+    {
+      "name": "Paralyzed",
+      "icon": "paralyzed",
+      "hasDuration": true,
+      "mayAct": false,
+      "countsAt": "NEW_ROUND"
+    },
+    {
+      "name": "Disarmed",
+      "icon": "disarmed",
+      "hasDuration": true,
+      "mayAct": true,
+      "countsAt": "NEW_ROUND"
+    },
+    {
+      "name": "Off balance",
+      "icon": "off-balance",
+      "hasDuration": true,
+      "mayAct": true,
+      "countsAt": "NEW_ROUND"
+    },
+    {
+      "name": "Dead",
+      "icon": "dead",
+      "hasDuration": false,
+      "mayAct": false,
+      "countsAt": "NEW_ROUND"
+    }
+  ],
+  "hitPoints": {
+    "enabled": true,
+    "totalHpUsed": true,
+    "hitLocationsUsed": false,
+    "die": null,
+    "locations": null,
+    "locationsReduceTotal": false,
+    "totalBox": null,
+    "armorEnabled": false,
+    "tables": [
+      {
+        "name": "Humanoid",
+        "die": null,
+        "rolls": [
+          {
+            "name": "Melee",
+            "die": 20
+          }
+        ],
+        "locations": [
+          {
+            "name": "Right leg",
+            "rollFrom": null,
+            "rollTo": null,
+            "rolls": [
+              {
+                "from": 1,
+                "to": 3
+              }
+            ],
+            "box": {
+              "x": 2,
+              "y": 6,
+              "w": 2,
+              "h": 3
+            },
+            "number": 1
+          },
+          {
+            "name": "Left leg",
+            "rollFrom": null,
+            "rollTo": null,
+            "rolls": [
+              {
+                "from": 4,
+                "to": 6
+              }
+            ],
+            "box": {
+              "x": 4,
+              "y": 6,
+              "w": 2,
+              "h": 3
+            },
+            "number": 2
+          },
+          {
+            "name": "Abdomen",
+            "rollFrom": null,
+            "rollTo": null,
+            "rolls": [
+              {
+                "from": 7,
+                "to": 9
+              }
+            ],
+            "box": {
+              "x": 2,
+              "y": 4,
+              "w": 4,
+              "h": 2
+            },
+            "number": 3
+          },
+          {
+            "name": "Chest",
+            "rollFrom": null,
+            "rollTo": null,
+            "rolls": [
+              {
+                "from": 10,
+                "to": 12
+              }
+            ],
+            "box": {
+              "x": 2,
+              "y": 2,
+              "w": 4,
+              "h": 2
+            },
+            "number": 4
+          },
+          {
+            "name": "Right arm",
+            "rollFrom": null,
+            "rollTo": null,
+            "rolls": [
+              {
+                "from": 13,
+                "to": 15
+              }
+            ],
+            "box": {
+              "x": 0,
+              "y": 2,
+              "w": 2,
+              "h": 4
+            },
+            "number": 5
+          },
+          {
+            "name": "Left arm",
+            "rollFrom": null,
+            "rollTo": null,
+            "rolls": [
+              {
+                "from": 16,
+                "to": 18
+              }
+            ],
+            "box": {
+              "x": 6,
+              "y": 2,
+              "w": 2,
+              "h": 4
+            },
+            "number": 6
+          },
+          {
+            "name": "Head",
+            "rollFrom": null,
+            "rollTo": null,
+            "rolls": [
+              {
+                "from": 19,
+                "to": 20
+              }
+            ],
+            "box": {
+              "x": 3,
+              "y": 0,
+              "w": 2,
+              "h": 2
+            },
+            "number": 7
+          }
+        ],
+        "totalBox": {
+          "x": 0,
+          "y": 0,
+          "w": 2,
+          "h": 2
+        },
+        "rollBox": null
+      }
+    ],
+    "hitRollsInLog": true
+  },
+  "stats": [
+    {
+      "name": "Strength",
+      "abbreviation": "STR"
+    },
+    {
+      "name": "Agility",
+      "abbreviation": "AGI"
+    },
+    {
+      "name": "Constitution",
+      "abbreviation": "CON"
+    },
+    {
+      "name": "Size",
+      "abbreviation": "SIZ"
+    },
+    {
+      "name": "Intelligence",
+      "abbreviation": "INT"
+    },
+    {
+      "name": "Power",
+      "abbreviation": "POW"
+    },
+    {
+      "name": "Charisma",
+      "abbreviation": "CHA"
+    }
+  ],
+  "sheets": [
+    {
+      "characterId": "1009f889-21a8-46f3-923e-50a2e3563610",
+      "stats": {
+        "STR": 11,
+        "AGI": 13
+      },
+      "skills": {
+        "Sword": 45
+      },
+      "totalMax": 9,
+      "totalCurrent": 9,
+      "locations": [],
+      "experience": {},
+      "heldExperience": {},
+      "statModifiers": {},
+      "totalAp": null,
+      "gear": [],
+      "table": null,
+      "weapons": [],
+      "fields": null,
+      "resources": null
+    },
+    {
+      "characterId": "94d61d30-bf97-459d-97ec-ce1feed2fcd9",
+      "stats": {
+        "STR": 15,
+        "AGI": 9,
+        "CON": 16,
+        "SIZ": 11,
+        "INT": 10,
+        "POW": 12,
+        "CHA": 8
+      },
+      "skills": {
+        "Climb": 40,
+        "Axe": 65,
+        "Listen": 30
+      },
+      "totalMax": 14,
+      "totalCurrent": 14,
+      "locations": [],
+      "experience": {},
+      "heldExperience": {},
+      "statModifiers": {},
+      "totalAp": null,
+      "gear": [],
+      "table": null,
+      "weapons": [],
+      "fields": null,
+      "resources": null
+    }
+  ],
+  "skills": [],
+  "trackExperience": false,
+  "statModifierStyle": "CHEVRON",
+  "gear": [],
+  "weapons": [],
+  "derivedValues": [],
+  "sheetLayout": null,
+  "sheetPanelLayout": null,
+  "fields": null,
+  "initiative": {
+    "value": "ROLL",
+    "formula": "d20",
+    "withoutSheet": "d20",
+    "when": "ONCE",
+    "order": "HIGHEST_FIRST",
+    "ties": [],
+    "lastTie": "AS_PLACED",
+    "npcsAlike": "BY_NAME",
+    "playersRoll": true,
+    "npcValuesGmOnly": true,
+    "surprise": "NOTHING",
+    "surprisedFormula": null,
+    "roundStartsItself": false,
+    "deck": "ONE_TO_TEN",
+    "shuffle": "EVERY_ROUND",
+    "cardsDrawn": "1",
+    "turns": "1",
+    "swap": false,
+    "keepCard": false
+  },
+  "mediumWallThickness": 18,
+  "thickWallThickness": 30,
+  "campaignImageId": null,
+  "tests": {
+    "skillRoll": "d100",
+    "skillTarget": "$value",
+    "statRoll": "d100",
+    "statTarget": "$value * 5",
+    "compare": "AT_MOST",
+    "levels": [],
+    "difficulties": []
+  },
+  "distances": {
+    "square": {
+      "size": 1.5,
+      "unit": "m"
+    },
+    "diagonals": "EACH_COUNTS_ONE",
+    "cones": "DEGREES_53"
+  },
+  "handouts": [],
+  "creatures": [],
+  "resources": null,
+  "rests": [
+    {
+      "name": "Rest",
+      "heals": false
+    }
+  ],
+  "safetyCard": true,
+  "clocks": [],
+  "time": {
+    "kept": false,
+    "now": null,
+    "playersSee": true,
+    "roundSeconds": 10,
+    "turnMinutes": null,
+    "restMinutes": {}
+  },
+  "tools": [
+    "DRAW",
+    "WALLS",
+    "FLOORS",
+    "SHEET",
+    "OBJECTS"
+  ]
+}

@@ -41,6 +41,10 @@ import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -142,12 +146,17 @@ class RoutesHttpTests {
             "GET /api/library",
             "GET /api/library/images",
             "GET /api/library/images/{imageId}",
+            "GET /api/library/images/download",
             "GET /api/library/labels",
             "GET /api/library/samples",
             "GET /api/library/samples/{key}",
             "PATCH /api/library/images/{imageId}",
             "PATCH /api/library/labels/{labelId}",
             "POST /api/library/images",
+            "POST /api/library/images/delete",
+            "POST /api/library/images/labels",
+            "POST /api/library/images/restore",
+            "POST /api/library/images/trash",
             "POST /api/library/labels",
             "PUT /api/library/images/{imageId}/labels/{labelId}",
 
@@ -351,7 +360,7 @@ class RoutesHttpTests {
     @Test
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
-        assertThat(ROUTES).hasSize(161).containsAll(OPEN);
+        assertThat(ROUTES).hasSize(166).containsAll(OPEN);
     }
 
     /**
@@ -624,23 +633,60 @@ class RoutesHttpTests {
                     .cookie(player.cookies())).andReturn().getResponse().getStatus()).isEqualTo(200);
         }
 
+        /**
+         * A library picture in the trash is not served to a player, nor put in a download, while the game master (an
+         * editor here) still sees it; one in the library they download.
+         */
+        @Test
+        void getsNoLibraryPictureInTheTrash() throws Exception {
+            MvcResult uploaded = mvc.perform(MockMvcRequestBuilders.multipart("/api/library/images")
+                    .file(new MockMultipartFile("file", "trashed.png", "image/png", png()))
+                    .cookie(gm.cookies()).with(xsrfToken())).andReturn();
+            assertThat(uploaded.getResponse().getStatus()).isEqualTo(200);
+            String id = json.readTree(uploaded.getResponse().getContentAsString()).get("id").asString();
+            String picture = "/api/library/images/" + id;
+            String download = "/api/library/images/download?id=" + id;
+            assertThat(status(MockMvcRequestBuilders.get(download).cookie(player.cookies()))).isEqualTo(200);
+
+            assertThat(status(MockMvcRequestBuilders.delete(picture).cookie(gm.cookies()))).isEqualTo(200);
+
+            assertThat(status(MockMvcRequestBuilders.get(picture).cookie(player.cookies()))).isEqualTo(404);
+            assertThat(status(MockMvcRequestBuilders.get(download).cookie(player.cookies()))).isEqualTo(404);
+            assertThat(status(MockMvcRequestBuilders.get(picture).cookie(gm.cookies()))).isEqualTo(200);
+        }
+
+        private int status(AbstractMockHttpServletRequestBuilder<?> request) throws Exception {
+            return mvc.perform(request.with(xsrfToken())).andReturn().getResponse().getStatus();
+        }
+
         /** Each route that changes the image library, with a body it would take: only an editor may (a GM here). */
         @TestFactory
         Stream<DynamicTest> isRefusedEveryChangeToTheImageLibrary() {
             String image = "/api/library/images/" + UUID.randomUUID();
             String label = "/api/library/labels/" + UUID.randomUUID();
-            Map<String, AbstractMockHttpServletRequestBuilder<?>> changes = Map.of(
-                    "upload", MockMvcRequestBuilders.multipart("/api/library/images").file(picture()),
-                    "rename", json(MockMvcRequestBuilders.patch(image), "{\"name\":\"Orc\"}"),
-                    "delete", MockMvcRequestBuilders.delete(image),
-                    "label", MockMvcRequestBuilders.put(image + "/labels/" + UUID.randomUUID()),
-                    "unlabel", MockMvcRequestBuilders.delete(image + "/labels/" + UUID.randomUUID()),
-                    "create a label",
-                    json(MockMvcRequestBuilders.post("/api/library/labels"), "{\"name\":\"Orcs\"}"),
-                    "rename a label", json(MockMvcRequestBuilders.patch(label), "{\"name\":\"Orcs\"}"),
-                    "delete the unused labels", MockMvcRequestBuilders.delete("/api/library/labels/unused"),
-                    "delete a label", MockMvcRequestBuilders.delete(label));
-            assertThat(changes).hasSize(9);
+            String ids = "{\"ids\":[\"" + UUID.randomUUID() + "\"]}";
+            Map<String, AbstractMockHttpServletRequestBuilder<?>> changes = Map.ofEntries(
+                    Map.entry("upload", MockMvcRequestBuilders.multipart("/api/library/images").file(picture())),
+                    Map.entry("rename", json(MockMvcRequestBuilders.patch(image), "{\"name\":\"Orc\"}")),
+                    Map.entry("delete", MockMvcRequestBuilders.delete(image)),
+                    Map.entry("label", MockMvcRequestBuilders.put(image + "/labels/" + UUID.randomUUID())),
+                    Map.entry("unlabel", MockMvcRequestBuilders.delete(image + "/labels/" + UUID.randomUUID())),
+                    Map.entry("label several", json(MockMvcRequestBuilders.post("/api/library/images/labels"),
+                            "{\"imageIds\":[\"" + UUID.randomUUID() + "\"],\"add\":[],\"remove\":[]}")),
+                    Map.entry("trash several", json(MockMvcRequestBuilders.post("/api/library/images/trash"), ids)),
+                    Map.entry("restore", json(MockMvcRequestBuilders.post("/api/library/images/restore"), ids)),
+                    Map.entry("delete for good",
+                            json(MockMvcRequestBuilders.post("/api/library/images/delete"), ids)),
+                    Map.entry("see the trash",
+                            MockMvcRequestBuilders.get("/api/library/images").param("trash", "true")),
+                    Map.entry("create a label",
+                            json(MockMvcRequestBuilders.post("/api/library/labels"), "{\"name\":\"Orcs\"}")),
+                    Map.entry("rename a label",
+                            json(MockMvcRequestBuilders.patch(label), "{\"name\":\"Orcs\"}")),
+                    Map.entry("delete the unused labels",
+                            MockMvcRequestBuilders.delete("/api/library/labels/unused")),
+                    Map.entry("delete a label", MockMvcRequestBuilders.delete(label)));
+            assertThat(changes).hasSize(14);
             return changes.entrySet().stream().map(change -> DynamicTest.dynamicTest(change.getKey(), () ->
                     assertRefused(change.getValue().cookie(player.cookies()),
                             "Only an admin may change the image library")));
@@ -728,6 +774,13 @@ class RoutesHttpTests {
     private static AbstractMockHttpServletRequestBuilder<?> json(AbstractMockHttpServletRequestBuilder<?> request,
                                                                  String body) {
         return request.contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    /** A small PNG picture, for an upload that is taken. */
+    private static byte[] png() throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", out);
+        return out.toByteArray();
     }
 
     /** A picture to upload; not read, as the upload is refused first. */

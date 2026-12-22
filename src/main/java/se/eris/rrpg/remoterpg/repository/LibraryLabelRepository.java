@@ -15,13 +15,16 @@ public interface LibraryLabelRepository extends JpaRepository<LibraryLabel, UUID
 
     boolean existsByNameIgnoreCaseAndIdNot(String name, UUID id);
 
-    /** Every label with how many images carry it, by name. */
+    /** Every label with how many images in the library (not in the trash) carry it, by name. */
     @Query("select new se.eris.rrpg.remoterpg.dto.LibraryLabelDto(l.id, l.name,"
-            + " (select count(i) from LibraryImage i join i.labels x where x = l))"
+            + " (select count(i) from LibraryImage i join i.labels x where x = l and i.trashedAt is null))"
             + " from LibraryLabel l order by lower(l.name)")
     List<LibraryLabelDto> describeAll();
 
-    /** Deletes the labels no image carries; how many went. */
+    /**
+     * Deletes the labels no image carries; how many went. A label on a picture in the trash is kept, so the picture
+     * gets it back when it is restored.
+     */
     @Modifying(clearAutomatically = true)
     @Query("delete from LibraryLabel l where not exists"
             + " (select i from LibraryImage i join i.labels x where x = l)")

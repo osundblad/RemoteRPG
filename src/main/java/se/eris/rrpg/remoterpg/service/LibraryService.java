@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.unit.DataSize;
@@ -22,14 +23,24 @@ import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.zip.CRC32;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 /**
  * The server-wide image library (see AccessControl.md): admins upload pictures and label them; anyone signed in
@@ -46,6 +57,14 @@ public class LibraryService {
     /** The folder a campaign's copies of library images are put in. */
     static final String COPY_FOLDER = "Library";
     private static final int MAX_LABEL_LENGTH = 50;
+    /** The most pictures one change of several (labels, trash, restore, delete) takes. */
+    public static final int MAX_BATCH = 500;
+    /** The most pictures one download of several takes, in one ZIP archive. */
+    public static final int MAX_DOWNLOAD = 50;
+    /** The most such an archive may hold together. */
+    static final long MAX_DOWNLOAD_BYTES = 500L * 1024 * 1024;
+    /** How long a deleted picture waits in the trash before it is deleted for good. */
+    public static final Duration TRASH_TIME = Duration.ofDays(7);
 
     private final LibraryImageRepository library;
     private final LibraryLabelRepository labels;
@@ -71,25 +90,26 @@ public class LibraryService {
      */
     @Transactional(readOnly = true)
     public @NonNull LibraryPage search(@Nullable String name, @Nullable Collection<UUID> labelIds, int page) {
+        return search(name, labelIds, false, false, page);
+    }
+
+    /**
+     * As {@link #search(String, Collection, int)}; with {@code unlabeled} only the images with no label (the labels
+     * asked for are then not looked at), and with {@code trash} those in the trash instead of the library, the last
+     * deleted first. Who may see the trash is decided by the caller.
+     */
+    @Transactional(readOnly = true)
+    public @NonNull LibraryPage search(@Nullable String name, @Nullable Collection<UUID> labelIds, boolean unlabeled,
+                                       boolean trash, int page) {
         String pattern = "%" + (name == null ? "" : LikePatterns.escape(name.trim().toLowerCase(Locale.ROOT))) + "%";
-        List<UUID> wanted = labelIds == null ? List.of() : labelIds.stream().distinct().toList();
+        List<UUID> wanted = labelIds == null || unlabeled ? List.of() : labelIds.stream().distinct().toList();
         // An empty list cannot be bound to "in"; with no labels wanted the condition is not looked at anyway.
         List<UUID> bound = wanted.isEmpty() ? List.of(new UUID(0, 0)) : wanted;
-        Slice<LibraryImageRepository.Row> rows = library.search(pattern, bound, wanted.size(),
-                PageRequest.of(Math.max(0, page), PAGE_SIZE));
-        Map<UUID, List<LibraryImageDto.Label>> labelsOf = new LinkedHashMap<>();
-        List<UUID> ids = rows.getContent().stream().map(LibraryImageRepository.Row::id).toList();
-        if (!ids.isEmpty()) {
-            for (LibraryImageRepository.LabelOf l : library.labelsOf(ids)) {
-                labelsOf.computeIfAbsent(l.imageId(), k -> new ArrayList<>())
-                        .add(new LibraryImageDto.Label(l.labelId(), l.labelName()));
-            }
-        }
-        List<LibraryImageDto> found = rows.getContent().stream()
-                .map(r -> new LibraryImageDto(r.id(), r.name(), r.contentType(), r.width(), r.height(),
-                        labelsOf.getOrDefault(r.id(), List.of()), r.createdAt()))
-                .toList();
-        return new LibraryPage(found, rows.hasNext());
+        PageRequest paging = PageRequest.of(Math.max(0, page), PAGE_SIZE);
+        Slice<LibraryImageRepository.Row> rows = trash
+                ? library.searchTrash(pattern, bound, wanted.size(), unlabeled, paging)
+                : library.search(pattern, bound, wanted.size(), unlabeled, paging);
+        return new LibraryPage(describeRows(rows.getContent()), rows.hasNext());
     }
 
     /** Every label, by name, with how many images carry it. */
@@ -98,16 +118,114 @@ public class LibraryService {
         return labels.describeAll();
     }
 
-    /** A library image's content type, without loading the picture: for serving a small copy that is cached. */
+    /**
+     * A library image's content type, without loading the picture: for serving a small copy that is cached. One in the
+     * trash only with {@code trashToo} (for those who may see the trash).
+     */
     @Transactional(readOnly = true)
-    public @NonNull String contentType(UUID id) {
-        return library.contentTypeOf(id).orElseThrow(() -> Errors.notFound("Image not found"));
+    public @NonNull String contentType(UUID id, boolean trashToo) {
+        return (trashToo ? library.contentTypeOfAny(id) : library.contentTypeOf(id))
+                .orElseThrow(() -> Errors.notFound("Image not found"));
     }
 
-    /** A library image with its bytes, to serve it. */
+    /** A library image with its bytes, to serve it; one in the trash only with {@code trashToo}. */
     @Transactional(readOnly = true)
-    public @NonNull LibraryImage image(UUID id) {
-        return library.findById(id).orElseThrow(() -> Errors.notFound("Image not found"));
+    public @NonNull LibraryImage image(UUID id, boolean trashToo) {
+        return library.findById(id)
+                .filter(i -> trashToo || i.getTrashedAt() == null)
+                .orElseThrow(() -> Errors.notFound("Image not found"));
+    }
+
+    /**
+     * A download of several pictures as one ZIP archive: each picture's id, the name it has in the archive and its
+     * size. It is written by {@link #write}, which reads each picture as it goes.
+     */
+    public record Download(List<Entry> entries) {
+        /** A picture in the archive. */
+        public record Entry(UUID id, String name, long size) {
+        }
+
+        /**
+         * How large the archive is, to the byte, known before it is written: its entries are stored as they are, each
+         * with a header (30 bytes and its name) and an entry in the archive's directory (46 bytes and its name), and
+         * the directory ends with 22 bytes. A download that stops part-way then comes short of it, and the browser
+         * sees it fail rather than take it for the whole archive.
+         */
+        public long size() {
+            long size = 22;
+            for (Entry entry : entries) {
+                long name = entry.name().getBytes(StandardCharsets.UTF_8).length;
+                size += 30 + name + entry.size() + 46 + name;
+            }
+            return size;
+        }
+    }
+
+    /**
+     * What a download of the pictures with these ids holds, in the library (or in the trash too, with
+     * {@code trashToo}): at most {@link #MAX_DOWNLOAD}, of at most {@link #MAX_DOWNLOAD_BYTES} together. Each is named
+     * after the picture, with what a file name cannot hold made _, and a number after a name already used
+     * ("goblin (2).png"). Every refusal comes from here, before anything is sent; the bytes are not read.
+     */
+    @Transactional(readOnly = true)
+    public @NonNull Download download(Collection<UUID> ids, boolean trashToo) {
+        List<UUID> wanted = ids.stream().distinct().toList();
+        if (wanted.isEmpty() || wanted.size() > MAX_DOWNLOAD) {
+            throw Errors.badRequest("Download 1 to " + MAX_DOWNLOAD + " pictures at a time");
+        }
+        Map<UUID, LibraryImageRepository.Sized> found = new LinkedHashMap<>();
+        for (LibraryImageRepository.Sized sized : library.sizes(wanted)) {
+            if (trashToo || !sized.isTrashed()) {
+                found.put(sized.getId(), sized);
+            }
+        }
+        if (found.size() != wanted.size()) {
+            throw Errors.notFound("Image not found");
+        }
+        long total = found.values().stream().mapToLong(LibraryImageRepository.Sized::getSize).sum();
+        if (total > MAX_DOWNLOAD_BYTES) {
+            throw Errors.badRequest("Those pictures are too large to download at once; choose fewer");
+        }
+        Set<String> used = new HashSet<>();
+        return new Download(wanted.stream()
+                .map(found::get)
+                .map(s -> new Download.Entry(s.getId(), entryName(s.getName(), s.getContentType(), used),
+                        s.getSize()))
+                .toList());
+    }
+
+    /**
+     * One picture's bytes for a download; one in the trash only with {@code trashToo}. Each is read in a transaction
+     * of its own, so no database connection is held while the archive is sent.
+     */
+    @Transactional(readOnly = true)
+    public byte[] downloadData(UUID id, boolean trashToo) {
+        return library.dataOf(id, trashToo).orElseThrow(() -> Errors.notFound("Image not found"));
+    }
+
+    /** What reads a picture's bytes for {@link #write}. */
+    @FunctionalInterface
+    public interface PictureData {
+        byte[] of(UUID id);
+    }
+
+    /**
+     * Writes the download's pictures into a ZIP archive straight to {@code out}, one at a time (read by {@code data}),
+     * so that neither a file on the server's disk nor more than one picture in memory is needed. A picture gone since
+     * the download was planned, or no longer of the size planned, stops it part-way.
+     */
+    public static void write(Download download, PictureData data, OutputStream out) throws IOException {
+        ZipOutputStream zip = new ZipOutputStream(out);
+        for (Download.Entry entry : download.entries()) {
+            byte[] bytes = data.of(entry.id());
+            if (bytes.length != entry.size()) {
+                throw new IOException("A picture changed while it was downloaded");
+            }
+            zip.putNextEntry(stored(entry.name(), bytes));
+            zip.write(bytes);
+            zip.closeEntry();
+        }
+        zip.finish();
     }
 
     // ---- Changing the library (admins) ----------------------------------------------------------------------------
@@ -135,24 +253,89 @@ public class LibraryService {
     }
 
     public @NonNull LibraryImageDto rename(UUID imageId, String name) {
-        LibraryImage image = image(imageId);
+        LibraryImage image = image(imageId, false);
         image.setName(cleanName(name));
         return describe(image);
     }
 
-    /** Removes the picture from the library; campaigns that used it keep their copies. */
+    /** Moves the picture to the trash (see {@link #trash}). */
     public void delete(UUID imageId) {
-        library.delete(image(imageId));
+        trash(List.of(imageId));
+    }
+
+    /**
+     * Moves the pictures to the trash, where they wait {@link #TRASH_TIME} before they are deleted for good: they leave
+     * the searches and the label counts, and campaigns can no longer take a copy, but they can be restored. Campaigns
+     * that used them keep their copies. How many went.
+     */
+    public int trash(Collection<UUID> imageIds) {
+        List<UUID> wanted = batch(imageIds);
+        if (library.trash(wanted, Instant.now()) != wanted.size()) {
+            throw Errors.notFound("Image not found");
+        }
+        return wanted.size();
+    }
+
+    /** Puts pictures in the trash back in the library, with the labels they had; as they are now. */
+    public @NonNull List<LibraryImageDto> restore(Collection<UUID> imageIds) {
+        List<UUID> wanted = batch(imageIds);
+        if (library.restore(wanted) != wanted.size()) {
+            throw Errors.notFound("Some of those pictures are not in the trash");
+        }
+        return describeIds(wanted);
+    }
+
+    /**
+     * Deletes pictures in the trash for good, before their time is up; only pictures in the trash. How many went.
+     */
+    public int deleteForGood(Collection<UUID> imageIds) {
+        List<UUID> wanted = batch(imageIds);
+        if (library.deleteTrashed(wanted) != wanted.size()) {
+            throw Errors.conflict("Only pictures in the trash can be deleted for good");
+        }
+        return wanted.size();
+    }
+
+    /**
+     * Deletes the pictures that have been in the trash for longer than {@link #TRASH_TIME}, in one statement that looks
+     * at each picture as it is then (one restored meanwhile stays); how many went.
+     */
+    @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT10M")
+    public int emptyTrash() {
+        return library.deleteTrashedBefore(Instant.now().minus(TRASH_TIME));
+    }
+
+    /**
+     * Puts the labels {@code add} on every one of the pictures and takes {@code remove} off them, in one change; the
+     * pictures as they are now, in the order asked for. A label may not be both added and taken off.
+     */
+    public @NonNull List<LibraryImageDto> changeLabels(Collection<UUID> imageIds, Collection<UUID> add,
+                                                       Collection<UUID> remove) {
+        if (add.stream().anyMatch(remove::contains)) {
+            throw Errors.badRequest("A label cannot be both put on and taken off");
+        }
+        List<UUID> wanted = batch(imageIds);
+        if (library.countLive(wanted) != wanted.size()) {
+            throw Errors.notFound("Image not found");
+        }
+        List<UUID> adding = add.stream().distinct().map(id -> label(id).getId()).toList();
+        for (UUID label : adding) {
+            library.addLabel(wanted, label);
+        }
+        if (!remove.isEmpty()) {
+            library.removeLabels(wanted, Set.copyOf(remove));
+        }
+        return describeIds(wanted);
     }
 
     public @NonNull LibraryImageDto addLabel(UUID imageId, UUID labelId) {
-        LibraryImage image = image(imageId);
+        LibraryImage image = image(imageId, false);
         image.getLabels().add(label(labelId));
         return describe(image);
     }
 
     public @NonNull LibraryImageDto removeLabel(UUID imageId, UUID labelId) {
-        LibraryImage image = image(imageId);
+        LibraryImage image = image(imageId, false);
         image.getLabels().removeIf(l -> l.getId().equals(labelId));
         return describe(image);
     }
@@ -205,7 +388,7 @@ public class LibraryService {
         if (existing.isPresent()) {
             return existing.get().getId();
         }
-        LibraryImage source = image(libraryImageId);
+        LibraryImage source = image(libraryImageId, false);
         if (!actor.isGm()) {
             if (source.getData().length > ImageService.MAX_PLAYER_UPLOAD_BYTES) {
                 throw Errors.badRequest("Players may use pictures of up to " + ImageService.MAX_PLAYER_UPLOAD_MB
@@ -223,8 +406,75 @@ public class LibraryService {
 
     // ---- Helpers --------------------------------------------------------------------------------------------------
 
+    private static List<UUID> batch(Collection<UUID> imageIds) {
+        List<UUID> wanted = imageIds.stream().distinct().toList();
+        if (wanted.isEmpty() || wanted.size() > MAX_BATCH) {
+            throw Errors.badRequest("Choose 1 to " + MAX_BATCH + " pictures");
+        }
+        return wanted;
+    }
+
+    /**
+     * The name a picture gets in a downloaded archive: its name made a file name, with the extension of its type, and a
+     * number when the name (ignoring case) is already in {@code used}, which it is then added to.
+     */
+    static String entryName(String name, String contentType, Set<String> used) {
+        String base = Zips.fileName(name, "picture", "");
+        String extension = extensionOf(contentType);
+        String named = base + extension;
+        for (int n = 2; !used.add(named.toLowerCase(Locale.ROOT)); n++) {
+            named = base + " (" + n + ")" + extension;
+        }
+        return named;
+    }
+
+    private static String extensionOf(String contentType) {
+        return switch (contentType) {
+            case "image/png" -> ".png";
+            case "image/jpeg" -> ".jpg";
+            case "image/gif" -> ".gif";
+            case "image/webp" -> ".webp";
+            default -> ".bin";
+        };
+    }
+
+    /** An entry stored as it is: pictures are compressed already. */
+    private static ZipEntry stored(String name, byte[] data) {
+        ZipEntry entry = new ZipEntry(name);
+        CRC32 crc = new CRC32();
+        crc.update(data);
+        entry.setMethod(ZipEntry.STORED);
+        entry.setSize(data.length);
+        entry.setCompressedSize(data.length);
+        entry.setCrc(crc.getValue());
+        return entry;
+    }
+
     private @NonNull LibraryLabel label(UUID labelId) {
         return labels.findById(labelId).orElseThrow(() -> Errors.notFound("Label not found"));
+    }
+
+    /** The pictures with these ids as they are now, in that order, described without loading their bytes. */
+    private @NonNull List<LibraryImageDto> describeIds(List<UUID> ids) {
+        Map<UUID, LibraryImageRepository.Row> rows = new LinkedHashMap<>();
+        library.describeAll(ids).forEach(r -> rows.put(r.id(), r));
+        return describeRows(ids.stream().map(rows::get).toList());
+    }
+
+    /** These rows with their labels. */
+    private @NonNull List<LibraryImageDto> describeRows(Collection<LibraryImageRepository.Row> rows) {
+        Map<UUID, List<LibraryImageDto.Label>> labelsOf = new LinkedHashMap<>();
+        List<UUID> ids = rows.stream().map(LibraryImageRepository.Row::id).toList();
+        if (!ids.isEmpty()) {
+            for (LibraryImageRepository.LabelOf l : library.labelsOf(ids)) {
+                labelsOf.computeIfAbsent(l.imageId(), k -> new ArrayList<>())
+                        .add(new LibraryImageDto.Label(l.labelId(), l.labelName()));
+            }
+        }
+        return rows.stream()
+                .map(r -> new LibraryImageDto(r.id(), r.name(), r.contentType(), r.width(), r.height(),
+                        labelsOf.getOrDefault(r.id(), List.of()), r.createdAt(), r.trashedAt()))
+                .toList();
     }
 
     private static @NonNull LibraryImageDto describe(LibraryImage image) {
@@ -232,7 +482,7 @@ public class LibraryService {
                 image.getHeight(), image.getLabels().stream()
                 .sorted(Comparator.comparing(l -> l.getName().toLowerCase(Locale.ROOT)))
                 .map(l -> new LibraryImageDto.Label(l.getId(), l.getName()))
-                .toList(), image.getCreatedAt());
+                .toList(), image.getCreatedAt(), image.getTrashedAt());
     }
 
     private static String cleanName(String name) {
