@@ -113,10 +113,12 @@ All five phases below are built.
   campaign logins or a membership of the user signed in (404 for anybody else), and whatever map uses it, as the GM
   chose it to be seen by everybody in the campaign.
 - **Image library:** server-wide pictures with labels. Anyone signed in (with an account or a campaign login) browses
-  it. Admins upload, rename and delete pictures and add, rename and delete labels; without the sign-in gate, any GM
-  may. Using a picture in a campaign copies it among the campaign's images (reused when used again): a GM for objects,
-  tokens and backgrounds, a player for their token, within the player limits. Deleting a library picture leaves the
-  copies. The sample pictures that come with the app are shown with it to the same people and copied by the same
+  it, and downloads its pictures, several at once as one archive (at most 50). Admins upload, rename and delete
+  pictures and add, rename and delete labels, several pictures at once too; without the sign-in gate, any GM may. A
+  deleted picture waits in the trash for 7 days, where only those who may change the library see it, get it served
+  and restore it or delete it for good; then it is deleted. Using a picture in a campaign copies it among the
+  campaign's images (reused when used again): a GM for objects, tokens and backgrounds, a player for their token,
+  within the player limits; a picture in the trash cannot be used. Deleting a library picture leaves the copies. The sample pictures that come with the app are shown with it to the same people and copied by the same
   rules, except that a player takes only the token samples, and a player's copy of one is not counted against the
   player limits (the samples are few and small, and each is stored once).
 - **Random-table projects:** owned by an approved user; private or public (read-only for every other approved user).

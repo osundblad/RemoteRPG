@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.NonNull;
 import org.springframework.http.CacheControl;
@@ -21,7 +22,9 @@ import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.dto.LabelRequest;
 import se.eris.rrpg.remoterpg.dto.LibraryAccessDto;
 import se.eris.rrpg.remoterpg.dto.LibraryImageDto;
+import se.eris.rrpg.remoterpg.dto.LibraryImagesRequest;
 import se.eris.rrpg.remoterpg.dto.LibraryLabelDto;
+import se.eris.rrpg.remoterpg.dto.LibraryLabelsRequest;
 import se.eris.rrpg.remoterpg.dto.LibraryPage;
 import se.eris.rrpg.remoterpg.dto.RenameImageRequest;
 import se.eris.rrpg.remoterpg.dto.SamplePictureDto;
@@ -30,8 +33,11 @@ import se.eris.rrpg.remoterpg.service.LibraryService;
 import se.eris.rrpg.remoterpg.service.SamplePictures;
 import se.eris.rrpg.remoterpg.service.Thumbnails;
 
+import java.io.IOException;
 import java.security.Principal;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -64,19 +70,44 @@ public class LibraryController {
         return new LibraryAccessDto(authorization.libraryEditor(principal));
     }
 
-    /** Images whose name contains {@code name} and that carry every label in {@code label}, newest first. */
+    /**
+     * Images whose name contains {@code name} and that carry every label in {@code label} (or with {@code unlabeled}
+     * no label), newest first; with {@code trash}, for those who may change the library, the pictures in the trash.
+     */
     @GetMapping("/images")
     public LibraryPage search(@RequestParam(required = false) String name,
                               @RequestParam(value = "label", required = false) List<UUID> labels,
-                              @RequestParam(defaultValue = "0") int page) {
-        return library.search(name, labels, page);
+                              @RequestParam(defaultValue = "false") boolean unlabeled,
+                              @RequestParam(defaultValue = "false") boolean trash,
+                              @RequestParam(defaultValue = "0") int page, Principal principal) {
+        if (trash) {
+            authorization.requireLibraryEditor(principal);
+        }
+        return library.search(name, labels, unlabeled, trash, page);
     }
 
-    /** A library image's bytes; with {@code size}, a small copy for lists. */
+    /**
+     * A library image's bytes; with {@code size}, a small copy for lists. One in the trash only for those who may
+     * change the library.
+     */
     @GetMapping("/images/{imageId}")
-    public ResponseEntity<byte[]> image(@PathVariable UUID imageId, @RequestParam(required = false) Integer size) {
-        return ImageResponses.of(imageId, library.contentType(imageId), () -> library.image(imageId).getData(), size,
-                thumbnails);
+    public ResponseEntity<byte[]> image(@PathVariable UUID imageId, @RequestParam(required = false) Integer size,
+                                        Principal principal) {
+        boolean trashToo = authorization.libraryEditor(principal);
+        return ImageResponses.of(imageId, library.contentType(imageId, trashToo),
+                () -> library.image(imageId, trashToo).getData(), size, thumbnails);
+    }
+
+    /**
+     * Several library images as one ZIP archive (see {@link LibraryService#download}), saved as
+     * library-2026-12-22.zip; one in the trash only for those who may change the library.
+     */
+    @GetMapping("/images/download")
+    public void download(@RequestParam("id") List<UUID> ids, Principal principal, HttpServletResponse response)
+            throws IOException {
+        boolean trashToo = authorization.libraryEditor(principal);
+        ZipDownloads.send(response, "library-" + LocalDate.now(ZoneOffset.UTC) + ".zip",
+                out -> library.download(ids, trashToo, out));
     }
 
     /** The sample pictures that come with the app, shown next to the library's own. */
@@ -116,6 +147,7 @@ public class LibraryController {
         return library.rename(imageId, body.name());
     }
 
+    /** Moves the picture to the trash, where it waits 7 days before it is deleted for good. */
     @DeleteMapping("/images/{imageId}")
     public void delete(@PathVariable UUID imageId, Principal principal) {
         authorization.requireLibraryEditor(principal);
@@ -133,6 +165,34 @@ public class LibraryController {
                                        Principal principal) {
         authorization.requireLibraryEditor(principal);
         return library.removeLabel(imageId, labelId);
+    }
+
+    /** Puts labels on several pictures and takes others off them at once; the pictures as they are now. */
+    @PostMapping("/images/labels")
+    public List<LibraryImageDto> changeLabels(@Valid @RequestBody LibraryLabelsRequest body, Principal principal) {
+        authorization.requireLibraryEditor(principal);
+        return library.changeLabels(body.imageIds(), body.add(), body.remove());
+    }
+
+    /** Moves several pictures to the trash; how many went. */
+    @PostMapping("/images/trash")
+    public int trash(@Valid @RequestBody LibraryImagesRequest body, Principal principal) {
+        authorization.requireLibraryEditor(principal);
+        return library.trash(body.ids());
+    }
+
+    /** Puts pictures in the trash back in the library; the pictures as they are now. */
+    @PostMapping("/images/restore")
+    public List<LibraryImageDto> restore(@Valid @RequestBody LibraryImagesRequest body, Principal principal) {
+        authorization.requireLibraryEditor(principal);
+        return library.restore(body.ids());
+    }
+
+    /** Deletes pictures in the trash for good; how many went. */
+    @PostMapping("/images/delete")
+    public int deleteForGood(@Valid @RequestBody LibraryImagesRequest body, Principal principal) {
+        authorization.requireLibraryEditor(principal);
+        return library.deleteForGood(body.ids());
     }
 
     @PostMapping("/labels")

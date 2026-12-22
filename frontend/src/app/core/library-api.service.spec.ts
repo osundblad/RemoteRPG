@@ -44,4 +44,37 @@ describe('LibraryApiService', () => {
     expect(copy.request.body).toEqual({ key: 'dwarf-fighter', type: 'TOKEN' });
     expect(api.samplePictureUrl('river-crossing')).toBe('/api/library/samples/river-crossing');
   });
+
+  it('searches for the pictures with no label, and the trash', () => {
+    const { api, http } = setup();
+
+    api.libraryImages('', [], 0, { unlabeled: true }).subscribe();
+    api.libraryImages('', [], 0, { trash: true }).subscribe();
+
+    const [unlabeled, trash] = http.match((r) => r.url === '/api/library/images');
+    expect(unlabeled.request.params.get('unlabeled')).toBe('true');
+    expect(unlabeled.request.params.has('trash')).toBe(false);
+    expect(trash.request.params.get('trash')).toBe('true');
+  });
+
+  it('labels, trashes, restores and deletes several pictures at once, and downloads them', () => {
+    const { api, http } = setup();
+
+    api.changeLibraryLabels(['a', 'b'], ['l1'], ['l2']).subscribe();
+    api.trashLibraryImages(['a']).subscribe();
+    api.restoreLibraryImages(['a']).subscribe();
+    api.deleteLibraryImagesForGood(['b']).subscribe();
+
+    expect(http.expectOne('/api/library/images/labels').request.body).toEqual({
+      imageIds: ['a', 'b'],
+      add: ['l1'],
+      remove: ['l2'],
+    });
+    expect(http.expectOne('/api/library/images/trash').request.body).toEqual({ ids: ['a'] });
+    expect(http.expectOne('/api/library/images/restore').request.body).toEqual({ ids: ['a'] });
+    const deleted = http.expectOne('/api/library/images/delete');
+    expect(deleted.request.method).toBe('POST');
+    expect(deleted.request.body).toEqual({ ids: ['b'] });
+    expect(api.libraryDownloadUrl(['a', 'b'])).toBe('/api/library/images/download?id=a&id=b');
+  });
 });

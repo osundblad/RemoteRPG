@@ -3,9 +3,10 @@ import { of, Subject, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
+import { NoticeService } from '../ui/notices';
 
 import { LibraryImage, LibraryLabel, SamplePicture } from '../core/models';
-import { LibraryBrowser, noMatch, SampleChoice } from './library-browser';
+import { LIBRARY_VIEW_KEY, LibraryBrowser, noMatch, SampleChoice } from './library-browser';
 import { SAMPLES_FOLDED_KEY } from './sample-pictures';
 
 const LION: LibraryLabel = { id: 'l1', name: 'lion', count: 2 };
@@ -23,15 +24,24 @@ const RIVER = sample('river-crossing', 'River crossing', 'BACKGROUND');
 const DWARF = sample('dwarf-fighter', 'Dwarf fighter', 'TOKEN');
 const WIZARD = sample('wizard', 'Wizard', 'TOKEN');
 
-const image = (id: string, name: string, labels: LibraryLabel[] = []): LibraryImage => ({
+const image = (
+  id: string,
+  name: string,
+  labels: LibraryLabel[] = [],
+  trashedAt: string | null = null,
+): LibraryImage => ({
   id,
   name,
   contentType: 'image/png',
   width: 10,
   height: 10,
   labels: labels.map(({ id, name }) => ({ id, name })),
-  createdAt: '',
+  createdAt: '2026-12-20T10:00:00Z',
+  trashedAt,
 });
+
+/** What a search looks for besides the name and labels, when it looks for neither the unlabeled nor the trash. */
+const PLAIN = { unlabeled: false, trash: false };
 
 function setup(
   options: {
@@ -47,24 +57,60 @@ function setup(
     sampleChoice?: SampleChoice;
   } = {},
 ) {
+  const labels = options.labels ?? [LION, STATUE];
+  /** The pictures as the server has them, changed by the label changes. */
+  const stored = new Map<string, LibraryImage>(
+    [
+      image('a', 'Stone lion', [LION, STATUE]),
+      image('b', 'Lion'),
+      image('c', 'Old lion'),
+      image('n', 'New'),
+    ].map((i) => [i.id, i]),
+  );
   const api = {
-    libraryLabels: vi.fn(() => of(options.labels ?? [LION, STATUE])),
-    libraryImages: vi.fn((_name: string, _labels: readonly string[], page: number) =>
-      of({
-        images: options.empty
-          ? []
-          : page === 0
-            ? [image('a', 'Stone lion', [LION, STATUE]), image('b', 'Lion')]
-            : [image('c', 'Old lion')],
-        more: page === 0 && !!options.more,
-      }),
+    libraryLabels: vi.fn(() => of(labels)),
+    libraryImages: vi.fn(
+      (
+        _name: string,
+        _labels: readonly string[],
+        page: number,
+        search?: { unlabeled?: boolean; trash?: boolean },
+      ) =>
+        of({
+          images: options.empty
+            ? []
+            : search?.trash
+              ? [image('t', 'Old map', [], '2026-12-20T10:00:00Z')]
+              : page === 0
+                ? [stored.get('a')!, stored.get('b')!]
+                : [stored.get('c')!],
+          more: page === 0 && !!options.more,
+        }),
     ),
     libraryImageUrl: (id: string, size?: number) => `/lib/${id}?size=${size}`,
+    libraryDownloadUrl: (ids: readonly string[]) => `/zip?${ids.join(',')}`,
     uploadLibraryImage: vi.fn(() => of(image('n', 'New'))),
     renameLibraryImage: vi.fn((id: string, name: string) => of(image(id, name))),
-    deleteLibraryImage: vi.fn(() => of(undefined)),
-    addLibraryLabel: vi.fn((id: string) => of(image(id, 'Lion', [LION]))),
-    removeLibraryLabel: vi.fn((id: string) => of(image(id, 'Stone lion', [STATUE]))),
+    changeLibraryLabels: vi.fn(
+      (ids: readonly string[], add: readonly string[], remove: readonly string[]) =>
+        of(
+          ids.map((id) => {
+            const before = stored.get(id)!;
+            const kept = before.labels.filter((l) => !remove.includes(l.id));
+            const added = labels
+              .filter((l) => add.includes(l.id) && !kept.some((k) => k.id === l.id))
+              .map(({ id, name }) => ({ id, name }));
+            const after = { ...before, labels: [...kept, ...added] };
+            stored.set(id, after);
+            return after;
+          }),
+        ),
+    ),
+    trashLibraryImages: vi.fn((ids: readonly string[]) => of(ids.length)),
+    restoreLibraryImages: vi.fn((ids: readonly string[]) =>
+      of(ids.map((id) => stored.get(id) ?? image(id, id))),
+    ),
+    deleteLibraryImagesForGood: vi.fn((ids: readonly string[]) => of(ids.length)),
     createLabel: vi.fn((name: string) => of({ id: 'l3', name, count: 0 })),
     renameLabel: vi.fn((id: string, name: string) => of({ id, name, count: 2 })),
     deleteLabel: vi.fn(() => of(undefined)),
@@ -88,9 +134,12 @@ function setup(
   const pickedSamples: SamplePicture[] = [];
   fixture.componentInstance.pickedSample.subscribe((s) => pickedSamples.push(s));
   const el: HTMLElement = fixture.nativeElement;
+  /** Lets the changes and what they wait for (the server, then reloading the labels or searching) all finish. */
   const settle = async () => {
-    fixture.detectChanges();
-    await fixture.whenStable();
+    for (let i = 0; i < 3; i++) {
+      fixture.detectChanges();
+      await fixture.whenStable();
+    }
     fixture.detectChanges();
   };
   const button = (text: string) =>
@@ -101,15 +150,19 @@ function setup(
     [...el.querySelectorAll('.card .name')].map(
       (n) => (n as HTMLInputElement).value || n.textContent?.trim(),
     );
-  const select = async (name: string) => {
-    (el.querySelector(`button[aria-label="Select ${name}"]`) as HTMLButtonElement).click();
+  /** Clicks a picture, with the keys held. */
+  const select = async (name: string, keys: MouseEventInit = {}) => {
+    el.querySelector(`.card button.picture[aria-label="${name}"]`)!.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, ...keys }),
+    );
     await settle();
   };
-  const matches = (where = '.editor') =>
+  const matches = (where = '.details') =>
     [...el.querySelectorAll(`${where} .match`)].map((m) =>
       m.textContent?.replace(/\s+/g, ' ').trim(),
     );
-  const labelSearch = () => el.querySelector('input[name="labelSearch"]') as HTMLInputElement;
+  const labelSearch = () =>
+    el.querySelector('input[name="selectionLabelSearch"]') as HTMLInputElement;
   /** Opens the new label's field with the + in {@code where}, types the name and submits it. */
   const createLabel = async (where: string, name: string) => {
     (el.querySelector(`${where} button[aria-label="New label"]`) as HTMLButtonElement).click();
@@ -144,6 +197,7 @@ describe('LibraryBrowser', () => {
   afterEach(() => {
     vi.useRealTimers();
     TestBed.resetTestingModule();
+    localStorage.clear();
   });
 
   it('shows the labels and the pictures, newest first, with their labels', async () => {
@@ -187,7 +241,7 @@ describe('LibraryBrowser', () => {
 
       button('Clear search and labels').click();
       await settle();
-      expect(api.libraryImages).toHaveBeenLastCalledWith('', [], 0);
+      expect(api.libraryImages).toHaveBeenLastCalledWith('', [], 0, PLAIN);
       expect(search.value).toBe('');
       expect(el.querySelector('button[aria-label="Stop filtering by lion"]')).toBeNull();
       // Nothing at all now: the library itself is empty.
@@ -275,27 +329,27 @@ describe('LibraryBrowser', () => {
 
     button('lion').click();
     await settle();
-    expect(api.libraryImages).toHaveBeenLastCalledWith('', ['l1'], 0);
+    expect(api.libraryImages).toHaveBeenLastCalledWith('', ['l1'], 0, PLAIN);
     expect(matches('.filters')).toEqual(['statue 1']);
     button('statue').click();
     await settle();
-    expect(api.libraryImages).toHaveBeenLastCalledWith('', ['l1', 'l2'], 0);
+    expect(api.libraryImages).toHaveBeenLastCalledWith('', ['l1', 'l2'], 0, PLAIN);
 
     const search = el.querySelector('input[name="libraryName"]') as HTMLInputElement;
     search.value = 'stone';
     search.dispatchEvent(new Event('input'));
-    expect(api.libraryImages).not.toHaveBeenLastCalledWith('stone', expect.anything(), 0);
+    expect(api.libraryImages).not.toHaveBeenLastCalledWith('stone', expect.anything(), 0, PLAIN);
     await vi.advanceTimersByTimeAsync(300);
     await settle();
-    expect(api.libraryImages).toHaveBeenLastCalledWith('stone', ['l1', 'l2'], 0);
+    expect(api.libraryImages).toHaveBeenLastCalledWith('stone', ['l1', 'l2'], 0, PLAIN);
 
     (el.querySelector('button[aria-label="Stop filtering by lion"]') as HTMLButtonElement).click();
     await settle();
-    expect(api.libraryImages).toHaveBeenLastCalledWith('stone', ['l2'], 0);
+    expect(api.libraryImages).toHaveBeenLastCalledWith('stone', ['l2'], 0, PLAIN);
 
     button('Clear labels').click();
     await settle();
-    expect(api.libraryImages).toHaveBeenLastCalledWith('stone', [], 0);
+    expect(api.libraryImages).toHaveBeenLastCalledWith('stone', [], 0, PLAIN);
   });
 
   it('searches by name once, after the typing pauses, not at every key', async () => {
@@ -314,7 +368,7 @@ describe('LibraryBrowser', () => {
     await vi.advanceTimersByTimeAsync(300);
     await settle();
     expect(api.libraryImages).toHaveBeenCalledTimes(1);
-    expect(api.libraryImages).toHaveBeenCalledWith('sto', [], 0);
+    expect(api.libraryImages).toHaveBeenCalledWith('sto', [], 0, PLAIN);
   });
 
   it('shows more pictures on request', async () => {
@@ -336,10 +390,141 @@ describe('LibraryBrowser', () => {
 
     expect(picked.map((i) => i.id)).toEqual(['b']);
     expect(el.querySelector('input[name="libraryUpload"]')).toBeNull();
-    expect(el.querySelector('.editor')).toBeNull();
-    expect(el.querySelector('button[aria-label^="Select "]')).toBeNull();
+    expect(el.querySelector('app-library-details')).toBeNull();
+    expect(el.querySelector('.card input.check')).toBeNull();
+    expect(el.querySelector('app-segmented-control')).toBeNull();
     expect(el.querySelector('button[aria-label="New label"]')).toBeNull();
     expect(el.querySelector('a.download')).toBeNull();
+  });
+
+  describe('selecting', () => {
+    const checked = (el: HTMLElement) =>
+      [...el.querySelectorAll<HTMLInputElement>('.card input.check')].map((c) => c.checked);
+
+    it('selects one with a click, adds with Cmd or Ctrl, and a run with Shift', async () => {
+      const { el, settle, select, button } = setup({ more: true });
+      await settle();
+      button('Show more').click();
+      await settle();
+
+      await select('Stone lion');
+      expect(checked(el)).toEqual([true, false, false]);
+      await select('Old lion', { shiftKey: true });
+      expect(checked(el)).toEqual([true, true, true]);
+      await select('Lion', { ctrlKey: true });
+      expect(checked(el)).toEqual([true, false, true]);
+      await select('Lion');
+      expect(checked(el)).toEqual([false, true, false]);
+      expect(el.querySelector('.sr-only[role="status"]')?.textContent?.trim()).toBe(
+        '1 picture selected',
+      );
+    });
+
+    it('adds with a check box, and lets go with Escape or a click beside the pictures', async () => {
+      const { el, settle, button } = setup();
+      await settle();
+
+      const boxes = el.querySelectorAll<HTMLInputElement>('.card input.check');
+      expect(boxes[0].getAttribute('aria-label')).toBe('Select Stone lion');
+      boxes[0].click();
+      await settle();
+      boxes[1].click();
+      await settle();
+      expect(checked(el)).toEqual([true, true]);
+      expect(el.querySelector('.details .head')?.textContent).toContain('2 pictures');
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await settle();
+      expect(checked(el)).toEqual([false, false]);
+
+      button('Select all 2 shown').click();
+      await settle();
+      expect(checked(el)).toEqual([true, true]);
+      (el.querySelector('ul.pictures') as HTMLElement).click();
+      await settle();
+      expect(checked(el)).toEqual([false, false]);
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', metaKey: true }));
+      await settle();
+      expect(checked(el)).toEqual([true, true]);
+    });
+
+    it('downloads one picture as its file, and several as one archive', async () => {
+      const { el, settle, select } = setup();
+      await settle();
+
+      await select('Lion');
+      let link = el.querySelector<HTMLAnchorElement>('.details .actions a')!;
+      expect(link.getAttribute('href')).toBe('/lib/b?size=undefined');
+      expect(link.getAttribute('download')).toBe('Lion');
+
+      await select('Stone lion', { metaKey: true });
+      link = el.querySelector<HTMLAnchorElement>('.details .actions a')!;
+      expect(link.textContent?.trim()).toBe('Download 2 pictures');
+      expect(link.getAttribute('href')).toBe('/zip?a,b');
+      // Browsing, not changing the library: nothing to delete or rename.
+      expect(el.querySelector('.details button.danger')).toBeNull();
+    });
+
+    it('keeps the selected pictures still shown after another search, saying how many went', async () => {
+      const { el, api, settle, select } = setup();
+      await settle();
+      await select('Stone lion');
+      await select('Lion', { metaKey: true });
+
+      api.libraryImages.mockImplementation(() =>
+        of({ images: [image('a', 'Stone lion', [LION, STATUE])], more: false }),
+      );
+      const search = el.querySelector('input[name="libraryName"]') as HTMLInputElement;
+      search.value = 'stone';
+      search.dispatchEvent(new Event('input'));
+      await vi.advanceTimersByTimeAsync(300);
+      await settle();
+
+      expect(checked(el)).toEqual([true]);
+      expect(TestBed.inject(NoticeService).notices()[0].text).toBe(
+        '1 selected picture is no longer shown and was let go.',
+      );
+    });
+
+    it('keeps the selection when more pictures are shown', async () => {
+      const { el, settle, select, button } = setup({ more: true });
+      await settle();
+      await select('Lion');
+
+      button('Show more').click();
+      await settle();
+
+      expect(checked(el)).toEqual([false, true, false]);
+    });
+
+    it('shows the pictures as large or small icons or a list, as last chosen here', async () => {
+      const { el, settle } = setup();
+      await settle();
+      const list = () => el.querySelector('ul.pictures')!;
+      expect(list().classList).toContain('large');
+
+      const listRadio = el.querySelector<HTMLInputElement>('input[aria-label="List"]')!;
+      listRadio.click();
+      await settle();
+      expect(list().classList).toContain('list');
+      expect(localStorage.getItem(LIBRARY_VIEW_KEY)).toBe('list');
+      // A line each: a small picture first, then its facts.
+      const row = el.querySelector('.card')!;
+      expect(row.firstElementChild?.classList).toContain('picture');
+      expect(row.querySelector('img')?.getAttribute('src')).toBe('/lib/a?size=96');
+      expect(
+        [...row.querySelectorAll('.meta')].map((m) => m.textContent?.trim()).slice(0, 2),
+      ).toEqual(['10 × 10', 'PNG']);
+
+      TestBed.resetTestingModule();
+      const again = setup();
+      await again.settle();
+      expect(again.el.querySelector('ul.pictures')!.classList).toContain('list');
+      again.el.querySelector<HTMLInputElement>('input[aria-label="Small icons"]')!.click();
+      await again.settle();
+      expect(again.el.querySelector('ul.pictures')!.classList).toContain('small');
+    });
   });
 
   describe('sample pictures', () => {
@@ -491,33 +676,31 @@ describe('LibraryBrowser', () => {
       expect(chooser).toHaveBeenCalled();
     });
 
-    it('shows one set of tools, for the picture selected', async () => {
+    it('shows the panel for the one picture selected, with its name to change', async () => {
       const { el, settle, select } = setup({ canEdit: true });
       await settle();
 
-      expect(el.querySelector('.editor')?.textContent).toContain('Select a picture');
-      expect(el.querySelector('.card input, .card .remove, .card .trash')).toBeNull();
-      expect([...el.querySelectorAll('.card')][0].querySelectorAll('.tag')).toHaveLength(2);
+      expect(el.querySelector('.details')?.textContent).toContain('Click a picture to select it');
 
       await select('Stone lion');
-      expect(
-        el.querySelectorAll('input[aria-label^="Name of "]:not([aria-label^="Name of label"])'),
-      ).toHaveLength(1);
       expect(el.querySelector('input[aria-label="Name of Stone lion"]')).not.toBeNull();
       expect(
-        el.querySelector('button[aria-label="Select Stone lion"]')?.getAttribute('aria-pressed'),
+        [...el.querySelectorAll('.details .facts > *')].map((f) => f.textContent?.trim()),
+      ).toEqual(['Type', 'PNG', 'Size', '10 × 10', 'Added', '2026-12-20']);
+      expect(
+        el.querySelector('.card button[aria-label="Stone lion"]')?.getAttribute('aria-pressed'),
       ).toBe('true');
 
       await select('Lion');
       expect(el.querySelector('input[aria-label="Name of Stone lion"]')).toBeNull();
       expect(el.querySelector('input[aria-label="Name of Lion"]')).not.toBeNull();
 
+      // A plain click on the one selected keeps it: a click means "just this one".
       await select('Lion');
-      expect(el.querySelector('input[aria-label="Name of Lion"]')).toBeNull();
-      expect(el.querySelector('.editor')?.textContent).toContain('Select a picture');
+      expect(el.querySelector('input[aria-label="Name of Lion"]')).not.toBeNull();
     });
 
-    it('renames, labels and deletes the selected picture', async () => {
+    it('renames and labels the selected picture, and deletes it into the trash, with Undo', async () => {
       const { el, api, settle, button, names, select, matches } = setup({ canEdit: true });
       await settle();
 
@@ -530,31 +713,205 @@ describe('LibraryBrowser', () => {
       expect(names()).toContain('Big lion');
 
       expect(matches()).toEqual(['lion', 'statue']);
-      (el.querySelector('.editor .match') as HTMLButtonElement).click();
+      (el.querySelector('.details .match') as HTMLButtonElement).click();
       await settle();
-      expect(api.addLibraryLabel).toHaveBeenCalledWith('b', 'l1');
+      expect(api.changeLibraryLabels).toHaveBeenCalledWith(['b'], ['l1'], []);
+      // One picture: its labels show the change, with no notice to undo it.
+      expect(TestBed.inject(NoticeService).notices()).toEqual([]);
 
       await select('Stone lion');
       (
         el.querySelector('button[aria-label="Take lion off Stone lion"]') as HTMLButtonElement
       ).click();
       await settle();
-      expect(api.removeLibraryLabel).toHaveBeenCalledWith('a', 'l1');
+      expect(api.changeLibraryLabels).toHaveBeenLastCalledWith(['a'], [], ['l1']);
 
-      const trash = el.querySelector('button[aria-label="Delete Stone lion"]') as HTMLButtonElement;
-      // The trashcan that deletes everywhere, with its tooltip.
-      expect(trash.classList).toContain('trash');
-      expect(trash.title).toBe('Delete Stone lion');
-      expect(trash.querySelector('app-icon')).not.toBeNull();
-      trash.click();
+      button('Delete 1 picture').click();
       await settle();
-      button('Delete').click();
+      expect(el.textContent).toContain(
+        'Delete Stone lion? It waits in the trash for 7 days, where it can be restored.',
+      );
+      [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Delete')!.click();
       // Deleting waits for the server, then reloads the labels.
       await settle();
       await settle();
-      expect(api.deleteLibraryImage).toHaveBeenCalledWith('a');
+      expect(api.trashLibraryImages).toHaveBeenCalledWith(['a']);
       expect(names()).not.toContain('Stone lion');
-      expect(el.querySelector('.editor')?.textContent).toContain('Select a picture');
+      expect(el.querySelector('.details')?.textContent).toContain('Click a picture to select it');
+
+      const [notice] = TestBed.inject(NoticeService).notices();
+      expect(notice.text).toBe('Moved Stone lion to the trash.');
+      notice.action!.run();
+      await settle();
+      await settle();
+      expect(api.restoreLibraryImages).toHaveBeenCalledWith(['a']);
+      expect(names()).toContain('Stone lion');
+      expect(el.querySelector('input[aria-label="Name of Stone lion"]')).not.toBeNull();
+    });
+
+    it('labels several pictures at once, showing the labels on only some, with Undo', async () => {
+      const { el, api, settle, select, matches } = setup({ canEdit: true });
+      await settle();
+
+      await select('Stone lion');
+      await select('Lion', { metaKey: true });
+      expect(el.querySelector('.details .head')?.textContent).toContain('2 pictures');
+      expect(el.querySelector('input[aria-label^="Name of "]')).toBeNull();
+      // Lion carries no label, so lion and statue are on 1 of the 2.
+      expect(
+        [...el.querySelectorAll('.details .tag.partial')].map((t) =>
+          t.textContent?.replace(/\s+/g, ' ').trim(),
+        ),
+      ).toEqual(['lion 1 of 2', 'statue 1 of 2']);
+      expect(matches()).toEqual(['lion', 'statue']);
+
+      (
+        el.querySelector(
+          'button[aria-label="Put lion on the other 1 picture"]',
+        ) as HTMLButtonElement
+      ).click();
+      await settle();
+      expect(api.changeLibraryLabels).toHaveBeenCalledWith(['b'], ['l1'], []);
+      expect(el.querySelector('.details .tag.partial')?.textContent).toContain('statue');
+
+      (
+        el.querySelector('button[aria-label="Take lion off 2 pictures"]') as HTMLButtonElement
+      ).click();
+      await settle();
+      expect(api.changeLibraryLabels).toHaveBeenLastCalledWith(['a', 'b'], [], ['l1']);
+      // The label picker's × is answered after its search is emptied, a step later.
+      await settle();
+      const notices = TestBed.inject(NoticeService).notices();
+      expect(notices.map((n) => n.text)).toEqual(['Took lion off 2 pictures.']);
+
+      notices[0].action!.run();
+      await settle();
+      expect(api.changeLibraryLabels).toHaveBeenLastCalledWith(['a', 'b'], ['l1'], []);
+    });
+
+    it('deletes several pictures after asking, saying how many', async () => {
+      const { el, api, settle, button, names } = setup({ canEdit: true });
+      await settle();
+
+      button('Select all 2 shown').click();
+      await settle();
+      button('Delete 2 pictures').click();
+      await settle();
+      expect(el.textContent).toContain('Delete 2 pictures? They wait in the trash for 7 days');
+      [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Delete')!.click();
+      await settle();
+      await settle();
+
+      expect(api.trashLibraryImages).toHaveBeenCalledWith(['a', 'b']);
+      expect(names()).toEqual([]);
+      expect(TestBed.inject(NoticeService).notices()[0].text).toBe(
+        'Moved 2 pictures to the trash.',
+      );
+    });
+
+    it('asks to delete the selected pictures with the Delete key, away from text fields', async () => {
+      const { el, settle, select, labelSearch } = setup({ canEdit: true });
+      await settle();
+      await select('Lion');
+
+      labelSearch().dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+      await settle();
+      expect(el.textContent).not.toContain('Delete Lion?');
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete' }));
+      await settle();
+      expect(el.textContent).toContain('Delete Lion?');
+    });
+
+    it('selects the pictures just uploaded, with the focus in the label search', async () => {
+      const { el, api, settle } = setup({ canEdit: true });
+      api.libraryImages.mockImplementation(() =>
+        of({ images: [image('n', 'New'), image('a', 'Stone lion', [LION, STATUE])], more: false }),
+      );
+      await settle();
+
+      const input = el.querySelector('input[name="libraryUpload"]') as HTMLInputElement;
+      Object.defineProperty(input, 'files', {
+        value: [new File(['x'], 'new.png')],
+        configurable: true,
+      });
+      input.dispatchEvent(new Event('change'));
+      for (let i = 0; i < 4; i++) {
+        await settle();
+      }
+
+      expect(el.querySelector('.details .head')?.textContent).toContain('1 picture');
+      expect(el.querySelector('input[aria-label="Name of New"]')).not.toBeNull();
+      expect(document.activeElement?.getAttribute('name')).toBe('selectionLabelSearch');
+    });
+
+    it('shows only the pictures with no label, leaving the labels chosen', async () => {
+      const { el, api, settle, button } = setup({ canEdit: true });
+      await settle();
+      button('lion').click();
+      await settle();
+
+      const only = el.querySelector('input[name="libraryUnlabeled"]') as HTMLInputElement;
+      only.checked = true;
+      only.dispatchEvent(new Event('change'));
+      await settle();
+      expect(api.libraryImages).toHaveBeenLastCalledWith('', [], 0, {
+        unlabeled: true,
+        trash: false,
+      });
+
+      button('statue').click();
+      await settle();
+      expect(only.checked).toBe(false);
+      expect(api.libraryImages).toHaveBeenLastCalledWith('', ['l2'], 0, PLAIN);
+    });
+
+    it('shows the trash, where pictures are restored or deleted for good', async () => {
+      const { el, api, settle, button, names, select } = setup({ canEdit: true });
+      await settle();
+
+      button('Trash').click();
+      await settle();
+      expect(api.libraryImages).toHaveBeenLastCalledWith('', [], 0, {
+        unlabeled: false,
+        trash: true,
+      });
+      expect(names()).toEqual(['Old map']);
+      expect(el.querySelector('input[name="libraryUpload"]')).toBeNull();
+      expect(el.textContent).toContain('Deleted pictures wait here for 7 days');
+
+      await select('Old map');
+      expect(el.querySelector('.details .facts')?.textContent).toContain('In the trash');
+      expect(el.querySelector('input[aria-label^="Name of "]')).toBeNull();
+      button('Restore 1 picture').click();
+      await settle();
+      await settle();
+      expect(api.restoreLibraryImages).toHaveBeenCalledWith(['t']);
+      expect(names()).toEqual([]);
+      expect(TestBed.inject(NoticeService).notices()[0].text).toBe('Restored Old map.');
+
+      button('Back to the library').click();
+      await settle();
+      button('Trash').click();
+      await settle();
+      await select('Old map');
+      button('Delete for good').click();
+      await settle();
+      expect(el.textContent).toContain('Delete Old map for good? This cannot be undone.');
+      [...el.querySelectorAll<HTMLButtonElement>('app-confirm-dialog button')]
+        .find((b) => b.textContent?.trim() === 'Delete for good')!
+        .click();
+      await settle();
+      expect(api.deleteLibraryImagesForGood).toHaveBeenCalledWith(['t']);
+      expect(names()).toEqual([]);
+    });
+
+    it('says when the trash is empty', async () => {
+      const { el, settle, button } = setup({ canEdit: true, empty: true });
+      await settle();
+      button('Trash').click();
+      await settle();
+      expect(el.querySelector('.empty')?.textContent?.trim()).toBe('The trash is empty.');
     });
 
     it('finds labels the selected picture lacks, A to Z, and adds them', async () => {
@@ -578,7 +935,7 @@ describe('LibraryBrowser', () => {
 
       labelSearch().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
       await settle();
-      expect(api.addLibraryLabel).toHaveBeenLastCalledWith('b', 'l3');
+      expect(api.changeLibraryLabels).toHaveBeenLastCalledWith(['b'], ['l3'], []);
     });
 
     it('starts the next selected picture with an empty label search', async () => {
@@ -599,10 +956,10 @@ describe('LibraryBrowser', () => {
       await settle();
 
       await select('Lion');
-      await createLabel('.editor', 'griffin');
+      await createLabel('.details', 'griffin');
 
       expect(api.createLabel).toHaveBeenCalledWith('griffin');
-      expect(api.addLibraryLabel).toHaveBeenCalledWith('b', 'l3');
+      expect(api.changeLibraryLabels).toHaveBeenCalledWith(['b'], ['l3'], []);
     });
 
     it('creates a label from the filter and filters by it, for new pictures', async () => {
@@ -613,8 +970,8 @@ describe('LibraryBrowser', () => {
       await createLabel('.filters', 'griffin');
 
       expect(api.createLabel).toHaveBeenCalledWith('griffin');
-      expect(api.libraryImages).toHaveBeenLastCalledWith('', ['l3'], 0);
-      expect(api.addLibraryLabel).not.toHaveBeenCalled();
+      expect(api.libraryImages).toHaveBeenLastCalledWith('', ['l3'], 0, PLAIN);
+      expect(api.changeLibraryLabels).not.toHaveBeenCalled();
     });
 
     describe('under Manage labels', () => {
@@ -639,7 +996,7 @@ describe('LibraryBrowser', () => {
 
         button('show them').click();
         await settle();
-        expect(api.libraryImages).toHaveBeenLastCalledWith('', ['l1'], 0);
+        expect(api.libraryImages).toHaveBeenLastCalledWith('', ['l1'], 0, PLAIN);
       });
 
       it('deletes a label in use after asking, and stops filtering by it', async () => {
@@ -658,7 +1015,7 @@ describe('LibraryBrowser', () => {
         await settle();
 
         expect(api.deleteLabel).toHaveBeenCalledWith('l2');
-        expect(api.libraryImages).toHaveBeenLastCalledWith('', [], 0);
+        expect(api.libraryImages).toHaveBeenLastCalledWith('', [], 0, PLAIN);
       });
 
       it('deletes the unused labels together, and stops filtering by them', async () => {
@@ -670,7 +1027,7 @@ describe('LibraryBrowser', () => {
         await settle();
         button('old').click();
         await settle();
-        expect(api.libraryImages).toHaveBeenLastCalledWith('', ['l3'], 0);
+        expect(api.libraryImages).toHaveBeenLastCalledWith('', ['l3'], 0, PLAIN);
 
         const unused = el.querySelector('input[name="unusedOnly"]') as HTMLInputElement;
         unused.checked = true;
@@ -686,7 +1043,7 @@ describe('LibraryBrowser', () => {
         await settle();
 
         expect(api.deleteUnusedLabels).toHaveBeenCalledTimes(1);
-        expect(api.libraryImages).toHaveBeenLastCalledWith('', [], 0);
+        expect(api.libraryImages).toHaveBeenLastCalledWith('', [], 0, PLAIN);
       });
     });
 
@@ -709,6 +1066,11 @@ describe('LibraryBrowser', () => {
 });
 
 describe('noMatch', () => {
+  it('names the search for pictures with no label', () => {
+    expect(noMatch('', [], true)).toBe('Every picture has a label.');
+    expect(noMatch('lion', ['statue'], true)).toBe('No pictures with no label match “lion”.');
+  });
+
   it('names what was searched for: the name, the labels, or both', () => {
     expect(noMatch('lion', [])).toBe('No pictures match “lion”.');
     expect(noMatch('', ['statue'])).toBe('No pictures have the label statue.');

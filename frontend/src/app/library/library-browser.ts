@@ -1,11 +1,13 @@
 import { FileButton } from '../ui/file-button';
 import { errorText } from '../core/api-error';
 import {
+  afterNextRender,
   Component,
   computed,
   DestroyRef,
   effect,
   inject,
+  Injector,
   input,
   output,
   signal,
@@ -15,10 +17,27 @@ import {
 import { firstValueFrom } from 'rxjs';
 import { LibraryApiService } from '../core/library-api.service';
 import { ImageType, LibraryImage, LibraryLabel, SamplePicture } from '../core/models';
+import { readString, write } from '../core/storage';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { Icon } from '../ui/icon';
+import { NoticeService } from '../ui/notices';
+import { SegmentedControl, SegmentOption } from '../ui/segmented-control';
 import { LabelManager } from './label-manager';
 import { LabelPicker } from './label-picker';
+import { LibraryDetails } from './library-details';
+import {
+  clickOnCheckBox,
+  clickOnPicture,
+  dayText,
+  daysLeft,
+  keepShown,
+  LibrarySelection,
+  NOTHING_SELECTED,
+  picturesText,
+  selectPicture,
+  sizeText,
+  typeName,
+} from './library-selection';
 import { valueOf } from '../ui/dom-events';
 import { RetryingPicture } from '../ui/retrying-picture';
 import { SamplePictures } from './sample-pictures';
@@ -32,9 +51,13 @@ function listed(words: readonly string[]): string {
 
 /**
  * What to say when a search of the library finds nothing: what was searched for, by name ({@code name}, trimmed) and by
- * labels ({@code labels}, their names), so the reader sees which part of it to change.
+ * labels ({@code labels}, their names), or for pictures with no label ({@code unlabeled}), so the reader sees which part
+ * of it to change.
  */
-export function noMatch(name: string, labels: readonly string[]): string {
+export function noMatch(name: string, labels: readonly string[], unlabeled = false): string {
+  if (unlabeled) {
+    return name ? `No pictures with no label match “${name}”.` : 'Every picture has a label.';
+  }
   const withLabels = labels.length
     ? `the label${labels.length > 1 ? 's' : ''} ${listed(labels)}`
     : '';
@@ -47,16 +70,61 @@ export function noMatch(name: string, labels: readonly string[]): string {
 /** Which sample pictures a library browser shows: all of them, those for one use, or none. */
 export type SampleChoice = ImageType | 'all' | 'none';
 
+/** How the pictures are shown: as large icons, as small ones (more at once), or as a list, one line each. */
+export type LibraryView = 'large' | 'small' | 'list';
+
+/** Where the browser remembers how the pictures are shown. */
+export const LIBRARY_VIEW_KEY = 'rrpg.library.view';
+
 /** How long typing in the name search waits before searching, in milliseconds. */
 const SEARCH_DELAY = 250;
+
+/** The ways of showing the pictures, for the switch above them. */
+const VIEWS: readonly SegmentOption<LibraryView>[] = [
+  { value: 'large', label: 'Large icons', title: 'Large icons', icon: 'view-large' },
+  { value: 'small', label: 'Small icons', title: 'Small icons', icon: 'view-small' },
+  { value: 'list', label: 'List', title: 'List', icon: 'view-list' },
+];
+
+/** How the pictures were last shown in this browser: large icons unless another way was chosen. */
+function rememberedView(): LibraryView {
+  const kept = readString(LIBRARY_VIEW_KEY);
+  return kept === 'small' || kept === 'list' ? kept : 'large';
+}
+
+/** Whether a key pressed there is typing: in a text field, not on a check box or a button. */
+function typingIn(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  if (target.isContentEditable || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') {
+    return true;
+  }
+  return (
+    target instanceof HTMLInputElement &&
+    !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file'].includes(
+      target.type,
+    )
+  );
+}
+
+/** The pictures about to be deleted, once the confirmation is answered: into the trash, or for good. */
+interface Deleting {
+  readonly forGood: boolean;
+  readonly images: readonly LibraryImage[];
+}
 
 /**
  * The image library: a name search, the labels to filter by (an image must carry every chosen one), and the matching
  * pictures, newest first, more on request. Labels are chosen with a {@link LabelPicker}. With {@code pick}, clicking a
- * picture chooses it; with {@code canEdit} (an admin) pictures can be uploaded (with the chosen labels), labels created
- * (with the pickers' +), renamed and deleted, and clicking a picture selects it for the one set of tools that renames,
- * labels and deletes it. Above the library's own pictures are the sample pictures that come with the app (all, those
- * for one use, or none: {@code samples}), while no label is chosen, filtered by the name too.
+ * picture chooses it, and nothing else is offered. Otherwise pictures are selected as in a file manager (a click selects
+ * one, Ctrl/Cmd+click adds or takes away, Shift+click a run, a check box on each, Escape lets go) and shown as large or
+ * small icons or as a list; the {@link LibraryDetails} panel beside them is about those selected, and downloads them.
+ * With {@code canEdit} (an admin) pictures can be uploaded (with the chosen labels, and selected after), labels created
+ * (with the pickers' +), renamed and deleted, the selected pictures renamed (one), labeled and deleted together, into the
+ * trash, which is shown instead of the library to restore them or delete them for good; and only pictures with no label
+ * can be shown, to label them. Above the library's own pictures are the sample pictures that come with the app (all,
+ * those for one use, or none: {@code samples}), while no label is chosen, filtered by the name too.
  */
 @Component({
   selector: 'app-library-browser',
@@ -66,9 +134,12 @@ const SEARCH_DELAY = 250;
     Icon,
     LabelManager,
     LabelPicker,
+    LibraryDetails,
     RetryingPicture,
     SamplePictures,
+    SegmentedControl,
   ],
+  host: { '(document:keydown)': 'key($event)', '(click)': 'clickedBeside($event)' },
   template: `
     <div class="filters">
       <input
@@ -94,194 +165,241 @@ const SEARCH_DELAY = 250;
         (removed)="unchooseLabel($event)"
         (cleared)="clearLabels()"
       />
+      @if (editing()) {
+        <label class="unlabeled">
+          <input
+            type="checkbox"
+            name="libraryUnlabeled"
+            [checked]="unlabeled()"
+            (change)="showUnlabeled($event)"
+          />
+          Only pictures with no label
+        </label>
+      }
     </div>
 
     @if (editing()) {
       <div class="admin">
-        <!-- A button, so the upload is reached and used from the keyboard as every other one is. -->
+        @if (trash()) {
+          <span class="hint">
+            Deleted pictures wait here for 7 days, where they can be restored; then they are deleted
+            for good.
+          </span>
+        } @else {
+          <!-- A button, so the upload is reached and used from the keyboard as every other one is. -->
+          <button
+            type="button"
+            class="upload"
+            appFileButton
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            [multiple]="true"
+            fileInputName="libraryUpload"
+            (picked)="upload($event)"
+          >
+            <app-icon name="import" [size]="16" /> Upload pictures
+          </button>
+          <span class="hint">
+            @if (chosen().size) {
+              New pictures get the chosen labels.
+            } @else {
+              Choose labels above, or create one with +, to give them to new pictures.
+            }
+          </span>
+        }
         <button
           type="button"
-          class="upload"
-          appFileButton
-          accept="image/png,image/jpeg,image/gif,image/webp"
-          [multiple]="true"
-          fileInputName="libraryUpload"
-          (picked)="upload($event)"
+          class="trash-switch"
+          [attr.aria-pressed]="trash()"
+          (click)="showTrash(!trash())"
         >
-          <app-icon name="import" [size]="16" /> Upload pictures
+          <app-icon name="trash" [size]="16" /> {{ trash() ? 'Back to the library' : 'Trash' }}
         </button>
-        <span class="hint">
-          @if (chosen().size) {
-            New pictures get the chosen labels.
-          } @else {
-            Choose labels above, or create one with +, to give them to new pictures.
-          }
-        </span>
-        <details class="manage">
-          <summary>Manage labels</summary>
-          <app-label-manager
-            [labels]="labels()"
-            [rename]="renameLabel"
-            [remove]="deleteLabel"
-            [removeUnused]="deleteUnusedLabels"
-            (show)="showLabel($event)"
-          />
-        </details>
-      </div>
-      <section class="editor" aria-label="Selected picture">
-        @if (selected(); as image) {
-          <img class="thumb" [appPicture]="thumbnail(image)" alt="" />
-          <div class="editor-fields">
-            <div class="editor-row">
-              <input
-                class="editor-name"
-                [attr.aria-label]="'Name of ' + image.name"
-                maxlength="100"
-                [value]="image.name"
-                (change)="rename(image, $event)"
-              />
-              <button
-                type="button"
-                class="trash"
-                [attr.aria-label]="'Delete ' + image.name"
-                [title]="'Delete ' + image.name"
-                (click)="imageToDelete.set(image)"
-              >
-                <app-icon name="trash" [size]="16" />
-              </button>
-            </div>
-            <app-label-picker
-              #imagePicker
+        @if (!trash()) {
+          <details class="manage">
+            <summary>Manage labels</summary>
+            <app-label-manager
               [labels]="labels()"
-              [chosen]="image.labels"
-              none="No labels yet."
-              [searchText]="'Find a label for ' + image.name"
-              [removeText]="takeOff"
-              [create]="createImageLabel"
-              (added)="addLabelTo(image, $event)"
-              (removed)="removeLabel(image, $event)"
+              [rename]="renameLabel"
+              [remove]="deleteLabel"
+              [removeUnused]="deleteUnusedLabels"
+              (show)="showLabel($event)"
             />
-          </div>
-        } @else {
-          <p class="hint">Select a picture to rename, label or delete it.</p>
+          </details>
         }
-      </section>
+      </div>
     }
 
     @if (error(); as message) {
       <p class="problem" role="alert">{{ message }}</p>
     }
 
-    @if (shownSamples().length) {
-      <app-sample-pictures
-        [samples]="shownSamples()"
-        [pick]="pick()"
-        (picked)="pickedSample.emit($event)"
-      />
-    }
-
-    <ul class="plain-list grid">
-      @for (image of images(); track image.id) {
-        <li class="card" [class.selected]="image.id === selectedId()">
-          @if (pick()) {
-            <button
-              type="button"
-              class="picture"
-              [attr.aria-label]="'Choose ' + image.name"
-              (click)="picked.emit(image)"
-            >
-              <img [appPicture]="thumbnail(image)" alt="" loading="lazy" />
-            </button>
-          } @else if (editing()) {
-            <button
-              type="button"
-              class="picture"
-              [attr.aria-label]="'Select ' + image.name"
-              [attr.aria-pressed]="image.id === selectedId()"
-              (click)="select(image)"
-            >
-              <img [appPicture]="thumbnail(image)" alt="" loading="lazy" />
-            </button>
-          } @else {
-            <img
-              class="picture"
-              [appPicture]="thumbnail(image)"
-              [alt]="image.name"
-              loading="lazy"
-            />
-          }
-          <span class="name ellipsis" [title]="image.name">{{ image.name }}</span>
-          <div class="image-labels">
-            @for (label of image.labels; track label.id) {
-              <span class="tag">{{ label.name }}</span>
-            }
-          </div>
-          <!-- Browsing only: while choosing a picture for a campaign, a click on it is the choice. -->
-          @if (!pick()) {
-            <a
-              class="download"
-              [href]="downloadUrl(image)"
-              [download]="image.name"
-              [attr.aria-label]="'Download ' + image.name"
-              [title]="'Download ' + image.name"
-            >
-              <app-icon name="export" [size]="16" /> Download
-            </a>
-          }
-        </li>
-      } @empty {
-        <!-- Still loading; then nothing passes the filter, or there is nothing at all: each says how to go on. -->
-        @if (loading()) {
-          <li class="empty" role="status">Loading the library...</li>
-        } @else if (!error()) {
-          @if (noMatchText(); as text) {
-            <li class="empty">
-              {{ text }}
-              <button type="button" class="small" (click)="clearFilters()">
-                Clear search and labels
-              </button>
-            </li>
-          } @else if (editing()) {
-            <li class="empty">
-              The library has no pictures {{ samplesShown() ? 'of its own ' : '' }}yet.
-              <strong>Upload pictures</strong> above to start it; the labels you choose first are
-              given to them.
-            </li>
-          } @else if (pick() && samplesShown()) {
-            <li class="empty">
-              The library has no other pictures yet. Choose a sample above, or close this and upload
-              a picture of your own.
-            </li>
-          } @else if (pick()) {
-            <li class="empty">
-              The library has no pictures yet. Close this and upload a picture of your own instead.
-            </li>
-          } @else {
-            <li class="empty">
-              The library has no {{ samplesShown() ? 'other ' : '' }}pictures yet: an admin adds
-              them.
-            </li>
-          }
+    <div class="body" [class.with-details]="!pick()">
+      <div class="main">
+        @if (shownSamples().length) {
+          <app-sample-pictures
+            [samples]="shownSamples()"
+            [pick]="pick()"
+            (picked)="pickedSample.emit($event)"
+          />
         }
+
+        @if (!pick()) {
+          <div class="view-row">
+            @if (trash()) {
+              <h2 class="view-heading">Trash</h2>
+            }
+            <app-segmented-control
+              class="views"
+              label="Show pictures as"
+              [options]="views"
+              [value]="view()"
+              (picked)="setView($event)"
+            />
+          </div>
+          <p class="sr-only" role="status">{{ selectionStatus() }}</p>
+        }
+
+        <ul
+          class="plain-list pictures"
+          [class.large]="shownView() === 'large'"
+          [class.small]="shownView() === 'small'"
+          [class.list]="shownView() === 'list'"
+          [class.selecting]="selection().ids.size > 0"
+          [class.in-trash]="trash()"
+        >
+          @for (image of images(); track image.id) {
+            <li class="card" [class.selected]="isSelected(image)">
+              @if (pick()) {
+                <button
+                  type="button"
+                  class="picture"
+                  [attr.aria-label]="'Choose ' + image.name"
+                  (click)="picked.emit(image)"
+                >
+                  <img [appPicture]="thumbnail(image)" alt="" loading="lazy" />
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  class="picture"
+                  [attr.aria-label]="image.name"
+                  [attr.aria-pressed]="isSelected(image)"
+                  [title]="image.name"
+                  (click)="clickedPicture($event, image)"
+                >
+                  <img [appPicture]="thumbnail(image)" alt="" loading="lazy" />
+                </button>
+                <input
+                  type="checkbox"
+                  class="check"
+                  [attr.aria-label]="'Select ' + image.name"
+                  [checked]="isSelected(image)"
+                  (click)="clickedCheckBox($event, image)"
+                />
+              }
+              <span class="name ellipsis" [title]="image.name">{{ image.name }}</span>
+              <div class="image-labels">
+                @for (label of image.labels; track label.id) {
+                  <span class="tag">{{ label.name }}</span>
+                }
+              </div>
+              @if (!pick()) {
+                <span class="meta size">{{ sizeText(image) }}</span>
+                <span class="meta type">{{ typeName(image.contentType) }}</span>
+                <span class="meta added">
+                  @if (image.trashedAt; as trashedAt) {
+                    {{ leftText(trashedAt) }}
+                  } @else {
+                    {{ dayText(image.createdAt) }}
+                  }
+                </span>
+                <!-- Browsing only: while choosing a picture for a campaign, a click on it is the choice. -->
+                <a
+                  class="download"
+                  [href]="downloadUrl(image)"
+                  [download]="image.name"
+                  [attr.aria-label]="'Download ' + image.name"
+                  [title]="'Download ' + image.name"
+                >
+                  <app-icon name="export" [size]="16" />
+                </a>
+              }
+            </li>
+          } @empty {
+            <!-- Still loading; then nothing passes the filter, or there is nothing at all: each says how to go on. -->
+            @if (loading()) {
+              <li class="empty" role="status">Loading the library...</li>
+            } @else if (!error()) {
+              @if (noMatchText(); as text) {
+                <li class="empty">
+                  {{ text }}
+                  <button type="button" class="small" (click)="clearFilters()">
+                    Clear search and labels
+                  </button>
+                </li>
+              } @else if (trash()) {
+                <li class="empty">The trash is empty.</li>
+              } @else if (editing()) {
+                <li class="empty">
+                  The library has no pictures {{ samplesShown() ? 'of its own ' : '' }}yet.
+                  <strong>Upload pictures</strong> above to start it; the labels you choose first
+                  are given to them.
+                </li>
+              } @else if (pick() && samplesShown()) {
+                <li class="empty">
+                  The library has no other pictures yet. Choose a sample above, or close this and
+                  upload a picture of your own.
+                </li>
+              } @else if (pick()) {
+                <li class="empty">
+                  The library has no pictures yet. Close this and upload a picture of your own
+                  instead.
+                </li>
+              } @else {
+                <li class="empty">
+                  The library has no {{ samplesShown() ? 'other ' : '' }}pictures yet: an admin adds
+                  them.
+                </li>
+              }
+            }
+          }
+        </ul>
+        @if (more()) {
+          <button type="button" class="more" [disabled]="loading()" (click)="loadMore()">
+            Show more
+          </button>
+        }
+      </div>
+
+      @if (!pick()) {
+        <app-library-details
+          class="side"
+          [images]="selectedImages()"
+          [shown]="images().length"
+          [more]="more()"
+          [labels]="labels()"
+          [editing]="editing()"
+          [trash]="trash()"
+          [create]="createSelectionLabel"
+          (renamed)="rename($event.image, $event.name)"
+          (labelAdded)="addLabel($event)"
+          (labelRemoved)="removeLabel($event)"
+          (selectAll)="selectAll()"
+          (selectNone)="selectNone()"
+          (deleteRequested)="askToDelete(false)"
+          (restoreRequested)="restoreSelected()"
+          (deleteForGoodRequested)="askToDelete(true)"
+        />
       }
-    </ul>
-    @if (more()) {
-      <button type="button" class="more" [disabled]="loading()" (click)="loadMore()">
-        Show more
-      </button>
-    }
+    </div>
 
     <app-confirm-dialog
-      [open]="!!imageToDelete()"
-      heading="Delete picture"
-      [message]="
-        'Delete ' +
-        (imageToDelete()?.name ?? '') +
-        ' from the library? Campaigns that use it keep their copies.'
-      "
-      confirmLabel="Delete"
-      (confirmed)="deleteImage()"
-      (canceled)="imageToDelete.set(null)"
+      [open]="!!deleting()"
+      [heading]="deleting()?.forGood ? 'Delete for good' : 'Delete pictures'"
+      [message]="deleteQuestion()"
+      [confirmLabel]="deleting()?.forGood ? 'Delete for good' : 'Delete'"
+      (confirmed)="deleteConfirmed()"
+      (canceled)="deleting.set(null)"
     />
   `,
   styles: `
@@ -293,19 +411,18 @@ const SEARCH_DELAY = 250;
       flex-direction: column;
       gap: var(--space-sm);
     }
+    .unlabeled {
+      display: inline-flex;
+      gap: 0.35rem;
+      align-items: center;
+      align-self: flex-start;
+      font-size: var(--text-sm);
+    }
     .image-labels {
       display: flex;
       flex-wrap: wrap;
       gap: 0.35rem;
       align-items: center;
-    }
-    .download {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.35rem;
-      align-self: flex-start;
-      color: var(--accent);
-      font-size: var(--text-sm);
     }
     .admin {
       display: flex;
@@ -317,21 +434,75 @@ const SEARCH_DELAY = 250;
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
     }
-    .upload {
+    .upload,
+    .trash-switch {
       display: inline-flex;
       gap: 0.35rem;
       align-items: center;
     }
+    .trash-switch {
+      margin-left: auto;
+    }
     .manage {
       flex-basis: 100%;
     }
-    .grid {
+
+    /* The pictures, and beside them the panel about those selected, which stays in view while scrolling. */
+    .body {
+      margin-top: var(--space-md);
+    }
+    .body.with-details {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 19rem;
+      gap: var(--space-md);
+      align-items: start;
+    }
+    .side {
+      position: sticky;
+      top: 0;
+      z-index: var(--z-raised);
+    }
+    /* A narrow window: the panel above the pictures, under the filter. */
+    @media (max-width: 52rem) {
+      .body.with-details {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .side {
+        position: static;
+        order: -1;
+      }
+    }
+    .view-row {
+      display: flex;
+      gap: var(--space-sm);
+      align-items: center;
+      justify-content: flex-end;
+      margin-bottom: var(--space-sm);
+    }
+    .view-heading {
+      margin: 0 auto 0 0;
+      font-size: var(--text-md);
+    }
+    .views {
+      width: 7.5rem;
+    }
+
+    /* Shift+click selects a run of pictures, not the words between them. */
+    .pictures {
+      user-select: none;
+    }
+    .pictures.large,
+    .pictures.small {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
       gap: var(--space-md);
-      margin: var(--space-md) 0 0;
+    }
+    .pictures.small {
+      grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+      gap: var(--space-sm);
     }
     .card {
+      position: relative;
       display: flex;
       flex-direction: column;
       gap: 0.35rem;
@@ -359,43 +530,110 @@ const SEARCH_DELAY = 250;
       border-color: var(--accent);
       outline: 2px solid var(--accent);
     }
-    /* Stays in view while scrolling through the pictures, so others can be selected and labeled in turn. */
-    .editor {
-      position: sticky;
-      top: 0;
-      z-index: var(--z-raised);
-      display: flex;
-      gap: var(--space-md);
-      align-items: flex-start;
-      margin-top: var(--space-md);
-      padding: var(--space-sm);
+    /*
+     * A check box over the picture's corner: shown on hover and focus, and on every picture once one is selected, so
+     * that it is found without taking room; always on a screen without hover.
+     */
+    .check {
+      position: absolute;
+      top: 0.35rem;
+      left: 0.35rem;
+      width: 1.1rem;
+      height: 1.1rem;
+      margin: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .card:hover .check,
+    .check:focus-visible,
+    .pictures.selecting .check {
+      opacity: 1;
+    }
+    @media (hover: none) {
+      .check {
+        opacity: 1;
+      }
+    }
+    .meta {
+      display: none;
+      color: var(--muted);
+      font-size: var(--text-sm);
+      white-space: nowrap;
+    }
+    .download {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 0.2rem;
+      color: var(--accent);
+      border-radius: var(--radius-sm);
+    }
+    /* Large icons: the download in the corner, on hover and focus. */
+    .large .download {
+      display: inline-flex;
+      position: absolute;
+      top: 0.35rem;
+      right: 0.35rem;
       background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
+      opacity: 0;
     }
-    .thumb {
-      flex: none;
-      width: 6rem;
-      aspect-ratio: 1;
-      object-fit: contain;
-      background: repeating-conic-gradient(#9a9a9a 0 25%, #d6d6d6 0 50%) 0 0 / 12px 12px;
-      border-radius: var(--radius-sm);
+    .large .card:hover .download,
+    .large .download:focus-visible {
+      opacity: 1;
     }
-    .editor-fields {
+    @media (hover: none) {
+      .large .download {
+        opacity: 1;
+      }
+    }
+    /* Small icons: just the pictures and their names; labels and more are in the panel. */
+    .small .name {
+      font-size: var(--text-sm);
+    }
+    .small .image-labels {
+      display: none;
+    }
+    /* In the trash, how long each has left, under it. */
+    .in-trash.large .added,
+    .in-trash.small .added {
+      display: block;
+    }
+    /* A list: one line each, the picture small and first, then its check box, name, labels and facts. */
+    .pictures.list {
       display: flex;
-      flex: 1;
       flex-direction: column;
-      gap: 0.35rem;
-      min-width: 0;
     }
-    .editor-row {
-      display: flex;
+    .list .card {
+      display: grid;
+      grid-template-columns:
+        2.5rem auto minmax(8rem, 2fr) minmax(0, 3fr)
+        6.5rem 3.5rem 8.5rem 1.75rem;
       gap: var(--space-sm);
       align-items: center;
+      padding: 0.2rem 0.35rem;
+      border-bottom: 1px solid var(--border);
     }
-    .editor-name {
-      flex: 1;
-      min-width: 0;
+    .list .card.selected {
+      background: var(--tint);
+    }
+    .list .picture {
+      width: 2.5rem;
+      height: 2.5rem;
+    }
+    .list .card.selected .picture {
+      outline-width: 1px;
+    }
+    .list .check {
+      position: static;
+      opacity: 1;
+    }
+    .list .meta,
+    .list .download {
+      display: inline-flex;
+    }
+    .list .image-labels {
+      flex-wrap: nowrap;
+      overflow: hidden;
     }
 
     /* Across the whole grid, the button that clears the filter after the words. */
@@ -414,6 +652,8 @@ const SEARCH_DELAY = 250;
 })
 export class LibraryBrowser {
   private readonly libraryApi = inject(LibraryApiService);
+  private readonly notices = inject(NoticeService);
+  private readonly injector = inject(Injector);
   /** Choosing a picture rather than browsing: no admin tools, and a click on a picture chooses it. */
   readonly pick = input(false);
   /** Whether the viewer may change the library (an admin). */
@@ -425,10 +665,22 @@ export class LibraryBrowser {
   /** A sample picture chosen, when picking. */
   readonly pickedSample = output<SamplePicture>();
 
+  protected readonly views = VIEWS;
+  protected readonly typeName = typeName;
+  protected readonly sizeText = sizeText;
+  protected readonly dayText = dayText;
   protected readonly name = signal('');
   protected readonly chosen = signal<ReadonlySet<string>>(new Set());
+  /** Only the pictures with no label (an admin's filter, to label them). */
+  protected readonly unlabeled = signal(false);
+  /** The trash shown instead of the library (an admin's). */
+  protected readonly trash = signal(false);
   protected readonly labels = signal<LibraryLabel[]>([]);
   protected readonly images = signal<LibraryImage[]>([]);
+  /** How the pictures are shown, as last chosen in this browser. */
+  protected readonly view = signal<LibraryView>(rememberedView());
+  /** How the pictures are shown now: while picking, always as large icons. */
+  protected readonly shownView = computed<LibraryView>(() => (this.pick() ? 'large' : this.view()));
   /** The sample pictures that come with the app, all of them. */
   private readonly allSamples = signal<readonly SamplePicture[]>([]);
   /** The samples for the use asked for, whatever the search. */
@@ -440,11 +692,11 @@ export class LibraryBrowser {
   });
   /**
    * The samples shown: those for the use asked for, whose name holds what is typed, while no label is chosen (the
-   * samples carry none).
+   * samples carry none), nor pictures with no label (the samples are not the library's), nor the trash.
    */
   protected readonly shownSamples = computed(() => {
     const name = this.name().trim().toLowerCase();
-    return this.chosen().size
+    return this.chosen().size || this.unlabeled() || this.trash()
       ? []
       : this.samplesForUse().filter((s) => s.name.toLowerCase().includes(name));
   });
@@ -453,25 +705,43 @@ export class LibraryBrowser {
   protected readonly more = signal(false);
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
-  protected readonly imageToDelete = signal<LibraryImage | null>(null);
+  /** The pictures about to be deleted, while the confirmation is open. */
+  protected readonly deleting = signal<Deleting | null>(null);
   /** Changing the library here: an admin browsing, not picking. */
   protected readonly editing = computed(() => this.canEdit() && !this.pick());
-  /** The id of the picture the tools apply to, if any. */
-  protected readonly selectedId = signal<string | null>(null);
-  /** The selected picture, while it is among those shown. */
-  protected readonly selected = computed(
-    () => this.images().find((i) => i.id === this.selectedId()) ?? null,
-  );
+  /** The pictures selected, and the one clicked last. */
+  protected readonly selection = signal<LibrarySelection>(NOTHING_SELECTED);
+  /** The selected pictures, in the order shown. */
+  protected readonly selectedImages = computed(() => {
+    const ids = this.selection().ids;
+    return this.images().filter((i) => ids.has(i.id));
+  });
+  /** How many are selected, for screen readers. */
+  protected readonly selectionStatus = computed(() => {
+    const count = this.selectedImages().length;
+    return count ? `${picturesText(count)} selected` : '';
+  });
+  /** What the confirmation asks before deleting. */
+  protected readonly deleteQuestion = computed(() => {
+    const deleting = this.deleting();
+    if (!deleting) {
+      return '';
+    }
+    const one = deleting.images.length === 1;
+    const what = one ? deleting.images[0].name : picturesText(deleting.images.length);
+    const them = one ? 'it' : 'them';
+    return deleting.forGood
+      ? `Delete ${what} for good? This cannot be undone. Campaigns that use ${them} keep their copies.`
+      : `Delete ${what}? ${one ? 'It waits' : 'They wait'} in the trash for 7 days, where ${them} can be restored. Campaigns that use ${them} keep their copies.`;
+  });
   /** The labels filtered by, in the order of all the labels. */
   protected readonly chosenLabels = computed(() =>
     this.labels().filter((l) => this.chosen().has(l.id)),
   );
-  /** The label picker of the selected picture. */
-  private readonly imagePicker = viewChild<LabelPicker>('imagePicker');
+  /** The panel about the selected pictures. */
+  private readonly details = viewChild(LibraryDetails);
   /** What a filter label's × does, to screen readers. */
   protected readonly stopFilteringBy = (name: string) => `Stop filtering by ${name}`;
-  /** What a selected picture's label's × does, to screen readers. */
-  protected readonly takeOff = (name: string) => `Take ${name} off ${this.selected()?.name ?? ''}`;
   /** Creates a label from the filter and filters by it, so new pictures get it. */
   protected readonly createFilterLabel = async (name: string): Promise<boolean> => {
     const label = await this.createLabel(name);
@@ -480,30 +750,30 @@ export class LibraryBrowser {
     }
     return !!label;
   };
-  /** Creates a label from the selected picture's tools and puts it on the picture. */
-  protected readonly createImageLabel = async (name: string): Promise<boolean> => {
-    const image = this.selected();
+  /** Creates a label from the panel and puts it on the selected pictures. */
+  protected readonly createSelectionLabel = async (name: string): Promise<boolean> => {
     const label = await this.createLabel(name);
-    if (label && image) {
-      await this.addLabelTo(image, label.id);
+    if (label) {
+      await this.addLabel(label.id);
     }
     return !!label;
   };
   /** The name and labels of the search shown, not of what is still being typed. */
-  private readonly searched = signal<{ name: string; labels: readonly string[] }>({
-    name: '',
-    labels: [],
-  });
+  private readonly searched = signal<{
+    name: string;
+    labels: readonly string[];
+    unlabeled: boolean;
+  }>({ name: '', labels: [], unlabeled: false });
   /** What the search shown looked for, when it looked for something and found nothing; null for no filter. */
   protected readonly noMatchText = computed(() => {
-    const { name, labels } = this.searched();
-    if (!name && !labels.length) {
+    const { name, labels, unlabeled } = this.searched();
+    if (!name && !labels.length && !unlabeled) {
       return null;
     }
     const names = this.labels()
       .filter((l) => labels.includes(l.id))
       .map((l) => l.name);
-    return noMatch(name, names);
+    return noMatch(name, names, unlabeled);
   });
   private page = 0;
   /** Counts searches, so an answer to an older one is ignored. */
@@ -513,17 +783,19 @@ export class LibraryBrowser {
   constructor() {
     void this.loadLabels();
     void this.loadSamples();
-    // Search again whenever the labels chosen change; typing searches after a pause (see typed). Only the labels are
-    // read here: the search reads the name too, which would otherwise search at every key typed.
+    // Search again whenever the labels chosen, the pictures with no label or the trash are asked for; typing searches
+    // after a pause (see typed). The name is not read here: it would otherwise search at every key typed.
     effect(() => {
       this.chosen();
+      this.unlabeled();
+      this.trash();
       untracked(() => void this.search());
     });
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
   }
 
   protected thumbnail(image: LibraryImage): string {
-    return this.libraryApi.libraryImageUrl(image.id, 256);
+    return this.libraryApi.libraryImageUrl(image.id, this.shownView() === 'list' ? 96 : 256);
   }
 
   /** The original library image, rather than the smaller preview, for downloading. */
@@ -531,11 +803,87 @@ export class LibraryBrowser {
     return this.libraryApi.libraryImageUrl(image.id);
   }
 
-  /** Selects a picture for the tools, or lets go of it when it is the one selected. */
-  protected select(image: LibraryImage): void {
-    this.selectedId.set(this.selectedId() === image.id ? null : image.id);
-    this.imagePicker()?.reset();
+  protected leftText(trashedAt: string): string {
+    const days = daysLeft(trashedAt, Date.now());
+    return `${days} day${days === 1 ? '' : 's'} left`;
   }
+
+  protected setView(view: LibraryView): void {
+    this.view.set(view);
+    write(LIBRARY_VIEW_KEY, view);
+  }
+
+  // ---- Selecting --------------------------------------------------------------------------------------------------
+
+  protected isSelected(image: LibraryImage): boolean {
+    return this.selection().ids.has(image.id);
+  }
+
+  /** A click on a picture: selects just it, or with Ctrl/Cmd adds it or takes it away, or with Shift a run. */
+  protected clickedPicture(event: MouseEvent, image: LibraryImage): void {
+    const click = clickOnPicture(event);
+    this.selectWith(image, click);
+    if (click === 'only') {
+      this.details()?.resetLabels();
+    }
+  }
+
+  /** A click on a picture's check box: adds it or takes it away, or with Shift selects a run. */
+  protected clickedCheckBox(event: MouseEvent, image: LibraryImage): void {
+    this.selectWith(image, clickOnCheckBox(event));
+    // The box shows what is selected, which after a run may not be what a click on it alone would make it.
+    (event.target as HTMLInputElement).checked = this.isSelected(image);
+  }
+
+  private selectWith(image: LibraryImage, click: ReturnType<typeof clickOnPicture>): void {
+    const shown = this.images().map((i) => i.id);
+    this.selection.set(selectPicture(this.selection(), shown, image.id, click));
+  }
+
+  /**
+   * A click on the space between the pictures lets go of them, as in a file manager (Escape does the same from the
+   * keyboard).
+   */
+  protected clickedBeside(event: MouseEvent): void {
+    if (event.target instanceof Element && event.target.classList.contains('pictures')) {
+      this.selectNone();
+    }
+  }
+
+  protected selectAll(): void {
+    const ids = this.images().map((i) => i.id);
+    this.selection.set({ ids: new Set(ids), anchor: ids[0] ?? null });
+  }
+
+  protected selectNone(): void {
+    this.selection.set(NOTHING_SELECTED);
+    this.details()?.resetLabels();
+  }
+
+  /**
+   * The keys of a file manager, away from text fields and while nothing asks: Escape lets go of the pictures,
+   * Ctrl/Cmd+A selects all those shown, and for an admin Delete (or Backspace) asks to delete those selected.
+   */
+  protected key(event: KeyboardEvent): void {
+    if (this.pick() || this.deleting() || event.defaultPrevented || typingIn(event.target)) {
+      return;
+    }
+    if (event.key === 'Escape' && this.selection().ids.size) {
+      this.selectNone();
+    } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
+      event.preventDefault();
+      this.selectAll();
+    } else if (
+      (event.key === 'Delete' || event.key === 'Backspace') &&
+      this.editing() &&
+      this.selectedImages().length
+    ) {
+      event.preventDefault();
+      this.askToDelete(this.trash());
+    }
+  }
+
+  // ---- Searching --------------------------------------------------------------------------------------------------
 
   protected typed(event: Event): void {
     this.name.set(valueOf(event));
@@ -544,6 +892,7 @@ export class LibraryBrowser {
   }
 
   protected chooseLabel(labelId: string): void {
+    this.unlabeled.set(false);
     this.chosen.set(new Set([...this.chosen(), labelId]));
   }
 
@@ -555,11 +904,27 @@ export class LibraryBrowser {
     this.chosen.set(new Set());
   }
 
+  /** Shows only the pictures with no label, or all again; the labels chosen go, as no such picture has them. */
+  protected showUnlabeled(event: Event): void {
+    const on = (event.target as HTMLInputElement).checked;
+    if (on) {
+      this.chosen.set(new Set());
+    }
+    this.unlabeled.set(on);
+  }
+
+  /** Shows the trash instead of the library, or the library again; nothing stays selected. */
+  protected showTrash(on: boolean): void {
+    this.selection.set(NOTHING_SELECTED);
+    this.trash.set(on);
+  }
+
   /** Shows the whole library again: no name, no labels. */
   protected clearFilters(): void {
     clearTimeout(this.timer);
     this.name.set('');
-    if (this.chosen().size) {
+    if (this.chosen().size || this.unlabeled()) {
+      this.unlabeled.set(false);
       this.clearLabels(); // which searches again
     } else {
       void this.search();
@@ -581,18 +946,27 @@ export class LibraryBrowser {
     const search = ++this.searches;
     const name = this.name();
     const labels = [...this.chosen()];
+    const unlabeled = this.unlabeled();
     this.loading.set(true);
     try {
-      const found = await firstValueFrom(this.libraryApi.libraryImages(name, labels, this.page));
+      const found = await firstValueFrom(
+        this.libraryApi.libraryImages(name, labels, this.page, {
+          unlabeled,
+          trash: this.trash(),
+        }),
+      );
       if (search !== this.searches) {
         return;
       }
       if (!append) {
-        this.searched.set({ name: name.trim(), labels });
+        this.searched.set({ name: name.trim(), labels, unlabeled });
       }
       this.images.set(append ? [...this.images(), ...found.images] : found.images);
       this.more.set(found.more);
       this.error.set(null);
+      if (!append) {
+        this.keepSelectedShown();
+      }
     } catch (e) {
       if (search === this.searches) {
         this.error.set(errorText(e, 'Could not load the library.'));
@@ -601,6 +975,22 @@ export class LibraryBrowser {
       if (search === this.searches) {
         this.loading.set(false);
       }
+    }
+  }
+
+  /** After another search: keeps the selected pictures still shown, and says how many others were let go. */
+  private keepSelectedShown(): void {
+    const { selection, dropped } = keepShown(
+      this.selection(),
+      this.images().map((i) => i.id),
+    );
+    this.selection.set(selection);
+    if (dropped) {
+      this.notices.info(
+        dropped === 1
+          ? '1 selected picture is no longer shown and was let go.'
+          : `${dropped} selected pictures are no longer shown and were let go.`,
+      );
     }
   }
 
@@ -621,6 +1011,8 @@ export class LibraryBrowser {
     }
   }
 
+  // ---- Changing the library ---------------------------------------------------------------------------------------
+
   /** Runs a change and tells why when it fails. */
   private async change(what: string, action: () => Promise<unknown>): Promise<boolean> {
     try {
@@ -633,66 +1025,184 @@ export class LibraryBrowser {
     }
   }
 
+  /**
+   * Uploads the files one after the other, with the chosen labels, stopping at the first that fails; then the
+   * pictures uploaded that are shown are selected, with the focus in the panel's label search, to label them at once.
+   */
   protected async upload(files: File[]): Promise<void> {
     const labels = [...this.chosen()];
+    const uploaded: string[] = [];
     for (const file of files) {
       if (
-        !(await this.change(`upload ${file.name}`, () =>
-          firstValueFrom(this.libraryApi.uploadLibraryImage(file, labels)),
+        !(await this.change(`upload ${file.name}`, async () =>
+          uploaded.push(
+            (await firstValueFrom(this.libraryApi.uploadLibraryImage(file, labels))).id,
+          ),
         ))
       ) {
         break;
       }
     }
+    this.selection.set(NOTHING_SELECTED);
     await Promise.all([this.loadLabels(), this.search()]);
-  }
-
-  /** Puts the server's answer for one image in place of the one shown. */
-  private replace(image: LibraryImage): void {
-    this.images.update((all) => all.map((i) => (i.id === image.id ? image : i)));
-  }
-
-  protected async rename(image: LibraryImage, event: Event): Promise<void> {
-    const name = valueOf(event).trim();
-    if (!name || name === image.name) {
-      return;
+    const shown = new Set(this.images().map((i) => i.id));
+    const selected = uploaded.filter((id) => shown.has(id));
+    if (selected.length) {
+      this.selection.set({ ids: new Set(selected), anchor: selected[0] });
+      afterNextRender(() => this.details()?.focusLabels(), { injector: this.injector });
     }
+  }
+
+  /** Puts the server's answer for images in place of those shown. */
+  private replace(changed: readonly LibraryImage[]): void {
+    const byId = new Map(changed.map((i) => [i.id, i]));
+    this.images.update((all) => all.map((i) => byId.get(i.id) ?? i));
+  }
+
+  protected async rename(image: LibraryImage, name: string): Promise<void> {
     await this.change('rename the picture', async () =>
-      this.replace(await firstValueFrom(this.libraryApi.renameLibraryImage(image.id, name))),
+      this.replace([await firstValueFrom(this.libraryApi.renameLibraryImage(image.id, name))]),
     );
   }
 
-  protected async addLabelTo(image: LibraryImage, labelId: string): Promise<void> {
-    await this.change('add the label', async () =>
-      this.replace(await firstValueFrom(this.libraryApi.addLibraryLabel(image.id, labelId))),
+  private labelName(labelId: string): string {
+    return this.labels().find((l) => l.id === labelId)?.name ?? 'the label';
+  }
+
+  /** Puts a label on every selected picture that lacks it; for several, with Undo. */
+  protected async addLabel(labelId: string): Promise<void> {
+    const lacking = this.selectedImages()
+      .filter((i) => !i.labels.some((l) => l.id === labelId))
+      .map((i) => i.id);
+    if (lacking.length) {
+      await this.changeLabels(
+        lacking,
+        [labelId],
+        [],
+        `Put ${this.labelName(labelId)} on ${picturesText(lacking.length)}.`,
+      );
+    }
+  }
+
+  /** Takes a label off every selected picture that carries it; for several, with Undo. */
+  protected async removeLabel(labelId: string): Promise<void> {
+    const carrying = this.selectedImages()
+      .filter((i) => i.labels.some((l) => l.id === labelId))
+      .map((i) => i.id);
+    if (carrying.length) {
+      await this.changeLabels(
+        carrying,
+        [],
+        [labelId],
+        `Took ${this.labelName(labelId)} off ${picturesText(carrying.length)}.`,
+      );
+    }
+  }
+
+  /**
+   * Puts labels on pictures and takes others off, in one change. The pictures stay shown even when they no longer
+   * match the search, so none vanishes while it is being labeled; the next search tidies up. A change to several says
+   * so ({@code done}), with Undo, which makes the opposite change to the same pictures.
+   */
+  private async changeLabels(
+    ids: readonly string[],
+    add: readonly string[],
+    remove: readonly string[],
+    done: string | null,
+  ): Promise<void> {
+    const changed = await this.change(
+      add.length ? 'put the label on' : 'take the label off',
+      async () =>
+        this.replace(await firstValueFrom(this.libraryApi.changeLibraryLabels(ids, add, remove))),
     );
     await this.loadLabels();
+    if (changed && done && ids.length > 1) {
+      this.notices.info(done, {
+        label: 'Undo',
+        run: () => void this.changeLabels(ids, remove, add, null),
+      });
+    }
   }
 
-  protected async removeLabel(image: LibraryImage, labelId: string): Promise<void> {
-    await this.change('take the label off', async () =>
-      this.replace(await firstValueFrom(this.libraryApi.removeLibraryLabel(image.id, labelId))),
-    );
-    await this.loadLabels();
+  /** Asks before deleting the selected pictures: into the trash, or, in the trash, for good. */
+  protected askToDelete(forGood: boolean): void {
+    const images = this.selectedImages();
+    if (images.length) {
+      this.deleting.set({ forGood, images });
+    }
   }
 
-  protected async deleteImage(): Promise<void> {
-    const image = this.imageToDelete();
-    this.imageToDelete.set(null);
-    if (!image) {
+  protected async deleteConfirmed(): Promise<void> {
+    const deleting = this.deleting();
+    this.deleting.set(null);
+    if (!deleting) {
       return;
     }
-    if (
-      await this.change('delete the picture', () =>
-        firstValueFrom(this.libraryApi.deleteLibraryImage(image.id)),
+    const ids = deleting.images.map((i) => i.id);
+    const what =
+      deleting.images.length === 1 ? deleting.images[0].name : picturesText(deleting.images.length);
+    if (deleting.forGood) {
+      if (
+        await this.change('delete the pictures for good', () =>
+          firstValueFrom(this.libraryApi.deleteLibraryImagesForGood(ids)),
+        )
+      ) {
+        this.dropShown(ids);
+        this.notices.success(`Deleted ${what} for good.`);
+      }
+    } else if (
+      await this.change('delete the pictures', () =>
+        firstValueFrom(this.libraryApi.trashLibraryImages(ids)),
       )
     ) {
-      this.images.update((all) => all.filter((i) => i.id !== image.id));
-      if (this.selectedId() === image.id) {
-        this.selectedId.set(null);
-      }
+      this.dropShown(ids);
       await this.loadLabels();
+      this.notices.info(`Moved ${what} to the trash.`, {
+        label: 'Undo',
+        run: () => void this.restore(ids),
+      });
     }
+  }
+
+  /** Restores the selected pictures in the trash. */
+  protected async restoreSelected(): Promise<void> {
+    const images = this.selectedImages();
+    if (images.length && (await this.restore(images.map((i) => i.id))) && this.trash()) {
+      this.notices.success(
+        `Restored ${images.length === 1 ? images[0].name : picturesText(images.length)}.`,
+      );
+    }
+  }
+
+  /**
+   * Puts pictures in the trash back in the library. In the trash they leave it; in the library (an Undo) they come
+   * back where they were, selected again.
+   */
+  private async restore(ids: readonly string[]): Promise<boolean> {
+    const restored = await this.change('restore the pictures', () =>
+      firstValueFrom(this.libraryApi.restoreLibraryImages(ids)),
+    );
+    if (!restored) {
+      return false;
+    }
+    if (this.trash()) {
+      this.dropShown(ids);
+    } else {
+      await this.search();
+      const shown = new Set(this.images().map((i) => i.id));
+      const back = ids.filter((id) => shown.has(id));
+      this.selection.set({ ids: new Set(back), anchor: back[0] ?? null });
+    }
+    await this.loadLabels();
+    return true;
+  }
+
+  /** Takes pictures out of those shown and out of the selection. */
+  private dropShown(ids: readonly string[]): void {
+    const gone = new Set(ids);
+    this.images.update((all) => all.filter((i) => !gone.has(i.id)));
+    const left = [...this.selection().ids].filter((id) => !gone.has(id));
+    this.selection.set({ ids: new Set(left), anchor: left[0] ?? null });
   }
 
   /** Creates a label, or says why not and answers null. */
@@ -743,6 +1253,7 @@ export class LibraryBrowser {
 
   /** Filters the pictures by just this label, to see which carry it. */
   protected showLabel(labelId: string): void {
+    this.unlabeled.set(false);
     this.chosen.set(new Set([labelId]));
   }
 }

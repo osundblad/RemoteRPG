@@ -4,6 +4,19 @@ import { Observable } from 'rxjs';
 import { ImageType, LibraryImage, LibraryLabel, LibraryPage, SamplePicture } from './models';
 import { sizeQuery } from './api-urls';
 
+/** The most pictures one download of several takes, as one ZIP archive (the server's limit). */
+export const MAX_DOWNLOAD = 50;
+/** The most pictures one change of several takes (the server's limit). */
+export const MAX_BATCH = 500;
+
+/** What else a search of the library looks for, besides a name and labels. */
+export interface LibrarySearchOptions {
+  /** Only the pictures with no label (the labels are then not looked at). */
+  readonly unlabeled?: boolean;
+  /** The pictures in the trash instead of the library: admins only. */
+  readonly trash?: boolean;
+}
+
 /** REST API of the image library shared by every campaign: its pictures and labels, and a campaign's copies of them. */
 @Injectable({ providedIn: 'root' })
 export class LibraryApiService {
@@ -14,8 +27,16 @@ export class LibraryApiService {
     return this.http.get<{ canEdit: boolean }>('/api/library');
   }
 
-  /** Library images whose name contains {@code name} and that carry every one of {@code labelIds}, newest first. */
-  libraryImages(name: string, labelIds: readonly string[], page = 0): Observable<LibraryPage> {
+  /**
+   * Library images whose name contains {@code name} and that carry every one of {@code labelIds}, newest first; or as
+   * {@code options} asks, those with no label, or those in the trash (the last deleted first).
+   */
+  libraryImages(
+    name: string,
+    labelIds: readonly string[],
+    page = 0,
+    options: LibrarySearchOptions = {},
+  ): Observable<LibraryPage> {
     let params = new HttpParams().set('page', page);
     if (name.trim()) {
       params = params.set('name', name.trim());
@@ -23,12 +44,23 @@ export class LibraryApiService {
     for (const id of labelIds) {
       params = params.append('label', id);
     }
+    if (options.unlabeled) {
+      params = params.set('unlabeled', true);
+    }
+    if (options.trash) {
+      params = params.set('trash', true);
+    }
     return this.http.get<LibraryPage>('/api/library/images', { params });
   }
 
   /** A library image's bytes, or with {@code size} a small copy for lists. */
   libraryImageUrl(imageId: string, size?: number): string {
     return `/api/library/images/${imageId}${sizeQuery(size)}`;
+  }
+
+  /** Several library images as one ZIP archive, to download (at most {@link MAX_DOWNLOAD}). */
+  libraryDownloadUrl(imageIds: readonly string[]): string {
+    return `/api/library/images/download?${imageIds.map((id) => `id=${encodeURIComponent(id)}`).join('&')}`;
   }
 
   /** The sample pictures that come with the app, by name. */
@@ -59,16 +91,31 @@ export class LibraryApiService {
     return this.http.patch<LibraryImage>(`/api/library/images/${imageId}`, { name });
   }
 
-  deleteLibraryImage(imageId: string): Observable<void> {
-    return this.http.delete<void>(`/api/library/images/${imageId}`);
+  /**
+   * Puts the labels {@code add} on every one of the pictures and takes {@code remove} off them, in one change; the
+   * pictures as they are now. Admins only.
+   */
+  changeLibraryLabels(
+    imageIds: readonly string[],
+    add: readonly string[],
+    remove: readonly string[],
+  ): Observable<LibraryImage[]> {
+    return this.http.post<LibraryImage[]>('/api/library/images/labels', { imageIds, add, remove });
   }
 
-  addLibraryLabel(imageId: string, labelId: string): Observable<LibraryImage> {
-    return this.http.put<LibraryImage>(`/api/library/images/${imageId}/labels/${labelId}`, null);
+  /** Moves pictures to the trash, where they wait 7 days; how many went. Admins only. */
+  trashLibraryImages(ids: readonly string[]): Observable<number> {
+    return this.http.post<number>('/api/library/images/trash', { ids });
   }
 
-  removeLibraryLabel(imageId: string, labelId: string): Observable<LibraryImage> {
-    return this.http.delete<LibraryImage>(`/api/library/images/${imageId}/labels/${labelId}`);
+  /** Puts pictures in the trash back in the library; the pictures as they are now. Admins only. */
+  restoreLibraryImages(ids: readonly string[]): Observable<LibraryImage[]> {
+    return this.http.post<LibraryImage[]>('/api/library/images/restore', { ids });
+  }
+
+  /** Deletes pictures in the trash for good; how many went. Admins only. */
+  deleteLibraryImagesForGood(ids: readonly string[]): Observable<number> {
+    return this.http.post<number>('/api/library/images/delete', { ids });
   }
 
   createLabel(name: string): Observable<LibraryLabel> {

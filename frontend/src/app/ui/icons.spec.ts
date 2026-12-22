@@ -53,4 +53,11 @@ describe('ICONS', () => {
     ] as const;
     expect(new Set(names.map((name) => JSON.stringify(ICONS[name]))).size).toBe(names.length);
   });
+
+  it('draws the three ways of showing pictures apart', () => {
+    const drawn = (['view-large', 'view-small', 'view-list'] as const).map((name) =>
+      JSON.stringify(ICONS[name]),
+    );
+    expect(new Set(drawn).size).toBe(3);
+  });
 });

@@ -16,6 +16,7 @@ describe('LibraryPicker', () => {
       height: 1,
       labels: [],
       createdAt: '',
+      trashedAt: null,
     };
     TestBed.configureTestingModule({
       providers: [
