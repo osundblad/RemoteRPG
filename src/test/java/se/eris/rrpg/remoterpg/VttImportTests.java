@@ -46,6 +46,7 @@ import se.eris.rrpg.remoterpg.service.VttImportService;
 import se.eris.rrpg.remoterpg.service.VttImportService.Options;
 import se.eris.rrpg.remoterpg.service.WallCommands;
 import se.eris.rrpg.remoterpg.web.MapFileController;
+import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -100,6 +101,8 @@ class VttImportTests {
     FloorCommands floorCommands;
     @Autowired
     UndoService undo;
+    @Autowired
+    PlayerFilter filter;
     @Autowired
     MapFileController controller;
 
@@ -332,6 +335,21 @@ class VttImportTests {
             assertThat(imported).isEqualTo(new VttImported(4 * 4, 499, 0, 0, 1, 0));
             assertThat(map().objects()).hasSize(500);
             assertThat(mapWalls()).hasSize(16).allSatisfy(wall -> assertThat(wall.getObjectId()).isNull());
+        }
+
+        /** With fog of war, and nothing of the map explored; then without. */
+        @Test
+        void thePlayersHearOfWhatAnImportTakesAwayOnlyWhereTheySawIt() {
+            maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(true));
+            Options clearing = new Options(true, false, null, true, false, false, null);
+            for (boolean fogged : new boolean[]{true, false}) {
+                wallCommands.addWall(gm, sessionId, mapId, Dtos.addWall(70, 70, 140, 70, WallKind.WALL));
+                maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(fogged, false));
+
+                assertThat(importMap(vtt(""), clearing).events())
+                        .filteredOn(event -> event.type() == EventType.WALL_REMOVED).isNotEmpty()
+                        .allSatisfy(event -> assertThat(filter.forPlayers(event) == null).isEqualTo(fogged));
+            }
         }
 
         /** A table between the PC and one NPC, and an NPC beside the table. */

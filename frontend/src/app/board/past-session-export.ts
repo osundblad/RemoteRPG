@@ -66,9 +66,21 @@ export function fightHeading(
   return `${named ? `Fight on ${fight.mapName}` : 'Fight'}${span}`;
 }
 
-/** When a fight ended, for what of the log falls in it: its end, or else its last line (or its start). */
-function fightEnd(fight: PastFight): string {
-  return fight.endedAt ?? fight.lines.at(-1)?.at ?? fight.startedAt;
+/**
+ * From when to when a fight went on, for what of the log falls in it: for the players from the first of the `lines` they
+ * got to the last (never when it really began or ended, on a map hidden from them), null when they got none; for the GM
+ * from its start to its end, or else its last line.
+ */
+function fightSpan(
+  fight: PastFight,
+  lines: readonly PastFightLine[],
+  view: LogView,
+): { from: string; to: string } | null {
+  const last = lines.at(-1)?.at;
+  if (view.includeHidden) {
+    return { from: fight.startedAt, to: fight.endedAt ?? last ?? fight.startedAt };
+  }
+  return last ? { from: lines[0].at, to: last } : null;
 }
 
 /**
@@ -82,24 +94,23 @@ export function logEntries(log: PastSessionLog, view: LogView): LogEntry[] {
   const inFight = new Set<string>();
   for (const fight of fights) {
     const lines = fight.lines.filter((l) => view.includeHidden || !l.gmOnly);
-    const end = fightEnd(fight);
-    const during = rolls.filter(
-      (r) => r.at >= fight.startedAt && r.at <= end && !inFight.has(r.id),
-    );
+    const span = fightSpan(fight, lines, view);
+    if (!span) {
+      continue;
+    }
+    const during = rolls.filter((r) => r.at >= span.from && r.at <= span.to && !inFight.has(r.id));
     during.forEach((r) => inFight.add(r.id));
     const fightEntries: FightEntry[] = [
       ...lines.map((line) => ({ kind: 'line' as const, at: line.at, line })),
       ...during.map((roll) => ({ kind: 'roll' as const, at: roll.at, roll })),
     ].sort((a, b) => a.at.localeCompare(b.at));
-    if (lines.length || during.length || view.includeHidden) {
-      entries.push({
-        kind: 'fight',
-        at: fight.startedAt,
-        fight,
-        heading: fightHeading(fight, lines, view),
-        entries: fightEntries,
-      });
-    }
+    entries.push({
+      kind: 'fight',
+      at: span.from,
+      fight,
+      heading: fightHeading(fight, lines, view),
+      entries: fightEntries,
+    });
   }
   rolls
     .filter((r) => !inFight.has(r.id))
@@ -138,6 +149,34 @@ export function rollText(roll: Roll): string {
 }
 
 /**
+ * When the session was by what the log's `entries` hold, for the heading of a copy: "Sun 20 Dec, 19:02–22:40". One with
+ * nothing in it says its planned start, or else only the day: when it began is then something the copy leaves out.
+ */
+function entriesWhen(
+  session: PastSession,
+  entries: readonly LogEntry[],
+  now: Date,
+  zone: string,
+): string {
+  const times = entries
+    .flatMap((e) => [
+      e.at,
+      ...(e.kind === 'fight'
+        ? e.entries.filter((entry) => entry.kind === 'roll').map((r) => r.at)
+        : []),
+    ])
+    .sort();
+  if (!times.length && !session.planned) {
+    return dayName(new Date(session.start), zone, now);
+  }
+  return sessionWhen(
+    { ...session, firstAt: times[0] ?? null, lastAt: times.at(-1) ?? null },
+    now,
+    zone,
+  );
+}
+
+/**
  * A past session's log as Markdown, for Discord or notes: a heading with the campaign, the session and its note, then
  * each entry as a bullet with its time, a fight's lines and rolls under it.
  */
@@ -149,7 +188,7 @@ export function logMarkdown(
   zone: string,
 ): string {
   const time = (at: string) => clockTime(new Date(at), zone);
-  const title = [campaign.trim(), sessionWhen(session, now, zone), session.note?.trim()]
+  const title = [campaign.trim(), entriesWhen(session, entries, now, zone), session.note?.trim()]
     .filter((part) => !!part)
     .join(' · ');
   const lines = [`## ${title}`, ''];

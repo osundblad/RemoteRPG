@@ -1,12 +1,15 @@
 package se.eris.rrpg.remoterpg.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.With;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * A campaign's in-game time: whether the GM keeps it, what it is now, whether the players see it, and how long a round
@@ -25,11 +28,16 @@ import java.util.Map;
  * @param turnMinutes  how long a turn outside fights takes, in minutes; null when turns do not move the time
  * @param restMinutes  how long each of the campaign's rests takes, in minutes, by the rest's name; a rest without one
  *                     does not move the time
+ * @param waiting      how many seconds the rounds and turns on each map hidden from the players took, by the map's id:
+ *                     they pass when the map is shown, so that a time the players see does not tell them of it before
+ *                     (below zero when more rounds were taken back than had begun since it was hidden). The server's
+ *                     alone: it goes neither to a client nor in an archive (see {@link #withoutWaiting})
  */
 @With
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record GameTime(Boolean kept, Long now, Boolean playersSee, Integer roundSeconds, Integer turnMinutes,
-                       Map<String, Integer> restMinutes) {
+                       Map<String, Integer> restMinutes,
+                       @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<UUID, Long> waiting) {
 
     /** Seconds in a day. */
     public static final long DAY = 86_400;
@@ -38,13 +46,30 @@ public record GameTime(Boolean kept, Long now, Boolean playersSee, Integer round
     /** A round of ten seconds, when the campaign says nothing. */
     public static final int DEFAULT_ROUND_SECONDS = 10;
     /** The time of a campaign that has said nothing about it: not kept. */
-    public static final GameTime DEFAULT = new GameTime(null, null, null, null, null, null);
+    public static final GameTime DEFAULT = new GameTime(null, null, null, null, null, null, null);
 
     public GameTime {
         kept = Boolean.TRUE.equals(kept);
         playersSee = playersSee == null || playersSee;
         roundSeconds = roundSeconds == null ? DEFAULT_ROUND_SECONDS : roundSeconds;
         restMinutes = restMinutes == null ? Map.of() : Map.copyOf(restMinutes);
+        waiting = waiting == null ? Map.of() : Map.copyOf(waiting);
+    }
+
+    /** The time with {@code seconds} waiting for the map to be shown; 0 for none. */
+    public GameTime withWaiting(UUID mapId, long seconds) {
+        Map<UUID, Long> changed = new HashMap<>(waiting);
+        if (seconds == 0) {
+            changed.remove(mapId);
+        } else {
+            changed.put(mapId, seconds);
+        }
+        return withWaiting(changed);
+    }
+
+    /** The time as it leaves the server: without what waits for maps hidden from the players. */
+    public GameTime withoutWaiting() {
+        return withWaiting(Map.of());
     }
 
     /** Whether the time is kept and has a value: it shows, moves on, and lights burn down. */

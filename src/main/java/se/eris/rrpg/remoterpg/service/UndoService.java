@@ -204,17 +204,17 @@ public class UndoService {
             notes.insert(note);
             events.add(BoardEvent.noteAdded(mapId, NoteDto.from(note)));
         }
-        for (Wall piece : back.wallPiecesLeft()) {
-            walls.delete(piece);
-            events.add(BoardEvent.wallRemoved(mapId, piece.getId()));
-        }
+        events.addAll(fog.wallsRemoved(mapId, back.wallPiecesLeft()));
+        walls.deleteAll(back.wallPiecesLeft());
         for (Wall wall : back.walls()) {
             walls.insert(wall);
             events.add(BoardEvent.wallAdded(mapId, WallDto.from(wall)));
         }
         for (Stroke piece : back.strokePiecesLeft()) {
             strokes.delete(piece);
-            events.add(BoardEvent.strokeErased(mapId, piece.getId()));
+            StrokeDto drawing = StrokeDto.from(piece);
+            events.add(BoardEvent.strokeErased(mapId, piece.getId(),
+                    fog.context(mapId).strokeVisible(drawing.playerDrawn(), drawing.points())));
         }
         for (Stroke stroke : back.strokes()) {
             strokes.insert(stroke);

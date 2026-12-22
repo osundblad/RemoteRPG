@@ -705,7 +705,7 @@ public class BoardMessageController {
     @MessageMapping("/session/{sessionId}/map/{mapId}/reveal")
     public void revealMap(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                           @Payload RevealMapCommand cmd, ParticipantPrincipal actor) {
-        publisher.publish(sessionId, maps.setRevealed(actor, sessionId, mapId, cmd));
+        maps.setRevealed(actor, sessionId, mapId, cmd).forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/grid")

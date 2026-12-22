@@ -41,6 +41,14 @@ public record Light(double range, String color, double intensity, boolean shadow
         return withLit(true).withOutAt(burns ? now + burnsFor : null).withLeft(null);
     }
 
+    /**
+     * The light as those get it who may not see the in-game time: without when it goes out or what it has left, which
+     * would tell them the time or how much of it has passed; only that it burnt out, when it did.
+     */
+    public Light withoutTime() {
+        return withOutAt(null).withLeft(burntOut() ? left : null);
+    }
+
     /** How long it has left to burn at {@code now}, in seconds; null for as long as a new one. */
     public @Nullable Long leftAt(@Nullable Long now) {
         if (burnsFor == null) {

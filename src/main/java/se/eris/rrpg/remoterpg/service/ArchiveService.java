@@ -328,7 +328,7 @@ public class ArchiveService {
                         .map(c -> new ClockEntry(c.getName(), c.getSegments(), c.getFilled(), c.getKind(),
                                 c.isShown(), c.isPinned(), c.isPlayersFill(), c.getCreatedAt()))
                         .toList(),
-                session.getTime(),
+                session.getTime().withoutWaiting(),
                 rules.tools().stream().map(Enum::name).toList());
 
         ZipOutputStream zip = new ZipOutputStream(out);
@@ -479,7 +479,8 @@ public class ArchiveService {
                 // Not in the file: a campaign made from it starts with the players free to move.
                 null, BoardTool.setOf(BoardTool.named(archive.tools()), BoardTool.ALL))
                 .withToolsOn(contentTools(archive)));
-        session.setTime(archive.time() == null ? GameTime.DEFAULT : TimeKeeper.checked(archive.time()));
+        session.setTime(archive.time() == null ? GameTime.DEFAULT
+                : TimeKeeper.checked(archive.time().withoutWaiting()));
         List<HitLocationTableDto> tableList = hitLocationTables(hitPoints);
         session.setOwnerUserId(userId);
         sessions.save(session);

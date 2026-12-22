@@ -429,7 +429,7 @@ public class TokenCommands {
         boolean knew = fog.playersKnow(map, token);
         tokens.delete(token);
         approaches.forget(token.getId());
-        combats.tokenRemoved(map, token.getId());
+        combats.tokenRemoved(map, token.getId(), knew);
         sheets.deleteOrphans(sessionId);
         if (kept != null) {
             // Detached by now: plain lists keep what it was in, had and was hurt in, for putting it back.

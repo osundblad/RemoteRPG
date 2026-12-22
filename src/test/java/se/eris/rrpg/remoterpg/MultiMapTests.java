@@ -269,13 +269,13 @@ class MultiMapTests {
         assertThat(filter.forPlayers(hiddenStroke)).isNull();
         assertThat(filter.forPlayers(hiddenClear)).isNull();
         // Token events reach players without the character id.
-        assertThat(filter.forPlayers(shownToken)).isEqualTo(BoardEvent.tokenAdded(town, shownToken.token().redacted(true, _ -> false)));
+        assertThat(filter.forPlayers(shownToken)).isEqualTo(BoardEvent.tokenAdded(town, shownToken.token().redacted(true, false, _ -> false)));
 
         // Hiding a map that was shown tells players to drop it; revealing tells them it exists.
-        BoardEvent shown = maps.setRevealed(gm, sessionId, dungeon, new RevealMapCommand(true));
+        BoardEvent shown = maps.setRevealed(gm, sessionId, dungeon, new RevealMapCommand(true)).getFirst();
         assertThat(filter.forPlayers(shown)).isEqualTo(shown);
-        assertThat(filter.forPlayers(hiddenToken)).isEqualTo(BoardEvent.tokenAdded(dungeon, hiddenToken.token().redacted(true, _ -> false)));
-        BoardEvent hidden = maps.setRevealed(gm, sessionId, dungeon, new RevealMapCommand(false));
+        assertThat(filter.forPlayers(hiddenToken)).isEqualTo(BoardEvent.tokenAdded(dungeon, hiddenToken.token().redacted(true, false, _ -> false)));
+        BoardEvent hidden = maps.setRevealed(gm, sessionId, dungeon, new RevealMapCommand(false)).getFirst();
         BoardEvent forPlayers = filter.forPlayers(hidden);
         assertThat(forPlayers.type()).isEqualTo(EventType.MAP_REMOVED);
         assertThat(forPlayers.mapId()).isEqualTo(dungeon);
@@ -284,7 +284,7 @@ class MultiMapTests {
         // Of a hidden map they hear nothing more: not that it was renamed, nor that it exists at all.
         BoardEvent renamedHidden = maps.renameMap(gm, sessionId, dungeon, new RenameMapCommand("Crypt"));
         assertThat(filter.forPlayers(renamedHidden)).isNull();
-        BoardEvent hiddenAgain = maps.setRevealed(gm, sessionId, dungeon, new RevealMapCommand(false));
+        BoardEvent hiddenAgain = maps.setRevealed(gm, sessionId, dungeon, new RevealMapCommand(false)).getFirst();
         assertThat(filter.forPlayers(hiddenAgain)).isNull();
         BoardEvent added = maps.addMap(gm, sessionId, new AddMapCommand("Secret"));
         assertThat(filter.forPlayers(added)).isNull();

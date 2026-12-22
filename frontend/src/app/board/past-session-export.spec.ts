@@ -146,6 +146,30 @@ describe('past session export', () => {
       const secret = fight({ lines: [fight().lines[1]] });
 
       expect(logEntries({ rolls: [], fights: [secret] }, PLAYERS_VIEW)).toEqual([]);
+      const during = roll('c', '2026-12-20T19:10:00Z');
+      expect(logEntries({ rolls: [during], fights: [secret] }, PLAYERS_VIEW)).toEqual([
+        { kind: 'roll', at: during.at, roll: during },
+      ]);
+    });
+
+    it('has a fight from the first line the players got to the last, and the GM’s from start to end', () => {
+      const lines = fight().lines;
+      const late = fight({ lines: [{ ...lines[0], gmOnly: true }, lines[2], lines[1]] });
+      late.lines[2] = { ...lines[1], at: '2026-12-20T19:25:00Z' };
+      const rolls = [roll('c', '2026-12-20T19:10:00Z'), roll('e', '2026-12-20T19:28:00Z')];
+
+      expect(
+        logEntries({ rolls, fights: [late] }, PLAYERS_VIEW).map((e) => [e.kind, e.at]),
+      ).toEqual([
+        ['roll', '2026-12-20T19:10:00Z'],
+        ['fight', '2026-12-20T19:20:00Z'],
+        ['roll', '2026-12-20T19:28:00Z'],
+      ]);
+      const gms = logEntries(
+        { rolls, fights: [late] },
+        { includeHidden: true, nameHiddenMaps: true },
+      );
+      expect(gms.map((e) => [e.kind, e.at])).toEqual([['fight', '2026-12-20T19:00:00Z']]);
     });
   });
 
@@ -188,7 +212,7 @@ describe('past session export', () => {
       logMarkdown('The Haunted Keep', session({ note: 'The crypt' }), entries, NOW, ZONE),
     ).toBe(
       [
-        '## The Haunted Keep · Sun 20 Dec, 19:02–22:40 · The crypt',
+        '## The Haunted Keep · Sun 20 Dec, 19:02–20:10 · The crypt',
         '',
         '- 19:02 Alice: 2d6 = 7',
         '- 20:00 **Fight on Crypt level 1 · rounds 1–4**',
@@ -199,7 +223,11 @@ describe('past session export', () => {
       ].join('\n'),
     );
     expect(logMarkdown('', session(), [], NOW, ZONE)).toBe(
-      '## Sun 20 Dec, 19:02–22:40\n\nNothing was rolled.\n',
+      '## Sun 20 Dec\n\nNothing was rolled.\n',
+    );
+    const plan = session({ planned: true, start: '2026-12-20T18:00:00Z' });
+    expect(logMarkdown('', plan, [], NOW, ZONE)).toBe(
+      '## Sun 20 Dec, 19:00\n\nNothing was rolled.\n',
     );
   });
 

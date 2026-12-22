@@ -34,9 +34,12 @@ public class FloorCommands {
     /** What was deleted lately, for its deleter to put back. */
     private final UndoStash undo;
     private final MapRoom room;
+    /** What the players see of the floors. */
+    private final FogService fog;
 
     public FloorCommands(BoardAccess access, MapFloorRepository floors, StoredImageRepository images,
-                         ImageService imageService, UndoStash undo, MapRoom room) {
+                         ImageService imageService, UndoStash undo, MapRoom room, FogService fog) {
+        this.fog = fog;
         this.access = access;
         this.room = room;
         this.floors = floors;
@@ -62,9 +65,10 @@ public class FloorCommands {
     public BoardEvent updateFloor(ParticipantPrincipal actor, UUID sessionId, UUID mapId, FloorCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
         MapFloor floor = floor(cmd.id(), mapId);
+        boolean playersKnew = playersSee(floor);
         set(floor, sessionId, cmd);
         room.requireFloorRoom(mapId, List.of(), floor);
-        return BoardEvent.floorUpdated(mapId, FloorDto.from(floors.save(floor)));
+        return BoardEvent.floorUpdated(mapId, FloorDto.from(floors.save(floor)), playersKnew);
     }
 
     /**
@@ -82,10 +86,16 @@ public class FloorCommands {
             int stackOrder = topFirst.size() - i;
             if (floor.getStackOrder() != stackOrder) {
                 floor.setStackOrder(stackOrder);
-                events.add(BoardEvent.floorUpdated(mapId, FloorDto.from(floors.save(floor))));
+                // Its place in the stack does not decide whether they see it.
+                events.add(BoardEvent.floorUpdated(mapId, FloorDto.from(floors.save(floor)), playersSee(floor)));
             }
         }
         return events;
+    }
+
+    /** Whether the players see the floor as it is now. */
+    private boolean playersSee(MapFloor floor) {
+        return fog.context(floor.getMapId()).floorVisible(FloorDto.from(floor));
     }
 
     /** GM only: deletes a floor, kept for the GM to put back (see {@link UndoService}). */
@@ -94,7 +104,7 @@ public class FloorCommands {
         MapFloor floor = floor(cmd.floorId(), mapId);
         floors.delete(floor);
         undo.keep(cmd.undoId(), actor, sessionId, mapId, kept -> kept.floors.add(floor));
-        return BoardEvent.floorRemoved(mapId, floor.getId());
+        return BoardEvent.floorRemoved(mapId, floor.getId(), playersSee(floor));
     }
 
     /**

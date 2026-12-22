@@ -4,6 +4,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.GameTime;
 import se.eris.rrpg.remoterpg.domain.Light;
@@ -37,6 +38,9 @@ import java.util.concurrent.ConcurrentMap;
  * down with it: each move puts out those whose time has come, on any of the campaign's maps. A move the GM made, or a
  * rest's, can be taken back for {@link #KEEP}, in memory (lost at a restart): the time goes back by as much, and the
  * lights the move put out are lit again, those still as it left them.
+ *
+ * <p>Rounds and turns on a map hidden from the players wait until it is shown, while the players see the time: a time
+ * that moved would tell them of a fight they know nothing of ({@link GameTime#waiting}, {@link #shown}).
  */
 @Service
 @Transactional
@@ -115,8 +119,22 @@ public class TimeKeeper {
         if (now == null && settings.kept()) {
             now = settings.now() == null ? DEFAULT_START : settings.now();
         }
-        session.setTime(checked(settings.withNow(now)));
+        session.setTime(checked(settings.withNow(now).withWaiting(session.getTime().waiting())));
         return BoardEvent.settingsChanged(BoardSettings.settingsOf(session));
+    }
+
+    /**
+     * The campaign's tokens whose lights burn down, to be sent again once the players may see the time: until then
+     * they had them without when they go out. None while the players may not see it.
+     */
+    @Transactional(readOnly = true)
+    public List<BoardEvent> burningLights(UUID sessionId) {
+        if (!sessions.require(sessionId).getTime().playersSee()) {
+            return List.of();
+        }
+        return tokens.findBySessionId(sessionId).stream()
+                .filter(t -> t.getLight() != null && t.getLight().burnsFor() != null)
+                .map(t -> BoardEvent.tokenUpdated(t.getMapId(), tokenCache.dto(t))).toList();
     }
 
     /**
@@ -186,18 +204,50 @@ public class TimeKeeper {
     }
 
     /**
-     * The time a number of rounds of a fight take passes (back when {@code rounds} is negative, as Previous takes a
-     * round back): the events, none while the campaign does not keep its time.
+     * The time a number of rounds of the fight on the map take passes (back when {@code rounds} is negative, as Previous
+     * takes a round back), or waits until the map is shown: the events, none while the campaign does not keep its time.
      */
-    List<BoardEvent> roundsPassed(UUID sessionId, int rounds) {
-        GameTime time = sessions.require(sessionId).getTime();
-        Moved moved = pass(sessionId, (long) rounds * time.roundSeconds(), false);
-        return moved == null ? List.of() : moved.events();
+    List<BoardEvent> roundsPassed(GameMap map, int rounds) {
+        return passedOn(map, (long) rounds * sessions.require(map.getSessionId()).getTime().roundSeconds());
     }
 
-    /** The time a turn outside fights takes passes: the events, none when turns do not move the time. */
-    List<BoardEvent> turnPassed(UUID sessionId) {
-        Moved moved = pass(sessionId, sessions.require(sessionId).getTime().turnSeconds(), false);
+    /**
+     * The time a turn outside fights takes passes, or waits until the map is shown: the events, none when turns do not
+     * move the time.
+     */
+    List<BoardEvent> turnPassed(GameMap map) {
+        return passedOn(map, sessions.require(map.getSessionId()).getTime().turnSeconds());
+    }
+
+    /** Some seconds pass on the map: now, or, for a time the players see on a map they do not, once it is shown. */
+    private List<BoardEvent> passedOn(GameMap map, long seconds) {
+        GameSession session = sessions.require(map.getSessionId());
+        GameTime time = session.getTime();
+        if (!map.isRevealed() && time.running() && time.playersSee()) {
+            session.setTime(time.withWaiting(map.getId(), time.waiting().getOrDefault(map.getId(), 0L) + seconds));
+            return List.of();
+        }
+        return events(pass(session.getId(), seconds, false));
+    }
+
+    /** The map is shown to the players: the time that waited for it passes. The events, none when none waited. */
+    List<BoardEvent> shown(GameMap map) {
+        long seconds = forgetMap(map);
+        return events(pass(map.getSessionId(), seconds, false));
+    }
+
+    /** No time waits for the map to be shown any more, as it is, or is deleted: the seconds that did. */
+    long forgetMap(GameMap map) {
+        GameSession session = sessions.require(map.getSessionId());
+        Long seconds = session.getTime().waiting().get(map.getId());
+        if (seconds == null) {
+            return 0;
+        }
+        session.setTime(session.getTime().withWaiting(map.getId(), 0));
+        return seconds;
+    }
+
+    private static List<BoardEvent> events(@Nullable Moved moved) {
         return moved == null ? List.of() : moved.events();
     }
 
@@ -221,7 +271,7 @@ public class TimeKeeper {
         long to = Math.clamp(from + seconds, 0, MAX_NOW);
         session.setTime(time.withNow(to));
         List<BoardEvent> events = new ArrayList<>();
-        events.add(BoardEvent.settingsChanged(BoardSettings.settingsOf(session)));
+        events.add(BoardEvent.timeMoved(BoardSettings.settingsOf(session)));
         Map<UUID, Long> putOut = to > from ? putOut(sessionId, to, events) : Map.of();
         UUID id = null;
         if (undoable) {
@@ -248,7 +298,7 @@ public class TimeKeeper {
         long to = Math.clamp(time.now() - move.seconds(), 0, MAX_NOW);
         session.setTime(time.withNow(to));
         List<BoardEvent> events = new ArrayList<>();
-        events.add(BoardEvent.settingsChanged(BoardSettings.settingsOf(session)));
+        events.add(BoardEvent.timeMoved(BoardSettings.settingsOf(session)));
         Set<UUID> changedMaps = new LinkedHashSet<>();
         move.putOut().forEach((tokenId, outAt) -> tokens.findById(tokenId)
                 .filter(t -> sessionId.equals(t.getSessionId()))

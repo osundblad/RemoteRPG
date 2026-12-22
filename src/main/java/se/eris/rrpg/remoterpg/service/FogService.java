@@ -17,6 +17,7 @@ import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenSize;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CombatDto;
 import se.eris.rrpg.remoterpg.dto.FloorDto;
@@ -78,7 +79,7 @@ public class FogService {
     private final PlayState state;
 
     /** What players know of a map that does not exist: nothing. */
-    private static final Known UNKNOWN = new Known(false, FogContext.disabled(), true, null);
+    private static final Known UNKNOWN = new Known(false, FogContext.disabled(), true, true, null);
     /** What the fog's readers read of a campaign: its maps and their fog states. */
     private static final Set<Kind<?>> FOG = Set.of(Kinds.GAME_MAP, Kinds.FOG_STATE);
     /** The things on a map that explored land shows the players, in the order {@link #shownOnExploredLand} reads. */
@@ -87,9 +88,10 @@ public class FogService {
 
     /**
      * Whether the players know about a map, the fog state they see on it, whether the turns left on states are kept
-     * from them, and the fight on it (null: none), only to be read.
+     * from them, whether the campaign's in-game time is, and the fight on it (null: none), only to be read.
      */
-    private record Known(boolean revealed, FogContext fog, boolean stateTurnsHidden, @Nullable Combat combat) {
+    private record Known(boolean revealed, FogContext fog, boolean stateTurnsHidden, boolean timeHidden,
+                         @Nullable Combat combat) {
     }
 
     /** What players know of a map, kept with each committed state of its campaign. */
@@ -182,6 +184,32 @@ public class FogService {
         return context(mapId).playerView(wall, walls);
     }
 
+    /**
+     * The events of walls of the map about to be deleted, in the same order, each saying whether the players know the
+     * wall: worked out while all of them are there, for a hidden secret door looks like the wall it lies in.
+     */
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public @NonNull List<BoardEvent> wallsRemoved(UUID mapId, Collection<Wall> walls) {
+        return walls.stream().map(wall -> BoardEvent.wallRemoved(mapId, wall.getId(),
+                playerView(mapId, WallDto.from(wall)) != null)).toList();
+    }
+
+    /**
+     * The tokens the players see on the map with a state that counts on the turns of one of these entries of its fight,
+     * as they get them now (see {@link #playerView(UUID, TokenDto)}); none when the turns left are the GM's.
+     */
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public @NonNull List<TokenDto> countingOn(UUID mapId, Set<UUID> entries) {
+        Known known = known(mapId);
+        if (entries.isEmpty() || !known.revealed() || known.stateTurnsHidden()) {
+            return List.of();
+        }
+        return tokenCache.committedOnMap(state.campaignOf(Kinds.GAME_MAP, mapId), mapId).stream()
+                .filter(t -> t.states().stream().anyMatch(s -> s.turnOf() != null && entries.contains(s.turnOf())))
+                .filter(t -> known.fog().tokenVisible(t.type(), t.revealed(), t.x(), t.y(), t.size()))
+                .map(t -> playerView(mapId, t)).toList();
+    }
+
     /** Whether the players currently know about the map. Unknown maps count as hidden. */
     @Transactional(propagation = Propagation.SUPPORTS)
     public boolean isRevealed(UUID mapId) {
@@ -219,7 +247,7 @@ public class FogService {
     @Transactional(propagation = Propagation.SUPPORTS)
     public TokenDto playerView(UUID mapId, TokenDto token) {
         Known known = known(mapId);
-        return token.redacted(known.stateTurnsHidden(), entry -> CombatDto.playersKnow(known.combat(), entry,
+        return token.redacted(known.stateTurnsHidden(), known.timeHidden(), entry -> CombatDto.playersKnow(known.combat(), entry,
                 tokenCache.committedOnMap(state.campaignOf(Kinds.GAME_MAP, mapId), mapId), known.fog()));
     }
 
@@ -250,8 +278,14 @@ public class FogService {
         return rows.view(new KnownView(mapId), () -> {
             GameMap map = Kinds.GAME_MAP.toEntity().apply(stored);
             return new Known(map.isRevealed(), fogOf(map, rows.get(Kinds.FOG_STATE, mapId)), map.isStateTurnsGmOnly(),
-                    map.getCombat());
+                    timeHidden(rows, map.getSessionId()), map.getCombat());
         });
+    }
+
+    /** Whether the campaign's in-game time is kept from its players, as committed. */
+    private static boolean timeHidden(@Nullable CampaignRows rows, UUID sessionId) {
+        Stored campaign = rows == null ? null : rows.get(Kinds.GAME_SESSION, sessionId);
+        return campaign == null || !Kinds.GAME_SESSION.toEntity().apply(campaign).getTime().playersSee();
     }
 
     /**
@@ -645,10 +679,11 @@ public class FogService {
         Board board = read != null ? read : new Board(caches.walls().onMap(sessionId, mapId),
                 tokenCache.onMap(sessionId, mapId), caches.objects().onMap(sessionId, mapId),
                 caches.strokes().onMap(sessionId, mapId), caches.floors().onMap(sessionId, mapId));
+        boolean hideTime = timeHidden(state.committed(sessionId), sessionId);
         // Fog updates are only sent to players, who never see the character id.
         Change<TokenDto> tokenChange = change(board.tokens(), before, after,
                 (fog, token) -> fog.tokenVisible(token.type(), token.revealed(), token.x(), token.y(), token.size()),
-                token -> token.redacted(hideStateTurns, entry -> CombatDto.playersKnow(map.getCombat(), entry,
+                token -> token.redacted(hideStateTurns, hideTime, entry -> CombatDto.playersKnow(map.getCombat(), entry,
                         board.tokens(), after)), TokenDto::id);
         // The players' own drawings, and every drawing without fog, are seen whatever the fog: nothing to tell.
         List<StrokeDto> fogged = !before.enabled() && !after.enabled() ? List.of()

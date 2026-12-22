@@ -806,10 +806,12 @@ The fight then heads the PC/NPC list in place of the turn bar:
   or the **N** key ends the turn: the PC/NPC is marked as having acted, and the turn passes to the next one still
   to act. Those whose PCs/NPCs are all in a state that keeps them from acting, or surprised in the first round when
   the rules skip their turn, are passed over, crossed out. A group's turn is one: its PCs/NPCs act in any order,
-  ticked as they like. **Previous** (GM, or Shift+N) goes back one turn, also into the round before, and puts back
-  what that turn changed: whose turn it was, the round, the states it counted down or ran out and the values dealt or
-  rolled for a new round. A PC/NPC whose states or acted mark were changed since keeps them; when the fight itself was
-  changed since (a row dragged, say), or the server has restarted, Previous only goes back within the round.
+  ticked as they like. The player of its PCs rolls for all of the group and ends its turn, also when an NPC they do
+  not see is in it; its value and place are those of the first of the group the players see. **Previous** (GM, or
+  Shift+N) goes back one turn, also into the round before, and puts back what that turn changed: whose turn it was,
+  the round, the states it counted down or ran out and the values dealt or rolled for a new round. A PC/NPC whose
+  states or acted mark were changed since keeps them; when the fight itself was changed since (a row dragged, say),
+  or the server has restarted, Previous only goes back within the round.
 - **The end of a round.** After the last turn the round is over, and **New round** (GM; by itself when the rules
   say so) starts the next one: the round counts on, the states that last turns count down and nobody has acted.
   Values decided every round are gathered again; else the order is as it was.
@@ -820,7 +822,8 @@ The fight then heads the PC/NPC list in place of the turn bar:
 - **The GM changes the order**: drag a row to another place, or use **Up** and **Down** in its menu (the arrow at
   the end of its row); its value stays, and so does whose turn it is. Click a value to type another; the row moves
   to its place (a value taken away sends it last). The menu also has **Act now**, for one that is not having its
-  turn, **Group with next** (the PCs/NPCs of the row below join it, with its value), **Split** for a group (its last
+  turn, **Group with next** (the PCs/NPCs of the row below join it, with its value, or the
+  value of the one the players see when they do not see the first), **Split** for a group (its last
   PC/NPC gets a place of its own, with the same value) and **Take out**.
 - **+ Add to fight** (GM) adds PCs/NPCs not in it yet, or free entries, as at the start. One whose place has passed
   this round acts from the next, or when the GM lets it act now.
@@ -1677,10 +1680,13 @@ typed in the field (`2h 30m`, `45m`, `1d`, or a number of minutes; `-15m` moves 
 move goes in the Dice log (_Time: Day 1 · 22:00 → Day 2 · 06:00_) and is told in a notice with **Undo**; quick moves
 in a row share one notice, and Undo takes them all back. The time also moves by itself:
 
-- each **round** of a fight, when the fight ends (10 seconds a round unless the campaign says otherwise);
+- each **round** of a fight, as it begins (10 seconds a round unless the campaign says otherwise);
 - **New turn** outside a fight, when the campaign gives a turn a length (**A turn outside fights takes**);
 - a **rest**, when the campaign gives it a length: the [Rest button](#resources-and-rests) then shows even for a rest
   that brings nothing back, and its notice and Dice log line say what time it is after it.
+
+Rounds and turns on a map hidden from the players wait while the players see the time: the clock stands still, for the
+GM too, and catches up when the map is shown (the lights that should have gone out meanwhile go out then).
 
 **Players** see the time and get a notice when it jumps an hour or more (_8 hours pass. It is now Day 4 · 06:00._).
 Untick **Players see the time** to keep it to the GMs; the GM's time then shows a slashed eye.
@@ -1965,7 +1971,8 @@ went by without a roll or fight.
 Click a session to see its log in time order: the rolls, and each fight with its rounds and the rolls made in it,
 headed **Fight on Crypt level 1 · rounds 1–4** (the map is named only when the players can see it now; otherwise
 **Fight · rounds 1–4**). Everybody sees what they saw at the table: a player not the GM's hidden rolls, nor what only
-the GM knew of a fight; the GM sees all of it, the hidden rolls in gray.
+the GM knew of a fight: for them it starts and ends with what they saw of it. The GM sees all of it, the hidden rolls in
+gray.
 
 - **Copy** puts the session's log on the clipboard as text (Markdown), to paste in Discord or your notes, and
   **Download (.md)** saves it as a file named after the campaign and the day. Both hold what the players saw. The GM

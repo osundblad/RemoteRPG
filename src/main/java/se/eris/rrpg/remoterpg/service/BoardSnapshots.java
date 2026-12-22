@@ -51,6 +51,8 @@ public class BoardSnapshots {
     private final TableSignals signals;
     private final SafetyCards safetyCards;
     private final ClockCommands clocks;
+    /** The fights as the players have them: from here too. */
+    private final PlayersFights fights;
 
     public BoardSnapshots(GameSessionRepository sessions, CampaignMembers members, GameMapRepository maps,
                           FogService fog, LightService lights,
@@ -58,7 +60,8 @@ public class BoardSnapshots {
                           CampaignSkills campaignSkills, CampaignGears campaignGears, DiceRolls diceRolls,
                           SheetLayouts sheetLayouts, BoardCaches caches, FightLog fightLog,
                           HandoutCommands handouts, TableSignals signals, SafetyCards safetyCards,
-                          ClockCommands clocks) {
+                          ClockCommands clocks, PlayersFights fights) {
+        this.fights = fights;
         this.sessions = sessions;
         this.clocks = clocks;
         this.signals = signals;
@@ -97,6 +100,9 @@ public class BoardSnapshots {
                 .filter(map -> seesAll || map.isRevealed() || actor.isGm() && map.getId().equals(besides))
                 .map(map -> mapBoard(seesAll, map, initiative))
                 .toList();
+        if (!actor.isGm()) {
+            boards.stream().filter(map -> map.combat() != null).forEach(map -> fights.loaded(map.id(), map.combat()));
+        }
         return new BoardSnapshot(
                 session.getId(),
                 session.getName(),
@@ -154,6 +160,7 @@ public class BoardSnapshots {
         List<TokenDto> onMap = tokenCache.onMap(map.getSessionId(), mapId);
         CombatDto combat = CombatTracker.dto(map, onMap, initiative);
         List<WallDto> walls = caches.walls().onMap(map.getSessionId(), mapId);
+        boolean timeHidden = !sessions.require(map.getSessionId()).getTime().playersSee();
         return new MapBoardDto(
                 mapId,
                 map.getName(),
@@ -196,7 +203,7 @@ public class BoardSnapshots {
                 map.isWallsRouteTokens(),
                 onMap.stream()
                         .filter(t -> seesAll || known.tokenVisible(t.type(), t.revealed(), t.x(), t.y(), t.size()))
-                        .map(t -> seesAll ? t : t.redacted(map.isStateTurnsGmOnly(),
+                        .map(t -> seesAll ? t : t.redacted(map.isStateTurnsGmOnly(), timeHidden,
                                 entry -> CombatDto.playersKnow(map.getCombat(), entry, onMap, known))).toList(),
                 caches.strokes().onMap(map.getSessionId(), mapId).stream()
                         .filter(s -> known.strokeVisible(s.playerDrawn(), s.points()))
