@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-/** The tests' server listens on the machine's own address only (see {@link ApplicationTest}). */
+/** The tests' server listens on the machine's own address only (see {@link LoopbackTestServers}). */
 @ApplicationTest
 class TestServerAddressHttpTests {
 

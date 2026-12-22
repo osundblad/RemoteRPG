@@ -2,6 +2,6 @@
 # address only: other devices on the network cannot reach it, nor the development data or the made-up users. Angular's
 # development server proxies to it on localhost. To open it to the network on purpose, set SERVER_ADDRESS=0.0.0.0 (or
 # pass --server.address=0.0.0.0), which wins over this file (see README, "Run it for development"). The tests' servers
-# do not use this profile.
+# do not use this profile: LoopbackTestServers keeps them to the same address.
 server:
   address: 127.0.0.1

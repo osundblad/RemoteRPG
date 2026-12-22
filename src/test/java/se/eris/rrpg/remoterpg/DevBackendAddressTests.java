@@ -33,7 +33,7 @@ class DevBackendAddressTests {
         assertThat(serverAddress(TestRemoteRpgApplication.PROFILES, "--server.address=0.0.0.0")).isEqualTo("0.0.0.0");
     }
 
-    /** Without the profile (the tests' servers, production) nothing sets the address: every network interface. */
+    /** Without the profile, as in production, nothing sets the address: every network interface. */
     @Test
     void nothingElseIsKeptToLoopback() {
         assertThat(serverAddress(new String[] {"dev"})).isNull();

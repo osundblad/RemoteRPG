@@ -1,0 +1,2 @@
+# Read by Spring's tests only, not by the development server, which runs on the test classpath too
+org.springframework.test.context.ContextCustomizerFactory=se.eris.rrpg.remoterpg.LoopbackTestServers
