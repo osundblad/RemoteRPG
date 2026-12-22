@@ -49,9 +49,12 @@ public class HandoutCommands {
     /** What was deleted lately, for its deleter to put back. */
     private final UndoStash undo;
     private final ApplicationEventPublisher events;
+    /** What a recap is dated by. */
+    private final PastSessions pastSessions;
 
     public HandoutCommands(HandoutRepository handouts, ParticipantRepository participants, BoardAccess access,
-                           UndoStash undo, ApplicationEventPublisher events) {
+                           UndoStash undo, ApplicationEventPublisher events, PastSessions pastSessions) {
+        this.pastSessions = pastSessions;
         this.handouts = handouts;
         this.participants = participants;
         this.access = access;
@@ -72,6 +75,7 @@ public class HandoutCommands {
         requireRoom(sessionId, 1);
         Handout made = new Handout(cmd.id(), sessionId, handoutTitle(cmd.title()));
         made.setRecapOf(cmd.recapOf());
+        dated(made);
         made.setDiscordPost(cmd.recapOf() != null && cmd.discordPost());
         Handout handout = handouts.save(made);
         return changed(handout, Set.of());
@@ -102,6 +106,9 @@ public class HandoutCommands {
         handout.setGmText(gmText);
         handout.setImageId(cmd.imageId());
         handout.setRevealed(cmd.revealed());
+        if (cmd.revealed()) {
+            dated(handout);
+        }
         handout.setToAll(cmd.toAll());
         handout.setPlayers(players);
         BoardEvent event = changed(handouts.save(handout), before);
@@ -111,6 +118,16 @@ public class HandoutCommands {
         return event;
     }
 
+    /**
+     * Dates a recap by what the players saw of its session, as they are to get it: when it is made, and again when it is
+     * shown to them, for they may have seen more since.
+     */
+    private void dated(Handout handout) {
+        if (handout.isRecap()) {
+            handout.setRecapOf(pastSessions.recapDate(handout.getSessionId(), handout.getRecapOf()));
+        }
+    }
+
     /** Opens a handout on the screens of the players it is for, revealing it first if it is hidden. */
     public BoardEvent open(ParticipantPrincipal actor, UUID sessionId, OpenHandoutCommand cmd) {
         Authorization.requireGm(actor, sessionId);
@@ -118,6 +135,7 @@ public class HandoutCommands {
         boolean firstShown = handout.getShownAt() == null;
         handout.setRevealed(true);
         handout.markShown(Instant.now());
+        dated(handout);
         handouts.save(handout);
         if (firstShown) {
             recapShown(sessionId, handout);

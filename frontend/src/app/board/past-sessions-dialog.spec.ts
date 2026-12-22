@@ -188,7 +188,7 @@ describe('PastSessionsDialog', () => {
     await page.settle();
     expect(writeText.mock.calls[0][0]).toBe(
       [
-        '## Kryptan · Sun 20 Dec, 19:02–22:40 · The crypt',
+        '## Kryptan · Sun 20 Dec, 19:02–20:00 · The crypt',
         '',
         '- 19:02 Alice: 2d6 = 7',
         '- 20:00 **Fight · round 1**',

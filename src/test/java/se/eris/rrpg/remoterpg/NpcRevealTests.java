@@ -79,7 +79,7 @@ class NpcRevealTests {
         assertThat(tokenIdsSeenBy(gm)).containsExactly(pc, npc);
 
         BoardEvent revealed = tokenCommands.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(npc, true));
-        assertThat(filter.forPlayers(revealed)).isEqualTo(BoardEvent.tokenUpdated(mapId, revealed.token().redacted(true, _ -> false)));
+        assertThat(filter.forPlayers(revealed)).isEqualTo(BoardEvent.tokenUpdated(mapId, revealed.token().redacted(true, false, _ -> false)));
         assertThat(tokenIdsSeenBy(player)).containsExactly(pc, npc);
 
         BoardEvent hidden = tokenCommands.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(npc, false));

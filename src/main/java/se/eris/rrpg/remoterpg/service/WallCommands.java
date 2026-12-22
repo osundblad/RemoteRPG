@@ -23,6 +23,7 @@ import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -89,6 +90,7 @@ public class WallCommands {
             }
         }
         room.requireWallRoom(mapId, 1 + cut.values().stream().mapToLong(pieces -> pieces.size() - 1).sum());
+        List<BoardEvent> removed = fog.wallsRemoved(mapId, cut.keySet());
         List<BoardEvent> events = new ArrayList<>();
         events.add(BoardEvent.wallAdded(mapId, WallDto.from(walls.save(wall))));
         // A wall deleted since the last recalculation may have had the client's id; what was seen of it is not this
@@ -96,7 +98,7 @@ public class WallCommands {
         if (cmd.kind() != WallKind.WALL) {
             // kept even when nothing was cut, so that the client's Undo of the door always finds it
             UndoStash.Deleted undoable = undo.entry(cmd.undoId(), sessionId, mapId, actor.participantId());
-            cut.forEach((under, pieces) -> events.addAll(replace(under, pieces, undoable)));
+            events.addAll(replace(cut, removed, undoable));
         }
         fog.autoRecalculate(mapId);
         return events;
@@ -312,10 +314,11 @@ public class WallCommands {
     public BoardEvent removeWall(ParticipantPrincipal actor, UUID sessionId, UUID mapId, WallIdCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
         Wall wall = findWall(mapId, cmd);
+        BoardEvent removed = fog.wallsRemoved(mapId, List.of(wall)).getFirst();
         walls.delete(wall);
         undo.keep(cmd.undoId(), actor, sessionId, mapId, kept -> kept.walls.add(wall));
         fog.autoRecalculate(mapId);
-        return BoardEvent.wallRemoved(mapId, wall.getId());
+        return removed;
     }
 
     /**
@@ -341,7 +344,7 @@ public class WallCommands {
         List<Segment> left = WallPieces.left(segment, List.of(piece));
         room.requireWallRoomToErase(mapId, left.size() - 1);
         UndoStash.Deleted undoable = undo.entry(cmd.undoId(), sessionId, mapId, actor.participantId());
-        List<BoardEvent> events = replace(wall, left, undoable);
+        List<BoardEvent> events = replace(Map.of(wall, left), fog.wallsRemoved(mapId, List.of(wall)), undoable);
         fog.autoRecalculate(mapId);
         return events;
     }
@@ -386,8 +389,7 @@ public class WallCommands {
             return List.of();
         }
         UndoStash.Deleted undoable = undo.entry(cmd.undoId(), sessionId, mapId, actor.participantId());
-        List<BoardEvent> events = new ArrayList<>();
-        left.forEach((wall, pieces) -> events.addAll(replace(wall, pieces, undoable)));
+        List<BoardEvent> events = replace(left, fog.wallsRemoved(mapId, left.keySet()), undoable);
         fog.autoRecalculate(mapId);
         return events;
     }
@@ -411,14 +413,24 @@ public class WallCommands {
         return part.spans().stream().map(span -> new double[]{span.from(), span.to()}).toList();
     }
 
-    /** Puts the pieces left of a wall in its place. */
-    private List<BoardEvent> replace(Wall wall, List<Segment> pieces, UndoStash.@Nullable Deleted undoable) {
+    /** Puts the pieces left of each wall in its place; {@code removed} are the events of the walls gone, in order. */
+    private List<BoardEvent> replace(Map<Wall, List<Segment>> left, List<BoardEvent> removed,
+                                     UndoStash.@Nullable Deleted undoable) {
+        List<BoardEvent> events = new ArrayList<>();
+        Iterator<BoardEvent> gone = removed.iterator();
+        left.forEach((wall, pieces) -> events.addAll(replace(wall, pieces, undoable, gone.next())));
+        return events;
+    }
+
+    /** Puts the pieces left of a wall in its place; {@code removed} is the event of the wall gone. */
+    private List<BoardEvent> replace(Wall wall, List<Segment> pieces, UndoStash.@Nullable Deleted undoable,
+                                     BoardEvent removed) {
         List<BoardEvent> events = new ArrayList<>();
         walls.delete(wall);
         if (undoable != null) {
             undoable.walls.add(wall);
         }
-        events.add(BoardEvent.wallRemoved(wall.getMapId(), wall.getId()));
+        events.add(removed);
         for (Segment piece : pieces) {
             Wall rest = new Wall(wall.getSessionId(), wall.getMapId(), round(piece.x1()), round(piece.y1()),
                     round(piece.x2()), round(piece.y2()), WallKind.WALL);

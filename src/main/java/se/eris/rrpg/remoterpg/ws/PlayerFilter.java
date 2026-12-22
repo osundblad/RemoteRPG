@@ -9,6 +9,7 @@ import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.LightOutDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.StateEndedDto;
+import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.fog.FogContext;
@@ -40,6 +41,9 @@ public class PlayerFilter {
      * new one does not compile until it is decided what the players get of it.
      */
     public BoardEvent forPlayers(BoardEvent event) {
+        if (event.gmOnly()) {
+            return null;
+        }
         return switch (event.type()) {
             // Players only know about revealed maps: of a hidden one they hear nothing, not even that it changed. A map
             // they knew that got hidden or deleted disappears from their tabs.
@@ -81,25 +85,29 @@ public class PlayerFilter {
             case FLOOR_ADDED, FLOOR_UPDATED -> onRevealedMap(event, this::floor);
             case STROKE_ADDED -> onRevealedMap(event, (_, mapId) -> fog.context(mapId)
                     .strokeVisible(event.stroke().playerDrawn(), event.stroke().points()) ? event : null);
-            // A drawing moved where the fog hides it is gone for the players; one moved into sight comes.
+            // A drawing moved where the fog hides it is gone for the players; one moved into sight comes; of one they
+            // could see neither before nor after they hear nothing.
             case STROKE_UPDATED -> onRevealedMap(event, (_, mapId) -> fog.context(mapId)
                     .strokeVisible(event.stroke().playerDrawn(), event.stroke().points())
-                    ? event : BoardEvent.strokeErased(mapId, event.stroke().id()));
+                    ? event : event.playersKnew() ? BoardEvent.strokeErased(mapId, event.stroke().id()) : null);
             case STROKE_SPLIT -> onRevealedMap(event, (_, mapId) -> {
                 // Each piece is a drawing of its own: one that lies wholly in unexplored territory is not known.
                 FogContext context = fog.context(mapId);
-                return BoardEvent.strokeSplit(mapId, event.strokeId(), event.strokes().stream()
-                        .filter(s -> context.strokeVisible(s.playerDrawn(), s.points())).toList());
+                List<StrokeDto> left = event.strokes().stream()
+                        .filter(s -> context.strokeVisible(s.playerDrawn(), s.points())).toList();
+                return event.playersKnew() || !left.isEmpty()
+                        ? BoardEvent.strokeSplit(mapId, event.strokeId(), left, event.playersKnew()) : null;
             });
             // A hidden note does not exist for players; a revealed one arrives without its GM section.
             case NOTE_ADDED -> onRevealedMap(event, (_, mapId) ->
                     event.note().revealed() ? BoardEvent.noteAdded(mapId, event.note().redacted()) : null);
             case NOTE_MOVED -> onRevealedMap(event, (_, mapId) -> event.note().revealed()
                     ? BoardEvent.noteMoved(mapId, event.note().redacted(), event.settled()) : null);
-            // Unrevealing a note makes it disappear for players, just like hiding a map.
+            // Unrevealing a note makes it disappear for players, just like hiding a map; a change of one that was
+            // hidden already is none of theirs.
             case NOTE_UPDATED -> onRevealedMap(event, (_, mapId) -> event.note().revealed()
                     ? BoardEvent.noteUpdated(mapId, event.note().redacted())
-                    : BoardEvent.noteRemoved(mapId, event.note().id()));
+                    : event.playersKnew() ? BoardEvent.noteRemoved(mapId, event.note().id()) : null);
             // A fight without what the players may not know: NPCs hidden or out of sight, hidden entries, and the NPCs'
             // values when they are the GM's (see CombatDto.forPlayers).
             case COMBAT_UPDATED -> onRevealedMap(event, (_, mapId) -> event.combat() == null ? event
@@ -122,9 +130,12 @@ public class PlayerFilter {
             // A token deleted that they never saw is none of theirs.
             case TOKEN_REMOVED -> onRevealedMap(event, (_, mapId) -> event.playersKnew()
                     ? BoardEvent.tokenRemoved(mapId, event.tokenId()) : null);
-            // Ids of things gone, and a ping: nothing hidden in them
-            case WALL_REMOVED, NOTE_REMOVED, OBJECT_REMOVED, FLOOR_REMOVED, STROKE_ERASED,
-                 STROKES_CLEARED, PLAYER_STROKES_CLEARED, PING -> onRevealedMap(event, (_, _) -> event);
+            // Likewise anything else deleted
+            case WALL_REMOVED, NOTE_REMOVED, OBJECT_REMOVED, FLOOR_REMOVED, STROKE_ERASED ->
+                    onRevealedMap(event, (_, _) -> event.playersKnew() ? event : null);
+            case STROKES_CLEARED -> onRevealedMap(event, (_, _) -> event.playersKnew() ? event : null);
+            // The players' own drawings gone, which they always see, and a ping: nothing hidden in them
+            case PLAYER_STROKES_CLEARED, PING -> onRevealedMap(event, (_, _) -> event);
             case MEASURED -> onRevealedMap(event, (_, _) -> event.measure().shown() ? event : null);
             case TEMPLATE_PLACED -> onRevealedMap(event, (_, _) -> event.template().shown() ? event : null);
         };
@@ -172,22 +183,29 @@ public class PlayerFilter {
                 ? BoardEvent.tokenRemoved(mapId, token.id()) : null;
     }
 
-    /** An object the players can see; hidden again, or dropped in unexplored territory, it disappears for them. */
+    /**
+     * An object the players can see; hidden again, or dropped in unexplored territory, it disappears for them, if they
+     * knew it.
+     */
     private @Nullable BoardEvent object(BoardEvent event, UUID mapId) {
         MapObjectDto object = event.object();
         if (fog.context(mapId).objectVisible(object)) {
             return event;
         }
-        return gone(event, EventType.OBJECT_UPDATED, EventType.OBJECT_MOVED)
+        return event.playersKnew() && gone(event, EventType.OBJECT_UPDATED, EventType.OBJECT_MOVED)
                 ? BoardEvent.objectRemoved(mapId, object.id()) : null;
     }
 
-    /** A floor the players can see; changed so that it lies in unexplored territory only, it disappears for them. */
+    /**
+     * A floor the players can see; one they knew, changed so that it lies in unexplored territory only, disappears for
+     * them.
+     */
     private @Nullable BoardEvent floor(BoardEvent event, UUID mapId) {
         if (fog.context(mapId).floorVisible(event.floor())) {
             return event;
         }
-        return event.type() == EventType.FLOOR_UPDATED ? BoardEvent.floorRemoved(mapId, event.floor().id()) : null;
+        return event.playersKnew() && event.type() == EventType.FLOOR_UPDATED
+                ? BoardEvent.floorRemoved(mapId, event.floor().id()) : null;
     }
 
     /** Whether what the players can no longer see is gone for them: changed, or settled where they cannot see it. */

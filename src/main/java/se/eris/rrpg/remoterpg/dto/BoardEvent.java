@@ -34,8 +34,9 @@ import java.util.UUID;
  * The GM topic gets every event; the players topic gets a filtered view (see PlayerFilter). {@code playersKnew} is
  * never sent: it tells PlayerFilter that a map hidden or deleted was one the players knew, so they lose it; of any other
  * change to a hidden map they hear nothing, not even that it exists. Likewise a wall the players knew that they know
- * nothing of after the change (a found secret door hidden again) is gone for them, and so is a token they could see
- * before it changed.
+ * nothing of after the change (a found secret door hidden again) is gone for them, and so is a token, an object, a
+ * floor, a drawing or a note they could see before it changed or was deleted: of one they did not they hear nothing.
+ * {@code gmOnly} is never sent either: the players get nothing of an event it is set for.
  * {@code handout} is a handout as the GM has it, or as one player gets it, and {@code handoutId} one deleted: those go to
  * the GM topic, and to the players they concern only {@code privately}, which is never sent itself.
  * {@code clock} is a clock made or changed and {@code clockId} one deleted; the players get only shown ones, and lose one
@@ -62,7 +63,8 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                          SheetLayoutNode sheetPanelLayout, HandoutDto handout, UUID handoutId,
                          List<Resource> resources, List<Rest> rests, TableSignalsDto signals,
                          SafetyCardDto safetyCard, ClockDto clock, UUID clockId, List<LightOutDto> lightsOut,
-                         List<BoardPoint> waypoints, @JsonIgnore boolean playersKnew, @JsonIgnore List<Private> privately) {
+                         List<BoardPoint> waypoints, @JsonIgnore boolean playersKnew, @JsonIgnore boolean gmOnly,
+                         @JsonIgnore List<Private> privately) {
 
     /**
      * What one player gets of an event privately, on their own queue ({@code /user/queue/handout}), besides what goes
@@ -118,6 +120,11 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
         return of(EventType.TOKEN_UPDATED, mapId).token(token).playersKnew(playersKnew).build();
     }
 
+    /** The token changed in a way that shows only to the GMs: the players get nothing of it. */
+    public static @NonNull BoardEvent tokenUpdatedForGms(UUID mapId, TokenDto token) {
+        return of(EventType.TOKEN_UPDATED, mapId).token(token).gmOnly(true).build();
+    }
+
     /** The token is gone for whoever gets this. */
     public static @NonNull BoardEvent tokenRemoved(UUID mapId, UUID tokenId) {
         return tokenRemoved(mapId, tokenId, false);
@@ -137,21 +144,33 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
         return of(EventType.STROKE_ADDED, mapId).stroke(stroke).build();
     }
 
-    public static @NonNull BoardEvent strokeUpdated(UUID mapId, StrokeDto stroke) {
-        return of(EventType.STROKE_UPDATED, mapId).stroke(stroke).build();
+    /** The drawing changed; {@code playersKnew} whether the players could see it before. */
+    public static @NonNull BoardEvent strokeUpdated(UUID mapId, StrokeDto stroke, boolean playersKnew) {
+        return of(EventType.STROKE_UPDATED, mapId).stroke(stroke).playersKnew(playersKnew).build();
     }
 
+    /** The drawing is gone for whoever gets this. */
     public static @NonNull BoardEvent strokeErased(UUID mapId, UUID strokeId) {
-        return of(EventType.STROKE_ERASED, mapId).strokeId(strokeId).build();
+        return strokeErased(mapId, strokeId, false);
     }
 
-    /** The drawing {@code strokeId} was erased in part: {@code left}, what is left of it (may be none), replaces it. */
-    public static @NonNull BoardEvent strokeSplit(UUID mapId, UUID strokeId, List<StrokeDto> left) {
-        return of(EventType.STROKE_SPLIT, mapId).strokeId(strokeId).strokes(left).build();
+    /** The drawing was deleted; {@code playersKnew} whether the players could see it: of another they hear nothing. */
+    public static @NonNull BoardEvent strokeErased(UUID mapId, UUID strokeId, boolean playersKnew) {
+        return of(EventType.STROKE_ERASED, mapId).strokeId(strokeId).playersKnew(playersKnew).build();
     }
 
-    public static @NonNull BoardEvent strokesCleared(UUID mapId) {
-        return of(EventType.STROKES_CLEARED, mapId).build();
+    /**
+     * The drawing {@code strokeId} was erased in part: {@code left}, what is left of it (may be none), replaces it.
+     * {@code playersKnew} is whether the players could see it.
+     */
+    public static @NonNull BoardEvent strokeSplit(UUID mapId, UUID strokeId, List<StrokeDto> left,
+                                                  boolean playersKnew) {
+        return of(EventType.STROKE_SPLIT, mapId).strokeId(strokeId).strokes(left).playersKnew(playersKnew).build();
+    }
+
+    /** Every drawing on the map is gone; {@code playersKnew} of any of them. */
+    public static @NonNull BoardEvent strokesCleared(UUID mapId, boolean playersKnew) {
+        return of(EventType.STROKES_CLEARED, mapId).playersKnew(playersKnew).build();
     }
 
     public static @NonNull BoardEvent playerStrokesCleared(UUID mapId) {
@@ -171,8 +190,14 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
         return of(EventType.WALL_UPDATED, mapId).wall(wall).playersKnew(playersKnew).build();
     }
 
+    /** The wall is gone for whoever gets this. */
     public static @NonNull BoardEvent wallRemoved(UUID mapId, UUID wallId) {
-        return of(EventType.WALL_REMOVED, mapId).wallId(wallId).build();
+        return wallRemoved(mapId, wallId, false);
+    }
+
+    /** The wall was deleted; {@code playersKnew} whether the players knew it: of another they hear nothing. */
+    public static @NonNull BoardEvent wallRemoved(UUID mapId, UUID wallId, boolean playersKnew) {
+        return of(EventType.WALL_REMOVED, mapId).wallId(wallId).playersKnew(playersKnew).build();
     }
 
     public static @NonNull BoardEvent noteAdded(UUID mapId, NoteDto note) {
@@ -183,12 +208,24 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
         return of(EventType.NOTE_MOVED, mapId).settled(settled).note(note).build();
     }
 
+    /** The note as whoever gets this has it now. */
     public static @NonNull BoardEvent noteUpdated(UUID mapId, NoteDto note) {
-        return of(EventType.NOTE_UPDATED, mapId).note(note).build();
+        return noteUpdated(mapId, note, false);
     }
 
+    /** The note changed; {@code playersKnew} whether it was revealed before, so the players lose one now hidden. */
+    public static @NonNull BoardEvent noteUpdated(UUID mapId, NoteDto note, boolean playersKnew) {
+        return of(EventType.NOTE_UPDATED, mapId).note(note).playersKnew(playersKnew).build();
+    }
+
+    /** The note is gone for whoever gets this. */
     public static @NonNull BoardEvent noteRemoved(UUID mapId, UUID noteId) {
-        return of(EventType.NOTE_REMOVED, mapId).noteId(noteId).build();
+        return noteRemoved(mapId, noteId, false);
+    }
+
+    /** The note was deleted; {@code playersKnew} whether it was revealed: of another the players hear nothing. */
+    public static @NonNull BoardEvent noteRemoved(UUID mapId, UUID noteId, boolean playersKnew) {
+        return of(EventType.NOTE_REMOVED, mapId).noteId(noteId).playersKnew(playersKnew).build();
     }
 
     /** A handout made or changed; {@code privately} what each player it concerns gets instead. */
@@ -244,24 +281,46 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
         return of(EventType.OBJECT_MOVED, mapId).settled(settled).object(object).build();
     }
 
-    public static @NonNull BoardEvent objectUpdated(UUID mapId, MapObjectDto object) {
-        return of(EventType.OBJECT_UPDATED, mapId).object(object).build();
+    /**
+     * The object was put down; {@code playersKnew} whether the players could see it where it was, so they lose it when
+     * they cannot see it where it is now.
+     */
+    public static @NonNull BoardEvent objectPutDown(UUID mapId, MapObjectDto object, boolean playersKnew) {
+        return of(EventType.OBJECT_MOVED, mapId).object(object).playersKnew(playersKnew).build();
     }
 
+    /** The object changed; {@code playersKnew} whether the players could see it before. */
+    public static @NonNull BoardEvent objectUpdated(UUID mapId, MapObjectDto object, boolean playersKnew) {
+        return of(EventType.OBJECT_UPDATED, mapId).object(object).playersKnew(playersKnew).build();
+    }
+
+    /** The object is gone for whoever gets this. */
     public static @NonNull BoardEvent objectRemoved(UUID mapId, UUID objectId) {
-        return of(EventType.OBJECT_REMOVED, mapId).objectId(objectId).build();
+        return objectRemoved(mapId, objectId, false);
+    }
+
+    /** The object was deleted; {@code playersKnew} whether the players could see it: of another they hear nothing. */
+    public static @NonNull BoardEvent objectRemoved(UUID mapId, UUID objectId, boolean playersKnew) {
+        return of(EventType.OBJECT_REMOVED, mapId).objectId(objectId).playersKnew(playersKnew).build();
     }
 
     public static @NonNull BoardEvent floorAdded(UUID mapId, FloorDto floor) {
         return of(EventType.FLOOR_ADDED, mapId).floor(floor).build();
     }
 
-    public static @NonNull BoardEvent floorUpdated(UUID mapId, FloorDto floor) {
-        return of(EventType.FLOOR_UPDATED, mapId).floor(floor).build();
+    /** The floor changed; {@code playersKnew} whether the players could see it before. */
+    public static @NonNull BoardEvent floorUpdated(UUID mapId, FloorDto floor, boolean playersKnew) {
+        return of(EventType.FLOOR_UPDATED, mapId).floor(floor).playersKnew(playersKnew).build();
     }
 
+    /** The floor is gone for whoever gets this. */
     public static @NonNull BoardEvent floorRemoved(UUID mapId, UUID floorId) {
-        return of(EventType.FLOOR_REMOVED, mapId).floorId(floorId).build();
+        return floorRemoved(mapId, floorId, false);
+    }
+
+    /** The floor was deleted; {@code playersKnew} whether the players could see it: of another they hear nothing. */
+    public static @NonNull BoardEvent floorRemoved(UUID mapId, UUID floorId, boolean playersKnew) {
+        return of(EventType.FLOOR_REMOVED, mapId).floorId(floorId).playersKnew(playersKnew).build();
     }
 
     public static @NonNull BoardEvent glowsUpdated(UUID mapId, List<GlowDto> glows) {
@@ -302,6 +361,15 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
 
     public static @NonNull BoardEvent settingsChanged(SessionSettings settings) {
         return of(EventType.SETTINGS_CHANGED, null).settings(settings).build();
+    }
+
+    /**
+     * The in-game time moved, and nothing else of the settings changed. While the players may not see the time
+     * ({@code settings.time().playersSee()}), they hear nothing: what they would get is what they have, and would tell
+     * them that it moved.
+     */
+    public static @NonNull BoardEvent timeMoved(SessionSettings settings) {
+        return of(EventType.SETTINGS_CHANGED, null).settings(settings).gmOnly(!settings.time().playersSee()).build();
     }
 
     public static @NonNull BoardEvent participantJoined(ParticipantDto participant) {
@@ -371,9 +439,14 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
         return of(EventType.TEMPLATE_PLACED, mapId).template(template).build();
     }
 
-    /** The fight on a map changed, started ({@code combat} is the fight) or is over (null). */
+    /** The fight on a map changed ({@code combat} is the fight) or is over (null). */
     public static @NonNull BoardEvent combatUpdated(UUID mapId, CombatDto combat) {
-        return of(EventType.COMBAT_UPDATED, mapId).combat(combat).build();
+        return combatUpdated(mapId, combat, true);
+    }
+
+    /** As {@link #combatUpdated(UUID, CombatDto)}, {@code playersKnew} saying whether it went on before: it starts if not. */
+    public static @NonNull BoardEvent combatUpdated(UUID mapId, CombatDto combat, boolean playersKnew) {
+        return of(EventType.COMBAT_UPDATED, mapId).combat(combat).playersKnew(playersKnew).build();
     }
 
     /** Lines added to the log of the fight on the map. */

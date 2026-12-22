@@ -104,7 +104,7 @@ class UndoForgettingTests {
         ImageService imageService = new ImageService(images, mock(ImageDataRepository.class), references, stash,
                 play.state(), maps, sessions, DataSize.ofGigabytes(1), mock(EntityManager.class));
         FloorCommands floors = new FloorCommands(mock(BoardAccess.class), new MapFloorRepository(play.state()), images,
-                imageService, stash, room());
+                imageService, stash, room(), mock(FogService.class));
 
         play.inTransaction(() -> {
             floors.deleteTexture(gm, campaign, texture.getId());

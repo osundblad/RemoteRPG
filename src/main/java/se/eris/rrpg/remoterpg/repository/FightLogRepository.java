@@ -44,10 +44,15 @@ public class FightLogRepository {
     }
 
     /**
-     * A fight: on which map, when it started and ended (null while it goes on, or when that was never known), and
-     * whether the players got any line of its log.
+     * A fight: on which map, when it started and ended (null while it goes on, or when that was never known), and when
+     * the first and the last line of its log came that the players got (null: none).
      */
-    public record Fight(UUID id, UUID mapId, Instant startedAt, Instant endedAt, boolean seen) {
+    public record Fight(UUID id, UUID mapId, Instant startedAt, Instant endedAt, Instant seenFrom, Instant seenTo) {
+
+        /** Whether the players got any line of its log. */
+        public boolean seen() {
+            return seenFrom != null;
+        }
     }
 
     /** A line of a fight's log, with the fight it is of. */
@@ -97,20 +102,20 @@ public class FightLogRepository {
 
     /** The campaign's fights that started since {@code since}, the earliest first; not those deleted. */
     public List<Fight> fights(UUID sessionId, Instant since) {
-        return jdbc.query("select f.id, f.map_id, f.started_at, f.ended_at, exists (select 1 from fight_log_line l"
-                        + " where l.fight_id = f.id and not l.gm_only) from fight f"
-                        + " where f.session_id = ? and f.deleted_at is null and f.started_at >= ? order by f.started_at",
+        return jdbc.query("select f.id, f.map_id, f.started_at, f.ended_at, min(l.at), max(l.at) from fight f"
+                        + " left join fight_log_line l on l.fight_id = f.id and not l.gm_only"
+                        + " where f.session_id = ? and f.deleted_at is null and f.started_at >= ?"
+                        + " group by f.id order by f.started_at",
                 (rs, _) -> new Fight(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), instant(rs, 3),
-                        instant(rs, 4), rs.getBoolean(5)), sessionId, time(since));
+                        instant(rs, 4), instant(rs, 5), instant(rs, 6)), sessionId, time(since));
     }
 
-    /** The lines of the campaign's fights that started from {@code from} up to {@code to}, in the order written. */
-    public List<Line> lines(UUID sessionId, Instant from, Instant to) {
+    /** The lines of these fights, in the order written. */
+    public List<Line> lines(Collection<UUID> fightIds) {
         return jdbc.query("select l.fight_id, l.at, l.round, l.text, l.gm_only from fight_log_line l"
-                        + " join fight f on f.id = l.fight_id where f.session_id = ? and f.deleted_at is null"
-                        + " and f.started_at >= ? and f.started_at < ? order by l.seq",
+                        + " where l.fight_id = any (?) order by l.seq",
                 (rs, _) -> new Line(rs.getObject(1, UUID.class), new CombatLogLine(instant(rs, 2), rs.getInt(3),
-                        rs.getString(4), rs.getBoolean(5))), sessionId, time(from), time(to));
+                        rs.getString(4), rs.getBoolean(5))), (Object) fightIds.toArray(UUID[]::new));
     }
 
     /**

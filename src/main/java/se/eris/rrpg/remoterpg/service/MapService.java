@@ -75,10 +75,14 @@ public class MapService {
     private final UndoStash undo;
     private final StoredImageRepository images;
     private final ImageDimensions dimensions;
+    /** The in-game time, some of which may wait for a map to be shown. */
+    private final TimeKeeper time;
 
     public MapService(GameMapRepository maps, BoardAccess access, FogService fog, CharacterSheets sheets,
                       LightChanges lights, LightService light, PlayState state, UndoStash undo,
-                      StoredImageRepository images, ImageDimensions dimensions, TokenApproaches approaches) {
+                      StoredImageRepository images, ImageDimensions dimensions, TokenApproaches approaches,
+                      TimeKeeper time) {
+        this.time = time;
         this.approaches = approaches;
         this.undo = undo;
         this.images = images;
@@ -144,13 +148,21 @@ public class MapService {
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
-    /** Shows the map to the players or hides it again. Hiding does not delete anything. */
-    public BoardEvent setRevealed(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RevealMapCommand cmd) {
+    /**
+     * Shows the map to the players or hides it again. Hiding does not delete anything. The in-game time that waited for
+     * the map to be shown passes then (see {@link TimeKeeper}); the map's own event comes first.
+     */
+    public List<BoardEvent> setRevealed(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RevealMapCommand cmd) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
         boolean wasRevealed = map.isRevealed();
         map.setRevealed(cmd.revealed());
-        return wasRevealed && !cmd.revealed() ? BoardEvent.mapHidden(MapDto.from(map))
-                : BoardEvent.mapUpdated(MapDto.from(map));
+        List<BoardEvent> events = new ArrayList<>();
+        events.add(wasRevealed && !cmd.revealed() ? BoardEvent.mapHidden(MapDto.from(map))
+                : BoardEvent.mapUpdated(MapDto.from(map)));
+        if (cmd.revealed()) {
+            events.addAll(time.shown(map));
+        }
+        return events;
     }
 
     /** Shows or hides the square grid over the map, for everybody. */
@@ -563,6 +575,7 @@ public class MapService {
             throw Errors.badRequest("A campaign needs at least one map");
         }
         boolean revealed = map.isRevealed();
+        time.forgetMap(map);
         maps.delete(map); // with its tokens, walls, objects, drawings, notes and fog
         sheets.deleteOrphans(sessionId);
         // What the server keeps of it in memory goes once it is gone for good: when the deletion fails, it is kept.

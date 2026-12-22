@@ -15,6 +15,7 @@ import se.eris.rrpg.remoterpg.service.DiscordEvents;
 import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.PlayersFights;
+import se.eris.rrpg.remoterpg.service.ShownDrags;
 import se.eris.rrpg.remoterpg.service.RulesUpdate;
 
 import java.time.Instant;

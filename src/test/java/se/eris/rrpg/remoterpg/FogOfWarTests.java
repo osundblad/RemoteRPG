@@ -226,7 +226,7 @@ class FogOfWarTests {
 
         BoardEvent intoView = tokenCommands.moveToken(gm, sessionId, mapId, Dtos.moveToken(farNpc, 300, 300, true));
         // Passed through, but without the character id.
-        assertThat(filter.forPlayers(intoView)).isEqualTo(BoardEvent.tokenMoved(mapId, intoView.token().redacted(true, _ -> false), true));
+        assertThat(filter.forPlayers(intoView)).isEqualTo(BoardEvent.tokenMoved(mapId, intoView.token().redacted(true, false, _ -> false), true));
     }
 
     @Test
@@ -346,7 +346,7 @@ class FogOfWarTests {
     void ofADrawingErasedInPartOnAHiddenMapPlayersHearNothing() {
         UUID hidden = maps.addMap(gm, sessionId, new AddMapCommand("Cellar")).map().id();
 
-        assertThat(filter.forPlayers(BoardEvent.strokeSplit(hidden, UUID.randomUUID(), List.of()))).isNull();
+        assertThat(filter.forPlayers(BoardEvent.strokeSplit(hidden, UUID.randomUUID(), List.of(), true))).isNull();
     }
 
     @Test

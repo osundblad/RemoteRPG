@@ -59,9 +59,12 @@ public class DrawingCommands {
     /** What was deleted lately, for its deleter to put back. */
     private final UndoStash undo;
     private final MapRoom room;
+    /** What the players see of the drawings. */
+    private final FogService fog;
 
     public DrawingCommands(BoardAccess access, StrokeRepository strokes, StrokeCache strokeCache, UndoStash undo,
-                           MapRoom room) {
+                           MapRoom room, FogService fog) {
+        this.fog = fog;
         this.access = access;
         this.room = room;
         this.strokes = strokes;
@@ -107,7 +110,7 @@ public class DrawingCommands {
         }
         strokes.delete(stroke);
         undo.keep(cmd.undoId(), actor, sessionId, mapId, kept -> kept.strokes.add(stroke));
-        return BoardEvent.strokeErased(mapId, cmd.strokeId());
+        return BoardEvent.strokeErased(mapId, stroke.getId(), playersSee(stroke));
     }
 
     /**
@@ -126,13 +129,14 @@ public class DrawingCommands {
         List<Stroke> styled = listedStrokes(actor, mapId, cmd.strokeIds());
         List<BoardEvent> events = new ArrayList<>();
         for (Stroke stroke : styled) {
+            boolean playersKnew = playersSee(stroke);
             if (cmd.color() != null) {
                 stroke.setColor(cmd.color());
             }
             if (cmd.width() != null) {
                 stroke.setWidth(cmd.width());
             }
-            events.add(BoardEvent.strokeUpdated(mapId, StrokeDto.from(strokes.save(stroke))));
+            events.add(BoardEvent.strokeUpdated(mapId, StrokeDto.from(strokes.save(stroke)), playersKnew));
         }
         return events;
     }
@@ -158,8 +162,9 @@ public class DrawingCommands {
         List<BoardEvent> events = new ArrayList<>();
         for (int i = 0; i < moved.size(); i++) {
             Stroke stroke = moved.get(i);
+            boolean playersKnew = playersSee(stroke);
             stroke.setPoints(PointValues.stored(points.get(i)));
-            events.add(BoardEvent.strokeUpdated(mapId, StrokeDto.from(strokes.save(stroke))));
+            events.add(BoardEvent.strokeUpdated(mapId, StrokeDto.from(strokes.save(stroke)), playersKnew));
         }
         return events;
     }
@@ -180,10 +185,17 @@ public class DrawingCommands {
         List<BoardEvent> events = new ArrayList<>();
         for (int i = 0; i < placed.size(); i++) {
             Stroke stroke = placed.get(i);
+            boolean playersKnew = playersSee(stroke);
             stroke.setPoints(PointValues.stored(places.get(i).points()));
-            events.add(BoardEvent.strokeUpdated(mapId, StrokeDto.from(strokes.save(stroke))));
+            events.add(BoardEvent.strokeUpdated(mapId, StrokeDto.from(strokes.save(stroke)), playersKnew));
         }
         return events;
+    }
+
+    /** Whether the players see the drawing as it is now. */
+    private boolean playersSee(Stroke stroke) {
+        StrokeDto drawing = StrokeDto.from(stroke);
+        return fog.context(stroke.getMapId()).strokeVisible(drawing.playerDrawn(), drawing.points());
     }
 
     /**
@@ -262,16 +274,17 @@ public class DrawingCommands {
             undoable.strokes.add(stroke);
             undoable.addedStrokes.addAll(added);
         }
-        return BoardEvent.strokeSplit(stroke.getMapId(), stroke.getId(), rest);
+        return BoardEvent.strokeSplit(stroke.getMapId(), stroke.getId(), rest, playersSee(stroke));
     }
 
     /** GM only: removes every drawing, the GM's and the players', keeping them under {@code undoId} (null: not). */
     public BoardEvent clearStrokes(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UUID undoId) {
         access.gmMap(actor, sessionId, mapId);
         List<Stroke> all = strokes.findByMapIdOrderByCreatedAt(mapId);
+        boolean playersKnew = all.stream().anyMatch(this::playersSee);
         strokes.deleteAll(all);
         undo.keep(undoId, actor, sessionId, mapId, kept -> kept.strokes.addAll(all));
-        return BoardEvent.strokesCleared(mapId);
+        return BoardEvent.strokesCleared(mapId, playersKnew);
     }
 
     /**
@@ -298,7 +311,7 @@ public class DrawingCommands {
         List<Stroke> mine = strokes.findByMapIdAndAuthorParticipantId(mapId, actor.participantId());
         strokes.deleteAll(mine);
         undo.keep(undoId, actor, sessionId, mapId, kept -> kept.strokes.addAll(mine));
-        return mine.stream().map(s -> BoardEvent.strokeErased(mapId, s.getId())).toList();
+        return mine.stream().map(s -> BoardEvent.strokeErased(mapId, s.getId(), playersSee(s))).toList();
     }
 
     /**

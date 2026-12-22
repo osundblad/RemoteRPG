@@ -171,9 +171,10 @@ public class ObjectCommands {
             MapObject object = topFirst.get(i);
             int stackOrder = topFirst.size() - i;
             if (object.getStackOrder() != stackOrder) {
+                boolean playersKnew = playersSee(object);
                 object.setStackOrder(stackOrder);
                 objects.save(object);
-                events.add(BoardEvent.objectUpdated(mapId, MapObjectDto.from(object)));
+                events.add(BoardEvent.objectUpdated(mapId, MapObjectDto.from(object), playersKnew));
             }
         }
         return events;
@@ -202,7 +203,9 @@ public class ObjectCommands {
         List<BoardEvent> events = new ArrayList<>();
         // In-flight drag updates are only relayed; mutating the managed entity would flush them to the database.
         MapObjectDto checked = MapObjectDto.from(object);
-        events.add(BoardEvent.objectMoved(mapId, checked.placed(cmd.x(), cmd.y(), rotation), cmd.done()));
+        MapObjectDto placed = checked.placed(cmd.x(), cmd.y(), rotation);
+        events.add(cmd.done() ? BoardEvent.objectPutDown(mapId, placed, playersSee(object))
+                : BoardEvent.objectMoved(mapId, placed, false));
         if (cmd.done()) {
             drags.forget(actor, object.getId());
         } else {
@@ -286,6 +289,7 @@ public class ObjectCommands {
                 || (affectsVision && (object.getWidth() != width || object.getHeight() != height
                 || object.isRound() != cmd.round()));
         ObjectFrame before = ObjectFrame.of(object);
+        boolean playersKnew = playersSee(object);
         object.setName(name);
         object.setImageId(cmd.imageId());
         object.setOverheadImageId(cmd.overheadImageId());
@@ -311,7 +315,7 @@ public class ObjectCommands {
         }
         MapObject saved = objects.save(object);
         List<BoardEvent> events = new ArrayList<>();
-        events.add(BoardEvent.objectUpdated(mapId, MapObjectDto.from(saved)));
+        events.add(BoardEvent.objectUpdated(mapId, MapObjectDto.from(saved), playersKnew));
         List<BoardEvent> resized = carryWalls(saved, before);
         events.addAll(resized);
         if (viewChanged || !resized.isEmpty()) {
@@ -326,6 +330,9 @@ public class ObjectCommands {
         access.gmMap(actor, sessionId, mapId);
         MapObject object = object(mapId, cmd.objectId());
         List<Wall> objectWalls = walls.findByObjectIdOrderByCreatedAt(object.getId());
+        List<BoardEvent> events = new ArrayList<>();
+        events.add(BoardEvent.objectRemoved(mapId, object.getId(), playersSee(object)));
+        events.addAll(fog.wallsRemoved(mapId, objectWalls));
         walls.deleteAll(objectWalls);
         objects.delete(object);
         undo.keep(cmd.undoId(), actor, sessionId, mapId, kept -> {
@@ -335,10 +342,12 @@ public class ObjectCommands {
         if (object.affectsVision() || !objectWalls.isEmpty()) {
             fog.autoRecalculate(mapId);
         }
-        List<BoardEvent> events = new ArrayList<>();
-        events.add(BoardEvent.objectRemoved(mapId, object.getId()));
-        objectWalls.forEach(wall -> events.add(BoardEvent.wallRemoved(mapId, wall.getId())));
         return events;
+    }
+
+    /** Whether the players see the object as it is now. */
+    private boolean playersSee(MapObject object) {
+        return fog.context(object.getMapId()).objectVisible(MapObjectDto.from(object));
     }
 
     /** The object on the map; 400 without an id, 404 when there is none. */

@@ -709,12 +709,12 @@ class BoardRealtimeTests {
         BlockingQueue<JsonNode> playerEvents = subscribe(playerWs, "/topic/session/" + sessionId + "/board/players");
         UUID mapId = gm.firstMapId(sessionId);
         StompSession gmWs = gm.connect();
-        gmWs.send("/app/session/" + sessionId + "/map/" + mapId + "/stroke/clear", "");
+        gmWs.send("/app/session/" + sessionId + "/map/" + mapId + "/stroke/clear-players", "");
 
         // A ping the GM sends after the clearing reaches the player, and the GM topic's clearing had come before it
         gmWs.send("/app/session/" + sessionId + "/map/" + mapId + "/ping", json.readTree("{\"x\":1,\"y\":1}"));
         assertThat(before(playerEvents, "PING")).extracting(event -> event.get("type").asString())
-                .contains("STROKES_CLEARED");
+                .contains("PLAYER_STROKES_CLEARED");
         assertThat(spied).isEmpty();
     }
 
@@ -818,9 +818,9 @@ class BoardRealtimeTests {
         subscribe(playerWs, "/topic/session/" + sessionId + "/board/players");
 
         // What the GM does next is the next thing on both topics: nothing forged came before it
-        gmWs.send("/app/session/" + sessionId + "/map/" + gm.firstMapId(sessionId) + "/stroke/clear", "");
-        assertThat(next(playersTopic).get("type").asString()).isEqualTo("STROKES_CLEARED");
-        assertThat(next(gmEvents).get("type").asString()).isEqualTo("STROKES_CLEARED");
+        gmWs.send("/app/session/" + sessionId + "/map/" + gm.firstMapId(sessionId) + "/stroke/clear-players", "");
+        assertThat(next(playersTopic).get("type").asString()).isEqualTo("PLAYER_STROKES_CLEARED");
+        assertThat(next(gmEvents).get("type").asString()).isEqualTo("PLAYER_STROKES_CLEARED");
     }
 
     @Test

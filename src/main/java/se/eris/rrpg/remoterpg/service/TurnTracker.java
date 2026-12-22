@@ -93,8 +93,9 @@ public class TurnTracker {
     /**
      * The New turn button (GM): the counter moves on by one, the states that last turns count down, and nobody has
      * acted any more, except those still in a state that keeps them from acting. The in-game time moves on by the
-     * campaign's turn length, when it has one. On a map whose states are off the
-     * tokens keep their states as they are, neither counted down nor cleared (see {@link #setStatesEnabled}).
+     * campaign's turn length, when it has one (once the map is shown, for a map hidden from the players). On a map
+     * whose states are off the tokens keep their states as they are, neither counted down nor cleared (see
+     * {@link #setStatesEnabled}).
      */
     public List<BoardEvent> nextTurn(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
         GameMap map = turnsMap(access.gmMap(actor, sessionId, mapId));
@@ -106,7 +107,7 @@ public class TurnTracker {
         if (!ended.isEmpty()) {
             events.add(BoardEvent.statesEnded(mapId, ended));
         }
-        events.addAll(time.turnPassed(sessionId));
+        events.addAll(time.turnPassed(map));
         return events;
     }
 

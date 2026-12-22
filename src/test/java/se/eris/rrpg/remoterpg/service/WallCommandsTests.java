@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand;
 import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand.Part;
@@ -18,6 +19,7 @@ import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -47,6 +49,8 @@ class WallCommandsTests {
     @BeforeEach
     void setUp() {
         when(walls.save(any())).thenAnswer(call -> call.getArgument(0));
+        when(fog.wallsRemoved(any(), any())).thenAnswer(call -> call.<Collection<Wall>>getArgument(1).stream()
+                .map(wall -> BoardEvent.wallRemoved(mapId, wall.getId())).toList());
     }
 
     private Part halfOf(Wall wall, double from) {
