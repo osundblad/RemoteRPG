@@ -777,13 +777,17 @@ export function drawDesignedRoof(
   look: RoofLook,
   smoke: boolean,
 ): void {
-  const picture = roofPicture(design, look);
+  const { columns, rows } = footprint(design);
+  const width = columns * (PX_PER_SQUARE / 2);
+  const height = rows * (PX_PER_SQUARE / 2);
   const layer =
     typeof OffscreenCanvas === 'undefined'
       ? null
-      : new OffscreenCanvas(picture.width, picture.height).getContext('2d');
+      : new OffscreenCanvas(width, height).getContext('2d');
+  // Made only where there is something to draw it on: a large roof's pixels take a while.
   if (layer) {
-    const image = layer.createImageData(picture.width, picture.height);
+    const picture = roofPicture(design, look);
+    const image = layer.createImageData(width, height);
     image.data.set(picture.data);
     layer.putImageData(image, 0, 0);
     withCastShadow(ctx, PX_PER_SQUARE * 0.12, () => ctx.drawImage(layer.canvas, 0, 0));
@@ -844,12 +848,7 @@ export function drawDesignedRoof(
       const x = c.x + PX_PER_SQUARE * 0.22 * k;
       const y = c.y - PX_PER_SQUARE * 0.18 * k;
       // Only within the picture: a puff that would cross its edge is left out.
-      if (
-        x - r * 1.1 < 0 ||
-        y - r * 1.1 < 0 ||
-        x + r * 1.1 > picture.width ||
-        y + r * 1.1 > picture.height
-      ) {
+      if (x - r * 1.1 < 0 || y - r * 1.1 < 0 || x + r * 1.1 > width || y + r * 1.1 > height) {
         break;
       }
       traceLobed(ctx, cloud(x, y, r, wholeBetween(rand, 5, 7), 1, rand));

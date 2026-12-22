@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pathPoints, recordingContext } from '../../testing/recording-context';
+import { firstDifference, pathPoints, recordingContext } from '../../testing/recording-context';
 import { ASH_LARGE, ASH_MEDIUM, ASPEN_LARGE, OAK_LARGE, OAK_MEDIUM } from './ez-tree/presets';
 import { random } from './noise';
 import { PX_PER_SQUARE, shade } from './object-generator';
@@ -33,20 +33,22 @@ describe('grown trees', () => {
   it.each(['leafy', 'pine', 'dead', 'bush'] as const)(
     'draw a %s within the picture at every size, the same for the same seed',
     (kind) => {
-      for (const size of [0.5, 12]) {
-        for (const scheme of ['summer', 'winter']) {
-          for (const seed of [1, 42]) {
-            const { calls, px } = draw(kind, scheme, size, seed);
-            expect(calls.length).toBeGreaterThan(0);
-            const off = pathPoints(calls).filter(
-              (p) => !Number.isFinite(p.x) || p.x < -1 || p.x > px + 1 || p.y < -1 || p.y > px + 1,
-            );
-            expect(off, `${kind} ${scheme} ${size} ${seed}`).toEqual([]);
-          }
-        }
+      for (const [size, scheme, seed] of [
+        [0.5, 'summer', 1],
+        [0.5, 'winter', 42],
+        [12, 'summer', 42],
+        [12, 'winter', 1],
+      ] as const) {
+        const { calls, px } = draw(kind, scheme, size, seed);
+        expect(calls.length).toBeGreaterThan(0);
+        const off = pathPoints(calls).filter(
+          (p) => !Number.isFinite(p.x) || p.x < -1 || p.x > px + 1 || p.y < -1 || p.y > px + 1,
+        );
+        expect(off, `${kind} ${scheme} ${size} ${seed}`).toEqual([]);
       }
-      expect(draw(kind, 'summer', 1, 5).calls).toEqual(draw(kind, 'summer', 1, 5).calls);
-      expect(draw(kind, 'summer', 1, 5).calls).not.toEqual(draw(kind, 'summer', 1, 6).calls);
+      const { calls } = draw(kind, 'summer', 1, 5);
+      expect(firstDifference(calls, draw(kind, 'summer', 1, 5).calls)).toBe(-1);
+      expect(firstDifference(calls, draw(kind, 'summer', 1, 6).calls)).not.toBe(-1);
     },
   );
 

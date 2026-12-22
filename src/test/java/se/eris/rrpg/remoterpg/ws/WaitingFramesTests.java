@@ -16,7 +16,7 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
+import static se.eris.rrpg.remoterpg.QuickWaits.await;
 
 /**
  * A connection's waiting frames count their bytes and a kilobyte for each command read from them, until each command

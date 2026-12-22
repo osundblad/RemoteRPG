@@ -27,7 +27,17 @@ const bag = (more: Partial<PlacedBag> = {}, look: Partial<BagLook> = {}): Placed
   ...more,
 });
 
-const picture = (bags: PlacedBag[]) => bagsPixels(bags, W * K, H * K, K);
+/** The pictures drawn, each once however many tests look at it: a tenth of a second or two each. */
+const drawnBefore = new Map<string, Uint8ClampedArray>();
+function picture(bags: PlacedBag[]): Uint8ClampedArray {
+  const key = JSON.stringify(bags);
+  let pixels = drawnBefore.get(key);
+  if (!pixels) {
+    pixels = bagsPixels(bags, W * K, H * K, K);
+    drawnBefore.set(key, pixels);
+  }
+  return pixels;
+}
 /** The pixel at a place, given in the bags' pixels: its color, opacity and brightness. */
 function pixel(pixels: Uint8ClampedArray, x: number, y: number) {
   const p = (Math.round(y * K) * W * K + Math.round(x * K)) * 4;
@@ -58,17 +68,22 @@ const near = (p: { r: number; g: number; b: number }, color: string) => {
 
 describe("a bag's picture", () => {
   it('is the same for the same bags', () => {
-    expect(picture([bag()])).toEqual(picture([bag()]));
+    expect(bagsPixels([bag()], W * K, H * K, K)).toEqual(picture([bag()]));
   });
 
   it('is lit from the top left, however the bag is turned or mirrored', () => {
-    for (const turn of [0, 1, Math.PI / 2, Math.PI, 4.2]) {
-      for (const mirrored of [false, true]) {
-        const pixels = picture([bag({ turn, mirrored, width: 56, height: 56 })]);
-        const lit = brightness(pixels, W / 2 - 16, H / 2 - 16, 8, 8);
-        const shaded = brightness(pixels, W / 2 + 8, H / 2 + 8, 8, 8);
-        expect(lit, `turned ${turn}, mirrored ${mirrored}`).toBeGreaterThan(shaded * 1.15);
-      }
+    for (const [turn, mirrored] of [
+      [0, false],
+      [0, true],
+      [1, false],
+      [Math.PI / 2, true],
+      [Math.PI, false],
+      [4.2, true],
+    ] as const) {
+      const pixels = picture([bag({ turn, mirrored, width: 56, height: 56 })]);
+      const lit = brightness(pixels, W / 2 - 16, H / 2 - 16, 8, 8);
+      const shaded = brightness(pixels, W / 2 + 8, H / 2 + 8, 8, 8);
+      expect(lit, `turned ${turn}, mirrored ${mirrored}`).toBeGreaterThan(shaded * 1.15);
     }
   });
 

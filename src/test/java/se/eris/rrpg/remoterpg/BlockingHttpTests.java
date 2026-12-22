@@ -238,8 +238,7 @@ class BlockingHttpTests {
 
         signIn(laptop, uniqueId(), "Vera"); // the same browser, another account of its own
         assertThat(laptop.get("/api/me/logins").body()).contains(gm);
-        StompSession open = stillOpen(connect(laptop, gm));
-        assertThat(open).as("her GM tab's connection").isNotNull();
+        StompSession open = opened(connect(laptop, gm)); // her GM tab's
         HttpTestClient admin = admin();
         assertThat(setStatus(admin, ulla, UserStatus.BLOCKED)).isEqualTo(200);
 
@@ -297,7 +296,20 @@ class BlockingHttpTests {
         }
     }
 
-    /** The connection, if it opened and is still open a moment later; null when it was refused or closed. */
+    /**
+     * The connection, once it has opened. The server checks its login once more as it opens, before it answers the
+     * client's CONNECT (see ParticipantSockets), so one that was answered has been let in.
+     */
+    private static StompSession opened(CompletableFuture<StompSession> connecting) throws Exception {
+        StompSession socket = connecting.get(30, TimeUnit.SECONDS);
+        assertThat(socket.isConnected()).as("the connection").isTrue();
+        return socket;
+    }
+
+    /**
+     * The connection, if it opened and is still open a moment later; null when it was refused or closed. For one that
+     * should be refused or closed: the wait ends as soon as it is, and takes the whole moment only when it is not.
+     */
     private static StompSession stillOpen(CompletableFuture<StompSession> connecting) throws Exception {
         StompSession socket;
         try {
@@ -657,8 +669,7 @@ class BlockingHttpTests {
         HttpTestClient incognito = new HttpTestClient(port); // Gina, signed in as nobody
         assertThat(HttpTestClient.json(incognito.post("/api/sessions/join", rejoin)).get("participantId").asString())
                 .isEqualTo(place);
-        StompSession before = stillOpen(connect(incognito, place));
-        assertThat(before).as("the GM's connection as the guest's place").isNotNull();
+        StompSession before = opened(connect(incognito, place)); // the GM's, as the guest's place
 
         long ullaId = uniqueId();
         HttpTestClient laptop = new HttpTestClient(port);
@@ -681,7 +692,7 @@ class BlockingHttpTests {
         }
         laptop.participant(place);
         assertThat(laptop.get("/api/me").statusCode()).as("hers").isEqualTo(200);
-        assertThat(stillOpen(connect(laptop, place))).as("a connection with hers").isNotNull();
+        opened(connect(laptop, place)); // with hers
 
         assertThat(calendar(guests)).as("the guest's calendar, once the place is hers").doesNotContain("Gina's game");
         HttpTestClient tablet = new HttpTestClient(port);

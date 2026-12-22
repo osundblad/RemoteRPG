@@ -18,6 +18,7 @@ import se.eris.rrpg.remoterpg.repository.LibraryImageRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 import se.eris.rrpg.remoterpg.store.PlayState;
+import se.eris.rrpg.remoterpg.web.RequestsUnderWay;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -60,6 +61,8 @@ class BodyArrivedCheckHttpTests {
     JdbcTemplate jdbc;
     @Autowired
     LibraryImageRepository libraryImages;
+    @Autowired
+    RequestsUnderWay underWay;
 
     private final ObjectMapper json = new ObjectMapper();
 
@@ -117,13 +120,13 @@ class BodyArrivedCheckHttpTests {
 
     /**
      * Starts a request as the browser (as the campaign login of {@code participant}, if not null) and sends all of its
-     * body but the last {@code heldBack} bytes, then waits a moment: the filters have let it in, and it waits for the
-     * rest.
+     * body but the last {@code heldBack} bytes, then waits until the server has read those: the filters have let it in,
+     * and it waits for the rest.
      */
     private Socket held(HttpTestClient browser, String participant, String method, String path, String type,
                         byte[] body, int heldBack) throws Exception {
         Socket socket = open(browser, browser.xsrf(), participant, method, path, type, body, heldBack);
-        Thread.sleep(1500);
+        underWay.awaitRead(path, body.length - heldBack, 1);
         return socket;
     }
 
@@ -316,7 +319,9 @@ class BodyArrivedCheckHttpTests {
             String path = "/api/library/images/download?" + String.join("&",
                     pictures.stream().map(id -> "id=" + id).toList());
             try (Socket download = new Socket("localhost", port)) {
-                download.setReceiveBufferSize(4096);
+                // Small, so that the pictures do not fit in it, but not very small: what the server had sent is read
+                // below, and Linux sends it to a buffer of 4 KB so slowly that it took 40 s.
+                download.setReceiveBufferSize(64 * 1024);
                 download.setSoTimeout(30_000);
                 OutputStream out = download.getOutputStream();
                 out.write(("GET " + path + " HTTP/1.1\r\nHost: localhost:" + port + "\r\nCookie: "
@@ -533,9 +538,9 @@ class BodyArrivedCheckHttpTests {
             for (int i = 0; i < 16; i++) {
                 others.add(open(ada, xsrf, null, "PUT", "/api/me/display-name", "application/json", rename, 1));
             }
-            Thread.sleep(1500);
+            underWay.awaitRead("/api/me/display-name", rename.length - 1, 16);
             Socket delete = open(ada, xsrf, null, "DELETE", "/api/admin/users/" + vic, null, new byte[0], 0);
-            Thread.sleep(1500);
+            underWay.awaitWaiting(1);
 
             AppUser unmade = userOf(adaId);
             unmade.setAdmin(false);

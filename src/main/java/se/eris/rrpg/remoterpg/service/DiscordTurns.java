@@ -127,6 +127,12 @@ public class DiscordTurns {
         });
     }
 
+    /** Whether the entry's turn on the map waits to have stood: its check is yet to come. */
+    boolean waits(UUID mapId, UUID entryId) {
+        Waiting turn = waiting.get(mapId);
+        return turn != null && turn.entryId().equals(entryId);
+    }
+
     /** The entry's turn on the map has stood since it began: its away players are pinged if it still is its turn. */
     void stood(UUID sessionId, UUID mapId, UUID entryId) {
         waiting.computeIfPresent(mapId, (_, w) -> w.entryId().equals(entryId) ? null : w);

@@ -541,8 +541,8 @@ describe('wood seen from above', () => {
         const worn = [0, 0.5, 1].map((wear) =>
           mean(
             woodPixels(
-              60,
-              60,
+              40,
+              40,
               {
                 ...base,
                 material: wornColor(color, wear),

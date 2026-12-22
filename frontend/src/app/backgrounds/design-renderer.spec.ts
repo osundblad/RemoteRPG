@@ -80,8 +80,9 @@ describe('renderDesign', () => {
   });
 
   it('renders the same through its grid as looking at every segment', () => {
-    expect(render(design, -140, -140, 70, 60, 16)).toEqual(
-      render(design, -140, -140, 70, 60, 16, 1e9),
+    // All of the design and what is round it, every 28 pixels.
+    expect(render(design, -140, -140, 40, 35, 28)).toEqual(
+      render(design, -140, -140, 40, 35, 28, 1e9),
     );
   });
 

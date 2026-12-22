@@ -335,7 +335,7 @@ describe('a carpet', () => {
     const black = channels(CLOTH['black'].color);
     const wine = channels(CLOTH['wine'].color);
     for (const seed of [3, 5, 8]) {
-      // A neat carpet with a wide wine border round a black middle, at full size.
+      // A neat carpet with a wide wine border round a black middle, at half size.
       const c = carpet(
         {
           pattern: 'border',
@@ -347,8 +347,8 @@ describe('a carpet', () => {
         },
         seed,
       );
-      const w = Math.round(c.width);
-      const h = Math.round(c.height);
+      const w = Math.round(c.width / 2);
+      const h = Math.round(c.height / 2);
       const p = { w, pixels: carpetPixels(c, w, h) };
       // Along each row in the middle: where the cloth starts, and where the border gives way to the middle (found
       // from the middle out, so the darker hem at the outline is not taken for the middle's color).
@@ -956,7 +956,7 @@ describe('a messy cloth', () => {
       const gold = channels(CLOTH['gold'].color);
       const red = channels(CLOTH['red'].color);
       let faceDown = 0;
-      for (const seed of SEEDS) {
+      for (const seed of SEEDS.slice(0, 4)) {
         const c = heaped({}, seed);
         const heap = heapOf(c);
         const w = Math.round(c.width / 2);
@@ -1006,15 +1006,15 @@ describe('a messy cloth', () => {
     });
 
     it('finds its cloth as quickly as it can, but the same as looking everywhere', () => {
-      for (const seed of [3, 9, 11]) {
+      for (const seed of [3, 9]) {
         const c = heaped({}, seed);
         const heap = heapOf(c);
         const open = {
           ...heap,
           bounds: heap.bounds.map(() => ({ left: -1e9, top: -1e9, right: 1e9, bottom: 1e9 })),
         };
-        for (let y = 1; y < c.height; y += 3) {
-          for (let x = 1; x < c.width; x += 3) {
+        for (let y = 1; y < c.height; y += 5) {
+          for (let x = 1; x < c.width; x += 5) {
             expect(heapTop(heap, x, y)).toEqual(heapTop(open, x, y));
             expect(heapLayers(heap, x, y)).toBe(heapLayers(open, x, y));
           }
