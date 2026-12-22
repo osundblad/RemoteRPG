@@ -18,7 +18,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Random;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -27,7 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * A download of several library pictures is sent as it is written: a player who starts one and reads none of it keeps
- * nothing on the server's disk, and cannot start another until it ends.
+ * nothing on the server's disk, and their browser cannot start another until it ends, whichever of its campaign logins
+ * asks (that it stops once its login no longer counts: {@link BodyArrivedCheckHttpTests}).
  */
 @ApplicationTest
 class LibraryDownloadHttpTests {
@@ -43,6 +43,8 @@ class LibraryDownloadHttpTests {
 
     private final ObjectMapper json = new ObjectMapper();
     private final List<UUID> pictures = new ArrayList<>();
+    private String path;
+    private String code;
 
     @AfterEach
     void deletePictures() {
@@ -50,42 +52,67 @@ class LibraryDownloadHttpTests {
     }
 
     @Test
-    void aPlayerWhoReadsNothing_keepsNothingOnDisk_andGetsOneDownloadAtATime() throws Exception {
-        HttpTestClient gm = new HttpTestClient(port);
-        String code = json.readTree(gm.post("/api/sessions",
-                "{\"sessionName\":\"Downloads\",\"displayName\":\"GM\"}").body()).get("joinCode").asString();
-        HttpTestClient player = new HttpTestClient(port);
-        assertThat(player.post("/api/sessions/join", "{\"joinCode\":\"" + code + "\",\"displayName\":\"Eve\"}")
-                .statusCode()).isEqualTo(200);
-        Random random = new Random(1);
-        for (int i = 0; i < PICTURES; i++) {
-            byte[] data = new byte[PICTURE_BYTES];
-            random.nextBytes(data);
-            pictures.add(library.save(new LibraryImage("map " + i, "image/png", data, 10, 10, null)).getId());
-        }
-        String path = "/api/library/images/download?"
-                + pictures.stream().map(id -> "id=" + id).collect(Collectors.joining("&"));
+    void aPlayerWhoReadsNothing_keepsNothingOnDisk_andTheirBrowserGetsOneDownloadAtATime() throws Exception {
+        HttpTestClient player = campaignWithPictures();
+        String first = join(player, "Eve");
+        String second = join(player, "Eve again");
         List<Path> before = archives();
 
-        try (Socket stalled = new Socket("localhost", port)) {
-            stalled.setReceiveBufferSize(4096);
-            OutputStream out = stalled.getOutputStream();
-            out.write(("GET " + path + " HTTP/1.1\r\nHost: localhost:" + port + "\r\nCookie: "
-                    + player.cookieHeader() + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
-            out.flush();
+        try (Socket stalled = startDownload(player, first)) {
             assertThat(statusLine(stalled.getInputStream())).isEqualTo("HTTP/1.1 200 ");
 
-            assertThat(player.send(player.request(path).build(), HttpResponse.BodyHandlers.ofString()).statusCode())
-                    .as("a second download while the first is under way").isEqualTo(429);
+            player.participant(first);
+            assertThat(status(player)).as("a second download while the first is under way").isEqualTo(429);
+            player.participant(second);
+            assertThat(status(player)).as("one by another login of the same browser").isEqualTo(429);
             assertThat(archives()).as("archives kept on the server's disk").isEqualTo(before);
         }
 
         int status = 0;
         for (int tries = 0; tries < 100 && status != 200; tries++) {
             Thread.sleep(100);
-            status = player.send(player.request(path).build(), HttpResponse.BodyHandlers.discarding()).statusCode();
+            status = status(player);
         }
         assertThat(status).as("a download once the first has ended").isEqualTo(200);
+    }
+
+    /** A campaign with a player's browser in it (not yet joined) and the library's pictures to download. */
+    private HttpTestClient campaignWithPictures() throws Exception {
+        HttpTestClient gm = new HttpTestClient(port);
+        code = json.readTree(gm.post("/api/sessions", "{\"sessionName\":\"Downloads\",\"displayName\":\"GM\"}")
+                .body()).get("joinCode").asString();
+        for (int i = 0; i < PICTURES; i++) {
+            pictures.add(library.save(new LibraryImage("map " + i, "image/png", new byte[PICTURE_BYTES], 10, 10,
+                    null)).getId());
+        }
+        path = "/api/library/images/download?" + pictures.stream().map(id -> "id=" + id)
+                .collect(Collectors.joining("&"));
+        return new HttpTestClient(port);
+    }
+
+    /** Joins the campaign in the browser under the name: the new campaign login's participant id. */
+    private String join(HttpTestClient browser, String name) throws Exception {
+        browser.participant(null);
+        HttpResponse<String> joined = browser.post("/api/sessions/join",
+                "{\"joinCode\":\"" + code + "\",\"displayName\":\"" + name + "\"}");
+        assertThat(joined.statusCode()).isEqualTo(200);
+        return json.readTree(joined.body()).get("participantId").asString();
+    }
+
+    /** Starts the browser's download as the login, on a connection of its own that reads only what it is asked to. */
+    private Socket startDownload(HttpTestClient browser, String participant) throws IOException {
+        Socket socket = new Socket("localhost", port);
+        socket.setReceiveBufferSize(4096);
+        OutputStream out = socket.getOutputStream();
+        out.write(("GET " + path + " HTTP/1.1\r\nHost: localhost:" + port + "\r\nX-Participant-Id: " + participant
+                + "\r\nCookie: " + browser.cookieHeader() + "\r\nConnection: close\r\n\r\n")
+                .getBytes(StandardCharsets.US_ASCII));
+        out.flush();
+        return socket;
+    }
+
+    private int status(HttpTestClient browser) throws Exception {
+        return browser.send(browser.request(path).build(), HttpResponse.BodyHandlers.discarding()).statusCode();
     }
 
     /** The response's status line, read without reading on: what follows stays unread. */

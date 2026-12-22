@@ -8,11 +8,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.LibraryImage;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.LibraryImageRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 import se.eris.rrpg.remoterpg.store.PlayState;
@@ -56,6 +58,8 @@ class BodyArrivedCheckHttpTests {
     PlayState state;
     @Autowired
     JdbcTemplate jdbc;
+    @Autowired
+    LibraryImageRepository libraryImages;
 
     private final ObjectMapper json = new ObjectMapper();
 
@@ -291,6 +295,55 @@ class BodyArrivedCheckHttpTests {
 
         assertThat(finish(request, body)).isEqualTo(401);
         assertThat(campaignsNamed(name)).isZero();
+    }
+
+    /**
+     * A download of several library pictures, sent as it is written for as long as its reader takes, sends no picture
+     * more once its browser has signed out (or its user has been blocked, as {@link #held} requests are not made).
+     */
+    @Test
+    void aDownloadOfLibraryPicturesStopsOnceItsBrowserHasSignedOut() throws Exception {
+        long ullaId = uniqueId();
+        HttpTestClient browser = new HttpTestClient(port);
+        signIn(browser, ullaId, "Ulla");
+        approve(ullaId, false);
+        List<UUID> pictures = new ArrayList<>();
+        try {
+            for (int i = 0; i < 20; i++) {
+                pictures.add(libraryImages.save(new LibraryImage("map " + i, "image/png", new byte[1024 * 1024],
+                        10, 10, null)).getId());
+            }
+            String path = "/api/library/images/download?" + String.join("&",
+                    pictures.stream().map(id -> "id=" + id).toList());
+            try (Socket download = new Socket("localhost", port)) {
+                download.setReceiveBufferSize(4096);
+                download.setSoTimeout(30_000);
+                OutputStream out = download.getOutputStream();
+                out.write(("GET " + path + " HTTP/1.1\r\nHost: localhost:" + port + "\r\nCookie: "
+                        + browser.cookieHeader() + "\r\nConnection: close\r\n\r\n")
+                        .getBytes(StandardCharsets.US_ASCII));
+                out.flush();
+                InputStream in = download.getInputStream();
+                assertThat(new String(in.readNBytes(12), StandardCharsets.US_ASCII)).isEqualTo("HTTP/1.1 200");
+
+                assertThat(browser.post("/api/auth/sign-out", "").statusCode()).isEqualTo(200);
+
+                assertThat(zipEntries(in.readAllBytes())).as("pictures sent").isLessThan(pictures.size());
+            }
+        } finally {
+            libraryImages.deleteAllById(pictures);
+        }
+    }
+
+    /** How many entries of a ZIP archive the bytes begin (its pictures all zeros, nothing else looks like one). */
+    private static int zipEntries(byte[] received) {
+        int found = 0;
+        for (int i = 0; i + 4 <= received.length; i++) {
+            if (received[i] == 'P' && received[i + 1] == 'K' && received[i + 2] == 3 && received[i + 3] == 4) {
+                found++;
+            }
+        }
+        return found;
     }
 
     /** A user who is no longer approved meanwhile does nothing they were let in to do as one. */

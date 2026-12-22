@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import se.eris.rrpg.remoterpg.security.Authorization;
+import se.eris.rrpg.remoterpg.security.LetIn;
 import se.eris.rrpg.remoterpg.dto.LabelRequest;
 import se.eris.rrpg.remoterpg.dto.LibraryAccessDto;
 import se.eris.rrpg.remoterpg.dto.LibraryImageDto;
@@ -55,15 +56,18 @@ public class LibraryController {
     private final Thumbnails thumbnails;
     private final SamplePictures samples;
     private final LibraryDownloads downloads;
+    private final LetIn letIn;
 
     public LibraryController(LibraryService library, Authorization authorization, UserAccess users,
-                             Thumbnails thumbnails, SamplePictures samples, LibraryDownloads downloads) {
+                             Thumbnails thumbnails, SamplePictures samples, LibraryDownloads downloads,
+                             LetIn letIn) {
         this.library = library;
         this.authorization = authorization;
         this.users = users;
         this.thumbnails = thumbnails;
         this.samples = samples;
         this.downloads = downloads;
+        this.letIn = letIn;
     }
 
     /** What the caller may do with the library. */
@@ -104,16 +108,21 @@ public class LibraryController {
      * Several library images as one ZIP archive (see {@link LibraryService#download}), saved as
      * library-2026-12-22.zip; one in the trash only for those who may change the library. It is sent as it is
      * written, each picture read in a transaction of its own, so nothing is kept on the server's disk and no database
-     * connection is held while a client reads slowly; {@link LibraryDownloads} limits how many are under way.
+     * connection is held while a client reads slowly; {@link LibraryDownloads} limits how many are under way and how
+     * long and slowly each may go. Before each picture the request must still count as it was let in ({@link LetIn}):
+     * a download outlives no block, sign-out or role taken away.
      */
     @GetMapping("/images/download")
-    public void download(@RequestParam("id") List<UUID> ids, Principal principal, HttpServletResponse response)
-            throws IOException {
+    public void download(@RequestParam("id") List<UUID> ids, Principal principal, HttpServletRequest request,
+                         HttpServletResponse response) throws IOException {
         boolean trashToo = authorization.libraryEditor(principal);
-        downloads.run(principal, () -> {
+        downloads.run(LibraryDownloads.callerOf(request, principal), response::getOutputStream, out -> {
             LibraryService.Download download = library.download(ids, trashToo);
             ZipDownloads.attach(response, "library-" + LocalDate.now(ZoneOffset.UTC) + ".zip");
-            LibraryService.write(download, id -> library.downloadData(id, trashToo), response.getOutputStream());
+            LibraryService.write(download, id -> {
+                letIn.require(request);
+                return library.downloadData(id, trashToo);
+            }, out);
         });
     }
 

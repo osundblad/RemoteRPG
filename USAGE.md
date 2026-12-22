@@ -2920,8 +2920,9 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
   it larger with its type, size in pixels and the day it was added; for several, how many and small pictures of them.
   It lists their labels: those on all of them, and dashed those on some, with how many ("goblin 2 of 5").
   **Download** saves one picture whole, not the small preview; **Download 5 pictures** saves several as one ZIP file
-  (at most 50 at a time, one such download at a time). The download icon on a picture (when you point at it) saves
-  just that one.
+  (at most 50 at a time, one such download at a time; one that would take longer than 20 minutes is stopped, so
+  choose fewer pictures on a slow connection). The download icon on a picture (when you point at it) saves just that
+  one.
 - **Showing the pictures:** the three icons above the pictures show them as **Large icons**, **Small icons** (more at
   once, with only their names) or a **List** (one line each: a small picture, then its name, labels, size, type and
   the day it was added). The library remembers the choice in this browser.
