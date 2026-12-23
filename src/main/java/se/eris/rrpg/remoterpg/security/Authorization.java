@@ -191,10 +191,13 @@ public class Authorization {
     /**
      * Requires a server administrator, or the campaign's owner acting as one of its game masters (in a campaign nobody
      * owns, any of its GMs), to delete the campaign. {@code ownsOrRuns} tells whether a campaign login is that owner
-     * or GM; it is asked only for a caller who is no administrator and has a campaign login.
+     * or GM; it is asked only for a caller who is no administrator and has a campaign login. The owner
+     * ({@code ownerUserId}, null for nobody) must be signed in on this browser ({@code user}), as on the home page.
      */
-    public void requireMayDelete(Principal principal, Predicate<ParticipantPrincipal> ownsOrRuns) {
-        if (!serverAdmin(principal) && !Principals.find(principal).map(ownsOrRuns::test).orElse(false)) {
+    public void requireMayDelete(Principal principal, Predicate<ParticipantPrincipal> ownsOrRuns, Optional<UUID> user,
+                                 @Nullable UUID ownerUserId) {
+        if (!serverAdmin(principal) && !(Principals.find(principal).map(ownsOrRuns::test).orElse(false)
+                && (ownerUserId == null || user.map(ownerUserId::equals).orElse(false)))) {
             throw forbidden("Only the campaign's owner or an admin can delete it");
         }
     }

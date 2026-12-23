@@ -163,7 +163,7 @@ public class AuthController {
      */
     @PostMapping("/sign-out")
     public void signOut(HttpServletRequest request) {
-        logins.all(request).forEach(login -> sockets.close(login.participantId(), ParticipantSockets.ROLE_CHANGED));
+        logins.toSignOut(request).forEach(login -> sockets.close(login.participantId(), ParticipantSockets.ROLE_CHANGED));
         HttpSession session = request.getSession(false);
         if (session != null) {
             // Its requests under way hold a copy of the session with the sign-in still in it

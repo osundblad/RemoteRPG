@@ -65,7 +65,7 @@ public class CampaignLoginFilter extends OncePerRequestFilter {
         Authentication signIn = signedIn.map(now -> withRoles((OAuth2AuthenticationToken) stored, now.role()))
                 .orElse(null);
         Optional<SessionLogin.Kept> selected = logins.selected(request);
-        ParticipantPrincipal principal = selected.flatMap(kept -> current(users, kept)).orElse(null);
+        ParticipantPrincipal principal = selected.flatMap(kept -> current(users, kept, request)).orElse(null);
         // Checked again once the request's body has arrived, which may be long after this
         LetIn.keep(request, selected.orElse(null), principal);
         SecurityContext context = strategy.createEmptyContext();
@@ -103,10 +103,15 @@ public class CampaignLoginFilter extends OncePerRequestFilter {
     /**
      * The login as its participant is now: with the role they have in the campaign now (so making someone GM, or no
      * longer GM, takes effect at once), or as a player when a GM entered as one. Empty when the participant is gone,
-     * or is a user who is blocked or has been since the login was made.
+     * or is a user who is blocked or has been since the login was made, or the login is a superadmin's switch to the
+     * campaign and no superadmin is signed in on the browser now.
      */
-    static Optional<ParticipantPrincipal> current(UserAccess users, SessionLogin.Kept kept) {
+    static Optional<ParticipantPrincipal> current(UserAccess users, SessionLogin.Kept kept,
+                                                  HttpServletRequest request) {
         ParticipantPrincipal stored = kept.login();
+        if (stored.visiting() && !users.superadmin(request)) {
+            return Optional.empty();
+        }
         return users.activeParticipant(stored.participantId(), kept.keptWith())
                 .map(participant -> new ParticipantPrincipal(participant.getId(), participant.getSessionId(),
                         stored.asPlayer() ? Role.PLAYER : participant.getRole(),

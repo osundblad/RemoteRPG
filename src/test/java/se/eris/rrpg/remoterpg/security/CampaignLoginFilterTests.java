@@ -277,6 +277,24 @@ class CampaignLoginFilterTests {
     }
 
     /**
+     * The login of a superadmin's switch to a campaign lets a request in only while a superadmin is signed in: not one
+     * who is a superadmin no more, or an admin only, nor anybody after them on the same browser.
+     */
+    @ParameterizedTest(name = "signed in as {0}: let in {1}")
+    @CsvSource({"SUPERADMIN, true", "ADMIN, false", "USER, false", "PENDING, false", "BLOCKED, false"})
+    void aSwitchsLoginWorksOnlyWhileASuperadminIsSignedIn(Users.ServerRole role, boolean works) throws Exception {
+        ParticipantPrincipal visit = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM, false,
+                true);
+
+        Authentication seen = filtered(role, visit);
+
+        assertThat(seen != null && visit.equals(seen.getPrincipal())).isEqualTo(works);
+        if (!works) {
+            assertThat(seen == null || roles(seen).stream().noneMatch("ROLE_GM"::equals)).isTrue();
+        }
+    }
+
+    /**
      * A sign-in works only while its user has not been blocked since it was made, as the browser's session keeps it;
      * one kept before that was counts as made before any block, and one of another account tells nothing.
      */

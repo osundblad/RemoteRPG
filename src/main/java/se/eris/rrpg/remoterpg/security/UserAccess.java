@@ -235,6 +235,11 @@ public class UserAccess {
         return currentUser(request).map(AppUser::getId);
     }
 
+    /** Whether a superadmin is signed in on this browser: only then does a login of a switch to a campaign count. */
+    public boolean superadmin(HttpServletRequest request) {
+        return currentSignIn(request).filter(signedIn -> signedIn.role() == Users.ServerRole.SUPERADMIN).isPresent();
+    }
+
     /**
      * A participant as they are now, and how many times their user has been blocked ({@link Users#timesBlocked}:
      * {@link Users#NEVER_COUNTS} while blocked; null for a guest, or a user who no longer exists).

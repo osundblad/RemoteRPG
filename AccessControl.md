@@ -107,6 +107,7 @@ All five phases below are built.
   row names the caller's place, as the home page is in no campaign, so it must be one the browser is logged in to or the
   signed-in user's (404 for any other). Then only the owner, signed in as themselves, may delete or download it, or in a
   campaign nobody owns any of its GMs; also after entering as a player, as that only narrows what they do on the board.
+  The All campaigns page asks the same of an owner who is no admin: the login to their place is not enough.
   Deleting checks it again in the campaign's turn, so an owner who has just handed it over is refused. Everybody in the
   campaign is cut off at once. Anybody archives a campaign, which changes only their own list: a guest, or a user who is
   signed in. Each change takes the campaign's turn and is checked again in it, as the changes made on the board are, so
@@ -126,7 +127,8 @@ All five phases below are built.
   own participant (one is made for them if they have none); only a superadmin comes in as the campaign's game master,
   such as the guest who ran a campaign from before user accounts. That login is marked as a visit: it runs the campaign
   as that person, but does nothing that is theirs alone, from the home page or otherwise: archiving the campaign on
-  their list, leaving it, or deleting it as its owner.
+  their list, leaving it, or deleting it as its owner. It counts only while a superadmin is signed in on that browser,
+  checked on every request, and ends when anybody signs in there.
 - **Giving a campaign to another owner** (an admin, on the All campaigns page) makes the new owner one of its game
   masters: a player of it becomes a GM, and somebody not in it joins it as one, under their display name.
 - **Without the sign-in gate** (open hosting) nobody signs in, so there are no admins or superadmins, and anyone may

@@ -57,7 +57,7 @@ public class AccountController {
     public void delete(HttpServletRequest request) {
         Users.Actor me = me(request);
         deletion.delete(me, me.userId(), true, publisher::publish, publisher::publishSheet).forEach(sockets::close);
-        logins.all(request).forEach(login -> sockets.close(login.participantId(), ParticipantSockets.ROLE_CHANGED));
+        logins.toSignOut(request).forEach(login -> sockets.close(login.participantId(), ParticipantSockets.ROLE_CHANGED));
         HttpSession session = request.getSession(false);
         if (session != null) {
             session.invalidate();
