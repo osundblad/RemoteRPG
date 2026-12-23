@@ -222,12 +222,21 @@ class AuthorizationTests {
 
         assertThatCode(() -> access.requireMayDelete(signedIn(gm, RrpgAuthProperties.ADMIN_ROLE), _ -> {
             throw new AssertionError("not asked for an admin");
-        })).doesNotThrowAnyException();
-        assertThatCode(() -> access.requireMayDelete(signedIn(gm, "GM"), gm::equals)).doesNotThrowAnyException();
-        refused(() -> access.requireMayDelete(signedIn(gm, "GM"), _ -> false),
+        }, Optional.empty(), UUID.randomUUID())).doesNotThrowAnyException();
+        UUID owner = UUID.randomUUID();
+        assertThatCode(() -> access.requireMayDelete(signedIn(gm, "GM"), gm::equals, Optional.empty(), null))
+                .as("a GM of one nobody owns").doesNotThrowAnyException();
+        assertThatCode(() -> access.requireMayDelete(signedIn(gm, "GM"), gm::equals, Optional.of(owner), owner))
+                .doesNotThrowAnyException();
+        // The login to the owner's place, on a browser signed in as somebody else or nobody
+        for (Optional<UUID> user : List.of(Optional.of(UUID.randomUUID()), Optional.<UUID>empty())) {
+            refused(() -> access.requireMayDelete(signedIn(gm, "GM"), gm::equals, user, owner),
+                    HttpStatus.FORBIDDEN, "Only the campaign's owner or an admin can delete it");
+        }
+        refused(() -> access.requireMayDelete(signedIn(gm, "GM"), _ -> false, Optional.empty(), null),
                 HttpStatus.FORBIDDEN, "Only the campaign's owner or an admin can delete it");
         // No campaign login.
-        refused(() -> access.requireMayDelete(signedIn(null, "GM"), _ -> true),
+        refused(() -> access.requireMayDelete(signedIn(null, "GM"), _ -> true, Optional.empty(), null),
                 HttpStatus.FORBIDDEN, "Only the campaign's owner or an admin can delete it");
     }
 

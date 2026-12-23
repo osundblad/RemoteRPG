@@ -130,9 +130,10 @@ public class AdminSessionController {
     public void delete(@PathVariable UUID sessionId, Principal principal, HttpServletRequest request) {
         // Only the owner deletes a campaign, or an admin (see AccessControl.md).
         Predicate<ParticipantPrincipal> ownsOrRuns = actor -> sessions.ownsOrRuns(actor, sessionId);
-        authorization.requireMayDelete(principal, ownsOrRuns);
-        boolean byAdmin = authorization.deletesAsAdmin(principal, ownsOrRuns, users.currentUserId(request),
-                sessions.ownerOf(sessionId));
+        Optional<UUID> user = users.currentUserId(request);
+        UUID owner = sessions.ownerOf(sessionId);
+        authorization.requireMayDelete(principal, ownsOrRuns, user, owner);
+        boolean byAdmin = authorization.deletesAsAdmin(principal, ownsOrRuns, user, owner);
         // Everybody in it is cut off at once; their apps say the campaign was deleted
         deletion.delete(sessionId, byAdmin)
                 .forEach(id -> sockets.close(id, ParticipantSockets.CAMPAIGN_DELETED));
@@ -163,8 +164,9 @@ public class AdminSessionController {
     @GetMapping("/{sessionId}/deletion")
     public CampaignDeletionPreview deletion(@PathVariable UUID sessionId, Principal principal,
                                             HttpServletRequest request) {
-        authorization.requireMayDelete(principal, actor -> sessions.ownsOrRuns(actor, sessionId));
         UUID user = users.currentUserId(request).orElse(null);
+        authorization.requireMayDelete(principal, actor -> sessions.ownsOrRuns(actor, sessionId),
+                Optional.ofNullable(user), sessions.ownerOf(sessionId));
         UUID login = Principals.find(principal).map(ParticipantPrincipal::participantId).orElse(null);
         return deletion.preview(sessionId, member -> member.getId().equals(login)
                 || user != null && user.equals(member.getUserId()));

@@ -55,7 +55,7 @@ public class LetIn {
         }
         return users.signInStillAsLetIn(request) && signedInRequests.stillSignedIn(request)
                 && login.map(Login.class::cast)
-                .map(then -> CampaignLoginFilter.current(users, then.kept())
+                .map(then -> CampaignLoginFilter.current(users, then.kept(), request)
                         .filter(now -> then.as().role() != Role.GM || now.role() == Role.GM)
                         .isPresent())
                 .orElse(true);

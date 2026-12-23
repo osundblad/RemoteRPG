@@ -44,7 +44,8 @@ import java.util.stream.Collectors;
  * <p>
  * Each login is kept with how many times its participant's user had been blocked then, and works only while that is
  * still so (see {@link UserAccess}): blocking a user ends their logins on every browser, also one signed in as somebody
- * else, for good.
+ * else, for good. A login that a superadmin's switch to a campaign made ({@link ParticipantPrincipal#visiting}) works
+ * only while a superadmin is signed in on the browser: it ends with being one, and is not the next person's to use.
  */
 @Component
 public class SessionLogin {
@@ -153,22 +154,50 @@ public class SessionLogin {
     }
 
     /**
+     * Ends the logins that a superadmin's switches to campaigns made, as somebody signs in on the browser, whoever they
+     * are: the places they were to.
+     */
+    @NonNull List<UUID> endVisits(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            return List.of();
+        }
+        moveAllInOne(session);
+        List<UUID> visited = stored(session).stream().map(Kept::login).filter(ParticipantPrincipal::visiting)
+                .map(ParticipantPrincipal::participantId).toList();
+        visited.forEach(participantId -> session.removeAttribute(PREFIX + participantId));
+        return visited;
+    }
+
+    /**
      * Every login of the browser that still works, the latest first: its participant still exists, is still the place
      * of the user it was, and is no user who is blocked or has been since (see {@link UserAccess#working}).
      */
     public @NonNull List<ParticipantPrincipal> all(HttpServletRequest request) {
-        return those(request, access::working);
+        return those(request, access::working, true);
+    }
+
+    /**
+     * {@link #all}, with the logins of a superadmin's switches whoever is signed in now: those whose connections close
+     * as the browser signs out, some of which may have been opened while a superadmin was.
+     */
+    public @NonNull List<ParticipantPrincipal> toSignOut(HttpServletRequest request) {
+        return those(request, access::working, false);
     }
 
     /** The browser's logins to campaigns in the trash, which let it in nowhere but would once they are restored. */
     public @NonNull List<ParticipantPrincipal> inTrash(HttpServletRequest request) {
-        return those(request, access::workingInTrash);
+        return those(request, access::workingInTrash, true);
     }
 
-    private static @NonNull List<ParticipantPrincipal> those(HttpServletRequest request,
-                                                             Function<Map<UUID, UserAccess.KeptWith>, Set<UUID>> which) {
+    private @NonNull List<ParticipantPrincipal> those(HttpServletRequest request,
+                                                      Function<Map<UUID, UserAccess.KeptWith>, Set<UUID>> which,
+                                                      boolean visitsOnlyForASuperadmin) {
         HttpSession session = request.getSession(false);
         List<Kept> logins = session == null ? List.of() : stored(session);
+        if (visitsOnlyForASuperadmin) {
+            logins = withoutVisits(logins, request);
+        }
         if (logins.isEmpty()) {
             return List.of();
         }
@@ -184,6 +213,14 @@ public class SessionLogin {
      */
     public Optional<UUID> named(HttpServletRequest request) {
         return selected(request).map(kept -> kept.login().participantId());
+    }
+
+    /** The logins, without a superadmin's switches to campaigns when no superadmin is signed in on the browser. */
+    private List<Kept> withoutVisits(List<Kept> logins, HttpServletRequest request) {
+        if (logins.stream().noneMatch(kept -> kept.login().visiting()) || access.superadmin(request)) {
+            return logins;
+        }
+        return logins.stream().filter(kept -> !kept.login().visiting()).toList();
     }
 
     /** What the browser's campaign login of the participant was kept with (as it is kept); empty when it has none. */
@@ -210,7 +247,7 @@ public class SessionLogin {
             named = queryParameter(request.getQueryString());
         }
         if (named == null || named.isBlank()) {
-            return latestWorking(stored(session));
+            return latestWorking(stored(session), request);
         }
         UUID participantId;
         try {
@@ -223,10 +260,10 @@ public class SessionLogin {
     }
 
     /** The latest login that still works; the latest when none does. */
-    private Optional<Kept> latestWorking(List<Kept> logins) {
+    private Optional<Kept> latestWorking(List<Kept> logins, HttpServletRequest request) {
         Comparator<Kept> latest = Comparator.comparingLong(Kept::at);
         if (logins.size() > 1) {
-            Set<UUID> working = working(logins, access::working);
+            Set<UUID> working = working(withoutVisits(logins, request), access::working);
             latest = Comparator.<Kept, Boolean>comparing(kept -> working.contains(kept.login().participantId()))
                     .thenComparing(latest);
         }
