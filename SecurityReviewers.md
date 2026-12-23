@@ -574,28 +574,32 @@ lets them.
   in here and how the two meet is reviewed), and `main`'s latest CI run is looked at: `gh run list --branch main
   --workflow ci.yml --event push --limit 1 --json headSha,status,conclusion,attempt` gives MAIN, `completed` and
   `success`. A run under way is waited for; one canceled, or whose log shows a cause that is not the code's, is run
-  again, and the owner is told which job it was and why. One that failed for a cause the fix's branch puts right
-  counts as passed once the step that failed passes on the fix's commit here. Any other answer (`[]`, another sha, a
-  failure) is not a pass. `npm audit --package-lock-only --audit-level=high`, which runs none of the change's code,
-  passes on the fix's lock file at both times too: it can start to fail without any change, when a library's hole
-  becomes known.
+  again, and the owner is told which job it was and why. One that failed for a cause the fix's branch puts right does
+  not hold up the review, and counts as passed before the push once the step that failed passes on the fix's commit
+  here, run only after the expert has read the whole diff. Any other answer (`[]`, another sha, a failure) is not a
+  pass. `npm audit --package-lock-only --audit-level=high`, which runs none of the change's code, passes on the fix's
+  lock file at both times too: it can start to fail without any change, when a library's hole becomes known.
 - What else `.github/workflows/ci.yml` runs passes on the fix's commit here before the push, once the expert has read
   the whole diff and as the rules for running the change's code allow (above): the image without the CI's cache, and
   the e2e test when the fix changes something it covers, against a server with a new database of its own, never with
   `spring-boot:test-run`, which here opens the development database and deletes from it as it starts. A library's
   update in the fix's branch is its authors' code, whoever signed the commit: it is made with `npm install
-  --package-lock-only --ignore-scripts`, the expert reads what the new versions change, install scripts included, and
-  until then none of it is installed or run here. `CodeQL`, and what differs on the CI's computers, is seen only after
-  the push: a check that fails then is dealt with before anything else, and the owner is told at once.
+  --package-lock-only --ignore-scripts`, the expert reads what the new versions change in the packages as published
+  (`npm diff --diff=NAME@OLD --diff=NAME@NEW`, not the release notes alone), install scripts included, and until then
+  none of it is installed or run here. `CodeQL`, and what differs on the CI's computers, is seen only after the push:
+  a check that fails then is dealt with before anything else, and the owner is told at once.
 - What fails because of the fix is put right in its branch, whatever its size. What fails on MAIN too is put right
   there when it is small (a library's update in the lock file, say), otherwise in a pull request of its own that is
-  merged first while the fix stays unpushed. That one waits only for a fix already pushed, the owner's open one is
-  made a draft for it, and it holds nothing that comes from the fix and says neither that one waits nor why it is in a
-  hurry. When the cause cannot be put right in about the time a review takes (a library's hole with no fixed version,
-  a registry that is down), or at once when the hole is critical, high or being exploited, the owner is told and
-  decides in the session: wait, push the fix all the same, or limit the hole meanwhile (the feature turned off, the
-  server stopped). A run of `main` that fails is looked into and put right when it fails, whether or not a fix waits,
-  so that doing so says nothing of one.
+  merged first while the fix stays unpushed. Such a pull request, whether or not a fix waits, goes ahead of the
+  owner's open one, which is made a draft for it, and waits only for a pushed fix whose checks do not need it; it
+  holds nothing that comes from the fix and says neither that one waits nor why it is in a hurry. When the cause
+  cannot be put right in about the time a review takes (a library's hole with no fixed version, a registry that is
+  down), or at once when the hole is critical, high or being exploited, the owner is told and decides in the session:
+  wait, make the check pass another way in the fix's branch (the library replaced or taken out, or an exception for
+  that one advisory, reviewed like any change), or limit the hole meanwhile (the feature turned off, the server
+  stopped). The fix is pushed only when the failing check can pass: GitHub merges nothing, for the owner either, while
+  a required check fails. A run of `main` that fails is looked into and put right when it fails, whether or not a fix
+  waits, so that doing so says nothing of one.
 - Code that runs on stage counts as deployed too: stage holds a copy of production's data, and `deploy-stage.sh`
   takes any branch, uncommitted changes included, and its image is built from files git ignores too (the
   Dockerfile copies `frontend/` and `src/` as they lie). So while stage holds that copy, it runs only a clean
