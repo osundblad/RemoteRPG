@@ -1183,33 +1183,87 @@ describe('BoardToolbar', () => {
     ).toBe(false);
   });
 
-  it("has whether walls stop the GM's drags before it, on a map with walls, remembered in the browser", () => {
-    expect(labeled(create(true, true).buttons, 'Walls stop my drags')).toBeUndefined();
-    const { fixture } = create(true, true);
-    fixture.componentRef.setInput('hasWalls', true);
-    fixture.detectChanges();
-    const row = (fixture.nativeElement as HTMLElement).querySelector('.content .play-row')!;
-    const buttons = [...row.querySelectorAll('button')];
-    expect(buttons.map((b) => b.getAttribute('aria-label')).slice(-2)).toEqual([
-      'Walls stop my drags',
-      'Update FoW',
-    ]);
-    const button = labeled(buttons, 'Walls stop my drags')!;
-    expect(button.getAttribute('aria-pressed')).toBe('false');
-    expect(button.title).toContain('Hold Shift while dragging for the opposite.');
+  describe("the GM's two Moves on a map with walls", () => {
+    const row = (fixture: { nativeElement: HTMLElement }) => [
+      ...fixture.nativeElement.querySelectorAll<HTMLButtonElement>('.content .play-row button'),
+    ];
+    const names = (buttons: HTMLButtonElement[]) =>
+      buttons.map((b) => b.getAttribute('aria-label'));
+    const pressed = (buttons: HTMLButtonElement[]) =>
+      names(buttons.filter((b) => b.getAttribute('aria-pressed') === 'true'));
+    function onWalls(isGm = true) {
+      const { fixture } = create(isGm, true);
+      fixture.componentRef.setInput('hasWalls', true);
+      fixture.detectChanges();
+      return fixture;
+    }
 
-    button.click();
-    fixture.detectChanges();
-    expect(button.getAttribute('aria-pressed')).toBe('true');
-    expect(TestBed.inject(SettingsService).wallsStopMyDrags()).toBe(true);
-    TestBed.inject(SettingsService).setWallsStopMyDrags(false);
+    afterEach(() => TestBed.inject(SettingsService).setWallsStopMyDrags(false));
 
-    const player = create(false, true).fixture;
-    player.componentRef.setInput('hasWalls', true);
-    player.detectChanges();
-    expect(
-      (player.nativeElement as HTMLElement).querySelector('[aria-label="Walls stop my drags"]'),
-    ).toBeNull();
+    it('stand side by side, one lit at a time, the one pressed remembered in the browser', () => {
+      const fixture = onWalls();
+      const settings = TestBed.inject(SettingsService);
+      expect(names(row(fixture))).toEqual([
+        'Move',
+        'Move, walls stop',
+        'Ruler',
+        'Fit view',
+        'Update FoW',
+      ]);
+      expect(pressed(row(fixture))).toEqual(['Move']);
+
+      labeled(row(fixture), 'Move, walls stop')!.click();
+      fixture.detectChanges();
+      expect(pressed(row(fixture))).toEqual(['Move, walls stop']);
+      expect(settings.wallsStopMyDrags()).toBe(true);
+      expect(fixture.componentInstance.tool()).toBe('select');
+
+      labeled(row(fixture), 'Move')!.click();
+      fixture.detectChanges();
+      expect(pressed(row(fixture))).toEqual(['Move']);
+      expect(settings.wallsStopMyDrags()).toBe(false);
+    });
+
+    it('are both unlit with another tool in hand, and either takes Move back', () => {
+      const fixture = onWalls();
+      labeled(row(fixture), 'Move, walls stop')!.click();
+      labeled(row(fixture), 'Ruler')!.click();
+      fixture.detectChanges();
+      expect(pressed(row(fixture))).toEqual(['Ruler']);
+
+      fixture.componentRef.setInput('tool', 'select'); // as Move's key does
+      fixture.detectChanges();
+      expect(pressed(row(fixture))).toEqual(['Move, walls stop']);
+    });
+
+    it('say what walls do to a drag, and what Shift does', () => {
+      const buttons = row(onWalls());
+      expect(labeled(buttons, 'Move')!.title).toMatch(
+        /^Move, through walls: .* have walls stop them\./,
+      );
+      expect(labeled(buttons, 'Move, walls stop')!.title).toMatch(
+        /^Move, walls stop: .* Hold Shift while dragging to go through\./,
+      );
+      for (const name of ['Move', 'Move, walls stop']) {
+        expect(labeled(buttons, name)!.title).toContain('Move tokens.');
+      }
+    });
+
+    it('are one without walls, which leaves the choice remembered, and for a player', () => {
+      const settings = TestBed.inject(SettingsService);
+      settings.setWallsStopMyDrags(true);
+      const { fixture } = create(true, true);
+      expect(names(row(fixture))).toEqual(['Move', 'Ruler', 'Fit view', 'Update FoW']);
+      labeled(row(fixture), 'Move')!.click();
+      fixture.detectChanges();
+      expect(pressed(row(fixture))).toEqual(['Move']);
+      expect(labeled(row(fixture), 'Move')!.title).not.toContain('walls');
+      expect(settings.wallsStopMyDrags()).toBe(true);
+
+      const player = onWalls(false);
+      expect(names(row(player))).toEqual(['Move', 'Ruler', 'Fit view']);
+      expect(pressed(row(player))).toEqual(['Move']);
+    });
   });
 
   it('is hidden without fog of war or with auto update, and asks for a recalculation when pressed', () => {
