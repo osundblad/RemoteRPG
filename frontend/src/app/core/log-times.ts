@@ -1,4 +1,4 @@
-import { clockTime, dayName, wallTime } from './session-times';
+import { clockTime, dayName, wallTime, zoneFormat } from './session-times';
 
 /** Nothing rolled for longer than this parts two sessions: a divider in the dice log, a new one in Past sessions. */
 export const SESSION_GAP_MS = 4 * 60 * 60 * 1000;
@@ -22,8 +22,7 @@ export function startedWhen(at: Date, now: Date, zone: string): string {
 
 /** A clock time to the second on a 24-hour clock: "19:02:31". */
 export function secondsTime(at: Date, zone: string): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    timeZone: zone,
+  return zoneFormat('seconds', zone, {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
