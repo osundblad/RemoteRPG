@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.config;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -20,9 +21,11 @@ import java.io.Serializable;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -104,6 +107,31 @@ class SessionAttributeReadingTests {
     void anAttributeNestedDeeperThanTheLimit_readsAsNone() {
         assertThat(roundTrip(nested(10))).isEqualTo(nested(10));
         assertThat(roundTrip(nested(40))).isNull();
+    }
+
+    /**
+     * Sets nested two to a level, each set holding both of the level below: reading them hashes each set over and over,
+     * twice as often for each level. Deeper than the limit, they are refused before that, at once.
+     */
+    @Test
+    @Timeout(10)
+    void setsNestedToHashForever_areRefusedAtOnce() {
+        Set<Object> root = new HashSet<>();
+        Set<Object> a = root;
+        Set<Object> b = new HashSet<>();
+        for (int i = 0; i < 28; i++) {
+            Set<Object> a2 = new HashSet<>();
+            Set<Object> b2 = new HashSet<>();
+            a2.add("x" + i);
+            b2.add("y" + i);
+            a.add(a2);
+            a.add(b2);
+            b.add(a2);
+            b.add(b2);
+            a = a2;
+            b = b2;
+        }
+        assertThat(roundTrip(root)).isNull();
     }
 
     /** Not one of the kinds a session holds, though serializable and in the app's own package: still read. */

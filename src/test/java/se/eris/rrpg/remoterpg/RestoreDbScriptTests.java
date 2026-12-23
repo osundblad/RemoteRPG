@@ -404,23 +404,32 @@ class RestoreDbScriptTests {
     void pgRestoreRunsAsAnotherUser_withoutTheSuperusersPassword() throws Exception {
         backupWith();
         String real = postgres.execInContainer("sh", "-c", "command -v pg_restore").getStdout().strip();
-        inContainer("sh", "-c", "mkdir -p /failing && rm -f /tmp/pg_restore.seen");
+        String realEnv = postgres.execInContainer("sh", "-c", "command -v env").getStdout().strip();
+        inContainer("sh", "-c", "mkdir -p /failing && rm -f /tmp/pg_restore.seen /tmp/env.args");
         postgres.copyFileToContainer(Transferable.of("""
                 #!/bin/sh
                 { id -u; env; } > /tmp/pg_restore.seen
                 exec %s "$@"
                 """.formatted(real).getBytes(StandardCharsets.UTF_8), 0755), "/failing/pg_restore");
+        // What env is started with: a password among its arguments shows to anybody on the host while it runs
+        postgres.copyFileToContainer(Transferable.of("""
+                #!/bin/sh
+                echo "$@" >> /tmp/env.args
+                exec %s "$@"
+                """.formatted(realEnv).getBytes(StandardCharsets.UTF_8), 0755), "/failing/env");
 
         ExecResult load = postgres.execInContainer("sh", "-c", "PATH=/failing:$PATH PGHOST=$(hostname -i) PGPASSWORD="
                 + postgres.getPassword() + " exec sh " + SCRIPT + " load " + BACKUP);
         String seen = postgres.execInContainer("cat", "/tmp/pg_restore.seen").getStdout();
-        inContainer("rm", "-rf", "/failing", "/tmp/pg_restore.seen");
+        String envArgs = postgres.execInContainer("sh", "-c", "cat /tmp/env.args 2>/dev/null").getStdout();
+        inContainer("rm", "-rf", "/failing", "/tmp/pg_restore.seen", "/tmp/env.args");
 
         assertThat(load.getExitCode()).as(load.getStderr()).isZero();
         assertThat(users("remoterpg_restore")).containsExactly("Ann");
         assertThat(seen.lines().findFirst()).hasValue("70");
         assertThat(seen).contains("PGUSER=remoterpg_restorer").doesNotContain(postgres.getPassword())
                 .doesNotContain("POSTGRES_PASSWORD").doesNotContain("POSTGRES_USER");
+        assertThat(envArgs).as("no password on a command line").doesNotContain("PGPASSWORD");
     }
 
     @Test

@@ -192,7 +192,7 @@ lets them.
   push @r, "mixed scripts" if grep { my %s = map { (charscript(ord) => 1) } /(\p{L})/g;
   delete @s{qw(Common Inherited)}; keys %s > 1 } grep { /[^\x00-\x7f]/ } $v =~ /(\w+)/g;
   push @r, "long line" if length($v) > 2000 || $v =~ /[ \t]{300,}(?!\|$)\S/; @r }
-  sub skips { $_[0] =~ /\[\s*(?:skip[ -]ci|ci[ -]skip|no[ -]ci|skip[ -]actions|actions[ -]skip)\s*\]
+  sub skips { $_[0] =~ /\[\s*(?:skip[\s-]*ci|ci[\s-]*skip|no[\s-]*ci|skip[\s-]*actions|actions[\s-]*skip)\s*\]
   |^\s*skip-checks\s*:\s*true/xi }
   open my $e, "<:raw", "$ARGV[0]/err"; while (my $b = <$e>) { chomp $b; flag("error", $b) }
   flag("error", "a step failed") unless -e "$ARGV[0]/ok";
@@ -583,8 +583,9 @@ lets them.
   not hold up the review, and counts as passed before the push once the step that failed passes on the fix's commit
   here, run only after the expert has read the whole diff. Any other answer (`[]`, another sha, a failure) is not a
   pass. `npm audit --package-lock-only --audit-level=high`, which runs none of the change's code, passes on the fix's
-  lock file at both times too (with an exception the owner decided on, the CI's audit step as the fix's branch has it
-  instead, once the expert has read it): it can start to fail without any change, when a library's hole becomes known.
+  lock file at both times too (with an exception the owner gave in the session, in their own words, for an advisory
+  they name, that same command with only that advisory excepted, which runs none of the change's code either): it can
+  start to fail without any change, when a library's hole becomes known.
 - What else `.github/workflows/ci.yml` runs passes on the fix's commit here before the push, once the expert has read
   the whole diff and as the rules for running the change's code allow (above): the image without the CI's cache, and
   the e2e test when the fix changes something it covers, against a server with a new database of its own, never with
@@ -594,8 +595,9 @@ lets them.
   packages as published (`npm diff --ignore-scripts --diff=NAME@OLD --diff=NAME@NEW`, which with a git address for a
   version would otherwise run the package's scripts, not the release notes alone; all of a package that is new, from
   `npm pack NAME@NEW --ignore-scripts`), install scripts included, and until then none of it is installed or run here.
-  A compiled program in a package (esbuild's, say), which no diff can show, is judged by where it comes from: the
-  package's publisher and the provenance npm gives for that version, and the owner is told it was not read. `CodeQL`,
+  A compiled program in a package (esbuild's, say), which no diff can show, is not read: the owner is shown where it
+  comes from (the package's publisher and the provenance npm gives for that version), and it is installed or run here
+  only once the owner accepts it in the session. `CodeQL`,
   and what differs on the CI's computers, is seen only after the push: a check that fails then is dealt with before
   anything else, and the owner is told at once.
 - What fails because of the fix is put right in its branch, whatever its size. What fails on MAIN too is put right

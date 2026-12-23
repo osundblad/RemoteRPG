@@ -16,9 +16,9 @@ import java.io.ObjectInputStream;
 /**
  * Reads an HTTP session's attribute from the database, where Spring Session JDBC keeps it as Java serialization,
  * through a filter: only the kinds the app's sessions hold (plain Java values and collections, Spring Security's sign-in
- * objects, the app's own records) are made, at most 32 levels deep. The rows come from the app only (a restore leaves
- * them out), so this guards against a row written some other way, which unfiltered reading would let make any class
- * the server has, with its side effects. An attribute the filter refuses reads as none, so its browser is signed out
+ * objects, the app's own records) are made, at most 16 levels deep and 10,000 objects (a sign-in's are under 10 deep).
+ * The rows come from the app only (a restore leaves them out), so this guards against a row written some other way,
+ * which unfiltered reading would let make any class the server has, with its side effects. An attribute the filter refuses reads as none, so its browser is signed out
  * rather than every request of it failing until the session runs out.
  */
 @Slf4j
@@ -29,7 +29,7 @@ final class SessionAttributeReading implements Converter<byte @NonNull [], @Null
      * (an OpenID token's issuer), Spring Security's and the app's own types. java.rmi, javax and the rest are not.
      */
     static final ObjectInputFilter FILTER = ObjectInputFilter.Config.createFilter(
-            "maxdepth=32;maxrefs=100000;maxarray=100000;maxbytes=4194304;"
+            "maxdepth=16;maxrefs=10000;maxarray=10000;maxbytes=1048576;"
                     + "java.lang.*;java.util.*;java.time.*;java.math.*;java.net.URL;"
                     + "org.springframework.security.**;se.eris.rrpg.remoterpg.**;!*");
 

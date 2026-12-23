@@ -22,7 +22,8 @@ export function imageFileOf(image) {
  * (on the Mac /tmp is one).
  */
 function plainFileIn(folder, name, what) {
-  if (lstatSync(folder).isSymbolicLink()) {
+  // Without a trailing separator, which would make lstat follow a link
+  if (lstatSync(folder.replace(/(?<=.)[\\/]+$/, '')).isSymbolicLink()) {
     throw new Error(`Not a file of the campaign: the folder is a link (${folder})`);
   }
   const path = join(folder, name);

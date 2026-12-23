@@ -218,11 +218,15 @@ load() {
     # Signed in as the role itself. One transaction, so a damaged file leaves nothing half restored behind. pg_restore
     # reads what the backup holds, so it runs as the image's postgres user, with nothing in its environment but what it
     # needs, and the file opened here on its standard input: a fault in it cannot read the superuser's password from
-    # this script's environment (root's), nor anything else it holds.
-    if ! PGUSER="$RESTORER" PGPASSWORD="$password" RESTORE_PATH="$PATH" su postgres -s /bin/sh -c 'exec env -i \
-            PATH="$RESTORE_PATH" ${PGHOST:+"PGHOST=$PGHOST"} ${PGPORT:+"PGPORT=$PGPORT"} \
-            ${PGOPTIONS:+"PGOPTIONS=$PGOPTIONS"} PGUSER="$PGUSER" PGPASSWORD="$PGPASSWORD" \
-            pg_restore -d "$1" --no-owner --no-acl --single-transaction --exit-on-error' sh "$STAGING" <"$1"; then
+    # this script's environment (root's), nor anything else it holds. What it may keep is kept by unsetting the rest,
+    # not by naming it on a command line, which anybody on the host can read (ps) while it runs.
+    if ! PGUSER="$RESTORER" PGPASSWORD="$password" su postgres -s /bin/sh -c 'for name in $(env | sed -n "s/=.*//p"); do
+                case $name in
+                    PATH | PGHOST | PGPORT | PGOPTIONS | PGUSER | PGPASSWORD) ;;
+                    *) unset "$name" 2>/dev/null ;;
+                esac
+            done
+            exec pg_restore -d "$1" --no-owner --no-acl --single-transaction --exit-on-error' sh "$STAGING" <"$1"; then
         discard
         die "The backup could not be restored, so nothing changed"
     fi
