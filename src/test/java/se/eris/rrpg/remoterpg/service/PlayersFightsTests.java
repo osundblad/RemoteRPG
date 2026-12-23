@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.springframework.context.ApplicationEventPublisher;
 import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.dto.CombatDto;
 
@@ -13,14 +14,19 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** What the players have of each map's fight: sent when it is another, and which entries came or left. */
 class PlayersFightsTests {
 
     private final CombatTracker combats = mock(CombatTracker.class);
-    private final PlayersFights fights = new PlayersFights(combats);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final PlayersFights fights = new PlayersFights(combats, events);
+    private final UUID campaign = new UUID(0, 9);
     private final UUID map = new UUID(0, 1);
     private final List<CombatDto> sent = new ArrayList<>();
 
@@ -48,7 +54,7 @@ class PlayersFightsTests {
     void aFightThatStartsIsSent_alsoWhenSomebodyLoadedItJustBefore() {
         CombatDto fight = fight(UUID.randomUUID());
         when(combats.playersFight(map)).thenReturn(Optional.of(fight));
-        fights.loaded(map, fight);
+        fights.loaded(campaign, map, fight);
 
         fights.send(map, fight, true, sent::add);
 
@@ -60,18 +66,18 @@ class PlayersFightsTests {
         CombatDto first = fight(UUID.randomUUID());
         when(combats.playersFight(map)).thenReturn(Optional.of(first));
 
-        fights.loaded(map, first);
+        fights.loaded(campaign, map, first);
         assertThat(fights.send(map, first, false, sent::add)).isEmpty();
         assertThat(sent).isEmpty();
         fights.forget(List.of(map));
-        fights.loaded(map, fight(UUID.randomUUID())); // not the fight any more
+        fights.loaded(campaign, map, fight(UUID.randomUUID())); // not the fight any more
         fights.send(map, first, false, sent::add);
         assertThat(sent).containsExactly(first);
 
         when(combats.playersFight(map)).thenReturn(Optional.empty());
         assertThat(fights.sendIfChanged(map, sent::add)).isEmpty();
         fights.sendIfChanged(UUID.randomUUID(), sent::add);
-        fights.loaded(map, first); // read before the fight ended, or the map was deleted
+        fights.loaded(campaign, map, first); // read before the fight ended, or the map was deleted
         assertThat(fights.kept()).isZero();
         assertThat(sent).hasSize(1);
     }
@@ -84,12 +90,44 @@ class PlayersFightsTests {
         when(combats.playersFight(map)).thenReturn(Optional.of(now));
 
         for (List<CombatDto> loads : List.of(List.of(now, old), List.of(old, now), List.of(old, now, old, now))) {
-            loads.forEach(fight -> fights.loaded(map, fight));
+            loads.forEach(fight -> fights.loaded(campaign, map, fight));
             fights.send(map, now, false, sent::add);
             fights.forget(List.of(map));
         }
 
         assertThat(sent).containsExactly(now, now, now);
+    }
+
+    /**
+     * After a restart one player loads the board before a change is committed, and another after it, before it is sent:
+     * that change is sent as no change, and the first is noted last. The players are sent the fight now, once.
+     */
+    @Test
+    void aLoadOvertakenByAChangeAlreadySentHasTheFightNowSent() {
+        CombatDto old = fight(UUID.randomUUID());
+        CombatDto now = fight(UUID.randomUUID());
+        when(combats.playersFight(map)).thenReturn(Optional.of(now));
+        doAnswer(_ -> fights.sendIfChanged(map, sent::add)).when(events)
+                .publishEvent(new PlayersFightBehind(campaign, map));
+
+        fights.loaded(campaign, map, now);
+        fights.sendIfChanged(map, sent::add);
+        assertThat(sent).isEmpty();
+        fights.loaded(campaign, map, old);
+
+        assertThat(sent).containsExactly(now);
+    }
+
+    @Test
+    void aLoadOfTheFightNowAsksForNothing() {
+        CombatDto now = fight(UUID.randomUUID());
+        when(combats.playersFight(map)).thenReturn(Optional.of(now));
+
+        fights.loaded(campaign, map, now);
+        when(combats.playersFight(map)).thenReturn(Optional.empty());
+        fights.loaded(campaign, map, now);
+
+        verify(events, never()).publishEvent(new PlayersFightBehind(campaign, map));
     }
 
     @Test
@@ -99,10 +137,10 @@ class PlayersFightsTests {
         when(combats.playersFight(map)).thenReturn(Optional.of(now));
         fights.send(map, old, false, sent::add);
 
-        fights.loaded(map, now);
-        fights.loaded(map, now);
+        fights.loaded(campaign, map, now);
+        fights.loaded(campaign, map, now);
         fights.send(map, now, false, sent::add);
-        fights.loaded(map, old); // read before the change, noted after it was sent
+        fights.loaded(campaign, map, old); // read before the change, noted after it was sent
         fights.sendIfChanged(map, sent::add);
 
         assertThat(sent).containsExactly(old, now);

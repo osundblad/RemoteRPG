@@ -101,7 +101,8 @@ public class BoardSnapshots {
                 .map(map -> mapBoard(seesAll, map, initiative))
                 .toList();
         if (!actor.isGm()) {
-            boards.stream().filter(map -> map.combat() != null).forEach(map -> fights.loaded(map.id(), map.combat()));
+            boards.stream().filter(map -> map.combat() != null)
+                    .forEach(map -> fights.loaded(sessionId, map.id(), map.combat()));
         }
         return new BoardSnapshot(
                 session.getId(),

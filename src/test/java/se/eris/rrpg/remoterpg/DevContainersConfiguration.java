@@ -3,10 +3,12 @@ package se.eris.rrpg.remoterpg;
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.command.CreateContainerCmd;
 import com.github.dockerjava.api.command.InspectContainerResponse;
+import com.github.dockerjava.api.command.InspectImageResponse;
 import com.github.dockerjava.api.exception.NotModifiedException;
 import com.github.dockerjava.api.model.Container;
 import com.github.dockerjava.api.model.ContainerPort;
 import com.github.dockerjava.api.model.Bind;
+import com.github.dockerjava.api.model.ContainerConfig;
 import com.github.dockerjava.api.model.ExposedPort;
 import com.github.dockerjava.api.model.HostConfig;
 import com.github.dockerjava.api.model.PortBinding;
@@ -36,10 +38,12 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * The database of {@link TestRemoteRpgApplication}: a Postgres container that is kept between runs (Testcontainers
@@ -56,12 +60,23 @@ class DevContainersConfiguration {
     static final String VOLUME = "rrpg-dev-db";
 
     /**
-     * Production's image by its tag, not by the digest the tests pin ({@link TestcontainersConfiguration}):
-     * Testcontainers finds the kept container by how it was made, its image's name too, so a new name would start a
-     * second container on the same volume while the first one may still be running: the name is part of
-     * {@link #SETTINGS}, and the start is refused until that one is removed.
+     * Production's image pinned to the digest the tests use ({@link TestcontainersConfiguration#POSTGRES}), so a
+     * stopped container is started again only when it runs that very image ({@link #madeAsKept}). Testcontainers
+     * finds the kept container by how it was made, its image's name too, so a new digest would start a second
+     * container on the same volume while the first one may still be running: the name is part of {@link #SETTINGS},
+     * and the start is refused until that one is removed.
      */
-    static final DockerImageName IMAGE = DockerImageName.parse("postgres:18-alpine");
+    static final DockerImageName IMAGE = TestcontainersConfiguration.POSTGRES;
+
+    /** The command the container runs Postgres with (Testcontainers' own for Postgres: no syncing to disk). */
+    static final List<String> COMMAND = List.of("postgres", "-c", "fsync=off");
+
+    /**
+     * The environment the container is made with, beside the image's own: the database, user and password
+     * Testcontainers gives Postgres unless told otherwise.
+     */
+    static final List<String> ENVIRONMENT = List.of("POSTGRES_DB=test", "POSTGRES_USER=test",
+            "POSTGRES_PASSWORD=test");
 
     /** The port Postgres listens on inside its container. */
     static final int POSTGRES_PORT = 5432;
@@ -73,9 +88,10 @@ class DevContainersConfiguration {
      * How this configuration makes the container: its image and where its port is published, after a number to raise
      * with any other change to how it is made (its volume, its modifier, its labels). Testcontainers would not use a
      * container made otherwise again, so the start is refused while one runs (see {@link #refuseOtherContainers}); a
-     * change that misses the number still meets {@link #CONTAINER_NAME}. 2: the container got that name.
+     * change that misses the number still meets {@link #CONTAINER_NAME}. 2: the container got that name. 3: the image
+     * pinned to its digest.
      */
-    static final String SETTINGS = "2 " + IMAGE.asCanonicalNameString() + " on 127.0.0.1";
+    static final String SETTINGS = "3 " + IMAGE.asCanonicalNameString() + " on 127.0.0.1";
 
     /**
      * The container's one name: Docker makes no second container of a name while the first exists, so a backend that
@@ -98,6 +114,7 @@ class DevContainersConfiguration {
         DockerClient docker = DockerClientFactory.instance().client();
         startKept(docker, CONTAINER_NAME, VOLUME);
         return new PostgreSQLContainer(IMAGE)
+                .withCommand(String.join(" ", COMMAND))
                 .withReuse(true)
                 .withLabel(SETTINGS_LABEL, SETTINGS)
                 .withCreateContainerCmdModifier(cmd -> {
@@ -161,8 +178,8 @@ class DevContainersConfiguration {
      * a restart of Docker or the computer left it stopped: Testcontainers uses only a running container again, and
      * would otherwise try to make a new one under the name, which Docker refuses. One with another label stays stopped,
      * and the start fails on its name as before. One with today's label is looked at first, as the label is only a
-     * claim: it is started only when it holds the volume as its data folder and publishes its port on
-     * {@code 127.0.0.1} alone.
+     * claim: it is started only when it is made as this configuration makes it ({@link #madeAsKept}: the pinned image,
+     * the volume as its data folder, its port on {@code 127.0.0.1} alone, nothing more allowed than Postgres needs).
      *
      * @return the id of the container it started, or {@code null} when it started none
      * @throws IllegalStateException when the stopped container has today's label but is not made so
@@ -174,11 +191,12 @@ class DevContainersConfiguration {
                     .contains("/" + name);
             Map<String, String> labels = Objects.requireNonNullElse(container.getLabels(), Map.of());
             if (named && !"running".equals(container.getState()) && SETTINGS.equals(labels.get(SETTINGS_LABEL))) {
-                if (!madeAsKept(docker.inspectContainerCmd(container.getId()).exec(), volume)) {
+                InspectContainerResponse inspected = docker.inspectContainerCmd(container.getId()).exec();
+                if (!madeAsKept(inspected, docker.inspectImageCmd(inspected.getImageId()).exec(), volume)) {
                     throw new IllegalStateException("The stopped container " + name + " is not as this backend makes "
-                            + "it (the volume " + volume + " as its data, its port on 127.0.0.1 alone), so it is not "
-                            + "started. Remove it with: docker rm " + container.getId() + " (the data stays in the "
-                            + "volume)");
+                            + "it (the pinned image, the volume " + volume + " as its data, its port on 127.0.0.1 "
+                            + "alone, nothing more allowed than Postgres needs), so it is not started. Remove it with: "
+                            + "docker rm " + container.getId() + " (the data stays in the volume)");
                 }
                 try {
                     docker.startContainerCmd(container.getId()).exec();
@@ -192,22 +210,73 @@ class DevContainersConfiguration {
     }
 
     /**
-     * Whether the container holds the volume as its data folder and nothing else, publishes Postgres on 127.0.0.1
-     * alone, and runs on a network of its own (on the host's network it would listen on every address whatever it
-     * publishes), not privileged.
+     * Whether the container is as this configuration makes it: it holds the volume as its data folder and nothing else,
+     * publishes Postgres on 127.0.0.1 alone, and runs on a network of its own (on the host's network it would listen
+     * on every address whatever it publishes), not privileged ({@link #onThisMachine}); and it runs the pinned image
+     * with its own entrypoint, {@link #COMMAND} and the image's environment with {@link #ENVIRONMENT}, with nothing
+     * more allowed than Docker gives every container ({@link #confined}). {@code image} is Docker's description of the
+     * image the container runs.
      */
-    static boolean madeAsKept(InspectContainerResponse container, String volume) {
+    static boolean madeAsKept(InspectContainerResponse container, InspectImageResponse image, String volume) {
+        return onThisMachine(container, volume) && runsAsMade(container, image) && confined(container.getHostConfig());
+    }
+
+    /** Whether the container holds the volume as its data folder alone and publishes Postgres on 127.0.0.1 alone. */
+    private static boolean onThisMachine(InspectContainerResponse container, String volume) {
         List<InspectContainerResponse.Mount> mounts = Objects.requireNonNullElse(container.getMounts(), List.of());
         boolean holdsVolume = !mounts.isEmpty() && mounts.stream().allMatch(mount -> volume.equals(mount.getName())
                 && mount.getDestination() != null && DATA_FOLDER.equals(mount.getDestination().getPath()));
         HostConfig host = container.getHostConfig();
         Map<ExposedPort, Ports.Binding[]> bindings = host == null || host.getPortBindings() == null ? Map.of()
                 : host.getPortBindings().getBindings();
-        boolean onThisMachine = host != null && !Boolean.TRUE.equals(host.getPublishAllPorts()) && !bindings.isEmpty()
+        boolean loopbackOnly = host != null && !Boolean.TRUE.equals(host.getPublishAllPorts()) && !bindings.isEmpty()
                 && !"host".equals(host.getNetworkMode()) && !Boolean.TRUE.equals(host.getPrivileged())
                 && bindings.values().stream().allMatch(published -> published != null && published.length > 0
                         && Arrays.stream(published).allMatch(binding -> "127.0.0.1".equals(binding.getHostIp())));
-        return holdsVolume && onThisMachine;
+        return holdsVolume && loopbackOnly;
+    }
+
+    /**
+     * Whether the container runs the pinned image ({@link #IMAGE}, by the digest Docker keeps for the image it runs)
+     * with the image's entrypoint, {@link #COMMAND}, and the image's environment with {@link #ENVIRONMENT} and nothing
+     * else.
+     */
+    private static boolean runsAsMade(InspectContainerResponse container, InspectImageResponse image) {
+        String pinned = IMAGE.getRepository() + "@" + IMAGE.getVersionPart();
+        ContainerConfig config = container.getConfig();
+        ContainerConfig imageConfig = image.getConfig();
+        if (config == null || imageConfig == null || container.getImageId() == null
+                || !container.getImageId().equals(image.getId())
+                || !Objects.requireNonNullElse(image.getRepoDigests(), List.of()).contains(pinned)) {
+            return false;
+        }
+        Set<String> environment = new HashSet<>(listed(imageConfig.getEnv()));
+        environment.addAll(ENVIRONMENT);
+        return COMMAND.equals(listed(config.getCmd()))
+                && listed(imageConfig.getEntrypoint()).equals(listed(config.getEntrypoint()))
+                && environment.equals(new HashSet<>(listed(config.getEnv())));
+    }
+
+    /**
+     * Whether the container is given nothing beyond what Docker gives every container: no capability added, no device,
+     * neither the host's processes nor another's (pid and IPC mode), no security options (which can turn the
+     * confinement off) and no tmpfs mounts.
+     */
+    private static boolean confined(@Nullable HostConfig host) {
+        return host != null && listed(host.getCapAdd()).isEmpty() && listed(host.getDevices()).isEmpty()
+                && ownNamespace(host.getPidMode()) && ownNamespace(host.getIpcMode())
+                && Objects.requireNonNullElse(host.getSecurityOpts(), List.of()).isEmpty()
+                && Objects.requireNonNullElse(host.getTmpFs(), Map.of()).isEmpty();
+    }
+
+    /** A pid or IPC mode that keeps the container's own: not the host's, nor another container's. */
+    private static boolean ownNamespace(@Nullable String mode) {
+        return mode == null || !mode.equals("host") && !mode.startsWith("container:");
+    }
+
+    /** The array as a list, empty for none. */
+    private static <T> List<T> listed(T @Nullable [] values) {
+        return values == null ? List.of() : Arrays.asList(values);
     }
 
     /**

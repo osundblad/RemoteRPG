@@ -439,7 +439,7 @@ export class PastSessionsDialog {
 
   protected download(session: PastSession): void {
     downloadText(
-      logFileName(this.campaignName(), session, this.clock.zone),
+      logFileName(this.campaignName(), session, this.exported(), this.clock.zone),
       this.markdown(session),
       'text/markdown',
     );

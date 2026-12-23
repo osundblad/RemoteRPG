@@ -6,6 +6,9 @@ import org.apache.catalina.connector.ClientAbortException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -416,6 +419,30 @@ class ExportDownloadsTests {
                         .startsWith(ExportDownloads.PREFIX + ExportDownloads.processOf(ProcessHandle.current()) + "-")
                         .endsWith(".zip");
             });
+        }
+
+        @Test
+        void aProcessStart_isReadAfterItsName_howeverManySpacesAndBracketsTheNameHolds() {
+            String fields = " S 1 1 1 0 -1 4194560 100 0 0 0 5 3 0 0 20 0 30 0 123456789 1000 50";
+            assertThat(ExportDownloads.ticksAtStart("42 (java)" + fields)).isEqualTo(123_456_789L);
+            assertThat(ExportDownloads.ticksAtStart("42 (a) S 9 9 (b c)" + fields)).isEqualTo(123_456_789L);
+        }
+
+        /** On Linux by the ticks from the boot, which a step of the clock leaves as they are. */
+        @Test
+        @EnabledOnOs(OS.LINUX)
+        void onLinux_aProcessIsNamedByTheTicksFromTheBootToItsStart() throws IOException {
+            ProcessHandle self = ProcessHandle.current();
+            long ticks = ExportDownloads.ticksAtStart(Files.readString(Path.of("/proc/self/stat")));
+            assertThat(ExportDownloads.processOf(self)).isEqualTo(self.pid() + "-" + ticks);
+        }
+
+        @Test
+        @DisabledOnOs(OS.LINUX)
+        void elsewhere_aProcessIsNamedByItsStartToTheMillisecond() {
+            ProcessHandle self = ProcessHandle.current();
+            assertThat(ExportDownloads.processOf(self))
+                    .isEqualTo(self.pid() + "-" + self.info().startInstant().orElseThrow().toEpochMilli());
         }
 
         @Test

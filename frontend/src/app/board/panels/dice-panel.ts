@@ -13,9 +13,11 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Roll, RolledPart, RolledTerm, RollResult } from '../../core/models';
+import { holdsEmoji } from '../../core/emoji';
 import { keyLabel, MAX_CUSTOM_DICE, SettingsService } from '../../core/settings.service';
 import { BoardActions } from '../../pages/board/board-actions';
 import { Icon } from '../../ui/icon';
+import { NoticeService } from '../../ui/notices';
 import { cardDrawn, MAX_ROLLS, outcomeOf } from '../../core/rolls';
 import { logDividers, rolledWhen } from '../../core/log-times';
 import { clockTime, VIEWER_CLOCK } from '../../core/session-times';
@@ -501,6 +503,7 @@ export class DicePanel {
   /** Rolls the dice asked for; with forPcs (GM only) once for each PC on the shown map. */
   protected readonly actions = inject(BoardActions);
   private readonly settings = inject(SettingsService);
+  private readonly notices = inject(NoticeService);
   private readonly clock = inject(VIEWER_CLOCK);
 
   protected readonly maxRolls = MAX_ROLLS;
@@ -627,7 +630,12 @@ export class DicePanel {
     }
   }
 
+  /** Adds the typed dice as a button; dice with emoji are refused, saying why, as the server would not roll them. */
   protected addTyped(): void {
+    if (holdsEmoji(this.notation())) {
+      this.notices.error("Dice buttons can't have emoji.");
+      return;
+    }
     this.settings.addCustomDie(this.notation());
   }
 

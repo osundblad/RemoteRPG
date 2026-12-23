@@ -1,4 +1,5 @@
 import { computed, Injectable, Signal, signal, WritableSignal } from '@angular/core';
+import { holdsEmoji } from './emoji';
 import { isRecord } from './plain-values';
 import { readJson, writeJson } from './storage';
 
@@ -374,8 +375,9 @@ export class SettingsService {
   }
 
   /**
-   * Adds dice text, trimmed, as a button in the Dice section. Empty or overlong text, text already there and more than
-   * {@link MAX_CUSTOM_DICE} buttons are left out; returns whether it was added.
+   * Adds dice text, trimmed, as a button in the Dice section. Empty or overlong text, text with emoji (which the server
+   * refuses to roll), text already there and more than {@link MAX_CUSTOM_DICE} buttons are left out; returns whether
+   * it was added. Buttons stored with emoji before stay, and their rolls are refused.
    */
   addCustomDie(notation: string): boolean {
     const dice = notation.trim();
@@ -383,6 +385,7 @@ export class SettingsService {
     if (
       !dice ||
       dice.length > MAX_DICE_LENGTH ||
+      holdsEmoji(dice) ||
       current.includes(dice) ||
       current.length >= MAX_CUSTOM_DICE
     ) {

@@ -1228,7 +1228,7 @@ have not seen).
 | Action                                  | How                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Move a token                            | Drag it (Move tool). Players can drag the tokens they control. A token follows the pointer while dragged and lands where it is let go. **Token placement** in the **Grid** group under **Map** sets where everybody's tokens land on that map, each map its own: **Free** (anywhere, the default), **Half** (half grid: the middle, a corner or an edge of a square) or **Grid** (the middle of a square). A map that had none of its own before each map had one keeps the campaign's. While tokens snap (Half or Grid), the one dragging sees a ring where the token will land, and it lands on the ring when let go (the others see it move, then land); everybody sees a grid after the Move icon in the top bar while Move is in hand. In Free, hold Alt while dragging (before or after you press) to land a token on half squares, like walls and grid lines, the ring showing where; while tokens snap, Alt changes nothing for them. With Alt, objects snap as they are dragged, with their edges on grid lines or halfway between them (when turned by whole quarter turns; a round object snaps its center to half squares, like a token), and turn in whole 15° steps. The turn keys (Q and E by default) also turn to the next whole 15°, so 12° becomes 15°, then 30°. A short Alt+click without moving pings. Escape while dragging puts the token back where it started. |
-| Walls stop players' tokens              | On a map with **Walls stop players' tokens** (in **Grid** under **Map**; new maps have it), a player's token dragged across a wall, closed door, secret door or window stops before it: it stays on the last spot before the wall while a dashed line follows the pointer, a red cross marks the wall and "Stops here" says where it lands. Walls the player has not found stop it too, and the notice "Stopped at a wall on the way." says so; open doors let it through, and the GM's own drags pass. A token standing in an open doorway (with **Half** placement) when the GM closes the door may step back out the way it came, never through the door. |
+| Walls stop players' tokens              | On a map with **Walls stop players' tokens** (in **Grid** under **Map**; new maps have it), a player's token dragged across a wall, closed door, secret door or window stops before it: it stays on the last spot before the wall while a dashed line follows the pointer, a red cross marks the wall and "Stops here" says where it lands. Walls the player has not found stop it too, and the notice "Stopped at a wall on the way." says so; open doors let it through, and the GM's own drags pass. It covers drags only: where the GM lets players add tokens, a token a player adds lands where it is put, past walls too. A token standing in an open doorway (with **Half** placement) when the GM closes the door may step back out the way it came, never through the door. |
 | Going round walls                       | Where walls stop players' tokens and **Players' tokens go round walls** is on (under it in **Grid**; on by default), a token dragged past a wall goes round it by the shortest way through the walls the player knows of, counted as the campaign counts diagonals: the line bends round the wall, and the token lands where you let go. Drag at a closed door and it stops there instead, so you can open it. When no way round is known it goes as near as it can get, with "Stops here". A wall the player has not found on the way still stops the token, with the notice. Space makes the way so far a waypoint, bends and all, and Backspace takes it back whole; the bends have no dot or length of their own. |
 | Waypoints while dragging a token        | While dragging, the end-line key (Space by default) sets a **waypoint** where the token would land: the drag goes on from there as a new leg, each waypoint gets a dot with its leg's length, and the plate above the token gives the whole way with the leg under way under it (alternate diagonals go on counting from one leg to the next). Backspace takes the last waypoint back, Escape cancels the drag waypoints and all, and the token goes straight to where you let go. Where walls stop players' tokens, each leg stops at walls as a straight drag does, so waypoints take a token round the end of a wall. Others see a player's way while they drag; the GM's stays the GM's own. |
 | Measure a distance                      | Take the **Ruler** (shortcut `T`) and drag; or hold `T` and drag with any tool. See [Measuring distances](#measuring-distances).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -1443,8 +1443,9 @@ means.
 
 A shield after a name marks an admin of this server. A name alone, such as "Admin", proves nothing, and nobody from
 the server will ask you in a game for your rejoin link, invitation code or sign-in. The shield comes from the account,
-never from the name (names hold no emoji, and the dice log leaves them out of what it shows beside the shield); it also
-follows an admin's name on their lines in the dice log, and when an admin joins a campaign, the GM's notice says so.
+never from the name (names hold no emoji, and the dice log leaves them out of what it shows beside the shield, the
+names of PCs and tokens too); it also follows the name of whoever is an admin when a line in the dice log is written,
+and when an admin joins a campaign, the GM's notice says so.
 
 - The owner makes a signed-in player a GM (**Make GM**) and back (**Make player**), removes GMs who have gone, and can
   give the campaign to another GM (**Make owner**). A guest who joined without signing in can only be a player.
@@ -1653,9 +1654,10 @@ those players are not in the new campaign.
 #### Recaps
 
 A recap tells what happened in a session, for the players who missed it or forgot. **Write a recap…** on a session in
-[Past sessions](#past-sessions) makes a handout called **Recap of Sun 20 Dec**, hidden from the players, and opens its
-window: write the text (and add a picture if you like), then reveal it as any handout. Recaps are listed first in
-Handouts under **Recaps**, the latest session first: the latest three, and the rest after **All recaps**.
+[Past sessions](#past-sessions) makes a handout called **Recap of Sun 20 Dec**, after the day the players had the
+session (only **Recap** when they saw nothing of it), hidden from the players, and opens its window: write the text
+(and add a picture if you like), then reveal it as any handout. Recaps are listed first in Handouts under **Recaps**,
+the latest session first: the latest three, and the rest after **All recaps**.
 
 With a [Discord](#discord-gm) channel connected, the recap's window has **Post in Discord when revealed**, ticked when
 the campaign posts handouts: the first time the recap is shown to all the players, its title and text are posted in
@@ -1707,7 +1709,8 @@ in a row share one notice, and Undo takes them all back. The time also moves by 
   that brings nothing back, and its notice and Dice log line say what time it is after it.
 
 Rounds and turns on a map hidden from the players wait while the players see the time: the clock stands still, for the
-GM too, and catches up when the map is shown (the lights that should have gone out meanwhile go out then).
+GM too, and catches up when the map is shown (the lights that should have gone out meanwhile go out then). Unticking
+**Keep in-game time** drops what waits: the time stands still while it is not kept, and what had not passed never does.
 
 **Players** see the time and get a notice when it jumps an hour or more (_8 hours pass. It is now Day 4 · 06:00._).
 Untick **Players see the time** to keep it to the GMs; the GM's time then shows a slashed eye.
@@ -1908,8 +1911,9 @@ distances:
 The **Dice** section of the right-hand panel rolls dice for everybody to see. Type dice in the field and press
 **Roll** (or Enter), or click one of the buttons from **d4** to **d100** to roll a single die. The field keeps what you
 typed, so you can roll it again. The GM can press **+** next to **Roll** to keep what is typed as a button of its own
-below the others (up to 20, remembered in your browser). Hold the **End line or wall / hold to erase** key (Space unless
-you changed it in the settings) and click such a button to remove it.
+below the others (up to 20, remembered in your browser; dice with emoji, which cannot be rolled, are not kept). Hold
+the **End line or wall / hold to erase** key (Space unless you changed it in the settings) and click such a button to
+remove it.
 
 Dice are written like `2d6+1`, `d20` or `3T6-2` (`T` is the Swedish way of writing `d`), with `+` and `-` between
 dice and numbers; at most 100 dice at once, of 1 to 1000 sides. Dice without a sign between them are separate rolls,
@@ -1996,8 +2000,9 @@ the GM knew of a fight: for them it starts and ends with what they saw of it. Th
 gray.
 
 - **Copy** puts the session's log on the clipboard as text (Markdown), to paste in Discord or your notes, and
-  **Download (.md)** saves it as a file named after the campaign and the day. Both hold what the players saw. The GM
-  can tick **Include hidden rolls** to have theirs too.
+  **Download (.md)** saves it as a file named after the campaign and the day. Both hold what the players saw, and are
+  dated by it: with nothing in them, by the planned start, or by no day at all. The GM can tick **Include hidden
+  rolls** to have theirs too.
 - **Write a recap…** (GM) makes a recap of the session, see [Recaps](#recaps); with one written, **Read the recap**
   opens it.
 - The trash can (GM) deletes the session's log, its rolls and fights, at once (a recap stays); the notice's **Undo**

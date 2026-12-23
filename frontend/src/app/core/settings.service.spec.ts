@@ -37,6 +37,17 @@ describe('SettingsService custom dice', () => {
     expect(settings.customDice()).toHaveLength(MAX_CUSTOM_DICE);
   });
 
+  it('refuses dice with emoji, which the server would not roll, but keeps those stored before', () => {
+    localStorage.setItem(
+      'rrpg.settings',
+      JSON.stringify({ customDice: ["'\u{1F6E1}\u{FE0F}' d20"] }),
+    );
+    const settings = TestBed.inject(SettingsService);
+    expect(settings.addCustomDie("'\u{2714}' d20")).toBe(false);
+    expect(settings.addCustomDie('d6 \u{1F409}')).toBe(false);
+    expect(settings.customDice()).toEqual(["'\u{1F6E1}\u{FE0F}' d20"]);
+  });
+
   it('reads stored buttons, leaving out what is not usable', () => {
     localStorage.setItem(
       'rrpg.settings',

@@ -11,9 +11,11 @@ import se.eris.rrpg.remoterpg.TestCampaign;
 import se.eris.rrpg.remoterpg.domain.PlannedSession;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.AddHandoutCommand;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CombatLogLine;
 import se.eris.rrpg.remoterpg.dto.DeleteLogRequest;
 import se.eris.rrpg.remoterpg.dto.DeletedLogDto;
+import se.eris.rrpg.remoterpg.dto.HandoutDto;
 import se.eris.rrpg.remoterpg.dto.HomeRecapDto;
 import se.eris.rrpg.remoterpg.dto.OpenHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.PastSessionDto;
@@ -538,6 +540,61 @@ class PastSessionsTests {
                     .satisfies(h -> assertThat(h.recapOf()).isEqualTo(first.at()));
         }
 
+        /** The GM's hidden roll is all there was of the session, and the recap keeps its time for the GM. */
+        @Test
+        void aRecapOfASessionThePlayersSawNothingOfIsDatedForThemByWhenItWasShown() {
+            Instant start = rolled(gm, hours(50), true).at();
+            UUID recap = recap(start);
+            BoardEvent revealed = reveal(recap, "The GM planned the crypt.");
+            Memberships.Member bobs = new Memberships.Member(bob.participantId(), sessionId, Role.PLAYER, null,
+                    "Bob");
+
+            HandoutDto theirs = handouts.visibleTo(bob, sessionId, false).getFirst();
+            assertThat(theirs.recapOf()).isEqualTo(theirs.shownAt()).isNotEqualTo(start);
+            assertThat(handouts.visibleTo(gm, sessionId, true).getFirst().recapOf()).isEqualTo(theirs.shownAt());
+            HomeRecapDto home = schedule.of(bobs).recap();
+            assertThat(home).isNotNull();
+            assertThat(home.recapOf()).isEqualTo(home.shownAt());
+            assertThat(revealed.privately()).isNotEmpty().allSatisfy(to -> assertThat(to.event().handout().recapOf())
+                    .isEqualTo(theirs.shownAt()));
+            BoardEvent opened = handouts.open(gm, sessionId, new OpenHandoutCommand(recap));
+            assertThat(opened.privately()).isNotEmpty().allSatisfy(to -> assertThat(to.event().handout().recapOf())
+                    .isEqualTo(opened.handout().shownAt()));
+            assertThat(handouts.visibleTo(gm, sessionId, false).getFirst().recapOf()).isEqualTo(start);
+            assertThat(pastSessions.list(gm, sessionId)).singleElement()
+                    .satisfies(s -> assertThat(s.recapId()).isEqualTo(recap));
+        }
+
+        /** As one kept from before recaps were dated by what the players saw, which has the GM's start. */
+        @Test
+        void aRecapWithTheGmsStartIsDatedByWhatThePlayersSawWhenItIsRead() {
+            Instant start = rolled(gm, hours(50), true).at();
+            UUID recap = recap(start);
+            reveal(recap, "We found the crypt.");
+            RollDto first = rolled(alice, hours(48), false);
+            Memberships.Member bobs = new Memberships.Member(bob.participantId(), sessionId, Role.PLAYER, null,
+                    "Bob");
+
+            assertThat(handouts.visibleTo(gm, sessionId, false).getFirst().recapOf()).isEqualTo(start);
+            assertThat(handouts.visibleTo(bob, sessionId, false).getFirst().recapOf()).isEqualTo(first.at());
+            HomeRecapDto home = schedule.of(bobs).recap();
+            assertThat(home).isNotNull();
+            assertThat(home.recapOf()).isEqualTo(first.at());
+        }
+
+        /** What a recap of the GM's session is named by: when the players had it, if they had any of it. */
+        @Test
+        void eachPastSessionSaysWhenThePlayersHadIt() {
+            rolled(gm, hours(80), true);
+            rolled(gm, hours(50), true);
+            RollDto first = rolled(alice, hours(49), false);
+
+            assertThat(pastSessions.list(gm, sessionId)).extracting(PastSessionDto::playersStart)
+                    .containsExactly(first.at(), null);
+            assertThat(pastSessions.list(bob, sessionId)).extracting(PastSessionDto::playersStart)
+                    .containsExactly(first.at());
+        }
+
         @Test
         void theHomePageLinksTheLatestRecap_untilTheNextSessionHasEnded() {
             rolled(alice, Duration.ofDays(2), false);
@@ -568,8 +625,8 @@ class PastSessionsTests {
                 .handout().id();
     }
 
-    private void reveal(UUID handout, String text) {
-        handouts.update(gm, sessionId, new UpdateHandoutCommand(handout, "Recap of the crypt", text, "", null, true,
+    private BoardEvent reveal(UUID handout, String text) {
+        return handouts.update(gm, sessionId, new UpdateHandoutCommand(handout, "Recap of the crypt", text, "", null, true,
                 true, List.of()));
     }
 }

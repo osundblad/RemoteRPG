@@ -471,6 +471,21 @@ class GameTimeTests {
             assertThat(keep().now()).isEqualTo(EIGHT);
         }
 
+        @Test
+        void whatWaitsIsDroppedWhenTheTimeIsNoLongerKept_alsoWhenItIsKeptAgainBeforeTheMapIsShown() {
+            keep(GameTime.DEFAULT.withRoundSeconds(6));
+            show(false);
+            fight();
+            assertThat(waiting()).containsExactly(entry(mapId, 6L));
+
+            controller.update(sessionId, time(gm).withKept(false), gm);
+            assertThat(waiting()).isEmpty();
+            keep();
+            show(true);
+
+            assertThat(time(gm).now()).isEqualTo(EIGHT);
+        }
+
         /** What the campaign has waiting for its hidden maps. */
         private Map<UUID, Long> waiting() {
             return campaigns.require(sessionId).getTime().waiting();

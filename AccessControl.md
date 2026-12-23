@@ -31,7 +31,10 @@ All five phases below are built.
   indicators, the keycap and other enclosing marks, the emoji selector, and check marks and shields drawn as text), for
   admins too. It is unique by what it shows: no two users have names that differ only in case, in invisible characters,
   in full-width or other compatibility forms of the same letters, or in their spaces (`DisplayNames.key`, unique in the
-  database). A new user is given the name their sign-in gave, without its emoji (numbered " 2", " 3"... when taken).
+  database). The key is worked out with the JDK's Unicode data: at startup the server checks that every stored key is
+  still what the user's name makes, and logs a warning with the count and the user ids when some are not (a JDK with
+  another Unicode version), and a test pins the keys of letters that differ between Unicode versions to the JDK that
+  production runs (`DisplayNameKeysTests`). A new user is given the name their sign-in gave, without its emoji (numbered " 2", " 3"... when taken).
   They change it themselves on the home page; admins and superadmins change anyone's on the Users page. Their name in
   every campaign they are in follows it.
 - A signed-in user is never asked for a name when creating or joining a campaign: their display name is used.

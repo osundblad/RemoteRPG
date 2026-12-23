@@ -312,7 +312,9 @@ class RestoreDbScriptTests {
         liveWithAnOlderBackup();
         execute("postgres", "ALTER DATABASE remoterpg WITH ALLOW_CONNECTIONS false");
 
-        assertThat(script("load", BACKUP).getExitCode()).isZero();
+        ExecResult load = script("load", BACKUP);
+        assertThat(load.getExitCode()).isZero();
+        assertThat(load.getStderr()).contains("Opening again what a restore cut short left refusing connections: remoterpg");
         try (Connection live = connect("remoterpg")) {
             assertThat(live.isValid(5)).as("opened again by load").isTrue();
         }
@@ -367,6 +369,67 @@ class RestoreDbScriptTests {
         assertThat(kept).matches("remoterpg_before_\\d{8}_\\d{6}");
         assertThat(users("remoterpg")).containsExactly("Ann");
         assertThat(users(kept)).containsExactlyInAnyOrder("Ann", "Bob");
+    }
+
+    /** The renames made, and only Postgres's answer lost: the swap went through, and says so. */
+    @Test
+    void aSwapWhoseAnswerIsLost_afterTheRenames_tellsOfTheSwap() throws Exception {
+        liveWithAnOlderBackup();
+        assertThat(script("load", BACKUP).getExitCode()).isZero();
+        String real = postgres.execInContainer("sh", "-c", "command -v psql").getStdout().strip();
+        postgres.copyFileToContainer(Transferable.of("""
+                #!/bin/sh
+                input=$(cat)
+                printf '%%s\\n' "$input" | %s "$@" || exit
+                case "$input" in *"rename to"*) echo "psql: connection lost" >&2; exit 2 ;; esac
+                """.formatted(real).getBytes(StandardCharsets.UTF_8), 0755), "/failing/psql");
+
+        ExecResult swap = postgres.execInContainer("sh", "-c", "PATH=/failing:$PATH PGHOST=$(hostname -i) PGPASSWORD="
+                + postgres.getPassword() + " exec sh " + SCRIPT + " swap remoterpg_restore");
+        inContainer("rm", "-rf", "/failing");
+
+        assertThat(swap.getExitCode()).as(swap.getStderr()).isZero();
+        assertThat(swap.getStderr()).contains("did not answer the end of the swap, but it went through");
+        String kept = swap.getStdout().strip();
+        assertThat(kept).matches("remoterpg_before_\\d{8}_\\d{6}");
+        assertThat(users("remoterpg")).containsExactly("Ann");
+        assertThat(users(kept)).containsExactlyInAnyOrder("Ann", "Bob");
+    }
+
+    /**
+     * pg_restore reads what the backup holds: it runs as the image's postgres user, not root, with nothing of the
+     * script's environment but what it needs, so a fault in it cannot read the superuser's password.
+     */
+    @Test
+    void pgRestoreRunsAsAnotherUser_withoutTheSuperusersPassword() throws Exception {
+        backupWith();
+        String real = postgres.execInContainer("sh", "-c", "command -v pg_restore").getStdout().strip();
+        String realEnv = postgres.execInContainer("sh", "-c", "command -v env").getStdout().strip();
+        inContainer("sh", "-c", "mkdir -p /failing && rm -f /tmp/pg_restore.seen /tmp/env.args");
+        postgres.copyFileToContainer(Transferable.of("""
+                #!/bin/sh
+                { id -u; env; } > /tmp/pg_restore.seen
+                exec %s "$@"
+                """.formatted(real).getBytes(StandardCharsets.UTF_8), 0755), "/failing/pg_restore");
+        // What env is started with: a password among its arguments shows to anybody on the host while it runs
+        postgres.copyFileToContainer(Transferable.of("""
+                #!/bin/sh
+                echo "$@" >> /tmp/env.args
+                exec %s "$@"
+                """.formatted(realEnv).getBytes(StandardCharsets.UTF_8), 0755), "/failing/env");
+
+        ExecResult load = postgres.execInContainer("sh", "-c", "PATH=/failing:$PATH PGHOST=$(hostname -i) PGPASSWORD="
+                + postgres.getPassword() + " exec sh " + SCRIPT + " load " + BACKUP);
+        String seen = postgres.execInContainer("cat", "/tmp/pg_restore.seen").getStdout();
+        String envArgs = postgres.execInContainer("sh", "-c", "cat /tmp/env.args 2>/dev/null").getStdout();
+        inContainer("rm", "-rf", "/failing", "/tmp/pg_restore.seen", "/tmp/env.args");
+
+        assertThat(load.getExitCode()).as(load.getStderr()).isZero();
+        assertThat(users("remoterpg_restore")).containsExactly("Ann");
+        assertThat(seen.lines().findFirst()).hasValue("70");
+        assertThat(seen).contains("PGUSER=remoterpg_restorer").doesNotContain(postgres.getPassword())
+                .doesNotContain("POSTGRES_PASSWORD").doesNotContain("POSTGRES_USER");
+        assertThat(envArgs).as("no password on a command line").doesNotContain("PGPASSWORD");
     }
 
     @Test
