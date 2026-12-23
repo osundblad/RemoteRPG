@@ -503,7 +503,8 @@ public class CombatTracker {
      * values are drawn, it draws a card of its own and takes its place. The entry keeps at least one of its own, and
      * its extra turns keep the same; the new one has none until its values are gathered again. When the players know of
      * those taken out and of none of the others, it is the others that get an entry of their own: the players' stays as
-     * it was, or they would see that there were others in it.
+     * it was, or they would see that there were others in it. On a map hidden from them it goes by whom they know of
+     * once it is shown.
      */
     public Change split(ParticipantPrincipal actor, UUID sessionId, UUID mapId, @Nullable SplitEntryCommand cmd) {
         Fight fight = fight(actor, sessionId, mapId, true);
@@ -520,7 +521,7 @@ public class CombatTracker {
         }
         Set<UUID> others = new LinkedHashSet<>(entry.getTokens());
         others.removeAll(taken);
-        if (fight.knowAny(taken) && !fight.knowAny(others)) {
+        if (fight.knowAnyOnceShown(taken) && !fight.knowAnyOnceShown(others)) {
             taken = others;
         }
         CombatEntry split = entry.copy();
@@ -1288,9 +1289,9 @@ public class CombatTracker {
             return entry.getTokens().stream().map(onMap::get).filter(t -> t != null && known(t)).toList();
         }
 
-        /** Whether the players know of any of the PCs/NPCs with the ids. */
-        private boolean knowAny(Set<UUID> ids) {
-            return ids.stream().map(onMap::get).anyMatch(t -> t != null && known(t));
+        /** Whether the players know of any of the PCs/NPCs with the ids when the map is shown to them. */
+        private boolean knowAnyOnceShown(Set<UUID> ids) {
+            return ids.stream().map(onMap::get).anyMatch(t -> t != null && fog.playersKnowOnceShown(map, t));
         }
 
         /**

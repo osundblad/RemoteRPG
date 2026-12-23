@@ -179,10 +179,17 @@ class PictureSendingHttpTests {
         String path = "/api/sessions/" + campaign + "/images/" + picture + size;
 
         assertThat(player.get(path).statusCode()).as("hidden").isEqualTo(404);
+        assertThat(headStatus(player, path)).as("hidden, its headers alone").isEqualTo(404);
         assertThat(gm.get(path).statusCode()).as("to the game master").isEqualTo(200);
 
         maps.setRevealed(gmLogin, campaign, hidden, new RevealMapCommand(true));
         assertThat(player.get(path).statusCode()).as("revealed").isEqualTo(200);
+        assertThat(headStatus(player, path)).as("revealed, its headers alone").isEqualTo(200);
+    }
+
+    private static int headStatus(HttpTestClient browser, String path) throws Exception {
+        return browser.send(browser.request(path).method("HEAD", HttpRequest.BodyPublishers.noBody()).build(),
+                HttpResponse.BodyHandlers.discarding()).statusCode();
     }
 
     /**

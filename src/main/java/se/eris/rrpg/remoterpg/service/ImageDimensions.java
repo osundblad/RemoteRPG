@@ -98,7 +98,8 @@ public class ImageDimensions {
             known.put(id, measured);
             mine.complete(measured);
             return measured;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
+            // Those waiting hear of an Error too
             mine.completeExceptionally(e);
             throw e;
         } finally {

@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -23,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -101,6 +103,41 @@ class ImageDimensionsTests {
             assertThat(other.get(10, TimeUnit.SECONDS)).containsEntry(id, new ImageDimensions.Dimensions(64, 48));
         }
         verify(imageData, times(1)).bytesById(id);
+    }
+
+    @Test
+    void anErrorWhileAPictureIsRead_reachesThoseWaitingForItToo() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(imageData.startsOf(anyCollection(), anyInt()))
+                .thenReturn(List.<Object[]>of(new Object[]{id, 1000, new byte[8]}));
+        CountDownLatch reading = new CountDownLatch(1);
+        CountDownLatch fail = new CountDownLatch(1);
+        when(imageData.bytesById(id)).thenAnswer(_ -> {
+            reading.countDown();
+            assertThat(fail.await(10, TimeUnit.SECONDS)).isTrue();
+            throw new StackOverflowError("made up");
+        });
+
+        // Not closed, which would wait for those it lets wait for good when this fails
+        ExecutorService threads = Executors.newFixedThreadPool(2, Thread.ofPlatform().daemon().factory());
+        try {
+            Future<?> first = threads.submit(() -> dimensions.of(List.of(id)));
+            assertThat(reading.await(10, TimeUnit.SECONDS)).isTrue();
+            Thread[] second = new Thread[1];
+            Future<?> other = threads.submit(() -> {
+                second[0] = Thread.currentThread();
+                return dimensions.of(List.of(id));
+            });
+            waitUntilWaiting(second);
+            fail.countDown();
+
+            for (Future<?> asker : List.of(first, other)) {
+                assertThatThrownBy(() -> asker.get(5, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class)
+                        .hasRootCauseInstanceOf(StackOverflowError.class);
+            }
+        } finally {
+            threads.shutdownNow();
+        }
     }
 
     /** Waits until the thread (once it has started) waits for something, as one that waits for another's read does. */

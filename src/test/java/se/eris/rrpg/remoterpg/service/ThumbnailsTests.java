@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -127,6 +128,54 @@ class ThumbnailsTests {
 
         assertThat(interrupted).isNull();
         assertThat(of(map, 100).contentType()).isEqualTo("image/jpeg");
+    }
+
+    @Test
+    void anErrorWhileACopyIsMade_reachesThoseWaitingForItToo() throws Exception {
+        UUID id = UUID.randomUUID();
+        CountDownLatch loading = new CountDownLatch(1);
+        CountDownLatch fail = new CountDownLatch(1);
+        // Not closed, which would wait for those it lets wait for good when this fails
+        ExecutorService threads = Executors.newFixedThreadPool(2, Thread.ofPlatform().daemon().factory());
+        try {
+            Future<?> first = threads.submit(() -> thumbnails.of(id, () -> {
+                loading.countDown();
+                awaitDone(fail);
+                throw new StackOverflowError("made up");
+            }, 64));
+            assertThat(loading.await(10, TimeUnit.SECONDS)).isTrue();
+            Thread[] second = new Thread[1];
+            Future<?> other = threads.submit(() -> {
+                second[0] = Thread.currentThread();
+                return thumbnails.of(id, () -> new byte[0], 64);
+            });
+            waitUntilWaiting(second);
+            fail.countDown();
+
+            for (Future<?> asker : List.of(first, other)) {
+                assertThatThrownBy(() -> asker.get(5, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class)
+                        .hasRootCauseInstanceOf(StackOverflowError.class);
+            }
+        } finally {
+            threads.shutdownNow();
+        }
+    }
+
+    private static void awaitDone(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Waits until the thread (once it has started) waits for something, as one that waits for another's copy does. */
+    private static void waitUntilWaiting(Thread[] thread) throws InterruptedException {
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (thread[0] == null || thread[0].getState() != Thread.State.WAITING) {
+            assertThat(System.nanoTime()).as("the second asker waits").isLessThan(until);
+            Thread.sleep(5);
+        }
     }
 
     @Test
@@ -320,7 +369,11 @@ class ThumbnailsTests {
         assertThatThrownBy(() -> Thumbnails.writePng(detailed)).isInstanceOf(UncheckedIOException.class)
                 .hasRootCauseMessage("The copy is not small");
         assertThatThrownBy(() -> Thumbnails.writeJpeg(noise(2048, 2048, false)))
-                .isInstanceOf(UncheckedIOException.class);
+                .isInstanceOf(UncheckedIOException.class).hasRootCauseMessage("The copy is not small")
+                // Stopped by the stream as the writer encodes, not once all of it is encoded and handed on
+                .satisfies(e -> assertThat(e.getStackTrace()).extracting(StackTraceElement::getClassName)
+                        .contains(Thumbnails.SmallCopyStream.class.getName())
+                        .doesNotContain(Thumbnails.SmallCopy.class.getName()));
         assertThat(Thumbnails.writePng(noise(64, 64, true))).hasSizeLessThan(Thumbnails.MAX_COPY_BYTES);
     }
 
