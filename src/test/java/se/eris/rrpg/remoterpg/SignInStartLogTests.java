@@ -9,7 +9,11 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.Socket;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -55,6 +59,28 @@ class SignInStartLogTests {
         assertThat(started.statusCode()).isEqualTo(302);
         assertThat(started.headers().firstValue("Location").orElseThrow()).contains("/login/oauth2/code/google");
         assertThat(output.getAll()).doesNotContain("HeadersTooLargeException").doesNotContain("Error processing");
+    }
+
+    /** Starting a sign-in gives a stranger a session, in which the campaign login a request names is looked for. */
+    @Test
+    void aCampaignLoginThatCannotBeDecodedIsNone_withoutALine(CapturedOutput output) throws Exception {
+        HttpTestClient stranger = new HttpTestClient(port);
+        assertThat(stranger.get("/oauth2/authorization/google").statusCode()).isEqualTo(302);
+
+        String answer;
+        // Written by hand: java.net.URI takes no such address
+        try (Socket socket = new Socket("localhost", port)) {
+            socket.setSoTimeout(5_000);
+            socket.getOutputStream().write(("GET /api/me/logins?participant=%zz" + sent
+                    + " HTTP/1.1\r\nHost: localhost:" + port + "\r\nCookie: " + stranger.cookieHeader()
+                    + "\r\nConnection: close\r\n\r\n")
+                    .getBytes(StandardCharsets.ISO_8859_1));
+            answer = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.ISO_8859_1))
+                    .readLine();
+        }
+
+        assertThat(answer).startsWith("HTTP/1.1 200");
+        assertThat(output.getAll()).doesNotContain(sent).doesNotContain("Servlet.service()");
     }
 
     @Test

@@ -55,6 +55,8 @@ class RefusedRequestsUnloggedTests {
                 Arguments.of(406, new HttpMediaTypeNotAcceptableException(List.of())),
                 Arguments.of(400, new InvalidParameterException(SENT)),
                 Arguments.of(413, new InvalidParameterException(SENT, 413)),
+                Arguments.of(400, new HandshakeFailureException(SENT, new InvalidParameterException(SENT))),
+                Arguments.of(413, new HandshakeFailureException(SENT, new InvalidParameterException(SENT, 413))),
                 Arguments.of(400, new MultipartException(SENT)),
                 Arguments.of(413, new MaxUploadSizeExceededException(1)),
                 Arguments.of(413, new MaxUploadSizeExceededException(1, new SizeLimitExceededException(SENT, 2, 1))));
@@ -101,7 +103,8 @@ class RefusedRequestsUnloggedTests {
         request.addHeader("Origin", "https://rpg.example.com:8443");
         request.addHeader("Sec-WebSocket-Extensions", "permessage-deflate; client_max_window_bits");
         for (Exception cause : List.of(new IllegalStateException(), new IllegalArgumentException(),
-                new IndexOutOfBoundsException(), new IOException())) {
+                new IndexOutOfBoundsException(), new IOException(),
+                new InvalidParameterException(new IOException()))) {
             HandshakeFailureException failed = new HandshakeFailureException("failed", cause);
 
             assertThat(new RefusedRequestsUnlogged().resolveException(request, new MockHttpServletResponse(), null,

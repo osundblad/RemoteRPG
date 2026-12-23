@@ -217,6 +217,19 @@ class SessionLoginTests {
         verify(access, never()).keptWithFor(entered.participantId());
     }
 
+    /** Not for the latest one: a tab that names a login is never taken for another's. */
+    @Test
+    void aNameThatCannotBeDecodedIsALoginTheBrowserLacks() {
+        ParticipantPrincipal only = login();
+        logins.login(only, request);
+
+        request.setQueryString("participant=%zz");
+        assertThat(logins.selected(request)).isEmpty();
+
+        request.setQueryString("participant=" + only.participantId());
+        assertThat(logins.selected(request)).isPresent();
+    }
+
     /** A browser without logins asks nobody which of them work. */
     @Test
     void aBrowserWithoutLoginsHasNone() {
