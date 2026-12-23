@@ -70,7 +70,7 @@ public class SiteNoticesController {
         authorization.requireServerAdmin(principal);
         String by = userOf(request);
         SiteNotices.Notice notice = notices.putUp(body.level(), body.text(), body.takeDownAt());
-        log.info("Notice {} ({}) put up by user {}", notice.id(), notice.level(), by);
+        log.info("Notice {} put up by user {}", described(notice), by);
         return notice;
     }
 
@@ -80,7 +80,7 @@ public class SiteNoticesController {
         authorization.requireServerAdmin(principal);
         String by = userOf(request);
         SiteNotices.Notice notice = notices.change(id, body.level(), body.text(), body.takeDownAt());
-        log.info("Notice {} ({}) changed by user {}", id, notice.level(), by);
+        log.info("Notice {} changed by user {}", described(notice), by);
         return notice;
     }
 
@@ -101,6 +101,12 @@ public class SiteNoticesController {
         if (notices.putBack(id)) {
             log.info("Notice {} put back by user {}", id, by);
         }
+    }
+
+    /** The notice for the log: not its words, but when it goes by itself, as a change of that can take it down too. */
+    private static String described(SiteNotices.Notice notice) {
+        return notice.id() + " (" + notice.level()
+                + (notice.takeDownAt() == null ? "" : ", until " + notice.takeDownAt()) + ")";
     }
 
     /** The id of the user signed in, for the log: looked up before the change, so that none is made without its line. */

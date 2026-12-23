@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -26,10 +27,10 @@ import java.util.UUID;
  * in Markdown, {@value #MAX_LENGTH} characters at most, and stays up until it is taken down, by an admin or at the
  * time it was given. At most {@value #MAX_UP} are up at once, as they stand above what people come to the page for.
  * Kept in the database ({@code home_notice}) and, as every open home page and board asks for them each minute, in this
- * server's memory too (one instance, see CLAUDE.md).
+ * server's memory too (one instance, see CLAUDE.md), where they are read before it takes its first request.
  */
 @Service
-public class SiteNotices {
+public class SiteNotices implements SmartInitializingSingleton {
 
     public static final int MAX_LENGTH = 500;
     public static final int MAX_UP = 3;
@@ -85,6 +86,15 @@ public class SiteNotices {
         this.clock = clock;
     }
 
+    /**
+     * Reads the notices as the server starts, before it takes requests: anybody may ask for them, as often as they
+     * like, so no request is to wait for the database.
+     */
+    @Override
+    public void afterSingletonsInstantiated() {
+        read();
+    }
+
     /** The notices up now, in the order they are shown: the most severe first, then the one put up last. */
     public @NonNull List<Notice> up() {
         Instant now = clock.instant();
@@ -121,7 +131,10 @@ public class SiteNotices {
         return after;
     }
 
-    /** Takes a notice down, and tells whether it was up: nothing when it is down already. {@link #putBack} undoes it. */
+    /**
+     * Takes a notice down, and tells whether it was up until then: not when an admin took it down already, or its time
+     * has passed. {@link #putBack} undoes it.
+     */
     public synchronized boolean takeDown(@NonNull UUID id) {
         Notice notice = all().stream().filter(n -> n.id().equals(id)).findFirst().orElse(null);
         if (notice == null) {
@@ -133,7 +146,7 @@ public class SiteNotices {
         if (takenDown.size() > KEPT_FOR_UNDO) {
             takenDown.remove(takenDown.keySet().iterator().next());
         }
-        return true;
+        return notice.upAt(clock.instant());
     }
 
     /**

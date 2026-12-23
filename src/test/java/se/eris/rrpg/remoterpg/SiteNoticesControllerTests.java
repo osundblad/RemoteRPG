@@ -32,6 +32,9 @@ import tools.jackson.databind.JsonNode;
 
 import java.net.http.HttpResponse;
 import java.security.Principal;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -122,7 +125,8 @@ class SiteNoticesControllerTests {
         String by = " by user " + admin.getId();
 
         UUID id = controller.putUp(request(Level.INFO, "Words " + tag), role, browserOf(admin)).id();
-        controller.change(id, request(Level.CRITICAL, "Other words " + tag), role, browserOf(admin));
+        Instant until = Instant.now().plus(Duration.ofHours(1)).truncatedTo(ChronoUnit.SECONDS);
+        controller.change(id, new NoticeRequest(Level.CRITICAL, "Other words " + tag, until), role, browserOf(admin));
         controller.takeDown(id, role, browserOf(admin));
         controller.takeDown(id, role, browserOf(admin));
         controller.putBack(id, role, browserOf(admin));
@@ -130,7 +134,7 @@ class SiteNoticesControllerTests {
 
         assertThat(output.getAll().lines().filter(line -> line.contains(id.toString()))
                 .map(line -> line.substring(line.indexOf("Notice "))))
-                .containsExactly("Notice " + id + " (INFO) put up" + by, "Notice " + id + " (CRITICAL) changed" + by,
+                .containsExactly("Notice " + id + " (INFO) put up" + by, "Notice " + id + " (CRITICAL, until " + until + ") changed" + by,
                         "Notice " + id + " taken down" + by, "Notice " + id + " put back" + by);
         assertThat(output.getAll()).doesNotContain("ords " + tag).doesNotContain(admin.getEmail());
     }
