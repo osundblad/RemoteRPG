@@ -53,10 +53,16 @@ public record MapObjectDto(UUID id, String name, String description, UUID imageI
     /**
      * The object as the players get it, {@code onMap} being all the objects of its map: of stairs only which ways
      * work, with no tag. Neither a tag nor that one has no match is theirs to know: it would tell them of stairs the
-     * GM has not shown them.
+     * GM has not shown them. Nor may they move stairs, whatever the GM lets them do with the object otherwise.
      */
     public @NonNull MapObjectDto forPlayers(List<MapObjectDto> onMap) {
-        return stairs == null ? this : withStairs(new Stairs(working(StairsWay.UP, onMap), working(StairsWay.DOWN, onMap)));
+        if (stairs == null) {
+            return this;
+        }
+        Stairs working = new Stairs(working(StairsWay.UP, onMap), working(StairsWay.DOWN, onMap));
+        return new MapObjectDto(id, name, description, imageId, x, y, width, height, rotation, false, revealed,
+                blocksVision, round, stackOrder, color, visionLimit, opacity, overheadImageId, locked, light,
+                working.goNowhere() ? null : working);
     }
 
     /** The way without its tag when exactly one other object of the map has a way with the same tag; else null. */
@@ -68,12 +74,6 @@ public record MapObjectDto(UUID id, String name, String description, UUID imageI
         String key = Stairs.key(mine.tag());
         return onMap.stream().filter(o -> !o.id().equals(id) && o.stairs() != null && o.stairs().keys().contains(key))
                 .count() == 1 ? new Stairs.Way(null) : null;
-    }
-
-    private @NonNull MapObjectDto withStairs(Stairs other) {
-        return new MapObjectDto(id, name, description, imageId, x, y, width, height, rotation, playersCanMove,
-                revealed, blocksVision, round, stackOrder, color, visionLimit, opacity, overheadImageId, locked,
-                light, other.goNowhere() ? null : other);
     }
 
     /** Whether the object is darkness. */

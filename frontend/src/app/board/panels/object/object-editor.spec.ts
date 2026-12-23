@@ -57,6 +57,14 @@ describe('ObjectEditor', () => {
     );
   });
 
+  it('cannot let players move stairs, and says what to do about it', () => {
+    const { field } = create({ ...crate, playersCanMove: true, stairs: { up: { tag: 'A' } } });
+    const players = field('Players can move and turn it');
+
+    expect([players.checked, players.disabled]).toEqual([false, true]);
+    expect(players.closest('label')?.title).toContain('take the tags away');
+  });
+
   it('lets players move it, locks it, shows it to them and makes it block vision with its checkboxes', () => {
     const { field, change, actions } = create();
 

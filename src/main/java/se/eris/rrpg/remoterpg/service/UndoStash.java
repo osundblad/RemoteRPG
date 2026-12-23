@@ -76,8 +76,8 @@ public class UndoStash {
         final List<Handout> handouts = new CopyOnWriteArrayList<>();
         /** Clocks, which are on no map either. */
         final List<se.eris.rrpg.remoterpg.domain.Clock> clocks = new CopyOnWriteArrayList<>();
-        /** PCs and NPCs that took stairs, each on its own; empty for a deletion. */
-        final List<StairsTaken> stairsTaken = new CopyOnWriteArrayList<>();
+        /** The PC or NPC that took stairs; null for anything else. */
+        volatile @Nullable StairsTaken stairsTaken;
         /** The ends of stairs the GM made; empty for a deletion. */
         final List<StairsMade> stairsMade = new CopyOnWriteArrayList<>();
         /** The map's picture as it was before the GM replaced or removed it; null when it was not changed. */
@@ -126,8 +126,8 @@ public class UndoStash {
             if (kept != null) {
                 size += kept.size();
             }
-            return size + 200L * (stairsTaken.size() + stairsMade.size()) + 300L * objects.size() + 100L * walls.size() + 50L * addedWalls.size()
-                    + 50L * addedStrokes.size();
+            return size + (stairsTaken == null ? 0 : 200) + 200L * stairsMade.size() + 300L * objects.size()
+                    + 100L * walls.size() + 50L * addedWalls.size() + 50L * addedStrokes.size();
         }
 
         private static long length(@Nullable String text) {
@@ -138,8 +138,13 @@ public class UndoStash {
         boolean isEmpty() {
             return tokens.isEmpty() && sheets.isEmpty() && objects.isEmpty() && floors.isEmpty() && notes.isEmpty()
                     && strokes.isEmpty() && addedStrokes.isEmpty() && walls.isEmpty() && addedWalls.isEmpty()
-                    && handouts.isEmpty() && clocks.isEmpty() && stairsTaken.isEmpty()
+                    && handouts.isEmpty() && clocks.isEmpty() && stairsTaken == null
                     && stairsMade.isEmpty() && picture == null;
+        }
+
+        /** Whether it is undone on its own, so that nothing more is kept under its undo id. */
+        boolean isAlone() {
+            return picture != null || stairsTaken != null || !stairsMade.isEmpty();
         }
 
         /** Whether putting it back can change what the PCs see: PCs, lights, walls and such objects. */
@@ -150,8 +155,8 @@ public class UndoStash {
         }
     }
 
-    /** A token that took stairs: where it stood and where it arrived. */
-    record StairsTaken(UUID tokenId, BoardPoint from, BoardPoint to) {
+    /** A token that took stairs: which, to which other end, where it stood and where it arrived. */
+    record StairsTaken(UUID tokenId, UUID stairsId, StairsWay way, UUID endId, BoardPoint from, BoardPoint to) {
     }
 
     /** An end of stairs the GM made: the way and tag the object got, and whether it was made for them. */
@@ -234,6 +239,8 @@ public class UndoStash {
         }
     }
 
+    /** How many stairs moves are kept for a participant: anybody with a PC makes them, and each takes up a place. */
+    static final int MAX_STAIRS_TAKEN = 10;
     static final long MAX_SESSION_SIZE = 5_000_000;
     static final long MAX_TOTAL_SIZE = 50_000_000;
 
@@ -283,12 +290,39 @@ public class UndoStash {
      */
     synchronized void keepPicture(UUID undoId, ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                   Picture picture) {
+        keepAlone(undoId, actor, sessionId, mapId, kept -> kept.picture = picture);
+    }
+
+    /**
+     * Keeps that a token took stairs, for the actor to take it back. An undo id already in use is refused:
+     * each move is undone on its own. Only the actor's latest {@value #MAX_STAIRS_TAKEN} are kept, so that going up and
+     * down does not push out what the others deleted.
+     */
+    synchronized void keepStairsTaken(UUID undoId, ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                      StairsTaken taken) {
+        keepAlone(undoId, actor, sessionId, mapId, kept -> kept.stairsTaken = taken);
+        byUndoId.entrySet().stream()
+                .filter(e -> e.getValue().stairsTaken != null && e.getValue().sessionId.equals(sessionId)
+                        && e.getValue().actorId.equals(actor.participantId()))
+                .sorted(Comparator.comparing((Map.Entry<UUID, Deleted> e) -> e.getValue().at).reversed())
+                .skip(MAX_STAIRS_TAKEN).map(Map.Entry::getKey).toList().forEach(byUndoId::remove);
+    }
+
+    /** Keeps the stairs the GM made, to take away again. An undo id already in use is refused. */
+    synchronized void keepStairsMade(UUID undoId, ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                     List<StairsMade> made) {
+        keepAlone(undoId, actor, sessionId, mapId, kept -> kept.stairsMade.addAll(made));
+    }
+
+    /** Keeps what is undone on its own (see {@link Deleted#isAlone}) under an undo id that nothing has. */
+    private void keepAlone(UUID undoId, ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                           Consumer<Deleted> add) {
         if (undoId != null && byUndoId.containsKey(undoId)) {
             throw Errors.badRequest("That undo id is in use");
         }
         Deleted kept = entry(undoId, sessionId, mapId, actor.participantId());
         if (kept != null) {
-            kept.picture = picture;
+            add.accept(kept);
             trim(kept);
         }
     }
@@ -310,7 +344,7 @@ public class UndoStash {
     /**
      * Where to keep what a deletion with {@code undoId} deletes: the entry already kept under it (a further deletion
      * of the same undo, by the same participant on the same map), or a new one; null without an undo id, when nothing
-     * is kept. An undo id already used for something else, or for a map picture's change, is refused.
+     * is kept. An undo id already used for something else, or for what is undone on its own, is refused.
      */
     synchronized @Nullable Deleted entry(@Nullable UUID undoId, UUID sessionId, UUID mapId, UUID actorId) {
         if (undoId == null) {
@@ -318,9 +352,8 @@ public class UndoStash {
         }
         Deleted existing = byUndoId.get(undoId);
         if (existing != null) {
-            // A map picture's change is undone on its own (see keepPicture)
             if (!existing.sessionId.equals(sessionId) || !Objects.equals(existing.mapId, mapId)
-                    || !existing.actorId.equals(actorId) || existing.picture != null) {
+                    || !existing.actorId.equals(actorId) || existing.isAlone()) {
                 throw Errors.badRequest("That undo id is in use");
             }
             existing.at = clock.instant();

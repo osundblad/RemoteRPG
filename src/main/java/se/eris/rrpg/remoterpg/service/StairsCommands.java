@@ -20,6 +20,7 @@ import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.RemoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.StairsTakenDto;
 import se.eris.rrpg.remoterpg.dto.TakeStairsCommand;
+import se.eris.rrpg.remoterpg.fog.Segment;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
@@ -43,6 +44,9 @@ public class StairsCommands {
 
     /** The color of an object that shows nothing (see {@link MapObject#showsNothing()}). */
     private static final String SEE_THROUGH = "#ffffff00";
+
+    /** How many moves stopped by walls taking stairs, or undoing it, counts as: it looks at the walls many times over. */
+    private static final int MOVES = 3;
 
     private final BoardAccess access;
     private final TokenRepository tokens;
@@ -108,21 +112,27 @@ public class StairsCommands {
         if (!StairsSpot.standsOn(stairs, from, token.getSize())) {
             throw Errors.conflict(token.getLabel() + " is no longer on the stairs.");
         }
-        pace.require(actor.participantId());
+        pace.require(actor.participantId(), MOVES);
+        List<Segment> stopping = WallStop.stopping(walls.findByMapIdOrderByCreatedAt(mapId));
+        if (!actor.isGm() && map.isWallsStopTokens() && !StairsSpot.isWithinReach(stairs, from, stopping,
+                approaches.cameFrom(token.getId(), from))) {
+            throw Errors.conflict("There is a wall between " + token.getLabel() + " and the stairs.");
+        }
         BoardPoint to = StairsSpot.arrival(end, map.getGridShape(), snapOf(map), token.getSize(),
-                WallStop.stopping(walls.findByMapIdOrderByCreatedAt(mapId)), standing(map, token),
+                stopping, standing(map, token),
                 p -> new BoardPoint(onBoard(p.x()), onBoard(p.y())));
         boolean knew = fog.playersKnow(map, token);
         put(actor, map, token, to);
-        undo.keep(cmd.undoId(), actor, sessionId, mapId,
-                kept -> kept.stairsTaken.add(new UndoStash.StairsTaken(token.getId(), from, to)));
+        undo.keepStairsTaken(cmd.undoId(), actor, sessionId, mapId,
+                new UndoStash.StairsTaken(token.getId(), stairs.getId(), cmd.way(), end.getId(), from, to));
         return BoardEvent.stairsTaken(mapId, tokenCache.dto(token), new StairsTakenDto(cmd.way(),
                 actor.participantId(), playersSee(end) ? null : end.getId()), knew);
     }
 
     /**
-     * Puts a token that took stairs back where it stood before, past any walls. Refused when it has moved since, or
-     * when the actor may no longer move it.
+     * Puts a token that took stairs back where it stood before, past any walls. Refused when it has moved since, when
+     * the actor may no longer move it, and for a player when the GM has closed the stairs meanwhile (hidden them, or
+     * parted their ends): they would go back by a way that is no longer there.
      */
     BoardEvent putBack(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UndoStash.StairsTaken taken) {
         GameMap map = access.mapFor(actor, sessionId, mapId);
@@ -131,9 +141,20 @@ public class StairsCommands {
         if (!new BoardPoint(token.getX(), token.getY()).equals(taken.to())) {
             throw Errors.conflict(token.getLabel() + " has moved since, so it stays where it is.");
         }
+        pace.require(actor.participantId(), MOVES);
+        if (!actor.isGm() && !areStillOpen(taken, mapId)) {
+            throw Errors.conflict("Those stairs are closed now, so " + token.getLabel() + " stays where it is.");
+        }
         boolean knew = fog.playersKnow(map, token);
         put(actor, map, token, taken.from());
         return BoardEvent.tokenPutDown(mapId, tokenCache.dto(token), knew);
+    }
+
+    /** Whether the stairs a token took are still shown to the players, and still lead where it went. */
+    private boolean areStillOpen(UndoStash.StairsTaken taken, UUID mapId) {
+        return objects.findByIdAndMapId(taken.stairsId(), mapId).filter(MapObject::isRevealed)
+                .map(stairs -> tags.otherEnd(stairs, taken.way()))
+                .filter(end -> end.getId().equals(taken.endId())).isPresent();
     }
 
     /** Stores the token at its new spot; what the PCs see is worked out from there, and nothing on the way. */
@@ -203,7 +224,7 @@ public class StairsCommands {
         List<UndoStash.StairsMade> made = new ArrayList<>();
         joinEnd(sessionId, mapId, cmd.foot(), StairsWay.UP, up.up(), events, made);
         joinEnd(sessionId, mapId, cmd.top(), StairsWay.DOWN, up.up(), events, made);
-        undo.keep(cmd.undoId(), actor, sessionId, mapId, kept -> kept.stairsMade.addAll(made));
+        undo.keepStairsMade(cmd.undoId(), actor, sessionId, mapId, made);
         return events;
     }
 

@@ -1,10 +1,13 @@
 package se.eris.rrpg.remoterpg;
 
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Stairs;
 import se.eris.rrpg.remoterpg.domain.StairsWay;
 import se.eris.rrpg.remoterpg.domain.TokenSnap;
@@ -22,6 +25,7 @@ import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.MapTokenSnapCommand;
 import se.eris.rrpg.remoterpg.dto.MapWallsStopCommand;
+import se.eris.rrpg.remoterpg.dto.MoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
@@ -30,6 +34,8 @@ import se.eris.rrpg.remoterpg.dto.SettingsChange;
 import se.eris.rrpg.remoterpg.dto.TakeStairsCommand;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
+import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
+import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
@@ -51,8 +57,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.tuple;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
 import static se.eris.rrpg.remoterpg.TestCampaign.board;
@@ -193,6 +201,86 @@ class StairsTakenTests {
 
             assertThat(token(pc)).extracting(TokenDto::x, TokenDto::y).containsExactly(GROUND, Y);
             refused(() -> undo.restore(player, sessionId, new RestoreCommand(undoId)), HttpStatus.NOT_FOUND, "");
+        }
+
+        @Test
+        void aPlayersUndoDoesNotGoBackByStairsTheGmHasClosed() {
+            UUID undoId = UUID.randomUUID();
+            take(player, pc, foot, StairsWay.UP, undoId);
+
+            tag(foot, "Foot", false, "A", null);
+            refused(() -> undo.restore(player, sessionId, new RestoreCommand(undoId)), HttpStatus.CONFLICT,
+                    "closed now");
+            tag(foot, "Foot", true, "B", null);
+            refused(() -> undo.restore(player, sessionId, new RestoreCommand(undoId)), HttpStatus.CONFLICT,
+                    "closed now");
+            assertThat(token(pc).x()).isEqualTo(FIRST);
+
+            tag(foot, "Foot", true, "A", null);
+            undo.restore(player, sessionId, new RestoreCommand(undoId));
+            assertThat(token(pc).x()).isEqualTo(GROUND);
+        }
+
+        @Test
+        void theGmsUndoGoesBackAlsoWhenTheStairsAreGone() {
+            UUID undoId = UUID.randomUUID();
+            take(gm, pc, foot, StairsWay.UP, undoId);
+            objectCommands.removeObject(gm, sessionId, mapId, new RemoveObjectCommand(foot, null));
+
+            undo.restore(gm, sessionId, new RestoreCommand(undoId));
+
+            assertThat(token(pc).x()).isEqualTo(GROUND);
+        }
+
+        @Test
+        void eachMoveHasAnUndoIdOfItsOwn_andUndoingKeepsThePaceOfTakingThem() {
+            UUID undoId = UUID.randomUUID();
+            take(player, pc, foot, StairsWay.UP, undoId);
+            refused(() -> take(player, pc, top, StairsWay.DOWN, undoId), HttpStatus.BAD_REQUEST, "in use");
+            assertThat(token(pc).x()).isEqualTo(FIRST);
+
+            tag(foot, "Foot", true, "B", null); // so that each undo is refused, and kept for the next
+            assertThat(Stream.generate(() -> statusOf(() -> undo.restore(player, sessionId,
+                    new RestoreCommand(undoId)))).limit(500))
+                    .contains(HttpStatus.CONFLICT, HttpStatus.TOO_MANY_REQUESTS);
+        }
+
+        private HttpStatusCode statusOf(ThrowingCallable call) {
+            return ((ResponseStatusException) catchThrowable(call)).getStatusCode();
+        }
+
+        @Test
+        void aPlayersPcDoesNotReachStairsBehindAWall_howeverLarge() {
+            tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, GROUND - 105, Y, null, true));
+            UUID wall = wallCommands.addWall(gm, sessionId, mapId,
+                    Dtos.addWall(GROUND - 60, 0, GROUND - 60, 1400, WallKind.WALL)).getFirst().wall().id();
+            tokenCommands.updateToken(player, sessionId, mapId,
+                    new UpdateTokenCommand(pc, "Vasana", "#ff0000", null, 4.0));
+
+            refused(() -> take(player, pc, foot, StairsWay.UP, null), HttpStatus.CONFLICT,
+                    "a wall between Vasana and the stairs");
+
+            wallCommands.removeWall(gm, sessionId, mapId, new WallIdCommand(wall, null));
+            take(player, pc, foot, StairsWay.UP, null);
+            assertThat(token(pc).x()).isEqualTo(FIRST);
+        }
+
+        @Test
+        void playersDoNotMoveStairs_whateverTheGmLetsThemMove() {
+            objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(top, "Top", null, 1, 1, true,
+                    true, false, false, null, null, null, null, null, null, null, tags(null, "A")));
+
+            refused(() -> objectCommands.moveObject(player, sessionId, mapId,
+                    new MoveObjectCommand(top, 700, 700, 0, true)), HttpStatus.FORBIDDEN, "has not allowed players");
+            assertThat(object(player, top).playersCanMove()).isFalse();
+            assertThat(object(gm, top).playersCanMove()).isTrue();
+            objectCommands.moveObject(gm, sessionId, mapId, new MoveObjectCommand(top, 1400, Y, 0, true));
+
+            // No stairs any more, so what the GM allowed holds
+            objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(top, "Top", null, 1, 1, true,
+                    true, false, false, null, null, null, null, null, null, null, Stairs.NONE));
+            objectCommands.moveObject(player, sessionId, mapId, new MoveObjectCommand(top, 700, 700, 0, true));
+            assertThat(object(gm, top).x()).isEqualTo(700);
         }
 
         @Test

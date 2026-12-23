@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.domain;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.fog.Segment;
 
 import java.util.ArrayDeque;
@@ -24,8 +25,15 @@ public final class StairsSpot {
     private static final double STEP = SQUARE / 4.0;
     /** How far a way off the stairs is looked for, in steps of {@link #STEP}: three squares. */
     private static final int STEPS = 12;
-    /** How many spots are looked at for a way off the stairs: each look walks round among all the walls near. */
+    /** How many spots are looked at for a way off the stairs. */
     private static final int MAX_LOOKS = 24;
+    /**
+     * How many steps all those looks may take together, as each is checked against every wall near: more than the
+     * longest look takes, but far fewer than {@link #MAX_LOOKS} of them.
+     */
+    private static final int MAX_STEPS = 700;
+    /** How far in from the edge of the stairs a token has to come to be on them, as a part of their width or height. */
+    private static final double INSIDE = 0.05;
     /** Tokens side by side touch without standing on each other; this much, in board pixels, is let pass. */
     private static final double SLACK = 1;
 
@@ -44,6 +52,29 @@ public final class StairsSpot {
         double half = TokenSize.across(size) * SQUARE / 2.0;
         return covers(stairs, at)
                 || Math.abs(at.x() - stairs.getX()) < half && Math.abs(at.y() - stairs.getY()) < half;
+    }
+
+    /**
+     * Whether no wall parts a token at {@code at} from the stairs it stands on (see {@link #standsOn}): its center is
+     * on them, or goes straight to their nearest side or their middle. A large token covers what is behind a wall too.
+     *
+     * @param walls    what stops tokens on the map ({@link WallStop#stopping})
+     * @param cameFrom where a token on a wall came from, as {@link WallStop#isClear} takes it
+     */
+    public static boolean isWithinReach(MapObject stairs, BoardPoint at, List<Segment> walls,
+                                        @Nullable BoardPoint cameFrom) {
+        if (covers(stairs, at)) {
+            return true;
+        }
+        ObjectFrame frame = ObjectFrame.of(stairs);
+        double[] on = frame.toObject(at.x(), at.y());
+        double inside = 0.5 - INSIDE;
+        double[] nearest = stairs.isRound()
+                ? new double[]{on[0] * inside / Math.hypot(on[0], on[1]), on[1] * inside / Math.hypot(on[0], on[1])}
+                : new double[]{Math.clamp(on[0], -inside, inside), Math.clamp(on[1], -inside, inside)};
+        double[] side = frame.toBoard(nearest[0], nearest[1]);
+        return WallStop.isClear(List.of(at, new BoardPoint(side[0], side[1])), walls, cameFrom)
+                || WallStop.isClear(List.of(at, new BoardPoint(stairs.getX(), stairs.getY())), walls, cameFrom);
     }
 
     /** Whether the point is on the object, its edge included. */
@@ -69,16 +100,27 @@ public final class StairsSpot {
         BoardPoint middle = new BoardPoint(stairs.getX(), stairs.getY());
         List<Segment> near = near(walls, middle);
         List<BoardPoint> spots = spots(middle, shape, snap, size, keep);
-        BoardPoint first = spots.stream()
-                .filter(spot -> covers(stairs, spot))
-                .limit(MAX_LOOKS)
-                .filter(spot -> mayLeave(stairs, spot, near))
-                .findFirst().orElse(spots.getFirst());
+        int[] stepsLeft = {MAX_STEPS};
+        List<BoardPoint> shutIn = new ArrayList<>();
+        BoardPoint first = spots.getFirst();
+        for (BoardPoint spot : spots.stream().filter(spot -> covers(stairs, spot)).limit(MAX_LOOKS).toList()) {
+            // On a wall it could not leave; in plain sight of a spot with no way off, it has none either
+            if (WallStop.onAny(near, spot)
+                    || shutIn.stream().anyMatch(other -> WallStop.isClear(List.of(other, spot), near, null))) {
+                continue;
+            }
+            if (mayLeave(stairs, spot, near, stepsLeft)) {
+                first = spot;
+                break;
+            }
+            shutIn.add(spot);
+        }
+        BoardPoint wanted = first;
         return spots.stream()
-                .sorted(Comparator.comparingDouble(first::distanceTo))
+                .sorted(Comparator.comparingDouble(wanted::distanceTo))
                 .filter(spot -> isFree(spot, size, others))
-                .filter(spot -> spot.equals(first) || WallStop.isClear(List.of(first, spot), near, null))
-                .findFirst().orElse(first);
+                .filter(spot -> spot.equals(wanted) || WallStop.isClear(List.of(wanted, spot), near, null))
+                .findFirst().orElse(wanted);
     }
 
     /** The spots where the token may be put down within reach of the middle, the nearest first. */
@@ -109,14 +151,11 @@ public final class StairsSpot {
 
     /**
      * Whether a token can go from the spot to somewhere off the stairs, or three squares away on large ones, past no
-     * wall. A spot on a wall is not one to arrive at either.
+     * wall. Each step counts {@code stepsLeft} down; a way not found when none are left is taken for none.
      */
-    private static boolean mayLeave(MapObject stairs, BoardPoint spot, List<Segment> walls) {
+    private static boolean mayLeave(MapObject stairs, BoardPoint spot, List<Segment> walls, int[] stepsLeft) {
         if (walls.isEmpty()) {
             return true;
-        }
-        if (WallStop.onAny(walls, spot)) {
-            return false;
         }
         record Step(int i, int j) {
         }
@@ -125,7 +164,7 @@ public final class StairsSpot {
         Step start = new Step(0, 0);
         seen.add(start);
         next.add(start);
-        while (!next.isEmpty()) {
+        while (!next.isEmpty() && stepsLeft[0]-- > 0) {
             Step at = next.poll();
             BoardPoint from = new BoardPoint(spot.x() + at.i() * STEP, spot.y() + at.j() * STEP);
             if (Math.abs(at.i()) >= STEPS || Math.abs(at.j()) >= STEPS || !covers(stairs, from)) {

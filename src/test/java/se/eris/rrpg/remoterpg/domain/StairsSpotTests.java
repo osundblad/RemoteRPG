@@ -83,6 +83,43 @@ class StairsSpotTests {
     }
 
     @Nested
+    class BehindAWall {
+
+        private boolean within(MapObject stairs, double x, double y, Segment... walls) {
+            return StairsSpot.isWithinReach(stairs, new BoardPoint(x, y), List.of(walls), null);
+        }
+
+        @ParameterizedTest(name = "a wall at x = {0}: {1}")
+        @CsvSource({
+                "300, false", // between the token and the stairs
+                "315, false", // along the side of the stairs
+                "386, true", // on the other side of them
+                "200, true", // behind the token
+        })
+        void aTokenBesideThemHasToGetToThem(double wallX, boolean within) {
+            assertThat(within(stairs(350, 350, 1, 1), 250, 350, new Segment(wallX, 0, wallX, 700))).isEqualTo(within);
+        }
+
+        @Test
+        void aTokenOnThemIs_whateverWallsTheyHave() {
+            assertThat(within(stairs(350, 350, 3, 3), 300, 350, new Segment(325, 0, 325, 700))).isTrue();
+        }
+
+        @Test
+        void turnedAndRoundOnesHaveTheirSidesWhereTheyAreDrawn() {
+            MapObject turned = stairs(350, 350, 3, 1);
+            turned.setRotation(90);
+            MapObject spiral = stairs(350, 350, 3, 3);
+            spiral.setRound(true);
+
+            assertThat(within(turned, 270, 350, new Segment(310, 0, 310, 700))).isFalse();
+            assertThat(within(turned, 270, 350, new Segment(390, 0, 390, 700))).isTrue();
+            assertThat(within(spiral, 260, 260, new Segment(240, 300, 300, 240))).isFalse();
+            assertThat(within(spiral, 260, 260)).isTrue();
+        }
+    }
+
+    @Nested
     class Arriving {
 
         @Test
@@ -154,6 +191,17 @@ class StairsSpotTests {
             BoardPoint at = arrival(spiral, TokenSnap.FREE, 1, ring(350, 350, 20));
 
             assertThat(at.distanceTo(new BoardPoint(350, 350))).isBetween(20.0, 105.0);
+        }
+
+        @Test
+        void outsideAPillarWiderThanAToken_howeverManySpotsItHolds() {
+            MapObject spiral = stairs(350, 350, 6, 6);
+            spiral.setRound(true);
+            List<Segment> walls = new ArrayList<>(ring(350, 350, 90));
+            walls.add(new Segment(260, 352, 440, 352)); // a wall across it, so that not all of it is in sight
+
+            assertThat(arrival(spiral, TokenSnap.FREE, 1, walls).distanceTo(new BoardPoint(350, 350)))
+                    .isBetween(88.0, 210.0);
         }
 
         @Test

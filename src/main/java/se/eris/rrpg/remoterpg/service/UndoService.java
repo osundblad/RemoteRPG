@@ -124,12 +124,10 @@ public class UndoService {
             forgetOnceSaved(cmd.undoId(), kept);
             return events;
         }
-        if (!kept.stairsTaken.isEmpty() || !kept.stairsMade.isEmpty()) {
-            List<BoardEvent> events = new ArrayList<>();
-            kept.stairsTaken.forEach(taken -> events.add(stairs.putBack(actor, sessionId, mapId, taken)));
-            if (!kept.stairsMade.isEmpty()) {
-                events.addAll(stairs.takeAway(actor, sessionId, mapId, kept.stairsMade));
-            }
+        UndoStash.StairsTaken taken = kept.stairsTaken;
+        if (taken != null || !kept.stairsMade.isEmpty()) {
+            List<BoardEvent> events = taken != null ? List.of(stairs.putBack(actor, sessionId, mapId, taken))
+                    : stairs.takeAway(actor, sessionId, mapId, kept.stairsMade);
             forgetOnceSaved(cmd.undoId(), kept);
             return events;
         }

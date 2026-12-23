@@ -30,6 +30,17 @@ class WallStopPaceTests {
     }
 
     @Test
+    void whatLooksAtTheWallsAsManyMovesDo_countsAsThatMany() {
+        moves(WallStopPace.BURST - 3);
+
+        assertThatCode(() -> pace.require(player, 3)).doesNotThrowAnyException();
+        now += 2 * WallStopPace.INTERVAL_MS;
+        refused(() -> pace.require(player, 3), HttpStatus.TOO_MANY_REQUESTS, "Moving too fast");
+        now += WallStopPace.INTERVAL_MS;
+        assertThatCode(() -> pace.require(player, 3)).doesNotThrowAnyException();
+    }
+
+    @Test
     void eachIntervalLetsOneMoreThrough() {
         moves(WallStopPace.BURST);
         now += WallStopPace.INTERVAL_MS;

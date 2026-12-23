@@ -190,7 +190,8 @@ public class ObjectCommands {
 
     /**
      * Moves and turns an object. Nobody may while it is locked; otherwise the GM always may, and a player only when
-     * the GM lets players move it and they can see it.
+     * the GM lets players move it and they can see it. Stairs they never move, tag matched or not: where stairs
+     * lead is the GM's to say.
      */
     public List<BoardEvent> moveObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                        MoveObjectCommand cmd) {
@@ -203,7 +204,7 @@ public class ObjectCommands {
             throw Errors.forbidden("The object is locked in place");
         }
         access.requireNotFrozen(actor, sessionId);
-        if (!actor.isGm() && !(object.isPlayersCanMove()
+        if (!actor.isGm() && !(object.isPlayersCanMove() && object.getStairs().goNowhere()
                 && fog.context(mapId).objectVisible(MapObjectDto.from(object)))) {
             throw Errors.forbidden("The game master has not allowed players to move this object");
         }

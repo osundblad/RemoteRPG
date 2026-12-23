@@ -1193,10 +1193,10 @@ on one map. Two objects on the map with the same **tag** (up to four characters,
 shows beside it, both on a middle floor; press it, and the PC arrives on the other stairs, or on the nearest free spot
 beside them, with your view centered there. Nobody takes stairs by just walking over them, and the buttons go away as
 soon as you do something else on the board. They are also on the PC's card in **PCs/NPCs**. **Undo** (or Ctrl+Z) takes
-it back, unless the PC has moved since. While you drag your PC, the stairs you know of that lead somewhere light up,
-with an arrow up or down; with the Move tool, resting the pointer on them says which way they go. With fog of war the
-PC sees what is around it where it arrives, and nothing of the way between. The GM takes any PC or NPC up and down the
-same way, and a player whose PC the GM takes gets their view centered on it.
+it back, unless the PC has moved since or the GM has closed the stairs. While you drag your PC, the stairs you know of
+that lead somewhere light up, with an arrow up or down; with the Move tool, resting the pointer on them says which way
+they go. With fog of war the PC sees what is around it where it arrives, and nothing of the way between. The GM takes
+any PC or NPC up and down the same way, and a player whose PC the GM takes gets their view centered on it.
 
 **Making them (GM):** press **+ Stairs** in the **Objects** section, click the foot of the stairs, then the top. The two
 get the next free letter as their tag (type another in **Tag** first if you like), up from the foot and down from the
@@ -1211,9 +1211,11 @@ share a tag. Stairs from the [object generator](#object-generator) with a tag wr
 made on the same map comes without its tags; stairs pasted or added to another map keep them, unless two there have the
 tag already, which a notice tells you.
 
-Players are never told the tags, where stairs lead, or that a match is missing: that you see alone, as a grayed button
-beside your PC or NPC. When a player takes the stairs you get a notice, with **Show** to look there, **Update FoW** where
-the fog waits for you, or **Show them** when the stairs back are hidden.
+Players never move stairs, whatever else you let them do with the object, and where walls stop their tokens they cannot
+take stairs on the other side of a wall. They are never told the tags, where stairs lead, or that a match is missing (a
+tag the generator wrote on the stairs is part of the picture and the name, though): that you see alone, as a grayed
+button beside your PC or NPC. When a player takes the stairs you get a notice, with **Show** to look there, **Update
+FoW** where the fog waits for you, or **Show them** when the stairs back are hidden.
 
 ### Floors (GM)
 

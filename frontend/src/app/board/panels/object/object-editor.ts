@@ -136,10 +136,14 @@ export interface ObjectPictureFile {
           (change)="onOpacity(o, $event)"
         />
       </label>
-      <label class="field check">
+      <label
+        class="field check"
+        [title]="o.stairs ? 'Players never move stairs: take the tags away to let them' : ''"
+      >
         <input
           type="checkbox"
-          [checked]="o.playersCanMove"
+          [checked]="o.playersCanMove && !o.stairs"
+          [disabled]="!!o.stairs"
           (change)="actions.updateObject(command(o, { playersCanMove: checkedOf($event) }))"
         />
         Players can move and turn it

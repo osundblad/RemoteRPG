@@ -262,9 +262,10 @@ public class VttImportService {
     private static @NonNull List<MapObject> removedObjects(List<MapObject> objects, List<Wall> walls, Options options) {
         Set<UUID> withWalls = walls.stream().map(Wall::getObjectId).filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        return objects.stream().filter(object ->
-                !options.keepWalls() && VttObstacles.isOnlyObstacle(object, withWalls.contains(object.getId()))
-                        || options.lights() && !options.keepLights() && VttLights.isOnlyLight(object)).toList();
+        // Stairs are more than an obstacle or a light, whatever else they look like: the GM gave them a tag
+        return objects.stream().filter(object -> object.getStairs().goNowhere()
+                && (!options.keepWalls() && VttObstacles.isOnlyObstacle(object, withWalls.contains(object.getId()))
+                        || options.lights() && !options.keepLights() && VttLights.isOnlyLight(object))).toList();
     }
 
     /** A side of the map in whole squares, a part of one counting as one. */
